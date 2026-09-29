@@ -11,8 +11,10 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -160,11 +162,11 @@ public class AbilityGameTest {
         // ⚠️ Commit, then branch on it — the shape every ability has. Without it a cost is never
         // spent and a cooldown never starts, however carefully the asset declares them: activation
         // only CHECKS the gates, and this is what pays them.
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(200, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(200, 0));
         wire(model, activate, "next", commit, "trigger");
         NodeModel paid = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(400, 0));
-        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
         NodeModel from = paid;
@@ -180,7 +182,7 @@ public class AbilityGameTest {
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, from, pin, hurt, "trigger");
         if (endItself) {
-            NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1000, 0));
+            NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(1000, 0));
             wire(model, hurt, "next", end, "trigger");
             wire(model, paid, "falseExec", end, "trigger");
         }
@@ -781,16 +783,16 @@ public class AbilityGameTest {
         NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(200, 0));
         setInputConstant(wait, "duration", 0.5f);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(400, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(400, 0));
         wire(model, wait, "completed", commit, "trigger");
         NodeModel paid = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
-        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(800, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, paid, "trueExec", hurt, "trigger");
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1000, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(1000, 0));
         wire(model, hurt, "next", end, "trigger");
         wire(model, paid, "falseExec", end, "trigger");
 
@@ -1048,7 +1050,7 @@ public class AbilityGameTest {
         // ⚠️ From `onCompleted`, not from `next`: `next` fires the instant the montage is asked to
         // play, which is what an ability that did NOT wait would look like.
         wire(model, play, "onCompleted", hurt, "trigger");
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(900, 0));
         wire(model, hurt, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1069,7 +1071,7 @@ public class AbilityGameTest {
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
         wire(model, play, "onCompleted", hurt, "trigger");
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(900, 0));
         wire(model, hurt, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1318,7 +1320,7 @@ public class AbilityGameTest {
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, activate, "next", mark, "trigger");
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(600, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(600, 0));
         wire(model, mark, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -1452,15 +1454,18 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel event = addNode(model, EsAbilityGraphNodes.GetTriggeringEvent.class, new Vector2f(0, 200));
+        NodeModel event = addFunction(model, AbilityActivation.class, "getTriggeringEventData", new Vector2f(0, 200));
+        NodeModel triggered = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class,
+                new Vector2f(150, 200));
+        wire(model, event, MemberNodes.RESULT, triggered, "in");
         NodeModel branch = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(300, 0));
         wire(model, activate, "next", branch, "in");
-        wire(model, event, "triggered", branch, "cond");
+        wire(model, triggered, "out", branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
         wire(model, branch, "trueExec", mark, "trigger");
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(900, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(900, 0));
         wire(model, mark, "next", end, "trigger");
         wire(model, branch, "falseExec", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

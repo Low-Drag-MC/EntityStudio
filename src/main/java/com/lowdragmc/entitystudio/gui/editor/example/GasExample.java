@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -492,11 +493,11 @@ public final class GasExample {
         // this is where they are PAID, and the false pin is not paranoia — between the check and
         // here the body may have spent its stamina on something else. An ability that ignores the
         // pin is one that does its whole job for free on the tick it could not afford it.
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(340, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(340, 0));
         wire(model, activate, "next", commit, "trigger");
         NodeModel paid = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
-        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, MemberNodes.RESULT, paid, "cond");
         wire(model, commit, "next", paid, "in");
 
         NodeModel applyAfter = paid;
@@ -518,7 +519,7 @@ public final class GasExample {
         wire(model, activate, "level", apply, "level");
         wire(model, applyAfter, applyPin, apply, "trigger");
 
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(1700, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(1700, 0));
         wire(model, apply, "next", end, "trigger");
         // ⚠️ The unpaid branch ends it too. An ability that fails to commit and does not end is an
         // ability that is stuck running for ever, which is the same key that stops working.

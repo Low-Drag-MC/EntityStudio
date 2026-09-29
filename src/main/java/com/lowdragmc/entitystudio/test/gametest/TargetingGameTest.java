@@ -33,7 +33,6 @@ import com.lowdragmc.entitystudio.runtime.targeting.tasks.SortByDistance;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.SortTask;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.SourceActorSelection;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.TraceSelection;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -490,8 +489,9 @@ public class TargetingGameTest {
         setInputConstant(search, "preset", PRESET_REF);
         setInputConstant(search, "allowAsync", async);
         wire(model, activate, "next", search, "trigger");
-        NodeModel strike = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(400, 0));
-        setInputConstant(strike, EsCombatNodes.EFFECT_PIN, MARK);
+        NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
+                "applyGameplayEffectToTarget", new Vector2f(400, 0));
+        setInputConstant(strike, EFFECT_CLASS_PIN, MARK);
         wire(model, search, "onTargetReady", strike, "trigger");
         wire(model, search, "targetData", strike, "targetData");
         return model.serializeNBT(Platform.getFrozenRegistry());

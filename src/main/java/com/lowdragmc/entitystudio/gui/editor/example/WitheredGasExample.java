@@ -46,7 +46,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
@@ -371,7 +371,7 @@ public final class WitheredGasExample {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(260, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(260, 0));
         wire(model, activate, "next", commit, "trigger");
 
         NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(520, 0));
@@ -403,7 +403,7 @@ public final class WitheredGasExample {
 
         // ⚠️ Ended from the montage finishing, not from the hit: the swing has a recovery, and an
         // ability that ended on the hit would let the next key through during it.
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(820, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(820, 0));
         wire(model, play, "onCompleted", end, "trigger");
         wire(model, play, "onInterrupted", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -423,7 +423,7 @@ public final class WitheredGasExample {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(260, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(260, 0));
         wire(model, activate, "next", commit, "trigger");
 
         NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(520, 0));
@@ -443,7 +443,7 @@ public final class WitheredGasExample {
         wire(model, overlap, "actors", apply, "targets");
         wire(model, overlap, "next", apply, "trigger");
 
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(820, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(820, 0));
         wire(model, play, "onCompleted", end, "trigger");
         wire(model, play, "onInterrupted", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -498,11 +498,11 @@ public final class WitheredGasExample {
         wire(model, start, "location", aim, "startLocation");
 
         // put down: the blast is paid for
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(1360, -200));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(1360, -200));
         wire(model, aim, "validData", commit, "trigger");
         NodeModel paid = addNode(model, BranchNode.class, new Vector2f(1620, -200));
         wire(model, commit, "next", paid, "in");
-        wire(model, commit, "committed", paid, "cond");
+        wire(model, commit, MemberNodes.RESULT, paid, "cond");
 
         NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(1880, -200));
         setInputConstant(play, EsMontageNodes.MONTAGE_PIN, montageRef);
@@ -524,18 +524,19 @@ public final class WitheredGasExample {
         wire(model, centre, "location", around, "startLocation");
         wire(model, notSelf, "filter", around, "filter");
 
-        NodeModel apply = addNode(model, EsAbilityGraphNodes.ApplyEffectToTarget.class, new Vector2f(2720, -200));
-        setInputConstant(apply, EsCombatNodes.EFFECT_PIN, effectRef);
+        NodeModel apply = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",
+                new Vector2f(2720, -200));
+        setInputConstant(apply, "gameplayEffectClass", effectRef);
         wire(model, around, "validData", apply, "trigger");
         wire(model, around, "data", apply, "targetData");
 
-        NodeModel end = addNode(model, EsAbilityGraphNodes.EndSelf.class, new Vector2f(2400, 100));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(2400, 100));
         wire(model, play, "onCompleted", end, "trigger");
         wire(model, play, "onInterrupted", end, "trigger");
         wire(model, paid, "falseExec", end, "trigger");
 
         // taken away: nothing happens, and the ability says it was cancelled
-        NodeModel cancel = addNode(model, EsAbilityGraphNodes.CancelSelf.class, new Vector2f(1100, 150));
+        NodeModel cancel = addFunction(model, AbilityActivation.class, "cancelAbility",new Vector2f(1100, 150));
         wire(model, aim, "cancelled", cancel, "trigger");
 
         // ⚠️ The keys go back here and only here, however it ends — an ability cancelled from outside never reaches

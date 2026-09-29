@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.movement.MovementSettings;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -79,6 +81,11 @@ public final class BuiltInMemberTargets {
         // effects, as every ability, tag and effect node found it — Unreal's is on the actor
         MemberTargets.register(AbilitySystemComponent.class, MemberTargets.searched(AbilitySystems::of,
                 "add the Ability System component to the prefab whose gameplay state this is meant to touch"));
+        // an ability's own functions are the run's activation's, offered in an ability's graph alone — as Unreal offers a
+        // Blueprint's own functions to that Blueprint; quiet with no activation behind the run (the editor drawing pins)
+        MemberTargets.register(AbilityActivation.class, MemberTargets.onlyIn(EsAbilityGraph.class,
+                MemberTargets.fromRun(context -> context.latent() instanceof AbilityActivation running ? running : null,
+                        true)));
         // the two questions a warp asks a script are answered by the run of the entry that asked them; anywhere
         // else there is nothing to answer, and saying so is the rule's own warning
         MemberTargets.register(WarpEvents.RootMotionCall.class,

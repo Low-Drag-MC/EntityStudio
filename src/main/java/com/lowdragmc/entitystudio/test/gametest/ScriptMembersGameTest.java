@@ -515,6 +515,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.entity.ESMount.class,
             com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
             com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+            com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
             com.lowdragmc.entitystudio.core.ability.GameplayEventData.class, Fixture.class, Parcel.class);
 
     /**

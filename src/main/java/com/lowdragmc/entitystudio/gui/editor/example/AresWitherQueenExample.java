@@ -73,6 +73,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -1592,9 +1594,9 @@ public final class AresWitherQueenExample {
         if (dodge) {
             wire(model, dodgeSection(model, 3120, 360), "out", play, "startingSection");
         }
-        wire(model, play, "onCompleted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, play, "onCompleted", endAbility(model,
                 new Vector2f(3920, -120)), "trigger");
-        wire(model, play, "onInterrupted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, play, "onInterrupted", endAbility(model,
                 new Vector2f(3920, 120)), "trigger");
         // what the montage's notifies are answered with: one straight off the pin, several in sequence
         boolean heals = heal != null && healRef != null;
@@ -1644,7 +1646,7 @@ public final class AresWitherQueenExample {
         NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(1680, 600));
         wire(model, asked, "received", walkOut, "in");
         wire(model, playing, "playing", walkOut, "cond");
-        wire(model, walkOut, "trueExec", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, walkOut, "trueExec", endAbility(model,
                 new Vector2f(1920, 600)), "trigger");
 
         int marked = turn.waits() ? 1 : 0;
@@ -1736,7 +1738,7 @@ public final class AresWitherQueenExample {
         wire(model, warp, "next", above, "trigger");
 
         // taken away: nothing happens, and the ability says it was cancelled
-        wire(model, circle, "cancelled", addNode(model, EsAbilityGraphNodes.CancelSelf.class,
+        wire(model, circle, "cancelled", cancelAbility(model,
                 new Vector2f(1080, -1000)), "trigger");
         return new AimNodes(above, point);
     }
@@ -1899,9 +1901,9 @@ public final class AresWitherQueenExample {
                 montageRef, 3360, 0);
         setInputConstant(play, "stopWhenAbilityEnds", false);
         wire(model, setFlag(model, raise, BLOCKING_VAR, true, 3120, 0), "next", play, "trigger");
-        wire(model, play, "onCompleted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, play, "onCompleted", endAbility(model,
                 new Vector2f(3680, -120)), "trigger");
-        wire(model, play, "onInterrupted", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, play, "onInterrupted", endAbility(model,
                 new Vector2f(3680, 120)), "trigger");
 
         NodeModel released = addNode(model, EsAbilityTaskNodes.WaitInputRelease.class, new Vector2f(480, 600));
@@ -1915,10 +1917,10 @@ public final class AresWitherQueenExample {
                 montageRef, 1040, 560);
         setInputConstant(lower, "section", AresMoves.BLOCK_END);
         wire(model, lowering, "trueExec", lower, "trigger");
-        wire(model, lower, "next", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, lower, "next", endAbility(model,
                 new Vector2f(1320, 560)), "trigger");
         // let go before it was ever raised — still waiting behind a skill: there is nothing to lower
-        wire(model, lowering, "falseExec", addNode(model, EsAbilityGraphNodes.CancelSelf.class,
+        wire(model, lowering, "falseExec", cancelAbility(model,
                 new Vector2f(1040, 720)), "trigger");
 
         NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
@@ -1964,9 +1966,9 @@ public final class AresWitherQueenExample {
                 blockMontageRef, 560, -80);
         setInputConstant(reel, "section", AresMoves.BLOCK_HIT);
         wire(model, looping, "trueExec", reel, "trigger");
-        wire(model, reel, "next", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, reel, "next", endAbility(model,
                 new Vector2f(840, -80)), "trigger");
-        wire(model, looping, "falseExec", addNode(model, EsAbilityGraphNodes.EndSelf.class,
+        wire(model, looping, "falseExec", endAbility(model,
                 new Vector2f(560, 120)), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -2020,12 +2022,12 @@ public final class AresWitherQueenExample {
             wire(model, clear, "falseExec", release, "trigger");
         }
         NodeModel unmark = setFlag(model, release, QUEUED_VAR, false, x + 1920, y);
-        NodeModel commit = addNode(model, EsAbilityGraphNodes.Commit.class, new Vector2f(x + 2160, y));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(x + 2160, y));
         wire(model, unmark, "next", commit, "trigger");
         NodeModel paid = addNode(model, BranchNode.class, new Vector2f(x + 2400, y));
         wire(model, commit, "next", paid, "in");
-        wire(model, commit, "committed", paid, "cond");
-        wire(model, paid, "falseExec", addNode(model, EsAbilityGraphNodes.CancelSelf.class,
+        wire(model, commit, MemberNodes.RESULT, paid, "cond");
+        wire(model, paid, "falseExec", cancelAbility(model,
                 new Vector2f(x + 2640, y + 160)), "trigger");
         return paid;
     }
@@ -2062,11 +2064,14 @@ public final class AresWitherQueenExample {
      * {@code Select}s: {@code m < 0.5 ? F : m < 1.5 ? B : m < 2.5 ? L : R}.
      */
     private static NodeModel dodgeSection(CustomGraphModelImpl model, float x, float y) {
-        NodeModel event = addNode(model, EsAbilityGraphNodes.GetTriggeringEvent.class, new Vector2f(x - 480, y));
+        NodeModel triggering = addFunction(model, AbilityActivation.class, "getTriggeringEventData",
+                new Vector2f(x - 720, y));
+        NodeModel event = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(x - 480, y));
+        wire(model, triggering, MemberNodes.RESULT, event, MemberNodes.STRUCT);
         NodeModel chosen = null;
         for (int i = AresMoves.DODGE_SECTIONS.size() - 2; i >= 0; i--) {
             NodeModel below = addNode(model, LessThanNode.class, new Vector2f(x - 240, y + i * 120));
-            wire(model, event, "magnitude", below, "a");
+            wire(model, event, "eventMagnitude", below, "a");
             setInputConstant(below, "b", i + 0.5f);
             NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y + i * 120));
             setOption(select, "type", TypeHandles.STRING.getIdentification());
@@ -2088,6 +2093,16 @@ public final class AresWitherQueenExample {
         setOption(sequence, "outputs", outputs);
         wire(model, from, port, sequence, "in");
         return sequence;
+    }
+
+    /** The ability's End Ability. */
+    private static NodeModel endAbility(CustomGraphModelImpl model, Vector2f at) {
+        return addFunction(model, AbilityActivation.class, "endAbility", at);
+    }
+
+    /** The ability's Cancel Ability. */
+    private static NodeModel cancelAbility(CustomGraphModelImpl model, Vector2f at) {
+        return addFunction(model, AbilityActivation.class, "cancelAbility", at);
     }
 
     /** Add Loose Gameplay Tag — or, {@code add} false, Remove Loose Gameplay Tag — of {@code tag}, once. */

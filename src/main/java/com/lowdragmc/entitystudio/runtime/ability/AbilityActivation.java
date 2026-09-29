@@ -4,7 +4,15 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -15,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -49,6 +58,7 @@ import java.util.UUID;
  * ({@code bRetriggerInstancedAbility}). We refuse it, in {@code AbilitySystemComponent}. The other
  * two policies are fields on the asset when the machinery that reads them lands.
  */
+@ScriptClass(category = "es_ability_graph")
 public final class AbilityActivation implements LatentHost {
 
     private final AbilitySystemComponent system;
@@ -178,6 +188,11 @@ public final class AbilityActivation implements LatentHost {
         return spec.level();
     }
 
+    /**
+     * Whether something has ended this activation — what a chain still unwinding asks: a wait that resumes after the
+     * ability was cancelled finds this true.
+     */
+    @ScriptCallable(name = "isAbilityEnding", pure = true)
     public boolean hasEnded() {
         return ended;
     }
@@ -629,6 +644,253 @@ public final class AbilityActivation implements LatentHost {
     @Nullable
     public EsScriptRunner runner() {
         return body.runner();
+    }
+
+    // ---- the ability's own functions, from its graph (doc 47): Unreal's UGameplayAbility BlueprintCallable surface ----
+    //
+    // Called on the activation the run belongs to — there is no pin to aim them anywhere else, as Unreal's are the
+    // ability Blueprint's own — and offered in an ability's graph alone (BuiltInMemberTargets).
+
+    /**
+     * Spends the cost and starts the cooldown — Unreal's {@code CommitAbility}. The gates were checked before the
+     * graph began; this is where they are paid, so an ability may look around first and decide not to happen, for
+     * free. False when the body can no longer pay — it spent its stamina on something else meanwhile — and then
+     * nothing is applied, and the ability is expected to end itself.
+     *
+     * @return whether it went through
+     */
+    @ScriptCallable
+    public boolean commitAbility() {
+        return system.commitAbility(spec.handle());
+    }
+
+    /**
+     * Spends the cost alone, the cooldown left for later or never — Unreal's {@code CommitAbilityCost}: what "the mana
+     * goes when the blow lands" is made of. False when the body can no longer pay, and then nothing was spent.
+     *
+     * @param broadcastCommitEvent tell the body's committed listeners — ⚠️ before the check, as Unreal does, so they hear
+     *                             it even when the body could not pay
+     * @return whether it went through
+     */
+    @ScriptCallable
+    public boolean commitAbilityCost(boolean broadcastCommitEvent) {
+        return system.commitAbilityCost(spec.handle(), broadcastCommitEvent);
+    }
+
+    /**
+     * Starts the cooldown alone — Unreal's {@code CommitAbilityCooldown}. False when it was already cooling down, unless
+     * {@code forceCooldown} starts it again over the running one.
+     *
+     * @param broadcastCommitEvent tell the body's committed listeners — before the check, as for the cost
+     * @param forceCooldown        start it even over one already running
+     * @return whether it was started
+     */
+    @ScriptCallable
+    public boolean commitAbilityCooldown(boolean broadcastCommitEvent, boolean forceCooldown) {
+        return system.commitAbilityCooldown(spec.handle(), broadcastCommitEvent, forceCooldown);
+    }
+
+    /** Whether the body could pay the cost now — Unreal's {@code CheckAbilityCost}. */
+    @ScriptCallable
+    public boolean checkAbilityCost() {
+        return system.checkAbilityCost(spec.handle());
+    }
+
+    /** Whether the ability is off cooldown — true when it is not cooling down: Unreal's {@code CheckAbilityCooldown}. */
+    @ScriptCallable
+    public boolean checkAbilityCooldown() {
+        return system.checkAbilityCooldown(spec.handle());
+    }
+
+    /**
+     * Seconds left on the ability's cooldown, 0 when it is not cooling down and -1 for one that never runs out — Unreal's
+     * {@code GetCooldownTimeRemaining}, what a cooldown bar is drawn from: of the effects carrying a tag the cooldown
+     * effect grants, the one with the most time left. On the owner's client it reads the prediction too, so the bar
+     * starts the moment the ability commits.
+     */
+    @ScriptCallable(pure = true)
+    public float getCooldownTimeRemaining() {
+        return system.cooldownTimeRemaining(spec.handle()).remaining();
+    }
+
+    /**
+     * How long the running cooldown was set for, 0 when it is not cooling down — the other half of Unreal's
+     * {@code GetCooldownTimeRemainingAndDuration}, which its Blueprints do not have: a bar's length.
+     */
+    @ScriptCallable(pure = true)
+    public float getCooldownDuration() {
+        return system.cooldownTimeRemaining(spec.handle()).duration();
+    }
+
+    /**
+     * One effect on every body the target data names, from this ability — Unreal's {@code ApplyGameplayEffectToTarget}.
+     * Each body gets its own context carrying its own entry — its hit, its origin — so a hit event's target data wired
+     * straight in gives the calculation the part that body was struck in. The context names this ability and its level.
+     *
+     * <p>⚠️ Nobody is left out on purpose — not the caster either, as in Unreal: Filter Target Data with No Self does
+     * that. The server's: a client applies nothing.
+     *
+     * @param targetData          who
+     * @param gameplayEffectClass the effect
+     * @param gameplayEffectLevel the effect's level
+     * @param stacks              how many stacks each body takes at once
+     * @return the active effects' handles — one per body with an Ability System component that took it
+     */
+    @ScriptCallable
+    public List<Integer> applyGameplayEffectToTarget(ScriptContext context, TargetDataHandle targetData,
+                                                     @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID)
+                                                     String gameplayEffectClass,
+                                                     @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
+                                                     @ScriptPin(defaultValue = "1") int stacks) {
+        List<Integer> handles = new ArrayList<>(2);
+        if (gameplayEffectClass == null || gameplayEffectClass.isEmpty()) {
+            return handles;
+        }
+        EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, system, gameplayEffectClass);
+        if (effect == null) {
+            ESRpc.warnOnce("apply-to-target-missing:" + gameplayEffectClass,
+                    "Apply Gameplay Effect To Target found no effect at '{}'", gameplayEffectClass);
+            return handles;
+        }
+        system.applyEffectToTargets(targetData, effect, gameplayEffectLevel, stacks,
+                system.scriptEffectContext(context), handles);
+        return handles;
+    }
+
+    /**
+     * Puts an effect on the body this ability is running on, from it — Unreal's {@code ApplyGameplayEffectToOwner}.
+     *
+     * @param gameplayEffectClass the effect
+     * @param gameplayEffectLevel the effect's level
+     * @param stacks              how many stacks this one application is worth
+     * @return the active effect's handle; 0 for an instant one, -1 when it did not apply
+     */
+    @ScriptCallable
+    public int applyGameplayEffectToOwner(ScriptContext context,
+                                          @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+                                          @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
+                                          @ScriptPin(defaultValue = "1") int stacks) {
+        return system.applyGameplayEffectToSelf(context, gameplayEffectClass, gameplayEffectLevel, stacks);
+    }
+
+    /**
+     * A spec of an effect from this ability, to be filled in before it is applied — Unreal's
+     * {@code MakeOutgoingGameplayEffectSpec}: its context names this ability and its level.
+     *
+     * @param gameplayEffectClass the effect
+     * @param level               the effect's level
+     * @return the spec; nothing when the effect is not in the library
+     */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public EffectSpec makeOutgoingGameplayEffectSpec(ScriptContext context,
+                                                     @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID)
+                                                     String gameplayEffectClass,
+                                                     @ScriptPin(defaultValue = "1") int level) {
+        return system.makeOutgoingSpecFromScript(context, gameplayEffectClass, level);
+    }
+
+    /**
+     * Puts a spec on the body this ability is running on — Unreal's {@code ApplyGameplayEffectSpecToOwner}.
+     *
+     * @param effectSpecHandle the spec
+     * @return the active effect's handle; 0 for an instant one, -1 when it did not apply
+     */
+    @ScriptCallable
+    public int applyGameplayEffectSpecToOwner(ScriptContext context, @Nullable EffectSpec effectSpecHandle) {
+        return system.applyGameplayEffectSpecToSelf(context, effectSpecHandle);
+    }
+
+    /**
+     * Tells the body this ability is running on that something happened — Unreal's {@code SendGameplayEvent}: what an
+     * ability triggers the next one of the body's by.
+     *
+     * @param eventTag what happened
+     * @param payload  everything to carry — Make Gameplay Event Data
+     */
+    @ScriptCallable
+    public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {
+        AbilitySystemLibrary.sendGameplayEventToActor(context, system.hostEntity(), eventTag, payload);
+    }
+
+    /**
+     * Says the ability is finished — Unreal's {@code EndAbility}. The flow goes on after it, as Unreal's does: the
+     * ability is over, but what the graph does next still runs. An ability that is never ended stays running and goes
+     * on blocking whatever it blocks.
+     */
+    @ScriptCallable
+    public void endAbility() {
+        end(false);
+    }
+
+    /** The ability gives up — Unreal's {@code CancelAbility}: its end, with On End Ability's Was Cancelled set. */
+    @ScriptCallable
+    public void cancelAbility() {
+        end(true);
+    }
+
+    /**
+     * This copy's run ends and the other side is not told — Unreal's {@code EndAbilityLocally}: the server's run (or
+     * the client's) goes on until it ends itself. What an ability that ends on the client once it has sent what the
+     * server needs is made of.
+     */
+    @ScriptCallable
+    public void endAbilityLocally() {
+        end(false, false);
+    }
+
+    /**
+     * Drops the prediction key in force, so nothing done from here on in this window is filed as predicted — Unreal's
+     * {@code InvalidateClientPredictionKey}: for the server doing something only it can, and then something a client
+     * would otherwise have predicted.
+     */
+    @ScriptCallable
+    public void invalidateClientPredictionKey() {
+        system.invalidateClientPredictionKey();
+    }
+
+    /**
+     * The level the ability was granted at — Unreal's {@code GetAbilityLevel}: the number every scalable magnitude an
+     * effect it applies reads.
+     */
+    @ScriptCallable(name = "getAbilityLevel", pure = true)
+    public int abilityLevel() {
+        return level();
+    }
+
+    /**
+     * The event that started this ability, when one did — what Unreal hands its {@code ActivateAbilityFromEvent}. A tag
+     * trigger fills one in too: the tag that crossed zero, with its new count as the magnitude.
+     *
+     * @return the event; nothing when the ability was activated by name
+     */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public GameplayEventData getTriggeringEventData() {
+        return event;
+    }
+
+    /** The body this ability is running on — Unreal's {@code GetAvatarActorFromActorInfo}. */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public Entity getAvatarActorFromActorInfo() {
+        return system.hostEntity();
+    }
+
+    /**
+     * Who owns the ability — Unreal's {@code GetOwningActorFromActorInfo}: here the same body as the avatar, as there
+     * is no player state to own it apart from the body.
+     */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public Entity getOwningActorFromActorInfo() {
+        return system.hostEntity();
+    }
+
+    /** The ability system this ability was granted by — Unreal's {@code GetAbilitySystemComponentFromActorInfo}. */
+    @ScriptCallable(pure = true)
+    public AbilitySystemComponent getAbilitySystemComponentFromActorInfo() {
+        return system;
     }
 
     @Override
