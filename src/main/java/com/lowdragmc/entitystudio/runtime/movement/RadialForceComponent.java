@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -43,6 +46,7 @@ import java.util.List;
  * <p>⚠️ <b>The server's alone.</b> A client's copy of the same prefab — the one that draws its effects —
  * pushes nothing: what moves bodies is decided where bodies are simulated.
  */
+@ScriptClass(category = "es_movement")
 public class RadialForceComponent extends ESComponent {
 
     public static final String TYPE = "radial_force";
@@ -58,6 +62,7 @@ public class RadialForceComponent extends ESComponent {
     /** How far it reaches, in blocks — Unreal's {@code Radius}. */
     @Configurable(name = "es.radial_force.radius", tips = "es.radial_force.radius.tips")
     @ConfigNumber(range = {0, 256})
+    @ScriptProperty(getter = "radius", setter = "setRadius")
     private float radius = 2f;
 
     /**
@@ -66,10 +71,12 @@ public class RadialForceComponent extends ESComponent {
      */
     @Configurable(name = "es.radial_force.inner_radius", tips = "es.radial_force.inner_radius.tips")
     @ConfigNumber(range = {0, 256})
+    @ScriptProperty(getter = "innerRadius", setter = "setInnerRadius")
     private float innerRadius = 0f;
 
     /** How it weakens toward the edge — Unreal's {@code Falloff}. */
     @Configurable(name = "es.radial_force.falloff", tips = "es.radial_force.falloff.tips")
+    @ScriptProperty(getter = "falloff", setter = "setFalloff")
     private Falloff falloff = Falloff.CONSTANT;
 
     /**
@@ -77,14 +84,17 @@ public class RadialForceComponent extends ESComponent {
      * toward it — Unreal's {@code ForceStrength}.
      */
     @Configurable(name = "es.radial_force.force_strength", tips = "es.radial_force.force_strength.tips")
+    @ScriptProperty(getter = "forceStrength", setter = "setForceStrength")
     private float forceStrength = 10f;
 
-    /** The shove {@link #fireImpulse} gives, in blocks per second — Unreal's {@code ImpulseStrength}. */
+    /** The shove Fire Impulse gives, in blocks per second — Unreal's {@code ImpulseStrength}. */
     @Configurable(name = "es.radial_force.impulse_strength", tips = "es.radial_force.impulse_strength.tips")
+    @ScriptProperty(getter = "impulseStrength", setter = "setImpulseStrength")
     private float impulseStrength = 10f;
 
     /** Leaves alone the body this prefab is on — Unreal's {@code bIgnoreOwningActor}. */
     @Configurable(name = "es.radial_force.ignore_owning_actor", tips = "es.radial_force.ignore_owning_actor.tips")
+    @ScriptProperty(getter = "ignoresOwningActor", setter = "setIgnoreOwningActor")
     private boolean ignoreOwningActor = true;
 
     /**
@@ -93,6 +103,7 @@ public class RadialForceComponent extends ESComponent {
      * "pull everything but me" written on it filters the caster out by hand.
      */
     @Configurable(name = "es.radial_force.ignore_instigator", tips = "es.radial_force.ignore_instigator.tips")
+    @ScriptProperty(getter = "ignoresInstigator", setter = "setIgnoreInstigator")
     private boolean ignoreInstigator = true;
 
     /**
@@ -100,6 +111,7 @@ public class RadialForceComponent extends ESComponent {
      * narrowed to the one question a Minecraft entity answers: off, living bodies only.
      */
     @Configurable(name = "es.radial_force.affects_non_living", tips = "es.radial_force.affects_non_living.tips")
+    @ScriptProperty(getter = "affectsNonLiving", setter = "setAffectsNonLiving")
     private boolean affectsNonLiving = false;
 
     public RadialForceComponent() {
@@ -157,14 +169,26 @@ public class RadialForceComponent extends ESComponent {
         return this;
     }
 
+    public boolean ignoresOwningActor() {
+        return ignoreOwningActor;
+    }
+
     public RadialForceComponent setIgnoreOwningActor(boolean ignore) {
         this.ignoreOwningActor = ignore;
         return this;
     }
 
+    public boolean ignoresInstigator() {
+        return ignoreInstigator;
+    }
+
     public RadialForceComponent setIgnoreInstigator(boolean ignore) {
         this.ignoreInstigator = ignore;
         return this;
+    }
+
+    public boolean affectsNonLiving() {
+        return affectsNonLiving;
     }
 
     public RadialForceComponent setAffectsNonLiving(boolean affects) {
@@ -180,11 +204,12 @@ public class RadialForceComponent extends ESComponent {
     }
 
     /**
-     * <b>One shove, now</b>, on everything in range — Unreal's {@code FireImpulse}: {@link #impulseStrength}
-     * away from the middle (toward it, below zero), as a change of velocity.
+     * <b>One shove, now</b>, on everything in range — Unreal's {@code FireImpulse}: Impulse Strength away from the
+     * middle (toward it, below zero), as a change of velocity.
      *
      * @return the bodies it reached; none on a client
      */
+    @ScriptCallable
     public List<Entity> fireImpulse() {
         return apply(impulseStrength);
     }

@@ -1,11 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -31,6 +38,7 @@ import java.util.List;
  * @param prefab   which prefab to instantiate — see {@code PrefabLoader} for where it lives
  * @param flags    what this prefab may do to the host — see {@link ESMountFlags}
  */
+@ScriptClass(category = "es_script")
 public record ESMount(String id, ResourceLocation prefab, int flags) {
 
     /**
@@ -120,6 +128,48 @@ public record ESMount(String id, ResourceLocation prefab, int flags) {
     /** Drawn on top of the host, touching nothing — {@link ESMountFlags#ADDITIVE}. */
     public static ESMount of(String id, ResourceLocation prefab) {
         return new ESMount(id, prefab, ESMountFlags.ADDITIVE);
+    }
+
+    /**
+     * Puts a prefab on an entity, worn under a mount id — a player, a mob, a body with a body of its own already. What
+     * {@code /es mount} does, from a script: the prefab's tree rides the entity, drawn and ticked with it. Unreal has no
+     * one function for it; its nearest is spawning an actor and attaching it, and a mount is both at once.
+     *
+     * <p>⚠️ The server's: a mount is sent to every player who sees the entity, and one put on from a client would be
+     * overwritten by the next word from the server. The same prefab under an id it is already worn as changes nothing —
+     * its tree is kept, and whatever it is counting goes on; another prefab under that id replaces it.
+     *
+     * @param wearer         who wears it
+     * @param mountId        which mount: one entity wears one prefab under each id. Destroy Prefab on the prefab takes
+     *                       it off again
+     * @param prefab         the prefab to wear
+     * @param control        it moves and turns the body — a mover or a controller on it drives what wears it
+     * @param hideHostRender the body's own model is not drawn under it — a skin rather than something worn over one
+     * @param fitHost        scaled to the body's size, as a skin fitted to whoever wears it
+     * @return whether it was put on — false on a client, or with no body, prefab or id
+     */
+    @ScriptCallable(keywords = {"attach", "wear"})
+    public static boolean mountPrefab(@ScriptPin(defaultToSelf = true) @Nullable Entity wearer, String mountId,
+                                      @ScriptPin(kind = "asset:" + ESAssetKinds.PREFAB_ID) String prefab,
+                                      boolean control, boolean hideHostRender, boolean fitHost) {
+        ResourceLocation id = prefab == null || prefab.isEmpty() ? null : ResourceLocation.tryParse(prefab);
+        if (wearer == null || id == null || mountId == null || mountId.isEmpty()) {
+            WarnOnce.warn("mount-prefab-missing:" + prefab + ":" + mountId, "[es] Mount Prefab had no {} to mount",
+                    wearer == null ? "body" : id == null ? "prefab" : "id");
+            return false;
+        }
+        // the wearer's side, not the script's: a prefab a client put in its own level by itself is its own authority,
+        // and a mount it put on a body would be undone by the next word from the server
+        if (wearer.level().isClientSide()) {
+            WarnOnce.warn("mount-prefab-client:" + id, "[es] Mount Prefab ran on a client for {}: a mount is the "
+                    + "server's to put on — gate it on Has Authority", id);
+            return false;
+        }
+        int flags = ESMountFlags.with(ESMountFlags.with(ESMountFlags.with(ESMountFlags.NONE,
+                        ESMountFlags.CONTROL, control), ESMountFlags.HIDE_HOST_RENDER, hideHostRender),
+                ESMountFlags.FIT_HOST, fitHost);
+        IESEntity.of(wearer).addESMount(new ESMount(mountId, id, flags));
+        return true;
     }
 
     @Override

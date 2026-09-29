@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
@@ -212,13 +213,13 @@ public final class SpawnPrefabGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         model.createVariable("mounted", boolean.class, false, VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel mount = GraphAuthoring.addNode(model, EsSpawnNodes.MountPrefab.class, new Vector2f(300, 0));
+        NodeModel mount = GraphAuthoring.addFunction(model, ESMount.class, "mountPrefab", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(mount, "mountId", "worn");
         GraphAuthoring.setInputConstant(mount, "prefab", WORN.toString());
         GraphAuthoring.wire(model, begin, "next", mount, "trigger");
         NodeModel keep = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, 0));
         GraphAuthoring.setOption(keep, "varName", "mounted");
-        GraphAuthoring.wire(model, mount, "mounted", keep, "value");
+        GraphAuthoring.wire(model, mount, MemberNodes.RESULT, keep, "value");
         GraphAuthoring.wire(model, mount, "next", keep, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -239,10 +240,10 @@ public final class SpawnPrefabGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         model.createVariable("spawnedFor", net.minecraft.world.entity.Entity.class, null, VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel who = GraphAuthoring.addNode(model, EsSpawnNodes.GetInstigator.class, new Vector2f(200, 150));
+        NodeModel who = GraphAuthoring.addFunction(model, ESObject.class, "getInstigator", new Vector2f(200, 150));
         NodeModel keep = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 0));
         GraphAuthoring.setOption(keep, "varName", "spawnedFor");
-        GraphAuthoring.wire(model, who, "instigator", keep, "value");
+        GraphAuthoring.wire(model, who, MemberNodes.RESULT, keep, "value");
         GraphAuthoring.wire(model, begin, "next", keep, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

@@ -1847,19 +1847,18 @@ public final class AresWitherQueenExample {
         NodeModel lifted = addNode(model, VectorNodes.Add.class, new Vector2f(720, 240));
         wire(model, here, MemberNodes.RESULT, lifted, "a");
         setInputConstant(lifted, "b", new Vector3f(0f, vortex.blastHeight(), 0f));
-        NodeModel raisedFor = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.GetInstigator.class,
-                new Vector2f(720, 400));
+        NodeModel raisedFor = addFunction(model, ESObject.class, "getInstigator", new Vector2f(720, 400));
         NodeModel burst = addNode(model, EsCombatNodes.ApplyRadialDamage.class, new Vector2f(960, 0));
         setInputConstant(burst, "baseDamage", vortex.blastDamage());
         setInputConstant(burst, "damageRadius", vortex.blastRadius());
         setInputConstant(burst, "doFullDamage", true);
         wire(model, lifted, "out", burst, "origin");
-        wire(model, raisedFor, "instigator", burst, "causer");
-        wire(model, raisedFor, "instigator", burst, "attacker");
+        wire(model, raisedFor, MemberNodes.RESULT, burst, "causer");
+        wire(model, raisedFor, MemberNodes.RESULT, burst, "attacker");
         wire(model, ripen, "completed", burst, "trigger");
 
-        NodeModel shove = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsRadialForceNodes.FireImpulse.class,
-                new Vector2f(1200, 0));
+        NodeModel shove = addFunction(model, com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class,
+                "fireImpulse", new Vector2f(1200, 0));
         wire(model, burst, "next", shove, "trigger");
         NodeModel pull = addFunction(model, ESObject.class, "getComponent", new Vector2f(1200, 240));
         setInputConstant(pull, "type", com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.TYPE);
@@ -2456,11 +2455,12 @@ public final class AresWitherQueenExample {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
-        NodeModel mark = addNode(model, EsSpawnNodes.MountPrefab.class, new Vector2f(300, 0));
+        NodeModel mark = addFunction(model, com.lowdragmc.entitystudio.runtime.entity.ESMount.class, "mountPrefab",
+                new Vector2f(300, 0));
         wire(model, dealt, "next", mark, "trigger");
-        wire(model, dealt, "victim", mark, "target");
+        wire(model, dealt, "victim", mark, "wearer");
         setInputConstant(mark, "mountId", TARGET_HEALTH_MOUNT);
-        setInputConstant(mark, EsSpawnNodes.MountPrefab.PREFAB_PIN, targetHealthRef.toString());
+        setInputConstant(mark, "prefab", targetHealthRef.toString());
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

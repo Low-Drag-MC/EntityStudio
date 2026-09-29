@@ -501,6 +501,20 @@ public class ESObject implements ESTarget {
     }
 
     /**
+     * Who the prefab this object is in was spawned for — Unreal's {@code GetInstigator}: the Instigator pin of the
+     * Spawn Prefab that made it, the body responsible for what it does.
+     *
+     * <p>The spawning side's: a client's copy of a body a server spawned does not know it, where Unreal replicates it.
+     *
+     * @return who it was spawned for; nobody when the spawn said nobody
+     */
+    @Nullable
+    @ScriptCallable(name = "getInstigator", pure = true)
+    public Entity instigator() {
+        return tree == null ? null : tree.instigator();
+    }
+
+    /**
      * Which mount of its entity this object's tree is on — {@code body}.
      *
      * @return the mount's id; empty when the tree is on no mount
