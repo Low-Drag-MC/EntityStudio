@@ -22,7 +22,8 @@ public final class ESEntities {
     public static final DeferredHolder<EntityType<?>, EntityType<StudioEntity>> STUDIO_ENTITY =
             ENTITY_TYPES.register("studio_entity", () -> EntityType.Builder
                     .<StudioEntity>of(StudioEntity::new, MobCategory.MISC)
-                    .sized(0.8f, 1.9f)
+                    // no box of its own: a mover gives it a character's (StudioEntity.getDimensions)
+                    .sized(0f, 0f)
                     .clientTrackingRange(12)
                     .updateInterval(2)
                     .build("studio_entity"));

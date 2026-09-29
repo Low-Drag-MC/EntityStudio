@@ -237,8 +237,8 @@ public final class TurnedBodyVanillaGameTest {
         }
         assertEq(helper, "the mount stands on the wall", MovementModes.WALKING, mover.state().modeId);
 
-        var rider = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
-                new BlockPos(5, 4, 3));
+        // a body with eyes of its own — a studio entity nothing moves has no box, and so no eyes above its feet
+        Pig rider = ESGameTestHelpers.pig(helper, new BlockPos(5, 4, 3));
         assertTrue(helper, "it gets on", rider.startRiding(mount, true));
         mount.positionRider(rider);
 
@@ -248,8 +248,9 @@ public final class TurnedBodyVanillaGameTest {
         assertEq(helper, "nor along the wall", 0.0, seat.z, 1e-6);
         assertTrue(helper, "in the mount's frame",
                 com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(rider).esBodyFrame() == mover);
-        assertTrue(helper, "its eyes up the mount's up too: " + rider.getEyePosition().subtract(rider.position()),
-                rider.getEyePosition().x - rider.getX() > 1.0);
+        Vec3 eyes = rider.getEyePosition().subtract(rider.position());
+        assertTrue(helper, "its eyes up the mount's up too, its own eye height out: " + eyes + " for "
+                + rider.getEyeHeight(), Math.abs(eyes.x - rider.getEyeHeight()) < 0.01 && Math.abs(eyes.y) < 0.01);
         helper.succeed();
     }
 

@@ -1705,8 +1705,9 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The vortex rises</b> as the montage's {@link AresMoves#PULL} fires — on the server, standing where she aimed,
-     * sent to the players near it, and spawned for her so its pull leaves her alone.
+     * <b>The vortex rises</b> as the montage's {@link AresMoves#PULL} fires — on the server, on a body of its own
+     * standing where she aimed, which the players near it are told about as about any body, and spawned for her so
+     * its pull leaves her alone.
      */
     private static void answerPull(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
                                    Aiming aiming, NodeModel point, float x, float y) {
@@ -1716,7 +1717,6 @@ public final class AresWitherQueenExample {
         NodeModel raise = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.SpawnPrefab.class,
                 new Vector2f(x + 480, y));
         setOption(raise, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION, aiming.vortex().toString());
-        setInputConstant(raise, "replicates", true);
         wire(model, point, "endPoint", raise, "location");
         NodeModel her = addNode(model, EsScriptNodes.GetHostEntity.class, new Vector2f(x + 240, y + 240));
         wire(model, her, "entity", raise, "instigator");

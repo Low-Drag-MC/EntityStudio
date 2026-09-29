@@ -574,9 +574,11 @@ public class ScriptComponent extends ESComponent implements LatentHost {
     }
 
     /**
-     * A prefab placed in the world by itself begins the moment it is spawned — Unreal's actor, whose
-     * {@code BeginPlay} runs inside {@code SpawnActor} — so it is listening before whatever spawned it tells it
-     * anything. A tree on an entity begins on its first tick instead ({@link #onEnable} says why).
+     * A spawned prefab begins the moment it is spawned — Unreal's actor, whose {@code BeginPlay} runs inside
+     * {@code SpawnActor} — so it is listening before whatever spawned it tells it anything: one put in the level by
+     * itself, and one a spawn put on a body of its own, whose slots the spawn builds first
+     * ({@code StudioEntities.spawn}). Any other tree on an entity begins on its first tick ({@link #onEnable} says
+     * why).
      */
     @Override
     public void onBeginPlay() {

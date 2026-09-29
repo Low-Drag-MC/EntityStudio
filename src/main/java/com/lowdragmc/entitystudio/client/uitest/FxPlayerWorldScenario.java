@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.ReplicatedPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -116,12 +115,13 @@ public class FxPlayerWorldScenario implements UIScenario {
         // ⚠️⚠️ Reported as "the FX I put on her vortex never shows": the FX player asked the tree's HOST for a level
         // and lifted the object into the level through the host, and a placed tree has none — so it played nowhere,
         // and had it found a level it would have played at the level's origin
-        s.teardownServer("take the placed copy down", sc -> LocalPrefabs.destroy(sc.get(PLACED)));
-        s.server("put a copy of it in the level by itself, as a prefab spawned to replicate", sc -> {
-            Vec3 at = sc.player().position().add(3, -2, 3);
-            sc.put(PLACED_AT, at);
-            sc.put(PLACED, ReplicatedPrefabs.spawn(sc.level(), sc.get(PREFAB), at, new Quaternionf(), null));
-            sc.check("the server put it up", sc.get(PLACED) != null);
+        s.teardown("take the placed copy down", ctx -> LocalPrefabs.destroy(ctx.get(PLACED)));
+        s.step("put a copy of it in this client's level by itself", ctx -> {
+            Vec3 at = ctx.mc().player.position().add(3, -2, 3);
+            ctx.put(PLACED_AT, at);
+            ctx.put(PLACED, LocalPrefabs.spawn(ctx.mc().level, ctx.<ResourceLocation>get(PREFAB), at,
+                    new Quaternionf(), null));
+            ctx.require("the client put it up", ctx.get(PLACED) != null);
         });
         s.timeoutMs(15_000).waitUntil("the client's copy plays its FX, where the copy stands", ctx -> {
             PhotonFxPlayerComponent player = placedPlayer(ctx);

@@ -1265,7 +1265,7 @@ public class AresWitherQueenScenario implements UIScenario {
             g.step("look ahead again", ctx -> look(ctx, 0f));
             watch(g, "a vortex stands on her client, where the circle was", ctx -> {
                 var vortex = vortexOn(ctx.mc().level);
-                return vortex != null && horizontal(vortex.placedPosition(), ctx.get(CIRCLE)) < 0.5;
+                return vortex != null && horizontal(vortex.levelOrigin(1f), ctx.get(CIRCLE)) < 0.5;
             }, 10_000);
             watch(g, "into the hover", ctx -> position(ctx, "Ultimate") > 2.6f, 10_000);
             g.checkServer("⭐ she was carried there: above the circle, high", sc -> {
@@ -1345,13 +1345,18 @@ public class AresWitherQueenScenario implements UIScenario {
     /** How far to either side of the circle the two pigs inside its reach stand: inside the radius, outside the eye. */
     private static final double VORTEX_ASIDE = 4.0;
 
-    /** A placed prefab in {@code level} with a Radial Force on it — the vortex — or null. */
+    /** The body in {@code level} whose prefab has a Radial Force on it — the vortex's tree — or null. */
     @Nullable
     private static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance vortexOn(@Nullable net.minecraft.world.level.Level level) {
-        for (var placed : com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs.in(level)) {
-            if (!placed.isDestroyed() && placed.root()
+        Iterable<Entity> bodies = level instanceof net.minecraft.server.level.ServerLevel server ? server.getAllEntities()
+                : level instanceof net.minecraft.client.multiplayer.ClientLevel client ? client.entitiesForRendering()
+                : List.of();
+        for (Entity entity : bodies) {
+            var tree = entity instanceof com.lowdragmc.entitystudio.runtime.entity.StudioEntity body && !body.isRemoved()
+                    ? ESEntityRuntime.instance(body, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY) : null;
+            if (tree != null && tree.root()
                     .getComponent(com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class) != null) {
-                return placed;
+                return tree;
             }
         }
         return null;

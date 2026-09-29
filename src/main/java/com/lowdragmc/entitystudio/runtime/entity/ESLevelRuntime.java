@@ -211,6 +211,23 @@ public final class ESLevelRuntime {
     }
 
     /**
+     * <b>Builds this entity's trees now</b>, without ticking them — what a spawn calls to reach its tree at once,
+     * to set what it was spawned with and put it into play ({@code StudioEntities.spawn}). The tick that follows
+     * finds them built and only runs them.
+     */
+    @Nullable
+    public static ESEntityRuntime buildNow(Entity entity) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (entity.isRemoved() || mounts == null || mounts.isEmpty()) {
+            return null;
+        }
+        ESEntityRuntime forEntity = of(entity.level()).entities
+                .computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
+        forEntity.buildForSpawn(mounts);
+        return forEntity;
+    }
+
+    /**
      * The runtime, made if there is not one — for state that arrived before the tick that would have
      * created it. Nothing else should use this: a runtime exists because an entity carries a mount.
      */

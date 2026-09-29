@@ -13,14 +13,15 @@ import java.util.function.Consumer;
 
 /**
  * <b>A prefab standing in the world by itself, on one side, with no entity under it</b> — what Unreal gets
- * from spawning an actor that does not replicate: a target actor, its reticle, a placement ghost.
- * (⚠️ Nothing to do with the package name of the ability code that first needed it.)
+ * from spawning an actor on the one machine that will ever see it: a client's reticle, a placement ghost, a
+ * target actor where it is aimed. The tree is its level's ({@link ESLevelRuntime}): ticked with the level on
+ * either side, framed and drawn on a client, and taken down with the level if nothing took it down before.
  *
- * <p>⚠️ An entity would have been the easy answer and the wrong one. An entity has an id the other side must
- * agree on, is saved, is pushed, is picked by the crosshair, shows in every mod's entity list, and is sent to
- * every player; none of that is what "a circle on the ground under my aim" is. So the tree is its level's
- * ({@link ESLevelRuntime}): ticked with the level on either side, framed and drawn on a client, and taken down
- * with the level if nothing took it down before.
+ * <p>⚠️ <b>Nobody else ever hears of it</b>: no player is told, nothing of it is sent. What a server puts in the
+ * level for the players to see stands on a body of its own ({@code StudioEntities}), which Minecraft already
+ * tracks, sends to whoever comes near and takes back — a tree here once did that by hand and missed everyone
+ * who came near later. It is nobody's copy, so it is its own authority wherever it is, as an actor Unreal
+ * spawns is ({@code ScriptContext.role()}).
  *
  * <p>Spawning is Unreal's deferred spawn: the tree is made, {@code beforeBeginPlay} sets what it was spawned
  * with, and then it is put into play ({@link PrefabInstance#beginPlay()}) — so its scripts' {@code Begin Play}
@@ -60,10 +61,7 @@ public final class LocalPrefabs {
         return instance;
     }
 
-    /**
-     * Takes it out of the world and frees its tree; safe to call twice. One the server sent to its clients
-     * ({@link ReplicatedPrefabs}) is taken down there too.
-     */
+    /** Takes it out of the world and frees its tree; safe to call twice. */
     public static void destroy(@Nullable PrefabInstance instance) {
         if (instance == null || instance.isDestroyed()) {
             return;
@@ -72,7 +70,6 @@ public final class LocalPrefabs {
         if (level != null) {
             ESLevelRuntime.removePlaced(level, instance);
         }
-        ReplicatedPrefabs.destroyed(instance);
         instance.destroy();
     }
 

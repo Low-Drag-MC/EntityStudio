@@ -2,10 +2,12 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
@@ -150,25 +152,126 @@ public final class SpawnPrefabGameTest {
         IESEntity.of(entity).addESMount(new ESMount("spawner", SPAWNER, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
 
-        PrefabInstance spawned = null;
-        for (PrefabInstance placed : LocalPrefabs.in(helper.getLevel())) {
-            if (THING.equals(placed.prefabRef()) && placed.placedPosition().distanceToSqr(at.x, at.y, at.z) < 1e-6) {
-                spawned = placed;
+        // on the server it stands on a body of its own
+        StudioEntity body = null;
+        for (StudioEntity candidate : helper.getLevel().getEntities(ESEntities.STUDIO_ENTITY.get(),
+                candidate -> THING.equals(candidate.prefabRef()))) {
+            if (candidate.position().distanceToSqr(at.x, at.y, at.z) < 1e-6) {
+                body = candidate;
             }
         }
-        assertTrue(helper, "the spawner's Begin Play put one up where it said", spawned != null);
+        assertTrue(helper, "the spawner's Begin Play put one up where it said, on a body of its own", body != null);
         try {
+            PrefabInstance spawned = ESEntityRuntime.instance(body, ESMount.BODY);
+            assertTrue(helper, "its tree built at once", spawned != null);
             ScriptComponent script = spawned.root().getComponent(ScriptComponent.class);
             assertTrue(helper, "running its script", script != null && script.runner() != null);
-            assertEq(helper, "⭐ its Begin Play read what the pin gave it", 5f,
+            // before its body has ticked at all: Unreal's BeginPlay runs inside SpawnActor
+            assertEq(helper, "⭐ its Begin Play has run, and read what the pin gave it", 5f,
                     script.runner().variable("seenAtBeginPlay"));
-            ScriptComponent spawner = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(entity,
-                    ScriptComponent.class);
+            ScriptComponent spawner = ESEntityRuntime.find(entity, ScriptComponent.class);
             assertEq(helper, "and the node handed back its root", spawned.root(),
                     spawner.runner().variable("spawned"));
         } finally {
-            LocalPrefabs.destroy(spawned);
+            if (body != null) {
+                body.discard();
+            }
             entity.discard();
+        }
+        helper.succeed();
+    }
+
+    /** A prefab with a child a block up and two ahead, and nothing else. */
+    private record Plain(ResourceLocation id) implements AssetSource {
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB && id.toString().equals(ref)) {
+                ESObject root = new ESObject("Plain");
+                ESObject child = new ESObject("Ahead");
+                child.transform().localPosition().set(0f, 1f, 2f);
+                root.addChild(child);
+                return kind.cast(root);
+            }
+            return null;
+        }
+    }
+
+    private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath("estest", "plain");
+
+    /**
+     * ⭐⭐ <b>A body a spawn puts up stands turned as it was told — pitch and roll too</b>, exactly as a tree put in
+     * the level by itself would: its objects are where the same placement would have put them. A body nothing
+     * drives has only a yaw of its own; the rest is the tilt it holds.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnedBodyStandsTurnedAsItWasTold(GameTestHelper helper) {
+        ESAssets.installServer(ESAssets.of(new Plain(PLAIN)));
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        Quaternionf turned = new Quaternionf().rotationYXZ((float) Math.toRadians(35), (float) Math.toRadians(20),
+                (float) Math.toRadians(-15));
+        StudioEntity body = StudioEntities.spawn(helper.getLevel(), PLAIN, at, turned, StudioEntities.Options.DEFAULT,
+                null);
+        PrefabInstance placed = PrefabInstance.placedIn(helper.getLevel(), at, turned).instantiate(PLAIN);
+        assertTrue(helper, "it spawned, and a placed twin was made to compare with", body != null && placed != null);
+        try {
+            ESObject ahead = ESEntityRuntime.instance(body, ESMount.BODY).root().childObjects().get(0);
+            ESObject twin = placed.root().childObjects().get(0);
+            Vec3 there = ahead.levelPosition();
+            Vec3 wanted = twin.levelPosition();
+            helper.getLevel().getServer().sendSystemMessage(net.minecraft.network.chat.Component.literal(
+                    "[es] turned body: child at " + there + ", placed twin's at " + wanted));
+            assertTrue(helper, "⭐ its child stands where the placement puts it: " + there + " vs " + wanted,
+                    there.distanceTo(wanted) < 1e-3);
+            float angle = ahead.levelRotation().difference(twin.levelRotation(), new Quaternionf()).angle();
+            assertTrue(helper, "and is turned the same way, off by " + Math.toDegrees(angle) + "°",
+                    Math.abs(Math.toDegrees(angle)) < 0.1 || Math.abs(Math.toDegrees(angle) - 360) < 0.1);
+        } finally {
+            if (body != null) {
+                body.discard();
+            }
+            if (placed != null) {
+                placed.destroy();
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>What a spawn keeps</b>: a body a spawn puts up is not written with its chunk unless asked, and one kept on
+     * the server is told to no player — Unreal's actor with {@code Replicates} off, the per-body form of
+     * {@code Marker}'s type-wide tracking range of 0.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnedBodyIsNotSavedAndOneKeptOnTheServerIsToldToNobody(GameTestHelper helper) {
+        ESAssets.installServer(ESAssets.of(new Plain(PLAIN)));
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        StudioEntity seen = StudioEntities.spawn(helper.getLevel(), PLAIN, at, new Quaternionf(),
+                StudioEntities.Options.DEFAULT, null);
+        StudioEntity kept = StudioEntities.spawn(helper.getLevel(), PLAIN, at, new Quaternionf(),
+                StudioEntities.Options.DEFAULT.withServerOnly(true).withSaved(true), null);
+        @SuppressWarnings("removal")
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "both spawned", seen != null && kept != null);
+            assertTrue(helper, "⭐ one a spawn puts up for a moment is not saved", !seen.shouldBeSaved());
+            assertTrue(helper, "unless asked", kept.shouldBeSaved());
+            assertTrue(helper, "⭐ a player near it is told about it", seen.broadcastToPlayer(player));
+            assertTrue(helper, "⭐ but not about one kept on the server", !kept.broadcastToPlayer(player));
+            StudioEntity command = ESEntities.STUDIO_ENTITY.get().create(helper.getLevel());
+            assertTrue(helper, "and a body made any other way is saved and told about, as it was",
+                    command != null && command.isSaved() && !command.isServerOnly());
+        } finally {
+            if (seen != null) {
+                seen.discard();
+            }
+            if (kept != null) {
+                kept.discard();
+            }
+            player.discard();
         }
         helper.succeed();
     }

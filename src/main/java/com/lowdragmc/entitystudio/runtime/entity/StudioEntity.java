@@ -4,12 +4,18 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * An entity that <b>is a prefab instance</b> (design doc 17 D1): it carries one prefab reference,
@@ -38,13 +44,136 @@ public class StudioEntity extends Entity implements StudioBodied {
     /** Component type whose replicated state carries the blueprint an entity plays. */
     public static final String ANIMATION_BLUEPRINT = "animation_blueprint";
 
+    /**
+     * <b>The turn beyond its yaw</b> — the pitch and roll a body nothing drives has nowhere else to hold, and a
+     * prefab spawned turned needs ({@code StudioEntities.spawn}). Identity for everything else, which is every
+     * body spawned upright: they stand exactly as before.
+     */
+    private static final EntityDataAccessor<Quaternionf> TILT =
+            SynchedEntityData.defineId(StudioEntity.class, EntityDataSerializers.QUATERNION);
+
+    /** Sent to no player — Unreal's actor spawned on the server that does not replicate. See {@link #broadcastToPlayer}. */
+    private boolean serverOnly;
+    /** Written with its chunk. A body put up by a command is; one a script spawns for a moment is not. */
+    private boolean saved = true;
+
+    /**
+     * <b>The box of a body a mover moves, when its prefab says no other</b> — Unreal's {@code ACharacter}, which has
+     * its capsule whether or not anybody sized it. A {@code BodyShapeComponent} replaces it ({@code BodyShapes}).
+     */
+    public static final EntityDimensions CHARACTER_BOX = EntityDimensions.scalable(0.8f, 1.9f);
+
     public StudioEntity(EntityType<? extends StudioEntity> type, Level level) {
         super(type, level);
         this.noPhysics = false;
+        this.noCulling = true;   // no box until something moves it — see refreshDimensions
+    }
+
+    // ---- its box: a character's, or none
+
+    /**
+     * <b>A body a mover moves has a box; any other has none</b> — Unreal's split between a character, whose
+     * capsule is its root, and a plain actor, which collides with what its components say and nothing else. So a
+     * vortex, a prop or an effect is not in the way, is not picked by the crosshair through a box of air, and does
+     * not stop an arrow; its colliders do what colliders do. Asked again whenever its trees change
+     * ({@code ESEntityRuntime.build}) and by the mover every tick ({@code BodyShapes.applyIfChanged}).
+     */
+    @Override
+    public EntityDimensions getDimensions(Pose pose) {
+        return esMovement() != null ? CHARACTER_BOX : super.getDimensions(pose);
+    }
+
+    /**
+     * With no box there is nothing to cull by: not culled at all, as vanilla's {@code Display} with no culling size
+     * is not ({@code Display.updateCulling}); with one, as any entity.
+     */
+    @Override
+    public void refreshDimensions() {
+        super.refreshDimensions();
+        noCulling = !hasBox();
+    }
+
+    /**
+     * Drawn out to where a body a block across would be — vanilla's {@code Display} at its default view range — when
+     * there is no box to measure the distance by. ⚠️ Vanilla's own test scales with the box, and a box of nothing
+     * is drawn at no distance at all.
+     */
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        if (hasBox()) {
+            return super.shouldRenderAtSqrDistance(distance);
+        }
+        double range = 64.0 * getViewScale();
+        return distance < range * range;
+    }
+
+    /** Whether it has a box at all. */
+    public boolean hasBox() {
+        return getBbWidth() > 0f && getBbHeight() > 0f;
     }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        builder.define(TILT, new Quaternionf());
+    }
+
+    // ---- what a spawn says about it
+
+    /** Its turn beyond its yaw — a copy. */
+    public Quaternionf tilt() {
+        return new Quaternionf(entityData.get(TILT));
+    }
+
+    public void setTilt(Quaternionf tilt) {
+        entityData.set(TILT, new Quaternionf(tilt));
+    }
+
+    /** Whether no client is told about it. */
+    public boolean isServerOnly() {
+        return serverOnly;
+    }
+
+    /**
+     * Keeps it on the server — set before it is added to the level, as {@code Marker} is kept there by its type
+     * ({@code clientTrackingRange(0)}); this is the same, for one body rather than a kind.
+     */
+    public void setServerOnly(boolean serverOnly) {
+        this.serverOnly = serverOnly;
+    }
+
+    public boolean isSaved() {
+        return saved;
+    }
+
+    public void setSaved(boolean saved) {
+        this.saved = saved;
+    }
+
+    /** Vanilla asks this of each player as it decides who tracks the body ({@code ChunkMap.TrackedEntity.updatePlayer}). */
+    @Override
+    public boolean broadcastToPlayer(ServerPlayer player) {
+        return !serverOnly && super.broadcastToPlayer(player);
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return saved && super.shouldBeSaved();
+    }
+
+    /**
+     * Its yaw, then its {@link #tilt} — when nothing drives it. A mover that drives the body owns all three angles
+     * and the tilt is not asked.
+     */
+    @Override
+    public Quaternionf esLocalOrientation(float partialTicks, Quaternionf dest) {
+        StudioBodied.super.esLocalOrientation(partialTicks, dest);
+        if (esDrivingMovement() == null) {
+            Quaternionf tilt = entityData.get(TILT);
+            if (tilt.x != 0f || tilt.y != 0f || tilt.z != 0f) {
+                dest.mul(tilt);
+            }
+        }
+        return dest;
     }
 
     // ---- tier 1: the prefab
@@ -142,9 +271,13 @@ public class StudioEntity extends Entity implements StudioBodied {
         return 0.6f;
     }
 
+    /**
+     * The crosshair, a melee swing and an arrow find it by its box — or by its volumes, when they answer vanilla's
+     * aim ({@code VanillaHits.aimsAtVolumes}): a body with no box is found only where it has something to hit.
+     */
     @Override
     public boolean isPickable() {
-        return true;
+        return hasBox() || com.lowdragmc.entitystudio.runtime.collision.VanillaHits.aimsAtVolumes(this);
     }
 
     /**

@@ -435,6 +435,48 @@ public final class ESEntityRuntime {
      * @return how many components were ticked, for {@code StudioProfiler}
      */
     int sync(ESMounts mounts) {
+        build(mounts);
+
+        // BEFORE the pump, so a mount that arrived this tick is running by the end of it
+        int shape = shapeEpoch(mounts);
+        if (ticking.isStale(shape)) {
+            rebuildTicking(mounts, shape);
+        }
+        // each tree's timers before any component, as Unreal advances its timer manager at the
+        // top of the world tick — a timer's callback then sees the world as the components will
+        for (PrefabInstance tree : instances.values()) {
+            tree.timers().tick(ESUpdateList.TICK_SECONDS);
+        }
+        int componentTicks = ticking.runTick();
+
+        // after the pump: a component may add replicating components from its own tick
+        int after = shapeEpoch(mounts);
+        if (after != builtShape) {
+            builtShape = after;
+            rebuildSlots(mounts);
+        }
+        if (resyncCooldown > 0) {
+            resyncCooldown--;
+        }
+        return componentTicks;
+    }
+
+    /**
+     * <b>Built now, for a spawn</b> ({@code StudioEntities.spawn}): the trees, and the slots their state and calls
+     * are addressed by — so a {@code Begin Play} run straight after, as Unreal's runs inside {@code SpawnActor},
+     * can already send. Nothing is ticked; the first tick finds it all built.
+     */
+    void buildForSpawn(ESMounts mounts) {
+        build(mounts);
+        builtShape = shapeEpoch(mounts);
+        rebuildSlots(mounts);
+    }
+
+    /**
+     * <b>The building half of {@link #sync}, on its own</b>: the trees made, repointed or dropped to match the
+     * mounts, and nothing ticked.
+     */
+    void build(ESMounts mounts) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
 
         for (ESMount mount : mounts.mounts()) {
@@ -483,30 +525,11 @@ public final class ESEntityRuntime {
         if (treesChanged) {
             ticking.clear();
             builtShape = Integer.MIN_VALUE;
+            if (entity instanceof StudioEntity) {
+                // its box is its trees' to decide — a mover came or went (StudioEntity.getDimensions)
+                entity.refreshDimensions();
+            }
         }
-
-        // BEFORE the pump, so a mount that arrived this tick is running by the end of it
-        int shape = shapeEpoch(mounts);
-        if (ticking.isStale(shape)) {
-            rebuildTicking(mounts, shape);
-        }
-        // each tree's timers before any component, as Unreal advances its timer manager at the
-        // top of the world tick — a timer's callback then sees the world as the components will
-        for (PrefabInstance tree : instances.values()) {
-            tree.timers().tick(ESUpdateList.TICK_SECONDS);
-        }
-        int componentTicks = ticking.runTick();
-
-        // after the pump: a component may add replicating components from its own tick
-        int after = shapeEpoch(mounts);
-        if (after != builtShape) {
-            builtShape = after;
-            rebuildSlots(mounts);
-        }
-        if (resyncCooldown > 0) {
-            resyncCooldown--;
-        }
-        return componentTicks;
     }
 
     /**
