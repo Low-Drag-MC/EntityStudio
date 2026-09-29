@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
@@ -128,7 +130,11 @@ public final class DamageEvents {
         }
     }
 
-    /** {@link Info} before it happens, which can still be refused or changed. */
+    /**
+     * {@link Info} before it happens, which can still be refused or changed. A script's {@code On Damage Incoming} run
+     * is where its functions are offered: Unreal does this in a {@code TakeDamage} override.
+     */
+    @ScriptClass(category = "es_combat")
     public static final class Incoming {
         private final Info info;
         private float amount;
@@ -143,7 +149,11 @@ public final class DamageEvents {
             return info;
         }
 
-        /** What is about to arrive, with every listener's change so far. */
+        /**
+         * What is about to arrive, with every Set Damage so far — the event's own Amount is what was offered before
+         * any of them.
+         */
+        @ScriptCallable(name = "getDamage", pure = true)
         public float amount() {
             return amount;
         }
@@ -160,12 +170,32 @@ public final class DamageEvents {
             this.amount = amount;
         }
 
+        /**
+         * Changes the damage being offered: a headshot doubling the blow, a guard halving it.
+         *
+         * <p>⚠️ Not a second armour: this body's own formula and Minecraft's mitigations still work on the new number,
+         * after this. Never below zero — a negative blow would heal.
+         *
+         * @param amount what arrives instead. Read the entry's Amount to scale it
+         */
+        @ScriptCallable(name = "setDamage")
+        public void setDamageFromScript(float amount) {
+            setAmount(Math.max(0f, amount));
+        }
+
         /** Whether a listener changed the number. */
         public boolean changed() {
             return amount != info.amount();
         }
 
-        /** Refuses the damage outright — Minecraft's own event is cancelled. */
+        /**
+         * Refuses the damage being offered outright — Minecraft's own event is cancelled.
+         *
+         * <p>⚠️ A function rather than a second exec pin on the entry, because refusing is a <i>decision the graph
+         * reaches</i> — after a tag check, a stamina check, a parry window — and an entry pin would have to be wired
+         * before any of that could be asked.
+         */
+        @ScriptCallable(name = "cancelDamage")
         public void cancel() {
             cancelled = true;
         }

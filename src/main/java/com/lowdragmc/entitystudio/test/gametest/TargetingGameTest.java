@@ -423,14 +423,14 @@ public class TargetingGameTest {
         NodeModel send = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(send, "name", "send");
-        NodeModel payload = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeEventData.class,
-                new Vector2f(200, row + 100));
-        setInputConstant(payload, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeEventData.TAG_PIN, PING);
+        NodeModel payload = addFunction(model, com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
+                "makeGameplayEventData", new Vector2f(200, row + 100));
+        setInputConstant(payload, "eventTag", PING);
         setInputConstant(payload, "eventMagnitude", 3f);
         NodeModel tell = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
                 "sendGameplayEventToActor", new Vector2f(400, row));
         wire(model, send, "next", tell, "trigger");
-        wire(model, payload, "payload", tell, "payload");
+        wire(model, payload, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, tell, "payload");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

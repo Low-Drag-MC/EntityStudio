@@ -76,11 +76,15 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
@@ -105,7 +109,6 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -1695,9 +1698,8 @@ public final class AresWitherQueenExample {
 
         NodeModel aimFrom = addFunction(model, ESObject.class, "findObject", new Vector2f(240, -1100));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
-        NodeModel from = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.MakeTargetingLocation.class,
-                new Vector2f(480, -1100));
-        setInputConstant(from, "locationType", com.lowdragmc.entitystudio.runtime.ability.TargetingLocation.Kind.OBJECT);
+        NodeModel from = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(480, -1100));
+        setInputConstant(from, "locationType", TargetingLocation.Kind.OBJECT);
         wire(model, aimFrom, MemberNodes.RESULT, from, "sourceObject");
 
         float radius = aiming.aimed().radius();
@@ -1711,24 +1713,23 @@ public final class AresWitherQueenExample {
         setInputConstant(circle, "reticleClass", aiming.reticle().toString());
         setInputConstant(circle, "reticleAoeScale", new Vector3f(radius, radius, radius));
         wire(model, held, "next", circle, "trigger");
-        wire(model, from, "location", circle, "startLocation");
+        wire(model, from, MemberNodes.RESULT, circle, "startLocation");
 
         // put down: the keys go back, and the point is where she is carried
         NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(1080, -1500));
         setInputConstant(keysOff, "mappingContext", aiming.targetingRef());
         wire(model, circle, "validData", keysOff, "trigger");
         NodeModel released = setFlag(model, keysOff, AIMING_VAR, false, 1320, -1500);
-        NodeModel point = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.Get.class,
-                new Vector2f(1080, -1200));
+        NodeModel point = addFunction(model, AbilitySystemLibrary.class, "getTargetDataEndPoint", new Vector2f(1080, -1200));
         wire(model, circle, "data", point, "targetData");
         NodeModel warp = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromLocation",
                 new Vector2f(1560, -1500));
         setInputConstant(warp, "name", AresMoves.WARP_TARGET);
-        wire(model, point, "endPoint", warp, "location");
+        wire(model, point, MemberNodes.RESULT, warp, "location");
         wire(model, released, "next", warp, "trigger");
         // and the point over it, as high as her clip rises on the way there
         NodeModel over = addNode(model, VectorNodes.Add.class, new Vector2f(1560, -1200));
-        wire(model, point, "endPoint", over, "a");
+        wire(model, point, MemberNodes.RESULT, over, "a");
         setInputConstant(over, "b", new Vector3f(0f, aiming.rise(), 0f));
         NodeModel above = addFunction(model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromLocation",
                 new Vector2f(1800, -1500));
@@ -1836,13 +1837,13 @@ public final class AresWitherQueenExample {
         wire(model, here, MemberNodes.RESULT, lifted, "a");
         setInputConstant(lifted, "b", new Vector3f(0f, vortex.blastHeight(), 0f));
         NodeModel raisedFor = addFunction(model, ESObject.class, "getInstigator", new Vector2f(720, 400));
-        NodeModel burst = addNode(model, EsCombatNodes.ApplyRadialDamage.class, new Vector2f(960, 0));
+        NodeModel burst = addFunction(model, CombatLibrary.class, "applyRadialDamage", new Vector2f(960, 0));
         setInputConstant(burst, "baseDamage", vortex.blastDamage());
         setInputConstant(burst, "damageRadius", vortex.blastRadius());
         setInputConstant(burst, "doFullDamage", true);
         wire(model, lifted, "out", burst, "origin");
-        wire(model, raisedFor, MemberNodes.RESULT, burst, "causer");
-        wire(model, raisedFor, MemberNodes.RESULT, burst, "attacker");
+        wire(model, raisedFor, MemberNodes.RESULT, burst, "damageCauser");
+        wire(model, raisedFor, MemberNodes.RESULT, burst, "instigatedBy");
         wire(model, ripen, "completed", burst, "trigger");
 
         NodeModel shove = addFunction(model, com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent.class,
@@ -2141,7 +2142,7 @@ public final class AresWitherQueenExample {
         NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec",
                 new Vector2f(x, y + 200));
         setInputConstant(make, "gameplayEffectClass", effectRef);
-        NodeModel assign = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+        NodeModel assign = addFunction(model, AbilitySystemLibrary.class,
                 "assignTagSetByCallerMagnitude", new Vector2f(x + 260, y));
         setInputConstant(assign, "dataTag", tag);
         wire(model, make, MemberNodes.RESULT, assign, "specHandle");
@@ -2338,17 +2339,17 @@ public final class AresWitherQueenExample {
         NodeModel up = addNode(model, BranchNode.class, new Vector2f(260, 600));
         wire(model, incoming, "next", up, "in");
         wire(model, guarding, MemberNodes.RESULT, up, "cond");
-        NodeModel angle = addNode(model, EsCombatNodes.GetDamageAngle.class, new Vector2f(260, 900));
+        NodeModel angle = addFunction(model, CombatLibrary.class, "isDamageGuardable", new Vector2f(260, 900));
         NodeModel guardable = addNode(model, BranchNode.class, new Vector2f(520, 600));
         wire(model, up, "trueExec", guardable, "in");
-        wire(model, angle, "guardable", guardable, "cond");
+        wire(model, angle, MemberNodes.RESULT, guardable, "cond");
         NodeModel parrying = hasTag(model, AresMoves.PARRY, 780, 800);
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(780, 600));
         wire(model, guardable, "trueExec", which, "in");
         wire(model, parrying, MemberNodes.RESULT, which, "cond");
 
         // parried: thrown back twice as far, for nothing
-        NodeModel deflect = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(1040, 450));
+        NodeModel deflect = addFunction(model, DamageEvents.Incoming.class, "cancelDamage", new Vector2f(1040, 450));
         wire(model, which, "trueExec", deflect, "trigger");
         NodeModel throwBack = knockBack(model, incoming, AresMoves.PARRY_PUSH, 1300, 450);
         wire(model, deflect, "next", throwBack, "trigger");
@@ -2363,7 +2364,7 @@ public final class AresWitherQueenExample {
         NodeModel holding = addNode(model, BranchNode.class, new Vector2f(1040, 700));
         wire(model, which, "falseExec", holding, "in");
         wire(model, anyLeft, "out", holding, "cond");
-        NodeModel refuse = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(1300, 900));
+        NodeModel refuse = addFunction(model, DamageEvents.Incoming.class, "cancelDamage", new Vector2f(1300, 900));
         wire(model, holding, "trueExec", refuse, "trigger");
         NodeModel pushBack = knockBack(model, incoming, AresMoves.BLOCK_PUSH, 1300, 700);
         wire(model, refuse, "next", pushBack, "trigger");
@@ -2403,8 +2404,8 @@ public final class AresWitherQueenExample {
 
     /** {@code Knock Back} on what struck the blow {@code incoming} offers — the zombie, or the arrow, which is not pushed. */
     private static NodeModel knockBack(CustomGraphModelImpl model, NodeModel incoming, float strength, float x, float y) {
-        NodeModel push = addNode(model, EsCombatNodes.KnockBack.class, new Vector2f(x, y));
-        wire(model, incoming, "causer", push, "target");
+        NodeModel push = addFunction(model, CombatLibrary.class, "knockBack", new Vector2f(x, y));
+        wire(model, incoming, "causer", push, "actor");
         setInputConstant(push, "strength", strength);
         return push;
     }
@@ -2422,7 +2423,7 @@ public final class AresWitherQueenExample {
     }
 
     private static NodeModel sendEvent(CustomGraphModelImpl model, String event, float x, float y) {
-        NodeModel send = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,
+        NodeModel send = addFunction(model, AbilitySystemLibrary.class,
                 "sendGameplayEventToActor", new Vector2f(x, y));
         setInputConstant(send, "eventTag", event);
         return send;

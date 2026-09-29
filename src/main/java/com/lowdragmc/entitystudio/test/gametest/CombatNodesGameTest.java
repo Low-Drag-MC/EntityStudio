@@ -16,7 +16,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -89,14 +90,14 @@ public final class CombatNodesGameTest {
      * The graph under test:
      *
      * <pre>
-     *   On Hit("Slash") ─► Apply Damage(amount = Set By Caller "damage", bypassCooldown) ─► Set damaged
-     *                                                                                      Set part
+     *   On Hit("Slash") ─► Apply Damage(base = Set By Caller "damage", bypassCooldown) ─► Set damaged (> 0)
+     *                                                                                    Set part
      *   On Hit()        ─► Set window                       // every window, filtered by nothing
-     *   Custom Script Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits
+     *   Custom Script Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits (its size)
      * </pre>
      *
      * ⚠️ The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
-     * row with {@code Get Hit Set By Caller}, which is the arrangement the sword example ships for its
+     * row with the hit's {@code Get Set By Caller Magnitude}, which is the arrangement the sword example ships for its
      * launch height and the one that would break silently if the row did not survive the window.
      */
     private static CompoundTag script(org.joml.Vector3f lungeFrom, org.joml.Vector3f lungeTo) {
@@ -105,19 +106,23 @@ public final class CombatNodesGameTest {
 
         NodeModel hit = GraphAuthoring.addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
         GraphAuthoring.setFilter(hit, "window", WINDOW);
-        NodeModel carried = GraphAuthoring.addNode(model, EsCombatNodes.GetHitSetByCaller.class, new Vector2f(0, 200));
-        GraphAuthoring.setInputConstant(carried, "tag", DAMAGE_TAG.name());
-        GraphAuthoring.setInputConstant(carried, "fallback", 1f);
-        NodeModel damage = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
+        NodeModel carried = GraphAuthoring.addFunction(model, Hit.class, "getSetByCallerMagnitude", new Vector2f(0, 200));
+        GraphAuthoring.setInputConstant(carried, "dataTag", DAMAGE_TAG.name());
+        GraphAuthoring.setInputConstant(carried, "defaultIfNotFound", 1f);
+        NodeModel damage = GraphAuthoring.addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(300, 0));
         GraphAuthoring.wire(model, hit, "next", damage, "trigger");
-        GraphAuthoring.wire(model, carried, "magnitude", damage, "amount");
+        GraphAuthoring.wire(model, carried, MemberNodes.RESULT, damage, "baseDamage");
         GraphAuthoring.setInputConstant(damage, "bypassCooldown", true);
         // ⚠️⚠️ Deliberately FIVE TIMES vanilla's own melee push, and that is what makes the pin
         // assertable at all: Minecraft knocks a body back by 0.4 for <b>any</b> damage from an
         // entity ({@code LivingEntity.hurt}), so "it moved" says nothing about our pin. Only a
         // magnitude vanilla's own could not produce does.
         GraphAuthoring.setInputConstant(damage, "knockback", 2f);
-        NodeModel damaged = set(model, "damaged", damage, "damaged", 600, 0);
+        NodeModel through = GraphAuthoring.addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class, new Vector2f(450, 200));
+        GraphAuthoring.wire(model, damage, MemberNodes.RESULT, through, "a");
+        GraphAuthoring.setInputConstant(through, "b", 0f);
+        NodeModel damaged = set(model, "damaged", through, "out", 600, 0);
         GraphAuthoring.wire(model, damage, "next", damaged, "trigger");
         NodeModel part = set(model, "part", hit, "part", 900, 0);
         GraphAuthoring.wire(model, damaged, "next", part, "trigger");
@@ -149,10 +154,10 @@ public final class CombatNodesGameTest {
         GraphAuthoring.wire(model, lit, "next", disarm, "trigger");
         NodeModel disarmed = set(model, "disarmOn", isOn, MemberNodes.RESULT, 900, 1300);
         GraphAuthoring.wire(model, disarm, "next", disarmed, "trigger");
-        NodeModel blunt = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(1200, 1300));
+        NodeModel blunt = GraphAuthoring.addFunction(model, CombatLibrary.class, "attackOverlap", new Vector2f(1200, 1300));
         GraphAuthoring.setInputConstant(blunt, "window", SMASH);
         GraphAuthoring.wire(model, disarmed, "next", blunt, "trigger");
-        NodeModel bluntHits = set(model, "disarmedHits", blunt, "hits", 1500, 1300);
+        NodeModel bluntHits = set(model, "disarmedHits", count(model, blunt, 1350, 1500), "size", 1500, 1300);
         GraphAuthoring.wire(model, blunt, "next", bluntHits, "trigger");
         NodeModel giveBack = GraphAuthoring.addFunction(model,
                 com.lowdragmc.entitystudio.runtime.collision.CollisionLease.class, "returnCollision",
@@ -162,12 +167,12 @@ public final class CombatNodesGameTest {
 
         NodeModel event = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 700));
         GraphAuthoring.setOption(event, "name", "smash");
-        NodeModel smash = GraphAuthoring.addNode(model, EsCombatNodes.AttackOverlap.class, new Vector2f(300, 700));
+        NodeModel smash = GraphAuthoring.addFunction(model, CombatLibrary.class, "attackOverlap", new Vector2f(300, 700));
         GraphAuthoring.setInputConstant(smash, "window", SMASH);
         GraphAuthoring.wire(model, event, "next", smash, "trigger");
-        NodeModel hits = set(model, "smashHits", smash, "hits", 600, 700);
+        NodeModel hits = set(model, "smashHits", count(model, smash, 450, 850), "size", 600, 700);
         GraphAuthoring.wire(model, smash, "next", hits, "trigger");
-        NodeModel smashWho = set(model, "smashEntities", smash, "entities", 900, 700);
+        NodeModel smashWho = set(model, "smashEntities", who(model, smash, 750, 850), MemberNodes.RESULT, 900, 700);
         GraphAuthoring.wire(model, hits, "next", smashWho, "trigger");
 
         // ⚠️ The other script-driven shape: a sweep between two points the AUTHOR chose, which is
@@ -176,16 +181,32 @@ public final class CombatNodesGameTest {
         // builds its graph per test.
         NodeModel lungeEvent = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1000));
         GraphAuthoring.setOption(lungeEvent, "name", "lunge");
-        NodeModel lunge = GraphAuthoring.addNode(model, EsCombatNodes.AttackSweep.class, new Vector2f(300, 1000));
+        NodeModel lunge = GraphAuthoring.addFunction(model, CombatLibrary.class, "attackSweep", new Vector2f(300, 1000));
         GraphAuthoring.setInputConstant(lunge, "from", new org.joml.Vector3f(lungeFrom));
         GraphAuthoring.setInputConstant(lunge, "to", new org.joml.Vector3f(lungeTo));
         GraphAuthoring.setInputConstant(lunge, "window", LUNGE);
         GraphAuthoring.wire(model, lungeEvent, "next", lunge, "trigger");
-        NodeModel lungeHits = set(model, "lungeHits", lunge, "hits", 600, 1000);
+        NodeModel lungeHits = set(model, "lungeHits", count(model, lunge, 450, 1150), "size", 600, 1000);
         GraphAuthoring.wire(model, lunge, "next", lungeHits, "trigger");
-        NodeModel lungeWho = set(model, "lungeEntities", lunge, "entities", 900, 1000);
+        NodeModel lungeWho = set(model, "lungeEntities", who(model, lunge, 750, 1150), MemberNodes.RESULT, 900, 1000);
         GraphAuthoring.wire(model, lungeHits, "next", lungeWho, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** How many hits an attack call answered — its list's size, as an author counts them. */
+    private static NodeModel count(CustomGraphModelImpl model, NodeModel attack, float x, float y) {
+        NodeModel size = GraphAuthoring.addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode.class,
+                new Vector2f(x, y));
+        GraphAuthoring.wire(model, attack, MemberNodes.RESULT, size, "list");
+        return size;
+    }
+
+    /** Who an attack call hit — Get Actors From Hits on its hits. */
+    private static NodeModel who(CustomGraphModelImpl model, NodeModel attack, float x, float y) {
+        NodeModel actors = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.collision.HitResult.class,
+                "getActorsFromHits", new Vector2f(x, y));
+        GraphAuthoring.wire(model, attack, MemberNodes.RESULT, actors, "hits");
+        return actors;
     }
 
     private static NodeModel set(CustomGraphModelImpl model, String var, NodeModel from, String port,
@@ -492,8 +513,8 @@ public final class CombatNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel taken = GraphAuthoring.addEvent(model, Body.ON_TAKE_HIT, new Vector2f(0, 0));
-        NodeModel thorns = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(thorns, "amount", 2f);
+        NodeModel thorns = GraphAuthoring.addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(thorns, "baseDamage", 2f);
         GraphAuthoring.setInputConstant(thorns, "bypassCooldown", true);
         GraphAuthoring.wire(model, taken, "next", thorns, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

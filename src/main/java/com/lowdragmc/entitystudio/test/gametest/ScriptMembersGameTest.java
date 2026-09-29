@@ -519,7 +519,10 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.effects.ExecutionContext.class,
             com.lowdragmc.entitystudio.core.effects.ExecutionOutput.class,
             com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
-            com.lowdragmc.entitystudio.core.ability.GameplayEventData.class, Fixture.class, Parcel.class);
+            com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
+            com.lowdragmc.entitystudio.runtime.combat.CombatLibrary.class,
+            com.lowdragmc.entitystudio.runtime.combat.Hit.class,
+            com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming.class, Fixture.class, Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc

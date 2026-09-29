@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -170,10 +170,10 @@ public final class CollisionSettingsNodesGameTest {
                 "trigger");
 
         y += 450f;
-        NodeModel allied = GraphAuthoring.addNode(model, EsCombatNodes.IsAllied.class, new Vector2f(300, y + 150f));
+        NodeModel allied = GraphAuthoring.addFunction(model, CombatLibrary.class, "isAllied", new Vector2f(300, y + 150f));
         NodeModel alliedEvent = event(model, "allied", true, y);
         GraphAuthoring.wire(model, alliedEvent, EventParams.portId(0), allied, "other");
-        GraphAuthoring.wire(model, alliedEvent, "next", setFrom(model, "allied", allied, "allied", 600, y), "trigger");
+        GraphAuthoring.wire(model, alliedEvent, "next", setFrom(model, "allied", allied, result, 600, y), "trigger");
 
         y += 300f;
         NodeModel off = step(model, "switch", body(model, "setActorEnableCollision", 300, y));

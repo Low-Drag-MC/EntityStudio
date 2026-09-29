@@ -24,7 +24,7 @@ import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
@@ -112,7 +112,7 @@ public final class DamageGameTest {
         NodeModel doubled = addNode(model, MultiplyNode.class, new Vector2f(900, 250));
         wire(model, incoming, "amount", doubled, "in1");
         setInputConstant(doubled, "in2", 2f);
-        NodeModel set = addNode(model, EsCombatNodes.SetDamage.class, new Vector2f(1200, 0));
+        NodeModel set = addFunction(model, DamageEvents.Incoming.class, "setDamage", new Vector2f(1200, 0));
         wire(model, branch, "trueExec", set, "trigger");
         wire(model, doubled, "out", set, "amount");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -447,8 +447,8 @@ public final class DamageGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel onHit = addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
-        NodeModel apply = addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(300, 0));
-        setInputConstant(apply, "amount", 3f);
+        NodeModel apply = addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(300, 0));
+        setInputConstant(apply, "baseDamage", 3f);
         wire(model, onHit, "next", apply, "trigger");
         CompoundTag swing = model.serializeNBT(Platform.getFrozenRegistry());
         var component = giveBlueprintUnresolved(attacker, montageSlotBlueprint("idle"),

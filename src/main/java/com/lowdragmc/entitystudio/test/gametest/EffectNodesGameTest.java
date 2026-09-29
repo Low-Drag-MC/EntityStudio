@@ -17,7 +17,7 @@ import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -261,7 +261,7 @@ public class EffectNodesGameTest {
         NodeModel offered = setFrom(model, "offered", incoming, "amount", 300, 500);
         wire(model, incoming, "next", offered, "trigger");
         if (guarding) {
-            NodeModel cancel = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(600, 500));
+            NodeModel cancel = addFunction(model, DamageEvents.Incoming.class, "cancelDamage", new Vector2f(600, 500));
             wire(model, offered, "next", cancel, "trigger");
         }
         return model.serializeNBT(Platform.getFrozenRegistry());

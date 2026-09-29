@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -37,6 +39,7 @@ import org.joml.Vector3f;
  * @param firstHitOnTarget whether this is the attack's first hit on this target; false for a re-hit
  *                         under a re-hit interval
  */
+@ScriptClass(category = "es_combat")
 public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderComponent source, String sourceBone,
                   float fraction, boolean firstHitOnTarget) {
 
@@ -144,6 +147,47 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
 
     public AttackActions actions() {
         return attack.actions();
+    }
+
+    // ---- what a script asks of the hit it answers (doc 47) ----
+
+    /**
+     * A number the attack carries — one of its Set By Caller rows, by tag: the same number its effects read (Unreal's
+     * {@code GetSetByCallerMagnitude}, asked of the hit rather than of a spec).
+     *
+     * <p>What it is for: "this blow launches its victim eight blocks" lives on the montage beside the animation, and the
+     * graph that queues the launch reads it here. Outside a hit's run there is nothing to read, and it answers
+     * {@code defaultIfNotFound}.
+     *
+     * @param dataTag           the row's tag
+     * @param defaultIfNotFound what it answers when the attack carries no such row
+     */
+    @ScriptCallable(pure = true)
+    public float getSetByCallerMagnitude(GameplayTag dataTag, float defaultIfNotFound) {
+        return hasSetByCallerMagnitude(dataTag) ? actions().setByCallerMagnitude(dataTag, defaultIfNotFound)
+                : defaultIfNotFound;
+    }
+
+    /**
+     * Whether the attack carries a Set By Caller row under the tag at all.
+     *
+     * @param dataTag the row's tag
+     */
+    @ScriptCallable(pure = true)
+    public boolean hasSetByCallerMagnitude(GameplayTag dataTag) {
+        return actions().hasSetByCaller(dataTag);
+    }
+
+    /**
+     * Whether the attack is tagged so — its Attack Tags, hierarchically ({@code attack} matches an attack tagged
+     * {@code attack.heavy}): what a graph branches on to tell a heavy blow from a light one without a chain of name
+     * comparisons.
+     *
+     * @param tagToCheck the tag
+     */
+    @ScriptCallable(pure = true)
+    public boolean hasAttackTag(GameplayTag tagToCheck) {
+        return tagToCheck.isValid() && actions().attackTags.hasTag(tagToCheck);
     }
 
     public boolean authority() {

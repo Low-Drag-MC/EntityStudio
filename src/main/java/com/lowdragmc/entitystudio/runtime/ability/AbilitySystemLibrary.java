@@ -1,15 +1,29 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.List;
 
 /**
  * <b>The ability system's script library</b> — Unreal's {@code UAbilitySystemBlueprintLibrary}: what is asked of a
@@ -90,6 +104,450 @@ public final class AbilitySystemLibrary {
                     "Assign Tag Set By Caller Magnitude has no tag, so the number it was given goes nowhere");
         }
         return specHandle;
+    }
+
+    // ---- target data: making one ----
+
+    /**
+     * Target data holding one hit — Unreal's {@code AbilityTargetDataFromHitResult}. Its origin is where the trace
+     * started, turned toward where it went; its end point is where the travelling shape was when it met.
+     *
+     * @param hitResult a trace's Blocking Hit, a Break of one of its Hits
+     * @return one entry, or none for no hit
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataHandle abilityTargetDataFromHitResult(@Nullable HitResult hitResult) {
+        return TargetDataHandle.fromHitResult(hitResult);
+    }
+
+    /**
+     * One entry per hit — what Unreal's target actors make of a multi-trace
+     * ({@code MakeTargetDataHandleFromHitResults}); Unreal has no Blueprint function for it. Wire a trace's Hits
+     * straight in: applying an effect to it gives each body its own hit.
+     *
+     * @param hitResults a trace's Hits
+     * @return one entry per hit, in the same order
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataHandle abilityTargetDataFromHitResults(List<HitResult> hitResults) {
+        return TargetDataHandle.fromHitResults(hitResults);
+    }
+
+    /**
+     * Target data naming one body — Unreal's {@code AbilityTargetDataFromActor}.
+     *
+     * <p>⚠️ It has no origin, where Unreal's has the world's centre as one: an effect reading the origin of Unreal's
+     * would push away from the level's zero.
+     *
+     * @param actor the body
+     * @return one entry naming it
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataHandle abilityTargetDataFromActor(@Nullable Entity actor) {
+        return actor == null ? TargetDataHandle.EMPTY : TargetDataHandle.fromActor(actor);
+    }
+
+    /**
+     * Target data naming a list of bodies — Unreal's {@code AbilityTargetDataFromActorArray}: one entry for all of
+     * them, or one each.
+     *
+     * @param actorArray         the bodies — an overlap's Actors, Get All Actors From Target Data
+     * @param oneTargetPerHandle one entry per body rather than one for all. A body that has left the world is then
+     *                           left out
+     * @return the entry, or the entries
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataHandle abilityTargetDataFromActorArray(List<Entity> actorArray, boolean oneTargetPerHandle) {
+        return TargetDataHandle.fromActors(actorArray, oneTargetPerHandle);
+    }
+
+    /**
+     * Target data of two points and no bodies — Unreal's {@code AbilityTargetDataFromLocations}: a ground target, a
+     * line from the hand. Filter Target Data always drops it, as Unreal's does, because it names nobody.
+     *
+     * @param sourceLocation where from — its origin
+     * @param targetLocation where to — its end point
+     * @return one entry
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataHandle abilityTargetDataFromLocations(@Nullable TargetingLocation sourceLocation,
+                                                                  @Nullable TargetingLocation targetLocation) {
+        return TargetDataHandle.fromLocations(sourceLocation, targetLocation);
+    }
+
+    /**
+     * A place to aim from or to — Unreal's {@code FGameplayAbilityTargetingLocationInfo}: a point written down, or a
+     * body or an object of a tree that is read when the target data is read, not when it is made.
+     *
+     * @param locationType    Literal: the position and rotation below. Actor: wherever Source Actor is, turned as it
+     *                        faces. Object: wherever Source Object is — a hand, a muzzle; Unreal's socket. A body or
+     *                        object that is gone reads as the world's centre
+     * @param literalPosition for Literal: the point
+     * @param literalRotation for Literal: the turn, as yaw, pitch and roll degrees
+     * @param sourceActor     for Actor: the body
+     * @param sourceObject    for Object: the object of a tree
+     * @return the location
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetingLocation makeTargetingLocation(@ScriptPin(defaultValue = "LITERAL") @Nullable TargetingLocation.Kind locationType,
+                                                          @Nullable Vector3f literalPosition, @Nullable Vector3f literalRotation,
+                                                          @Nullable Entity sourceActor, @Nullable ESObject sourceObject) {
+        return new TargetingLocation(locationType,
+                literalPosition == null ? Vec3.ZERO : new Vec3(literalPosition.x, literalPosition.y, literalPosition.z),
+                literalRotation == null ? null : ESTransform.fromDegrees(literalRotation), sourceActor, sourceObject);
+    }
+
+    /**
+     * The first target data's entries, then the second's — Unreal's {@code AppendTargetDataHandle}. Neither input is
+     * changed.
+     *
+     * @param targetHandle the first
+     * @param handleToAdd  the second
+     * @return both, in order
+     */
+    @ScriptCallable(category = "es_target_data")
+    public static TargetDataHandle appendTargetDataHandle(@Nullable TargetDataHandle targetHandle,
+                                                          @Nullable TargetDataHandle handleToAdd) {
+        return (targetHandle == null ? TargetDataHandle.EMPTY : targetHandle).append(handleToAdd);
+    }
+
+    /**
+     * Keeps the bodies a filter passes — Unreal's {@code FilterTargetData}, with Unreal's rules: an entry naming no
+     * body is dropped whatever the filter, one that loses every body is dropped, and one that loses some keeps the
+     * rest.
+     *
+     * @param targetDataHandle what to filter
+     * @param actorFilterClass from Make Filter Handle. Unwired keeps every body — and still drops the entries naming
+     *                         none
+     * @return what passed
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataHandle filterTargetData(@Nullable TargetDataHandle targetDataHandle,
+                                                    @Nullable TargetDataFilter actorFilterClass) {
+        return (targetDataHandle == null ? TargetDataHandle.EMPTY : targetDataHandle).filter(actorFilterClass);
+    }
+
+    /**
+     * A filter for Filter Target Data — Unreal's {@code MakeFilterHandle} with the filter's fields as pins. The self
+     * test, then the type, and Reverse Filter flips the whole answer: a reversed No Self keeps only self.
+     *
+     * @param selfFilter        Any: self or not. No Self: everyone but Filter Actor. No Others: Filter Actor alone
+     * @param filterActor       who self is
+     * @param requiredActorType keep only bodies of this type — Unreal's Required Actor Class. Empty keeps every type
+     * @param reverseFilter     keep exactly what would otherwise go
+     * @return the filter
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static TargetDataFilter makeFilterHandle(@ScriptPin(defaultValue = "ANY") @Nullable TargetDataFilter.Self selfFilter,
+                                                    @ScriptPin(defaultToSelf = true) @Nullable Entity filterActor,
+                                                    @Nullable EntityType<?> requiredActorType, boolean reverseFilter) {
+        return new TargetDataFilter(filterActor, selfFilter, requiredActorType, null, reverseFilter);
+    }
+
+    // ---- target data: reading one ----
+    //
+    // An index out of range reads as nothing. Rotations are yaw, pitch and roll degrees, the layout every rotation pin
+    // takes, so an origin's turn wires straight into a sweep's.
+
+    /**
+     * How many entries — Unreal's {@code GetDataCountFromTargetData}. A sweep that met three bodies is three.
+     *
+     * @param targetData the target data
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static int getDataCountFromTargetData(@Nullable TargetDataHandle targetData) {
+        return targetData == null ? 0 : targetData.size();
+    }
+
+    /**
+     * The bodies one entry names — Unreal's {@code GetActorsFromTargetData}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     * @return the bodies it names that are still in the world
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static List<Entity> getActorsFromTargetData(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? List.of() : targetData.actors(index);
+    }
+
+    /**
+     * Every entry's bodies in order — Unreal's {@code GetAllActorsFromTargetData}. Repeats are kept, as Unreal keeps
+     * them: a body hit in two places is in the list twice.
+     *
+     * @param targetData the target data
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static List<Entity> getAllActorsFromTargetData(@Nullable TargetDataHandle targetData) {
+        return targetData == null ? List.of() : targetData.allActors();
+    }
+
+    /**
+     * Whether one entry names a body — Unreal's {@code DoesTargetDataContainActor}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     * @param actor      the body
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static boolean doesTargetDataContainActor(@Nullable TargetDataHandle targetData, int index,
+                                                     @Nullable Entity actor) {
+        return targetData != null && targetData.containsActor(index, actor);
+    }
+
+    /**
+     * Whether one entry names any body — Unreal's {@code TargetDataHasActor}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static boolean targetDataHasActor(@Nullable TargetDataHandle targetData, int index) {
+        return targetData != null && targetData.hasActor(index);
+    }
+
+    /**
+     * Whether one entry holds a hit — Unreal's {@code TargetDataHasHitResult}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static boolean targetDataHasHitResult(@Nullable TargetDataHandle targetData, int index) {
+        return targetData != null && targetData.hasHitResult(index);
+    }
+
+    /**
+     * The hit one entry holds, or nothing — Unreal's {@code GetHitResultFromTargetData}. Break Hit Result reads the
+     * part, the point, the normal.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @Nullable
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static HitResult getHitResultFromTargetData(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? null : targetData.hitResult(index);
+    }
+
+    /**
+     * Whether one entry has an origin — Unreal's {@code TargetDataHasOrigin}. A hit always does.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static boolean targetDataHasOrigin(@Nullable TargetDataHandle targetData, int index) {
+        return targetData != null && targetData.hasOrigin(index);
+    }
+
+    /**
+     * Where one entry's aim came from, in the level: a hit's trace start, a list's source — the position half of
+     * Unreal's {@code GetTargetDataOrigin}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static Vector3f getTargetDataOrigin(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? new Vector3f() : point(targetData.origin(index));
+    }
+
+    /**
+     * Which way one entry pointed from its origin — toward the first body, for a list: the rotation half of Unreal's
+     * {@code GetTargetDataOrigin}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static Vector3f getTargetDataOriginRotation(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? new Vector3f() : ESTransform.degrees(targetData.originRotation(index));
+    }
+
+    /**
+     * Whether one entry has an end point — Unreal's {@code TargetDataHasEndPoint}. A hit always does.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static boolean targetDataHasEndPoint(@Nullable TargetDataHandle targetData, int index) {
+        return targetData != null && targetData.hasEndPoint(index);
+    }
+
+    /**
+     * Where one entry lands, in the level: a hit's location, a list's first body — Unreal's
+     * {@code GetTargetDataEndPoint}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static Vector3f getTargetDataEndPoint(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? new Vector3f() : point(targetData.endPoint(index));
+    }
+
+    /**
+     * One entry's end's turn — only two points carry one: the rotation half of Unreal's
+     * {@code GetTargetDataEndPointTransform}.
+     *
+     * @param targetData the target data
+     * @param index      which entry, from 0
+     */
+    @ScriptCallable(category = "es_target_data", pure = true)
+    public static Vector3f getTargetDataEndPointRotation(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? new Vector3f() : ESTransform.degrees(targetData.endPointRotation(index));
+    }
+
+    private static Vector3f point(Vec3 at) {
+        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
+    }
+
+    // ---- an effect's context ----
+    //
+    // ⚠️ Bodies are kept as ids and looked up where the run is; one that has left the world reads as nothing, as Unreal's
+    // weak pointers do. In a calculation, which runs on no body, they are looked up in every level. The hit keeps its
+    // numbers and its part's name whatever happened to the bodies since.
+
+    /**
+     * Who is responsible for the effect — the player who fired: Unreal's {@code EffectContextGetInstigatorActor}.
+     *
+     * @param effectContext an event's context, a calculation's Get Effect Context
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static Entity effectContextGetInstigatorActor(ScriptContext context, @Nullable EffectContext effectContext) {
+        EffectContext of = orNone(effectContext);
+        return of.instigator(levelFor(context, of));
+    }
+
+    /**
+     * What physically did it — the arrow, the thrown weapon: Unreal's {@code EffectContextGetEffectCauser}.
+     *
+     * @param effectContext the context
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static Entity effectContextGetEffectCauser(ScriptContext context, @Nullable EffectContext effectContext) {
+        EffectContext of = orNone(effectContext);
+        return of.causer(levelFor(context, of));
+    }
+
+    /**
+     * What the effect came from — a weapon, an item — when the applier said: Unreal's
+     * {@code EffectContextGetSourceObject}. Held weakly, as Unreal's is.
+     *
+     * @param effectContext the context
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static Object effectContextGetSourceObject(@Nullable EffectContext effectContext) {
+        return orNone(effectContext).sourceObject();
+    }
+
+    /**
+     * The ability that applied the effect, by its id — empty when none did. Unreal reads it off the context as
+     * {@code GetAbility}.
+     *
+     * @param effectContext the context
+     */
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static String effectContextGetAbility(@Nullable EffectContext effectContext) {
+        return orNone(effectContext).abilityId();
+    }
+
+    /**
+     * The level of the ability that applied the effect — Unreal's {@code GetAbilityLevel} on the context.
+     *
+     * @param effectContext the context
+     */
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static int effectContextGetAbilityLevel(@Nullable EffectContext effectContext) {
+        return orNone(effectContext).abilityLevel();
+    }
+
+    /**
+     * Whether the effect carries the hit that brought it — Unreal's {@code EffectContextHasHitResult}.
+     *
+     * @param effectContext the context
+     */
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static boolean effectContextHasHitResult(@Nullable EffectContext effectContext) {
+        return orNone(effectContext).hit() != null;
+    }
+
+    /**
+     * The hit that brought the effect — which part, which point, which way — or nothing: Unreal's
+     * {@code EffectContextGetHitResult}. What makes a headshot a branch in a formula.
+     *
+     * @param effectContext the context
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static HitResult effectContextGetHitResult(ScriptContext context, @Nullable EffectContext effectContext) {
+        EffectContext of = orNone(effectContext);
+        KeptHit hit = of.hit();
+        return hit == null ? null : hit.result(levelFor(context, of));
+    }
+
+    /**
+     * Whether the effect says where it came from — Unreal's origin on the context.
+     *
+     * @param effectContext the context
+     */
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static boolean effectContextHasOrigin(@Nullable EffectContext effectContext) {
+        return orNone(effectContext).hasOrigin();
+    }
+
+    /**
+     * Where the effect came from, in the level: a hit's trace start, or the target data's origin — Unreal's
+     * {@code EffectContextGetOrigin}; the level's zero when it says nothing.
+     *
+     * @param effectContext the context
+     */
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static Vector3f effectContextGetOrigin(@Nullable EffectContext effectContext) {
+        Vec3 origin = orNone(effectContext).origin();
+        return origin == null ? new Vector3f() : point(origin);
+    }
+
+    /**
+     * The bodies the aim named, when the applier added them — Unreal's {@code GetActors} on the context.
+     *
+     * @param effectContext the context
+     */
+    @ScriptCallable(category = "es_effects", pure = true)
+    public static List<Entity> effectContextGetActors(ScriptContext context, @Nullable EffectContext effectContext) {
+        EffectContext of = orNone(effectContext);
+        return of.actors(levelFor(context, of));
+    }
+
+    private static EffectContext orNone(@Nullable EffectContext context) {
+        return context == null ? EffectContext.NONE : context;
+    }
+
+    /** The run's level, or — for a calculation, which has none — the one holding the instigator. */
+    @Nullable
+    private static Level levelFor(ScriptContext script, EffectContext context) {
+        Level level = script.level();
+        if (level != null) {
+            return level;
+        }
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        if (server == null) {
+            return null;
+        }
+        // ⚠️ Entity ids are one counter for the whole server, so the level that knows the id is the level
+        int probe = context.instigatorId() != 0 ? context.instigatorId()
+                : context.hit() != null ? context.hit().targetId() : context.causerId();
+        for (ServerLevel candidate : server.getAllLevels()) {
+            if (probe != 0 && candidate.getEntity(probe) != null) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     /**

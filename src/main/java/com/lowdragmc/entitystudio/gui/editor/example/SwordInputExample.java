@@ -19,7 +19,7 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
@@ -945,13 +945,11 @@ public final class SwordInputExample {
                 new Vector2f(1000, y + 800));
         // ⚠️ The asset first: naming it is what gives this node its height pin.
         setOption(throwUp, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, knockUp);
-        NodeModel height = addNode(model, EsCombatNodes.GetHitSetByCaller.class,
-                new Vector2f(660, y + 1000));
-        setInputConstant(height, "tag", CharacterExample.LAUNCH_TAG.name());
-        setInputConstant(height, "fallback", 0f);
+        NodeModel height = addFunction(model, Hit.class, "getSetByCallerMagnitude", new Vector2f(660, y + 1000));
+        setInputConstant(height, "dataTag", CharacterExample.LAUNCH_TAG.name());
         wire(model, side, "authority", throwUp, "trigger");
         wire(model, hit, "target", throwUp, "target");
-        wire(model, height, "magnitude", throwUp, EventParams.portId(0));
+        wire(model, height, MemberNodes.RESULT, throwUp, EventParams.portId(0));
         // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
         // and stay silent is NOT the same: a queued move drives the body for its duration, so every
         // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
@@ -959,7 +957,7 @@ public final class SwordInputExample {
         NodeModel launches = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
                 new Vector2f(830, y + 1000));
-        wire(model, height, "magnitude", launches, "a");
+        wire(model, height, MemberNodes.RESULT, launches, "a");
         setInputConstant(launches, "b", 0f);
         wire(model, launches, "out", throwUp, "condition");
     }

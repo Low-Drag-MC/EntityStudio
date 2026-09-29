@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
@@ -29,7 +30,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
-import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -255,8 +257,8 @@ public class AbilityTargetGameTest {
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
         setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, HIT_EVENT);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
-        wire(model, wait, "payload", payload, "payload");
+        NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 200));
+        wire(model, wait, "payload", payload, MemberNodes.STRUCT);
         NodeModel strike = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",
                 new Vector2f(400, 0));
         setInputConstant(strike, EFFECT_CLASS_PIN, DAMAGE);
@@ -302,7 +304,7 @@ public class AbilityTargetGameTest {
         helper.succeed();
     }
 
-    /** {@code Activate → Wait(hit) → Branch(Break Effect Context(Break Gameplay Event Data(payload).context).hasHitResult) → mark}. */
+    /** {@code Activate → Wait(hit) → Branch(Effect Context Has Hit Result(Break Gameplay Event Data(payload).contextHandle)) → mark}. */
     private static CompoundTag contextGraph() {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -310,14 +312,15 @@ public class AbilityTargetGameTest {
         NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
         setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, HIT_EVENT);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel payload = addNode(model, EsTargetDataNodes.BreakEventData.class, new Vector2f(200, 200));
-        wire(model, wait, "payload", payload, "payload");
-        NodeModel context = addNode(model, EsTargetDataNodes.BreakEffectContext.class, new Vector2f(400, 200));
-        wire(model, payload, "context", context, "context");
+        NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 200));
+        wire(model, wait, "payload", payload, MemberNodes.STRUCT);
+        NodeModel context = addFunction(model, AbilitySystemLibrary.class, "effectContextHasHitResult",
+                new Vector2f(400, 200));
+        wire(model, payload, "contextHandle", context, "effectContext");
         NodeModel branch = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
         wire(model, wait, "received", branch, "in");
-        wire(model, context, "hasHitResult", branch, "cond");
+        wire(model, context, MemberNodes.RESULT, branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(800, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, branch, "trueExec", mark, "trigger");
@@ -589,9 +592,9 @@ public class AbilityTargetGameTest {
                 com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.CUSTOM);
         setInputConstant(aim, "radius", 3f);
         wire(model, activate, "next", aim, "trigger");
-        NodeModel where = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(0, 200));
+        NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
-        wire(model, where, "location", aim, "startLocation");
+        wire(model, where, MemberNodes.RESULT, aim, "startLocation");
         NodeModel later = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(400, 0));
         setInputConstant(later, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, PING);
         wire(model, aim, "validData", later, "trigger");
@@ -619,9 +622,9 @@ public class AbilityTargetGameTest {
                         .byName(confirmation));
         setInputConstant(wait, "radius", 3f);
         wire(model, activate, "next", wait, "trigger");
-        NodeModel where = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(0, 200));
+        NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
-        wire(model, where, "location", wait, "startLocation");
+        wire(model, where, MemberNodes.RESULT, wait, "startLocation");
         NodeModel mark = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, wait, "validData", mark, "trigger");

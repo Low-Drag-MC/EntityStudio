@@ -9,8 +9,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -32,13 +33,14 @@ import org.joml.Vector2f;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * <b>A guard, as an author builds one out of general nodes</b> — {@code Get Damage Angle} deciding what
+ * <b>A guard, as an author builds one out of general nodes</b> — {@code Is Damage Blockable} deciding what
  * comes from the front, {@code Knock Back} throwing the striker back, and a spec made, filled in with the
  * blow and applied ({@code Make Outgoing Spec} → {@code Assign Set By Caller Magnitude} →
  * {@code Apply Effect Spec}) paying for it out of stamina.
  *
  * <pre>
- * On Damage Incoming ─► angle, known ─► Branch(blockable) ─► Cancel Damage ─► Knock Back(causer, 1)
+ * On Damage Incoming ─► Get Damage Angle, Is Damage Direction Known ─► Branch(Is Damage Blockable) ─► Cancel Damage
+ *   ─► Knock Back(causer, 1)
  *   ─► pushed ─► Make Outgoing Spec(cost) ─► Assign Set By Caller Magnitude(cost, −amount) ─► Apply Effect Spec
  * </pre>
  *
@@ -62,22 +64,24 @@ public final class GuardGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel incoming = addEvent(model, Body.ON_DAMAGE_INCOMING, new Vector2f(0, 0));
-        NodeModel angle = addNode(model, EsCombatNodes.GetDamageAngle.class, new Vector2f(0, 300));
-        NodeModel keepAngle = setFrom(model, "angle", angle, "angle", 300, 0);
+        NodeModel angle = addFunction(model, CombatLibrary.class, "getDamageAngle", new Vector2f(0, 300));
+        NodeModel keepAngle = setFrom(model, "angle", angle, MemberNodes.RESULT, 300, 0);
         wire(model, incoming, "next", keepAngle, "trigger");
-        NodeModel keepKnown = setFrom(model, "known", angle, "known", 600, 0);
+        NodeModel known = addFunction(model, CombatLibrary.class, "isDamageDirectionKnown", new Vector2f(300, 300));
+        NodeModel keepKnown = setFrom(model, "known", known, MemberNodes.RESULT, 600, 0);
         wire(model, keepAngle, "next", keepKnown, "trigger");
+        NodeModel blockable = addFunction(model, CombatLibrary.class, "isDamageBlockable", new Vector2f(600, 300));
         NodeModel front = addNode(model, BranchNode.class, new Vector2f(900, 0));
         wire(model, keepKnown, "next", front, "in");
-        wire(model, angle, "blockable", front, "cond");
-        NodeModel refuse = addNode(model, EsCombatNodes.CancelDamage.class, new Vector2f(1200, 0));
+        wire(model, blockable, MemberNodes.RESULT, front, "cond");
+        NodeModel refuse = addFunction(model, DamageEvents.Incoming.class, "cancelDamage", new Vector2f(1200, 0));
         wire(model, front, "trueExec", refuse, "trigger");
 
-        NodeModel push = addNode(model, EsCombatNodes.KnockBack.class, new Vector2f(1500, 0));
-        wire(model, incoming, "causer", push, "target");
+        NodeModel push = addFunction(model, CombatLibrary.class, "knockBack", new Vector2f(1500, 0));
+        wire(model, incoming, "causer", push, "actor");
         setInputConstant(push, "strength", 1f);
         wire(model, refuse, "next", push, "trigger");
-        NodeModel keepPushed = setFrom(model, "pushed", push, "pushed", 1800, 0);
+        NodeModel keepPushed = setFrom(model, "pushed", push, MemberNodes.RESULT, 1800, 0);
         wire(model, push, "next", keepPushed, "trigger");
 
         NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec", new Vector2f(2100, 200));

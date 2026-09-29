@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
-import com.lowdragmc.entitystudio.runtime.script.EsCombatNodes;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -194,11 +194,11 @@ public final class EventEntriesGameTest {
         GraphAuthoring.wire(model, pulse, "next", each, "in");
         GraphAuthoring.wire(model, inside, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, each,
                 "list");
-        NodeModel bite = GraphAuthoring.addNode(model, EsCombatNodes.ApplyDamage.class, new Vector2f(600, 300));
-        GraphAuthoring.setInputConstant(bite, "amount", 1f);
+        NodeModel bite = GraphAuthoring.addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(600, 300));
+        GraphAuthoring.setInputConstant(bite, "baseDamage", 1f);
         GraphAuthoring.setInputConstant(bite, "damageType", "minecraft:magic");
         GraphAuthoring.wire(model, each, "body", bite, "trigger");
-        GraphAuthoring.wire(model, each, "item", bite, "target");
+        GraphAuthoring.wire(model, each, "item", bite, "damagedActor");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataFilter;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
@@ -53,7 +54,6 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
@@ -483,7 +483,7 @@ public final class WitheredGasExample {
 
         NodeModel aimFrom = addFunction(model, ESObject.class, "findObject", new Vector2f(260, 300));
         setInputConstant(aimFrom, "path", AIM_ORIGIN);
-        NodeModel start = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(520, 300));
+        NodeModel start = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(520, 300));
         setInputConstant(start, "locationType", TargetingLocation.Kind.OBJECT);
         wire(model, aimFrom, MemberNodes.RESULT, start, "sourceObject");
 
@@ -495,7 +495,7 @@ public final class WitheredGasExample {
         setInputConstant(aim, "reticleClass", reticle.toString());
         setInputConstant(aim, "reticleAoeScale", new Vector3f(BLAST_RADIUS, BLAST_RADIUS, BLAST_RADIUS));
         wire(model, keysOn, "next", aim, "trigger");
-        wire(model, start, "location", aim, "startLocation");
+        wire(model, start, MemberNodes.RESULT, aim, "startLocation");
 
         // put down: the blast is paid for
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(1360, -200));
@@ -509,20 +509,20 @@ public final class WitheredGasExample {
         wire(model, paid, "trueExec", play, "trigger");
 
         // ⚠️ Round where it was put down, not round the body: the point the player's copy sent, read off the data
-        NodeModel landed = addNode(model, EsTargetDataNodes.Get.class, new Vector2f(1880, 200));
+        NodeModel landed = addFunction(model, AbilitySystemLibrary.class, "getTargetDataEndPoint", new Vector2f(1880, 200));
         wire(model, aim, "data", landed, "targetData");
-        NodeModel centre = addNode(model, EsTargetDataNodes.MakeTargetingLocation.class, new Vector2f(2140, 200));
-        wire(model, landed, "endPoint", centre, "literalPosition");
+        NodeModel centre = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(2140, 200));
+        wire(model, landed, MemberNodes.RESULT, centre, "literalPosition");
         // everyone but the one casting it — Unreal's radius counts its caster unless told not to
-        NodeModel notSelf = addNode(model, EsTargetDataNodes.MakeFilter.class, new Vector2f(2140, 480));
+        NodeModel notSelf = addFunction(model, AbilitySystemLibrary.class, "makeFilterHandle", new Vector2f(2140, 480));
         setInputConstant(notSelf, "selfFilter", TargetDataFilter.Self.NO_SELF);
         NodeModel around = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(2400, -200));
         setOption(around, SpawnClassPins.CLASS_OPTION, TargetActorClasses.RADIUS.toString());
         setInputConstant(around, "confirmationType", WaitTargetDataTask.ConfirmationType.INSTANT);
         setInputConstant(around, "radius", BLAST_RADIUS);
         wire(model, play, "onBlendedIn", around, "trigger");
-        wire(model, centre, "location", around, "startLocation");
-        wire(model, notSelf, "filter", around, "filter");
+        wire(model, centre, MemberNodes.RESULT, around, "startLocation");
+        wire(model, notSelf, MemberNodes.RESULT, around, "filter");
 
         NodeModel apply = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",
                 new Vector2f(2720, -200));

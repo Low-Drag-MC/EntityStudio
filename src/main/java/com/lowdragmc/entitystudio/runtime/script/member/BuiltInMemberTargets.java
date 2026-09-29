@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.movement.MovementSettingsType;
 import com.lowdragmc.entitystudio.core.movement.MovementSettingsTypes;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -108,6 +110,12 @@ public final class BuiltInMemberTargets {
                 MemberTargets.fromRun(context -> context.extra(WarpEvents.RootMotionCall.class), false));
         MemberTargets.register(WarpEvents.ConditionCall.class,
                 MemberTargets.fromRun(context -> context.extra(WarpEvents.ConditionCall.class), false));
+        // what the hit an On Hit / On Take Hit run answers carries is asked of that hit; anywhere else there is none, and
+        // the questions answer their defaults, as the hit nodes did
+        MemberTargets.register(Hit.class, MemberTargets.fromRun(context -> context.extra(Hit.class), true));
+        // the damage an On Damage Incoming offers is refused or changed there alone — and a call anywhere else is said
+        MemberTargets.register(DamageEvents.Incoming.class,
+                MemberTargets.fromRun(context -> context.extra(DamageEvents.Incoming.class), false));
         // what steers a body is found from the body — wired, else the one the hit this run answers struck, else the
         // run's own — on every call, as the movement nodes aim: steering changes hands with what is mounted. A rider
         // keeps theirs, as the input and /es lock find it: the view is still theirs to aim, and to lock
