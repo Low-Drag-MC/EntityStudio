@@ -892,4 +892,70 @@ public final class RpcGameTest {
         assertEq(helper, "switched back on, it runs again", "nobody home", runner.variable("shouted"));
         helper.succeed();
     }
+
+    // ---- the first tick ----
+
+    /** Multicasts on its first tick, which is when a script's {@code Begin Play} runs. */
+    static final class FirstTickComponent extends ESComponent {
+
+        static final String TYPE = "es_test:first_tick";
+
+        @Nullable
+        Boolean sentOnFirstTick;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
+            builder.as(FirstTickComponent.class)
+                    .multicast("hello", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> {
+                    });
+        }
+
+        @Override
+        public void updateTick(float deltaSeconds) {
+            if (sentOnFirstTick == null) {
+                sentOnFirstTick = rpc("hello", "first");
+            }
+        }
+    }
+
+    private record FirstTickLibrary() implements AssetSource {
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB && PREFAB.toString().equals(ref)) {
+                ESObject root = new ESObject("Root");
+                root.addComponent(new FirstTickComponent());
+                return kind.cast(root);
+            }
+            return null;
+        }
+    }
+
+    /**
+     * ⭐ A call made in a tree's first tick is addressable. The slots used to be rebuilt only after the pump,
+     * so a {@code Begin Play} remote call from a client found no slot and was dropped ("no rpc slot on its
+     * entity yet") — every multi-client scenario whose script calls the server from {@code Begin Play} went
+     * red on it. On the server the same gap shows as a multicast that runs here and tells nobody.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallMadeInTheTreesFirstTickHasItsSlot(GameTestHelper helper) {
+        prepare(helper);
+        ESComponents.register(ESComponentType.of(FirstTickComponent.TYPE, FirstTickComponent::new));
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        ESAssets.installServer(ESAssets.of(new FirstTickLibrary()));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        FirstTickComponent component = ESEntityRuntime.find(entity, FirstTickComponent.class);
+        assertTrue(helper, "the tree built the component", component != null);
+        assertEq(helper, "and its first tick's multicast was sent, not stopped for want of a slot",
+                Boolean.TRUE, component.sentOnFirstTick);
+        helper.succeed();
+    }
 }

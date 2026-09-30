@@ -510,6 +510,14 @@ public final class ESEntityRuntime {
         if (ticking.isStale(shape)) {
             rebuildTicking(mounts, shape);
         }
+        // and the slots too: a tree's Begin Play runs in its first tick, and a remote call made there
+        // has to find the slot it is addressed by — a component's own table resolving while the tree
+        // is still being built (ScriptComponent.onEnable) refreshes against a runtime that has not
+        // registered the tree yet
+        if (shape != builtShape) {
+            builtShape = shape;
+            rebuildSlots(mounts);
+        }
         // each tree's timers before any component, as Unreal advances its timer manager at the
         // top of the world tick — a timer's callback then sees the world as the components will
         for (PrefabInstance tree : instances.values()) {
