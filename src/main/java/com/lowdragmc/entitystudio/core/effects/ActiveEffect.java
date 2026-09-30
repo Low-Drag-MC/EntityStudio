@@ -70,6 +70,14 @@ public final class ActiveEffect {
     private long replicatedStartTick;
     /** Whether a client made this in a prediction, and takes it back when the key resolves. */
     private boolean predicted;
+    /** Whether it has come off — Unreal's {@code IsPendingRemove}: what is part-way through it leaves it be. */
+    private boolean removed;
+    /** Whether it is still going on — see {@link #askRemoval}. */
+    private boolean goingOn;
+    /** Whether something asked for it to come off while it was going on, and how. */
+    private boolean removalAsked;
+    private boolean removalPremature;
+    private boolean removalRejected;
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
@@ -228,6 +236,52 @@ public final class ActiveEffect {
 
     void setPredicted(boolean predicted) {
         this.predicted = predicted;
+    }
+
+    /** Whether it has come off this body — Unreal's {@code IsPendingRemove}. */
+    public boolean isRemoved() {
+        return removed;
+    }
+
+    void markRemoved() {
+        this.removed = true;
+    }
+
+    boolean isGoingOn() {
+        return goingOn;
+    }
+
+    void setGoingOn(boolean goingOn) {
+        this.goingOn = goingOn;
+    }
+
+    /**
+     * ⚠️ Asks for it to come off once it has finished going on. Its modifiers, its tags and what its components hold go
+     * on one after another, and each can start something — a tag-triggered cure — that takes it off again: undone then,
+     * it would release what it had not taken yet, and then take it for good.
+     *
+     * @return false when it was asked already
+     */
+    boolean askRemoval(boolean premature, boolean predictionRejected) {
+        if (removalAsked) {
+            return false;
+        }
+        removalAsked = true;
+        removalPremature = premature;
+        removalRejected = predictionRejected;
+        return true;
+    }
+
+    boolean removalAsked() {
+        return removalAsked;
+    }
+
+    boolean removalPremature() {
+        return removalPremature;
+    }
+
+    boolean removalRejected() {
+        return removalRejected;
     }
 
     /**

@@ -68,6 +68,10 @@ public class EffectComponentsGameTest {
     private static final GameplayTag STUNNED = GameplayTag.of("state.granted.stunned");
     private static final GameplayTag TOTEM = GameplayTag.of("buff.granted.totem");
     private static final GameplayTag HEAVY = GameplayTag.of("attack.granted.heavy");
+    private static final String CURE = "estest:granted_cure";
+    private static final GameplayTag POISON = GameplayTag.of("effect.granted.poison");
+    private static final GameplayTag POISONED = GameplayTag.of("state.granted.poisoned");
+    private static final GameplayTag SICK = GameplayTag.of("state.granted.sick");
     private static final String MARK_SET = "estest:granted_marks";
     private static final String MARKS = "estest:granted_runs";
 
@@ -109,8 +113,29 @@ public class EffectComponentsGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /** {@code [Activate] → Remove Active Effects Matching Query(any(poison)) → Apply(mark) → End}: a cure. */
+    private static CompoundTag cures() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
+                new Vector2f(200, 0));
+        setInputConstant(cure, "query", "any(" + POISON.name() + ")");
+        wire(model, activate, "next", cure, "trigger");
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, MARK_REF);
+        wire(model, cure, "next", mark, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(600, 0));
+        wire(model, mark, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     private static AbilityDef ability(String ref) {
         return switch (ref) {
+            case CURE -> AbilityDef.of(CURE, cures(), AbilitySettings.NONE
+                    .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(
+                            POISONED.name())))
+                    .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)));
             case SWING -> AbilityDef.of(SWING, oneShot(), AbilitySettings.of(GameplayTagContainer.of(SWING_TAG),
                     null, null, null, null, "", ""));
             case CAST -> AbilityDef.of(CAST, waits());
@@ -207,6 +232,43 @@ public class EffectComponentsGameTest {
         ticks(f, 14);
         assertEq(helper, "it finished its run", 2f, f.runs(), EPS);
         assertEq(helper, "and the grant went with the end", 0L, f.grants(CAST));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A cure an effect granted, started by the tag a poison grants, takes the poison off as it lands</b> — a ward
+     * gives the body a cure whose trigger is {@code state.poisoned}, and the cure runs inside the poison's own
+     * application (doc 33 §26.7). The poison comes off whole — neither of its two tags held, the second of which it had
+     * not granted yet when the cure ran — and never bites, though it bites on application: Unreal's first bite is next
+     * tick, against a handle that names nothing by then.
+     *
+     * <p>⚠️ On the real body's tag counts, which do not go below none: undone part-way, the poison released the second
+     * tag before holding it, and then held it for good.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGrantedCureTakesAPoisonOffAsItLands(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        EffectDef ward = EffectDef.builder("estest:grant_ward").lasting(30f)
+                .component(new GrantAbilities(List.of(AbilityGrant.of(CURE)))).build();
+        EffectDef poison = EffectDef.builder("estest:grant_poison").lasting(5f).every(1f, true)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISON)))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(POISONED, SICK)))
+                .build();
+        f.system.applyEffect(EffectSpec.of(ward), 0);
+        assertEq(helper, "the ward granted the cure", 1L, f.grants(CURE));
+        float health = f.system.attribute(AttributeSets.HEALTH);
+
+        f.system.applyEffect(EffectSpec.of(poison), 0);
+
+        assertEq(helper, "the cure ran, started by the poison's tag", 1f, f.runs(), EPS);
+        assertEq(helper, "the poison is off", 0, f.system.getGameplayEffectCount("estest:grant_poison"));
+        assertEq(helper, "and never bit", health, f.system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "the tag that started the cure is not held", 0, f.system.tagCount(POISONED));
+        assertEq(helper, "nor the one it had not granted yet when the cure ran", 0, f.system.tagCount(SICK));
+        ticks(f, 30);
+        assertEq(helper, "and nothing bites later either", health, f.system.attribute(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 

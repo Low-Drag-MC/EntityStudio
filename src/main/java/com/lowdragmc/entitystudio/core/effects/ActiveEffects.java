@@ -341,7 +341,9 @@ public final class ActiveEffects {
         }
         if (allowed) {
             wake(effect);
-            if (def.isPeriodic() && def.executeOnApplication()) {
+            // ⚠️ Not for one that came off while it went on: Unreal's runs next tick, against a handle that by then
+            // names nothing (GameplayEffect.cpp:4500-4503, :3376-3381) — a poison cured as it lands does not bite
+            if (!effect.isRemoved() && def.isPeriodic() && def.executeOnApplication()) {
                 execute(spec, effect.stacks());
             }
         } else {
@@ -569,7 +571,7 @@ public final class ActiveEffects {
         boolean changed = false;
         long now = clock.getAsLong();
         for (ActiveEffect effect : List.copyOf(active)) {
-            if (!active.contains(effect)) {
+            if (effect.isRemoved()) {
                 continue;   // something earlier in this tick removed it
             }
             EffectDef def = effect.def();
@@ -599,6 +601,9 @@ public final class ActiveEffects {
                     setInhibited(effect, shouldBeInhibited);
                     woke = !shouldBeInhibited;
                     changed = true;
+                    if (effect.isRemoved()) {
+                        continue;   // what its waking started took it off
+                    }
                 }
             }
             // ⚠️ An inhibited effect's clocks run on, as Unreal's timers do — inhibition touches neither
@@ -613,6 +618,9 @@ public final class ActiveEffects {
 
             if (def.isPeriodic() && tickPeriod(effect, seconds, woke)) {
                 changed = true;
+            }
+            if (effect.isRemoved()) {
+                continue;   // a bite that killed, a cure it started
             }
 
             if (def.duration() == EffectDuration.HAS_DURATION) {
@@ -664,7 +672,7 @@ public final class ActiveEffects {
         effect.setUntilNextTick(effect.untilNextTick() - seconds);
         // ⚠️ A while rather than an if: a long frame must not silently swallow ticks, which
         // is what turns a damage-over-time into "less damage when the server is busy"
-        while (effect.untilNextTick() <= 0f) {
+        while (effect.untilNextTick() <= 0f && !effect.isRemoved()) {
             if (!effect.isInhibited()) {
                 executePeriod(effect);
                 executed = true;
@@ -752,12 +760,19 @@ public final class ActiveEffects {
      * told.
      */
     private boolean remove(ActiveEffect effect, boolean premature, boolean predictionRejected) {
+        if (effect.isRemoved()) {
+            return false;
+        }
+        if (effect.isGoingOn()) {
+            return effect.askRemoval(premature, predictionRejected);   // once it is whole — see wake
+        }
         if (effect.isMirror()) {
             return removeMirror(effect);   // a copy comes off as a copy: what removal brings is the authority's
         }
         if (!active.remove(effect)) {
             return false;
         }
+        effect.markRemoved();
         if (!effect.isInhibited()) {
             removeModifiers(effect);
             grantDynamicTags(effect, false);
@@ -873,9 +888,16 @@ public final class ActiveEffects {
      * it would do on the authority happens — no effects on removal.
      */
     public boolean removeMirror(ActiveEffect effect) {
-        if (!effect.isMirror() || !active.remove(effect)) {
+        if (!effect.isMirror() || effect.isRemoved()) {
             return false;
         }
+        if (effect.isGoingOn()) {
+            return effect.askRemoval(false, false);
+        }
+        if (!active.remove(effect)) {
+            return false;
+        }
+        effect.markRemoved();
         if (!effect.isInhibited()) {
             removeModifiers(effect);
             grantDynamicTags(effect, false);
@@ -919,15 +941,32 @@ public final class ActiveEffects {
      * ({@code GameplayEffect.cpp:4593-4741}, {@code AbilitySystemComponent.cpp:388-394}). The components are told it is
      * awake before the body's listener hears it was added, so what they grant — the effect's own tags among it — is on
      * by then; Unreal's ability grant comes a moment after that listener, ours a moment before.
+     *
+     * <p>⚠️⚠️ <b>Taken off while it goes on, it comes off once it is on</b> — a tag it grants starts a cure, the cure
+     * takes it off. Unreal grants an effect's tags in one batch whose delegates run after every count moved
+     * ({@code FGameplayTagCountContainer::UpdateTagCount}, {@code GameplayEffectTypes.h:1177-1198}), so its removal
+     * undoes a whole effect; ours go on one
+     * component at a time, and undone part-way the effect released what it had not taken yet — the count stays at
+     * none — and then took it for good. So the removal is held ({@link ActiveEffect#askRemoval}) and done here, still
+     * inside the application: from outside it the effect went on and came off. Inside, the cure's own graph reads it
+     * as still on until the application gets back here, where Unreal's reads it gone at once.
      */
     private void wake(ActiveEffect effect) {
-        effect.setInhibited(false);
-        addModifiers(effect);
-        grantDynamicTags(effect, true);
-        for (EffectComponent component : effect.def().components()) {
-            component.onInhibitionChanged(target, effect, false);
+        effect.setGoingOn(true);
+        try {
+            effect.setInhibited(false);
+            addModifiers(effect);
+            grantDynamicTags(effect, true);
+            for (EffectComponent component : effect.def().components()) {
+                component.onInhibitionChanged(target, effect, false);
+            }
+        } finally {
+            effect.setGoingOn(false);
         }
         listener.added(effect);
+        if (effect.removalAsked()) {
+            remove(effect, effect.removalPremature(), effect.removalRejected());
+        }
     }
 
     /**

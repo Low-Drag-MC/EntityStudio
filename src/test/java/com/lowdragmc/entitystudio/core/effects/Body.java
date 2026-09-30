@@ -26,6 +26,10 @@ final class Body implements EffectComponent.EffectTarget {
     final Map<String, EffectDef> library = new HashMap<>();
     final ActiveEffects effects = new ActiveEffects(this);
     final List<String> cancelled = new ArrayList<>();
+    /** How many holders each tag has — what the real body counts, and what a leak shows up in. */
+    final Map<GameplayTag, Integer> tagCounts = new HashMap<>();
+    /** Told of each tag as it goes on, after it went on — where a tag-triggered ability would start. */
+    java.util.function.Consumer<GameplayTag> onTagAdded = tag -> { };
     float nextRandom = 0f;
 
     Body() {
@@ -48,11 +52,20 @@ final class Body implements EffectComponent.EffectTarget {
     @Override
     public void addTag(GameplayTag tag, int count) {
         tags.add(tag);
+        tagCounts.merge(tag, count, Integer::sum);
+        onTagAdded.accept(tag);
     }
 
     @Override
     public void removeTag(GameplayTag tag, int count) {
         tags.remove(tag);
+        // never below none, as GameplayTagCountContainer counts: a release of what nobody holds is lost, so a grant
+        // that comes after it is held for good
+        tagCounts.put(tag, Math.max(0, tagCount(tag) - count));
+    }
+
+    int tagCount(GameplayTag tag) {
+        return tagCounts.getOrDefault(tag, 0);
     }
 
     @Override
