@@ -93,10 +93,10 @@ public final class ExecutionOutput {
      * @param magnitude how much
      */
     @ScriptCallable(name = "addOutputModifier")
-    public void addOutputModifierFromScript(String attribute, @ScriptPin(defaultValue = "ADD_BASE") ModOp op,
-                                            float magnitude) {
+    public void addOutputModifierFromScript(com.lowdragmc.entitystudio.core.attributes.AttributeRef attribute,
+                                            @ScriptPin(defaultValue = "ADD_BASE") ModOp op, float magnitude) {
         if (attribute != null && !attribute.isEmpty()) {
-            addOutputModifier(attribute, op == null ? ModOp.ADD_BASE : op, magnitude);
+            addOutputModifier(attribute.id(), op == null ? ModOp.ADD_BASE : op, magnitude);
         }
     }
 

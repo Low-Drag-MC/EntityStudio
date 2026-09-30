@@ -97,6 +97,13 @@ public final class PinTypes {
         register(GameplayTagQuery.class, new PinType(EsTagTypeHandles.TAG_QUERY,
                 value -> value instanceof GameplayTagQuery query ? query : GameplayTagQuery.tryParse(value.toString()),
                 value -> ((GameplayTagQuery) value).write()));
+        // an attribute rides as its id, as a tag rides as its name: a String wires in, and the pin draws the picker
+        register(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class, new PinType(EsScriptTypeHandles.ATTRIBUTE,
+                value -> value instanceof com.lowdragmc.entitystudio.core.attributes.AttributeRef ref ? ref
+                        : com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(value.toString()),
+                value -> ((com.lowdragmc.entitystudio.core.attributes.AttributeRef) value).id()));
+        registerZero(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
+                () -> com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY);
         registerZero(GameplayTag.class, () -> GameplayTag.NONE);
         registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);

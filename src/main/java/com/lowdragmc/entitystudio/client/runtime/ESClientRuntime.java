@@ -88,6 +88,10 @@ public final class ESClientRuntime {
                 // and how those components find assets and draw their reference rows: the runtime
                 // declares what it needs, the editor layer supplies it (design doc 17 §3)
                 com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge.install();
+                // and the pickers of a script's pins whose choices only this side knows: the FX it can
+                // see, and the attributes Java and its library declare
+                com.lowdragmc.entitystudio.client.fx.FxPickers.registerPinEditor();
+                com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator.registerPinEditor();
                 // and what a component with nothing to look at shows the author in the viewport —
                 // a camera is invisible until something draws its frustum
                 com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos.register();

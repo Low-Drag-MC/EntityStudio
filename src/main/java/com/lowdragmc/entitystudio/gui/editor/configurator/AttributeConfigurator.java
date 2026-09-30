@@ -72,6 +72,20 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
     }
 
     /**
+     * The same picker as the editor of a script's attribute pin ({@code EsScriptTypeHandles.ATTRIBUTE}) — set from the
+     * client, because the attributes an author wrote live in the editor's library. Unlabelled, as every inline pin
+     * editor is; an empty pin is legal (it reads nothing), so empty is offered.
+     */
+    public static void registerPinEditor() {
+        com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.setCustomConfigurable(
+                com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.ATTRIBUTE, (value, type) ->
+                        com.lowdragmc.lowdraglib2.configurator.IConfigurable.create(group ->
+                                group.addConfigurator(new AttributeConfigurator("",
+                                        () -> value.getValue() instanceof String id ? id : "", value::setValue,
+                                        true, true))));
+    }
+
+    /**
      * What a <b>list row</b> reads: the id and what it is. Public for the same reason the tag
      * picker's {@link GameplayTagConfigurator#describe} is — the field/list split is the rule.
      */

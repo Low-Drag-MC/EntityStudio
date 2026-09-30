@@ -228,14 +228,20 @@ public final class EsAbilityTaskNodes {
 
         @ExecInputPort
         public ExecutionFlow trigger;
-        /** The attribute's id, {@code namespace:path} — the same spelling {@code Get Attribute} takes. */
-        @InputPort
-        public String attribute = "";
         @ExecOutputPort
         public ExecutionFlow changed;
         /** What it is now. */
         @OutputPort
         public float value;
+
+        /** The attribute, picked as Get Float Attribute's is — the same id either way. */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            ctx.addInputPort("attribute", EsScriptTypeHandles.ATTRIBUTE)
+                    .withDisplayName(Component.translatable("kg.pin.attribute"))
+                    .withDefaultValue("")
+                    .build();
+        }
 
         @Override
         public void execute(ExecContext ctx) {

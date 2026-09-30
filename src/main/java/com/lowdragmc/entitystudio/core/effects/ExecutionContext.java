@@ -272,14 +272,14 @@ public final class ExecutionContext {
      *                    threw it. Only means anything on the source side: a target is read live
      */
     @ScriptCallable(pure = true)
-    public float captureAttribute(String attribute,
+    public float captureAttribute(com.lowdragmc.entitystudio.core.attributes.AttributeRef attribute,
                                   @ScriptPin(defaultValue = "TARGET") AttributeCapture.Side side,
                                   @ScriptPin(defaultValue = "MAGNITUDE") AttributeCapture.Calculation calculation,
                                   @ScriptPin(defaultValue = "true") boolean snapshot) {
         if (attribute == null || attribute.isEmpty()) {
             return 0f;
         }
-        return capture(new AttributeCapture(com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(attribute),
+        return capture(new AttributeCapture(attribute,
                 side == null ? AttributeCapture.Side.TARGET : side,
                 calculation == null ? AttributeCapture.Calculation.MAGNITUDE : calculation, snapshot));
     }

@@ -3212,8 +3212,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param attribute the attribute, {@code es:health} style
      */
     @ScriptCallable(pure = true, category = "es_effects")
-    public float getFloatAttribute(String attribute) {
-        return attributes.current(AttributeRef.of(attribute).id());
+    public float getFloatAttribute(AttributeRef attribute) {
+        return attribute == null ? 0f : attributes.current(attribute.id());
     }
 
     /**
@@ -3223,8 +3223,8 @@ public class AbilitySystemComponent extends ESComponent
      * @param attribute the attribute, {@code es:health} style
      */
     @ScriptCallable(pure = true, category = "es_effects")
-    public float getFloatAttributeBase(String attribute) {
-        return attributes.base(AttributeRef.of(attribute).id());
+    public float getFloatAttributeBase(AttributeRef attribute) {
+        return attribute == null ? 0f : attributes.base(attribute.id());
     }
 
     /**

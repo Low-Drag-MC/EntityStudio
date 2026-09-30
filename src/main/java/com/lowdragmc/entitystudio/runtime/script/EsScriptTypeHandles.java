@@ -108,6 +108,14 @@ public final class EsScriptTypeHandles {
      */
     public static final TypeHandle FX_ASSET = TypeHandleHelpers.customType(String.class, "ES_FX_ASSET", "FX Asset");
 
+    /**
+     * An attribute, by its id ({@code es:health}) — Unreal's {@code FGameplayAttribute} pin. Edited as a search over
+     * every attribute Java registered and the library declares; the editor is the client's to set
+     * ({@code AttributeConfigurator.registerPinEditor}), since the authored ones live in its library. A plain
+     * {@code String} still wires in, as into a tag pin.
+     */
+    public static final TypeHandle ATTRIBUTE = TypeHandleHelpers.customType(String.class, "ES_ATTRIBUTE", "Attribute");
+
     /** The colour a component pin is drawn in — the bare {@code ESComponent} one, and each component class's own. */
     public static final int COMPONENT_COLOR = 0xFF8FD18F;
 
@@ -166,6 +174,8 @@ public final class EsScriptTypeHandles {
         }));
         TypeHandleHelpers.setCustomColor(FX_ASSET, 0xFFC79BFF);
         TypeHandleHelpers.setCustomDefaultValue(FX_ASSET, () -> "");
+        TypeHandleHelpers.setCustomColor(ATTRIBUTE, 0xFF6FA8E0);
+        TypeHandleHelpers.setCustomDefaultValue(ATTRIBUTE, () -> "");
         TypeHandleHelpers.setCustomColor(EVENT, 0xFFE0A0A0);
         TypeHandleHelpers.setCustomDefaultValue(EVENT, () -> "");
         TypeHandleHelpers.setCustomConfigurable(EVENT, (value, type) -> IConfigurable.create(group ->

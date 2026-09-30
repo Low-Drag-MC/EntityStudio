@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
@@ -65,6 +66,7 @@ public class ScriptMembersScenario implements UIScenario {
     private static final String MATCHES_TAG = "Matches Tag";
     private static final String SET_GROUND_MODE = "Set Ground Movement Mode";
     private static final String SPAWN_FX = "Spawn FX";
+    private static final String GET_FLOAT_ATTRIBUTE = "Get Float Attribute";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -280,6 +282,39 @@ public class ScriptMembersScenario implements UIScenario {
                         }
                     }
                     ctx.log("the FX pin is not drawn");
+                    return false;
+                });
+
+        // ---- an attribute pin: every attribute Java registered and the library declares, searched
+        float[] forAttribute = new float[2];
+        s.step("find canvas no node covers, for Get Float Attribute", ctx -> {
+            Vector2f point = emptyCanvasPoint(ctx);
+            forAttribute[0] = point.x;
+            forAttribute[1] = point.y;
+        });
+        EsUiTest.rightClickPoint(s, "right-click it for Get Float Attribute", ctx -> forAttribute);
+        EsUiTest.clickMenuLeaf(s, "Add Node for Get Float Attribute", "Add Node");
+        s.waitUntil("the node menu is open for Get Float Attribute", ctx -> library(ctx).getParent() != null)
+                .type("get float attribute")
+                .waitUntil("typing finds Get Float Attribute", ctx ->
+                        row(library(ctx).searchTree, GET_FLOAT_ATTRIBUTE) != null);
+        EsUiTest.doubleClick(s, "place Get Float Attribute",
+                ctx -> centre(row(library(ctx).searchTree, GET_FLOAT_ATTRIBUTE)));
+        s.waitUntil("Get Float Attribute is in the graph", ctx -> library(ctx).getParent() == null
+                        && placed(ctx, "getFloatAttribute") != null)
+                .check("its attribute pin draws the attribute search, not a text box", ctx -> {
+                    PortModel attribute = placed(ctx, "getFloatAttribute").getInputsById().get("attribute");
+                    List<PortElement> ports = new ArrayList<>();
+                    collect(scriptView(ctx).getCurrentView(), PortElement.class, ports);
+                    for (PortElement port : ports) {
+                        if (port.getModel() == attribute) {
+                            List<AttributeConfigurator> pickers = new ArrayList<>();
+                            collect(port, AttributeConfigurator.class, pickers);
+                            ctx.log(pickers.size() + " attribute pickers on the pin");
+                            return pickers.size() == 1;
+                        }
+                    }
+                    ctx.log("the attribute pin is not drawn");
                     return false;
                 })
                 .check("and nothing logged an error on the way", ctx -> {
