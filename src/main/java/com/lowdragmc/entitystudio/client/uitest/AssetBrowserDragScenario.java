@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -80,25 +79,7 @@ public class AssetBrowserDragScenario implements UIScenario {
             DialogSizeStore.put(SELECTOR, 200, 150);
         });
         s.step("write a model file", ctx -> ctx.put(MODEL, ModelImportScenario.writeFixture()));
-        s.step("put a mesh renderer with no mesh in the prefab, and select it", ctx -> {
-            var editor = EsUiTest.editor(ctx);
-            ESObject object = new ESObject("DragTarget");
-            MeshRendererComponent renderer = new MeshRendererComponent();
-            object.addComponent(renderer);
-            editor.prefabRoot().addChild(object);
-            ctx.put(RENDERER, renderer);
-            editor.onObjectSelected(object);
-        }).settleMs(600);
-        // a new component's group opens folded; the name on its header bar opens it
-        EsUiTest.clickPoint(s, "unfold the mesh renderer in the Inspector", ctx -> {
-            var icons = EsUiTest.descendantsWithIdPrefix(EsUiTest.editor(ctx).rootWindow,
-                    "es_component_icon_" + renderer(ctx).type());
-            ctx.require("the Inspector has a mesh renderer header", icons.size() == 1);
-            UIElement icon = icons.get(0);
-            return new float[]{icon.getPositionX() + icon.getSizeWidth() + 30f,
-                    icon.getPositionY() + icon.getSizeHeight() / 2f};
-        });
-        s.waitUntil("the mesh row is on screen", ctx -> meshPick(ctx) != null);
+        EsUiTest.selectNewMeshRenderer(s, RENDERER);
 
         // ---- 1. the user's gesture: a new folder, a model dropped on it, imported as a mesh
         s.step("show a new folder in the asset browser", ctx -> {
@@ -279,12 +260,7 @@ public class AssetBrowserDragScenario implements UIScenario {
     /** The mesh row's picker box: the renderer's first asset row, the material rows following it. */
     @Nullable
     private static UIElement meshPick(TestContext ctx) {
-        for (UIElement pick : EsUiTest.descendantsWithIdPrefix(EsUiTest.editor(ctx).rootWindow, "es_asset_pick")) {
-            if (pick.isDisplayed() && pick.getSizeWidth() > 0 && pick.getSizeHeight() > 0) {
-                return pick;
-            }
-        }
-        return null;
+        return EsUiTest.firstAssetPick(ctx);
     }
 
     /** The asset browser's cell for the resource called {@code name}, or null while it is not in the grid. */

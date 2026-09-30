@@ -1168,6 +1168,43 @@ public final class EsUiTest {
         return instance.eventGraphsReadyForWorker();
     }
 
+    // ---- a reference row to drop onto ----
+
+    /**
+     * An object carrying a mesh renderer with no mesh, selected, its group unfolded: a mesh row on screen
+     * for an asset to be dropped onto. The renderer is put in the context under {@code key}.
+     */
+    public static void selectNewMeshRenderer(ScenarioBuilder s, String key) {
+        s.step("put a mesh renderer with no mesh in the prefab, and select it", ctx -> {
+            ESObject object = new ESObject("DragTarget");
+            var renderer = new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent();
+            object.addComponent(renderer);
+            editor(ctx).prefabRoot().addChild(object);
+            ctx.put(key, renderer);
+            editor(ctx).onObjectSelected(object);
+        }).settleMs(600);
+        // a new component's group opens folded; the name on its header bar opens it
+        clickPoint(s, "unfold the mesh renderer in the Inspector", ctx -> {
+            var icons = descendantsWithIdPrefix(editor(ctx).rootWindow, "es_component_icon_mesh_renderer");
+            ctx.require("the Inspector has a mesh renderer header", icons.size() == 1);
+            UIElement icon = icons.get(0);
+            return new float[]{icon.getPositionX() + icon.getSizeWidth() + 30f,
+                    icon.getPositionY() + icon.getSizeHeight() / 2f};
+        });
+        s.waitUntil("the mesh row is on screen", ctx -> firstAssetPick(ctx) != null);
+    }
+
+    /** The first asset row's picker box on screen — with {@link #selectNewMeshRenderer}, its mesh row. */
+    @Nullable
+    public static UIElement firstAssetPick(TestContext ctx) {
+        for (UIElement pick : descendantsWithIdPrefix(editor(ctx).rootWindow, "es_asset_pick")) {
+            if (pick.isDisplayed() && pick.getSizeWidth() > 0 && pick.getSizeHeight() > 0) {
+                return pick;
+            }
+        }
+        return null;
+    }
+
     // ---- gestures ----
 
     /** Resolves a selector to its centre, for {@link #drag}. */
