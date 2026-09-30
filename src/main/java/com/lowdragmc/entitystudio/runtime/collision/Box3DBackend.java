@@ -131,6 +131,12 @@ public final class Box3DBackend implements CollisionBackend {
         return ensureLoaded();
     }
 
+    @Override
+    public String describe() {
+        return ensureLoaded() ? "Box3D " + B3.GetVersionMajor() + "." + B3.GetVersionMinor() + "." + B3.GetVersionRevision()
+                : "Box3D, natives not loaded";
+    }
+
     @Nullable
     @Override
     public World createWorld() {

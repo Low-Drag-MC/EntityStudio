@@ -510,6 +510,17 @@ dependencies {
     libraries("com.github.xpenatan.jParser:runtime-desktop-jni_linux_x64:${jparser}")
     libraries("com.github.xpenatan.jParser:runtime-desktop-jni_mac_x64:${jparser}")
     libraries("com.github.xpenatan.jParser:runtime-desktop-jni_mac_arm64:${jparser}")
+    // ⚠️⚠️⚠️ And bundled. `libraries` is compile + dev runs only, so every build before this one shipped
+    // without Box3D and died on the first collider with NoClassDefFoundError — nothing in dev can see it.
+    // jarJar takes no transitives, so this is the whole closure, listed: shared-jni's three jParser jars
+    // (its POM), and desktop-jni's natives with the per-platform jParser glue beside them.
+    ['shared-jni', 'desktop-jni'].each { artifact ->
+        jarJar(group: 'com.github.xpenatan.jBox3D', name: artifact) { version { require jbox3d } }
+    }
+    ['api-core', 'loader-core', 'runtime-jni', 'runtime-desktop-jni_windows_x64', 'runtime-desktop-jni_linux_x64',
+     'runtime-desktop-jni_mac_x64', 'runtime-desktop-jni_mac_arm64'].each { artifact ->
+        jarJar(group: 'com.github.xpenatan.jParser', name: artifact) { version { require jparser } }
+    }
 
     // KilaGraph — no `all` classifier is published; see the LDLib2 note above. `require` for the
     // same reason: Photon depends on KilaGraph, so a preference here would lose to it.

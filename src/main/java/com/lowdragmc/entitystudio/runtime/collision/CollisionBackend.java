@@ -48,6 +48,11 @@ public interface CollisionBackend {
     /** Whether this backend can actually answer anything — false for the degraded one. */
     boolean isAvailable();
 
+    /** What this backend is, for {@code /es collision stats} — and for a degraded one, why. */
+    default String describe() {
+        return getClass().getSimpleName();
+    }
+
     /**
      * A world of query volumes, one per level per side.
      *

@@ -39,6 +39,11 @@ public final class NoCollisionBackend implements CollisionBackend {
         return false;
     }
 
+    @Override
+    public String describe() {
+        return "none — " + reason;
+    }
+
     /**
      * An empty world, and the warning said once.
      *

@@ -6,6 +6,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -52,8 +54,10 @@ final class Box3DNatives {
             return false;
         }
         try {
-            byte[][] libraries = {read("runtime" + suffix), read("box3d" + suffix)};
-            String[] names = {found("runtime" + suffix), found("box3d" + suffix)};
+            Found runtime = find("runtime" + suffix);
+            Found box3d = find("box3d" + suffix);
+            byte[][] libraries = {read(runtime), read(box3d)};
+            String[] names = {runtime.name(), box3d.name()};
             Path dir = sharedDirectory(libraries);
             sweepOldDirectories(dir);
             // runtime first: box3d is linked against jParser's glue
@@ -144,28 +148,50 @@ final class Box3DNatives {
         return null;
     }
 
+    /** A library found: which loader has it, and which of its two names it goes by there. */
+    private record Found(ClassLoader loader, String name) {
+    }
+
     /**
-     * One library's bytes, out of the jars.
+     * Where a library is, asked of the binding's own loader first.
      *
-     * <p>⚠️ {@code ClassLoader}, not {@code Class} — see the class note. The prefixed name is tried
-     * first because that is what a non-Windows build is called ({@code libbox3d64.so}); the plain
-     * one is the Windows shape.
+     * <p>⚠️ {@code ClassLoader}, not {@code Class} — see the class note. And the <b>binding's</b> loader before
+     * ours: in a released jar the binding and its native jars are libraries NeoForge puts in a layer below the
+     * mods, and a mod's loader looks for a resource with no package only among the mods' own jars — measured on a
+     * production server, ours answered "not on the classpath" for a library sitting in the jar beside the binding.
+     * In a dev run everything is on one classpath and every loader finds it.
+     *
+     * <p>The prefixed name is tried first because that is what a non-Windows build is called
+     * ({@code libbox3d64.so}); the plain one is the Windows shape.
      */
-    private static byte[] read(String name) throws Exception {
-        ClassLoader loader = Box3DNatives.class.getClassLoader();
-        InputStream in = loader.getResourceAsStream(found(name));
+    private static Found find(String name) {
+        List<ClassLoader> loaders = new ArrayList<>();
+        for (ClassLoader loader : new ClassLoader[]{com.github.xpenatan.box3d.B3.class.getClassLoader(),
+                Box3DNatives.class.getClassLoader(), Thread.currentThread().getContextClassLoader()}) {
+            if (loader != null && !loaders.contains(loader)) {
+                loaders.add(loader);
+            }
+        }
+        for (ClassLoader loader : loaders) {
+            for (String candidate : new String[]{"lib" + name, name}) {
+                if (loader.getResource(candidate) != null) {
+                    return new Found(loader, candidate);
+                }
+            }
+        }
+        throw new IllegalStateException("neither 'lib" + name + "' nor '" + name
+                + "' is on the classpath — the platform artifact is missing from the build");
+    }
+
+    /** One library's bytes, out of the jar {@link #find} found it in. */
+    private static byte[] read(Found library) throws Exception {
+        InputStream in = library.loader().getResourceAsStream(library.name());
         if (in == null) {
-            throw new IllegalStateException("neither 'lib" + name + "' nor '" + name
-                    + "' is on the classpath — the platform artifact is missing from the build");
+            throw new IllegalStateException(library.name() + " was listed and could not be read");
         }
         try (InputStream stream = in) {
             return stream.readAllBytes();
         }
-    }
-
-    /** Which of the two names the library goes by on this classpath. */
-    private static String found(String name) {
-        return Box3DNatives.class.getClassLoader().getResource("lib" + name) != null ? "lib" + name : name;
     }
 
     /**

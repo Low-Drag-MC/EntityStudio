@@ -72,12 +72,22 @@ public final class CollisionWorld {
      * <p>{@link Box3DBackend} when its natives loaded, and {@link NoCollisionBackend} when they did
      * not — which is a supported state rather than a failure, because the bindings ship no
      * linux-arm64 build and that is an ordinary machine to run a server on.
+     *
+     * <p>⚠️ The same when the binding's <b>classes</b> are missing, not just its natives: a jar built
+     * without them shipped once, and the {@code NoClassDefFoundError} took the game down on the first
+     * collider instead of turning collision queries off.
      */
     public static synchronized CollisionBackend backend() {
         if (backend == null) {
-            Box3DBackend box3d = new Box3DBackend();
-            backend = box3d.isAvailable() ? box3d
-                    : new NoCollisionBackend("no Box3D native loaded for this platform");
+            try {
+                Box3DBackend box3d = new Box3DBackend();
+                backend = box3d.isAvailable() ? box3d
+                        : new NoCollisionBackend("no Box3D native loaded for this platform");
+            } catch (LinkageError missing) {
+                EntityStudio.LOGGER.error("[es] the Box3D binding is missing from this build; collision queries are off",
+                        missing);
+                backend = new NoCollisionBackend("the Box3D binding is missing from this build");
+            }
         }
         return backend;
     }
