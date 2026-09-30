@@ -1079,7 +1079,9 @@ public abstract class MovementComponent extends ESComponent
      * body watched from another client answers zero, as a simulated proxy's last input is zero in Unreal.
      *
      * @implNote Not Mover's {@code GetMovementIntent}, which reads the intent the mode worked out into the sync state
-     * and so reaches every client ({@code MoverComponent.cpp:2213-2221}): our sync state does not carry one yet.
+     * and so reaches every client ({@code MoverComponent.cpp:2213-2221}). Ours carries that too
+     * ({@link com.lowdragmc.entitystudio.core.movement.MoveState#moveDirectionIntent}, replicated to watchers); only
+     * the getter is missing.
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = {"movement intent", "requested move", "input vector"})
     public Vector3f getLastInputVector() {
