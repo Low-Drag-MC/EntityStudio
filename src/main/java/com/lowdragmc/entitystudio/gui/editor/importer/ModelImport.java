@@ -124,18 +124,21 @@ public final class ModelImport {
      * textures. A texture file already there with the same bytes is used as it is instead of written
      * again, so importing the parts of one model in two goes does not leave copies.
      *
-     * <p>⚠️ <b>The folder becomes a provider for every type written into it</b>, the way a panel's "New → file"
-     * makes one: without that the files resolve by path and no panel or picker lists them.
+     * <p>The files are referenced by their path, so they work wherever they are. Whether the panels and pickers
+     * list them is the author's choice, asked in the dialog: {@code listFolder} makes the folder a provider of
+     * every type written into it, the way a panel's "New → file" makes one.
      *
      * @param issues what went wrong on the way is added here
      * @return what was written, in the order it was
      */
     public static List<Written> intoFolder(Scan scan, ImportSelection selection, File folder,
-                                           OnConflict onConflict, List<ImportIssue> issues) {
+                                           OnConflict onConflict, boolean listFolder, List<ImportIssue> issues) {
         List<Written> written = writeAssets(scan, selection, folder, onConflict,
                 file -> new FilePath(file).getPathWithType(), issues);
-        written.stream().map(Written::kind).filter(java.util.Objects::nonNull).distinct()
-                .forEach(kind -> com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.at(kind.resource(), folder));
+        if (listFolder) {
+            written.stream().map(Written::kind).filter(java.util.Objects::nonNull).distinct()
+                    .forEach(kind -> com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.at(kind.resource(), folder));
+        }
         // the libraries answer from what they last read: a file written under a known path, or one
         // they looked for and did not find a moment ago, is only seen after they forget
         for (ImportedKind kind : ImportedKind.values()) {

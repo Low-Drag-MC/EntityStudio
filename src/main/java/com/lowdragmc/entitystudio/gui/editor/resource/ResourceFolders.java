@@ -64,6 +64,18 @@ public final class ResourceFolders {
      * what makes files a person chose to write there (an import's separate assets) show up in the type's panel.
      */
     public static <T> FileResourceProvider<T> at(Resource<T> resource, File dir) {
+        var found = find(resource, dir);
+        if (found != null) {
+            return found;
+        }
+        FileResourceProvider<T> made = new FileResourceProvider<>(resource.getResourceInstance(), dir);
+        resource.getResourceInstance().addCustomProvider(made);
+        return made;
+    }
+
+    /** The type's provider on {@code dir}, or null when the folder is not one — asked without making one. */
+    @Nullable
+    public static <T> FileResourceProvider<T> find(Resource<T> resource, File dir) {
         var instance = resource.getResourceInstance();
         for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
             for (var providers : byType.values()) {
@@ -74,9 +86,7 @@ public final class ResourceFolders {
                 }
             }
         }
-        FileResourceProvider<T> made = new FileResourceProvider<>(instance, dir);
-        instance.addCustomProvider(made);
-        return made;
+        return null;
     }
 
     private static boolean sameFolder(File a, File b) {

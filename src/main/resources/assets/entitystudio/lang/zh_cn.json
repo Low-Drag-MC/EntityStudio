@@ -816,6 +816,8 @@
   "es.import.conflict.keep_both": "保留两者",
   "es.import.conflict.replace": "替换",
   "es.import.destination": "文件夹",
+  "es.import.list_folder": "列入资源面板",
+  "es.import.list_folder.tips": "把这个文件夹加进写入的每一类资源的面板，面板上会多出它的标签页，选择器也会列出这些资产。勾不勾都按路径引用，从资源浏览器拖出来都能用。",
   "es.import.settings": "设置",
   "es.import.issues": "报告",
   "es.import.row.replaces": "%s（替换已有的同名资产）",

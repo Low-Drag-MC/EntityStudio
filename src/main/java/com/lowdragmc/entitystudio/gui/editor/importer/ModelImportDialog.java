@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -91,6 +93,8 @@ public final class ModelImportDialog {
     private Mode mode;
     private File folder;
     private ModelImport.OnConflict onConflict = ModelImport.OnConflict.KEEP_BOTH;
+    /** Whether the folder is made a provider of each type written into it; off unless the author asks. */
+    private boolean listFolder;
     private ImportSettings settings;
     /** Set by a change that alters which rows exist; they are rebuilt on the next tick. */
     private boolean rebuild;
@@ -261,6 +265,13 @@ public final class ModelImportDialog {
         } else {
             group.addConfigurator(text(Component.translatable("es.import.mode.assets.tips")));
             group.addConfigurator(destinationRow());
+            if (kinds().stream().anyMatch(kind -> ResourceFolders.find(kind.resource(), folder) == null)) {
+                var list = new BooleanConfigurator("es.import.list_folder", () -> listFolder,
+                        value -> listFolder = value, false, true);
+                list.setTips("es.import.list_folder.tips");
+                list.setId("es_import_list_folder");
+                group.addConfigurator(list);
+            }
             if (anyConflict()) {
                 group.addConfigurator(conflictRow("es.import.conflict.replace"));
             }
@@ -455,7 +466,7 @@ public final class ModelImportDialog {
                 .equals(scan.settings().withSelection(ImportSelection.ALL)) ? scan : ModelImport.scan(file, settings);
         List<ImportIssue> issues = new ArrayList<>(converted.result().issues());
         List<ModelImport.Written> written = converted.failed() ? List.of()
-                : ModelImport.intoFolder(converted, settings.selection(), folder, onConflict, issues);
+                : ModelImport.intoFolder(converted, settings.selection(), folder, onConflict, listFolder, issues);
         end(null);
         List<Component> summary = new ArrayList<>();
         if (written.isEmpty()) {

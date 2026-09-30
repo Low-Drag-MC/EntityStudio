@@ -79,7 +79,7 @@ public class ModelImportScenario implements UIScenario {
     private static final String BASE = "es_import_probe";
     private static final String WAVE = "EsImportWave";
     private static final String SPIN = "EsImportSpin";
-    private static final String HAND = "EsImportHand";
+    static final String HAND = "EsImportHand";
     private static final String PAINT = "EsImportPaint";
     private static final String TEXTURE = "es_import_paint";
 
@@ -159,7 +159,8 @@ public class ModelImportScenario implements UIScenario {
         s.waitUntil("the dialog opened", ctx -> ctx.exists("#es_import_dialog"))
                 .check("only the materials are listed, and no setting, since none reaches a material",
                         ctx -> ticked(ctx, "#es_import_kind_material") && !ctx.exists("#es_import_group_animation")
-                                && !ctx.exists("#es_import_mode_source") && !ctx.exists("#es_import_settings"));
+                                && !ctx.exists("#es_import_mode_source") && !ctx.exists("#es_import_settings"))
+                .check("and nothing asks to list the folder: it is the panel's own", ctx -> !ctx.exists("#es_import_list_folder"));
         // ⚠️ a dialog closes itself when the focus leaves it, and the folder picker is another dialog
         EsUiTest.clickPoint(s, "open the folder picker", EsUiTest.at("#es_import_browse"));
         s.waitUntil("the folder picker came up", ctx -> ctx.query().type(Dialog.class).count() >= 2)
@@ -311,13 +312,25 @@ public class ModelImportScenario implements UIScenario {
 
         // ------------------------------------------------ separate assets into a folder of their own
         //
-        // ⚠️ Written to a folder no provider was on, the files resolved by path and no panel or picker listed
-        // them. The folder is made a provider for each type written, as a panel's "New → file" would.
-        s.timeoutMs(60_000).step("write the parts into a folder of their own", ctx -> {
+        // The files are referenced by their path, so they work in a folder no provider is on. Whether the panels
+        // and pickers list them is the author's to say ("List in resource panels", off unless ticked); when they
+        // do, the folder is made a provider for each type written, as a panel's "New → file" would.
+        s.timeoutMs(60_000).step("write the parts into a folder of their own, not listed", ctx -> {
             List<com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue> issues = new ArrayList<>();
             var written = ModelImport.intoFolder(ModelImport.scan(ctx.get(FILE), ImportSettings.DEFAULT),
-                    ImportSelection.ALL, ELSEWHERE, ModelImport.OnConflict.REPLACE, issues);
+                    ImportSelection.ALL, ELSEWHERE, ModelImport.OnConflict.REPLACE, false, issues);
             ctx.log("wrote " + written.size() + " files, issues " + issues);
+            ctx.require("something was written", !written.isEmpty());
+        }).check("no panel has a tab on that folder", ctx -> providerOn(ClipResource.INSTANCE, ELSEWHERE) == null
+                        && providerOn(MaterialResource.INSTANCE, ELSEWHERE) == null
+                        && providerOn(MeshResource.INSTANCE, ELSEWHERE) == null)
+                .check("and the clip written there resolves by its path all the same", ctx -> AssetLookup.findByRef(
+                        ClipResource.INSTANCE, new FilePath(new File(ELSEWHERE, WAVE + ImportedKind.ANIMATION.extension()))
+                                .getPathWithType()) != null);
+        s.timeoutMs(60_000).step("write them again, listed", ctx -> {
+            List<com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue> issues = new ArrayList<>();
+            var written = ModelImport.intoFolder(ModelImport.scan(ctx.get(FILE), ImportSettings.DEFAULT),
+                    ImportSelection.ALL, ELSEWHERE, ModelImport.OnConflict.REPLACE, true, issues);
             ctx.require("something was written", !written.isEmpty());
         }).check("the clip panel has a tab on that folder", ctx ->
                         providerOn(ClipResource.INSTANCE, ELSEWHERE) != null)
@@ -589,7 +602,7 @@ public class ModelImportScenario implements UIScenario {
      * A glTF with no skin: {@code Root > Arm > Hand}, a textured triangle on {@code Hand}, and two
      * clips that turn {@code Arm}.
      */
-    private static File writeFixture() {
+    static File writeFixture() {
         try {
             ByteBuffer buffer = ByteBuffer.allocate(140).order(ByteOrder.LITTLE_ENDIAN);
             buffer.putFloat(0).putFloat(0).putFloat(0);            // positions @0
