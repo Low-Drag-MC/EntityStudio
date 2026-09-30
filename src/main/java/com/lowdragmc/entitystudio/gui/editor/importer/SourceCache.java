@@ -10,6 +10,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -65,6 +66,20 @@ public final class SourceCache {
             // They were a resource because the project used to be something else, and the cost was
             // that only the editor's browser could find one — see EditorAssetBridge.
         }
+    }
+
+    /** The type's read-only provider over every source's cache, or null for a type the cache does not hold. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    public static <T> CacheResourceProvider<T> providerOf(Resource<T> resource) {
+        for (var providers : resource.getResourceInstance().getBuiltinProviders().values()) {
+            for (var provider : providers) {
+                if (provider instanceof CacheResourceProvider<?> cache) {
+                    return (CacheResourceProvider<T>) cache;
+                }
+            }
+        }
+        return null;
     }
 
     private static <T> void attach(Resource<T> resource, String kind) {

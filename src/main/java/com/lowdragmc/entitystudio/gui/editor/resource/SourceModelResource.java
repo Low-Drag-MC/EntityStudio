@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -48,6 +50,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Source model container — where a model file becomes a <b>source</b>: the menu picks a glb/gltf/obj,
@@ -141,36 +144,45 @@ public class SourceModelResource extends Resource<SourceModel> {
      * <p>Writing the resource back is what makes it stick, and {@code ensureParsed} then sees a
      * settings hash the cache does not match and re-imports. Both are needed: the record alone is a
      * setting the derived data disagrees with.
+     *
+     * <p>⚠️ <b>Nothing selected clears only what this panel showed.</b> Pressing one of a source's
+     * sub-tiles deselects the panel's cell (one selection across the panel), and clearing the
+     * Inspector outright there emptied it of the object whose rows the sub-tile was about to be
+     * dragged onto.
+     *
+     * @param shown what this panel last put in the Inspector, or null
+     * @return what it shows now, or null
      */
-    private static void inspectImportSettings(ResourceProviderContainer<SourceModel> container,
-                                              IResourceProvider<SourceModel> provider,
-                                              @Nullable IResourcePath path) {
+    @Nullable
+    private static IConfigurable inspectImportSettings(ResourceProviderContainer<SourceModel> container,
+                                                       IResourceProvider<SourceModel> provider,
+                                                       @Nullable IResourcePath path, @Nullable IConfigurable shown) {
         var editor = container.getEditor();
         if (editor == null) {
-            return;   // headless (uitest fixtures build the library without a panel)
+            return null;   // headless (uitest fixtures build the library without a panel)
         }
-        if (path == null) {
-            editor.inspectorView.clear();
-            return;
-        }
-        SourceModel selected = provider.getResource(path);
+        SourceModel selected = path == null ? null : provider.getResource(path);
         if (selected == null) {
-            editor.inspectorView.clear();
-            return;
+            if (shown != null && editor.inspectorView.inspector.getInspectedConfigurable() == shown) {
+                editor.inspectorView.clear();
+            }
+            return null;
         }
         // Held in a one-element array rather than read back through the provider each time: an edit
         // replaces the record, and the rows have to see the one they just produced rather than the
         // one still on disk if a write is refused.
         SourceModel[] current = {selected};
-        editor.inspectorView.clear();
-        editor.inspectorView.inspect(ImportSettingsEditor.of(
+        IConfigurable settings = ImportSettingsEditor.of(
                 () -> current[0].settings(),
-                settings -> {
-                    current[0] = new SourceModel(current[0].fileName(), current[0].uuid(), settings);
+                changed -> {
+                    current[0] = new SourceModel(current[0].fileName(), current[0].uuid(), changed);
                     provider.addResource(path, current[0]);
                     ImportSettingsEditor.apply(current[0]);
                 },
-                SourceCache.contentsOf(selected)));
+                SourceCache.contentsOf(selected));
+        editor.inspectorView.clear();
+        editor.inspectorView.inspect(settings);
+        return settings;
     }
 
     /** One parsed cache file, ready to be shown as a drawer tile and decoded into a drag payload. */
@@ -214,6 +226,11 @@ public class SourceModelResource extends Resource<SourceModel> {
         var container = new ResourceProviderContainer<>(provider) {
             /** One highlight across every drawer in this panel — see {@link SubSelection}. */
             private final SubSelection subSelection = new SubSelection();
+            /** The import settings this panel put in the Inspector, see {@link #inspectImportSettings}. */
+            @Nullable
+            private IConfigurable shownSettings;
+            /** Each kind's own container over the cache, see {@link #openSubResource}. */
+            private final Map<ImportedKind, ResourceProviderContainer<?>> openers = new HashMap<>();
 
             {
                 // picking a sub-tile drops the panel's own selected cell, so the two halves of the
@@ -232,7 +249,32 @@ public class SourceModelResource extends Resource<SourceModel> {
                     subSelection.clearTile();
                 }
                 super.selectResource(resourcePath, notify);
-                inspectImportSettings(this, provider, resourcePath);
+                shownSettings = inspectImportSettings(this, provider, resourcePath, shownSettings);
+            }
+
+            /**
+             * A sub-resource opened the way double-clicking it on its own type's cache tab opens it — a clip
+             * in the clip editor, read-only, and so on — by that type's own container over the cache, kept
+             * hidden in this panel the way the asset browser keeps one per folder. A type whose tab opens
+             * nothing (meshes) opens nothing here either.
+             */
+            private void openSubResource(SubResourceEntry entry) {
+                var opener = openers.computeIfAbsent(entry.kind(), kind -> openerFor(kind.resource()));
+                if (opener != null) {
+                    opener.editResource(new FilePath(entry.file()));
+                }
+            }
+
+            @Nullable
+            private <T> ResourceProviderContainer<T> openerFor(Resource<T> resource) {
+                var cache = SourceCache.providerOf(resource);
+                if (cache == null) return null;
+                var opener = resource.createResourceProviderContainer(cache);
+                opener.setHeadless(true);
+                opener.setEditor(getEditor());
+                opener.setDisplay(false);
+                addChild(opener);
+                return opener;
             }
 
             @Override
@@ -335,7 +377,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                 if (index < 0) return;
                 List<UIElement> tiles = new ArrayList<>(subResources.size());
                 for (int i = 0; i < subResources.size(); i++) {
-                    var tile = createSubResourceTile(subResources.get(i), isList, uiWidth, subSelection);
+                    var tile = createSubResourceTile(subResources.get(i), isList, uiWidth, subSelection,
+                            this::openSubResource);
                     scrollerView.addScrollViewChildAt(tile, index + 1 + i);
                     tiles.add(tile);
                 }
@@ -466,10 +509,11 @@ public class SourceModelResource extends Resource<SourceModel> {
     /**
      * A sub-resource tile: grid mode mirrors a normal cell (icon box + name below), list mode is a
      * compact icon+name chip. Click selects it (green wash, one per drawer), dragging out carries
-     * the decoded asset value; both are kept away from the host cell's own select/drag/reimport.
+     * the decoded asset value, double-click opens it read-only; all kept away from the host cell's
+     * own select/drag/reimport.
      */
     private static UIElement createSubResourceTile(SubResourceEntry entry, boolean isList, int uiWidth,
-                                                   SubSelection selection) {
+                                                   SubSelection selection, Consumer<SubResourceEntry> open) {
         var tile = new UIElement();
         var name = new Label();
         name.setText(entry.name(), false);
@@ -522,7 +566,10 @@ public class SourceModelResource extends Resource<SourceModel> {
             selection.select(tile);
         });
         tile.addEventListener(UIEvents.MOUSE_UP, e -> pressed[0] = false);
-        tile.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);   // no reimport from here
+        tile.addEventListener(UIEvents.DOUBLE_CLICK, e -> {
+            e.stopPropagation();   // the host cell's double-click re-imports the source
+            open.accept(entry);
+        });
         // the container's own cell-drag pattern: dragging out of the tile while pressed
         tile.addEventListener(UIEvents.MOUSE_LEAVE, e -> {
             if (pressed[0] && tile.isMouseDown(0)) {
@@ -530,9 +577,9 @@ public class SourceModelResource extends Resource<SourceModel> {
                 if (value != null) {
                     // carry the cache path: the decoded value is a fresh copy, and reference
                     // targets can't reverse-map a copy to its library entry by identity
-                    e.currentElement.startDrag(
-                            new DraggedAsset(value, new com.lowdragmc.lowdraglib2.editor.resource.FilePath(entry.file())),
-                            new TextTexture(entry.name()));
+                    // raw: a file's name, not a lang key
+                    e.currentElement.startDrag(new DraggedAsset(value, new FilePath(entry.file())),
+                            TextTexture.raw(entry.name()));
                 }
             }
             pressed[0] = false;
