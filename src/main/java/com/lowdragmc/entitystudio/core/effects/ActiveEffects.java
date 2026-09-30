@@ -945,11 +945,11 @@ public final class ActiveEffects {
      * <p>⚠️⚠️ <b>Taken off while it goes on, it comes off once it is on</b> — a tag it grants starts a cure, the cure
      * takes it off. Unreal grants an effect's tags in one batch whose delegates run after every count moved
      * ({@code FGameplayTagCountContainer::UpdateTagCount}, {@code GameplayEffectTypes.h:1177-1198}), so its removal
-     * undoes a whole effect; ours go on one
-     * component at a time, and undone part-way the effect released what it had not taken yet — the count stays at
-     * none — and then took it for good. So the removal is held ({@link ActiveEffect#askRemoval}) and done here, still
-     * inside the application: from outside it the effect went on and came off. Inside, the cure's own graph reads it
-     * as still on until the application gets back here, where Unreal's reads it gone at once.
+     * undoes a whole effect; ours go on one component at a time, and undone part-way the effect released what it had
+     * not taken yet — the count stays at none — and then took it for good. So the removal is held
+     * ({@link ActiveEffect#askRemoval}) and done here, still inside the application: from outside it the effect went
+     * on and came off. Inside, the cure's own graph reads it as still on until the application gets back here, where
+     * Unreal's reads it gone at once.
      */
     private void wake(ActiveEffect effect) {
         effect.setGoingOn(true);
