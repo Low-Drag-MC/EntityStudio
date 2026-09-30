@@ -120,6 +120,66 @@ class DirectionIntentTest {
         assertEquals(1f, out.directionIntent.z, 1e-5f);
     }
 
+    /**
+     * ⭐⭐ <b>Every mode says which way the body is trying to go, not only walking</b> — Unreal's air and water
+     * helpers propose one as its ground one does ({@code AirMovementUtils.cpp:18-19},
+     * {@code WaterMovementUtils.cpp:12-13}). Only walking did here, so a body jumping, flying, swimming or climbing
+     * forward replicated "trying to do nothing", and a watcher's animation gated on it stopped mid-stride.
+     */
+    @Test
+    void everyModeProposesTheIntentItWasGiven() {
+        for (com.lowdragmc.entitystudio.core.movement.MovementMode mode : java.util.List.of(
+                new com.lowdragmc.entitystudio.core.movement.modes.FallingMode(),
+                new com.lowdragmc.entitystudio.core.movement.modes.FlyingMode(),
+                new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode(),
+                new com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode())) {
+            String name = mode.getClass().getSimpleName();
+            input.clear();
+            input.intent.set(0f, 0f, 0.5f);
+            out.reset();
+            mode.generateMove(new MoveState(), input, env, settings, out);
+            assertTrue(out.hasDirectionIntent, name + " proposes one");
+            assertEquals(0.5f, out.directionIntent.z, 1e-5f, name + ": half a stick is half");
+            assertEquals(0f, out.directionIntent.y, 1e-5f, name + ": and nothing up or down was asked");
+
+            input.intent.zero();
+            out.reset();
+            mode.generateMove(new MoveState(), input, env, settings, out);
+            assertFalse(out.hasDirectionIntent, name + ": asked for nothing, it is trying for nothing");
+        }
+    }
+
+    /**
+     * ⚠️ Up and down are in a flier's and a swimmer's intent as far as they were asked for — the whole input, as
+     * Unreal proposes it — and a swimmer sinking is the water's doing, not something it is trying to do.
+     */
+    @Test
+    void upAndDownAreIntentOnlyWhenAsked() {
+        var flying = new com.lowdragmc.entitystudio.core.movement.modes.FlyingMode();
+        var swimming = new com.lowdragmc.entitystudio.core.movement.modes.SwimmingMode();
+
+        input.clear();
+        input.set(MoveFlags.JUMP, true);
+        out.reset();
+        flying.generateMove(new MoveState(), input, env, settings, out);
+        assertEquals(1f, out.directionIntent.y, 1e-5f, "a flier asked to climb");
+
+        input.intent.set(0f, 0f, 1f);
+        out.reset();
+        flying.generateMove(new MoveState(), input, env, settings, out);
+        assertEquals(1f, out.directionIntent.length(), 1e-5f, "forward and up together are still full, not more");
+
+        input.clear();
+        out.reset();
+        swimming.generateMove(new MoveState(), input, env, settings, out);
+        assertFalse(out.hasDirectionIntent, "a swimmer left alone sinks, and is not trying to");
+
+        input.set(MoveFlags.DESCEND, true);
+        out.reset();
+        swimming.generateMove(new MoveState(), input, env, settings, out);
+        assertEquals(-1f, out.directionIntent.y, 1e-5f, "one asked to dive is");
+    }
+
     /** ⚠️ It is part of the state, so a snapshot that differs in it is a different state. */
     @Test
     void theIntentIsPartOfWhatAStateIs() {

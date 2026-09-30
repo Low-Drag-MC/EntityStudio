@@ -143,6 +143,12 @@ public class SwimmingMode implements MovementMode {
                 targetY = -vertical;
             }
         }
+        // the body's decision, for the replicated state — Unreal's swimming proposes one (WaterMovementUtils.cpp:12-13).
+        // ⚠️ Up and down only as far as they were ASKED: sinking is the water's, not something the body is trying to do.
+        boolean askedUpOrDown = input.moveInputType == MoveInputType.VELOCITY
+                || input.has(MoveFlags.JUMP) || input.has(MoveFlags.DESCEND);
+        MovementUtils.proposeIntent(out.directionIntent.set(out.delta.x,
+                askedUpOrDown && vertical > 0f ? targetY / vertical : 0f, out.delta.z), out);
         float targetX = out.delta.x * speed;
         float targetZ = out.delta.z * speed;
 

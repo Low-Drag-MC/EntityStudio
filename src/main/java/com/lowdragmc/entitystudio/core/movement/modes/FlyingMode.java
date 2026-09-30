@@ -160,6 +160,10 @@ public class FlyingMode implements MovementMode {
                 targetY = -flight.verticalSpeed;
             }
         }
+        // the body's decision, for the replicated state, up and down included — Unreal's flying mode proposes the
+        // whole input as its intent (AirMovementUtils.cpp:18-19)
+        MovementUtils.proposeIntent(out.directionIntent.set(out.delta.x,
+                flight.verticalSpeed > 0f ? targetY / flight.verticalSpeed : 0f, out.delta.z), out);
         float targetX = out.delta.x * speed;
         float targetZ = out.delta.z * speed;
 

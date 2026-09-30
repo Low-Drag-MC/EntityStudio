@@ -58,6 +58,19 @@ public final class MovementUtils {
     }
 
     /**
+     * <b>A mode's proposal says which way the body is trying to go</b> — {@code intent} clamped to the unit ball,
+     * and "has one" only when it is not nearly zero: Unreal's {@code OutMove.DirectionIntent = …;
+     * OutMove.bHasDirIntent = !OutMove.DirectionIntent.IsNearlyZero()} in each of its mode helpers
+     * ({@code AirMovementUtils.cpp:18-19}, {@code WaterMovementUtils.cpp:12-13}). {@code intent} may be
+     * {@code out.directionIntent}.
+     */
+    public static void proposeIntent(Vector3f intent, ProposedMove out) {
+        clampIntent(intent, out.directionIntent);
+        Vector3f d = out.directionIntent;
+        out.hasDirectionIntent = Math.abs(d.x) > 1e-4f || Math.abs(d.y) > 1e-4f || Math.abs(d.z) > 1e-4f;
+    }
+
+    /**
      * Unreal's margin in {@code ComputeVelocity}: a body within 1% of the requested speed is not
      * accelerated to it ({@code MovementUtils.cpp:21}).
      */

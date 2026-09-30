@@ -107,6 +107,9 @@ public class FallingMode implements MovementMode {
         float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.directionIntent(input, speed, out.delta);
+        // the body's decision, for the replicated state — Unreal's air modes propose one as walking does
+        // (AirMovementUtils.cpp:18-19), so a body jumping forward is still trying to go forward
+        MovementUtils.proposeIntent(out.delta, out);
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
         // ⚠️ A velocity input is taken outright in the air as on the ground — Unreal's FallingMode
         // passes the same bUseAccelerationForVelocityMove to the same ComputeVelocity

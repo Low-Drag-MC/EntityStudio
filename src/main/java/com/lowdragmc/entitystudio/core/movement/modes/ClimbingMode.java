@@ -156,6 +156,7 @@ public class ClimbingMode implements MovementMode {
         float speed = climbSpeed * env.blockSpeedFactor;
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.directionIntent(input, speed, out.delta);
+        MovementUtils.proposeIntent(out.delta, out);   // the body's decision, as every mode here proposes one
         out.delta.set(out.delta.x * speed, 0f, out.delta.z * speed);   // now the target velocity
         if (MovementUtils.takesVelocityOutright(input, state.horizontalSpeed(),
                 (float) Math.hypot(out.delta.x, out.delta.z),
