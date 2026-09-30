@@ -137,7 +137,12 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     private void showLibraryDialog(UIEvent event) {
         String previous = getValue();
         assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
-                selectedValue -> updateValueActively(refOf(selectedValue)),
+                selectedValue -> {
+                    String ref = refOf(selectedValue);
+                    if (ref != null) {
+                        updateValueActively(ref);
+                    }
+                },
                 () -> updateValueActively(previous)
         ).show(getModularUI());
     }
@@ -213,19 +218,27 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             return;
         }
         if (canDropObject(object)) {
-            updateValueActively(refOf(assetClass.cast(object)));
+            String ref = refOf(assetClass.cast(object));
+            if (ref != null) {
+                updateValueActively(ref);
+            }
         }
     }
 
-    /** Resolves an asset value back to its provider path — the stored reference form. */
+    /**
+     * Resolves an asset value back to its provider path — the stored reference form — or null when nothing
+     * knows where it came from, in which case the field keeps what it had: a drop that cannot be referenced
+     * used to clear it.
+     */
+    @Nullable
     private String refOf(@Nullable T assetValue) {
         if (assetValue == null) return "";
         ResourceInstance<T> instance = assetResource.getResourceInstance();
         var path = instance.findResourcePath(assetValue);
         if (path == null) {
-            EntityStudio.LOGGER.warn("Asset value has no library entry in '{}' — reference cleared",
+            EntityStudio.LOGGER.warn("Asset value has no library entry in '{}' — reference left as it was",
                     assetResource.getName());
-            return "";
+            return null;
         }
         return path.getPathWithType();
     }
