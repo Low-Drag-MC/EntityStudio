@@ -1151,6 +1151,24 @@ public final class EsUiTest {
                 : instance.root().getComponentInChildren(AnimationBlueprintComponent.class);
     }
 
+    /**
+     * ⭐ Whether a blueprint's Event Graph really runs on the animation workers — admitted once it has run and sealed.
+     * One node in it that may not leave the game thread keeps the whole graph off them, which shows as nothing but a
+     * slower crowd; an example is what authors copy, so each one's graph is held to it. Logs the node that did.
+     */
+    public static boolean eventGraphOnWorkers(TestContext ctx, @Nullable AnimationBlueprintComponent blueprint) {
+        var instance = blueprint == null ? null : blueprint.instance();
+        if (instance == null) {
+            ctx.log("no graph to ask");
+            return false;
+        }
+        if (instance.eventGraph() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution run
+                && run.graph() != null && run.graph().unsafeNodeName() != null) {
+            ctx.log("kept on the render thread by " + run.graph().unsafeNodeName());
+        }
+        return instance.eventGraphsReadyForWorker();
+    }
+
     // ---- gestures ----
 
     /** Resolves a selector to its centre, for {@link #drag}. */

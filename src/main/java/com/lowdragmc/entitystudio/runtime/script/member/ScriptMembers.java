@@ -368,6 +368,7 @@ public final class ScriptMembers {
         private boolean isStatic;
         private boolean pure;
         private boolean each;
+        private boolean threadSafe;
         private ScriptSide side = ScriptSide.BOTH;
         private String category = "";
         private List<String> keywords = List.of();
@@ -416,6 +417,12 @@ public final class ScriptMembers {
         @Override
         public Function side(ScriptSide side) {
             this.side = side;
+            return this;
+        }
+
+        @Override
+        public Function threadSafe() {
+            threadSafe = true;
             return this;
         }
 
@@ -547,7 +554,7 @@ public final class ScriptMembers {
                 MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
                         returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"));
                 sink.functions.add(new MemberFunction(sink.owner, name, sink.categoryOf(category), keywords, former,
-                        doc, isStatic, pure, each, side, List.copyOf(built), result, invoker));
+                        doc, isStatic, pure, each, side, List.copyOf(built), result, invoker, threadSafe));
             } catch (IllegalArgumentException e) {
                 sink.reject(name, e.getMessage());
             }
@@ -580,6 +587,7 @@ public final class ScriptMembers {
         @Nullable
         private Class<?> element;
         private boolean readOnly;
+        private boolean threadSafe;
         private String category = "";
         private List<String> keywords = List.of();
         private List<String> former = List.of();
@@ -612,6 +620,12 @@ public final class ScriptMembers {
         @Override
         public Property readOnly() {
             readOnly = true;
+            return this;
+        }
+
+        @Override
+        public Property threadSafe() {
+            threadSafe = true;
             return this;
         }
 
@@ -675,7 +689,7 @@ public final class ScriptMembers {
                 List<MemberParam> argument = List.of(new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin,
                         "", false));
                 sink.properties.add(new MemberProperty(sink.owner, name, sink.categoryOf(category), keywords, former,
-                        doc, type, generic, pin, getter, readOnly ? null : setter, directWrite, argument));
+                        doc, type, generic, pin, getter, readOnly ? null : setter, directWrite, argument, threadSafe));
             } catch (IllegalArgumentException e) {
                 sink.reject(name, e.getMessage());
             }

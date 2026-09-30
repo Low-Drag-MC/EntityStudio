@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -27,6 +28,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * edits to this class. That is the difference from {@code MOVE_Custom}, and the reason Unreal's own
  * successor (Mover 2.0) is shaped this way.
  */
+@com.lowdragmc.entitystudio.core.script.ScriptClass(category = "es_movement")
 public class CharacterMovementComponent extends MovementComponent implements CharacterMovementView {
 
     @Override
@@ -239,69 +241,93 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     // ---- CharacterMovementView: the questions only a thing with legs has ----
 
     /**
-     * Standing on something walkable.
+     * Whether the body stands on something walkable — Unreal's {@code IsMovingOnGround}.
      *
-     * <p>{@code peek} rather than {@code block}, so asking does not allocate the block on a mover
-     * that happens never to have touched the ground.
+     * @implNote {@code peek} rather than {@code block}, so asking does not allocate the block on a mover that happens
+     * never to have touched the ground.
      */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"on ground", "is moving on ground"})
     public boolean isGrounded() {
         var legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null && legs.grounded;
     }
 
     /**
-     * Unreal's {@code IsFalling}: holding {@link MoverTags#IS_FALLING} exactly
-     * ({@code CharacterMoverComponent.cpp:86}) — from the mode that carries it, or anything else that
-     * gives it the body.
+     * Whether the body is falling — Unreal's {@code IsFalling}: its mode, or anything else that gives the body the
+     * falling tag, says so.
+     *
+     * @implNote {@link MoverTags#IS_FALLING} exactly ({@code CharacterMoverComponent.cpp:86}).
      */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "in air")
     public boolean isFalling() {
         return hasGameplayTag(MoverTags.IS_FALLING, true);
     }
 
-    /** Unreal's {@code IsSwimming} — {@link MoverTags#IS_SWIMMING}, exactly. */
+    /**
+     * Whether the body is swimming — Unreal's {@code IsSwimming}.
+     *
+     * @implNote {@link MoverTags#IS_SWIMMING}, exactly.
+     */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true)
     public boolean isSwimming() {
         return hasGameplayTag(MoverTags.IS_SWIMMING, true);
     }
 
-    /** Unreal's {@code IsFlying} — {@link MoverTags#IS_FLYING}, exactly. */
+    /**
+     * Whether the body is flying — Unreal's {@code IsFlying}.
+     *
+     * @implNote {@link MoverTags#IS_FLYING}, exactly.
+     */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true)
     public boolean isFlying() {
         return hasGameplayTag(MoverTags.IS_FLYING, true);
     }
 
-    /** {@link MoverTags#IS_GLIDING}, exactly — ours, as the mode is. */
+    /**
+     * Whether the body is gliding on a wing.
+     *
+     * @implNote {@link MoverTags#IS_GLIDING}, exactly — ours, as the mode is.
+     */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "elytra")
     public boolean isGliding() {
         return hasGameplayTag(MoverTags.IS_GLIDING, true);
     }
 
     /**
-     * {@link MoverTags#IS_CLIMBING}, exactly — asked of the tags and not of
-     * {@code MoveEnv.climbable}: a mover whose table replaces {@code es:climbing} with a mode of its
-     * own that carries the tag still answers yes, and a mover with no climbing mode at all answers
-     * no even while standing in a ladder — which is the truth, because it is not climbing it.
+     * Whether the body is climbing — its mode says so, whatever the mode is called; standing in a ladder with no
+     * climbing mode is not climbing it.
+     *
+     * @implNote {@link MoverTags#IS_CLIMBING}, exactly — asked of the tags and not of {@code MoveEnv.climbable}: a
+     * mover whose table replaces {@code es:climbing} with a mode of its own that carries the tag still answers yes.
      */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "ladder")
     public boolean isClimbing() {
         return hasGameplayTag(MoverTags.IS_CLIMBING, true);
     }
 
     /**
-     * Unreal's {@code IsCrouching} — {@link MoverTags#IS_CROUCHING}, exactly, which the legs' stance
-     * gives the body: read from the state the solver wrote, <b>not</b> from the intent accumulator.
+     * Whether the body is crouching — Unreal's {@code IsCrouching}: what the legs' stance is on every copy, the
+     * watchers' included.
      *
-     * <p>Reading the pending flags instead would answer for the copy that is being steered and
-     * answer "no" on every other client, which is precisely the copy that needs to animate it.
+     * @implNote {@link MoverTags#IS_CROUCHING}, exactly, read from the state the solver wrote and <b>not</b> from the
+     * intent accumulator, which would answer for the copy being steered and "no" on every other client — precisely
+     * the copy that needs to animate it.
      */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "sneaking")
     public boolean isCrouching() {
         return hasGameplayTag(MoverTags.IS_CROUCHING, true);
     }
 
+    /** Whether the body is sprinting. */
     @Override
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "running")
     public boolean isSprinting() {
         var legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null && legs.sprinting;
@@ -336,5 +362,14 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     public Vector3f groundNormal(Vector3f dest) {
         var legs = state.peek(CharacterMoveBlock.TYPE);
         return legs == null ? dest.set(0f, 1f, 0f) : dest.set(legs.groundNormal);
+    }
+
+    /**
+     * Which way the ground under the body faces, one block long — straight up when it has no floor to read. What a
+     * foot or a lean is laid along on a slope; Unreal's floor result's {@code ImpactNormal}.
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"floor normal", "slope"})
+    public Vector3f getGroundNormal() {
+        return groundNormal(new Vector3f());
     }
 }

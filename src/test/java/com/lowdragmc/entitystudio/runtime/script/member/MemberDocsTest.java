@@ -31,7 +31,7 @@ class MemberDocsTest {
             List.of(new MemberParam("on", boolean.class, "", "whether to light it", "", null, "", false),
                     new MemberParam("tags", List.class, "List<String>", "which to light", "Gameplay Tags", null, "",
                             false)),
-            new MemberResult(float.class, "", "what it was before", "", null), null);
+            new MemberResult(float.class, "", "what it was before", "", null), null, false);
 
     private static final String KEY = "es.member." + MemberDocsTest.class.getName() + ".setLit";
 

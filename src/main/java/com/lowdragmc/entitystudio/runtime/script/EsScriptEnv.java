@@ -23,7 +23,7 @@ import java.util.OptionalLong;
  * context. Without that seam every node one level down would answer zero, silently — the lesson
  * {@code EsEvalEnvironment} records from the Event Graph.
  */
-public final class EsScriptEnv extends EvaluationEnvironment {
+public final class EsScriptEnv extends EvaluationEnvironment implements ScriptRunEnvironment {
 
     @Nullable
     private ScriptContext context;
@@ -53,6 +53,12 @@ public final class EsScriptEnv extends EvaluationEnvironment {
         return context;
     }
 
+    @Override
+    @Nullable
+    public ScriptContext scriptContext() {
+        return context;
+    }
+
     /** The starting host, as the type a node wants, or null when there is none or it is something else. */
     @Nullable
     public <T> T host(Class<T> type) {
@@ -77,14 +83,12 @@ public final class EsScriptEnv extends EvaluationEnvironment {
      */
     @Nullable
     public static ScriptContext contextOf(ExecContext ctx) {
-        EsScriptEnv env = of(ctx.getExecutor());
-        return env == null ? null : env.context();
+        return ctx.getExecutor().getEnvironment() instanceof ScriptRunEnvironment run ? run.scriptContext() : null;
     }
 
     /** {@link #contextOf(ExecContext)} for a pin being evaluated rather than a node being run. */
     @Nullable
     public static ScriptContext contextOf(EvalContext ctx) {
-        EsScriptEnv env = of(ctx.getExecutor());
-        return env == null ? null : env.context();
+        return ctx.getExecutor().getEnvironment() instanceof ScriptRunEnvironment run ? run.scriptContext() : null;
     }
 }

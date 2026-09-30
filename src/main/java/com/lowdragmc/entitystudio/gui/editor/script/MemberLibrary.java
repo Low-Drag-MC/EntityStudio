@@ -30,13 +30,13 @@ import java.util.Map;
  * collider's functions sit beside the collision nodes. Dragging a wire off a pin offers the entries whose
  * target takes it, which the library works out from the entries themselves; nothing here has to.
  */
-final class MemberLibrary {
+public final class MemberLibrary {
 
     private MemberLibrary() {
     }
 
     /** Adds the entries of every member a graph of {@code graphType} can place to the library's node tree. */
-    static void addTo(ItemLibrary library, Class<?> graphType) {
+    public static void addTo(ItemLibrary library, Class<?> graphType) {
         TreeNode<ItemLibraryItem, Void> root = library.nodeTree.getRoot();
         if (root == null) {
             return;

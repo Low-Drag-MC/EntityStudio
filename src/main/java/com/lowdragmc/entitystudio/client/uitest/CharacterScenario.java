@@ -380,6 +380,8 @@ public class CharacterScenario implements UIScenario {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 return blueprint != null && blueprint.instance() != null;
             });
+            g.timeoutMs(5_000).waitUntil("and its Event Graph runs on the animation workers",
+                    ctx -> EsUiTest.eventGraphOnWorkers(ctx, EsUiTest.blueprintOf(ctx.mc().player)));
             g.check("and it is animating the walk", ctx -> {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 var instance = blueprint == null ? null : blueprint.instance();

@@ -224,7 +224,8 @@ public final class MemberDocs {
     // ---- the description panel ----
 
     /** The library's and the inspector's description of a member's node. */
-    public static UIElement describe(Node node, String group, Member member, @Nullable TypeHandle target) {
+    public static UIElement describe(Node node, String group, Member member, @Nullable TypeHandle target,
+                                     Class<?> graphType) {
         // the header translates each folder as a key: a class's own folder is its simple name, and its key is the class's
         if (group.equals(ScriptMembers.defaultCategory(member.owner()))) {
             group = MemberNodes.GROUP + "/" + key(member.owner());
@@ -237,8 +238,9 @@ public final class MemberDocs {
         }
         ui.section("kg.desc.section.ports");
         if (target != null) {
-            ui.entry(Component.translatable("es.node.member.target"), target, MemberTargets.ruleFor(member.owner())
-                    .describe(member.owner(), member instanceof MemberFunction function && function.each()));
+            ui.entry(Component.translatable("es.node.member.target"), target,
+                    MemberTargets.ruleFor(member.owner(), graphType)
+                            .describe(member.owner(), member instanceof MemberFunction function && function.each()));
         }
         switch (member) {
             case MemberFunction function -> {

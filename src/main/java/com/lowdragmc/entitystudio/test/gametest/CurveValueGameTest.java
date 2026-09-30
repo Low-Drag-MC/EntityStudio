@@ -133,9 +133,12 @@ public final class CurveValueGameTest {
                 clipWithCurve("a", "FootIK", 0.25f), clipWithCurve("b", "FootIK", 0.75f));
         EsEventGraph graph = SharedEventGraphs.get("test:curve", eventTag, compiled.params());
         assertTrue(helper, "the saved graph deserialized", graph != null);
+        String curveRef = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getCurveValue");
         assertTrue(helper, "and the Get Curve Value node came back with it",
                 graph.graphModel.getNodeModels().stream().anyMatch(model -> model instanceof ICustomNodeModel custom
-                        && custom.getNode() instanceof EsEventNodes.GetCurveValue));
+                        && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes
+                        .CallFunction call && curveRef.equals(call.memberRef()) && call.member() != null));
         instance.setEventGraph(EventGraphExecution.create(graph, true));
 
         instance.setFloat(instance.paramIndex("Mix"), 0f);
@@ -191,11 +194,13 @@ public final class CurveValueGameTest {
     private static void wireCurveToSpeed(AnimationBlueprint blueprint, String curveName) {
         var event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
-        NodeModel read = addNode(event, EsEventNodes.GetCurveValue.class, new Vector2f(-600, 0));
-        setInputConstant(read, "curve", curveName);
+        NodeModel read = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getCurveValue",
+                new Vector2f(-600, 0));
+        setInputConstant(read, "curveName", curveName);
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-200, 0));
         setOption(set, "var", "Speed");
-        wire(event, read, "out", set, "value");
+        wire(event, read, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, set, "value");
         wire(event, entry, "next", set, "trigger");
     }
 

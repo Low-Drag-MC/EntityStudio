@@ -66,4 +66,12 @@ public @interface ScriptCallable {
 
     /** More words the menu's search finds it by. */
     String[] keywords() default {};
+
+    /**
+     * Safe to call off the game thread while the world holds still — Unreal's {@code BlueprintThreadSafe}. What lets
+     * an Animation Blueprint's Event Graph that calls it run on a worker: one node that is not keeps that graph on the
+     * render thread. Only for a method that reads, and reads nothing another thread writes while an animation frame
+     * runs — a mover's numbers, a pure computation. {@link ScriptClass#threadSafe} says it for a whole class.
+     */
+    boolean threadSafe() default false;
 }

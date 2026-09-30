@@ -15,10 +15,28 @@ import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
  * <p>The wide-to-wide rule EntityStudio used to add here moved into {@code KGGraphModel} along
  * with the vector types themselves, so this class now exists only to close the blackboard.
  */
-public class EsEventGraphModel extends KGGraphModel {
+public class EsEventGraphModel extends KGGraphModel
+        implements com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel {
 
     public EsEventGraphModel(Graph graph) {
         super(graph);
+    }
+
+    /** An Animation Blueprint's: its members aim at what the blueprint animates. */
+    @Override
+    public Class<?> memberGraphType() {
+        return EsEventGraph.class;
+    }
+
+    /**
+     * Before the graph is written out, each member node writes down the pins its member gives it, so a node whose
+     * member a later build does not have loads with its wires and values intact ({@code MemberNodes.mirror}) — as a
+     * script's graph does.
+     */
+    @Override
+    public net.minecraft.nbt.CompoundTag serializeNBT(net.minecraft.core.HolderLookup.Provider provider) {
+        com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.mirror(this);
+        return super.serializeNBT(provider);
     }
 
     /**

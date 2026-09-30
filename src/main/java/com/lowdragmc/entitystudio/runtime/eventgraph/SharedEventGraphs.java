@@ -78,6 +78,8 @@ public final class SharedEventGraphs {
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), tag);
             graph.restoreFixedNodesAfterDeserialize();
             graph.refreshVariableTypedNodes();
+            // before any executor sees it: each entity keeps its member calls in the slots this numbers
+            com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.numberShared(graph.graphModel);
             warnAboutMissingNodes(graph);
             return graph;
         } catch (Exception e) {

@@ -367,7 +367,10 @@ public class ScriptMembersScenario implements UIScenario {
 
     /** A point on the canvas, as fractions of its width and height. */
     static Vector2f canvasPoint(TestContext ctx, float across, float down) {
-        GraphView view = scriptView(ctx).getCurrentView();
+        return canvasPoint(scriptView(ctx).getCurrentView(), across, down);
+    }
+
+    static Vector2f canvasPoint(GraphView view, float across, float down) {
         return new Vector2f(view.getPositionX() + view.getSizeWidth() * across,
                 view.getPositionY() + view.getSizeHeight() * down);
     }
@@ -382,7 +385,11 @@ public class ScriptMembersScenario implements UIScenario {
      * a fixed point that was empty when written is a node's title bar two sections later.
      */
     private static Vector2f emptyCanvasPoint(TestContext ctx) {
-        GraphView view = scriptView(ctx).getCurrentView();
+        return emptyCanvasPoint(ctx, scriptView(ctx).getCurrentView());
+    }
+
+    /** {@link #emptyCanvasPoint(TestContext)} on any graph's canvas — an Animation Blueprint's Event Graph. */
+    static Vector2f emptyCanvasPoint(TestContext ctx, GraphView view) {
         List<NodeElement> nodes = new ArrayList<>();
         collect(view, NodeElement.class, nodes);
         List<UIElement> covering = new ArrayList<>(nodes);
@@ -391,7 +398,7 @@ public class ScriptMembersScenario implements UIScenario {
         covering.add(view.preview);
         for (float down = 0.15f; down <= 0.85f; down += 0.05f) {
             for (float across = 0.15f; across <= 0.85f; across += 0.05f) {
-                Vector2f point = canvasPoint(ctx, across, down);
+                Vector2f point = canvasPoint(view, across, down);
                 boolean clear = true;
                 for (UIElement element : covering) {
                     if (element == null || !element.isDisplayed()) {

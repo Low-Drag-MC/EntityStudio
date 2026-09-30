@@ -114,7 +114,7 @@ public class InWorldScenario implements UIScenario {
 
         // Walking: the command sets a walk_forward component, the server moves the entity, and the client's
         // own mover reports the speed that produces — which the Event Graph reads through
-        // es_get_owning_movement → es_get_speed and writes into the variable the blend space uses.
+        // Get Owning Movement → Get Ground Speed and writes into the variable the blend space uses.
         s.group("an authored walk speed moves it, and the graph reads the speed back", g -> {
             g.step("record where it started", ctx -> {
                 StudioEntity entity = EsUiTest.studioEntity(ctx);
@@ -424,7 +424,7 @@ public class InWorldScenario implements UIScenario {
      *
      * <p>Read out of the graph's own parameter block rather than out of a context beside it, because
      * there is no longer anything beside it: the Event Graph writes this variable itself, from
-     * {@code es_get_speed} on the mover {@code es_get_owning_movement} resolves. So this is the
+     * {@code Get Ground Speed} on the mover {@code Get Owning Movement} resolves. So this is the
      * number the blend space is actually using — the strongest place to read it and the only one
      * that cannot agree with the graph while the graph disagrees with the world.
      */

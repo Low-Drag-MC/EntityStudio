@@ -1062,6 +1062,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         // main graph does, and without this it reads null — the layer shows the source pose and
         // every montage is silently invisible in a layered blueprint.
         impl.setMontagePlayer(montages);
+        // and what its Event Graph's members are about: the pawn's mover, the component running it
+        impl.setMovementSource(movementSource);
+        impl.setBlueprint(blueprint);
         impl.syncHost = this;
         CompiledAnimGraph mine = binding.graph();
         CompiledAnimGraph theirs = impl.binding().graph();
@@ -1590,6 +1593,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     public void setMovementSource(@Nullable Object source) {
         this.movementSource = source;
+        // a linked layer is about the same pawn — Unreal's TryGetPawnOwner answers the same in it
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setMovementSource(source);
+        }
     }
 
     /** See {@link #lodLevel}. The host sets it once per frame, before the update. */
@@ -1637,6 +1644,25 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     @Nullable
     public Object host() {
         return host;
+    }
+
+    /**
+     * The component this instance animates for — what a script member called from the Event Graph on "this Animation
+     * Blueprint" is called on. {@code Object} for the reason {@link #host} is.
+     */
+    @Nullable
+    private Object blueprint;
+
+    public void setBlueprint(@Nullable Object blueprint) {
+        this.blueprint = blueprint;
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setBlueprint(blueprint);
+        }
+    }
+
+    @Nullable
+    public Object blueprint() {
+        return blueprint;
     }
 
     public float runExpr(ExprProgram program) {

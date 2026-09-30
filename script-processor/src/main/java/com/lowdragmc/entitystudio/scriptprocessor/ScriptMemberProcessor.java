@@ -849,6 +849,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         }
 
         private void appendCommon(StringBuilder out, AnnotationMirror annotation, String doc) {
+            // the member's own word, or its class's for every member — Unreal's BlueprintThreadSafe on either
+            AnnotationMirror scriptClass = mirror(owner, CLASS);
+            if (bool(annotation, "threadSafe") || scriptClass != null && bool(scriptClass, "threadSafe")) {
+                out.append("\n                .threadSafe()");
+            }
             appendIf(out, "category", string(annotation, "category"));
             List<String> keywords = strings(annotation, "keywords");
             if (!keywords.isEmpty()) {

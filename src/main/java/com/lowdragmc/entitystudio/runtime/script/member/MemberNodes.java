@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -181,8 +182,11 @@ public final class MemberNodes {
         }
     }
 
-    /** The pins a node for {@code member} is drawn with — a property's Set node's when {@code set}. */
-    static Shape shapeOf(Member member, boolean set) {
+    /**
+     * The pins a node for {@code member} is drawn with in a graph of {@code graphType} — a property's Set node's when
+     * {@code set}.
+     */
+    static Shape shapeOf(Member member, boolean set, Class<?> graphType) {
         return switch (member) {
             case MemberFunction function -> {
                 List<Shape.Pin> inputs = new ArrayList<>();
@@ -193,13 +197,14 @@ public final class MemberNodes {
                 }
                 List<Shape.Pin> outputs = function.result() == null ? List.of()
                         : List.of(new Shape.Pin(RESULT, function.result().pin().handle()));
-                yield new Shape(!function.pure(), targetPin(function.owner(), function.isStatic()), inputs, outputs);
+                yield new Shape(!function.pure(), targetPin(function.owner(), function.isStatic(), graphType), inputs,
+                        outputs);
             }
             case MemberProperty property -> {
                 Shape.Pin value = new Shape.Pin(VALUE, property.pin().handle());
-                yield set ? new Shape(true, targetPin(property.owner(), false), List.of(value),
+                yield set ? new Shape(true, targetPin(property.owner(), false, graphType), List.of(value),
                         List.of(new Shape.Pin(OUTPUT, property.pin().handle())))
-                        : new Shape(false, targetPin(property.owner(), false), List.of(), List.of(value));
+                        : new Shape(false, targetPin(property.owner(), false, graphType), List.of(), List.of(value));
             }
             case MemberStruct struct -> {
                 List<Shape.Pin> outputs = new ArrayList<>();
@@ -224,6 +229,25 @@ public final class MemberNodes {
         private volatile Resolved<M> resolved;
         /** This node's calls: one object, bound to each as it is made ({@link MemberCall}). */
         final MemberCall call = new MemberCall();
+        /** Where a shared graph's executors keep this node's calls ({@link MemberCallScope}); -1 until it is numbered. */
+        int slot = -1;
+        /** How many times the node has been defined — what a call kept per executor checks it is still current by. */
+        volatile int definitions;
+
+        /**
+         * This node's call state for the run in hand: its own, in a graph one runner has; the running executor's, in
+         * a graph a crowd shares — an Animation Blueprint's — so two entities on two workers never write one object.
+         */
+        final MemberCall callFor(com.lowdragmc.kilagraph.graph.exec.GraphExecutor executor) {
+            return executor.getEnvironment() instanceof MemberCallScope.Holder holder
+                    ? holder.memberCalls().of(this) : call;
+        }
+
+        /** The kind of graph this node sits in — what its target is aimed by ({@link MemberGraphModel}). */
+        Class<?> graphType() {
+            AbstractNodeModel model = getNodeModel();
+            return graphTypeOf(model == null ? null : model.getGraphModel());
+        }
 
         /** The member the node names, as saved. */
         public String memberRef() {
@@ -249,6 +273,7 @@ public final class MemberNodes {
             String ref = memberRef();
             Resolved<M> found = new Resolved<>(ref.isEmpty() ? null : lookUp(ref));
             resolved = found;
+            definitions++;
             call.forget();
             return found;
         }
@@ -342,7 +367,8 @@ public final class MemberNodes {
             if (member == null) {
                 return super.createDescriptionUI();
             }
-            return MemberDocs.describe(this, member.category(), member, targetPin(member.owner(), isStatic(member)));
+            return MemberDocs.describe(this, member.category(), member,
+                    targetPin(member.owner(), isStatic(member), graphType()), graphType());
         }
 
         protected boolean isStatic(M member) {
@@ -365,10 +391,38 @@ public final class MemberNodes {
 
     // ---- building pins ----
 
-    /** The target pin's type for a member of {@code owner}, or null for none. */
+    /** The target pin's type for a member of {@code owner} in a graph of {@code graphType}, or null for none. */
     @Nullable
-    static TypeHandle targetPin(Class<?> owner, boolean isStatic) {
-        return isStatic ? null : MemberTargets.ruleFor(owner).pin(owner);
+    static TypeHandle targetPin(Class<?> owner, boolean isStatic, Class<?> graphType) {
+        return isStatic ? null : MemberTargets.ruleFor(owner, graphType).pin(owner);
+    }
+
+    /** The kind of graph a model is — a script's unless it says ({@link MemberGraphModel}). */
+    static Class<?> graphTypeOf(@Nullable Object graphModel) {
+        return graphModel instanceof MemberGraphModel typed ? typed.memberGraphType() : EsScriptGraph.class;
+    }
+
+    /**
+     * Numbers the member nodes of a graph a crowd of executors will share — its own and its subgraphs' — so each
+     * executor keeps their calls in an array ({@link MemberCallScope}). Before the graph is handed to anyone.
+     */
+    public static void numberShared(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model) {
+        numberShared(model, new int[1]);
+    }
+
+    private static void numberShared(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
+                                     int[] next) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNode<?> member) {
+                member.slot = next[0]++;
+            }
+        }
+        var subGraphs = model.getLocalSubGraphs();
+        if (subGraphs != null) {
+            for (var sub : subGraphs) {
+                numberShared(sub, next);
+            }
+        }
     }
 
     private static void execPins(IPortDefinitionContext ctx) {
@@ -380,15 +434,16 @@ public final class MemberNodes {
      * The target pin, when the member has one. Left unwired it means the script's own — the label says so,
      * as every target pin here does — unless the class has no "own" (a plain value), where it says nothing.
      */
-    private static void targetPin(IPortDefinitionContext ctx, Class<?> owner, boolean isStatic) {
-        TypeHandle type = targetPin(owner, isStatic);
+    private static void targetPin(IPortDefinitionContext ctx, Class<?> owner, boolean isStatic, Class<?> graphType) {
+        TypeHandle type = targetPin(owner, isStatic, graphType);
         if (type == null) {
             return;
         }
         IInputPortBuilder<?> port = ctx.addInputPort(ScriptTargets.PORT, type)
                 .withDisplayName(Component.translatable("es.node.member.target"));
-        if (MemberTargets.ruleFor(owner).ownWhenUnwired(owner)) {
-            port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
+        MemberTargets.Rule rule = MemberTargets.ruleFor(owner, graphType);
+        if (rule.ownWhenUnwired(owner)) {
+            port.withConfigurable(EsScriptTypeHandles.ownTarget(rule.ownLabel()));
         } else {
             port.withoutConfigurator();
         }
@@ -494,7 +549,7 @@ public final class MemberNodes {
      * {@code Return Value}, and a {@code Target} for what it is called on unless it is static. A pure one has
      * no execution pins and is called when its result is read.
      */
-    @NodeAttribute(name = "es_call_function", group = GROUP, graphTypes = EsScriptGraph.class)
+    @NodeAttribute(name = "es_call_function", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class CallFunction extends MemberNode<MemberFunction> {
 
         @Override
@@ -518,7 +573,7 @@ public final class MemberNodes {
             if (!function.pure()) {
                 execPins(ctx);
             }
-            targetPin(ctx, function.owner(), function.isStatic());
+            targetPin(ctx, function.owner(), function.isStatic(), graphType());
             for (MemberParam param : function.params()) {
                 if (!param.runContext()) {
                     inputPin(ctx, param, MemberDocs.label(function, param), MemberDocs.doc(function, param));
@@ -539,7 +594,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberFunction function = member();
-            return function == null ? null : shapeOf(function, false);
+            return function == null ? null : shapeOf(function, false, graphType());
         }
 
         @Override
@@ -553,11 +608,11 @@ public final class MemberNodes {
                 return;
             }
             if (function.pure()) {
-                call.evaluate(function, ctx);
+                callFor(ctx.getExecutor()).evaluate(function, ctx);
             } else {
                 // what the call handed back when it ran, served to a pull after the run's cache was cleared while
                 // something the run started is still pending (KilaGraph CONVENTIONS §10) — until its runner lets go
-                call.republish(ctx, RESULT, function.result().pin(), function.result().type());
+                callFor(ctx.getExecutor()).republish(ctx, RESULT, function.result().pin(), function.result().type());
             }
         }
 
@@ -567,14 +622,21 @@ public final class MemberNodes {
             if (function == null) {
                 warnMissing();
             } else {
-                call.execute(function, ctx);
+                callFor(ctx.getExecutor()).execute(function, ctx);
             }
             ctx.flow(NEXT);
+        }
+
+        /** As its function declares — {@code ScriptCallable.threadSafe}. */
+        @Override
+        public boolean isThreadSafe() {
+            MemberFunction function = member();
+            return function != null && function.threadSafe();
         }
     }
 
     /** <b>Get</b> — one {@code @ScriptProperty}'s value, read when the pin is. */
-    @NodeAttribute(name = "es_get_property", group = GROUP, graphTypes = EsScriptGraph.class)
+    @NodeAttribute(name = "es_get_property", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class GetProperty extends MemberNode<MemberProperty> {
 
         @Override
@@ -590,7 +652,7 @@ public final class MemberNodes {
 
         @Override
         protected void definePins(IPortDefinitionContext ctx, MemberProperty property) {
-            targetPin(ctx, property.owner(), false);
+            targetPin(ctx, property.owner(), false, graphType());
             ctx.addOutputPort(VALUE, property.pin().handle())
                     .withDisplayName(MemberDocs.name(property))
                     .build();
@@ -600,7 +662,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberProperty property = member();
-            return property == null ? null : shapeOf(property, false);
+            return property == null ? null : shapeOf(property, false, graphType());
         }
 
         @Override
@@ -609,8 +671,15 @@ public final class MemberNodes {
             if (property == null) {
                 warnMissing();
             } else {
-                call.get(property, ctx);
+                callFor(ctx.getExecutor()).get(property, ctx);
             }
+        }
+
+        /** As its property declares — {@code ScriptProperty.threadSafe}. */
+        @Override
+        public boolean isThreadSafe() {
+            MemberProperty property = member();
+            return property != null && property.threadSafe();
         }
     }
 
@@ -618,7 +687,7 @@ public final class MemberNodes {
      * <b>Set</b> — one writable {@code @ScriptProperty}, through its setter when it has one; hands back the
      * value it holds afterwards, which is what Unreal's Set node does, and which shows a setter's clamp.
      */
-    @NodeAttribute(name = "es_set_property", group = GROUP, graphTypes = EsScriptGraph.class)
+    @NodeAttribute(name = "es_set_property", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class SetProperty extends MemberNode<MemberProperty> {
 
         @Override
@@ -635,7 +704,7 @@ public final class MemberNodes {
         @Override
         protected void definePins(IPortDefinitionContext ctx, MemberProperty property) {
             execPins(ctx);
-            targetPin(ctx, property.owner(), false);
+            targetPin(ctx, property.owner(), false, graphType());
             Component label = MemberDocs.name(property);
             inputPin(ctx, property.argument().getFirst(), label, MemberDocs.tooltip(property));
             ctx.addOutputPort(OUTPUT, property.pin().handle()).withDisplayName(label).build();
@@ -645,7 +714,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberProperty property = member();
-            return property == null ? null : shapeOf(property, true);
+            return property == null ? null : shapeOf(property, true, graphType());
         }
 
         @Override
@@ -654,7 +723,7 @@ public final class MemberNodes {
             if (property != null) {
                 // what the write left, served to a pull after the run's cache was cleared while something the run
                 // started is still pending (KilaGraph CONVENTIONS §10) — until its runner lets go
-                call.republish(ctx, OUTPUT, property.pin(), property.type());
+                callFor(ctx.getExecutor()).republish(ctx, OUTPUT, property.pin(), property.type());
             }
         }
 
@@ -664,7 +733,7 @@ public final class MemberNodes {
             if (property == null) {
                 warnMissing();
             } else if (!property.readOnly()) {
-                call.set(property, ctx);
+                callFor(ctx.getExecutor()).set(property, ctx);
             }
             ctx.flow(NEXT);
         }
@@ -674,7 +743,7 @@ public final class MemberNodes {
      * <b>Break</b> — one {@code @ScriptStruct} taken apart: the value in, each of its properties out. Unreal's
      * {@code K2Node_BreakStruct}; the struct's Make, where it has one, is a function of its own.
      */
-    @NodeAttribute(name = "es_break_struct", group = GROUP, graphTypes = EsScriptGraph.class)
+    @NodeAttribute(name = "es_break_struct", group = GROUP, graphTypes = {EsScriptGraph.class, EsEventGraph.class})
     public static class BreakStruct extends MemberNode<MemberStruct> {
 
         @Override
@@ -715,7 +784,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberStruct struct = member();
-            return struct == null ? null : shapeOf(struct, false);
+            return struct == null ? null : shapeOf(struct, false, graphType());
         }
 
         @Override
@@ -724,8 +793,14 @@ public final class MemberNodes {
             if (struct == null) {
                 warnMissing();
             } else {
-                call.split(struct, ctx);
+                callFor(ctx.getExecutor()).split(struct, ctx);
             }
+        }
+
+        /** Taking a value apart reads nothing but the value. */
+        @Override
+        public boolean isThreadSafe() {
+            return true;
         }
     }
 }

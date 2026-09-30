@@ -26,7 +26,7 @@ INTENT = CORE + "MoveIntent.java"
 GRAPH = CORE + "graph/MoveGraphContext.java"
 MOVER = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/MovementComponent.java"
 DRAWN = "src/main/java/com/lowdragmc/entitystudio/runtime/movement/DrawnFrame.java"
-DIRECTION = "src/main/java/com/lowdragmc/entitystudio/runtime/eventgraph/EsEventNodes.java"
+DIRECTION = "src/main/java/com/lowdragmc/entitystudio/runtime/animation/AnimationLibrary.java"
 ENTITY_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/EntityMixin.java"
 LIVING_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/LivingEntityMixin.java"
 PROJECTILE_MIXIN = "src/main/java/com/lowdragmc/entitystudio/mixin/ProjectileMixin.java"
@@ -443,17 +443,14 @@ MUTATIONS = [
     (DIRECTION_TESTS,
      "a direction is read about the world's up on a wall",
      DIRECTION,
-     "                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(\n"
-     "                        new Vector3f(up).normalize(), local);",
+     "            com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(new Vector3f(up).normalize(), local);",
      ""),
 
     (DIRECTION_TESTS,
      "an unwired up is normalised into nothing",
      DIRECTION,
-     "            if (up.lengthSquared() > 1e-12f) {\n"
-     "                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal(",
-     "            if (true) {\n"
-     "                com.lowdragmc.entitystudio.core.movement.MovementUtils.worldToLocal("),
+     "        if (up.lengthSquared() > 1e-12f && !(up.x() == 0f && up.z() == 0f && up.y() > 0f)) {",
+     "        if (!(up.x() == 0f && up.z() == 0f && up.y() > 0f)) {"),
 ]
 
 # (label, path, old, new) — one full runGameTestServer each

@@ -387,6 +387,8 @@ public class SwordCharacterScenario implements UIScenario {
                 var blueprint = playerBlueprint(ctx);
                 return blueprint != null && blueprint.instance() != null;
             });
+            g.timeoutMs(5_000).waitUntil("and its Event Graph runs on the animation workers",
+                    ctx -> EsUiTest.eventGraphOnWorkers(ctx, playerBlueprint(ctx)));
             g.step("remember where the player was", ctx -> {
                 LocalPlayer player = ctx.mc().player;
                 ctx.put(PLAYER_START, player == null ? Double.NaN : player.getZ());

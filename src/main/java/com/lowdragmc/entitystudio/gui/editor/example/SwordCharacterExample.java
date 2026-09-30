@@ -44,7 +44,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
@@ -849,14 +850,15 @@ public final class SwordCharacterExample {
     private static void buildEventGraph(AnimationBlueprint blueprint, float walkStrideSpeed) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class, new Vector2f(-1600, 0));
+        NodeModel found = CharacterExample.owningMovementFound(event, -1600, 0);
         // nothing is written when there is no mover to read — see CharacterExample.buildEventGraph
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
-        wire(event, mover, "found", guard, "cond");
+        wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel velocity = CharacterExample.read(event, mover, EsMovementNodes.GetVelocity.class, -1100, -320);
-        NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, "out", -820, -320);
+        NodeModel velocity = CharacterExample.read(event, MovementComponent.class, "getVelocity", -1100, -320);
+        NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT,
+                -820, -320);
         // ⚠️⚠️⚠️ <b>Speed leads the body by one acceleration ramp</b>, and it is the fix for the thing
         // that made walking out of a cancelled montage feel wrong: <i>"进入 cancel 区间…有一个很微妙
         // 短促的想站直的动画然后才接走路"</i>.
@@ -874,24 +876,29 @@ public final class SwordCharacterExample {
         // earlier signal to pose from, and why the alternative is a pose that starts an acceleration
         // ramp late. It also makes an ordinary standing start read as walking on the frame the key
         // goes down.
-        NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, EsMovementNodes.GetRequestedMove.class,
-                -1100, -300);
+        NodeModel speed = CharacterExample.read(event, MovementComponent.class, "getGroundSpeed", -1100, -240);
+        NodeModel asked = CharacterExample.read(event, MovementComponent.class, "getMovementIntent", -1100, -300);
+        NodeModel amount = addNode(event, VectorNodes.Length.class, new Vector2f(-1030, -300));
+        wire(event, asked, MemberNodes.RESULT, amount, "in");
         NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
-        wire(event, asked, "amount", askedSpeed, "in1");
+        wire(event, amount, "out", askedSpeed, "in1");
         setInputConstant(askedSpeed, "in2", WALK_SPEED);
         NodeModel leading = addNode(event, MaxNode.class, new Vector2f(-900, -240));
-        wire(event, speed, "out", leading, "in1");
+        wire(event, speed, MemberNodes.RESULT, leading, "in1");
         wire(event, askedSpeed, "out", leading, "in2");
         last = CharacterExample.set(event, last, "next", SPEED, leading, "out", -820, -240);
-        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsGrounded.class, GROUNDED, -1100, -160);
-        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsFalling.class, FALLING, -1100, -80);
-        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsCrouching.class, CROUCHING, -1100, 0);
-        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.IsSprinting.class, SPRINTING, -1100, 80);
-        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING, -1100, 160);
+        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isGrounded", GROUNDED,
+                -1100, -160);
+        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isFalling", FALLING,
+                -1100, -80);
+        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isCrouching", CROUCHING,
+                -1100, 0);
+        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isSprinting", SPRINTING,
+                -1100, 80);
+        last = CharacterExample.setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, 160);
 
         NodeModel breakVelocity = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 300));
-        wire(event, velocity, "out", breakVelocity, "in");
+        wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
         last = CharacterExample.set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 300);
 
         // the sheathed walk's play rate: the body's speed over the speed the walk sample is laid
@@ -900,7 +907,7 @@ public final class SwordCharacterExample {
         // Here rather than in the state, for the reason CharacterExample gives for ClimbRate:
         // every derived number in one place.
         NodeModel ratio = addNode(event, DivideNode.class, new Vector2f(-820, 420));
-        wire(event, speed, "out", ratio, "a");
+        wire(event, speed, MemberNodes.RESULT, ratio, "a");
         setInputConstant(ratio, "b", WALK_SPEED);
         NodeModel clamp = addNode(event, ClampNode.class, new Vector2f(-620, 420));
         wire(event, ratio, "out", clamp, "in");
@@ -920,7 +927,7 @@ public final class SwordCharacterExample {
         wire(event, clamp, "out", animationSpeed, "in1");
         setInputConstant(animationSpeed, "in2", walkStrideSpeed);
         NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 500));
-        wire(event, speed, "out", stride, "a");
+        wire(event, speed, MemberNodes.RESULT, stride, "a");
         wire(event, animationSpeed, "out", stride, "b");
         last = CharacterExample.set(event, last, "next", STRIDE_SCALE, stride, "out", -320, 500);
 
@@ -936,13 +943,11 @@ public final class SwordCharacterExample {
          */
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 590));
         setOption(getFacing, "var", FACING);
-        NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 590));
-        wire(event, velocity, "out", wrapped, "velocity");
-        wire(event, getFacing, "out", wrapped, "facing");
-        // about the body's up, as its facing is (doc 43)
-        wire(event, CharacterExample.read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 690),
-                "out", wrapped, "up");
-        last = CharacterExample.set(event, last, "next", DIRECTION, wrapped, "out", 60, 620);
+        // about the body's up, as its facing is (doc 43) — Get Up Direction runs in the chain, as Unreal's does
+        NodeModel up = CharacterExample.call(event, last, MovementComponent.class, "getUpDirection", -1020, 690);
+        NodeModel wrapped = CharacterExample.direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up,
+                -620, 590);
+        last = CharacterExample.set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 620);
         // ⚠️ The same number under a second name, off the SAME node: DIRECTION is what a strafe set
         // blends on and LOCOMOTION_ANGLE is what Orientation Warping turns the lower body by, so
         // this file writes both and each variant reads one. Written for both variants, read by one —
@@ -951,7 +956,7 @@ public final class SwordCharacterExample {
         //
         // ⚠️⚠️ A second Calculate Direction here would be the fourth hand-built copy this file's
         // comment above is about, with the added twist that the two could disagree.
-        CharacterExample.set(event, last, "next", LOCOMOTION_ANGLE, wrapped, "out", 260, 620);
+        CharacterExample.set(event, last, "next", LOCOMOTION_ANGLE, wrapped, MemberNodes.RESULT, 260, 620);
     }
 
     /** Two state machines picked by {@code Armed}, then the slot the montages play through. */

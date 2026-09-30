@@ -37,7 +37,8 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
@@ -945,15 +946,16 @@ public final class WitheredExample {
     private static void buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.Entry.class);
-        NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class, new Vector2f(-1600, 0));
+        NodeModel found = CharacterExample.owningMovementFound(event, -1600, 0);
         // nothing is written when there is no mover to read: the preview has none, and a variable
         // written from a missing reader would be a zero overwriting the default every frame
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
-        wire(event, mover, "found", guard, "cond");
+        wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel velocity = CharacterExample.read(event, mover, EsMovementNodes.GetVelocity.class, -1100, -320);
-        NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, "out", -820, -320);
+        NodeModel velocity = CharacterExample.read(event, MovementComponent.class, "getVelocity", -1100, -320);
+        NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT,
+                -820, -320);
 
         // ⚠️⚠️⚠️ Speed leads the body by one acceleration ramp, and it is not a refinement: the
         // blend space's sample at speed 0 is the idle, so for the two or three ticks a standing
@@ -961,14 +963,16 @@ public final class WitheredExample {
         // still. Taking the larger of what the body HAS and what it is being ASKED for makes the
         // walk begin on the frame the key goes down. Lifted from SwordCharacterExample, which found
         // it the hard way on a character coming out of a cancelled montage.
-        NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, EsMovementNodes.GetRequestedMove.class,
-                -1100, -300);
+        NodeModel speed = CharacterExample.read(event, MovementComponent.class, "getGroundSpeed", -1100, -240);
+        NodeModel asked = CharacterExample.read(event, MovementComponent.class, "getMovementIntent", -1100, -300);
+        NodeModel amount = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(-1030, -300));
+        wire(event, asked, MemberNodes.RESULT, amount, "in");
         NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
-        wire(event, asked, "amount", askedSpeed, "in1");
+        wire(event, amount, "out", askedSpeed, "in1");
         setInputConstant(askedSpeed, "in2", WALK_SPEED);
         NodeModel leading = addNode(event, MaxNode.class, new Vector2f(-900, -240));
-        wire(event, speed, "out", leading, "in1");
+        wire(event, speed, MemberNodes.RESULT, leading, "in1");
         wire(event, askedSpeed, "out", leading, "in2");
 
         // ⚠️⚠️⚠️ <b>Capped at the mode's own ceiling, which is what makes this LOCOMOTION speed
@@ -989,11 +993,10 @@ public final class WitheredExample {
         // javadoc says "dividing speed by this is how a walk cycle keeps its feet planted at any max
         // speed"). It also keeps "faster than walking plays the walk faster" working, because the
         // ceiling rises with whatever raised it.
-        NodeModel ceiling = CharacterExample.read(event, mover, EsMovementNodes.GetMaxSpeed.class,
-                -1100, -180);
+        NodeModel ceiling = CharacterExample.read(event, MovementComponent.class, "getMaxSpeed", -1100, -180);
         NodeModel locomotion = addNode(event, MinNode.class, new Vector2f(-900, -200));
         wire(event, leading, "out", locomotion, "in1");
-        wire(event, ceiling, "out", locomotion, "in2");
+        wire(event, ceiling, MemberNodes.RESULT, locomotion, "in2");
 
         // ⚠️⚠️⚠️ <b>And then gated on there BEING a request at all</b>, which is the half the cap
         // above cannot do. Capping stops the walk cycle from whirring; it does not stop it from
@@ -1015,7 +1018,7 @@ public final class WitheredExample {
         // A ramp rather than an if, so that a half-deflected stick asks for half a stride; with keys
         // the amount is 0 or 1 and this is the gate it reads as.
         NodeModel gate = addNode(event, DivideNode.class, new Vector2f(-760, -140));
-        wire(event, asked, "amount", gate, "a");
+        wire(event, amount, "out", gate, "a");
         setInputConstant(gate, "b", STEERING_THRESHOLD);
         NodeModel gateRamp = addNode(event, ClampNode.class, new Vector2f(-700, -140));
         wire(event, gate, "out", gateRamp, "in");
@@ -1026,8 +1029,7 @@ public final class WitheredExample {
         wire(event, gateRamp, "out", gated, "in2");
         last = CharacterExample.set(event, last, "next", SPEED, gated, "out", -520, -240);
 
-        last = CharacterExample.setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING,
-                -1100, -80);
+        last = CharacterExample.setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
 
         // the blend space's Play Rate: never below 1 (under WALK_SPEED the idle blend is what covers
         // the slowing down, and a cycle played slower than authored reads as wading), never above
@@ -1076,22 +1078,20 @@ public final class WitheredExample {
          */
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 290));
         setOption(getFacing, "var", FACING);
-        NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 290));
-        wire(event, asked, "move", wrapped, "velocity");
-        wire(event, getFacing, "out", wrapped, "facing");
-        // about the body's up, as its facing is (doc 43)
-        wire(event, CharacterExample.read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 390),
-                "out", wrapped, "up");
+        // about the body's up, as its facing is (doc 43) — Get Up Direction runs in the chain, as Unreal's does
+        NodeModel up = CharacterExample.call(event, last, MovementComponent.class, "getUpDirection", -1020, 390);
+        NodeModel wrapped = CharacterExample.direction(event, asked, MemberNodes.RESULT, getFacing, "out", up,
+                -620, 290);
 
         NodeModel steering = addNode(event, GreaterThanNode.class, new Vector2f(-220, 460));
-        wire(event, asked, "amount", steering, "a");
+        wire(event, amount, "out", steering, "a");
         setInputConstant(steering, "b", STEERING_THRESHOLD);
         NodeModel asking = addNode(event, BranchNode.class, new Vector2f(-60, 320));
-        wire(event, last, "next", asking, "in");
+        wire(event, up, "next", asking, "in");
         wire(event, steering, "out", asking, "cond");
         // only the true side is wired on: the false side ends the chain, which is what "leave
         // Direction as it was" looks like in a graph
-        CharacterExample.set(event, asking, "trueExec", DIRECTION, wrapped, "out", 200, 320);
+        CharacterExample.set(event, asking, "trueExec", DIRECTION, wrapped, MemberNodes.RESULT, 200, 320);
     }
 
     /** The machine, then the slot the dodge plays through, then the output. */

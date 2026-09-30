@@ -10,8 +10,11 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEdito
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -55,19 +58,17 @@ public final class MovementNodesGameTest {
     private static final float EPS = 1e-4f;
 
     /**
-     * A blueprint whose event graph writes {@code es_get_speed} into a variable called {@code Speed}.
+     * A blueprint whose event graph writes {@code Get Ground Speed} into a variable called {@code Speed}.
      *
-     * <p><b>{@code es_get_owning_movement} → {@code target}, wired.</b> The {@code target} pin has no
-     * implicit default: unwired means nothing to read, not "work it out yourself". So the one thing
-     * these tests are about — the mover on this graph's own tree — is reached by asking for it, which
-     * is the only way to reach it. Leaving the pin bare would make every assertion below read zero,
-     * and would be testing the pin rather than the resolution.
+     * <p><b>{@code Get Owning Movement} → {@code Target}, wired</b> — the shape an author writes when a graph asks
+     * for the mover once and reads it several times. Left unwired the Target means the same mover
+     * ({@code AnimationBlueprintTargets.mover}), which {@link #anUnwiredTargetReadsTheOwningMover} holds.
      */
     private static AnimationBlueprint speedReadingBlueprint() {
         return speedReadingBlueprint(true);
     }
 
-    /** @param wireTarget false leaves the {@code target} pin bare — see the unwired-target test. */
+    /** @param wireTarget false leaves the Target pin bare — see the unwired-target test. */
     private static AnimationBlueprint speedReadingBlueprint(boolean wireTarget) {
         AnimGraph main = new AnimGraph(true);
         CustomGraphModelImpl pose = main.graphModel;
@@ -81,17 +82,50 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
-        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+        NodeModel owning = GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
                 new Vector2f(-660, 0));
-        NodeModel speed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+        NodeModel speed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
                 new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Speed");
         if (wireTarget) {
-            ESGameTestHelpers.wire(event, owning, "out", speed, "target");
+            ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, speed, ScriptTargets.PORT);
         }
-        ESGameTestHelpers.wire(event, speed, "out", set, "value");
+        ESGameTestHelpers.wire(event, speed, MemberNodes.RESULT, set, "value");
+        ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
+        return blueprint;
+    }
+
+    /**
+     * {@link #speedReadingBlueprint} with the Target wired from a mover <b>variable</b> nothing ever set — a rider's
+     * "my mount", with no mount.
+     */
+    private static AnimationBlueprint speedOfAnEmptyVariableBlueprint() {
+        AnimGraph main = new AnimGraph(true);
+        CustomGraphModelImpl pose = main.graphModel;
+        NodeModel output = findCustom(pose, OutputPoseEditorNode.class);
+        NodeModel sequence = ESGameTestHelpers.addNode(pose, SequencePlayerEditorNode.class);
+        ESGameTestHelpers.setOption(sequence, "clip", "a");
+        ESGameTestHelpers.wire(pose, sequence, "pose", output, "result");
+
+        AnimationBlueprint blueprint = ESGameTestHelpers.blueprint(main);
+        blueprint.renameVariable(blueprint.addVariable(VarType.FLOAT), "Speed");
+        blueprint.renameVariable(blueprint.addVariable(com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.MOVEMENT),
+                "Mount");
+        blueprint.refreshVariableTypedNodes();
+
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+        NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
+        NodeModel mount = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-660, 0));
+        ESGameTestHelpers.setOption(mount, "var", "Mount");
+        NodeModel speed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
+                new Vector2f(-400, 0));
+        NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 0));
+        ESGameTestHelpers.setOption(set, "var", "Speed");
+        ESGameTestHelpers.wire(event, mount, "out", speed, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, speed, MemberNodes.RESULT, set, "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;
     }
@@ -110,22 +144,23 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
-        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+        NodeModel owning = GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
                 new Vector2f(-660, 0));
-        NodeModel has = ESGameTestHelpers.addNode(event, EsMovementNodes.MoverHasTag.class,
+        NodeModel has = GraphAuthoring.addFunction(event, MovementComponent.class, "hasGameplayTag",
                 new Vector2f(-400, 0));
-        ESGameTestHelpers.setInputConstant(has, "tag", tag);
-        ESGameTestHelpers.setInputConstant(has, "exact", exact);
+        ESGameTestHelpers.setInputConstant(has, "tagToFind", tag);
+        ESGameTestHelpers.setInputConstant(has, "exactMatch", exact);
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Held");
-        ESGameTestHelpers.wire(event, owning, "out", has, "target");
-        ESGameTestHelpers.wire(event, has, "out", set, "value");
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, has, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, has, MemberNodes.RESULT, set, "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;
     }
 
-    private static NodeModel findCustom(
+    static NodeModel findCustom(
             com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel model,
             Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> nodeClass) {
         for (var node : model.getNodeModels()) {
@@ -149,7 +184,7 @@ public final class MovementNodesGameTest {
      * graph resolves; giving the scaffolding a body leaves every one of those claims exactly as it
      * was, and the tree's own host is still null, which is the property they are actually about.
      */
-    private static CharacterMovementComponent moverAt(float speed) {
+    static CharacterMovementComponent moverAt(float speed) {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.setTarget(new StationaryBody());
         mover.state().velocity.set(0f, 0f, speed);
@@ -242,6 +277,17 @@ public final class MovementNodesGameTest {
                                             @org.jetbrains.annotations.Nullable
                                             net.minecraft.world.entity.Entity host,
                                             String variable) {
+        AnimationBlueprintComponent component = installOnTree(root, blueprint, host);
+        component.advance(1f / 20f);
+        AnimGraphInstance instance = component.instance();
+        assertTrue(helper, "the graph built", instance != null);
+        return instance.getParam(instance.paramIndex(variable));
+    }
+
+    /** The blueprint as a component on {@code root}'s tree, resolved and not yet run. */
+    static AnimationBlueprintComponent installOnTree(ESObject root, AnimationBlueprint blueprint,
+                                                     @org.jetbrains.annotations.Nullable
+                                                     net.minecraft.world.entity.Entity host) {
         CompoundTag ir = com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec.write(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend.translate(blueprint));
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(
@@ -255,10 +301,7 @@ public final class MovementNodesGameTest {
         root.addComponent(component);
 
         component.resolveNow();
-        component.advance(1f / 20f);
-        AnimGraphInstance instance = component.instance();
-        assertTrue(helper, "the graph built", instance != null);
-        return instance.getParam(instance.paramIndex(variable));
+        return component;
     }
 
     /**
@@ -324,9 +367,9 @@ public final class MovementNodesGameTest {
      * with.
      *
      * <p><b>"Is there a mover" was the wrong question.</b> The right one is "is there a mover about
-     * something", and the answer travels on {@code es_get_owning_movement}'s {@code found} pin — the
-     * pin whose entire job is to let a graph stop writing its variables when there is nothing behind
-     * them, and which was answering yes.
+     * something", and the answer is whether {@code Get Owning Movement} hands back a mover — what a
+     * graph's Is Valid stops writing its variables on when there is nothing behind them, and which
+     * was answering yes.
      *
      * <p>The velocity is set deliberately: this reads 4.25 rather than 0 the day the check is lost.
      */
@@ -439,26 +482,34 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>An unwired {@code target} reads nothing, even with a mover right there.</b>
-     *
-     * <p>The pin has no implicit default (design doc 14 §7.4). It used to fall back to the owning
-     * mover, which read well until a reference variable could feed the pin: the fallback fires on a
-     * {@code null} too, so "read my mount" became "read myself" the moment the mount was gone — a
-     * different real object, plausible numbers, no error.
-     *
-     * <p>The mover on the tree is deliberately non-zero, so this fails loudly if the default ever
-     * comes back: it would read 3.75 instead of 0.
+     * <b>An unwired Target reads the mover the blueprint animates</b> — the one {@code Get Owning Movement} answers,
+     * as a script member's unwired Target is the script's own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anUnwiredTargetReadsNothingRatherThanTheOwningMover(GameTestHelper helper) {
+    public static void anUnwiredTargetReadsTheOwningMover(GameTestHelper helper) {
         ESObject root = new ESObject();
         root.addComponent(moverAt(3.75f));
-
-        // the pin left bare — the case every graph written before this rule is in, and the one
-        // whose answer changed
-        assertEq(helper, "an unwired target is not a request to guess", 0f,
+        assertEq(helper, "the bare pin reads the mover on the tree", 3.75f,
                 runBlueprintOnTree(helper, root, speedReadingBlueprint(false)), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A Target wired to nothing reads nothing, even with a mover right there</b> — the hazard the old nodes'
+     * "no default at all" rule was made for (design doc 14 §7.4): a fallback that fires on a {@code null} turns
+     * "read my mount" into "read myself" the moment the mount is gone, a different real object with plausible
+     * numbers. A member node tells an unwired pin from a wired one that brought nothing, so the default can mean the
+     * owning mover without that: here a rider's Mount variable is empty and the mover on the tree is deliberately
+     * non-zero, so a fallback would read 3.75.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTargetWiredToNothingReadsNothingRatherThanTheOwningMover(GameTestHelper helper) {
+        ESObject root = new ESObject();
+        root.addComponent(moverAt(3.75f));
+        assertEq(helper, "an empty mount is not a request to read myself", 0f,
+                runBlueprintOnTree(helper, root, speedOfAnEmptyVariableBlueprint()), EPS);
         helper.succeed();
     }
 
@@ -664,22 +715,24 @@ public final class MovementNodesGameTest {
 
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = findCustom(event, EsEventNodes.Entry.class);
-        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+        NodeModel owning = GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
                 new Vector2f(-920, 0));
-        NodeModel velocity = ESGameTestHelpers.addNode(event, EsMovementNodes.GetVelocity.class,
+        NodeModel velocity = GraphAuthoring.addFunction(event, MovementComponent.class, "getVelocity",
                 new Vector2f(-660, -80));
-        NodeModel yaw = ESGameTestHelpers.addNode(event, EsMovementNodes.GetActorYaw.class,
+        NodeModel yaw = GraphAuthoring.addFunction(event, MovementComponent.class, "getActorYaw",
                 new Vector2f(-660, 80));
-        NodeModel direction = ESGameTestHelpers.addNode(event, EsEventNodes.CalculateDirection.class,
+        NodeModel direction = GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.class, "calculateDirection",
                 new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Direction");
-        ESGameTestHelpers.wire(event, owning, "out", velocity, "target");
-        ESGameTestHelpers.wire(event, owning, "out", yaw, "target");
-        ESGameTestHelpers.wire(event, velocity, "out", direction, "velocity");
-        ESGameTestHelpers.wire(event, yaw, "out", direction, "facing");
-        ESGameTestHelpers.wire(event, direction, "out", set, "value");
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, velocity, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, yaw, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, velocity, MemberNodes.RESULT, direction, "velocity");
+        ESGameTestHelpers.wire(event, yaw, MemberNodes.RESULT, direction, "facing");
+        ESGameTestHelpers.wire(event, direction, MemberNodes.RESULT, set, "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;
     }

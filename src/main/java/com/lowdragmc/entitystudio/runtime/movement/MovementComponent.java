@@ -1067,26 +1067,91 @@ public abstract class MovementComponent extends ESComponent
      * number, the one its modes and blueprints go by — not the entity's motion per tick, which for a driven body is
      * what is left of what the mover wrote.
      */
-    @ScriptCallable(pure = true)
+    @ScriptCallable(pure = true, threadSafe = true)
     public Vector3f getVelocity() {
         return velocity(new Vector3f());
     }
 
     /**
      * Which way, and how hard, the body was last asked to move — Unreal's {@code GetMovementIntent}: world space, and
-     * never longer than 1, so half a stick is half.
+     * never longer than 1, so half a stick is half. What a walk starts on before the body has any speed, and stops on
+     * while it still has plenty.
      */
-    @ScriptCallable(pure = true)
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"requested move", "input vector"})
     public Vector3f getMovementIntent() {
         return requestedMove(new Vector3f());
     }
 
     /** The movement mode the body is in — Unreal's {@code GetMovementModeName}; empty before it has one. */
-    @ScriptCallable(pure = true)
+    @ScriptCallable(pure = true, threadSafe = true)
     @ScriptPin(kind = "movement_mode")
     public String getMovementModeName() {
         String mode = modeId();
         return mode == null ? "" : mode;
+    }
+
+    /**
+     * Whether the body is in the movement mode named — the mode, not a tag: a state machine keyed on "in the air"
+     * reads Is Falling or Has Gameplay Tag instead, so a mode added later carries on working.
+     *
+     * @param mode the mode's id
+     */
+    @ScriptCallable(pure = true, threadSafe = true)
+    public boolean isMovementMode(@ScriptPin(kind = "movement_mode",
+            defaultValue = com.lowdragmc.entitystudio.core.movement.MovementModes.WALKING) String mode) {
+        String now = modeId();
+        return now != null && now.equals(mode);
+    }
+
+    /**
+     * How fast the body moves along its ground, blocks per second — the speed a walk or a run is picked by: Unreal's
+     * {@code VSizeXY(Velocity)}, taken across the body's own up rather than the world's.
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"speed", "horizontal speed", "vsize xy"})
+    public float getGroundSpeed() {
+        return horizontalSpeed();
+    }
+
+    /**
+     * The fastest the body's mode lets it go right now, blocks per second — Unreal's {@code GetMaxSpeed}. Zero for a
+     * mode with no top speed.
+     */
+    @ScriptCallable(pure = true, threadSafe = true)
+    public float getMaxSpeed() {
+        return maxSpeed();
+    }
+
+    /** Which way the body faces, degrees, Minecraft's yaw — Unreal's {@code GetActorRotation().Yaw}. */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"facing", "body yaw", "actor rotation"})
+    public float getActorYaw() {
+        return yaw();
+    }
+
+    /** How far the body is tipped nose-up or down, degrees — Unreal's {@code GetActorRotation().Pitch}. */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
+    public float getActorPitch() {
+        return pitch();
+    }
+
+    /** How far the body is rolled, degrees — Unreal's {@code GetActorRotation().Roll}. */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
+    public float getActorRoll() {
+        return roll();
+    }
+
+    /**
+     * Where the body is being told to look, yaw, degrees — Unreal's {@code GetControlRotation().Yaw}: the facing
+     * itself until anything steers it, so an aim offset worked out from the two is zero on a body nobody aims.
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation"})
+    public float getControlYaw() {
+        return controlYaw();
+    }
+
+    /** Where the body is being told to look, pitch, degrees — Unreal's {@code GetControlRotation().Pitch}. */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation"})
+    public float getControlPitch() {
+        return controlPitch();
     }
 
     /**
@@ -1598,7 +1663,7 @@ public abstract class MovementComponent extends ESComponent
      * What this body falls under, blocks per second squared — Unreal's {@code GetGravityAcceleration}: the override,
      * zero included, or the world's pull straight down. With exec pins, as Unreal's is ({@code BlueprintPure = false}).
      */
-    @ScriptCallable
+    @ScriptCallable(threadSafe = true)
     public Vector3f getGravityAcceleration() {
         return gravityAcceleration(new Vector3f());
     }
@@ -1612,7 +1677,7 @@ public abstract class MovementComponent extends ESComponent
      * Which way is up for this body — Unreal's {@code GetUpDirection}; one block long, never zero. With exec pins,
      * as Unreal's is ({@code BlueprintPure = false}).
      */
-    @ScriptCallable
+    @ScriptCallable(threadSafe = true)
     public Vector3f getUpDirection() {
         return upDirection(new Vector3f());
     }
@@ -4417,7 +4482,7 @@ public abstract class MovementComponent extends ESComponent
      * @param tagToFind  the tag
      * @param exactMatch that very tag, rather than it or a tag under it
      */
-    @ScriptCallable(pure = true, keywords = "has tag")
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "has tag")
     public boolean hasGameplayTag(GameplayTag tagToFind, boolean exactMatch) {
         return hasGameplayTagInState(state, tagToFind, exactMatch);
     }

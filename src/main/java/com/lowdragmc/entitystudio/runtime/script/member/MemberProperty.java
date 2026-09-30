@@ -15,12 +15,13 @@ import java.util.List;
  *                    a component's state is marked dirty, which a setter method is responsible for itself
  * @param argument the Set node's Value pin, as the setter's one argument — made once, so a write binds it
  *                 rather than building it
+ * @param threadSafe its Get can run off the game thread — {@code ScriptProperty.threadSafe}
  */
 public record MemberProperty(Class<?> owner, String name, String category, List<String> keywords,
                              List<String> formerNames, String doc,
                              Class<?> type, String generic, PinType pin, ScriptGetter getter,
                              @Nullable ScriptSetter setter, boolean directWrite,
-                             List<MemberParam> argument) implements Member {
+                             List<MemberParam> argument, boolean threadSafe) implements Member {
 
     public boolean readOnly() {
         return setter == null;

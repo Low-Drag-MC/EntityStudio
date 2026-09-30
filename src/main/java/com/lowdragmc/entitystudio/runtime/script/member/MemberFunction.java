@@ -10,13 +10,14 @@ import java.util.List;
 /**
  * A {@code @ScriptCallable} method — what one {@code Call Function} node calls.
  *
- * @param result null for a method that returns nothing
+ * @param result     null for a method that returns nothing
+ * @param threadSafe callable off the game thread — {@code ScriptCallable.threadSafe}
  */
 public record MemberFunction(Class<?> owner, String name, String category, List<String> keywords,
                              List<String> formerNames, String doc,
                              boolean isStatic, boolean pure, boolean each, ScriptSide side,
                              List<MemberParam> params, @Nullable MemberResult result,
-                             ScriptInvoker invoker) implements Member {
+                             ScriptInvoker invoker, boolean threadSafe) implements Member {
 
     /**
      * One parameter, in order.

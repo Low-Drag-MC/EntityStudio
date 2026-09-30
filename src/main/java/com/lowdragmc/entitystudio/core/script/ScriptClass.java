@@ -23,4 +23,10 @@ public @interface ScriptClass {
      * still finds its members — Unreal's {@code ClassRedirects}.
      */
     String[] formerNames() default {};
+
+    /**
+     * Every member of the class is safe off the game thread — Unreal's {@code BlueprintThreadSafe} on a function
+     * library's class. See {@link ScriptCallable#threadSafe}.
+     */
+    boolean threadSafe() default false;
 }

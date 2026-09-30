@@ -26,6 +26,9 @@ public interface ScriptMemberSink {
 
         Function side(ScriptSide side);
 
+        /** Safe off the game thread — {@link ScriptCallable#threadSafe}. */
+        Function threadSafe();
+
         Function category(String category);
 
         Function keywords(String... keywords);
@@ -79,6 +82,9 @@ public interface ScriptMemberSink {
         Property element(Class<?> type);
 
         Property readOnly();
+
+        /** Its Get is safe off the game thread — {@link ScriptProperty#threadSafe}. */
+        Property threadSafe();
 
         Property category(String category);
 

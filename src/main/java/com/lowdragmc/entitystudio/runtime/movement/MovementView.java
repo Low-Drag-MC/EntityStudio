@@ -41,8 +41,8 @@ public interface MovementView {
      * character example opened in the editor and played sat in its airborne state for ever, and
      * nothing was wrong with the state machine, the blend spaces or the clips.
      *
-     * <p>The read side of that is {@code es_get_owning_movement}'s {@code found} pin, whose whole
-     * job is to let a graph stop writing its variables when there is nothing behind them.
+     * <p>The read side of that is {@code Get Owning Movement} answering nothing, which an Is Valid on it
+     * turns into a graph that stops writing its variables when there is nothing behind them.
      */
     boolean hasBody();
 

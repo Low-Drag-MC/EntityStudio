@@ -115,7 +115,17 @@ public class EsScriptGraph extends BlueprintGraph {
      */
     @Override
     protected CustomGraphModelImpl createGraphModel() {
-        return new KGGraphModel(this) {
+        class ScriptGraphModel extends KGGraphModel implements com.lowdragmc.entitystudio.runtime.script.member.MemberGraphModel {
+            ScriptGraphModel() {
+                super(EsScriptGraph.this);
+            }
+
+            @Override
+            public Class<?> memberGraphType() {
+                return EsScriptGraph.this.getClass();
+            }
+        }
+        return new ScriptGraphModel() {
             @Override
             public List<TypeHandle> getVariableSupportTypes() {
                 List<TypeHandle> types = new ArrayList<>(super.getVariableSupportTypes());

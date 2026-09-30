@@ -12,6 +12,9 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -80,7 +83,7 @@ public final class EventGraphShapes {
 
     // ---- graph shapes
 
-    private static AnimationBlueprint bareBlueprint() {
+    static AnimationBlueprint bareBlueprint() {
         AnimGraph main = new AnimGraph(true);
         var model = main.graphModel;
         NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
@@ -116,21 +119,21 @@ public final class EventGraphShapes {
 
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1080, 220));
         setOption(getFacing, "var", "Facing");
-        NodeModel sin = addNode(event, EsEventNodes.Sin.class, new Vector2f(-980, 300));
+        NodeModel sin = GraphAuthoring.addFunction(event, MathLibrary.class, "degSin", new Vector2f(-980, 300));
         wire(event, getFacing, "out", sin, "degrees");
-        NodeModel cos = addNode(event, EsEventNodes.Cos.class, new Vector2f(-980, 360));
+        NodeModel cos = GraphAuthoring.addFunction(event, MathLibrary.class, "degCos", new Vector2f(-980, 360));
         wire(event, getFacing, "out", cos, "degrees");
         NodeModel make = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class, new Vector2f(-900, 220));
-        wire(event, sin, "out", make, "x");
-        wire(event, cos, "out", make, "z");
+        wire(event, sin, MemberNodes.RESULT, make, "x");
+        wire(event, cos, MemberNodes.RESULT, make, "z");
         NodeModel yaw = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.YawBetween.class, new Vector2f(-700, 220));
         wire(event, make, "out", yaw, "from");
         wire(event, flatten, "out", yaw, "to");
-        NodeModel wrap = addNode(event, EsEventNodes.WrapDegrees.class, new Vector2f(-520, 220));
-        wire(event, yaw, "out", wrap, "degrees");
+        NodeModel wrap = GraphAuthoring.addFunction(event, MathLibrary.class, "normalizeAxis", new Vector2f(-520, 220));
+        wire(event, yaw, "out", wrap, "angle");
         NodeModel setDir = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(-140, 220));
         setOption(setDir, "var", "Direction");
-        wire(event, wrap, "out", setDir, "value");
+        wire(event, wrap, MemberNodes.RESULT, setDir, "value");
         wire(event, setSpeed, "next", setDir, "trigger");
 
         NodeModel getGround = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-520, 440));
@@ -140,7 +143,7 @@ public final class EventGraphShapes {
         wire(event, getGround, "out", branch, "cond");
         wire(event, setDir, "next", branch, "in");
         NodeModel lean = addNode(event, EsEventNodes.InterpTo.class, new Vector2f(-140, 400));
-        wire(event, wrap, "out", lean, "target");
+        wire(event, wrap, MemberNodes.RESULT, lean, "target");
         NodeModel setLean = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(60, 400));
         setOption(setLean, "var", "Lean");
         wire(event, lean, "out", setLean, "value");

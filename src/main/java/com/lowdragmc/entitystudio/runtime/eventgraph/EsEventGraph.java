@@ -98,6 +98,10 @@ public class EsEventGraph extends Graph {
         com.lowdragmc.entitystudio.runtime.animation.EsVarTypes.init();
         com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles.init();
         EsEventNodes.init();
+        // the script members a blueprint reads — a mover's numbers, the maths — are the same nodes a script places
+        com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.init();
+        com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles.init();
+        com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles.init();
         if (initialize) {
             ensureFixedEntry();
         }
@@ -459,6 +463,10 @@ public class EsEventGraph extends Graph {
             if (nodeModel instanceof ICustomNodeModel custom
                     && custom.getNode() instanceof IThreadSafeNode node
                     && !node.isThreadSafe()) {
+                // a member node is its member — "es_call_function" would not say which one
+                if (node instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.MemberNode<?> member) {
+                    return member.memberRef();
+                }
                 NodeAttribute attribute = node.getClass().getAnnotation(NodeAttribute.class);
                 return attribute == null ? node.getClass().getSimpleName() : attribute.name();
             }
@@ -478,12 +486,16 @@ public class EsEventGraph extends Graph {
         return null;
     }
 
-    /** Hides the fixed entry and KilaGraph's own entry, which would be a second, silent start. */
+    /**
+     * Hides the fixed entry and KilaGraph's own entry, which would be a second, silent start — and the four member
+     * nodes, whose members are listed in the menu one by one instead ({@code MemberLibrary}).
+     */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
         return getSupportNodes().stream()
                 .filter(node -> node != EsEventNodes.Entry.class)
                 .filter(node -> node != EntryNode.class)
+                .filter(node -> !com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CLASSES.contains(node))
                 .toList();
     }
 

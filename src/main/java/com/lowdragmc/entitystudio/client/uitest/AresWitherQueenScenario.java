@@ -667,6 +667,8 @@ public class AresWitherQueenScenario implements UIScenario {
                 var blueprint = blueprint(ctx);
                 return blueprint != null && blueprint.instance() != null;
             });
+            g.timeoutMs(5_000).waitUntil("and its Event Graph runs on the animation workers",
+                    ctx -> EsUiTest.eventGraphOnWorkers(ctx, blueprint(ctx)));
             g.timeoutMs(20_000).waitUntil("the server's grants reach her own client", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
                 return system != null && system.abilities().size() == ABILITIES;

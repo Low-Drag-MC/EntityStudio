@@ -42,8 +42,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -800,17 +803,16 @@ public final class CharacterExample {
     }
 
     /**
-     * Everything the pose graph reads, asked of the mover once and written into variables.
+     * Everything the pose graph reads, asked of the mover and written into variables.
      *
-     * <p>One {@code es_get_owning_movement} feeding every reader, which is the pattern that node
-     * exists for: resolve the mover as a value and every question after it is visibly about the same
-     * object.
+     * <p>Each reading is a member of the mover with its Target left unwired, which in an Animation Blueprint means
+     * the mover it animates — Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}. {@code Get Owning Movement}
+     * is asked once, for the guard.
      */
     private static void buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class,
-                new Vector2f(-1600, 0));
+        NodeModel found = owningMovementFound(event, -1600, 0);
 
         // <b>Nothing is written when there is no mover to read.</b> This is the branch every Unreal
         // ABP template opens with — {@code Cast to Character → if invalid, return} — and it is not
@@ -822,30 +824,30 @@ public final class CharacterExample {
         // which makes the preview value panel look broken because anything typed in is overwritten
         // a frame later.
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
-        wire(event, mover, "found", guard, "cond");
+        wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel velocity = read(event, mover, EsMovementNodes.GetVelocity.class, -1100, -320);
-        NodeModel last = set(event, guard, "trueExec", VELOCITY, velocity, "out", -820, -320);
-        last = setFrom(event, last, mover, EsMovementNodes.GetSpeed.class, SPEED, -1100, -240);
-        last = setFrom(event, last, mover, EsMovementNodes.IsGrounded.class, GROUNDED, -1100, -160);
-        last = setFrom(event, last, mover, EsMovementNodes.IsFalling.class, FALLING, -1100, -80);
-        last = setFrom(event, last, mover, EsMovementNodes.IsCrouching.class, CROUCHING, -1100, 0);
-        last = setFrom(event, last, mover, EsMovementNodes.IsSprinting.class, SPRINTING, -1100, 80);
-        last = setFrom(event, last, mover, EsMovementNodes.IsSwimming.class, SWIMMING, -1100, 160);
+        NodeModel velocity = read(event, MovementComponent.class, "getVelocity", -1100, -320);
+        NodeModel last = set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT, -820, -320);
+        last = setFrom(event, last, MovementComponent.class, "getGroundSpeed", SPEED, -1100, -240);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isGrounded", GROUNDED, -1100, -160);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isFalling", FALLING, -1100, -80);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isCrouching", CROUCHING, -1100, 0);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isSprinting", SPRINTING, -1100, 80);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isSwimming", SWIMMING, -1100, 160);
         // the three modes vanilla has and a walk cycle cannot describe. Asked of the mode rather
         // than of the world, so a character whose table renames one still answers — see
-        // EsMovementNodes.IsClimbing.
-        last = setFrom(event, last, mover, EsMovementNodes.IsFlying.class, FLYING, -1100, 240);
-        last = setFrom(event, last, mover, EsMovementNodes.IsGliding.class, GLIDING, -1100, 320);
-        last = setFrom(event, last, mover, EsMovementNodes.IsClimbing.class, CLIMBING, -1100, 400);
-        last = setFrom(event, last, mover, EsMovementNodes.GetActorYaw.class, FACING, -1100, 480);
+        // CharacterMovementComponent.isClimbing.
+        last = setFrom(event, last, CharacterMovementComponent.class, "isFlying", FLYING, -1100, 240);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isGliding", GLIDING, -1100, 320);
+        last = setFrom(event, last, CharacterMovementComponent.class, "isClimbing", CLIMBING, -1100, 400);
+        last = setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, 480);
 
         // vertical speed: the Y of the velocity we already read, so a jump can be told from a fall
         NodeModel breakVelocity = addNode(event,
                 com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Break.class,
                 new Vector2f(-820, 580));
-        wire(event, velocity, "out", breakVelocity, "in");
+        wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
         last = set(event, last, "next", VERTICAL_SPEED, breakVelocity, "y", -520, 580);
 
         // and the same number as a play rate for the climb clip. One animation covers hauling up,
@@ -865,34 +867,64 @@ public final class CharacterExample {
         // nodes and its absence is what makes somebody think 2D locomotion is a bigger change than
         // swapping the blend space.
         /*
-         * ⭐ ONE node — Unreal's "Calculate Direction". See EsEventNodes.CalculateDirection for what
-         * the six it replaces got wrong, in both this example and WitheredExample, in the same way.
+         * ⭐ ONE call — Unreal's "Calculate Direction". See AnimationLibrary.calculateDirection for what
+         * the six nodes it replaces got wrong, in both this example and WitheredExample, in the same way.
          */
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 830));
         setOption(getFacing, "var", FACING);
-        NodeModel wrapped = addNode(event, EsEventNodes.CalculateDirection.class, new Vector2f(-620, 830));
-        wire(event, velocity, "out", wrapped, "velocity");
-        wire(event, getFacing, "out", wrapped, "facing");
         // the facing is an angle about the body's up, so the travel is read about it too — the
-        // world's up until something turns the body (doc 43)
-        wire(event, read(event, mover, EsMovementNodes.GetUpDirection.class, -1020, 930), "out",
-                wrapped, "up");
-        set(event, last, "next", DIRECTION, wrapped, "out", 60, 860);
+        // world's up until something turns the body (doc 43). Get Up Direction runs in the chain, as
+        // Unreal's does (it is not pure), and its answer is read after it
+        NodeModel up = call(event, last, MovementComponent.class, "getUpDirection", -1020, 930);
+        NodeModel wrapped = direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up, -620, 830);
+        set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 860);
     }
 
-    /** A {@code Set Variable} fed by a movement reader, appended to the execution chain. */
-    static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, NodeModel mover,
-                                     Class<? extends com.lowdragmc.kilagraph.graph.core.AnnotatedNode> reader,
-                                     String variable, float x, float y) {
-        NodeModel node = read(event, mover, reader, x, y);
-        return set(event, previous, "next", variable, node, "out", x + 280, y);
+    /**
+     * {@code Is Valid(Get Owning Movement)} — whether the blueprint has a mover to read, Unreal's
+     * {@code TryGetPawnOwner → IsValid} that every template's update opens with. Its {@code out} is the answer.
+     */
+    static NodeModel owningMovementFound(CustomGraphModelImpl event, float x, float y) {
+        NodeModel mover = GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
+                new Vector2f(x, y));
+        NodeModel valid = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class,
+                new Vector2f(x + 200, y));
+        wire(event, mover, MemberNodes.RESULT, valid, "in");
+        return valid;
     }
 
-    static NodeModel read(CustomGraphModelImpl event, NodeModel mover,
-                                  Class<? extends com.lowdragmc.kilagraph.graph.core.AnnotatedNode> reader,
-                                  float x, float y) {
-        NodeModel node = addNode(event, reader, new Vector2f(x, y));
-        wire(event, mover, "out", node, "target");
+    /** A {@code Set Variable} fed by a movement reading, appended to the execution chain. */
+    static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, Class<?> owner, String member,
+                             String variable, float x, float y) {
+        NodeModel node = read(event, owner, member, x, y);
+        return set(event, previous, "next", variable, node, MemberNodes.RESULT, x + 280, y);
+    }
+
+    /**
+     * A reading of the mover the blueprint animates — a pure member with its Target unwired, which in an Animation
+     * Blueprint means that mover. Its answer is {@link MemberNodes#RESULT}.
+     */
+    static NodeModel read(CustomGraphModelImpl event, Class<?> owner, String member, float x, float y) {
+        return GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
+    }
+
+    /** A member with execution pins, run after {@code previous}; read its answer after it. */
+    static NodeModel call(CustomGraphModelImpl event, NodeModel previous, Class<?> owner, String member,
+                          float x, float y) {
+        NodeModel node = GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
+        wire(event, previous, "next", node, MemberNodes.TRIGGER);
+        return node;
+    }
+
+    /** Unreal's {@code Calculate Direction} of a travel, a facing and the up the facing is about. */
+    static NodeModel direction(CustomGraphModelImpl event, NodeModel travel, String travelPort, NodeModel facing,
+                               String facingPort, NodeModel up, float x, float y) {
+        NodeModel node = GraphAuthoring.addFunction(event, AnimationLibrary.class, "calculateDirection",
+                new Vector2f(x, y));
+        wire(event, travel, travelPort, node, "velocity");
+        wire(event, facing, facingPort, node, "facing");
+        wire(event, up, MemberNodes.RESULT, node, "up");
         return node;
     }
 

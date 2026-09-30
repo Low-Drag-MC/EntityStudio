@@ -56,4 +56,7 @@ public @interface ScriptProperty {
      * {@code @ConfigColor} and {@code @ESAssetRef} when neither is set here.
      */
     String kind() default "";
+
+    /** Its Get is safe off the game thread while the world holds still — see {@link ScriptCallable#threadSafe}. */
+    boolean threadSafe() default false;
 }

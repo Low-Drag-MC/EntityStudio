@@ -17,7 +17,13 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
@@ -531,25 +537,24 @@ public final class EsFixtures {
         // invisible to a GameTest, which never builds a pin.
         //
         // Also the shape an author writes: ask which mover this graph is about, then read it.
-        NodeModel owningMover = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
-                new Vector2f(520, 260));
-        NodeModel moverSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+        NodeModel owningMover = GraphAuthoring.addFunction(event, AnimationBlueprintRun.class,
+                "getOwningMovement", new Vector2f(520, 260));
+        NodeModel moverSpeed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
                 new Vector2f(880, 260));
         NodeModel setMoverSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(1240, 260));
         ESGameTestHelpers.setOption(setMoverSpeed, "var", "MoverSpeed");
-        ESGameTestHelpers.wire(event, owningMover, "out", moverSpeed, "target");
-        ESGameTestHelpers.wire(event, moverSpeed, "out", setMoverSpeed, "value");
+        ESGameTestHelpers.wire(event, owningMover, MemberNodes.RESULT, moverSpeed, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, moverSpeed, MemberNodes.RESULT, setMoverSpeed, "value");
         ESGameTestHelpers.wire(event, setEcho, "next", setMoverSpeed, "trigger");
-        // and one with its target left unwired, which now reads nothing — the pin has no implicit
-        // default (doc 14 §7.4). Kept in the fixture so the editor is exercised drawing a bare
-        // object pin, which is a different UI path from a wired one.
-        NodeModel loneSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+        // and one with its target left unwired, which in an Animation Blueprint means the mover it animates —
+        // the pin's "Owning Movement" label, a different UI path from a wired pin
+        NodeModel loneSpeed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
                 new Vector2f(880, 560));
         NodeModel setLoneSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(1240, 560));
         ESGameTestHelpers.setOption(setLoneSpeed, "var", "OwnSpeed");
-        ESGameTestHelpers.wire(event, loneSpeed, "out", setLoneSpeed, "value");
+        ESGameTestHelpers.wire(event, loneSpeed, MemberNodes.RESULT, setLoneSpeed, "value");
         ESGameTestHelpers.wire(event, setMoverSpeed, "next", setLoneSpeed, "trigger");
 
         // And the same object pin arriving from the OTHER direction: a variable that holds a mover
@@ -566,13 +571,13 @@ public final class EsFixtures {
         NodeModel getMount = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
                 new Vector2f(520, 560));
         ESGameTestHelpers.setOption(getMount, "var", "Mount");
-        NodeModel mountSpeed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+        NodeModel mountSpeed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
                 new Vector2f(880, 860));
         NodeModel setMountSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(1240, 860));
         ESGameTestHelpers.setOption(setMountSpeed, "var", "MountSpeed");
-        ESGameTestHelpers.wire(event, getMount, "out", mountSpeed, "target");
-        ESGameTestHelpers.wire(event, mountSpeed, "out", setMountSpeed, "value");
+        ESGameTestHelpers.wire(event, getMount, "out", mountSpeed, ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, mountSpeed, MemberNodes.RESULT, setMountSpeed, "value");
         ESGameTestHelpers.wire(event, setLoneSpeed, "next", setMountSpeed, "trigger");
 
         EsUiTest.addAndOpen(ctx, AnimationBlueprintResource.INSTANCE, "AutoTestEvent",
@@ -741,28 +746,28 @@ public final class EsFixtures {
         NodeModel getFacing = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
                 new Vector2f(-1080, 220));
         ESGameTestHelpers.setOption(getFacing, "var", "Facing");
-        NodeModel facingSin = ESGameTestHelpers.addNode(event, EsEventNodes.Sin.class,
+        NodeModel facingSin = GraphAuthoring.addFunction(event, MathLibrary.class, "degSin",
                 new Vector2f(-980, 300));
         ESGameTestHelpers.wire(event, getFacing, "out", facingSin, "degrees");
-        NodeModel facingCos = ESGameTestHelpers.addNode(event, EsEventNodes.Cos.class,
+        NodeModel facingCos = GraphAuthoring.addFunction(event, MathLibrary.class, "degCos",
                 new Vector2f(-980, 360));
         ESGameTestHelpers.wire(event, getFacing, "out", facingCos, "degrees");
         NodeModel makeFacing = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
                 new Vector2f(-900, 220));
-        ESGameTestHelpers.wire(event, facingSin, "out", makeFacing, "x");
-        ESGameTestHelpers.wire(event, facingCos, "out", makeFacing, "z");
+        ESGameTestHelpers.wire(event, facingSin, MemberNodes.RESULT, makeFacing, "x");
+        ESGameTestHelpers.wire(event, facingCos, MemberNodes.RESULT, makeFacing, "z");
 
         NodeModel yawBetween = ESGameTestHelpers.addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.YawBetween.class,
                 new Vector2f(-700, 220));
         ESGameTestHelpers.wire(event, makeFacing, "out", yawBetween, "from");
         ESGameTestHelpers.wire(event, flatten, "out", yawBetween, "to");
-        NodeModel wrapped = ESGameTestHelpers.addNode(event, EsEventNodes.WrapDegrees.class,
+        NodeModel wrapped = GraphAuthoring.addFunction(event, MathLibrary.class, "normalizeAxis",
                 new Vector2f(-520, 220));
-        ESGameTestHelpers.wire(event, yawBetween, "out", wrapped, "degrees");
+        ESGameTestHelpers.wire(event, yawBetween, "out", wrapped, "angle");
         NodeModel setDirection = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 220));
         ESGameTestHelpers.setOption(setDirection, "var", "Direction");
-        ESGameTestHelpers.wire(event, wrapped, "out", setDirection, "value");
+        ESGameTestHelpers.wire(event, wrapped, MemberNodes.RESULT, setDirection, "value");
         ESGameTestHelpers.wire(event, setSpeed, "next", setDirection, "trigger");
 
         // grounded decides how the lean is treated: one arm eases, the other snaps to zero
@@ -775,7 +780,7 @@ public final class EsFixtures {
 
         NodeModel leanGround = ESGameTestHelpers.addNode(event, EsEventNodes.InterpTo.class,
                 new Vector2f(-140, 400));
-        ESGameTestHelpers.wire(event, wrapped, "out", leanGround, "target");
+        ESGameTestHelpers.wire(event, wrapped, MemberNodes.RESULT, leanGround, "target");
         NodeModel setLeanGround = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(60, 400));
         ESGameTestHelpers.setOption(setLeanGround, "var", "Lean");
@@ -798,7 +803,7 @@ public final class EsFixtures {
      * <b>Where the graph's movement numbers come from</b>, and the reason the derived half of
      * {@code AnimContext} could be deleted.
      *
-     * <p>{@code es_get_owning_movement} once, feeding three readers — which is the pattern the node
+     * <p>{@code Get Owning Movement} once, feeding three readers — which is the pattern the member
      * exists for: resolve the mover as a value, and every question after it is visibly about the
      * same object. Before this, {@code Velocity} and {@code Grounded} were declared here, read by
      * the graph below, and <b>written by nothing</b>: the "realistic" event graph was easing a
@@ -808,43 +813,43 @@ public final class EsFixtures {
      * @return the last node in the exec chain, for the caller to continue from
      */
     private static NodeModel readMovementIntoVariables(CustomGraphModelImpl event, NodeModel entry) {
-        NodeModel owning = ESGameTestHelpers.addNode(event, EsMovementNodes.GetOwningMovement.class,
+        NodeModel owning = GraphAuthoring.addFunction(event, AnimationBlueprintRun.class, "getOwningMovement",
                 new Vector2f(-1300, -260));
 
-        NodeModel velocity = ESGameTestHelpers.addNode(event, EsMovementNodes.GetVelocity.class,
+        NodeModel velocity = GraphAuthoring.addFunction(event, MovementComponent.class, "getVelocity",
                 new Vector2f(-1100, -320));
-        ESGameTestHelpers.wire(event, owning, "out", velocity, "target");
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, velocity, ScriptTargets.PORT);
         NodeModel setVelocity = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-900, -320));
         ESGameTestHelpers.setOption(setVelocity, "var", "Velocity");
-        ESGameTestHelpers.wire(event, velocity, "out", setVelocity, "value");
+        ESGameTestHelpers.wire(event, velocity, MemberNodes.RESULT, setVelocity, "value");
         ESGameTestHelpers.wire(event, entry, "next", setVelocity, "trigger");
 
-        NodeModel speed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+        NodeModel speed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
                 new Vector2f(-1100, -240));
-        ESGameTestHelpers.wire(event, owning, "out", speed, "target");
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, speed, ScriptTargets.PORT);
         NodeModel setSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-900, -240));
         ESGameTestHelpers.setOption(setSpeed, "var", SPEED_VAR);
-        ESGameTestHelpers.wire(event, speed, "out", setSpeed, "value");
+        ESGameTestHelpers.wire(event, speed, MemberNodes.RESULT, setSpeed, "value");
         ESGameTestHelpers.wire(event, setVelocity, "next", setSpeed, "trigger");
 
-        NodeModel grounded = ESGameTestHelpers.addNode(event, EsMovementNodes.IsGrounded.class,
+        NodeModel grounded = GraphAuthoring.addFunction(event, CharacterMovementComponent.class, "isGrounded",
                 new Vector2f(-1100, -160));
-        ESGameTestHelpers.wire(event, owning, "out", grounded, "target");
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, grounded, ScriptTargets.PORT);
         NodeModel setGrounded = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-900, -160));
         ESGameTestHelpers.setOption(setGrounded, "var", "Grounded");
-        ESGameTestHelpers.wire(event, grounded, "out", setGrounded, "value");
+        ESGameTestHelpers.wire(event, grounded, MemberNodes.RESULT, setGrounded, "value");
         ESGameTestHelpers.wire(event, setSpeed, "next", setGrounded, "trigger");
 
-        NodeModel yaw = ESGameTestHelpers.addNode(event, EsMovementNodes.GetActorYaw.class,
+        NodeModel yaw = GraphAuthoring.addFunction(event, MovementComponent.class, "getActorYaw",
                 new Vector2f(-1100, -80));
-        ESGameTestHelpers.wire(event, owning, "out", yaw, "target");
+        ESGameTestHelpers.wire(event, owning, MemberNodes.RESULT, yaw, ScriptTargets.PORT);
         NodeModel setFacing = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-900, -80));
         ESGameTestHelpers.setOption(setFacing, "var", "Facing");
-        ESGameTestHelpers.wire(event, yaw, "out", setFacing, "value");
+        ESGameTestHelpers.wire(event, yaw, MemberNodes.RESULT, setFacing, "value");
         ESGameTestHelpers.wire(event, setGrounded, "next", setFacing, "trigger");
         return setFacing;
     }

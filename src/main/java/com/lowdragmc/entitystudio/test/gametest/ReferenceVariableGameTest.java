@@ -14,7 +14,6 @@ import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -58,7 +57,7 @@ public final class ReferenceVariableGameTest {
     private static final float EPS = 1e-4f;
 
     /**
-     * {@code Get Variable("Mover") → Get Speed.target → Set Variable("Speed")}.
+     * {@code Get Variable("Mover") → Get Ground Speed's Target → Set Variable("Speed")}.
      *
      * <p>The target pin is <b>wired</b> here, which is the whole difference from
      * {@code MovementNodesGameTest}: there the graph asks what it is animating, here it is told.
@@ -82,13 +81,15 @@ public final class ReferenceVariableGameTest {
         NodeModel getMover = ESGameTestHelpers.addNode(event, EsEventNodes.GetVariable.class,
                 new Vector2f(-660, 0));
         ESGameTestHelpers.setOption(getMover, "var", "Mover");
-        NodeModel speed = ESGameTestHelpers.addNode(event, EsMovementNodes.GetSpeed.class,
+        NodeModel speed = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(event,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed",
                 new Vector2f(-400, 0));
         NodeModel set = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,
                 new Vector2f(-140, 0));
         ESGameTestHelpers.setOption(set, "var", "Speed");
-        ESGameTestHelpers.wire(event, getMover, "out", speed, "target");
-        ESGameTestHelpers.wire(event, speed, "out", set, "value");
+        ESGameTestHelpers.wire(event, getMover, "out", speed, com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        ESGameTestHelpers.wire(event, speed, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, set,
+                "value");
         ESGameTestHelpers.wire(event, entry, "next", set, "trigger");
         return blueprint;
     }

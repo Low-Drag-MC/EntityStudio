@@ -219,6 +219,33 @@ public class AnimationLayerTest {
         assertEquals(3f, evaluated(base).tx(SPINE), EPS);
     }
 
+    /**
+     * A linked layer's Event Graph is about the same pawn as its host's — Unreal's {@code TryGetPawnOwner} answers the
+     * same in a linked instance — so a member there that reads "the mover this blueprint animates" finds it, whether
+     * the host was told before the link or after.
+     */
+    @Test
+    void aLinkedLayerIsAboutTheSameMoverAndComponentAsItsHost() {
+        GB g = callerGraph("walk");
+        g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
+        AnimGraphInstance base = instance(g.build(),
+                constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
+        AnimGraphInstance sword = instance(implementationOnly(upperBodyLayerBody("swordIdle")),
+                constX("swordIdle", "spine", 8f, 1f, true));
+        Object mover = new Object();
+        Object component = new Object();
+        base.setMovementSource(mover);
+        base.setBlueprint(component);
+
+        base.linkLayers(sword);
+        assertSame(mover, sword.movementSource(), "told before the link");
+        assertSame(component, sword.blueprint());
+
+        Object mount = new Object();
+        base.setMovementSource(mount);
+        assertSame(mount, sword.movementSource(), "and told again every frame after it");
+    }
+
     @Test
     void anImplementationMayItselfPassTheInputThrough() {
         GB g = callerGraph("walk");

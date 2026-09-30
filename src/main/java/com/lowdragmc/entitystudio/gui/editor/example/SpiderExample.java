@@ -22,7 +22,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -311,12 +310,14 @@ public final class SpiderExample {
         // ---- the Event Graph: the body's speed, guarded the way every template guards it ----
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class, new Vector2f(-900, 0));
+        NodeModel found = CharacterExample.owningMovementFound(event, -900, 0);
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-700, -200));
-        wire(event, mover, "found", guard, "cond");
+        wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
-        NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class, -460, -120);
-        NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed, "out", -240, -200);
+        NodeModel speed = CharacterExample.read(event,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed", -460, -120);
+        NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, -240, -200);
 
         // How much wider than authored the feet have to step. The blend space's walk sample is laid
         // out at the speed the clip actually covers (WALK_SPEED), so at that speed the ratio is 1
@@ -326,7 +327,7 @@ public final class SpiderExample {
         // authored (a standing spider would pull its feet in under itself), never wider than the
         // legs can reach, which is also where MAX_SPEED comes from.
         NodeModel stride = addNode(event, DivideNode.class, new Vector2f(-460, 40));
-        wire(event, speed, "out", stride, "a");
+        wire(event, speed, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, stride, "a");
         setInputConstant(stride, "b", WALK_SPEED);
         CharacterExample.set(event, last, "next", STRIDE_SCALE, stride, "out", -240, 40);
 

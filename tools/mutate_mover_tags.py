@@ -345,11 +345,6 @@ GAMETEST_MUTATIONS = [
      "                    && mover.cancelFeaturesWithTag(tag, Boolean.TRUE.equals(ctx.getInput(\"exact\", Boolean.class, false))));",
      "                    && mover.cancelFeaturesWithTag(tag, false));"),
 
-    ("the animation graph's Has Tag ignores Exact",
-     "src/main/java/com/lowdragmc/entitystudio/runtime/eventgraph/EsMovementNodes.java",
-     "                    && view.hasGameplayTag(tag, Boolean.TRUE.equals(ctx.getInput(\"exact\", Boolean.class, false))));",
-     "                    && view.hasGameplayTag(tag, false));"),
-
     ("an entry with no filter hears nothing",
      SCRIPT + "ScriptComponent.java",
      "wantedTag == null ? filter.isEmpty() : event.tag().matches(wantedTag)",

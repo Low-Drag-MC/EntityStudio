@@ -79,6 +79,12 @@ public class ESAnimGraphView extends GraphView {
     @Override
     public GraphView loadGraph(@Nullable Graph graph) {
         super.loadGraph(graph);
+        // an Event Graph calls script members — a mover's numbers, the maths — listed one by one, as a script's menu
+        // lists them. All of them, as Unreal's Event Graph offers every function: one that may not leave the game
+        // thread keeps the graph off the workers (EsEventGraph.unsafeNodeName), and the log says which
+        if (graph instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph) {
+            com.lowdragmc.entitystudio.gui.editor.script.MemberLibrary.addTo(itemLibrary, graph.getClass());
+        }
         boolean stateMachine = graph instanceof AnimStateMachineGraph;
         if (stateMachine) {
             if (stateMachineCanvas == null) {

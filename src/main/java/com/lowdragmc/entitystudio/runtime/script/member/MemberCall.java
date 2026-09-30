@@ -98,6 +98,22 @@ final class MemberCall implements ScriptCall {
         releaseResult();
     }
 
+    /** Which definition of its node this call's remembered answers are for — see {@link #follow}. */
+    private int definedAs = -1;
+
+    /**
+     * Forgets what it knew if the node it serves was defined again since — its member re-pointed in an editor. A
+     * node's own call is told as the node is ({@code MemberNode.resolve}); one kept per executor
+     * ({@link MemberCallScope}) finds out here, on its next call.
+     */
+    void follow(MemberNodes.MemberNode<?> node) {
+        int now = node.definitions;
+        if (definedAs != now) {
+            definedAs = now;
+            forget();
+        }
+    }
+
     /** Lets go of the last call's result. */
     private void releaseResult() {
         lane = NO_RESULT;
@@ -111,7 +127,7 @@ final class MemberCall implements ScriptCall {
     private MemberTargets.Rule rule(Class<?> owner, @Nullable ExecContext exec, @Nullable EvalContext eval) {
         MemberTargets.Rule known = rule;
         if (known == null) {
-            known = MemberTargets.ruleFor(owner);
+            known = MemberTargets.ruleFor(owner, MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()));
             targetPin = known.pin(owner) == null ? NO_PIN
                     : ScriptTargets.wired(node(exec, eval), ScriptTargets.PORT) ? WIRED : UNWIRED;
             rule = known;

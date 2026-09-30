@@ -120,10 +120,18 @@ public final class BuiltInMemberTargets {
                 "add a Controller component to the prefab (Player Input brings one)"));
         // the mover driving a body, the same way: a knock-up, a cleanse, a question about the air are all asked of
         // "that body", and which mover drives it is its mounts' business
-        MemberTargets.register(MovementComponent.class, MemberTargets.drivingBody(
-                (body, owner) -> DrivenEntities.drivingMover(body),
-                "add a movement component to the prefab (a body riding something is moved by what it rides, not "
-                        + "its own)"));
+        // — except in an Animation Blueprint's graph, which reads the mover it animates, or one wired in as a
+        // reference: Unreal's TryGetPawnOwner()->GetMovementComponent()
+        MemberTargets.register(MovementComponent.class, MemberTargets.perGraph(
+                com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.class,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets.mover(),
+                MemberTargets.drivingBody((body, owner) -> DrivenEntities.drivingMover(body),
+                        "add a movement component to the prefab (a body riding something is moved by what it rides, "
+                                + "not its own)")));
+        // what an Animation Blueprint asks about itself is its run's, in its own graph alone — Unreal's AnimInstance
+        // self, no pin
+        MemberTargets.register(com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
+                com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets.blueprint());
         // a mover's settings bundle of the member's own class — Unreal's FindSharedSettings_Mutable, and then its
         // BlueprintReadWrite fields — found through the mover driving the body
         MemberTargets.register(MovementSettings.class, MemberTargets.drivingBody((body, owner) -> {

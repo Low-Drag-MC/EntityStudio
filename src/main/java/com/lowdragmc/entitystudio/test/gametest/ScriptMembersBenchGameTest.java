@@ -65,7 +65,7 @@ public final class ScriptMembersBenchGameTest {
     }
 
     /** One chain's cost, or one graph's load: nanoseconds and bytes per run of the whole of it. */
-    private record Result(String label, double nsPerRun, double bytesPerRun) {
+    record Result(String label, double nsPerRun, double bytesPerRun) {
     }
 
     /** The chains, by their custom event: the Noop one first, which every other is measured against. */
@@ -179,7 +179,7 @@ public final class ScriptMembersBenchGameTest {
      * none is timed while the path they share is still being compiled: timed alone and first, the Noop chain came
      * out slower than a chain of member calls on top of it.
      */
-    private static Result[] inTurns(String[] labels, Runnable[] bodies, int warmup, int runs, int allocRuns) {
+    static Result[] inTurns(String[] labels, Runnable[] bodies, int warmup, int runs, int allocRuns) {
         for (int run = 0; run < warmup; run++) {
             for (Runnable body : bodies) {
                 body.run();

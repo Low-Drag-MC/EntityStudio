@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
-import com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -185,19 +184,19 @@ public final class FoxExample {
         // ---- the Event Graph: one value, guarded ----
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel mover = addNode(event, EsMovementNodes.GetOwningMovement.class,
-                new Vector2f(-900, 0));
+        NodeModel found = CharacterExample.owningMovementFound(event, -900, 0);
         // ⚠️ The guard every Unreal template opens with (Cast to Character → return if invalid), and
         // for the same reason: the editor preview runs the Event Graph with no entity behind it, so
         // without this a zero is written over Speed every frame and the preview can never be walked.
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-700, -200));
-        wire(event, mover, "found", guard, "cond");
+        wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
         // ⚠️ "trueExec", not "next": this is the first write after the guard, so it hangs off the
         // branch's true side. Everything after it would chain from "next".
-        NodeModel speed = CharacterExample.read(event, mover, EsMovementNodes.GetSpeed.class,
-                -460, -120);
-        CharacterExample.set(event, guard, "trueExec", SPEED, speed, "out", -240, -200);
+        NodeModel speed = CharacterExample.read(event,
+                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed", -460, -120);
+        CharacterExample.set(event, guard, "trueExec", SPEED, speed,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, -240, -200);
 
         // ---- the Anim Graph: locomotion, then the tail ----
         CustomGraphModelImpl model = main.graphModel;

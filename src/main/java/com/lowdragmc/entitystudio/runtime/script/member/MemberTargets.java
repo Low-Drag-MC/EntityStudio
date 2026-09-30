@@ -99,6 +99,11 @@ public final class MemberTargets {
             return true;
         }
 
+        /** What an unwired target pin reads as, when it means the run's own — a lang key: "Owner (Self)". */
+        default String ownLabel() {
+            return "es.node.target.owner";
+        }
+
         /** What the pin means, for the node's description. */
         default Component describe(Class<?> owner, boolean each) {
             return Component.translatable(ownWhenUnwired(owner) ? "es.node.member.target.own"
@@ -126,6 +131,87 @@ public final class MemberTargets {
         default boolean availableIn(Class<?> graphType) {
             return true;
         }
+
+        /**
+         * The rule a graph of {@code graphType} aims by — this one, unless {@link #perGraph} says a kind of graph
+         * aims differently: an Animation Blueprint's reads the mover it animates, a script's the body it runs on.
+         */
+        default Rule inGraph(Class<?> graphType) {
+            return this;
+        }
+    }
+
+    /**
+     * {@code inIt} in graphs of {@code graphType} and its subclasses, {@code elsewhere} in every other — one class
+     * aimed two ways by two kinds of graph, as Unreal's Animation Blueprint reaches the pawn's movement through
+     * {@code TryGetPawnOwner} where an actor Blueprint reaches its own.
+     */
+    public static Rule perGraph(Class<?> graphType, Rule inIt, Rule elsewhere) {
+        return new Rule() {
+            @Override
+            @Nullable
+            public TypeHandle pin(Class<?> owner) {
+                return elsewhere.pin(owner);
+            }
+
+            @Override
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                return elsewhere.target(wired, context, owner, cache);
+            }
+
+            @Override
+            public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                    TargetCache cache) {
+                return elsewhere.targets(wired, context, owner, cache);
+            }
+
+            @Override
+            public boolean takesTreeReferences() {
+                return elsewhere.takesTreeReferences();
+            }
+
+            @Override
+            public boolean quiet() {
+                return elsewhere.quiet();
+            }
+
+            @Override
+            public boolean ownWhenUnwired(Class<?> owner) {
+                return elsewhere.ownWhenUnwired(owner);
+            }
+
+            @Override
+            public String ownLabel() {
+                return elsewhere.ownLabel();
+            }
+
+            @Override
+            public Component describe(Class<?> owner, boolean each) {
+                return elsewhere.describe(owner, each);
+            }
+
+            @Override
+            public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+                elsewhere.warnNone(wired, context, owner, what);
+            }
+
+            @Override
+            public boolean availableIn(Class<?> type) {
+                return inGraph(type).availableIn(type);
+            }
+
+            @Override
+            public Rule inGraph(Class<?> type) {
+                return graphType.isAssignableFrom(type) ? inIt.inGraph(type) : elsewhere.inGraph(type);
+            }
+        };
+    }
+
+    /** The rule a graph of {@code graphType} aims a member declared on {@code owner} by. */
+    public static Rule ruleFor(Class<?> owner, Class<?> graphType) {
+        return ruleFor(owner).inGraph(graphType);
     }
 
     /**

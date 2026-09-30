@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.core.movement.Orientation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import static com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.CalculateDirection.directionOf;
+import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
+
+import static com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.directionOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
@@ -107,20 +109,20 @@ class CalculateDirectionTest {
             for (float facing : FACINGS) {
                 Vector3f left = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
                         travel(facing, 0f, 4f));
-                assertEquals(-90f, EsEventNodes.CalculateDirection.directionAbout(left, up, facing, 0.01f), EPS,
+                assertEquals(-90f, AnimationLibrary.directionAbout(left, up, facing, 0.01f), EPS,
                         () -> "strafing left should read -90 on " + up + ", facing " + facing);
                 Vector3f ahead = com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(up,
                         travel(facing, 4f, 0f));
-                assertEquals(0f, EsEventNodes.CalculateDirection.directionAbout(ahead, up, facing, 0.01f), EPS,
+                assertEquals(0f, AnimationLibrary.directionAbout(ahead, up, facing, 0.01f), EPS,
                         () -> "straight ahead should read 0 on " + up + ", facing " + facing);
             }
         }
         // on the +x wall a body at yaw 0 has its left along world -y: read about the world's up, that
         // is no travel at all
         Vector3f down = new Vector3f(0f, -4f, 0f);
-        assertEquals(-90f, EsEventNodes.CalculateDirection.directionAbout(down, new Vector3f(1f, 0f, 0f), 0f,
+        assertEquals(-90f, AnimationLibrary.directionAbout(down, new Vector3f(1f, 0f, 0f), 0f,
                 0.01f), EPS);
-        assertEquals(0f, EsEventNodes.CalculateDirection.directionAbout(down, new Vector3f(), 0f, 0.01f), EPS,
+        assertEquals(0f, AnimationLibrary.directionAbout(down, new Vector3f(), 0f, 0.01f), EPS,
                 "unwired is the world's up");
     }
 

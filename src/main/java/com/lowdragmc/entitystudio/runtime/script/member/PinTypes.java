@@ -241,8 +241,12 @@ public final class PinTypes {
         Class<?> vector = concreteVector(type);
         if (vector != null) {
             // ⚠️ copied both ways, as Unreal passes a struct by value: a member handing out its live vector (a
-            // transform's own position) must not put that very object on a wire, where the next node could change it
-            return new PinType(KGTypeHandles.handleFor(vector), value -> vectorOf(vector, value),
+            // transform's own position) must not put that very object on a wire, where the next node could change it.
+            // Into a read-only view (Vector3fc) — Unreal's const FVector& — the vector on the wire goes as it is: the
+            // member cannot change it through the view, and a per-frame read then allocates nothing
+            boolean view = vector != type;
+            return new PinType(KGTypeHandles.handleFor(vector),
+                    value -> view && vector.isInstance(value) ? value : vectorOf(vector, value),
                     value -> vectorOf(vector, value));
         }
         TypeHandle handle = KGTypeHandles.handleFor(boxed);
@@ -483,7 +487,8 @@ public final class PinTypes {
         if (!type.isPrimitive()) {
             Class<?> vector = concreteVector(type);
             if (vector != null) {
-                return zeroVector(vector);
+                // nothing changes a read-only view's zero, so one does for every call
+                return vector == type ? zeroVector(vector) : VIEW_ZEROS.get(type);
             }
             if (type == Set.class) {
                 return new LinkedHashSet<>();
@@ -547,4 +552,7 @@ public final class PinTypes {
         }
         return type == Vector4f.class ? new Vector4f() : new Quaternionf();
     }
+
+    private static final Map<Class<?>, Object> VIEW_ZEROS = Map.of(Vector2fc.class, new Vector2f(),
+            Vector3fc.class, new Vector3f(), Vector4fc.class, new Vector4f(), Quaternionfc.class, new Quaternionf());
 }

@@ -145,9 +145,15 @@ public final class MoverTagNodesGameTest {
             assertTrue(helper, event.id() + " is one of the events the Event node offers",
                     com.lowdragmc.entitystudio.runtime.event.ESEvents.byId(event.id()) == event);
         }
-        assertTrue(helper, "and the animation blueprint's Has Tag is in the event graph's",
-                com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.NODE_REGISTRY.getNodeClasses()
-                        .contains(com.lowdragmc.entitystudio.runtime.eventgraph.EsMovementNodes.MoverHasTag.class));
+        // an Animation Blueprint reads the tag through the same member — and may write it, as Unreal's Event Graph
+        // may call anything; a write only keeps that graph on the game thread
+        List<com.lowdragmc.entitystudio.runtime.script.member.Member> blueprintOffers = new java.util.ArrayList<>();
+        ScriptMembers.byCategory(com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.class).values()
+                .forEach(blueprintOffers::addAll);
+        assertTrue(helper, "and Has Gameplay Tag is in the animation blueprint's menu",
+                blueprintOffers.contains(members.function("hasGameplayTag")));
+        assertTrue(helper, "and Add Gameplay Tag too",
+                blueprintOffers.contains(members.function("addGameplayTag")));
         helper.succeed();
     }
 

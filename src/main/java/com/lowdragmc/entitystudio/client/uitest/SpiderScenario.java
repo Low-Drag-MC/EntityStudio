@@ -175,6 +175,8 @@ public class SpiderScenario implements UIScenario {
             });
             g.timeoutMs(20_000).waitUntil("and so does the Stride Warping ahead of it",
                     ctx -> strideBound(EsUiTest.blueprintOf(ctx.mc().player)) != null);
+            g.timeoutMs(5_000).waitUntil("and its Event Graph runs on the animation workers",
+                    ctx -> EsUiTest.eventGraphOnWorkers(ctx, EsUiTest.blueprintOf(ctx.mc().player)));
             g.settleMs(400).screenshot("10_spider_standing");
             // ⚠️ The box, before anything about the feet. A body wearing this is as wide as the
             // spider's torso or the world lets it stand inside a wall — which is what the legs

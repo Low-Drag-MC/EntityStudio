@@ -352,6 +352,8 @@ public class WitheredScenario implements UIScenario {
                 var blueprint = EsUiTest.blueprintOf(ctx.mc().player);
                 return blueprint != null && blueprint.instance() != null;
             });
+            g.timeoutMs(5_000).waitUntil("and its Event Graph runs on the animation workers",
+                    ctx -> EsUiTest.eventGraphOnWorkers(ctx, EsUiTest.blueprintOf(ctx.mc().player)));
             g.timeoutMs(20_000).waitUntil("standing in the one state there is",
                     ctx -> WitheredExample.GROUND.equals(activeState(ctx)));
             g.screenshot("70_withered_idle");

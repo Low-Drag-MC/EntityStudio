@@ -29,7 +29,9 @@ import java.util.OptionalLong;
  * call to the next, as an Unreal function keeps no locals, so an Interp To or a Previous Value inside
  * one starts from nothing on every call. One that has to remember goes in the graph itself.
  */
-public final class EsEvalEnvironment extends EvaluationEnvironment {
+public final class EsEvalEnvironment extends EvaluationEnvironment
+        implements com.lowdragmc.entitystudio.runtime.script.ScriptRunEnvironment,
+        com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope.Holder {
 
     @Nullable
     private AnimGraphInstance instance;
@@ -132,6 +134,61 @@ public final class EsEvalEnvironment extends EvaluationEnvironment {
     @Nullable
     public com.lowdragmc.entitystudio.core.notify.NotifyFire currentFire() {
         return eventSource != null ? eventSource.currentFire() : currentFire;
+    }
+
+    // ---- what a script member called from here is handed (doc 47) ----
+
+    /**
+     * This entity's calls of the graph's member nodes — its own, because the graph is the whole crowd's
+     * ({@link com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope}). A subgraph's run keeps them with
+     * the run that entered it.
+     */
+    private final com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls =
+            new com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope();
+
+    @Override
+    public com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls() {
+        return eventSource != null ? eventSource.memberCalls() : memberCalls;
+    }
+
+    /** What the blueprint's own functions are called on — Unreal's AnimInstance as self; pointed at each run's instance. */
+    private final AnimationBlueprintRun blueprintRun = new AnimationBlueprintRun();
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.script.ScriptContext context;
+    @Nullable
+    private Object contextHost;
+    @Nullable
+    private Object contextBlueprint;
+
+    /**
+     * The run as a script member sees it: the blueprint's object and component, and the blueprint's run as its extra —
+     * what a member aimed at "the mover this blueprint animates", or at the blueprint itself, reads. Made again only
+     * when the object or the component changes, so a frame allocates nothing for it; the time owed is the
+     * environment's ({@link #deltaSeconds}), not the context's.
+     */
+    @Override
+    @Nullable
+    public com.lowdragmc.entitystudio.runtime.script.ScriptContext scriptContext() {
+        if (eventSource != null) {
+            return eventSource.scriptContext();
+        }
+        AnimGraphInstance bound = instance;
+        if (bound == null) {
+            return null;
+        }
+        blueprintRun.bind(bound);
+        Object host = bound.host();
+        Object blueprint = bound.blueprint();
+        if (host != contextHost || blueprint != contextBlueprint || context == null) {
+            contextHost = host;
+            contextBlueprint = blueprint;
+            context = com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(
+                    host instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObject object ? object : null,
+                    blueprint instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponent component
+                            ? component : null,
+                    0f, blueprintRun);
+        }
+        return context;
     }
 
     /**

@@ -1845,6 +1845,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         current.instance().setHost(owner);
+        current.instance().setBlueprint(this);
         var mover = owner.getComponentInParent(com.lowdragmc.entitystudio.runtime.movement.MovementView.class);
         current.instance().setMovementSource(mover);
         // a preview honours an event's "not in the editor"; a dedicated server drops what opted out
