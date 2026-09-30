@@ -102,7 +102,8 @@ public final class GuardGameTest {
         NodeModel paidHandle = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode.class,
                 new Vector2f(3000, 200));
         wire(model, pay, MemberNodes.RESULT, paidHandle, "a");
-        setInputConstant(paidHandle, "b", 0);
+        // ⚠️ 0f: the pin is a float, and an Integer constant fails to save and falls back to the default
+        setInputConstant(paidHandle, "b", 0f);
         NodeModel keepPaid = setFrom(model, "paid", paidHandle, "out", 3000, 0);
         wire(model, pay, "next", keepPaid, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
