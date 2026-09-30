@@ -131,6 +131,9 @@ public class ClipAuthoringScenario implements UIScenario {
     /** Light pixels in the viewport's top-left corner with Display Info switched off, and with it on. */
     private static final String STATS_PIXELS_OFF = "stats_pixels_off";
     private static final String STATS_PIXELS_ON = "stats_pixels_on";
+    /** A cache folder no source owns, named to sort ahead of every real one. */
+    private static final String ORPHAN_UUID = "00000000-0000-0000-0000-000000000000";
+    private static final String ORPHAN_DIR = "orphan_dir";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -190,6 +193,37 @@ public class ClipAuthoringScenario implements UIScenario {
                 .check("and root motion is processed by default, Loop and Reset", ctx ->
                         view(ctx).state().rootMotionProcess()
                                 == com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview.Process.LOOP_AND_RESET);
+
+        // ⚠️ A cache folder no source owns any more — the source deleted, or re-imported under a new
+        // uuid — holds the very same rig. On a real library one sorted ahead of its live twin, won the
+        // joint match, and every copied clip of that rig previewed nothing. Made here, sorting first.
+        s.step("leave an orphaned copy of the preview's rig in the cache, sorting first", ctx -> {
+            var source = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.findByRef(
+                    com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource.INSTANCE,
+                    view(ctx).state().previewSubject().ref());
+            ctx.require("the preview is on a source", source != null);
+            File from = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheDir(source.uuid());
+            File orphan = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheDir(ORPHAN_UUID);
+            ctx.put(ORPHAN_DIR, orphan);
+            for (String kind : new String[]{"skeleton", "mesh"}) {
+                File[] files = new File(from, kind).listFiles(File::isFile);
+                ctx.require("the source has a " + kind, files != null && files.length > 0);
+                File into = new File(orphan, kind);
+                ctx.require("made the orphan's " + kind + " folder", into.mkdirs() || into.isDirectory());
+                try {
+                    java.nio.file.Files.copy(files[0].toPath(), new File(into, files[0].getName()).toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+            }
+            com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
+        }).check("the copy still infers a source that exists, not the orphan", ctx -> {
+            PreviewSubject inferred = com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.infer(
+                    ctx.get(COPY_PATH), view(ctx).state().document.toAsset(), null, "");
+            ctx.log("inferred " + inferred + " with the orphan in place");
+            return com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.resolves(inferred);
+        }).step("take the orphan away again", ClipAuthoringScenario::removeOrphan);
 
         // ---- 0. the shell's own layout. ⚠️ Worth a check of its own, because nothing about it is
         // visible in a screenshot of the middle: this view is a toolbar row ABOVE a
@@ -1993,10 +2027,25 @@ public class ClipAuthoringScenario implements UIScenario {
             if (copy != null && copy.isFile() && !copy.delete()) {
                 ctx.log("could not delete " + copy);
             }
+            removeOrphan(ctx);
         });
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private static void removeOrphan(TestContext ctx) {
+        File orphan = ctx.get(ORPHAN_DIR);
+        if (orphan != null && orphan.isDirectory()) {
+            try (var walk = java.nio.file.Files.walk(orphan.toPath())) {
+                for (var path : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                    java.nio.file.Files.delete(path);
+                }
+            } catch (java.io.IOException e) {
+                ctx.log("could not delete " + orphan + ": " + e);
+            }
+            com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
+        }
+    }
 
     @Nullable
     private static ClipEditorView view(TestContext ctx) {

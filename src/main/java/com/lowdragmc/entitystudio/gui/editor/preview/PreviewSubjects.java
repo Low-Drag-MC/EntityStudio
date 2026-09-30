@@ -267,9 +267,12 @@ public final class PreviewSubjects {
         IResourcePath best = null;
         float bestScore = MATCH_THRESHOLD;
         for (var entry : AssetLookup.listEntries(SkeletonResource.INSTANCE)) {
-            String uuid = cacheUuidOf(entry.getKey());
-            if (uuid == null || !hasGeometry(uuid)) {
-                continue;   // a rig with no meshes is not something a viewport can show
+            // ⚠️ Only a rig a source with geometry still owns. A cache folder left behind by a source
+            // that was deleted or re-imported under a new uuid holds the very same rig, sorts wherever
+            // its uuid falls, and resolves to no subject — winning the tie there was a copied clip
+            // that previewed nothing
+            if (sourceWithGeometry(cacheUuidOf(entry.getKey())).isEmpty()) {
+                continue;
             }
             float score = share(joints, entry.getValue());
             if (score > bestScore) {
