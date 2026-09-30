@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
@@ -156,6 +159,71 @@ public final class ComponentMembersGameTest {
         ((ItemStack) runner.variable("item")).setCount(5);
         assertEq(helper, "⚠️ and a copy of it: the picture did not change with it", 1, held.stack().getCount());
         entity.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A graph resizes the body it walks in</b> — Set Body Size, the step height and the collision profile,
+     * each worn by the entity at once rather than at the mover's next tick, and read back through the getters,
+     * the scaled one with the body's own scale in it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphResizesTheBodyItWalksIn(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        net.minecraft.world.entity.animal.Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        MoverPrefabs.giveBody(pig, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent());
+            root.addComponent(new BodyShapeComponent());
+            return root;
+        });
+        BodyShapeComponent shape = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(pig,
+                BodyShapeComponent.class);
+        assertTrue(helper, "the pig wears the body", shape != null);
+        pig.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.SCALE).setBaseValue(2.0);
+
+        run(helper, shape.owner(), beginPlay((model, begin) -> {
+            NodeModel size = call(model, begin, BodyShapeComponent.class, "setBodySize", 200);
+            GraphAuthoring.setInputConstant(size, "stance", Stance.STANDING);
+            GraphAuthoring.setInputConstant(size, "width", 0.8f);
+            GraphAuthoring.setInputConstant(size, "height", 1.1f);
+            GraphAuthoring.setInputConstant(size, "eyeHeight", 0.9f);
+            NodeModel crouch = call(model, size, BodyShapeComponent.class, "setBodyHeight", 400);
+            GraphAuthoring.setInputConstant(crouch, "stance", Stance.CROUCHING);
+            GraphAuthoring.setInputConstant(crouch, "height", 0.7f);
+            NodeModel override = set(model, crouch, BodyShapeComponent.class, "overrideStepHeight", true, 600);
+            NodeModel step = set(model, override, BodyShapeComponent.class, "stepHeight", 1.5f, 800);
+            NodeModel profile = call(model, step, BodyShapeComponent.class, "setCollisionProfileName", 1000);
+            GraphAuthoring.setInputConstant(profile, "profile", CollisionProfiles.NO_COLLISION);
+        }), null);
+
+        assertEq(helper, "the standing box is the new one, worn at once", 0.8f * 2f, pig.getBbWidth(), EPS);
+        assertEq(helper, "its height", 1.1f * 2f, pig.getBbHeight(), EPS);
+        assertEq(helper, "its eyes", 0.9f * 2f, pig.getEyeHeight(), EPS);
+        assertEq(helper, "the crouch box changed and left its width alone", 0.6f, shape.getBodyWidth(Stance.CROUCHING),
+                EPS);
+        assertEq(helper, "to the height it was given", 0.7f, shape.getBodyHeight(Stance.CROUCHING), EPS);
+        assertEq(helper, "the scaled height has the body's scale in it", 2.2f,
+                shape.getScaledBodyHeight(Stance.STANDING), EPS);
+        assertEq(helper, "the body steps the height it was given", 1.5,
+                pig.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT), EPS);
+        assertEq(helper, "and answers queries on the profile it was put on", CollisionProfiles.NO_COLLISION,
+                com.lowdragmc.entitystudio.runtime.collision.Body.profileOf(pig).id());
+
+        CompoundTag reading = beginPlay((model, begin) -> {
+            NodeModel height = GraphAuthoring.addFunction(model, BodyShapeComponent.class, "getScaledBodyHeight",
+                    new Vector2f(200, 200));
+            GraphAuthoring.setInputConstant(height, "stance", Stance.STANDING);
+            NodeModel kept = keep(model, begin, "height", height, MemberNodes.RESULT, 200);
+            NodeModel name = GraphAuthoring.addFunction(model, BodyShapeComponent.class, "getCollisionProfileName",
+                    new Vector2f(400, 200));
+            keep(model, kept, "profile", name, MemberNodes.RESULT, 400);
+        });
+        EsScriptRunner read = run(helper, shape.owner(), reading, null);
+        assertEq(helper, "a graph reads the scaled height", 2.2f, ((Number) read.variable("height")).floatValue(), EPS);
+        assertEq(helper, "and the profile", CollisionProfiles.NO_COLLISION, read.variable("profile"));
+        pig.discard();
         helper.succeed();
     }
 

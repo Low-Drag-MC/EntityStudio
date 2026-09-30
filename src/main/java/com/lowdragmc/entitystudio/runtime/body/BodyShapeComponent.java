@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.body;
 
 import com.lowdragmc.entitystudio.core.movement.Stance;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -71,11 +73,16 @@ public class BodyShapeComponent extends ESComponent {
      * rather than a sentinel value, because every height is a legal one.
      */
     @Configurable(name = "es.body.override_step_height", tips = "es.body.override_step_height.tips")
+    @ScriptProperty(setter = "setOverrideStepHeight")
     protected boolean overrideStepHeight = false;
 
-    /** How high the body steps without jumping, in blocks. Vanilla's player is 0.6. */
+    /**
+     * How high the body steps without jumping, in blocks, while Override Step Height is on — Unreal's
+     * {@code MaxStepHeight}. Vanilla's player is 0.6.
+     */
     @Configurable(name = "es.body.step_height", tips = "es.body.step_height.tips")
     @ConfigNumber(range = {0, 4}, wheel = 0.1)
+    @ScriptProperty(setter = "setStepHeight", keywords = "max step height")
     protected float stepHeight = 0.6f;
 
     /**
@@ -88,13 +95,26 @@ public class BodyShapeComponent extends ESComponent {
             com.lowdragmc.entitystudio.core.collision.ProfileName.of(
                     com.lowdragmc.entitystudio.core.collision.CollisionProfiles.BODY);
 
-    /** The profile this body's box answers queries as. */
+    /**
+     * The profile this body's box answers queries as — Unreal's {@code GetCollisionProfileName} on the
+     * capsule. Nothing to do with walking: that is the boxes.
+     */
+    @ScriptCallable(name = "getCollisionProfileName", pure = true)
     public String collisionProfile() {
         return collisionProfile.id();
     }
 
+    /**
+     * Puts this body's box on another profile — Unreal's {@code SetCollisionProfileName} on the capsule. The
+     * next query sees it. A blank name changes nothing.
+     *
+     * @param profile the profile's id, {@code body} say
+     */
+    @ScriptCallable(name = "setCollisionProfileName")
     public void setCollisionProfile(String profile) {
-        this.collisionProfile = com.lowdragmc.entitystudio.core.collision.ProfileName.of(profile);
+        if (profile != null && !profile.isBlank()) {
+            this.collisionProfile = com.lowdragmc.entitystudio.core.collision.ProfileName.of(profile.strip());
+        }
     }
 
     /**
@@ -138,6 +158,22 @@ public class BodyShapeComponent extends ESComponent {
     public void setStepHeight(float stepHeight, boolean override) {
         this.stepHeight = stepHeight;
         this.overrideStepHeight = override;
+        reapplyStep();
+    }
+
+    public void setStepHeight(float stepHeight) {
+        setStepHeight(stepHeight, overrideStepHeight);
+    }
+
+    public void setOverrideStepHeight(boolean override) {
+        setStepHeight(stepHeight, override);
+    }
+
+    /** The step the body takes now, not at its mover's next tick. */
+    private void reapplyStep() {
+        if (host != null && isActive()) {
+            BodyShapes.applyStepHeight(host, this);
+        }
     }
 
     /** Authors one stance's box — what a test or an importer does instead of clicking rows. */
@@ -147,6 +183,156 @@ public class BodyShapeComponent extends ESComponent {
         target.height = height;
         target.eyeHeight = eyeHeight;
         return this;
+    }
+
+    // ---- what a script changes (doc 47) ----
+
+    /**
+     * Resizes one stance's box — Unreal's {@code SetCapsuleSize}. The body wears it at once if it is in
+     * that stance, and a mover holds a smaller stance while the bigger box has no room, as it does for a
+     * box set in the Inspector.
+     *
+     * <p>Every copy works its box out for itself, so set it on every copy — from Begin Play or an event
+     * every copy hears — and not behind Has Authority.
+     *
+     * @param stance    which box
+     * @param width     blocks across, and deep: a body's box is square
+     * @param height    blocks from the feet up
+     * @param eyeHeight where the eyes, and the camera, sit above the feet
+     * @implNote {@code UCapsuleComponent::SetCapsuleSize}. Nothing about the box is sent, as Unreal sends no
+     * capsule size: a size set behind Has Authority leaves the player's client moving in a box the server
+     * does not have.
+     */
+    @ScriptCallable(keywords = {"capsule", "collision size", "dimensions"})
+    public void setBodySize(Stance stance, float width, float height, float eyeHeight) {
+        if (stance == null) {
+            return;
+        }
+        StanceShape target = shape(stance);
+        target.width = Math.max(MIN_SIZE, width);
+        target.height = Math.max(MIN_SIZE, height);
+        target.eyeHeight = Math.max(0f, eyeHeight);
+        reapply();
+    }
+
+    /**
+     * Sets how wide one stance's box is, leaving its height and eyes — Unreal's {@code SetCapsuleRadius}.
+     * See Set Body Size.
+     *
+     * @param stance which box
+     * @param width  blocks across, and deep
+     */
+    @ScriptCallable(keywords = {"capsule radius"})
+    public void setBodyWidth(Stance stance, float width) {
+        if (stance != null) {
+            shape(stance).width = Math.max(MIN_SIZE, width);
+            reapply();
+        }
+    }
+
+    /**
+     * Sets how tall one stance's box is, leaving its width and eyes — Unreal's {@code SetCapsuleHalfHeight}.
+     * See Set Body Size.
+     *
+     * @param stance which box
+     * @param height blocks from the feet up
+     */
+    @ScriptCallable(keywords = {"capsule half height"})
+    public void setBodyHeight(Stance stance, float height) {
+        if (stance != null) {
+            shape(stance).height = Math.max(MIN_SIZE, height);
+            reapply();
+        }
+    }
+
+    /**
+     * Sets where the eyes, and the camera, sit in one stance — Unreal's {@code BaseEyeHeight} and
+     * {@code CrouchedEyeHeight}. See Set Body Size.
+     *
+     * @param stance    which box
+     * @param eyeHeight blocks above the feet
+     */
+    @ScriptCallable(keywords = {"base eye height", "crouched eye height", "camera height"})
+    public void setEyeHeight(Stance stance, float eyeHeight) {
+        if (stance != null) {
+            shape(stance).eyeHeight = Math.max(0f, eyeHeight);
+            reapply();
+        }
+    }
+
+    /**
+     * How wide one stance's box is, as set — Unreal's {@code GetUnscaledCapsuleRadius}.
+     *
+     * @param stance which box
+     */
+    @ScriptCallable(pure = true, keywords = {"capsule radius", "unscaled"})
+    public float getBodyWidth(Stance stance) {
+        return stance == null ? 0f : shape(stance).width;
+    }
+
+    /**
+     * How tall one stance's box is, as set — Unreal's {@code GetUnscaledCapsuleHalfHeight}.
+     *
+     * @param stance which box
+     */
+    @ScriptCallable(pure = true, keywords = {"capsule half height", "unscaled"})
+    public float getBodyHeight(Stance stance) {
+        return stance == null ? 0f : shape(stance).height;
+    }
+
+    /**
+     * Where the eyes sit in one stance, as set — Unreal's {@code BaseEyeHeight}.
+     *
+     * @param stance which box
+     */
+    @ScriptCallable(pure = true, keywords = {"base eye height", "crouched eye height"})
+    public float getEyeHeight(Stance stance) {
+        return stance == null ? 0f : shape(stance).eyeHeight;
+    }
+
+    /**
+     * How wide one stance's box is on this body, its scale included — Unreal's {@code GetScaledCapsuleRadius}.
+     * A body's scale is Minecraft's Scale attribute.
+     *
+     * @param stance which box
+     */
+    @ScriptCallable(pure = true, keywords = {"capsule radius"})
+    public float getScaledBodyWidth(Stance stance) {
+        return getBodyWidth(stance) * hostScale();
+    }
+
+    /**
+     * How tall one stance's box is on this body, its scale included — Unreal's {@code GetScaledCapsuleHalfHeight}.
+     *
+     * @param stance which box
+     */
+    @ScriptCallable(pure = true, keywords = {"capsule half height"})
+    public float getScaledBodyHeight(Stance stance) {
+        return getBodyHeight(stance) * hostScale();
+    }
+
+    /**
+     * Where the eyes sit in one stance on this body, its scale included.
+     *
+     * @param stance which box
+     */
+    @ScriptCallable(pure = true)
+    public float getScaledEyeHeight(Stance stance) {
+        return getEyeHeight(stance) * hostScale();
+    }
+
+    /** The smallest box a script can ask for: a body of no size is one nothing can find or push. */
+    private static final float MIN_SIZE = 0.05f;
+
+    /** The body wears the change now, not at its next stance change. */
+    private void reapply() {
+        if (host != null && isActive()) {
+            BodyShapes.applyIfChanged(host);
+        }
+    }
+
+    private float hostScale() {
+        return host instanceof net.minecraft.world.entity.LivingEntity living ? living.getScale() : 1f;
     }
 
     // ---- reaching the entity ----
