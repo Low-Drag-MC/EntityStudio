@@ -24,6 +24,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.FileOps;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -359,6 +360,12 @@ public class ModelImportScenario implements UIScenario {
                 new File(ELSEWHERE, BASE + "_panel" + SourceModelResource.INSTANCE.getFileExtension()).isFile());
 
         s.teardown("remove everything the scenario wrote", ctx -> cleanUp());
+        s.teardown("and the model file", ctx -> {
+            File file = ctx.get(FILE);
+            if (file != null) {
+                FileOps.deleteRecursively(file.getParentFile());
+            }
+        });
     }
 
     /** A folder of its own for the separate-assets check, beside {@code global}. */

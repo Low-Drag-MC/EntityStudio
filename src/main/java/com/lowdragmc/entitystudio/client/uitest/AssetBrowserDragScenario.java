@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
@@ -8,8 +9,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.FileOps;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -28,8 +31,6 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.io.File;
-import java.nio.file.Files;
-import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -58,8 +59,8 @@ public class AssetBrowserDragScenario implements UIScenario {
     private static final String RESIZED = "resized";
     private static final String DELETED = "deleted";
     private static final String OPENED = "opened";
-    private static final String CELL = "cell";
-    private static final String CELL_SINCE = "cell_since";
+    private static final String OWN = "own";
+    private static final String KNOWN_AWAY = "known_away";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -70,11 +71,13 @@ public class AssetBrowserDragScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditorWithProject(s);
-        s.step("start without the folder, and note the selector's remembered size", ctx -> {
+        s.step("start without the folder, and the selector at a known size", ctx -> {
             cleanUp();
             Vector2f stored = DialogSizeStore.get(SELECTOR);
             // windowMode's own default when nothing is remembered
             ctx.put(STORED_SIZE, stored == null ? new Vector2f(200, 150) : stored);
+            // a shard's library is seeded from the author's client, remembered size included
+            DialogSizeStore.put(SELECTOR, 200, 150);
         });
         s.step("write a model file", ctx -> ctx.put(MODEL, ModelImportScenario.writeFixture()));
         s.step("put a mesh renderer with no mesh in the prefab, and select it", ctx -> {
@@ -117,6 +120,20 @@ public class AssetBrowserDragScenario implements UIScenario {
         dragMeshOntoRow(s, "drag the mesh out of the browser onto the mesh row", ModelImportScenario.HAND);
         s.waitUntil("the renderer names it by its path", ctx -> meshRef(ModelImportScenario.HAND)
                 .equals(renderer(ctx).meshName()));
+
+        // ---- the browser taken off screen and put back, as floating its view or closing the editor does: the
+        // library forgets what its own provider read only while it is away, and it keeps its behaviors
+        s.step("take the browser off screen, and put it back", ctx -> {
+            AssetBrowser browser = browser(ctx);
+            ctx.put(OWN, browsedThrough(ctx));
+            UIElement parent = browser.getParent();
+            int at = parent.getChildren().indexOf(browser);
+            browser.removeSelf();
+            ctx.put(KNOWN_AWAY, resolves(ctx.get(OWN)));
+            parent.addChildAt(browser, at);
+        }).check("while it was away, the library did not know its own provider", ctx -> !ctx.<Boolean>get(KNOWN_AWAY))
+                .check("back, it does again, and the browser still reads through that provider", ctx ->
+                        resolves(ctx.get(OWN)) && browsedThrough(ctx) == ctx.get(OWN));
 
         // ---- 2. imported again with the folder listed, while it is on show: the browser runs over that
         // provider from then on, without leaving the folder
@@ -185,8 +202,12 @@ public class AssetBrowserDragScenario implements UIScenario {
                     && bounds.right() <= ui.getScreenWidth() + 0.5f && bounds.bottom() <= ui.getScreenHeight() + 0.5f;
         }).step("close it", ctx -> selector(ctx).close());
 
-        s.teardown("remove the folder, and put the remembered size back", ctx -> {
+        s.teardown("remove the folder and the model file, and put the remembered size back", ctx -> {
             cleanUp();
+            File model = ctx.get(MODEL);
+            if (model != null) {
+                FileOps.deleteRecursively(model.getParentFile());
+            }
             Vector2f stored = ctx.get(STORED_SIZE);
             if (stored != null) {
                 DialogSizeStore.put(SELECTOR, stored.x, stored.y);
@@ -212,23 +233,12 @@ public class AssetBrowserDragScenario implements UIScenario {
     }
 
     /**
-     * ⚠️ The browser rebuilds its grid when its poll sees the folder change, and a rebuild made to switch
-     * providers does not count as that poll's: an import leaves one more rebuild coming, and a drag pressed on
-     * a cell that is then replaced never starts. So the drag waits for the cell to stay the same one a while.
+     * ⚠️ Pressed on a cell the grid then rebuilds, a drag never starts. The grid used to rebuild once more after
+     * an import, for the folder change its poll had not seen yet, however it had been rebuilt meanwhile (LDLib2
+     * {@code AssetBrowser.rebuildGrid} takes the folder's stamp now) — a drag made right after one was lost, so
+     * this deliberately does not wait for the grid to settle.
      */
     private static void dragMeshOntoRow(ScenarioBuilder s, String label, String name) {
-        s.waitUntil(label + " :the grid has settled", ctx -> {
-            UIElement cell = browserCell(ctx, name);
-            long now = System.currentTimeMillis();
-            if (cell == null || cell != ctx.get(CELL, null)) {
-                if (cell != null) {
-                    ctx.put(CELL, cell);
-                }
-                ctx.put(CELL_SINCE, now);
-                return false;
-            }
-            return now - ctx.<Long>get(CELL_SINCE) >= 1000;
-        });
         EsUiTest.drag(s, label, ctx -> {
             UIElement cell = browserCell(ctx, name);
             ctx.require("the grid shows " + name, cell != null);
@@ -295,7 +305,7 @@ public class AssetBrowserDragScenario implements UIScenario {
     }
 
     @Nullable
-    private static com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider<com.lowdragmc.entitystudio.core.mesh.Mesh> registered() {
+    private static FileResourceProvider<Mesh> registered() {
         return ResourceFolders.find(MeshResource.INSTANCE, FOLDER);
     }
 
@@ -309,6 +319,13 @@ public class AssetBrowserDragScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** Whether the library maps the mesh {@code provider} read back to its path — what a drop onto a row asks. */
+    private static boolean resolves(IResourceProvider<?> provider) {
+        var path = new FilePath(meshFile(ModelImportScenario.HAND));
+        return provider.getResource(path) instanceof Mesh mesh
+                && path.equals(MeshResource.INSTANCE.getResourceInstance().findResourcePath(mesh));
     }
 
     private static File meshFile(String name) {
@@ -333,12 +350,8 @@ public class AssetBrowserDragScenario implements UIScenario {
         if (provider != null) {
             MeshResource.INSTANCE.getResourceInstance().removeCustomProvider(provider);
         }
-        if (FOLDER.exists()) {
-            try (var walk = Files.walk(FOLDER.toPath())) {
-                walk.sorted(Comparator.reverseOrder()).map(java.nio.file.Path::toFile).forEach(File::delete);
-            } catch (Exception e) {
-                throw new IllegalStateException("cannot remove " + FOLDER, e);
-            }
+        if (FOLDER.exists() && !FileOps.deleteRecursively(FOLDER)) {
+            throw new IllegalStateException("cannot remove " + FOLDER);
         }
     }
 }
