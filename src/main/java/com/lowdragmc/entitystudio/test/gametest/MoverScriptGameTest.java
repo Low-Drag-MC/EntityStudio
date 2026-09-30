@@ -116,6 +116,70 @@ public final class MoverScriptGameTest {
     }
 
     /**
+     * ⭐⭐ <b>Get Movement Intent is what the body is trying to do, not what it is doing</b> — Unreal Mover's
+     * {@code GetMovementIntent}, the sync state's {@code MoveDirectionIntent}. Walled in on every side and still
+     * walking, the body has no speed and full intent; let go and pushed by a layered move, it has speed and none.
+     *
+     * <p>⚠️ Both halves, because either one alone passes for a getter that reads the velocity's direction (the first
+     * half fails it) or the input (the second half cannot tell those apart, so the first is the one that matters).
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void movementIntentIsTheTryingNotTheMoving(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        BlockPos at = new BlockPos(3, 2, 3);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx != 0 || dz != 0) {
+                    helper.setBlock(at.offset(dx, 0, dz), net.minecraft.world.level.block.Blocks.STONE);
+                    helper.setBlock(at.offset(dx, 1, dz), net.minecraft.world.level.block.Blocks.STONE);
+                }
+            }
+        }
+        StudioEntity entity = body(helper, at);
+        MovementComponent moving = entity.movement();
+        MoverPrefabs.walk(entity, 4f);
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        CompoundTag read = beginPlay((model, begin) -> {
+            NodeModel velocity = setFrom(model, "velocity", mover(model, "getVelocity", 100, 200), MemberNodes.RESULT,
+                    300, 0);
+            then(model, begin, velocity);
+            then(model, velocity, setFrom(model, "intent", mover(model, "getMovementIntent", 400, 200),
+                    MemberNodes.RESULT, 500, 0));
+        });
+        EsScriptRunner walled = run(helper, entity, read, null);
+        Vector3f stuck = (Vector3f) walled.variable("velocity");
+        Vector3f trying = (Vector3f) walled.variable("intent");
+        assertTrue(helper, "walled in, it is not going anywhere: " + stuck,
+                Math.hypot(stuck.x, stuck.z) < 0.05);
+        assertTrue(helper, "and it is still trying to, never more than 1: " + trying,
+                trying.length() > 0.5f && trying.length() <= 1f + EPS);
+        assertEq(helper, "the node reads the state the mover replicates", moving.state().moveDirectionIntent, trying);
+
+        MoverPrefabs.walk(entity, 0f);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                helper.setBlock(at.offset(dx, 0, dz), net.minecraft.world.level.block.Blocks.AIR);
+                helper.setBlock(at.offset(dx, 1, dz), net.minecraft.world.level.block.Blocks.AIR);
+            }
+        }
+        moving.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 3f), -1f,
+                MoveMixMode.ADDITIVE_VELOCITY));
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        EsScriptRunner pushed = run(helper, entity, read, null);
+        Vector3f carried = (Vector3f) pushed.variable("velocity");
+        Vector3f idle = (Vector3f) pushed.variable("intent");
+        assertTrue(helper, "pushed, it is moving: " + carried, Math.hypot(carried.x, carried.z) > 1f);
+        assertTrue(helper, "and trying to do nothing at all: " + idle, idle.length() < EPS);
+        entity.discard();
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>A graph overrides gravity and up, from the next tick, and reads them back</b> — Unreal's
      * {@code SetGravityOverride} and {@code SetUpDirectionOverride} with their getters; an up left unwired on the node
      * is the node's own default, straight up.

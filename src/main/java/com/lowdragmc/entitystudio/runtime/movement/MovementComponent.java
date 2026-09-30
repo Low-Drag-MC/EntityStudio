@@ -1078,14 +1078,27 @@ public abstract class MovementComponent extends ESComponent
      * while it still has plenty. Only the copy that simulates the body has one — the player's own, the server's; a
      * body watched from another client answers zero, as a simulated proxy's last input is zero in Unreal.
      *
-     * @implNote Not Mover's {@code GetMovementIntent}, which reads the intent the mode worked out into the sync state
-     * and so reaches every client ({@code MoverComponent.cpp:2213-2221}). Ours carries that too
-     * ({@link com.lowdragmc.entitystudio.core.movement.MoveState#moveDirectionIntent}, replicated to watchers); only
-     * the getter is missing.
+     * For animation, which has to look the same on every client, read Get Movement Intent.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"movement intent", "requested move", "input vector"})
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"requested move", "input vector"})
     public Vector3f getLastInputVector() {
         return requestedMove(new Vector3f());
+    }
+
+    /**
+     * Which way the body is trying to go — Unreal Mover's {@code GetMovementIntent}: world space, length 0 to 1, the
+     * intent its movement mode settled on this tick. It is kept in the replicated state, so every client has it, a
+     * body watched from another player's client included. That makes it the one an animation graph reads for "is
+     * it trying to move": full while the body walks into a wall with no speed at all, zero while a platform or a
+     * knockback carries it along with plenty.
+     *
+     * @implNote Unreal lerps it between states on a simulated proxy ({@code MoverDataModelTypes.cpp:340}); a
+     * watcher here takes each tick's value as it comes.
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"movement intent", "move direction intent",
+            "acceleration", "should move"})
+    public Vector3f getMovementIntent() {
+        return movementIntent(new Vector3f());
     }
 
     /** The movement mode the body is in — Unreal's {@code GetMovementModeName}; empty before it has one. */
@@ -1188,6 +1201,12 @@ public abstract class MovementComponent extends ESComponent
     public Vector3f requestedMove(Vector3f dest) {
         com.lowdragmc.entitystudio.core.movement.MovementUtils.clampIntent(pending.intent, dest);
         return dest;
+    }
+
+    /** See {@link MovementView#movementIntent} — {@link MoveState#moveDirectionIntent}, as it was replicated. */
+    @Override
+    public Vector3f movementIntent(Vector3f dest) {
+        return dest.set(state.moveDirectionIntent);
     }
 
     public void setVelocity(float x, float y, float z) {

@@ -787,7 +787,7 @@ public final class AresWitherQueenExample {
         wire(event, entry, "next", guard, "in");
 
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getLastInputVector", -1100,
+        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100,
                 -320);
         NodeModel amount = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(-1030, -320));

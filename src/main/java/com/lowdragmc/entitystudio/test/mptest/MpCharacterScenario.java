@@ -239,6 +239,20 @@ public class MpCharacterScenario implements MPScenario {
                 return Math.abs(apart) < 5f;
             });
 
+            // ⭐ Unreal Mover's two answers to "is it trying to move", as a watcher has them: Get Movement Intent is in
+            // the replicated state, so this client has the driver's; Get Last Input Vector is the input, which is
+            // never sent to a watcher, so it has none. The examples' locomotion reads the first for that reason.
+            b.check("and it knows the driver is trying to move, from the state and not the input", ctx -> {
+                MovementComponent mover = EsMpClient.moverOf(ctx, EsMpStage.DRIVER_NAME);
+                if (mover == null) {
+                    return false;
+                }
+                float intent = mover.movementIntent(new org.joml.Vector3f()).length();
+                float input = mover.requestedMove(new org.joml.Vector3f()).length();
+                ctx.log("movement intent " + intent + ", last input " + input);
+                return intent > 0.5f && intent <= 1.0001f && input == 0f;
+            });
+
             // ⚠️ The precondition for the screenshot below, and the only assertion in this file that
             // a renderer has to answer. Everything above is equally true of an entity nobody is
             // looking at, so without this the picture could be an empty field and every check green.

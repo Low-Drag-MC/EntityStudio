@@ -877,8 +877,13 @@ public final class SwordCharacterExample {
         // earlier signal to pose from, and why the alternative is a pose that starts an acceleration
         // ramp late. It also makes an ordinary standing start read as walking on the frame the key
         // goes down.
+        //
+        // ⭐ The request is read as Get Movement Intent, which is what Unreal's Mover example graph
+        // (MoverExamples ABP_Manny) gates on: the mode's decision, kept in the replicated state, so a
+        // watching client poses this body the same way. Get Last Input Vector is the input itself, and
+        // only the copy simulating the body has that.
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getLastInputVector", -1100,
+        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100,
                 -300);
         NodeModel amount = addNode(event, VectorNodes.Length.class, new Vector2f(-1030, -300));
         wire(event, asked, MemberNodes.RESULT, amount, "in");

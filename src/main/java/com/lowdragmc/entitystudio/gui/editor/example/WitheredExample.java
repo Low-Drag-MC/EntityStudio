@@ -963,9 +963,10 @@ public final class WitheredExample {
         // start takes to accelerate, a body the player has already told to move is posed standing
         // still. Taking the larger of what the body HAS and what it is being ASKED for makes the
         // walk begin on the frame the key goes down. Lifted from SwordCharacterExample, which found
-        // it the hard way on a character coming out of a cancelled montage.
+        // it the hard way on a character coming out of a cancelled montage. The request is Get Movement
+        // Intent, for the reason given there: every client has it.
         NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getLastInputVector", -1100,
+        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getMovementIntent", -1100,
                 -300);
         NodeModel amount = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(-1030, -300));
@@ -1014,8 +1015,9 @@ public final class WitheredExample {
         // Unreal's own locomotion graphs gate on ACCELERATION rather than velocity —
         // {@code bHasAcceleration}, and root motion never writes acceleration, only velocity
         // ({@code CharacterMovementComponent.cpp} sets {@code Velocity} from root motion and
-        // {@code PhysWalking} skips {@code CalcVelocity} entirely while it runs). The request is our
-        // acceleration: it is the input, so no montage, knockback or explosion can forge it.
+        // {@code PhysWalking} skips {@code CalcVelocity} entirely while it runs). The intent is our
+        // acceleration: the mode's reading of the input, and a montage, knockback or explosion proposes
+        // none of its own, so none of them can forge it.
         //
         // A ramp rather than an if, so that a half-deflected stick asks for half a stride; with keys
         // the amount is 0 or 1 and this is the gate it reads as.

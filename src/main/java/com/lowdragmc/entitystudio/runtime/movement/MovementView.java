@@ -81,6 +81,15 @@ public interface MovementView {
      */
     Vector3f requestedMove(Vector3f dest);
 
+    /**
+     * <b>Which way the body is trying to go</b>, world space, length 0…1 — Unreal Mover's
+     * {@code GetMovementIntent()}: the intent the movement mode settled on this tick, kept in the replicated state.
+     *
+     * <p>Beside {@link #requestedMove}, not instead of it, as Unreal keeps both. That one is the input and only the
+     * copy simulating the body has it; this one is the mode's decision about that input, and every client has it.
+     */
+    Vector3f movementIntent(Vector3f dest);
+
     float horizontalSpeed();
 
     float verticalSpeed();
