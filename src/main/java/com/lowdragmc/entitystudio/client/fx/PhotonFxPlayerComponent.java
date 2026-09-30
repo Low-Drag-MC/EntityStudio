@@ -77,34 +77,55 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
 
     // ---- what it plays
 
+    @Override
     public String fx() {
         return fx;
     }
 
+    /**
+     * Unreal's {@code SetAsset}: the same FX changes nothing; another one takes what was showing down at once, and
+     * starts if the old one was playing or the component plays on enable — from the Inspector as from a script.
+     */
+    @Override
     public void setFx(String fx) {
-        this.fx = fx == null ? "" : fx;
+        String next = fx == null ? "" : fx;
+        if (next.equals(this.fx)) {
+            return;
+        }
+        boolean wasPlaying = playing;
+        stop(true);
+        this.fx = next;
+        if (isActive() && (playOnEnable || wasPlaying)) {
+            play();
+        }
     }
 
+    @Override
     public boolean playOnEnable() {
         return playOnEnable;
     }
 
+    @Override
     public void setPlayOnEnable(boolean playOnEnable) {
         this.playOnEnable = playOnEnable;
     }
 
+    @Override
     public boolean loop() {
         return loop;
     }
 
+    @Override
     public void setLoop(boolean loop) {
         this.loop = loop;
     }
 
+    @Override
     public boolean attached() {
         return attached;
     }
 
+    @Override
     public void setAttached(boolean attached) {
         this.attached = attached;
     }

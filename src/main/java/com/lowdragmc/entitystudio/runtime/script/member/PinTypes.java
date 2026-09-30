@@ -81,6 +81,7 @@ public final class PinTypes {
         registerKind("component_type", (type, argument) -> named(type, EsScriptTypeHandles.COMPONENT_TYPE,
                 "a kind of component"));
         registerKind("event", (type, argument) -> named(type, EsScriptTypeHandles.EVENT, "a declared event"));
+        registerKind("fx", (type, argument) -> named(type, EsScriptTypeHandles.FX_ASSET, "an FX"));
         registerKind("movement_mode", (type, argument) -> named(type, EsMovementTypeHandles.MOVEMENT_MODE,
                 "a movement mode"));
 

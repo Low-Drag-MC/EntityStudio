@@ -43,6 +43,37 @@ public class FxPlayerWorldScenario implements UIScenario {
     private static final String EMITTER = "Emitter";
     private static final String PLACED = "es.fx_world.placed";
     private static final String PLACED_AT = "es.fx_world.placed_at";
+    private static final String FIRST_PLAYBACK = "es.fx_world.first_playback";
+    private static final String READ_BACK = "es.fx_world.read_back";
+    /** A second FX from the same library {@code photon:test} comes out of. */
+    private static final String OTHER_FX = "photon:test_trail";
+
+    /**
+     * Runs Begin Play → Set FX Asset({@code fx}) → Set fx = Get FX Asset on the player's object, the way a script on
+     * that object would, and answers what the graph read back.
+     */
+    @Nullable
+    private static Object swap(TestContext ctx, PhotonFxPlayerComponent player, String fx) {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var begin = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class, new org.joml.Vector2f());
+        var set = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.fx.FxPlayer.class, "setFXAsset", new org.joml.Vector2f(200, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(set, "fx", fx);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, begin, "next", set, "trigger");
+        var get = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.fx.FxPlayer.class, "getFXAsset", new org.joml.Vector2f(400, 200));
+        var kept = com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom(model, "fx", get,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, 400, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, set, "next", kept, "trigger");
+        var runner = com.lowdragmc.entitystudio.runtime.script.EsScriptRunner.of(
+                model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry()));
+        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(player.owner(), null, 0.05f, null),
+                runner.graph().entriesOf(com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class));
+        ctx.require("the graph ran", !runner.hasFailed());
+        return runner.variable("fx");
+    }
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -110,6 +141,29 @@ public class FxPlayerWorldScenario implements UIScenario {
                     return now > ctx.<Integer>get(PARTICLES_BEFORE);
                 })
                 .screenshot("98_fx_player_world");
+
+        // ---- Set FX Asset, Unreal's Set Niagara System Asset: the FX it plays is swapped, not added to
+        s.step("a graph gives the playing component another FX", ctx -> {
+            PhotonFxPlayerComponent player = clientPlayer(ctx);
+            ctx.require("the client's FX player is there", player != null);
+            ctx.put(FIRST_PLAYBACK, player.fxInstance());
+            ctx.put(READ_BACK, swap(ctx, player, OTHER_FX));
+        }).check("it plays the new FX, in a playback of its own, and the old one is gone", ctx -> {
+            PhotonFxPlayerComponent player = clientPlayer(ctx);
+            var first = ctx.<com.lowdragmc.entitystudio.client.fx.PhotonFxInstance>get(FIRST_PLAYBACK);
+            var now = player.fxInstance();
+            ctx.log("fx " + player.fx() + ", playing " + player.isPlaying() + ", " + first + " -> " + now);
+            return OTHER_FX.equals(player.fx()) && player.isPlaying() && now != null && now != first
+                    && now.isAlive() && (first == null || !first.isAlive());
+        }).check("which Get FX Asset reads back", ctx -> OTHER_FX.equals(ctx.get(READ_BACK)));
+        s.step("the same FX again", ctx -> {
+            PhotonFxPlayerComponent player = clientPlayer(ctx);
+            ctx.put(FIRST_PLAYBACK, player.fxInstance());
+            swap(ctx, player, OTHER_FX);
+        }).check("changes nothing: the same playback goes on", ctx -> {
+            PhotonFxPlayerComponent player = clientPlayer(ctx);
+            return player.fxInstance() == ctx.get(FIRST_PLAYBACK) && player.fxInstance().isAlive();
+        });
 
         // ---- the same prefab standing in the level by itself, with no entity under it
         // ⚠️⚠️ Reported as "the FX I put on her vortex never shows": the FX player asked the tree's HOST for a level

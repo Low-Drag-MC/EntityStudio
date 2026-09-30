@@ -65,7 +65,8 @@ public final class FxPlaybacks {
      */
     @Nullable
     @ScriptCallable(name = "spawnFX")
-    public static FxHandle spawn(String fx, @ScriptPin(defaultToSelf = true) @Nullable ESObject attachTo, String bone,
+    public static FxHandle spawn(@ScriptPin(kind = "fx") String fx,
+                                 @ScriptPin(defaultToSelf = true) @Nullable ESObject attachTo, String bone,
                                  Vector3f offset, Vector3f rotation,
                                  @ScriptPin(defaultValue = "1, 1, 1") Vector3f scale,
                                  @ScriptPin(defaultValue = "true") boolean attached, String tag) {

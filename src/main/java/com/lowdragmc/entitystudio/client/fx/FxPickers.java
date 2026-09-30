@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
@@ -34,13 +37,25 @@ public final class FxPickers {
         // asked when the search runs, like the sibling pickers: a row built before the packs were
         // walked would offer nothing for the rest of its life. FXHelper.listAllFX caches the answer
         // and drops it on reload, so asking per keystroke costs one volatile read
-        addSearch(father, nameKey, current, chosen, () -> {
-            List<String> candidates = new ArrayList<>();
-            for (ResourceLocation fx : FXHelper.listAllFX()) {
-                candidates.add(fx.toString());
-            }
-            return candidates;
-        });
+        addSearch(father, nameKey, current, chosen, FxPickers::allFx);
+    }
+
+    /**
+     * The same search as the editor of a script's FX pin ({@code EsScriptTypeHandles.FX_ASSET}) — set from here because
+     * only a client knows what FX there are. Unlabelled, as every inline pin editor is.
+     */
+    public static void registerPinEditor() {
+        TypeHandleHelpers.setCustomConfigurable(EsScriptTypeHandles.FX_ASSET, (value, type) -> IConfigurable.create(group ->
+                addSearch(group, "", () -> value.getValue() instanceof String id ? id : "", value::setValue,
+                        FxPickers::allFx)));
+    }
+
+    private static List<String> allFx() {
+        List<String> candidates = new ArrayList<>();
+        for (ResourceLocation fx : FXHelper.listAllFX()) {
+            candidates.add(fx.toString());
+        }
+        return candidates;
     }
 
     /** A picker over the objects of the FX {@code fx} names right now — asked when the search runs, so a change of FX is seen. */
@@ -76,7 +91,9 @@ public final class FxPickers {
                 },
                 value -> value,
                 UIElementProvider.text(value -> Component.literal(value == null || value.isEmpty() ? "---" : value)));
-        picker.setTips(Component.translatable(nameKey + ".tips"));
+        if (!nameKey.isEmpty()) {
+            picker.setTips(Component.translatable(nameKey + ".tips"));
+        }
         father.addConfigurator(picker);
         return picker;
     }

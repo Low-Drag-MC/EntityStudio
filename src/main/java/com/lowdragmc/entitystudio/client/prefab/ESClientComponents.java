@@ -62,6 +62,8 @@ public final class ESClientComponents {
                 .clientOnly());
         ComponentIcons.register(ESComponents.of(PhotonFxPlayerComponent.TYPE),
                 Icons.GRADIENT);
+        // a script's FX pin searches the FX this client can see, which is only a client's to know
+        com.lowdragmc.entitystudio.client.fx.FxPickers.registerPinEditor();
         // by type object, not by string: a typo used to mean "silently never drawn", and the two
         // registries could name a type this one does not have
         ComponentDrawers.register(ESComponents.of("mesh_renderer"), MeshDrawer.INSTANCE);

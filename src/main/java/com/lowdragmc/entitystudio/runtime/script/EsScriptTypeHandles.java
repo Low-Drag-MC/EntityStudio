@@ -101,6 +101,13 @@ public final class EsScriptTypeHandles {
     /** A declared event, by its id — what {@code Unbind All Events} takes; edited as the event list. */
     public static final TypeHandle EVENT = TypeHandleHelpers.customType(String.class, "ES_EVENT", "Event");
 
+    /**
+     * An FX, by its Photon id ({@code photon:test}) — Unreal's {@code UNiagaraSystem} pin on
+     * {@code Set Niagara System Asset}. Edited as a search over every FX the client can see; the editor is the
+     * client's to set ({@code FxPickers}), since only a client knows what FX there are.
+     */
+    public static final TypeHandle FX_ASSET = TypeHandleHelpers.customType(String.class, "ES_FX_ASSET", "FX Asset");
+
     /** The colour a component pin is drawn in — the bare {@code ESComponent} one, and each component class's own. */
     public static final int COMPONENT_COLOR = 0xFF8FD18F;
 
@@ -157,6 +164,8 @@ public final class EsScriptTypeHandles {
                     () -> value.getValue() instanceof String id ? id : "", value::setValue, "", false, ids,
                     id -> id.isEmpty() ? "es.node.option.component_type.any" : id));
         }));
+        TypeHandleHelpers.setCustomColor(FX_ASSET, 0xFFC79BFF);
+        TypeHandleHelpers.setCustomDefaultValue(FX_ASSET, () -> "");
         TypeHandleHelpers.setCustomColor(EVENT, 0xFFE0A0A0);
         TypeHandleHelpers.setCustomDefaultValue(EVENT, () -> "");
         TypeHandleHelpers.setCustomConfigurable(EVENT, (value, type) -> IConfigurable.create(group ->

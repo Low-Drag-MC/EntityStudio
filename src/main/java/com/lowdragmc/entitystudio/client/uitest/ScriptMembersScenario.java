@@ -64,6 +64,7 @@ public class ScriptMembersScenario implements UIScenario {
     private static final String BREAK_HIT = "Break Hit Result";
     private static final String MATCHES_TAG = "Matches Tag";
     private static final String SET_GROUND_MODE = "Set Ground Movement Mode";
+    private static final String SPAWN_FX = "Spawn FX";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -248,6 +249,37 @@ public class ScriptMembersScenario implements UIScenario {
                         }
                     }
                     ctx.log("the value pin is not drawn");
+                    return false;
+                });
+
+        // ---- an FX pin: the FX this client can see, searched — the picker is set by the client, which alone knows them
+        float[] forFx = new float[2];
+        s.step("find canvas no node covers, for Spawn FX", ctx -> {
+            Vector2f point = emptyCanvasPoint(ctx);
+            forFx[0] = point.x;
+            forFx[1] = point.y;
+        });
+        EsUiTest.rightClickPoint(s, "right-click it for Spawn FX", ctx -> forFx);
+        EsUiTest.clickMenuLeaf(s, "Add Node for Spawn FX", "Add Node");
+        s.waitUntil("the node menu is open for Spawn FX", ctx -> library(ctx).getParent() != null)
+                .type("spawn fx")
+                .waitUntil("typing finds Spawn FX", ctx -> row(library(ctx).searchTree, SPAWN_FX) != null);
+        EsUiTest.doubleClick(s, "place Spawn FX", ctx -> centre(row(library(ctx).searchTree, SPAWN_FX)));
+        s.waitUntil("Spawn FX is in the graph", ctx -> library(ctx).getParent() == null
+                        && placed(ctx, "spawnFX") != null)
+                .check("its FX pin draws the FX search, not a text box", ctx -> {
+                    PortModel fx = placed(ctx, "spawnFX").getInputsById().get("fx");
+                    List<PortElement> ports = new ArrayList<>();
+                    collect(scriptView(ctx).getCurrentView(), PortElement.class, ports);
+                    for (PortElement port : ports) {
+                        if (port.getModel() == fx) {
+                            List<SearchComponentConfigurator> pickers = new ArrayList<>();
+                            collect(port, SearchComponentConfigurator.class, pickers);
+                            ctx.log(pickers.size() + " search pickers on the FX pin");
+                            return pickers.size() == 1;
+                        }
+                    }
+                    ctx.log("the FX pin is not drawn");
                     return false;
                 })
                 .check("and nothing logged an error on the way", ctx -> {
