@@ -140,6 +140,7 @@ public class GasScenario implements UIScenario {
         });
 
         poison(s);
+        ward(s);
 
         // ⚠️ A teardown, not a last step: a scenario that fails half way must not hand the next one a
         // body wearing this prefab, or a dead player
@@ -326,6 +327,110 @@ public class GasScenario implements UIScenario {
         s.check("and the body lived through it", ctx -> ctx.mc().player != null && ctx.mc().player.isAlive()
                 && !(ctx.mc().screen instanceof net.minecraft.client.gui.screens.DeathScreen));
         s.screenshot("40_poison_gone");
+    }
+
+    /**
+     * <b>The fourth key</b> — the ward (doc 33 §26): an effect whose components act on the body. While it is on the
+     * body holds its tag and glows, G is refused, and the body has a cleanse it was not born with — which answers
+     * the poison's tag by itself, inside the poison's own application. When it runs out, the ward ability that has
+     * been waiting on it ends, and the cleanse and the glow go with it.
+     *
+     * <p>⚠️ "The poison never bit" is only worth something once the poison is known to have <b>landed</b>: a press of
+     * H the ward had refused would read the same. So the envenom ability is seen to start and then to finish — its
+     * graph applies the poison and then ends — before the health is read.
+     */
+    private static void ward(ScenarioBuilder s) {
+        s.server("top the body back up for the ward", sc -> sc.player().setHealth(sc.player().getMaxHealth()));
+        s.step("press K", ctx -> HeldKeys.raw(GasExample.WARD_KEY))
+                .settleMs(120)
+                .step("let go of K", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(200);
+        s.timeoutMs(10_000).waitUntil("the ward is on", ctx -> wardOn(ctx) != null);
+        s.check("it holds its tag, glows, and gave the body a cleanse of its own", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            var built = built(ctx);
+            var player = serverPlayer(ctx);
+            var ward = wardOn(ctx);
+            var cleanse = system.abilityNamed(built.cleanseAbilityRef());
+            boolean warded = system.hasTag(GameplayTag.of(GasExample.WARDED_TAG));
+            boolean glowing = player != null && player.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING);
+            ctx.log("warded " + warded + ", glowing " + glowing + ", cleanse " + cleanse
+                    + (cleanse == null ? "" : " granted by #" + cleanse.gameplayEffectHandle()) + ", ward #"
+                    + (ward == null ? "-" : ward.handle()));
+            return warded && glowing && cleanse != null && ward != null
+                    && cleanse.gameplayEffectHandle() == ward.handle();
+        });
+        s.check("and the ward ability is still running, waiting on it", ctx -> abilityActive(ctx, built(ctx).wardAbilityRef()));
+        s.screenshot("50_warded");
+
+        s.step("note the health", ctx -> ctx.put("es.gas.warded", health(ctx)));
+        s.step("press G while warded", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
+                .settleMs(120)
+                .step("let go of G", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(500);
+        s.check("the swing was refused: nothing taken", ctx -> {
+            float was = ctx.get("es.gas.warded") instanceof Float value ? value : Float.NaN;
+            ctx.log("health " + was + " → " + health(ctx));
+            return Math.abs(health(ctx) - was) < 1e-3f;
+        });
+
+        s.step("press H while warded", ctx -> HeldKeys.raw(GasExample.POISON_KEY))
+                .settleMs(120)
+                .step("let go of H", ctx -> HeldKeys.release(ctx.mc().player));
+        s.timeoutMs(5_000).waitUntil("the envenom starts", ctx -> abilityActive(ctx, built(ctx).poisonAbilityRef()));
+        s.timeoutMs(5_000).waitUntil("and finishes — its graph applied the poison and ended",
+                ctx -> !abilityActive(ctx, built(ctx).poisonAbilityRef()));
+        s.settleMs(300);
+        s.check("the poison was cleansed as it landed: not on, not held, and it never bit", ctx -> {
+            AbilitySystemComponent system = serverSystem(ctx);
+            float was = ctx.get("es.gas.warded") instanceof Float value ? value : Float.NaN;
+            boolean poisoned = system.hasTag(GameplayTag.of(GasExample.POISONED_TAG));
+            ctx.log("poison " + poisonOn(ctx) + ", poisoned tag " + poisoned + ", health " + was + " → "
+                    + health(ctx));
+            return poisonOn(ctx) == null && !poisoned && Math.abs(health(ctx) - was) < 1e-3f;
+        });
+
+        s.timeoutMs(15_000).waitUntil("the ward runs out", ctx -> wardOn(ctx) == null);
+        s.settleMs(200);
+        s.check("its ability ended with it — the wait heard it come off",
+                ctx -> !abilityActive(ctx, built(ctx).wardAbilityRef()));
+        s.check("and the cleanse and the glow went with it", ctx -> {
+            var player = serverPlayer(ctx);
+            var cleanse = serverSystem(ctx).abilityNamed(built(ctx).cleanseAbilityRef());
+            boolean glowing = player != null && player.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING);
+            ctx.log("cleanse " + cleanse + ", glowing " + glowing);
+            return cleanse == null && !glowing
+                    && !serverSystem(ctx).hasTag(GameplayTag.of(GasExample.WARDED_TAG));
+        });
+        s.step("note the health again", ctx -> ctx.put("es.gas.warded", health(ctx)));
+        s.step("press G once more", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
+                .settleMs(120)
+                .step("let go", ctx -> HeldKeys.release(ctx.mc().player));
+        s.timeoutMs(10_000).waitUntil("and G swings again", ctx -> {
+            float was = ctx.get("es.gas.warded") instanceof Float value ? value : Float.NaN;
+            return Math.abs((was - health(ctx)) - DAMAGE) < 1e-3f;
+        });
+        s.screenshot("60_ward_gone");
+    }
+
+    @Nullable
+    private static ActiveEffect wardOn(TestContext ctx) {
+        AbilitySystemComponent system = serverSystem(ctx);
+        var built = built(ctx);
+        return system == null || built == null ? null : system.effectNamed(built.wardEffectRef());
+    }
+
+    private static boolean abilityActive(TestContext ctx, String ref) {
+        AbilitySystemComponent system = serverSystem(ctx);
+        var spec = system == null ? null : system.abilityNamed(ref);
+        return spec != null && spec.isActive();
+    }
+
+    @Nullable
+    private static net.minecraft.server.level.ServerPlayer serverPlayer(TestContext ctx) {
+        var server = ctx.mc().getSingleplayerServer();
+        var player = ctx.mc().player;
+        return server == null || player == null ? null : server.getPlayerList().getPlayer(player.getUUID());
     }
 
     /**

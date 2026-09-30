@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectRemovedTask;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
@@ -85,6 +86,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * that lasts five and a half seconds, bites once a second, holds {@value #POISONED_TAG} the whole
  * time, and stacks three deep. Everything M2 added — duration, period, stacking, components, tags — is visible
  * from those two keys, and the difference between them is the effect asset, not the graph.
+ *
+ * <p><b>J</b> casts a bolt with a cost and a cooldown, and <b>K</b> puts up a ward: an effect that glows, refuses G,
+ * and grants a cleanse that answers the poison's tag by itself — press K, then H, and the poison never bites
+ * ({@link #ward}).
  *
  * <p>⚠️ <b>No model, no animation, no montage.</b> Deliberately: every other example in this folder
  * is about how a character looks, and mixing this one in with them would make the smallest possible
@@ -178,12 +183,30 @@ public final class GasExample {
     /** The id of the mana readout's label in its World UI. */
     public static final String MANA_LABEL = "mana";
 
+    /**
+     * K: the fourth key, a <b>ward</b> — an effect that does things to the body besides numbers (doc 33 §26). For
+     * {@value #WARD_SECONDS} seconds it holds {@value #WARDED_TAG}, glows ({@value #WARD_GLOW}, a vanilla effect held
+     * while it is on), refuses the swing, and <b>grants an ability</b>: a cleanse that starts by itself on the poison's
+     * tag and takes the poison off as it lands. The ward ability waits for its own effect to come off
+     * ({@code Wait For Gameplay Effect Removed}) and ends with it.
+     */
+    public static final String WARD_KEY = "key.keyboard.k";
+    public static final String WARD_VAR = "Warded";
+    public static final float WARD_SECONDS = 6f;
+    public static final String WARDED_TAG = "state.warded";
+    public static final String WARD_TAG = "ability.ward";
+    public static final String CLEANSE_TAG = "ability.cleanse";
+    /** What the poison IS — what the cleanse asks for, rather than naming the asset. */
+    public static final String POISON_EFFECT_TAG = "effect.poison";
+    public static final String WARD_GLOW = "minecraft:glowing";
+
     /** What {@link #install} wrote, so a scenario and a command can name the same things. */
     public record Built(ResourceLocation prefab, String effectRef, String abilityRef,
                         String actionRef, String contextRef, String scriptRef,
                         String poisonEffectRef, String poisonAbilityRef, String poisonActionRef,
                         String manaSetRef, String arcaneCostRef, String arcaneCooldownRef,
-                        String arcaneAbilityRef, String arcaneActionRef) {
+                        String arcaneAbilityRef, String arcaneActionRef,
+                        String wardEffectRef, String wardAbilityRef, String wardActionRef, String cleanseAbilityRef) {
     }
 
     private GasExample() {
@@ -218,10 +241,19 @@ public final class GasExample {
                         arcaneGates(arcaneCostRef, arcaneCooldownRef))));
         String arcaneActionRef = writeAsset(InputActionResource.INSTANCE, name + "Arcane",
                 new InputActionDef().valueType(InputValueType.BOOL));
+        // ⚠️ The cleanse is on no list of the body's: the ward grants it, and takes it back once it is not running
+        String cleanseAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Cleanse",
+                AbilityCodec.write(AbilityDef.of("", cleanseGraph(), cleanseGates())));
+        String wardEffectRef = writeAsset(EffectResource.INSTANCE, name + "Ward", ward(cleanseAbilityRef));
+        String wardAbilityRef = writeAsset(AbilityResource.INSTANCE, name + "Ward",
+                AbilityCodec.write(AbilityDef.of("", wardGraph(wardEffectRef), wardGates())));
+        String wardActionRef = writeAsset(InputActionResource.INSTANCE, name + "Ward",
+                new InputActionDef().valueType(InputValueType.BOOL));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys",
-                keys(actionRef, poisonActionRef, arcaneActionRef));
+                keys(actionRef, poisonActionRef, arcaneActionRef, wardActionRef));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script",
-                script(actionRef, abilityRef, poisonActionRef, poisonAbilityRef, arcaneActionRef, arcaneAbilityRef));
+                script(actionRef, abilityRef, poisonActionRef, poisonAbilityRef, arcaneActionRef, arcaneAbilityRef,
+                        wardActionRef, wardAbilityRef));
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
@@ -232,7 +264,7 @@ public final class GasExample {
         // faster than they can press the key, without a gamerule that changes the whole world.
         system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA,
                 manaSetRef));
-        system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef, arcaneAbilityRef));
+        system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef, arcaneAbilityRef, wardAbilityRef));
         root.addComponent(system);
         root.addChild(manaReadout(name));
 
@@ -255,7 +287,116 @@ public final class GasExample {
 
         return new Built(writePrefab(name, root), effectRef, abilityRef, actionRef, contextRef, scriptRef,
                 poisonEffectRef, poisonAbilityRef, poisonActionRef, manaSetRef, arcaneCostRef, arcaneCooldownRef,
-                arcaneAbilityRef, arcaneActionRef);
+                arcaneAbilityRef, arcaneActionRef, wardEffectRef, wardAbilityRef, wardActionRef, cleanseAbilityRef);
+    }
+
+    /**
+     * <b>The ward</b> — every component that acts on the body, on one effect: the tag it holds, the swing it refuses,
+     * the cleanse it grants, the glow it keeps on, and what a UI would say about it.
+     *
+     * <p>⚠️ The cleanse is taken back <b>once it is not running</b> (Remove Ability On End), so a ward that runs out
+     * in the very tick a poison lands still finishes the cure it started.
+     */
+    private static EffectDocument ward(String cleanseAbilityRef) {
+        EffectDocument document = new EffectDocument();
+        document.setDuration(EffectDuration.HAS_DURATION);
+        document.setDurationSeconds(WARD_SECONDS);
+        document.componentRows().add(EffectComponentRow.of(
+                new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(WARDED_TAG))));
+        document.componentRows().add(EffectComponentRow.of(
+                new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse(SWING_TAG))));
+        document.componentRows().add(EffectComponentRow.of(new EffectComponents.GrantAbilities(List.of(
+                new EffectComponents.GrantAbilities.AbilityGrant(cleanseAbilityRef, null, -1,
+                        EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END)))));
+        document.componentRows().add(EffectComponentRow.of(new EffectComponents.ApplyVanillaMobEffect(WARD_GLOW, 0)));
+        document.componentRows().add(EffectComponentRow.of(new EffectComponents.UIData(
+                "es.example.gas.ward", "es.example.gas.ward.desc", "")));
+        return document;
+    }
+
+    /**
+     * The ward's: it runs on the server alone, for as long as its effect is on.
+     *
+     * <p>⚠️ Server only rather than predicted: the wait below watches the effect, and a player's predicted copy of it
+     * comes off the moment the server's arrives — a predicted ward would end on the client at once and, ended there,
+     * end the server's with it.
+     */
+    private static AbilitySettings wardGates() {
+        return AbilitySettings.of(GameplayTagContainer.parse(WARD_TAG), new GameplayTagRequirements(),
+                        new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(), "", "")
+                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY));
+    }
+
+    /**
+     * <pre>
+     *   [Event Activate Ability] → Commit → Apply Gameplay Effect To Self(ward)
+     *       → Wait For Gameplay Effect Removed(its handle) →On Removed / Invalid Handle→ End Ability
+     * </pre>
+     *
+     * <p>⭐ Unreal's shape for an ability that lasts as long as its buff: the task holds the ability open, and the
+     * buff running out — or a dispel — is what ends it. The task is a node the menu places from one Java function
+     * ({@code WaitGameplayEffectRemovedTask}); nothing here is a node class of its own.
+     */
+    private static CompoundTag wardGraph(String wardEffectRef) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(340, 0));
+        wire(model, activate, "next", commit, "trigger");
+        NodeModel paid = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(680, 0));
+        wire(model, commit, MemberNodes.RESULT, paid, "cond");
+        wire(model, commit, "next", paid, "in");
+
+        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
+                new Vector2f(1020, 0));
+        setInputConstant(apply, "gameplayEffectClass", wardEffectRef);
+        wire(model, activate, "level", apply, "level");
+        wire(model, paid, "trueExec", apply, "trigger");
+
+        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
+                new Vector2f(1360, 0));
+        wire(model, apply, "next", wait, "trigger");
+        wire(model, apply, MemberNodes.RESULT, wait, "handle");
+
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(1760, 0));
+        wire(model, wait, "onRemoved", end, "trigger");
+        // a ward refused outright (an immunity) is answered at once rather than waited on for ever
+        wire(model, wait, "invalidHandle", end, "trigger");
+        wire(model, paid, "falseExec", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * The cleanse's: it starts by itself when the body gains {@value #POISONED_TAG} — Unreal's Owned Tag Added
+     * trigger — and on the server, where the poison lands.
+     */
+    private static AbilitySettings cleanseGates() {
+        return AbilitySettings.of(GameplayTagContainer.parse(CLEANSE_TAG), new GameplayTagRequirements(),
+                        new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(), "", "")
+                .withTriggers(List.of(com.lowdragmc.entitystudio.core.ability.AbilityTrigger.onTagAdded(POISONED_TAG)))
+                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY));
+    }
+
+    /**
+     * <pre>
+     *   [Event Activate Ability] → Remove Active Effects Matching Query(any(effect.poison)) → End Ability
+     * </pre>
+     *
+     * <p>⚠️ It runs <b>inside the poison's own application</b>: the poison's tag going on is what starts it. The
+     * poison comes off whole and never bites (doc 33 §26.7).
+     */
+    private static CompoundTag cleanseGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
+                new Vector2f(340, 0));
+        setInputConstant(cure, "query", "any(" + POISON_EFFECT_TAG + ")");
+        wire(model, activate, "next", cure, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(680, 0));
+        wire(model, cure, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** The example's own attribute set: {@value #MANA}, full to start with and replicated. */
@@ -409,6 +550,9 @@ public final class GasExample {
         granted.kind = EffectComponents.GrantTagsToTarget.KIND;
         granted.tags.set(GameplayTagContainer.parse(POISONED_TAG));
         document.componentRows().add(granted);
+        // what it IS, which is what a cure asks for — the ward's cleanse names no asset
+        document.componentRows().add(EffectComponentRow.of(
+                new EffectComponents.AssetTags(GameplayTagContainer.parse(POISON_EFFECT_TAG))));
         return document;
     }
 
@@ -528,17 +672,19 @@ public final class GasExample {
     }
 
     /**
-     * G and H, and nothing suppressed.
+     * G, H, J and K, and nothing suppressed.
      *
-     * <p>⚠️ Unlike the sword example this takes nothing away from vanilla: neither is a key Minecraft
+     * <p>⚠️ Unlike the sword example this takes nothing away from vanilla: none is a key Minecraft
      * uses, so there is no fight over them, and an example about the gameplay layer should not also
      * be a lesson in input suppression.
      */
-    private static InputContextDef keys(String actionRef, String poisonActionRef, String arcaneActionRef) {
+    private static InputContextDef keys(String actionRef, String poisonActionRef, String arcaneActionRef,
+                                        String wardActionRef) {
         InputContextDef context = new InputContextDef();
         context.bind(new InputBinding(KeySpec.raw(SWING_KEY), new InputMappingDef(actionRef)));
         context.bind(new InputBinding(KeySpec.raw(POISON_KEY), new InputMappingDef(poisonActionRef)));
         context.bind(new InputBinding(KeySpec.raw(ARCANE_KEY), new InputMappingDef(arcaneActionRef)));
+        context.bind(new InputBinding(KeySpec.raw(WARD_KEY), new InputMappingDef(wardActionRef)));
         return context;
     }
 
@@ -570,7 +716,8 @@ public final class GasExample {
      */
     private static CompoundTag script(String actionRef, String abilityRef,
                                       String poisonActionRef, String poisonAbilityRef,
-                                      String arcaneActionRef, String arcaneAbilityRef) {
+                                      String arcaneActionRef, String arcaneAbilityRef,
+                                      String wardActionRef, String wardAbilityRef) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         chain(model, actionRef, abilityRef, PRESSED_VAR, 0f);
@@ -580,6 +727,8 @@ public final class GasExample {
         chain(model, poisonActionRef, poisonAbilityRef, POISONED_VAR, 700f);
         // and so is the third: its cost and its cooldown are the asset's, not this graph's
         chain(model, arcaneActionRef, arcaneAbilityRef, ARCANE_VAR, 1400f);
+        // and the fourth: that it runs on the server alone is the asset's too — the press asks the server for it
+        chain(model, wardActionRef, wardAbilityRef, WARD_VAR, 2100f);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
