@@ -134,6 +134,12 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | motion warping / warp target | 运动扭曲 / 扭曲目标 |
 | anim dynamics (physics bones) | 动画动力学 |
 | update rate optimization (URO) | 更新频率优化（URO） |
+| Animation（节点库文件夹 `es_anim`）/ Animation Library / Math Library | 动画 / 动画库 / 数学库 |
+| Animation Blueprint Run（类名） | 动画蓝图运行 |
+| curve name | 曲线名称 |
+| Deg Sin / Cos / Tan / Asin / Acos / Atan / Atan 2 | Sin（度）… Atan2（度）（三角函数名不译，同旧 `es_sin`、KG `math_atan2`） |
+| Normalize Axis / Clamp Axis | 归一化轴 / 钳制轴（按本项目 normalize = 归一化、clamp = 钳制；关键词里留「角度回绕」） |
+| strafe | 横移 |
 
 ## 移动（Mover）
 
@@ -153,6 +159,16 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | controller / player controller | 控制器 / 玩家控制器 |
 | control rotation | 控制旋转 |
 | camera / spring arm | 摄像机 / 弹簧臂 |
+| Character Movement Component | 角色移动组件（UE 官方） |
+| Owning Movement（ABP 里未连线的 Target） | 所属 Mover |
+| ground speed / ground normal | 地面速度 / 地面法线（Get Velocity 已占「获取速度」） |
+| Get Actor Yaw / Pitch / Roll | 获取 Actor 偏航 / 俯仰 / 翻滚（Actor 不译；「身体偏航」留在关键词） |
+| Body Shape Component / body size / width / height | 身体形状组件 / 身体尺寸 / 宽度 / 高度 |
+| box（实体的碰撞盒） | 碰撞箱 |
+| stance | 姿态（= `Stance` enum、`StanceSettings`） |
+| Step Height / Eye Height | 台阶高度 / 眼睛高度（检视面板字段名；UE 的最大步高、基础眼高度在关键词） |
+| Scaled X | 缩放后的X |
+| Collision Profile Name | 碰撞预设名称 |
 
 ## 输入
 
@@ -210,3 +226,4 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | widget | 控件 |
 | billboard | 广告牌 |
 | VFX / particle / effect (visual) | 视觉特效 / 粒子 / 特效 |
+| FX Asset / Play On Enable / Attached（FX 播放器） | 特效资产 / 启用时播放 / 附着（共享引脚 `es.pin.attached` 仍是「已附加」） |
