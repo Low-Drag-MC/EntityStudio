@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -556,8 +557,9 @@ public class ESObjectInspector implements IConfigurable {
         group.label.addEventListener(UIEvents.MOUSE_LEAVE, e -> {
             if (pressed[0]) {
                 pressed[0] = false;
-                group.label.startDrag(component,
-                        ComponentIcons.of(component.componentType()));
+                // the name on the bar, the way a resource tile drags its name: read at a glance, where
+                // the kind's icon has to be recognised
+                group.label.startDrag(component, TextTexture.raw(group.label.getText().getString()));
             }
         });
 

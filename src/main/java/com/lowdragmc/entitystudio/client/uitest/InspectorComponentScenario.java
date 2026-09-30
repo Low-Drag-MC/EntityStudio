@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -529,6 +530,28 @@ public class InspectorComponentScenario implements UIScenario {
                     .check("an exposed ESComponent variable is the component-drop reference row", ctx ->
                             labelledRow(ctx, "brainScript") instanceof com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator)
                     .screenshot("81_inspector_script_variable");
+        });
+
+        // ---- what follows the cursor off a component's bar is its name: two of a kind share an icon ----
+        float[] bar = new float[2];
+        s.step("press the Script bar", ctx -> {
+            System.arraycopy(center(scriptGroup(ctx).label), 0, bar, 0, 2);
+            ctx.input().moveTo(bar[0], bar[1]);
+            ctx.input().mouseDown(bar[0], bar[1], Keys.MOUSE_LEFT);
+        });
+        s.step("nudge it", ctx -> ctx.input().dragTo(bar[0] + 1, bar[1] + 1, Keys.MOUSE_LEFT));
+        s.step("leave the bar with the button held", ctx -> ctx.input().dragTo(bar[0], bar[1] + 40, Keys.MOUSE_LEFT));
+        s.check("the drag shows the component's name", ctx -> {
+            var handler = ctx.requireUI().getDragHandler();
+            String name = scriptGroup(ctx).label.getText().getString();
+            ctx.log("dragging " + handler.draggingObject + " as " + handler.dragTexture + ", the bar says '" + name + "'");
+            return handler.isDragging() && !name.isBlank()
+                    && handler.dragTexture instanceof com.lowdragmc.lowdraglib2.gui.texture.TextTexture text
+                    && name.equals(text.text);
+        });
+        s.step("let go back on the bar", ctx -> {
+            ctx.input().dragTo(bar[0], bar[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(bar[0], bar[1], Keys.MOUSE_LEFT);
         });
 
         // ---- a component reference is set by dragging a component's bar onto the row (doc 24 §12.9) ----
