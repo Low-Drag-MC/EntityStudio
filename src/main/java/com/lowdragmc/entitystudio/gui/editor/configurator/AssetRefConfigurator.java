@@ -2,14 +2,21 @@ package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -24,7 +31,10 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
+import java.io.File;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -32,7 +42,8 @@ import java.util.function.Supplier;
 /**
  * A configurator for references to library assets (mesh, material, graph, …): shows the
  * referenced asset's name plus a preview square, click opens the resource type's selector
- * dialog, and tiles dragged from the matching resource panel drop straight onto it.
+ * dialog, and tiles dragged from the matching resource panel drop straight onto it. A folder button
+ * beside it shows the referenced file in the Assets tab.
  *
  * <p>The stored value is a serialized {@link com.lowdragmc.lowdraglib2.editor.resource.IResourcePath}
  * ({@code "type(path)"}) — provider-backed identity, duplicate-name safe, resolved in O(1)
@@ -44,6 +55,11 @@ import java.util.function.Supplier;
 public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     private final Resource<T> assetResource;
     private final Class<T> assetClass;
+    /** Shows the referenced file in the Assets tab — see {@link #showInAssets}. */
+    private final Button locate;
+    /** The value {@link #locate} was last shown or hidden for. */
+    @Nullable
+    private String locatedFor;
 
     public AssetRefConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
                                 Resource<T> assetResource, Class<T> assetClass,
@@ -60,9 +76,16 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         // IGuiTextureConfigurator styling discipline: defaults live in the DEFAULT pipeline
         // state (overridable by LSS via the shared class), inline writes are restored after —
         // nothing is hard-wired against theming
+        inlineContainer.layout(layout -> {
+            layout.setPipelineState(StyleOrigin.DEFAULT);
+            layout.flexDirection(FlexDirection.ROW);
+            layout.gapAll(2);
+            layout.setPipelineState(StyleOrigin.INLINE);
+        });
         var preview = new UIElement();
         preview.layout(layout -> {
             layout.setPipelineState(StyleOrigin.DEFAULT);
+            layout.flex(1);
             layout.height(14);
             layout.paddingAll(2);
             layout.flexDirection(FlexDirection.ROW);
@@ -112,7 +135,26 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         preview.addEventListener(UIEvents.MOUSE_DOWN, this::showSelectorDialog);
         // repeated once per reference row, so a test picks one with query("#es_asset_pick").nth(i)
         preview.setId("es_asset_pick");
-        inlineContainer.addChildren(preview);
+
+        // Unreal's "Browse to Asset", with the Assets tab's own icon. Only for a file the tab can reach — not an
+        // id registered in Java, nor a resource inside a mod's jar
+        locate = new Button();
+        locate.noText().buttonStyle(style -> {
+            style.baseTexture(Icons.FOLDER);
+            style.hoverTexture(Icons.FOLDER.copy().setColor(ColorPattern.LIGHT_GRAY.color));
+            style.pressedTexture(Icons.FOLDER.copy().setColor(ColorPattern.LIGHT_GRAY.color));
+        });
+        locate.layout(layout -> {
+            layout.setPipelineState(StyleOrigin.DEFAULT);
+            layout.width(14);
+            layout.height(14);
+            layout.setPipelineState(StyleOrigin.INLINE);
+        });
+        locate.style(style -> style.tooltips(Component.translatable("es.asset_ref.show_in_assets")));
+        locate.setOnClick(e -> showInAssets());
+        locate.setId("es_asset_locate");
+        locate.setDisplay(false);
+        inlineContainer.addChildren(preview, locate);
 
         // besides raw asset values: graph panels drag a DraggingGraph, Source Model drawer
         // tiles drag a DraggedAsset (fresh copy + its cache path)
@@ -121,6 +163,55 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
                         && dragging.graphResource() == assetResource)
                 || (object instanceof com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset dragged
                         && assetClass.isInstance(dragged.value())));
+    }
+
+    @Override
+    public void screenTick() {
+        super.screenTick();
+        // asked again only when the value moves: a file-system check per row per tick is not free
+        if (!Objects.equals(locatedFor, getValue())) {
+            locatedFor = getValue();
+            locate.setDisplay(reachableFile() != null);
+        }
+    }
+
+    /** The Assets tab opened at the referenced file, with the file selected. */
+    private void showInAssets() {
+        File file = reachableFile();
+        Editor editor = owningEditor();
+        if (file == null || editor == null) {
+            return;
+        }
+        editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
+        editor.resourceView.getAssetBrowser().revealFile(file);
+    }
+
+    /** The file the value names, when it exists and the Assets tab of this row's editor can show it. */
+    @Nullable
+    private File reachableFile() {
+        String ref = getValue();
+        Editor editor = owningEditor();
+        if (ref == null || ref.isEmpty() || editor == null || editor.resourceView == null) {
+            return null;
+        }
+        if (!(IResourcePath.parse(ref) instanceof FilePath path) || !path.file.isFile()) {
+            return null;
+        }
+        // absolute: the reference is game-relative, the browser's tree and grid are not
+        Path root = editor.resourceView.getAssetBrowser().getRoot().toPath().toAbsolutePath().normalize();
+        Path file = path.file.toPath().toAbsolutePath().normalize();
+        return file.startsWith(root) ? file.toFile() : null;
+    }
+
+    /** Found through the view the row is in, which a floated view still knows; null in a plain dialog. */
+    @Nullable
+    private Editor owningEditor() {
+        for (UIElement element = getParent(); element != null; element = element.getParent()) {
+            if (element instanceof View view) {
+                return view.getEditor();
+            }
+        }
+        return null;
     }
 
     /**
