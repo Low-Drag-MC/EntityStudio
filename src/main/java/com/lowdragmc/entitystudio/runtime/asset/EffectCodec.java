@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
@@ -16,7 +15,6 @@ import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;

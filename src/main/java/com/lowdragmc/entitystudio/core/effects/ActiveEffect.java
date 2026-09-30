@@ -162,8 +162,10 @@ public final class ActiveEffect {
         return stacks;
     }
 
+    /** Its spec says the same, as Unreal's {@code Spec.StackCount} is the active effect's count. */
     public void setStacks(int count) {
         this.stacks = Math.max(0, count);
+        spec.withStacks(stacks);
     }
 
     /** What is installed right now, or null if nothing has been — see {@link #installedMagnitudes}. */
@@ -218,7 +220,7 @@ public final class ActiveEffect {
 
     /** Puts a copy's stacks and clock back to what the authority last sent. */
     void restoreReplicated() {
-        this.stacks = replicatedStacks;
+        setStacks(replicatedStacks);
         restartDuration(replicatedDurationSeconds, replicatedStartTick);
     }
 

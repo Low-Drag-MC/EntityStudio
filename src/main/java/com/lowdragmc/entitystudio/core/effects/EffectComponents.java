@@ -437,9 +437,11 @@ public final class EffectComponents {
      *
      * <p>Held for as long as the effect is on and awake, on the authority — vanilla's own effects reach the client
      * their own way: given when it wakes, lasting as long as the effect has left (or for good, for one that never runs
-     * out) and given again when its clock moves, and taken back when it sleeps or comes off — unless vanilla's is by
-     * then a different one, a potion drunk meanwhile, which is left alone. An instant effect gives an instantaneous one
-     * (Instant Health) once, and a lasting one nothing: there is no life to hold it for.
+     * out) and given again when its clock moves, and taken back when it sleeps or comes off. Several effects holding
+     * one vanilla effect share it: vanilla holds the strongest level any of them gives, until the last lets go — see
+     * the body's {@code VanillaMobEffectHolds}, which also takes one off an entity that loads back with nothing holding
+     * it. On a body with an ability system and on a plain vanilla mob alike. An instant effect gives an instantaneous
+     * one (Instant Health) once, and a lasting one nothing: there is no life to hold it for.
      *
      * @param effectId vanilla's registry id, {@code minecraft:slowness}
      * @param amplifier vanilla's level, 0-based as vanilla counts them

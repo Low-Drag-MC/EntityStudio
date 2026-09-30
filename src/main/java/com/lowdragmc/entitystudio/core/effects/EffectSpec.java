@@ -125,9 +125,39 @@ public final class EffectSpec {
         this.sourceSnapshot = source == null ? null : source.snapshot();
     }
 
+    private EffectSpec(EffectDef def, int level, EffectContext context, @Nullable AttributeContainer sourceSnapshot,
+                       @Nullable AttributeContainer liveSource) {
+        this.def = def;
+        this.level = level;
+        this.context = context;
+        this.sourceSnapshot = sourceSnapshot;
+        this.liveSource = liveSource;
+    }
+
     /** The commonest form: level 1, no context, no source. */
     public static EffectSpec of(EffectDef def) {
         return new EffectSpec(def, 1, EffectContext.NONE, null);
+    }
+
+    /**
+     * A spec of its own, with everything this one says — Unreal copies one into every effect it puts on a body
+     * ({@code FActiveGameplayEffect::Spec}) and again before a task hands one to a script
+     * ({@code AbilityTask_WaitGameplayEffectApplied.cpp:102}): a spec somebody goes on changing is not what an effect
+     * already on a body is made of. The source's attributes are shared, as the snapshot never changes.
+     */
+    public EffectSpec copy() {
+        EffectSpec copy = new EffectSpec(def, level, context, sourceSnapshot, liveSource);
+        copy.setByCaller.putAll(setByCaller);
+        copy.library = library;
+        copy.calculations = calculations;
+        copy.stacks = stacks;
+        copy.dynamicAssetTags.addAll(dynamicAssetTags);
+        copy.dynamicGrantedTags.addAll(dynamicGrantedTags);
+        copy.capturedSourceTags.set(capturedSourceTags);
+        copy.sourceTagsCaptured = sourceTagsCaptured;
+        copy.capturedTargetTags.set(capturedTargetTags);
+        copy.duration = duration;
+        return copy;
     }
 
     public EffectDef def() {

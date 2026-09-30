@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 /**
  * <b>The effects a project gets without authoring one</b> — the defaults the vanilla takeover uses
@@ -17,11 +18,21 @@ public final class BuiltInEffects {
     public static final String INCOMING_DAMAGE = "es:incoming_damage";
     public static final String INCOMING_HEALING = "es:incoming_healing";
 
+    /**
+     * What the two <b>are</b>, as asset tags: every one of Minecraft's own hits and heals on a body with an ability
+     * system is one of these applied, and everything that hears effects applied hears them — a Wait Gameplay Effect
+     * Applied with no filter finishes on a regeneration tick. These are what it filters them out by.
+     */
+    public static final GameplayTag VANILLA_DAMAGE = GameplayTag.of("effect.vanilla.damage");
+    public static final GameplayTag VANILLA_HEALING = GameplayTag.of("effect.vanilla.healing");
+
     private static final EffectDef DAMAGE = EffectDef.builder(INCOMING_DAMAGE)
             .execution(IncomingDamageExecution.ID)
+            .component(new EffectComponents.AssetTags(GameplayTagContainer.of(VANILLA_DAMAGE)))
             .build();
     private static final EffectDef HEALING = EffectDef.builder(INCOMING_HEALING)
             .execution(IncomingHealingExecution.ID)
+            .component(new EffectComponents.AssetTags(GameplayTagContainer.of(VANILLA_HEALING)))
             .build();
 
     private BuiltInEffects() {

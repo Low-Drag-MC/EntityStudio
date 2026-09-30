@@ -62,7 +62,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -1080,7 +1079,16 @@ public class AbilitySystemComponent extends ESComponent
         for (AbilityActivation run : List.copyOf(activations.values())) {
             run.end(true, false);
         }
+        // the vanilla effects its effects hold go with the body that holds them — a body taken off a player must not
+        // leave them glowing — and come back if it runs again
+        vanillaMobEffects.withdraw();
         super.onDisable();
+    }
+
+    @Override
+    public void onEnable() {
+        super.onEnable();
+        vanillaMobEffects.restore();
     }
 
     // ---- a hit this body landed (doc 33 §21) --------------------------------------------------
@@ -2682,6 +2690,10 @@ public class AbilitySystemComponent extends ESComponent
      * ({@code AbilitySystemComponent.cpp:1170}): an instant one, a new lasting one, a stack onto one already here;
      * after the effects it brought with it. Where the application is made — the authority, or the client predicting
      * it — and never for a client's copy of the authority's, as Unreal's replication never calls it.
+     *
+     * <p>⚠️ Minecraft's own hits and heals are applications too — the vanilla bridge takes each through an effect
+     * ({@link com.lowdragmc.entitystudio.core.effects.BuiltInEffects}), as every hit in an Unreal project is one — and
+     * carry the asset tag {@code effect.vanilla.damage} or {@code effect.vanilla.healing} to be told apart by.
      */
     public MulticastDelegate<EffectApplied> onGameplayEffectAppliedToSelf() {
         return appliedToSelf;
@@ -2754,29 +2766,41 @@ public class AbilitySystemComponent extends ESComponent
         return instigator == null ? null : AbilitySystems.of(instigator);
     }
 
-    /** The container's half of the delegates above. */
+    /**
+     * The container's half of the delegates above.
+     *
+     * <p>⚠️ Each tells a <b>copy</b> of the spec, as Unreal's tasks copy it before a script sees it
+     * ({@code AbilityTask_WaitGameplayEffectApplied.cpp:102}): the spec an effect on this body is made of is its own,
+     * and a script that went on to Add Granted Tag to what it was handed would change an effect already on — its tag
+     * never held, and taken off another holder's count when the effect comes off.
+     */
     private final class EffectEvents implements ActiveEffects.Listener {
 
         @Override
         public void applied(EffectSpec spec, int handle) {
             AbilitySystemComponent instigator = instigatorOf(spec);
-            appliedToSelf.broadcast(new EffectApplied(instigator, spec, handle));
+            EffectSpec told = spec.copy();
+            appliedToSelf.broadcast(new EffectApplied(instigator, told, handle));
             if (instigator != null) {
-                instigator.appliedToTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, spec, handle));
+                instigator.appliedToTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, told, handle));
             }
         }
 
         @Override
         public void added(ActiveEffect effect) {
-            addedToSelf.broadcast(new EffectApplied(AbilitySystemComponent.this, effect.spec(), effect.handle()));
+            if (!addedToSelf.isEmpty()) {
+                addedToSelf.broadcast(new EffectApplied(AbilitySystemComponent.this, effect.spec().copy(),
+                        effect.handle()));
+            }
         }
 
         @Override
         public void periodicExecuted(ActiveEffect effect) {
             AbilitySystemComponent instigator = instigatorOf(effect.spec());
-            periodicOnSelf.broadcast(new EffectApplied(instigator, effect.spec(), effect.handle()));
+            EffectSpec told = effect.spec().copy();
+            periodicOnSelf.broadcast(new EffectApplied(instigator, told, effect.handle()));
             if (instigator != null) {
-                instigator.periodicOnTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, effect.spec(),
+                instigator.periodicOnTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, told,
                         effect.handle()));
             }
         }
@@ -3096,80 +3120,22 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** The vanilla effects the effects on this body are holding — by the effect, which is what lets them go. */
-    private final Map<ActiveEffect, List<VanillaHold>> vanillaHolds = new HashMap<>(0);
-
-    /** One vanilla effect held for an effect, and what hears its clock move. */
-    private record VanillaHold(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier,
-                               com.lowdragmc.entitystudio.core.util.Subscription clock) {
-    }
+    /** The vanilla effects the effects on this body hold — see {@link VanillaMobEffectHolds}. */
+    private final VanillaMobEffectHolds vanillaMobEffects = new VanillaMobEffectHolds(this::hostEntity);
 
     @Override
     public void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
-        if (!(hostEntity() instanceof LivingEntity living)) {
-            return;
-        }
-        var id = net.minecraft.resources.ResourceLocation.tryParse(effectId);
-        var holder = id == null ? null
-                : net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getHolder(id).orElse(null);
-        if (holder == null) {
-            ESRpc.warnOnce("vanilla-mob-effect-missing:" + effectId,
-                    "an effect gives the vanilla effect '{}', which Minecraft has not got", effectId);
-            return;
-        }
-        if (source == null) {
-            // an instant effect's one moment
-            if (holder.value().isInstantenous()) {
-                holder.value().applyInstantenousEffect(null, null, living, amplifier, 1.0);
-            } else {
-                ESRpc.warnOnce("vanilla-mob-effect-instant:" + effectId, "an instant effect gives the vanilla effect "
-                        + "'{}', which lasts — give it from an effect with a duration", effectId);
-            }
-            return;
-        }
-        living.addEffect(vanillaInstance(holder, amplifier, source));
-        // given again whenever the effect's clock moves — a refresh, a stack's own clock — so vanilla's runs out with it
-        com.lowdragmc.entitystudio.core.util.Subscription clock = source.events().onTimeChanged.add(change -> {
-            if (hostEntity() instanceof LivingEntity still && !source.isInhibited()) {
-                still.addEffect(vanillaInstance(holder, amplifier, source));
-            }
-        });
-        vanillaHolds.computeIfAbsent(source, key -> new ArrayList<>(1)).add(new VanillaHold(holder, amplifier, clock));
-    }
-
-    /** As long as {@code source} has left, or for good for one that never runs out; visible, as a potion's is. */
-    private static net.minecraft.world.effect.MobEffectInstance vanillaInstance(
-            net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> holder, int amplifier, ActiveEffect source) {
-        int ticks = source.def().duration() == EffectDuration.HAS_DURATION
-                ? Math.max(1, Math.round(source.remainingSeconds() * 20f))
-                : net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION;
-        return new net.minecraft.world.effect.MobEffectInstance(holder, ticks, amplifier, false, true, true);
+        vanillaMobEffects.add(effectId, amplifier, source);
     }
 
     @Override
     public void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {
-        List<VanillaHold> holds = vanillaHolds.get(source);
-        var id = net.minecraft.resources.ResourceLocation.tryParse(effectId);
-        if (holds == null || id == null) {
-            return;
-        }
-        for (VanillaHold hold : List.copyOf(holds)) {
-            if (hold.amplifier() != amplifier || !hold.effect().is(id)) {
-                continue;
-            }
-            hold.clock().close();
-            holds.remove(hold);
-            // ⚠️ Only if what vanilla holds is still this one: a potion drunk meanwhile at another level is its own
-            if (hostEntity() instanceof LivingEntity living) {
-                var held = living.getEffect(hold.effect());
-                if (held != null && held.getAmplifier() == amplifier) {
-                    living.removeEffect(hold.effect());
-                }
-            }
-        }
-        if (holds.isEmpty()) {
-            vanillaHolds.remove(source);
-        }
+        vanillaMobEffects.remove(effectId, amplifier, source);
+    }
+
+    /** What the effects on this body hold of vanilla's — what an entity loading back asks before it tidies up. */
+    VanillaMobEffectHolds vanillaMobEffects() {
+        return vanillaMobEffects;
     }
 
     @Override

@@ -63,6 +63,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
     private final GameplayTagCountContainer tags = new GameplayTagCountContainer();
+    private final com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds vanillaMobEffects;
     /** Whether {@link PlainBodyEffects} is holding and ticking this one — see {@link #apply}. */
     private final boolean parked;
     /**
@@ -81,6 +82,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         this.body = body;
         this.attacker = attacker;
         this.parked = parked;
+        this.vanillaMobEffects = new com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds(() -> body);
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
         reseed();
@@ -239,6 +241,17 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Override
     public float random() {
         return body.getRandom().nextFloat();
+    }
+
+    /** A zombie slowed by a frost hit is Slowness to vanilla too — held here as a body with an ability system holds it. */
+    @Override
+    public void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
+        vanillaMobEffects.add(effectId, amplifier, source);
+    }
+
+    @Override
+    public void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {
+        vanillaMobEffects.remove(effectId, amplifier, source);
     }
 
     @Override

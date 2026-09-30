@@ -53,5 +53,9 @@ public final class EsGameplayTags {
         GameplayTags.define(INPUT.name(), "An input binding an ability activates from", SOURCE);
         GameplayTags.define(EFFECT.name(), "What an effect is — for immunity, removal and stacking queries", SOURCE);
         GameplayTags.define(STATE_DEAD.name(), "Health reached zero", SOURCE);
+        GameplayTags.define(com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_DAMAGE.name(),
+                "Minecraft's own hit, as the effect a body with an ability system takes it through", SOURCE);
+        GameplayTags.define(com.lowdragmc.entitystudio.core.effects.BuiltInEffects.VANILLA_HEALING.name(),
+                "Minecraft's own healing — regeneration, a potion — as the effect it arrives through", SOURCE);
     }
 }

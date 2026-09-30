@@ -57,6 +57,18 @@ public final class ESAttachments {
                     .builder(() -> com.lowdragmc.entitystudio.runtime.collision.VanillaHits.Aimed.NONE)
                     .build());
 
+    /**
+     * The vanilla potion effects gameplay effects gave an entity, and at what level — saved with it, because vanilla
+     * saves its effects and gameplay effects are not saved ({@code VanillaMobEffectHolds}). Not sent: it is the
+     * server's bookkeeping.
+     */
+    public static final Supplier<AttachmentType<com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given>>
+            GIVEN_MOB_EFFECTS = TYPES.register("given_mob_effects", () -> AttachmentType
+                    .builder(() -> com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given.NONE)
+                    .serialize(com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds.Given.CODEC,
+                            given -> !given.isEmpty())
+                    .build());
+
     private ESAttachments() {
     }
 

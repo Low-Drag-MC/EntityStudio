@@ -313,14 +313,17 @@ public final class ActiveEffects {
                 predicting.stacked(existing, existing.stacks() - before);
             }
             if (handle >= 0) {
-                listener.applied(spec, handle);
+                // the effect's own spec, with the stacks it has now — Unreal's OurCopyOfSpec (AbilitySystemComponent.cpp:1087)
+                listener.applied(existing.spec(), handle);
             }
             return handle;
         }
 
         float duration = spec.durationSeconds(target.attributes());
         float period = spec.periodSeconds(target.attributes());
-        ActiveEffect effect = new ActiveEffect(nextHandle++, spec, sourceId, duration, period);
+        // ⚠️ A spec of its own, as Unreal's FActiveGameplayEffect holds: what the caller does with theirs afterwards
+        // — Add Granted Tag, a second application — is not what this effect is made of
+        ActiveEffect effect = new ActiveEffect(nextHandle++, spec.copy(), sourceId, duration, period);
         effect.restartDuration(duration, clock.getAsLong());
         // ⚠️ Clamped on the FIRST application too, not only when stacking onto an existing one
         // (Unreal: GameplayEffect.cpp:4369). Four stacks of a three-stack effect has to be three
@@ -342,9 +345,10 @@ public final class ActiveEffects {
         if (allowed) {
             wake(effect);
             // ⚠️ Not for one that came off while it went on: Unreal's runs next tick, against a handle that by then
-            // names nothing (GameplayEffect.cpp:4500-4503, :3376-3381) — a poison cured as it lands does not bite
+            // names nothing (GameplayEffect.cpp:4500-4503, :3376-3381) — a poison cured as it lands does not bite.
+            // And a period's own execution, told as every later one is: Unreal's is ExecutePeriodicEffect
             if (!effect.isRemoved() && def.isPeriodic() && def.executeOnApplication()) {
-                execute(spec, effect.stacks());
+                executePeriod(effect);
             }
         } else {
             // ⚠️⚠️ Arrived dormant, and nothing is told: Unreal's goes from inhibited to inhibited
@@ -355,7 +359,7 @@ public final class ActiveEffects {
             evaluate(effect);
         }
         applyAdditional(spec, true);
-        listener.applied(spec, effect.handle());
+        listener.applied(effect.spec(), effect.handle());
         return effect.handle();
     }
 
@@ -683,6 +687,9 @@ public final class ActiveEffects {
     }
 
     private void executePeriod(ActiveEffect effect) {
+        // what the receiver holds now, for this execution's requirements — Unreal captures them for each
+        // (GameplayEffect.cpp:3226-3227)
+        effect.spec().captureTargetTags(target.ownedTags());
         execute(effect.spec(), effect.stacks());
         for (EffectComponent component : effect.def().components()) {
             component.onExecuted(target, effect.spec());
@@ -929,8 +936,10 @@ public final class ActiveEffects {
         } else {
             wake(effect);
         }
+        // not for one its waking took off — Unreal tells only an effect that is not pending removal
+        // (AbilitySystemComponent.cpp:392)
         ActiveEffectEvents events = effect.eventsIfAny();
-        if (events != null) {
+        if (events != null && !effect.isRemoved()) {
             events.onInhibitionChanged.broadcast(new ActiveEffectEvents.InhibitionChange(effect.handle(), inhibited));
         }
     }

@@ -22,8 +22,8 @@ import org.jetbrains.annotations.Nullable;
  * {@code UAbilityTask_WaitGameplayEffectBlockedImmunity} ({@code AbilityTask_WaitGameplayEffectBlockedImmunity.cpp}):
  * each time one does, for the applications whose tags meet the requirements, until the ability ends, or once.
  *
- * <p>Where applications are made — the server, and the client predicting one; a watcher's copy never hears one
- * ({@code :89-99}).
+ * <p>On the authority alone, as Unreal's registers only where the ability system is not net-simulating — "Clients
+ * could mispredict" ({@code :89-99}): a predicting client's run of the ability waits on nothing.
  *
  * <p>⚠️ The target requirement asks what the body holds as the effect is turned away. Unreal's asks the spec's target
  * tags, which are captured later in the application than the immunity's check ({@code GameplayEffect.cpp:4382}) and
@@ -89,7 +89,7 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
     @Override
     public void activate() {
         AbilitySystemComponent system = externalTarget != null ? AbilitySystems.of(externalTarget) : run.system();
-        if (system == null || !system.isAuthority() && !system.isLocallyControlled()) {
+        if (system == null || !system.isAuthority()) {
             return;
         }
         bound = system.onImmunityBlockGameplayEffect().add(heard -> {
@@ -98,7 +98,8 @@ public final class WaitGameplayEffectBlockedImmunityTask implements AbilityTask 
                 return;
             }
             if (run.shouldBroadcastTaskDelegates()) {
-                blocked.broadcast(new Blocked(spec, heard.immunity().handle()));
+                // a copy, as Unreal's callback hands one on (:47): the application is the caller's
+                blocked.broadcast(new Blocked(spec.copy(), heard.immunity().handle()));
             }
             if (onlyTriggerOnce) {
                 run.endTask(this);
