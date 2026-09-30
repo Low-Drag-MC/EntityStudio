@@ -2755,6 +2755,12 @@ public class AresWitherQueenScenario implements UIScenario {
             GameplayTag acting = GameplayTag.of(AresMoves.ACTING);
             recorder.acting = system.hasTag(acting);
             system.addTagListener(acting, EventType.NEW_OR_REMOVED, (tag, now, was) -> recorder.acting = now > 0);
+            // when the committed part of a move let go, against the playhead — what a queued move waits on
+            system.addTagListener(GameplayTag.of(AresMoves.COMMITTED), EventType.NEW_OR_REMOVED, (tag, now, was) -> {
+                MontageInstance at = recorder.latest;
+                recorder.log.add("committed " + (now > 0 ? "held" : "let go") + (at == null ? ""
+                        : " in " + move(at) + " at " + String.format("%.3f", at.position())));
+            });
             if (mover != null) {
                 // in the same list as the starts, so a mode that changes mid-chain says where
                 mover.addMovementModeChangedListener((changed, previous, next) -> {
@@ -2792,7 +2798,9 @@ public class AresWitherQueenScenario implements UIScenario {
                 handovers.put(move, before.position());
             }
             starts.add(move);
-            log.add(move + (handing ? " from " + move(before) + " at " + String.format("%.3f", before.position()) : ""));
+            // the key says who started it: this side's own play, or (0) a record of the authority's played here
+            log.add(move + (handing ? " from " + move(before) + " at " + String.format("%.3f", before.position()) : "")
+                    + " key " + instance.predictionKey());
             latest = instance;
         }
 
@@ -2950,6 +2958,10 @@ public class AresWitherQueenScenario implements UIScenario {
             Float at = side.handovers.get(move);
             boolean fine = at != null && wanted.test(side, at);
             ctx.log(side.side + ": " + move + " took over at " + at + ", wanted " + what);
+            if (!fine) {
+                // what that side played, in order, with who started each — a hand-over is two sides' clocks
+                ctx.log(side.side + " played " + side.log);
+            }
             ok &= fine;
         }
         return ok;
