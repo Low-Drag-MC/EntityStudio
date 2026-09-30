@@ -392,15 +392,7 @@ public class InputAssetScenario implements UIScenario {
             at[1] = point[1];
             ctx.input().moveTo(at[0], at[1]);
         });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        // well under ModularUI's 300 ms double-click threshold
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
+        s.step(label + " :double-click", ctx -> EsUiTest.doubleClickAt(ctx, at[0], at[1]));
     }
 
     /** Types a number into the tab's only number row — the context's priority. */

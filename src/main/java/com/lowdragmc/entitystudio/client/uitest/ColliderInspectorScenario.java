@@ -289,13 +289,6 @@ public class ColliderInspectorScenario implements UIScenario {
             at[1] = bounds.centerY();
             ctx.input().moveTo(at[0], at[1]);
         });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
+        s.step(label + " :double-click", ctx -> EsUiTest.doubleClickAt(ctx, at[0], at[1]));
     }
 }

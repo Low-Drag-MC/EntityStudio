@@ -11,7 +11,6 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
-import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -757,15 +756,7 @@ public class InspectorComponentScenario implements UIScenario {
             at[1] = bounds.centerY();
             ctx.input().moveTo(at[0], at[1]);
         });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        // well under ModularUI's 300 ms double-click threshold
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
+        s.step(label + " :double-click", ctx -> EsUiTest.doubleClickAt(ctx, at[0], at[1]));
     }
 
     /**

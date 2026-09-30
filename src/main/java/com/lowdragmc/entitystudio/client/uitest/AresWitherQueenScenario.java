@@ -74,6 +74,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -1028,7 +1029,7 @@ public class AresWitherQueenScenario implements UIScenario {
             // at 0.78 s. A screenshot here did it by accident; this does it every time
             g.step("a hitch while it waits", ctx -> {
                 try {
-                    Thread.sleep(600);
+                    Thread.sleep(HITCH_MS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -1037,9 +1038,22 @@ public class AresWitherQueenScenario implements UIScenario {
             watch(g, "the third attack follows", ctx -> position(ctx, "Light3") > 0f, 12_000);
             settle(g);
             g.check("the big laser, then the third attack", ctx -> started(ctx, List.of("BigLaser", "Light3")));
-            g.check("which waited for the laser to be over, hitch and all", ctx -> waitedFor(ctx, "Light3", 5.6f));
+            // ⚠️⚠️ The player's copy against the window LESS THE HITCH. Only this client froze; its server
+            // ran on, and a stalled frame's time is dropped here as vanilla drops it (DeltaTracker: over 7
+            // ticks counts as half a tick), so the player's copy comes out of the hitch behind the server.
+            // The server reaches the end of the laser first and its end ends the player's run too, as
+            // Unreal's ClientEndAbility ends a predicting instance (SetPredicting sets
+            // bCanBeEndedByOtherInstance, GameplayAbilityTypes.cpp:165-168) — measured at 5.51 against
+            // the server's 5.80. The window flicker this group is here for cut it at 0.78.
+            g.check("which waited for the laser to be over, hitch and all", ctx ->
+                    handovers(ctx, "Light3", (side, at) -> at >= 5.6f - 0.02f
+                            - (side == ctx.<Recorder>get(CLIENT) ? HITCH_MS / 1000f : 0f),
+                            "no earlier than 5.6, less the hitch on the player's copy"));
         });
     }
+
+    /** How long the big laser's hitch freezes the client for. */
+    private static final int HITCH_MS = 600;
 
     private static void skills(ScenarioBuilder s) {
         skill(s, "a tap of the skill key is skill A", null, false, "SkillA");
@@ -2909,7 +2923,7 @@ public class AresWitherQueenScenario implements UIScenario {
 
     /** Whether {@code move} took over, on both sides, no earlier than {@code frame} and not much later. */
     private static boolean handedOver(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, at -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
+        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
     }
 
     /**
@@ -2920,19 +2934,19 @@ public class AresWitherQueenScenario implements UIScenario {
      * millisecond. What this tells apart is a move that waited from one that cut in seconds early.
      */
     private static boolean waitedFor(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, at -> at >= frame - 0.02f, "no earlier than " + frame);
+        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f, "no earlier than " + frame);
     }
 
     /** Whether {@code move} cut the move before it short of {@code frame}, on both sides. */
     private static boolean cutBefore(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, at -> at < frame, "before " + frame);
+        return handovers(ctx, move, (side, at) -> at < frame, "before " + frame);
     }
 
-    private static boolean handovers(TestContext ctx, String move, Predicate<Float> wanted, String what) {
+    private static boolean handovers(TestContext ctx, String move, BiPredicate<Recorder, Float> wanted, String what) {
         boolean ok = true;
         for (Recorder side : sides(ctx)) {
             Float at = side.handovers.get(move);
-            boolean fine = at != null && wanted.test(at);
+            boolean fine = at != null && wanted.test(side, at);
             ctx.log(side.side + ": " + move + " took over at " + at + ", wanted " + what);
             ok &= fine;
         }

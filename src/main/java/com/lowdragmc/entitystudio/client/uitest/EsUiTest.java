@@ -1726,15 +1726,21 @@ public final class EsUiTest {
             System.arraycopy(point.apply(ctx), 0, at, 0, 2);
             ctx.input().moveTo(at[0], at[1]);
         });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        // well under ModularUI's 300 ms double-click threshold
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
+        s.step(label + " :double-click", ctx -> doubleClickAt(ctx, at[0], at[1]));
+    }
+
+    /**
+     * Both clicks of a double-click, in one step.
+     *
+     * <p>⚠️ Not a step each with a settle between them: ModularUI times the pair on the wall clock (300 ms,
+     * {@code ModularUI.mouseReleased}), and in a parallel run — four clients on one machine — a frame
+     * between two steps can take longer than that on its own, so the second click came as a click.
+     */
+    public static void doubleClickAt(TestContext ctx, float x, float y) {
+        for (int i = 0; i < 2; i++) {
+            ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+        }
     }
 
     /**

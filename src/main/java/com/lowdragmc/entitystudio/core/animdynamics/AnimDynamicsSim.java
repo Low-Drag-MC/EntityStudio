@@ -92,6 +92,7 @@ public final class AnimDynamicsSim {
     private final Vector3f scratchLimit = new Vector3f();
 
     private int posesApplied;
+    private float secondsApplied;
     private int substepsRun;
     private int framesMeasured;
     private int builds;
@@ -392,6 +393,7 @@ public final class AnimDynamicsSim {
         }
         chain.writeLocal(skeleton, pose, local);
         posesApplied++;
+        secondsApplied += deltaSeconds;
         return true;
     }
 
@@ -517,6 +519,11 @@ public final class AnimDynamicsSim {
 
     public int posesApplied() {
         return posesApplied;
+    }
+
+    /** The time the applied poses were handed, summed — the same span of animation, however many frames it took. */
+    public float secondsApplied() {
+        return secondsApplied;
     }
 
     public int substepsRun() {

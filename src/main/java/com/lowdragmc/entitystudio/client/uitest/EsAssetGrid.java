@@ -8,7 +8,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
-import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -77,14 +76,7 @@ public final class EsAssetGrid {
             at[1] = point[1];
             ctx.input().moveTo(at[0], at[1]);
         });
-        s.step(label + " :click 1", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
-        s.settleMs(30).step(label + " :click 2", ctx -> {
-            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
-        });
+        s.step(label + " :double-click", ctx -> EsUiTest.doubleClickAt(ctx, at[0], at[1]));
     }
 
     /** The open asset editor tab, or null. Scenarios keep at most one open. */

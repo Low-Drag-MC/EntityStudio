@@ -70,14 +70,22 @@ public class AnimDynamicsScenario implements UIScenario {
     private static final String FREE_DRIFT = "es.physbone.free_drift";
     private static final String AT_ALPHA_ZERO = "es.physbone.alpha_zero_passes";
 
-    /** How many simulated frames each measurement waits for — the control and the ball get the same. */
-    private static final int FRAMES = 60;
+    private static final String SECONDS_BEFORE = "es.physbone.seconds_before";
+
+    /**
+     * How much animation each measurement waits for — the control and the ball get the same.
+     *
+     * <p>⚠️⚠️ Time the sim was handed, not frames. Sixty frames came to anything from under half a second to
+     * several, and over half a second of walking the free drift alone reached the ball's own radius: the
+     * control measured 0.2386 against a bound of 0.2386, and the group went red on the phase of the walk.
+     */
+    private static final float WINDOW_SECONDS = 0.2f;
 
     @Override
     public void configure(ScenarioOptions options) {
         // ⚠️ This one keeps the idle after its assertions, unlike the rest of the suite. Its control
-        // is "how far the link drifts on its own over the same frames", and how far that is depends
-        // on where in the fox's walk cycle those frames land — so every measurement here is phase
+        // is "how far the link drifts on its own over the same span", and how far that is depends
+        // on where in the fox's walk cycle that span lands — so every measurement here is phase
         // sensitive, and moving the steps earlier moved the phase. With the idle dropped the control
         // came out at 1.26 ball radii and the group went red without the ball changing at all. The
         // fourteen assertions here are worth about three seconds of idle; not worth re-tuning a
@@ -378,7 +386,7 @@ public class AnimDynamicsScenario implements UIScenario {
             // ⚠️⚠️ A CONTROL first, and a mutation sweep is what said so. The fox is animating, so
             // "the link moved" passes whether or not the ball did anything — a sphere placed in
             // entirely the wrong units survived this whole group once. So the same link is watched
-            // over the same number of frames with nothing in its way, and the ball has to beat that
+            // over the same span of animation with nothing in its way, and the ball has to beat that
             // by a wide margin rather than merely beat zero.
             g.step("watch the middle link move on its own for a while", ctx -> {
                 AnimDynamicsChain chain = chain(ctx);
@@ -387,12 +395,12 @@ public class AnimDynamicsScenario implements UIScenario {
                     return;
                 }
                 ctx.put(LINK_BEFORE, new Vector3f(chain.body(1).position));
-                ctx.put(PASSES_BEFORE, sim.posesApplied());
+                ctx.put(SECONDS_BEFORE, sim.secondsApplied());
             });
             g.timeoutMs(30_000).waitUntil("…for exactly as long as the ball will get", ctx -> {
                 AnimDynamicsSim sim = sim(ctx);
-                Integer before = ctx.get(PASSES_BEFORE);
-                return sim != null && before != null && sim.posesApplied() >= before + FRAMES;
+                Float before = ctx.get(SECONDS_BEFORE);
+                return sim != null && before != null && sim.secondsApplied() >= before + WINDOW_SECONDS;
             });
             g.check("note how far that was", ctx -> {
                 AnimDynamicsChain chain = chain(ctx);
@@ -432,19 +440,19 @@ public class AnimDynamicsScenario implements UIScenario {
                 node.setSphericalLimits(List.of(new AnimPhysSphericalLimit(FoxExample.TAIL_BLOCKER,
                         offset.x, offset.y, offset.z, radius, false)));
                 ctx.put(BALL_RADIUS, radius);
-                ctx.put(PASSES_BEFORE, sim.posesApplied());
+                ctx.put(SECONDS_BEFORE, sim.secondsApplied());
                 ctx.log("ball of " + radius + " blocks (" + radius * perBlock + " units) at "
                         + offset + " on " + FoxExample.TAIL_BLOCKER);
             });
-            // ⚠️⚠️ Waited for by COUNTING FRAMES, not by settling for a number of milliseconds. Which
+            // ⚠️⚠️ Waited for by the SIM'S OWN TIME, not by settling for a number of milliseconds. Which
             // side of a step a settle falls on is not obvious from reading it — written one way this
             // waited a second and a half, written the other it waited a single frame, and the
             // difference is invisible until an assertion downstream reads a chain that has not moved.
             g.timeoutMs(30_000).waitUntil("the chain has had the same time to react to the ball",
                     ctx -> {
                         AnimDynamicsSim sim = sim(ctx);
-                        Integer before = ctx.get(PASSES_BEFORE);
-                        return sim != null && before != null && sim.posesApplied() >= before + FRAMES;
+                        Float before = ctx.get(SECONDS_BEFORE);
+                        return sim != null && before != null && sim.secondsApplied() >= before + WINDOW_SECONDS;
                     });
             g.screenshot("12_tail_pushed_out");
             g.check("every link is outside the ball", ctx -> {
@@ -489,7 +497,7 @@ public class AnimDynamicsScenario implements UIScenario {
                 float moved = before.distance(chain.body(1).position);
                 float inUnits = radius * sim.modelUnitsPerBlock();
                 ctx.log("the middle link moved " + moved + " from the centre of a ball of " + inUnits
-                        + "; on its own, over the same frames, it moved " + free);
+                        + "; on its own, over the same span, it moved " + free);
                 // ⚠️ Both sides against the BALL'S OWN RADIUS, not against each other. Written as a
                 // ratio ("four times its free drift") this said nothing about the ball: how far the
                 // chain drifts on its own is how far the ANIMATION carries it, which a stiffer
