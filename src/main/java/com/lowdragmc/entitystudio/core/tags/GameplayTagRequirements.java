@@ -9,19 +9,19 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>"All of these, none of those, and this"</b> — Unreal's {@code FGameplayTagRequirements}
- * ({@code GameplayEffectTypes.h:1521-1553}): the gate an effect puts on the target it is applied
- * to, that an effect keeps checking while it lasts, that an ability puts on its owner.
+ * <b>"All of these, none of those, and this"</b> — Unreal's {@code FGameplayTagRequirements}: the gate an effect puts on
+ * the target it is applied to, that an effect keeps checking while it lasts, that an ability puts on its owner.
  *
- * <p>{@link #met}: has all of {@link #require}, has none of {@link #ignore}, and — <b>only when a
- * query is written</b> — satisfies {@link #query}. Every part empty means every container passes
- * ({@code GameplayEffectTypes.cpp:1165-1172}), which is what an unconfigured requirement should mean.
- *
- * <p>Mutable and {@code @Configurable}, because it is a sub-object of an asset the Inspector edits
- * in place; the three rows draw with the tag types' own widgets.
+ * <p>Met by tags that hold every one of Require Tags, none of Ignore Tags, and — <b>only when a query is written</b> —
+ * match Tag Query. Every part empty means every set of tags passes, which is what an unconfigured requirement should
+ * mean.
  *
  * <p>A script makes one with Make Gameplay Tag Requirements and takes one apart with its Break — Unreal's
  * {@code BlueprintType} struct, what a {@code Wait Gameplay Effect Applied} is given.
+ *
+ * @implNote {@code GameplayEffectTypes.h:1521-1553}; every part empty passes, {@code GameplayEffectTypes.cpp:1165-1172}.
+ * Mutable and {@code @Configurable}, because it is a sub-object of an asset the Inspector edits in place; the three rows
+ * draw with the tag types' own widgets.
  */
 @ScriptStruct
 @ScriptClass(threadSafe = true)

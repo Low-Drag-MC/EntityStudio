@@ -219,6 +219,14 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | activate / commit / cancel / end | 激活 / 提交 / 取消 / 结束 |
 | targeting / target data | 瞄准 / 目标数据 |
 | damage | 伤害 |
+| apply (an effect) / active (effect) | 应用 / 生效的（Active Handle = 生效句柄） |
+| asset tag / granted tag | 资产标签 / 授予标签 |
+| inhibited / dormant / wake | 被抑制 / 被抑制 / 恢复 |
+| immunity | 免疫 |
+| instigator / source (of an effect) | 发起者 / 来源 |
+| removal info / premature removal / removal policy | 移除信息 / 提前移除 / 移除策略 |
+| async task（任务节点上的 Async Task 引脚） | 异步任务 |
+| Wait X（技能任务） | 等待X；`_Query` 版本 → 「（查询）」 |
 
 ## 界面
 
