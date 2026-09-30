@@ -12,11 +12,13 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerCo
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectRemovedTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
@@ -27,6 +29,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Tab;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -35,6 +39,9 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * <b>An ability is a document, and its editor is two panes</b> — doc 33 §13.8, and §14.4 for the
@@ -230,6 +237,8 @@ public class AbilityEditorScenario implements UIScenario {
             return view != null && view.graphEditor().isDirty();
         });
 
+        placeATask(s);
+
         // ⚠️ The real button, clicked — not serializeGraph() called by hand. What is under test is
         // that the document's ONE Save writes both halves, and calling the method would prove only
         // that the method works.
@@ -253,7 +262,12 @@ public class AbilityEditorScenario implements UIScenario {
             AbilityDef def = AbilityCodec.read("", stored);
             ctx.log("graph nodes: " + (def.hasGraph() ? def.graph().size() : 0)
                     + ", asset tags: " + def.settings().assetTags() + ", triggers: " + def.settings().triggers());
-            return def.hasGraph()
+            // ⚠️ the task node's outputs are written down with it, so one whose member goes missing keeps its wires
+            String graph = def.hasGraph() ? def.graph().toString() : "";
+            ctx.log("saved graph holds the task: " + graph.contains(WAIT_REMOVED)
+                    + ", its delegates' outputs: " + graph.contains("flow\tonRemoved"));
+            return def.hasGraph() && graph.contains(WAIT_REMOVED) && graph.contains("flow\tonRemoved")
+                    && graph.contains("flow\tinvalidHandle")
                     && def.settings().assetTags().hasTag(
                             com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG))
                     && def.settings().triggers().size() == 1
@@ -294,6 +308,64 @@ public class AbilityEditorScenario implements UIScenario {
             return dialogs(ctx) == 1 && view(ctx) != null;
         });
         s.screenshot("40_asked_when_dirty");
+    }
+
+    /**
+     * <b>A task is placed from the canvas's menu as a task node</b> (doc 33 §26) — Unreal's latent ability call, with
+     * {@code Then}, an output per delegate and the payload's properties, and no pin for the ability it runs in.
+     *
+     * <p>⚠️ Through the menu a person opens, not {@code GraphAuthoring.addFunction}: the menu's entry builds the node
+     * on a path of its own ({@code MemberLibrary} → {@code MemberNodes.create}), and a task placed there as a plain
+     * call would have a single {@code next} and nothing to wait with.
+     */
+    private static void placeATask(ScenarioBuilder s) {
+        EsUiTest.rightClickPoint(s, "right-click the empty canvas", ctx -> ScriptMembersScenario.toArray(
+                ScriptMembersScenario.emptyCanvasPoint(ctx, canvas(ctx))));
+        EsUiTest.clickMenuLeaf(s, "Add Node", "Add Node");
+        s.waitUntil("the node menu is open", ctx -> canvas(ctx).itemLibrary.getParent() != null)
+                .type("gameplay effect removed")
+                .waitUntil("typing finds Wait For Gameplay Effect Removed", ctx ->
+                        ScriptMembersScenario.row(canvas(ctx).itemLibrary.searchTree, waitRemovedTitle()) != null);
+        EsUiTest.doubleClick(s, "place it", ctx -> ScriptMembersScenario.centre(
+                ScriptMembersScenario.row(canvas(ctx).itemLibrary.searchTree, waitRemovedTitle())));
+        s.waitUntil("the menu closed and the node is in the graph", ctx ->
+                        canvas(ctx).itemLibrary.getParent() == null && placedTask(ctx) != null)
+                .check("placed as a task node, going on by Then and by each of its delegates", ctx -> {
+                    List<String> outputs = new ArrayList<>();
+                    placedTask(ctx).getOutputsByDisplayOrder().forEach(port -> outputs.add(port.getPortId()));
+                    ctx.log("outputs " + outputs);
+                    return outputs.containsAll(List.of(MemberNodes.NEXT, "onRemoved", "invalidHandle",
+                            MemberNodes.RESULT, "prematureRemoval", "stackCount"));
+                })
+                .check("taking the handle, and no pin for the ability it waits in", ctx -> {
+                    List<String> inputs = new ArrayList<>();
+                    placedTask(ctx).getInputsByDisplayOrder().forEach(port -> inputs.add(port.getPortId()));
+                    ctx.log("inputs " + inputs);
+                    return inputs.contains("handle") && !inputs.contains("owningAbility");
+                });
+        s.screenshot("15_task_placed");
+    }
+
+    private static final String WAIT_REMOVED = "waitForGameplayEffectRemoved";
+
+    private static String waitRemovedTitle() {
+        return MemberDocs.title(ScriptMembers.function(
+                ScriptMembers.ref(WaitGameplayEffectRemovedTask.class, WAIT_REMOVED))).getString();
+    }
+
+    private static ScriptGraphView canvas(TestContext ctx) {
+        return (ScriptGraphView) view(ctx).graphEditor().getCurrentView();
+    }
+
+    @Nullable
+    private static NodeModel placedTask(TestContext ctx) {
+        for (var node : canvas(ctx).getGraph().graphModel.getNodeModels()) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.CallTask task
+                    && task.memberRef().endsWith("#" + WAIT_REMOVED) && node instanceof NodeModel model) {
+                return model;
+            }
+        }
+        return null;
     }
 
     private static int dialogs(TestContext ctx) {

@@ -3,9 +3,12 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectExecutionRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
@@ -15,9 +18,13 @@ import com.lowdragmc.entitystudio.core.effects.VanillaArmorExecution;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -61,6 +68,8 @@ public class EffectEditorScenario implements UIScenario {
 
     /** A name nothing authored — so "it came from Java" is the only way it can be on offer. */
     private static final String JAVA_ABILITY = "estest:scenario_java_ability";
+    /** Where the authored ability was written — what a grant row is given by a drop. */
+    private static final String ABILITY_PATH = "es.effect.ability_path";
 
     @Override
     public void define(ScenarioBuilder s) {
@@ -225,6 +234,217 @@ public class EffectEditorScenario implements UIScenario {
         });
 
         abilitySystemRows(s);
+        grantAbilities(s);
+    }
+
+    /**
+     * <b>Unreal's Grant Abilities component, built by hand</b> (doc 33 §26) — the one component whose row holds a
+     * list of its own, each entry an ability picker, a level, an input and a removal policy.
+     *
+     * <p>⚠️ Both + buttons are pressed, not called: the component's is on the Details pane, the grant's is on a row
+     * inside that component's row, and a list inside a list item is where a row that appears and is gone the next
+     * frame would hide. The ability goes in by a drop from the library, the way an author gives it one.
+     */
+    private static void grantAbilities(ScenarioBuilder s) {
+        s.check("the effect has no components to begin with", ctx -> document(ctx).componentRows().isEmpty());
+        s.step("open the components list", ctx -> {
+            var list = listWithAdd(ctx, "es_effect_component_add");
+            ctx.require("the Details pane has a components list", list != null);
+            list.setCollapse(false);
+        });
+        s.settleMs(200);
+        press(s, "press + on the components list", "es_effect_component_add");
+        s.settleMs(300);
+        s.check("+ adds a component, and it stays", ctx -> {
+            int rows = document(ctx).componentRows().size();
+            ctx.log("component rows: " + rows);
+            return rows == 1;
+        });
+
+        s.step("make it a Grant Abilities", ctx -> {
+            SelectorConfigurator<?> kind = kindRow(ctx);
+            ctx.require("the new component has a kind row", kind != null);
+            @SuppressWarnings("unchecked")
+            var selector = (com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<String>) kind.selector;
+            selector.setValue(EffectComponents.GrantAbilities.KIND, true);
+        });
+        s.settleMs(200);
+        s.check("which reached the document", ctx ->
+                EffectComponents.GrantAbilities.KIND.equals(document(ctx).componentRows().getFirst().kind));
+
+        s.step("open its ability list", ctx -> {
+            var list = listWithAdd(ctx, "es_effect_grant_add");
+            ctx.require("the component row has an ability list", list != null);
+            list.setCollapse(false);
+        });
+        s.settleMs(200);
+        press(s, "press + on the ability list", "es_effect_grant_add");
+        s.settleMs(300);
+        s.check("+ adds a grant, and it stays", ctx -> {
+            int grants = document(ctx).componentRows().getFirst().grants.size();
+            ctx.log("grant rows: " + grants);
+            return grants == 1;
+        });
+        s.check("a new grant is Unreal's default: level 1, no input, taken away at once", ctx -> {
+            EffectComponentRow.GrantRow grant = document(ctx).componentRows().getFirst().grants.getFirst();
+            return grant.ability.isEmpty() && grant.level.value() == 1f && grant.inputId == -1
+                    && grant.removalPolicy == EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
+        });
+        s.screenshot("60_grant_added");
+
+        s.step("bring the grant's ability picker on screen", ctx -> {
+            var picker = grantPicker(ctx);
+            ctx.require("the grant row has an ability picker", picker != null);
+            EsUiTest.scrollToShow(picker);
+        });
+        s.settleMs(200);
+        s.step("arm a drag of the authored ability", ctx -> {
+            IResourcePath path = ctx.get(ABILITY_PATH);
+            EsUiTest.armAssetDrag(ctx, com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource.INSTANCE,
+                    path.getPathWithType(), "ability");
+        });
+        s.settleMs(100);
+        EsUiTest.drag(s, "drop it on the grant's ability picker", EsUiTest.at(EsUiTest.DRAG_SOURCE),
+                ctx -> visiblePoint(ctx, "the grant's ability picker", grantPicker(ctx)));
+        s.settleMs(300);
+        s.check("the grant names the ability dropped on it", ctx -> {
+            IResourcePath path = ctx.get(ABILITY_PATH);
+            String ability = document(ctx).componentRows().getFirst().grants.getFirst().ability;
+            ctx.log("grant's ability: '" + ability + "'");
+            return path.getPathWithType().equals(ability);
+        });
+
+        s.check("the removal policy row reads as words, not a key", ctx -> {
+            var policy = removalPolicyRow(ctx);
+            if (policy == null) {
+                return false;
+            }
+            String key = EnumAccessor.getEnumDisplayKey(EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END);
+            String shown = net.minecraft.network.chat.Component.translatable(key).getString();
+            ctx.log("'" + key + "' reads '" + shown + "'");
+            return !shown.equals(key);
+        });
+        s.step("take it away once it ends, rather than at once", ctx ->
+                removalPolicyRow(ctx).selector.setValue(
+                        EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END, true));
+        s.settleMs(200);
+        // ⭐ What the document BUILDS — the component the runtime is handed — not what the rows show
+        s.check("and the effect it builds grants that ability, taken away on end", ctx -> {
+            IResourcePath path = ctx.get(ABILITY_PATH);
+            var built = document(ctx).toDef("estest:scenario").components().stream()
+                    .filter(EffectComponents.GrantAbilities.class::isInstance)
+                    .map(EffectComponents.GrantAbilities.class::cast)
+                    .toList();
+            ctx.log("grant components built: " + built);
+            if (built.size() != 1 || built.getFirst().abilities().size() != 1) {
+                return false;
+            }
+            var grant = built.getFirst().abilities().getFirst();
+            return grant.ability().equals(path.getPathWithType())
+                    && grant.removalPolicy() == EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END
+                    && grant.level().value() == 1f && grant.inputId() == -1;
+        });
+        s.screenshot("70_grant_filled");
+    }
+
+    /**
+     * Presses the button {@code id} names in the effect's view, having brought it on screen — the Details pane
+     * scrolls, and a press at the coordinates of a button laid out past its edge lands on whatever is drawn there.
+     */
+    private static void press(ScenarioBuilder s, String label, String id) {
+        float[] at = new float[2];
+        s.step(label + " :reveal", ctx -> {
+            var found = EsUiTest.descendantsWithIdPrefix(view(ctx), id);
+            ctx.require("the view has a " + id + " button", found.size() == 1);
+            EsUiTest.scrollToShow(found.getFirst());
+        }).settleMs(200).step(label + " :hover", ctx -> {
+            float[] point = visiblePoint(ctx, "the " + id + " button",
+                    EsUiTest.descendantsWithIdPrefix(view(ctx), id).getFirst());
+            at[0] = point[0];
+            at[1] = point[1];
+            ctx.input().moveTo(at[0], at[1]);
+        }).step(label, ctx -> {
+            ctx.input().mouseDown(at[0], at[1], 0);
+            ctx.input().mouseUp(at[0], at[1], 0);
+        });
+    }
+
+    /** Where a click on {@code target} lands, required to be inside the scroller that draws it. */
+    private static float[] visiblePoint(TestContext ctx, String what, @Nullable UIElement target) {
+        ctx.require(what + " is there", target != null);
+        UIElement visible = view(ctx);
+        for (UIElement up = target.getParent(); up != null; up = up.getParent()) {
+            if (up instanceof ScrollerView scroller) {
+                visible = scroller;
+                break;
+            }
+        }
+        return EsUiTest.clickPointInside(ctx, what, target, visible);
+    }
+
+    /** The list whose + carries {@code addId}. */
+    @Nullable
+    private static ArrayConfiguratorGroup<?> listWithAdd(TestContext ctx, String addId) {
+        UIElement root = view(ctx);
+        if (root == null) {
+            return null;
+        }
+        List<ArrayConfiguratorGroup<?>> found = new ArrayList<>();
+        collect(root, ArrayConfiguratorGroup.class, found);
+        for (ArrayConfiguratorGroup<?> list : found) {
+            if (addId.equals(list.addButton.getId())) {
+                return list;
+            }
+        }
+        return null;
+    }
+
+    /** The first component's kind row — the one selector whose values are the component kinds. */
+    @Nullable
+    private static SelectorConfigurator<?> kindRow(TestContext ctx) {
+        var list = listWithAdd(ctx, "es_effect_component_add");
+        if (list == null) {
+            return null;
+        }
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(list, SelectorConfigurator.class, found);
+        for (SelectorConfigurator<?> row : found) {
+            if (row.getValue() instanceof String kind && EffectComponentRow.KINDS.contains(kind)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** The first grant's ability picker. */
+    @Nullable
+    private static AssetRefConfigurator<?> grantPicker(TestContext ctx) {
+        var list = listWithAdd(ctx, "es_effect_grant_add");
+        if (list == null) {
+            return null;
+        }
+        List<AssetRefConfigurator<?>> found = new ArrayList<>();
+        collect(list, AssetRefConfigurator.class, found);
+        return found.isEmpty() ? null : found.getFirst();
+    }
+
+    /** The first grant's removal policy row. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static SelectorConfigurator<EffectComponents.GrantAbilities.RemovalPolicy> removalPolicyRow(
+            TestContext ctx) {
+        var list = listWithAdd(ctx, "es_effect_grant_add");
+        if (list == null) {
+            return null;
+        }
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(list, SelectorConfigurator.class, found);
+        for (SelectorConfigurator<?> row : found) {
+            if (row.getValue() instanceof EffectComponents.GrantAbilities.RemovalPolicy) {
+                return (SelectorConfigurator<EffectComponents.GrantAbilities.RemovalPolicy>) row;
+            }
+        }
+        return null;
     }
 
     /**
@@ -252,8 +472,9 @@ public class EffectEditorScenario implements UIScenario {
         s.step("and author one as an asset", ctx -> {
             var provider = EsUiTest.fileProvider(
                     com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource.INSTANCE);
-            provider.addResource(provider.createSubPath("ScenarioAbility"),
-                    new net.minecraft.nbt.CompoundTag());
+            IResourcePath path = provider.createSubPath("ScenarioAbility");
+            provider.addResource(path, new net.minecraft.nbt.CompoundTag());
+            ctx.put(ABILITY_PATH, path);
         });
         s.settleMs(300);
 

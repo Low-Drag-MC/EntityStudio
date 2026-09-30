@@ -83,7 +83,25 @@ public class ScriptMembersScenario implements UIScenario {
                         EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
                 .waitUntil("the graph editor is open on it", ctx -> scriptView(ctx) != null && owner(ctx) != null)
                 .check("with the script canvas, which is what adds the members to its menu",
-                        ctx -> scriptView(ctx).getCurrentView() instanceof ScriptGraphView);
+                        ctx -> scriptView(ctx).getCurrentView() instanceof ScriptGraphView)
+                // ⚠️ A task is held by the ability that runs it, so a character script's menu has none — the ability
+                // editor's scenario places the same one from its own menu, which is what makes this absence mean it
+                .check("but no ability task: Wait For Gameplay Effect Removed is not in a script's menu", ctx -> {
+                    String title = MemberDocs.title(ScriptMembers.function(ScriptMembers.ref(
+                            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectRemovedTask.class,
+                            "waitForGameplayEffectRemoved"))).getString();
+                    TreeNode<ItemLibraryItem, Void> root = library(ctx).nodeTree.getRoot();
+                    if (root == null) {
+                        return false;
+                    }
+                    for (ITreeNode<ItemLibraryItem, Void> node : root.flatten()) {
+                        if (node.getKey() != null && title.equals(node.getKey().getDisplayName().getString())) {
+                            ctx.log("'" + title + "' is in a script's menu");
+                            return false;
+                        }
+                    }
+                    return true;
+                });
         EsUiTest.collapseScene(s, ScriptMembersScenario::scriptView);
         // ⚠️ Into the visible canvas: a node at the graph's origin can sit under the Blackboard, whose panel then
         // takes the press aimed at the node's pin
