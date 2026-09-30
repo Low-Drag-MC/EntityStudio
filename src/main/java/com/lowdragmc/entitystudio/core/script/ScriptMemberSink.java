@@ -16,6 +16,21 @@ public interface ScriptMemberSink {
     /** A {@link ScriptProperty} field, or a method read as one; finished by {@link Property#end}. */
     Property property(String name, Class<?> type);
 
+    /**
+     * A {@link ScriptDelegate} field, handing over {@code payload} ({@code Void} for nothing); finished by
+     * {@link Delegate#binder}.
+     */
+    Delegate delegate(String name, Class<?> payload);
+
+    interface Delegate {
+
+        /** The field's javadoc, cleaned to text — its output's description. */
+        Delegate doc(String doc);
+
+        /** Finishes the declaration: how a listener is added to it. */
+        void binder(ScriptDelegateBinder binder);
+    }
+
     interface Function {
 
         Function isStatic();
@@ -56,6 +71,9 @@ public interface ScriptMemberSink {
         Function paramDefault(String value);
 
         Function paramDefaultToSelf();
+
+        /** The parameter has no pin: the run hands it over — {@link ScriptPin#hidden}. */
+        Function paramHidden();
 
         Function returns(Class<?> type);
 

@@ -55,10 +55,10 @@ public final class ScriptMembers {
      * @param struct what a Break node takes apart, for a {@code @ScriptStruct}; else null
      */
     public record ClassMembers(Class<?> owner, List<MemberFunction> functions, List<MemberProperty> properties,
-                               @Nullable MemberStruct struct) {
+                               @Nullable MemberStruct struct, List<MemberDelegate> delegates) {
 
         static ClassMembers none(Class<?> owner) {
-            return new ClassMembers(owner, List.of(), List.of(), null);
+            return new ClassMembers(owner, List.of(), List.of(), null, List.of());
         }
 
         public boolean isEmpty() {
@@ -261,7 +261,51 @@ public final class ScriptMembers {
                 sink.reject(MemberStruct.BREAK, e.getMessage());
             }
         }
-        return new ClassMembers(owner, List.copyOf(sink.functions), List.copyOf(sink.properties), struct);
+        return new ClassMembers(owner, List.copyOf(sink.functions), List.copyOf(sink.properties), struct,
+                List.copyOf(sink.delegates));
+    }
+
+    /**
+     * Whether a graph of {@code graphType} hands over every hidden parameter of {@code function} — an ability task's
+     * owning ability is there only in an ability's graph, as Unreal offers its latent ability call only in a
+     * {@code GameplayAbility} Blueprint.
+     */
+    static boolean handedOverIn(MemberFunction function, Class<?> graphType) {
+        for (MemberFunction.MemberParam param : function.params()) {
+            if (param.hidden() && !MemberTargets.ruleFor(param.type()).availableIn(graphType)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // ---- tasks: what a latent node starts ----
+
+    /**
+     * Every {@code @ScriptDelegate} of {@code type} and of the classes it extends, the class's own first — the outputs a
+     * node calling a function that returns it has, as Unreal's {@code TFieldIterator} over the proxy class finds them.
+     * Remembered per class.
+     */
+    public static List<MemberDelegate> delegatesOf(Class<?> type) {
+        return DELEGATES.computeIfAbsent(type, key -> {
+            List<MemberDelegate> found = new ArrayList<>();
+            for (Class<?> c = key; c != null && c != Object.class; c = c.getSuperclass()) {
+                found.addAll(of(c).delegates());
+            }
+            return List.copyOf(found);
+        });
+    }
+
+    private static final Map<Class<?>, List<MemberDelegate>> DELEGATES = new ConcurrentHashMap<>();
+
+    /**
+     * Whether a node calling {@code function} is a latent one — Unreal's async task node: it returns a
+     * {@link com.lowdragmc.entitystudio.runtime.script.ScriptTask} with delegates to wait on.
+     */
+    public static boolean isTask(MemberFunction function) {
+        MemberFunction.MemberResult result = function.result();
+        return result != null && com.lowdragmc.entitystudio.runtime.script.ScriptTask.class.isAssignableFrom(result.type())
+                && !delegatesOf(result.type()).isEmpty();
     }
 
     private static ClassLoader loaderOf(Class<?> owner) {
@@ -332,6 +376,7 @@ public final class ScriptMembers {
         private final String classCategory;
         final List<MemberFunction> functions = new ArrayList<>();
         final List<MemberProperty> properties = new ArrayList<>();
+        final List<MemberDelegate> delegates = new ArrayList<>();
 
         Sink(Class<?> owner, String classCategory) {
             this.owner = owner;
@@ -359,6 +404,35 @@ public final class ScriptMembers {
         @Override
         public Property property(String name, Class<?> type) {
             return new PropertyBuilder(this, name, type);
+        }
+
+        @Override
+        public Delegate delegate(String name, Class<?> payload) {
+            return new DelegateBuilder(this, name, payload);
+        }
+    }
+
+    private static final class DelegateBuilder implements ScriptMemberSink.Delegate {
+        private final Sink sink;
+        private final String name;
+        private final Class<?> payload;
+        private String doc = "";
+
+        DelegateBuilder(Sink sink, String name, Class<?> payload) {
+            this.sink = sink;
+            this.name = name;
+            this.payload = payload;
+        }
+
+        @Override
+        public ScriptMemberSink.Delegate doc(String doc) {
+            this.doc = doc;
+            return this;
+        }
+
+        @Override
+        public void binder(com.lowdragmc.entitystudio.core.script.ScriptDelegateBinder binder) {
+            sink.delegates.add(new MemberDelegate(sink.owner, name, doc, payload, binder));
         }
     }
 
@@ -493,6 +567,12 @@ public final class ScriptMembers {
         }
 
         @Override
+        public Function paramHidden() {
+            last().hidden = true;
+            return this;
+        }
+
+        @Override
         public Function paramDefaultToSelf() {
             last().defaultToSelf = true;
             return this;
@@ -549,7 +629,7 @@ public final class ScriptMembers {
                     }
                     built.add(new MemberParam(param.name, param.type, param.generic, param.doc, param.label,
                             pinOf(param.type, param.kind, param.element, "parameter " + param.name),
-                            param.defaultValue, param.defaultToSelf));
+                            param.defaultValue, param.defaultToSelf, param.hidden));
                 }
                 MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
                         returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"));
@@ -572,6 +652,7 @@ public final class ScriptMembers {
         String kind = "";
         String defaultValue = "";
         boolean defaultToSelf;
+        boolean hidden;
 
         ParamBuilder(String name, Class<?> type) {
             this.name = name;
@@ -687,7 +768,7 @@ public final class ScriptMembers {
                 }
                 PinType pin = pinOf(type, kind, element, "its value");
                 List<MemberParam> argument = List.of(new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin,
-                        "", false));
+                        "", false, false));
                 sink.properties.add(new MemberProperty(sink.owner, name, sink.categoryOf(category), keywords, former,
                         doc, type, generic, pin, getter, readOnly ? null : setter, directWrite, argument, threadSafe));
             } catch (IllegalArgumentException e) {
@@ -717,7 +798,7 @@ public final class ScriptMembers {
         for (ClassMembers members : all()) {
             boolean reachable = MemberTargets.ruleFor(members.owner()).availableIn(graphType);
             for (MemberFunction function : members.functions()) {
-                if (function.isStatic() || reachable) {
+                if ((function.isStatic() || reachable) && handedOverIn(function, graphType)) {
                     out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
                 }
             }

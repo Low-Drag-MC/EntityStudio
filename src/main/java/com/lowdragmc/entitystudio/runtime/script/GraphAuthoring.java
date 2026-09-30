@@ -103,7 +103,9 @@ public final class GraphAuthoring {
 
     /**
      * A {@code Call Function} for one script function of {@code owner} — placed the way the menu places one: the
-     * node, then its member, which gives it its pins (named after the method's parameters).
+     * node, then its member, which gives it its pins (named after the method's parameters). A function that starts a
+     * task is placed as its task node ({@link MemberNodes.CallTask}), as the menu places it: one output per delegate,
+     * named after it, and the payload's properties after them.
      *
      * @param name the function's script name — its method name unless {@code @ScriptCallable(name)} says otherwise
      */
@@ -112,7 +114,8 @@ public final class GraphAuthoring {
         if (function == null) {
             throw new IllegalArgumentException(owner.getSimpleName() + " has no script function '" + name + "'");
         }
-        NodeModel node = addNode(model, MemberNodes.CallFunction.class, position);
+        NodeModel node = addNode(model, ScriptMembers.isTask(function) ? MemberNodes.CallTask.class
+                : MemberNodes.CallFunction.class, position);
         setOption(node, MemberNodes.MEMBER_OPTION, function.ref());
         return node;
     }

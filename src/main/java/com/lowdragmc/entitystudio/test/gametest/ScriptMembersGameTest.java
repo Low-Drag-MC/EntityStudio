@@ -521,6 +521,15 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo.class,
             com.lowdragmc.entitystudio.core.effects.ActiveEffectEvents.StackChange.class,
             com.lowdragmc.entitystudio.core.effects.EffectComponents.UIData.class,
+            com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectAppliedToSelfTask.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectAppliedToSelfTask.Applied.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectAppliedToTargetTask.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectAppliedToTargetTask.Applied.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectRemovedTask.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectStackChangeTask.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectBlockedImmunityTask.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectBlockedImmunityTask.Blocked.class,
             com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
             com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
             com.lowdragmc.entitystudio.runtime.combat.CombatLibrary.class,
@@ -565,6 +574,10 @@ public final class ScriptMembersGameTest {
             assertTrue(helper, owner.getSimpleName() + " has members", !members.isEmpty());
             List<Member> all = new ArrayList<>(members.functions());
             all.addAll(members.properties());
+            for (com.lowdragmc.entitystudio.runtime.script.member.MemberDelegate delegate : members.delegates()) {
+                assertTrue(helper, owner.getSimpleName() + "#" + delegate.name() + " says when it fires",
+                        !delegate.doc().isBlank());
+            }
             for (Member member : all) {
                 assertTrue(helper, member.ref() + " says what it does", !member.doc().isBlank());
                 if (member instanceof MemberFunction function && owner != Fixture.class) {

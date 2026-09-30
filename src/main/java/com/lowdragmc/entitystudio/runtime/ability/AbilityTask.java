@@ -17,7 +17,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
  * @see AbilityActivation#beginTask
  */
 @FunctionalInterface
-public interface AbilityTask {
+public interface AbilityTask extends com.lowdragmc.entitystudio.runtime.script.ScriptTask {
 
     /**
      * Give back whatever was taken on — remove the listener, clear the timer, stop the montage.
@@ -25,6 +25,7 @@ public interface AbilityTask {
      * <p>⚠️ Must be safe to call twice: the activation cancels every task it holds when the ability
      * ends, and a task that ended itself a moment earlier is still in nobody's way.
      */
+    @Override
     void cancel();
 
     /**
@@ -34,6 +35,7 @@ public interface AbilityTask {
      * added and then added as if still waiting. A task that did its subscribing when it was made has
      * nothing to do here.
      */
+    @Override
     default void activate() {
     }
 

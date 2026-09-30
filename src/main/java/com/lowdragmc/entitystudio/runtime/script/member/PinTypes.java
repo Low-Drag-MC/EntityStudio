@@ -126,6 +126,9 @@ public final class PinTypes {
         registerZero(GameplayTag.class, () -> GameplayTag.NONE);
         registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);
+        // requirements nobody wired ask nothing, as Unreal's default struct does
+        registerZero(com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,
+                com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements::new);
         register(ESObject.class, objectPin(ESObject.class));
         register(ESComponent.class, identity(EsScriptTypeHandles.COMPONENT, ESComponent.class));
         register(ESTarget.class, identity(EsScriptTypeHandles.TARGET, ESTarget.class));

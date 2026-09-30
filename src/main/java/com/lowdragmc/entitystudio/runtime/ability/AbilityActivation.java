@@ -21,6 +21,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.world.entity.Entity;
@@ -59,7 +61,7 @@ import java.util.UUID;
  * two policies are fields on the asset when the machinery that reads them lands.
  */
 @ScriptClass(category = "es_ability_graph")
-public final class AbilityActivation implements LatentHost {
+public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     private final AbilitySystemComponent system;
     private final AbilitySpec spec;
@@ -82,7 +84,7 @@ public final class AbilityActivation implements LatentHost {
      * is cleared by owner in one sweep, a subscription has to be handed its own listener back. Both
      * are keyed by node for the same reason — one node waits on one thing at a time.
      */
-    private final Map<UUID, AbilityTask> tasks = new HashMap<>();
+    private final Map<UUID, ScriptTask> tasks = new HashMap<>();
 
     /**
      * The event that started this, when a trigger did — Unreal's {@code CurrentEventData}
@@ -341,8 +343,8 @@ public final class AbilityActivation implements LatentHost {
      */
     void setRemoteInstanceHasEnded() {
         remoteInstanceEnded = true;
-        for (AbilityTask task : List.copyOf(tasks.values())) {
-            if (task.isWaitingOnRemotePlayerData()) {
+        for (ScriptTask task : List.copyOf(tasks.values())) {
+            if (task instanceof AbilityTask waiting && waiting.isWaitingOnRemotePlayerData()) {
                 system.forceCancelAbilityDueToReplication(this);
                 break;
             }
@@ -454,9 +456,9 @@ public final class AbilityActivation implements LatentHost {
         // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
         // a ConcurrentModificationException inside `end` would leave the ability half-ended.
         if (!tasks.isEmpty()) {
-            List<AbilityTask> running = new ArrayList<>(tasks.values());
+            List<ScriptTask> running = new ArrayList<>(tasks.values());
             tasks.clear();
-            for (AbilityTask task : running) {
+            for (ScriptTask task : running) {
                 task.cancel();
             }
         }
@@ -532,7 +534,8 @@ public final class AbilityActivation implements LatentHost {
      *
      * @return false when the activation had already ended, so nothing is waiting
      */
-    public boolean beginTask(UUID node, AbilityTask task) {
+    @Override
+    public boolean beginTask(UUID node, ScriptTask task) {
         if (task == null) {
             return false;
         }
@@ -540,7 +543,7 @@ public final class AbilityActivation implements LatentHost {
             task.cancel();
             return false;
         }
-        AbilityTask previous = tasks.put(node, task);
+        ScriptTask previous = tasks.put(node, task);
         if (previous != null) {
             previous.cancel();
         }
@@ -578,8 +581,9 @@ public final class AbilityActivation implements LatentHost {
     }
 
     /** Ends the task {@code node} started, if it is still running. What a task calls when it fires. */
+    @Override
     public void endTask(UUID node) {
-        AbilityTask task = tasks.remove(node);
+        ScriptTask task = tasks.remove(node);
         if (task != null) {
             task.cancel();
         }
@@ -589,12 +593,23 @@ public final class AbilityActivation implements LatentHost {
      * A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well: a node
      * whose wait ended this way may start it again.
      */
-    public void endTask(AbilityTask task) {
+    @Override
+    public void endTask(ScriptTask task) {
         tasks.values().removeIf(running -> running == task);
         task.cancel();
     }
 
+    /**
+     * Whether a task this activation holds broadcasts what it heard — Unreal's
+     * {@code ShouldBroadcastAbilityTaskDelegates}, {@code Ability->IsActive()} ({@code AbilityTask.cpp:197-207}): not
+     * once the ability has ended.
+     */
+    public boolean shouldBroadcastTaskDelegates() {
+        return !ended;
+    }
+
     /** Whether {@code node} is waiting on a task right now — what tells a re-trigger apart. */
+    @Override
     public boolean hasTask(UUID node) {
         return tasks.containsKey(node);
     }

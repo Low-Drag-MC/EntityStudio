@@ -60,6 +60,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     static final String PIN = PKG + "ScriptPin";
     static final String CLASS = PKG + "ScriptClass";
     static final String STRUCT = PKG + "ScriptStruct";
+    static final String DELEGATE = PKG + "ScriptDelegate";
+    /** What a {@code ScriptDelegate} field is: one event, and everybody listening to it. */
+    private static final String MULTICAST = "com.lowdragmc.entitystudio.core.util.MulticastDelegate";
     private static final String TABLE = PKG + "ScriptMemberTable";
     private static final String SINK = PKG + "ScriptMemberSink";
     private static final String SIDE = PKG + "ScriptSide";
@@ -89,7 +92,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     @Override
     public Set<String> getSupportedAnnotationTypes() {
         // the pin too, so one where nothing reads it is said rather than dropped
-        return Set.of(CALLABLE, PROPERTY, STRUCT, PIN);
+        return Set.of(CALLABLE, PROPERTY, STRUCT, PIN, DELEGATE);
     }
 
     @Override
@@ -158,6 +161,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private final StringBuilder body = new StringBuilder();
         private final Set<String> functionNames = new HashSet<>();
         private final Set<String> propertyNames = new HashSet<>();
+        private final Set<String> delegateNames = new HashSet<>();
         /** Every lang key the members' text is under, with its English — the class's lang manifest. */
         private final Map<String, String> lang = new LinkedHashMap<>();
         private Javadocs.Doc ownerDoc;
@@ -175,6 +179,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             for (Element member : owner.getEnclosedElements()) {
                 boolean callable = mirror(member, CALLABLE) != null;
                 boolean property = mirror(member, PROPERTY) != null;
+                if (mirror(member, DELEGATE) != null) {
+                    if (property) {
+                        error(member, "a field is a script property or a script delegate, not both");
+                    } else if (member.getKind() == ElementKind.FIELD) {
+                        delegate((VariableElement) member);
+                    }
+                    continue;
+                }
                 if (member.getKind() == ElementKind.METHOD && callable && property) {
                     error(member, "a method is a script function or a script property, not both");
                 } else if (member.getKind() == ElementKind.METHOD && callable) {
@@ -294,6 +306,18 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 appendParam(call, pinName, type);
                 appendIf(call, "paramDoc", doc.params().getOrDefault(pinName, ""));
                 AnnotationMirror pin = mirror(parameter, PIN);
+                boolean hidden = pin != null && bool(pin, "hidden");
+                if (hidden) {
+                    // no pin, so nothing about one to say — and no key a pin would be labelled by
+                    if (!string(pin, "name").isEmpty() || !string(pin, "kind").isEmpty()
+                            || !string(pin, "defaultValue").isEmpty() || bool(pin, "defaultToSelf")) {
+                        error(parameter, "a hidden parameter has no pin for a name, a kind or a default to "
+                                + "describe — the run hands it over");
+                    }
+                    call.append("\n                .paramHidden()");
+                    arguments.add(argument("call", type, i));
+                    continue;
+                }
                 if (!isContext(type)) {
                     langParam(name, pinName, doc.params().getOrDefault(pinName, ""), pin == null ? "" : string(pin, "name"));
                 }
@@ -486,6 +510,65 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             appendIf(declaration, "kind", kind);
             appendCommon(declaration, annotation, doc);
             return declaration;
+        }
+
+        // ---- a delegate ----
+
+        /**
+         * {@code @ScriptDelegate} on a {@code MulticastDelegate<P>} field — Unreal's {@code BlueprintAssignable} on an
+         * async proxy: an output the node that calls a function returning this class fires each time it is broadcast,
+         * with {@code P}'s properties on the node's outputs. Written as how a listener is added to it, which the node
+         * does for each ({@code UK2Node_BaseAsyncTask}'s {@code AddDynamic}).
+         */
+        private void delegate(VariableElement field) {
+            AnnotationMirror annotation = mirror(field, DELEGATE);
+            String given = string(annotation, "name");
+            String name = given.isEmpty() ? field.getSimpleName().toString() : given;
+            if (field.getModifiers().contains(Modifier.STATIC)) {
+                error(field, "a script delegate is an instance's, not a static field: each task has its own");
+                return;
+            }
+            if (field.getModifiers().contains(Modifier.PRIVATE)) {
+                error(field, "a script delegate cannot be private: the generated table adds the node's listener to it "
+                        + "from beside the class");
+                return;
+            }
+            if (RESERVED.contains(name)) {
+                error(field, "a script delegate cannot be called '" + name + "': that is one of the node's own pins ("
+                        + String.join(", ", RESERVED) + ") — rename it");
+            }
+            if (!delegateNames.add(name) || functionNames.contains(name) || propertyNames.contains(name)) {
+                error(field, "another script member of " + owner.getSimpleName() + " is called '" + name
+                        + "' — their names and descriptions would be one text; rename one");
+            }
+            TypeMirror type = field.asType();
+            TypeMirror payload = type instanceof DeclaredType declared
+                    && ((TypeElement) declared.asElement()).getQualifiedName().contentEquals(MULTICAST)
+                    && declared.getTypeArguments().size() == 1 ? declared.getTypeArguments().getFirst() : null;
+            if (!(payload instanceof DeclaredType payloadType)) {
+                error(field, "a script delegate is a MulticastDelegate of what it hands over — MulticastDelegate<"
+                        + "SomeStruct>, or MulticastDelegate<Void> for nothing — not a " + type);
+                return;
+            }
+            TypeElement payloadClass = (TypeElement) payloadType.asElement();
+            boolean nothing = payloadClass.getQualifiedName().contentEquals("java.lang.Void");
+            if (!nothing && mirror(payloadClass, STRUCT) == null) {
+                error(field, "a script delegate hands over a @ScriptStruct — its properties are the node's outputs — or "
+                        + "nothing, as Void; " + payloadClass.getSimpleName() + " is neither");
+                return;
+            }
+            if (!checkType(field, payload)) {
+                return;
+            }
+            String docText = Javadocs.parse(processingEnv.getElementUtils().getDocComment(field)).body();
+            StringBuilder declaration = new StringBuilder();
+            declaration.append("        sink.delegate(").append(literal(name)).append(", ")
+                    .append(erasure(payload)).append(".class)");
+            appendIf(declaration, "doc", docText);
+            langMember(name, docText, null);
+            declaration.append("\n                .binder((self, listener) -> ((").append(ownerName).append(") self).")
+                    .append(field.getSimpleName()).append(".add(listener));\n");
+            body.append(declaration);
         }
 
         // ---- the lang manifest: every key the members' text is under, with its English (MemberDocs) ----
@@ -845,6 +928,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (functionNames.contains(name) && propertyNames.contains(name)) {
                 error(where, "a script function and a script property on " + owner.getSimpleName() + " are both called '"
                         + name + "' — their names and descriptions would be one text; rename one");
+            } else if (delegateNames.contains(name)) {
+                error(where, "a script delegate of " + owner.getSimpleName() + " is called '" + name
+                        + "' too — their names and descriptions would be one text; rename one");
             }
         }
 

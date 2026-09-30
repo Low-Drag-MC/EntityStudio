@@ -133,20 +133,28 @@ class ScriptMemberProcessorTest {
         return compile("demo.Case", "package demo;\n\n" + IMPORTS + "\npublic class Case {\n" + members + "\n}\n");
     }
 
-    /** How a table reaches each member it declared, by name. */
+    /** How a table reaches each member it declared, by name — and each delegate's payload and binder. */
     private record Declared(Map<String, ScriptInvoker> invokers, Map<String, ScriptGetter> getters,
-                            Map<String, ScriptSetter> setters) {
+                            Map<String, ScriptSetter> setters, Map<String, Class<?>> payloads,
+                            Map<String, com.lowdragmc.entitystudio.core.script.ScriptDelegateBinder> binders,
+                            List<String> hidden) {
     }
 
     /** Runs the table of {@code owner} (a binary name) into a sink that keeps how each member is reached. */
     private static Declared declare(ClassLoader loader, String owner) {
-        Declared declared = new Declared(new HashMap<>(), new HashMap<>(), new HashMap<>());
+        Declared declared = new Declared(new HashMap<>(), new HashMap<>(), new HashMap<>(), new HashMap<>(),
+                new HashMap<>(), new java.util.ArrayList<>());
         String[] current = new String[1];
+        String[] lastParam = new String[1];
         java.lang.reflect.InvocationHandler fluent = (proxy, method, args) -> {
             switch (method.getName()) {
                 case "invoker" -> declared.invokers().put(current[0], (ScriptInvoker) args[0]);
                 case "getter" -> declared.getters().put(current[0], (ScriptGetter) args[0]);
                 case "setter", "fieldSetter" -> declared.setters().put(current[0], (ScriptSetter) args[0]);
+                case "binder" -> declared.binders().put(current[0],
+                        (com.lowdragmc.entitystudio.core.script.ScriptDelegateBinder) args[0]);
+                case "param" -> lastParam[0] = (String) args[0];
+                case "paramHidden" -> declared.hidden().add(current[0] + "." + lastParam[0]);
                 default -> {
                 }
             }
@@ -155,10 +163,18 @@ class ScriptMemberProcessorTest {
         ClassLoader ours = ScriptMemberSink.class.getClassLoader();
         Object function = Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.Function.class}, fluent);
         Object property = Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.Property.class}, fluent);
+        Object delegate = Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.Delegate.class}, fluent);
         ScriptMemberSink sink = (ScriptMemberSink) Proxy.newProxyInstance(ours, new Class<?>[]{ScriptMemberSink.class},
                 (proxy, method, args) -> {
                     current[0] = (String) args[0];
-                    return method.getName().equals("function") ? function : property;
+                    return switch (method.getName()) {
+                        case "function" -> function;
+                        case "delegate" -> {
+                            declared.payloads().put(current[0], (Class<?>) args[1]);
+                            yield delegate;
+                        }
+                        default -> property;
+                    };
                 });
         try {
             ((ScriptMemberTable) loader.loadClass(ScriptMemberTable.nameFor(owner)).getDeclaredConstructor()
@@ -807,8 +823,28 @@ class ScriptMemberProcessorTest {
                 Arguments.of("public record R(@ScriptPin(name = \"x\") int x) {}", "nothing reads it here"),
                 // a component and its written-out accessor saying two different things
                 Arguments.of(STRUCT + "public record S(@ScriptProperty float x) { @ScriptProperty(name = \"why\") "
-                        + "public float x() { return x; } }", "said differently on the component"));
+                        + "public float x() { return x; } }", "said differently on the component"),
+                // a task's delegates (doc 33 §26)
+                Arguments.of(DELEGATE + "public static " + MULTICAST + "<Void> a = new " + MULTICAST + "<>();",
+                        "not a static field"),
+                Arguments.of(DELEGATE + "private final " + MULTICAST + "<Void> a = new " + MULTICAST + "<>();",
+                        "cannot be private"),
+                Arguments.of(DELEGATE + "public Runnable a;", "is a MulticastDelegate of what it hands over"),
+                Arguments.of(DELEGATE + "public final " + MULTICAST + "<String> a = new " + MULTICAST + "<>();",
+                        "hands over a @ScriptStruct"),
+                Arguments.of(DELEGATE + "public final " + MULTICAST + "<Void> next = new " + MULTICAST + "<>();",
+                        "cannot be called 'next'"),
+                Arguments.of(DELEGATE + "public final " + MULTICAST + "<Void> a = new " + MULTICAST + "<>(); "
+                        + "@ScriptCallable public void a() {}", "is called 'a' too"),
+                Arguments.of(DELEGATE + "@ScriptProperty public final " + MULTICAST + "<Void> a = new " + MULTICAST
+                        + "<>();", "a script property or a script delegate, not both"),
+                // a hidden pin has nothing to describe
+                Arguments.of("@ScriptCallable public void a(@ScriptPin(hidden = true, name = \"x\") Object run) {}",
+                        "a hidden parameter has no pin"));
     }
+
+    private static final String DELEGATE = "@com.lowdragmc.entitystudio.core.script.ScriptDelegate ";
+    private static final String MULTICAST = "com.lowdragmc.entitystudio.core.util.MulticastDelegate";
 
     private static final String STRUCT = "@com.lowdragmc.entitystudio.core.script.ScriptStruct ";
 
@@ -821,6 +857,74 @@ class ScriptMemberProcessorTest {
                 "expected an error containing \"" + message + "\", got " + compiled.errors());
         assertTrue(compiled.generated().keySet().stream().noneMatch(path -> path.endsWith("_ScriptMembers.java")),
                 "and no table for the class with the refused member, nor for any other: " + compiled.generated().keySet());
+    }
+
+    // ---- tasks ----
+
+    /**
+     * ⭐ <b>A task's delegates are declared with what they hand over, and how the node listens</b> (doc 33 §26) — the
+     * binder adds a listener that hears the delegate's broadcast; the factory's hidden parameter says so; each delegate
+     * has its words and its javadoc in the lang manifest, as a member does.
+     */
+    @Test
+    void aTasksDelegatesAreDeclaredAndTheirBinderListens() throws IOException {
+        Map<String, String> sources = Map.of("demo.Wait", """
+                package demo;
+
+                import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+                import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+                import com.lowdragmc.entitystudio.core.script.ScriptPin;
+                import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+                import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+
+                public class Wait {
+                    /** What one firing says. @param count how many */
+                    @ScriptStruct
+                    public record Told(@ScriptProperty int count) {
+                    }
+
+                    /** It happened. */
+                    @ScriptDelegate
+                    public final MulticastDelegate<Told> onTold = new MulticastDelegate<>();
+
+                    /** It never will. */
+                    @ScriptDelegate(name = "failed")
+                    public final MulticastDelegate<Told> never = new MulticastDelegate<>();
+
+                    /** Waits. @param owner the run's @param times how often */
+                    @ScriptCallable
+                    public static Wait waitFor(@ScriptPin(hidden = true) Object owner, int times) {
+                        return new Wait();
+                    }
+                }
+                """);
+        Compiled compiled = compile(sources, List.of(), loader -> {
+            Declared declared = declare(loader, "demo.Wait");
+            assertEquals("demo.Wait$Told", declared.payloads().get("onTold").getName());
+            assertEquals(java.util.Set.of("onTold", "failed"), declared.binders().keySet(),
+                    "named by the annotation where it says");
+            assertEquals(List.of("waitFor.owner"), declared.hidden(), "the owner has no pin");
+            Object wait = instance(loader, "demo.Wait");
+            java.util.List<Object> heard = new java.util.ArrayList<>();
+            declared.binders().get("onTold").bind(wait, heard::add);
+            Object told;
+            try {
+                told = loader.loadClass("demo.Wait$Told").getDeclaredConstructor(int.class).newInstance(3);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+            @SuppressWarnings("unchecked")
+            com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object> onTold =
+                    (com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>) field(wait, "onTold");
+            onTold.broadcast(told);
+            assertEquals(List.of(told), heard, "the binder's listener heard the broadcast");
+        });
+        assertEquals(List.of(), compiled.errors());
+        String manifest = compiled.generated().get(ScriptMemberProcessor.LANG_DIR + "demo.Wait.lang.json");
+        assertTrue(manifest.contains("\"es.member.demo.Wait.onTold\": \"On Told\""), manifest);
+        assertTrue(manifest.contains("\"es.member.demo.Wait.failed.desc\": \"It never will.\""), manifest);
+        assertTrue(!manifest.contains("es.pin.owner"), "a hidden parameter is labelled nowhere: " + manifest);
     }
 
     // ---- structs ----

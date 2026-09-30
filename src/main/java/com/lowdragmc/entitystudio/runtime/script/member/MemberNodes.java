@@ -2,10 +2,16 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsAbilityTasks;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.LatentHost;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
@@ -83,16 +89,16 @@ public final class MemberNodes {
     public static void init() {
     }
 
-    /** The four classes — which a graph keeps out of its menu, since its members are there instead. */
+    /** The five classes — which a graph keeps out of its menu, since its members are there instead. */
     public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class,
-            BreakStruct.class);
+            BreakStruct.class, CallTask.class);
 
     // ---- placing one ----
 
     /** A node for {@code member}, the way the menu places one: the node, then its member, which gives it its pins. */
     public static GraphElementModel create(GraphNodeCreationData data, Member member, boolean set) {
         Class<? extends MemberNode<?>> type = switch (member) {
-            case MemberFunction function -> CallFunction.class;
+            case MemberFunction function -> ScriptMembers.isTask(function) ? CallTask.class : CallFunction.class;
             case MemberProperty property -> set ? SetProperty.class : GetProperty.class;
             case MemberStruct struct -> BreakStruct.class;
         };
@@ -132,15 +138,22 @@ public final class MemberNodes {
      * A node's pins by id and type — what {@link #mirror} writes and a node whose member is gone draws.
      * One line per pin, tab between the fields, so no type id can be mistaken for a separator.
      */
-    record Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs) {
+    record Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs, List<String> flows) {
 
         record Pin(String id, TypeHandle type) {
+        }
+
+        Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs) {
+            this(exec, target, inputs, outputs, List.of());
         }
 
         String write() {
             StringBuilder out = new StringBuilder();
             if (exec) {
                 out.append("exec\n");
+            }
+            for (String flow : flows) {
+                out.append("flow\t").append(flow).append('\n');
             }
             if (target != null) {
                 out.append("target\t").append(target.getIdentification()).append('\n');
@@ -159,10 +172,16 @@ public final class MemberNodes {
             TypeHandle target = null;
             List<Pin> inputs = new ArrayList<>();
             List<Pin> outputs = new ArrayList<>();
+            List<String> flows = new ArrayList<>();
             for (String line : text.split("\n")) {
                 String[] fields = line.split("\t");
                 switch (fields[0]) {
                     case "exec" -> exec = true;
+                    case "flow" -> {
+                        if (fields.length > 1) {
+                            flows.add(fields[1]);
+                        }
+                    }
                     case "target" -> target = fields.length > 1 ? TypeHandle.create(fields[1]) : null;
                     case "in" -> {
                         if (fields.length > 2) {
@@ -178,7 +197,7 @@ public final class MemberNodes {
                     }
                 }
             }
-            return new Shape(exec, target, inputs, outputs);
+            return new Shape(exec, target, inputs, outputs, flows);
         }
     }
 
@@ -195,10 +214,24 @@ public final class MemberNodes {
                         inputs.add(new Shape.Pin(param.name(), param.pin().handle()));
                     }
                 }
-                List<Shape.Pin> outputs = function.result() == null ? List.of()
-                        : List.of(new Shape.Pin(RESULT, function.result().pin().handle()));
+                List<Shape.Pin> outputs = new ArrayList<>();
+                if (function.result() != null) {
+                    outputs.add(new Shape.Pin(RESULT, function.result().pin().handle()));
+                }
+                List<String> flows = new ArrayList<>();
+                if (ScriptMembers.isTask(function)) {
+                    for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+                        flows.add(delegate.name());
+                    }
+                    MemberStruct payload = CallTask.payloadOf(function);
+                    if (payload != null) {
+                        for (MemberProperty field : payload.fields()) {
+                            outputs.add(new Shape.Pin(field.name(), field.pin().handle()));
+                        }
+                    }
+                }
                 yield new Shape(!function.pure(), targetPin(function.owner(), function.isStatic(), graphType), inputs,
-                        outputs);
+                        outputs, flows);
             }
             case MemberProperty property -> {
                 Shape.Pin value = new Shape.Pin(VALUE, property.pin().handle());
@@ -322,6 +355,9 @@ public final class MemberNodes {
         private void defineMirrored(IPortDefinitionContext ctx, Shape shape) {
             if (shape.exec()) {
                 execPins(ctx);
+            }
+            for (String flow : shape.flows()) {
+                ctx.addOutputPort(flow, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
             }
             if (shape.target() != null) {
                 ctx.addInputPort(ScriptTargets.PORT, shape.target())
@@ -635,6 +671,154 @@ public final class MemberNodes {
         public boolean isThreadSafe() {
             MemberFunction function = member();
             return function != null && function.threadSafe();
+        }
+    }
+
+    /**
+     * <b>A task's node</b> — Unreal's {@code UK2Node_BaseAsyncTask}, which an ability task's factory is placed as
+     * ({@code UK2Node_LatentAbilityCall}): one {@code @ScriptCallable} function returning a {@link ScriptTask} with
+     * {@code @ScriptDelegate}s. Its parameters are pins as a call's are; it starts the task, hands it to the run to hold
+     * and activates it, and goes on by {@code Then} — and then fires the output of whichever delegate the task
+     * broadcasts, each time it does, with the payload's properties on the outputs after them. {@code Async Task} is the
+     * task itself (Unreal's {@code ExposedAsyncProxy}, which every gameplay task has).
+     *
+     * <p>⚠️ A delegate the task broadcasts from inside its own activation — an invalid handle, answered at once — fires
+     * its output after {@code Then}'s chain rather than before it, as every wait here comes back: the run in progress
+     * finishes first ({@link com.lowdragmc.entitystudio.runtime.script.EsScriptRunner}). Unreal's VM runs it there and
+     * then.
+     *
+     * <p>⚠️ One task per node: reached again while its task still waits, the node cancels that one and starts another —
+     * Unreal's would leave the first running beside the second, which a node keyed wait cannot hold.
+     */
+    @NodeAttribute(name = "es_call_task", group = GROUP, graphTypes = {EsScriptGraph.class})
+    public static class CallTask extends MemberNode<MemberFunction> {
+
+        /** The struct every delegate of {@code function}'s task hands over — the first that hands anything's — or null. */
+        @Nullable
+        static MemberStruct payloadOf(MemberFunction function) {
+            if (function.result() == null) {
+                return null;
+            }
+            for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+                if (delegate.handsOver()) {
+                    return ScriptMembers.of(delegate.payload()).struct();
+                }
+            }
+            return null;
+        }
+
+        @Override
+        @Nullable
+        protected MemberFunction lookUp(String ref) {
+            MemberFunction function = ScriptMembers.function(ref);
+            return function != null && ScriptMembers.isTask(function) ? function : null;
+        }
+
+        @Override
+        protected boolean isStatic(MemberFunction member) {
+            return member.isStatic();
+        }
+
+        @Override
+        protected Component title(MemberFunction member) {
+            return MemberDocs.title(member);
+        }
+
+        @Override
+        protected void definePins(IPortDefinitionContext ctx, MemberFunction function) {
+            execPins(ctx);
+            targetPin(ctx, function.owner(), function.isStatic(), graphType());
+            for (MemberParam param : function.params()) {
+                if (!param.runContext()) {
+                    inputPin(ctx, param, MemberDocs.label(function, param), MemberDocs.doc(function, param));
+                }
+            }
+            ctx.addOutputPort(RESULT, function.result().pin().handle())
+                    .withDisplayName(Component.translatableWithFallback("es.node.member.async_task", "Async Task"))
+                    .build();
+            for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+                var port = ctx.addOutputPort(delegate.name(), TypeHandles.EXECUTION_FLOW)
+                        .withConnectorUI(PortConnectorUI.FLOW)
+                        .withDisplayName(MemberDocs.delegateLabel(delegate));
+                Component doc = MemberDocs.delegateTooltip(delegate);
+                if (doc != null) {
+                    port.withTooltips(Tooltips.of(doc));
+                }
+                port.build();
+            }
+            MemberStruct payload = payloadOf(function);
+            if (payload != null) {
+                for (MemberProperty field : payload.fields()) {
+                    var port = ctx.addOutputPort(field.name(), field.pin().handle())
+                            .withDisplayName(MemberDocs.name(field));
+                    Component tooltip = MemberDocs.tooltip(field);
+                    if (tooltip != null) {
+                        port.withTooltips(Tooltips.of(tooltip));
+                    }
+                    port.build();
+                }
+            }
+        }
+
+        @Override
+        @Nullable
+        protected Shape liveShape() {
+            MemberFunction function = member();
+            return function == null ? null : shapeOf(function, false, graphType());
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            MemberFunction function = member();
+            if (function == null) {
+                warnMissing();
+                return;
+            }
+            // what the node handed over when it last ran, served to a pull after the run's cache was cleared while
+            // the task it started is still waiting (KilaGraph CONVENTIONS §10) — until its runner lets go
+            callFor(ctx.getExecutor()).republishTask(function, payloadOf(function), ctx);
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            MemberFunction function = member();
+            ScriptContext run = EsScriptEnv.contextOf(ctx);
+            EsAbilityTasks.TaskResume resume = run == null ? null : run.extra(EsAbilityTasks.TaskResume.class);
+            if (resume != null && resume.take(ctx.getNode())) {
+                // the task came back: what its delegate handed over onto the outputs, and on by the delegate's own
+                MemberStruct payload = function == null ? null : payloadOf(function);
+                if (payload != null) {
+                    callFor(ctx.getExecutor()).handOver(payload, resume.value(), ctx);
+                }
+                ctx.flow(resume.pin());
+                return;
+            }
+            if (function == null) {
+                warnMissing();
+                ctx.flow(NEXT);
+                return;
+            }
+            LatentHost host = run == null ? null : run.latent();
+            if (!(host instanceof ScriptTaskHost tasks)) {
+                // Unreal refuses a latent node outside the graphs that can hold one; one reached here waits on nothing
+                WarnOnce.warn("member-task-no-host:" + memberRef(), "{} starts a task, which only a run that can hold "
+                        + "one — an ability's — can; it does nothing here", MemberDocs.words(function.name()));
+                ctx.flow(NEXT);
+                return;
+            }
+            Object made = callFor(ctx.getExecutor()).startTask(function, ctx);
+            if (made instanceof ScriptTask task) {
+                NodeModel node = ctx.getNode();
+                // each delegate comes back into this node through the run, as every wait does — Unreal's AddDynamic
+                // of a custom event per delegate, before the task is activated
+                for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
+                    String pin = delegate.name();
+                    delegate.binder().bind(task,
+                            handed -> host.resume(node, new EsAbilityTasks.TaskResume(node, pin, handed)));
+                }
+                tasks.beginTask(node.getUid(), task);
+            }
+            ctx.flow(NEXT);
         }
     }
 

@@ -44,4 +44,12 @@ public @interface ScriptPin {
      * an object of the tree (the script's owner) or an entity (the body the script runs on).
      */
     boolean defaultToSelf() default false;
+
+    /**
+     * No pin: the run hands it over — Unreal's {@code HidePin} with {@code DefaultToSelf} on the same parameter, the
+     * {@code OwningAbility} of every ability task's factory. For a parameter of a class the run supplies — the ability
+     * activation a graph runs as, which its target rule gives from the run — and a function with one is offered only in
+     * the graphs whose runs have one. A {@code ScriptContext} parameter is hidden without saying so.
+     */
+    boolean hidden() default false;
 }

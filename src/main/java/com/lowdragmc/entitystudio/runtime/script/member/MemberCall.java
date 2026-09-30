@@ -97,6 +97,7 @@ final class MemberCall implements ScriptCall {
         targetPin = 0;
         wiredArgsKnown = false;
         releaseResult();
+        releaseTask();
     }
 
     /** Which definition of its node this call's remembered answers are for — see {@link #follow}. */
@@ -119,6 +120,12 @@ final class MemberCall implements ScriptCall {
     private void releaseResult() {
         lane = NO_RESULT;
         value = null;
+    }
+
+    /** Lets go of the task a task node started and what it handed over — the node's call is being forgotten. */
+    private void releaseTask() {
+        task = null;
+        payload = null;
     }
 
     /**
@@ -357,6 +364,62 @@ final class MemberCall implements ScriptCall {
         releaseResult();
     }
 
+    // ---- a task ----
+
+    /** The task a task node's call handed back, kept for pulls after the run, as its result is — null for none. */
+    @Nullable
+    private Object task;
+    /** And what its delegate last handed over, for the same pulls. */
+    @Nullable
+    private Object payload;
+
+    /**
+     * Calls a task node's {@code function} — the factory — and publishes the task it made on {@code returnValue}.
+     *
+     * @return the task, or null when the call made none
+     */
+    @Nullable
+    Object startTask(MemberFunction function, ExecContext ctx) {
+        execute(function, ctx);
+        task = lane == OBJECT ? value : null;
+        return task;
+    }
+
+    /**
+     * Puts what a task's delegate handed over onto the node's outputs, each property of {@code struct} — the pins its
+     * firing gives, as Unreal's async node assigns the delegate's parameters to them.
+     */
+    void handOver(MemberStruct struct, @Nullable Object handed, ExecContext ctx) {
+        payload = handed;
+        publishPayload(struct, ctx, null);
+    }
+
+    /** What the node handed over last, for a pull after the run — the task, and the delegate's payload. */
+    void republishTask(MemberFunction function, @Nullable MemberStruct struct, EvalContext ctx) {
+        MemberResult result = function.result();
+        ctx.setOutput(MemberNodes.RESULT, result.pin().pin(task));
+        if (struct != null) {
+            publishPayload(struct, null, ctx);
+        }
+    }
+
+    private void publishPayload(MemberStruct struct, @Nullable ExecContext exec, @Nullable EvalContext eval) {
+        Object whole = payload == null || struct.owner().isInstance(payload) ? payload : null;
+        for (MemberProperty field : struct.fields()) {
+            lane = NO_RESULT;
+            value = null;
+            if (whole != null) {
+                read(field, whole);
+            }
+            if (exec != null) {
+                publish(exec, field.name(), field.pin(), field.type());
+            } else {
+                publish(eval, field.name(), field.pin(), field.type());
+            }
+        }
+        releaseResult();
+    }
+
     // ---- the target pin ----
 
     /** Marks a wired target pin that brought nothing: the call is dropped. */
@@ -410,7 +473,11 @@ final class MemberCall implements ScriptCall {
     public Object get(int index) {
         MemberParam param = args.get(index);
         if (param.runContext()) {
-            return context != null ? context : ScriptContext.STANDALONE;
+            if (param.type() == ScriptContext.class) {
+                return context != null ? context : ScriptContext.STANDALONE;
+            }
+            // a hidden parameter is what its class's target rule gives from the run — the activation, in an ability's
+            return MemberTargets.ruleFor(param.type()).target(null, context, param.type(), cache);
         }
         if (param.type().isEnum() && argUnread(index) && !argWired(index)) {
             // saved as a name the enum no longer has: LDLib2 put the pin's first constant in its place, which the

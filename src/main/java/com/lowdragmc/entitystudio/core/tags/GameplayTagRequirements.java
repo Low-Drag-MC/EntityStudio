@@ -1,5 +1,9 @@
 package com.lowdragmc.entitystudio.core.tags;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import org.jetbrains.annotations.Nullable;
@@ -15,7 +19,12 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Mutable and {@code @Configurable}, because it is a sub-object of an asset the Inspector edits
  * in place; the three rows draw with the tag types' own widgets.
+ *
+ * <p>A script makes one with Make Gameplay Tag Requirements and takes one apart with its Break — Unreal's
+ * {@code BlueprintType} struct, what a {@code Wait Gameplay Effect Applied} is given.
  */
+@ScriptStruct
+@ScriptClass(threadSafe = true)
 public final class GameplayTagRequirements {
 
     @Configurable(name = "es.tags.require", tips = "es.tags.require.tips")
@@ -56,16 +65,39 @@ public final class GameplayTagRequirements {
         return require.isEmpty() && ignore.isEmpty() && query.isEmpty();
     }
 
+    /** Every one of these must be held — Unreal's {@code RequireTags}. */
+    @ScriptProperty(name = "requireTags")
     public GameplayTagContainer require() {
         return require;
     }
 
+    /** None of these may be held — Unreal's {@code IgnoreTags}. */
+    @ScriptProperty(name = "ignoreTags")
     public GameplayTagContainer ignore() {
         return ignore;
     }
 
+    /** And, when one is written, this must match — Unreal's {@code TagQuery}. */
+    @ScriptProperty(name = "tagQuery")
     public GameplayTagQuery query() {
         return query;
+    }
+
+    /**
+     * Requirements for a script to hand on — Unreal's Make of {@code FGameplayTagRequirements}: all of the tags to
+     * require, none of the tags to ignore, and a query that must match when one is written.
+     *
+     * @param requireTags every one of these must be held
+     * @param ignoreTags  none of these may be held
+     * @param tagQuery    and this must match, when one is written
+     * @return the requirements
+     */
+    @ScriptCallable(pure = true)
+    public static GameplayTagRequirements makeGameplayTagRequirements(GameplayTagContainer requireTags,
+                                                                      GameplayTagContainer ignoreTags,
+                                                                      GameplayTagQuery tagQuery) {
+        return new GameplayTagRequirements(requireTags == null ? GameplayTagContainer.EMPTY : requireTags,
+                ignoreTags == null ? GameplayTagContainer.EMPTY : ignoreTags, tagQuery);
     }
 
     public void setQuery(@Nullable GameplayTagQuery query) {

@@ -26,15 +26,17 @@ public record MemberFunction(Class<?> owner, String name, String category, List<
      *                description, since a list pin's own type does not say what is in it; else empty
      */
     public record MemberParam(String name, Class<?> type, String generic, String doc, String label, PinType pin,
-                              String defaultValue, boolean defaultToSelf) {
+                              String defaultValue, boolean defaultToSelf, boolean hidden) {
 
         /**
-         * A {@code ScriptContext} parameter: the run itself, handed over and never drawn — Unreal's
+         * A parameter the run hands over and no pin is drawn for: a {@code ScriptContext} — the run itself, Unreal's
          * {@code WorldContext} pin, hidden and filled with self ({@code K2Node_CallFunction.cpp:1247-1250},
-         * {@code :2452-2484}). A pull with no run behind it gets {@code ScriptContext.STANDALONE}.
+         * {@code :2452-2484}); a pull with no run behind it gets {@code ScriptContext.STANDALONE} — or one marked
+         * {@code @ScriptPin(hidden = true)}, Unreal's {@code HidePin} + {@code DefaultToSelf}, which its type's target
+         * rule gives from the run ({@link MemberTargets}): the ability activation a graph runs as.
          */
         public boolean runContext() {
-            return type == ScriptContext.class;
+            return hidden || type == ScriptContext.class;
         }
     }
 

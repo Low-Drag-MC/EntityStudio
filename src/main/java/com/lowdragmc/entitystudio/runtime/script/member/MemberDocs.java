@@ -213,6 +213,20 @@ public final class MemberDocs {
         return Component.translatableWithFallback(key(member) + ".tooltip", summary);
     }
 
+    /** A task's delegate's output label — its name in words, under its own key as a member's is. */
+    public static Component delegateLabel(MemberDelegate delegate) {
+        return Component.translatableWithFallback(key(delegate.owner()) + "." + delegate.name(),
+                words(delegate.name()));
+    }
+
+    /** The output's hover: the first sentence of its description in this language; null for none. */
+    @Nullable
+    public static Component delegateTooltip(MemberDelegate delegate) {
+        String key = key(delegate.owner()) + "." + delegate.name();
+        String summary = summary(Language.getInstance().getOrDefault(key + ".desc", delegate.doc()));
+        return summary.isEmpty() ? null : Component.translatableWithFallback(key + ".tooltip", summary);
+    }
+
     /** The words the node menu finds a member by: its name as it shows and in English, and its keywords in both. */
     public static String searchTerms(Member member, Component shown) {
         String english = member instanceof MemberStruct ? words(member.owner().getSimpleName()) : words(member.name());
