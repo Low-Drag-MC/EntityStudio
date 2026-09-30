@@ -75,12 +75,25 @@ public final class TurnedBodyVanillaGameTest {
             helper.setBlock(side, Blocks.STONE);
         }
         helper.setBlock(head, Blocks.WATER);
-        helper.runAfterDelay(3, () -> {
-            boolean wet = pig.isEyeInFluid(FluidTags.WATER);
+        int placed = pig.tickCount;
+        helper.succeedWhen(() -> {
+            tickedSince(pig, placed);
+            assertTrue(helper, "its eyes are in the water", pig.isEyeInFluid(FluidTags.WATER));
             helper.setBlock(head, Blocks.AIR);
-            assertTrue(helper, "its eyes are in the water", wet);
-            helper.succeed();
         });
+    }
+
+    /**
+     * ⚠️ Waits for the <b>body's</b> tick, not the test's: {@code isEyeInFluid} is only looked up in {@code baseTick},
+     * and a chunk {@link ESGameTestHelpers#tickEntitiesIn} forced this tick is ticked from a few ticks later — later
+     * still wherever the layout put the test beside chunks not yet generated. Three test ticks read a body the level
+     * had not ticked yet, and went red wherever that was.
+     */
+    private static void tickedSince(net.minecraft.world.entity.Entity body, int placed) {
+        if (body.tickCount <= placed) {
+            throw new net.minecraft.gametest.framework.GameTestAssertException(
+                    "the level has not ticked the body since the water went in");
+        }
     }
 
     /**
@@ -120,13 +133,12 @@ public final class TurnedBodyVanillaGameTest {
         }
         helper.getLevel().setBlockAndUpdate(feet, Blocks.OAK_SIGN.defaultBlockState());
         helper.getLevel().setBlockAndUpdate(head, Blocks.WATER.defaultBlockState());
-        helper.runAfterDelay(3, () -> {
-            boolean wet = body.isEyeInFluid(FluidTags.WATER);
-            boolean feetDry = helper.getLevel().getFluidState(feet).isEmpty();
+        int placed = body.tickCount;
+        helper.succeedWhen(() -> {
+            tickedSince(body, placed);
+            assertTrue(helper, "the block at its feet is still dry", helper.getLevel().getFluidState(feet).isEmpty());
+            assertTrue(helper, "and its eyes are in the water", body.isEyeInFluid(FluidTags.WATER));
             helper.getLevel().setBlockAndUpdate(head, Blocks.AIR.defaultBlockState());
-            assertTrue(helper, "the block at its feet is still dry", feetDry);
-            assertTrue(helper, "and its eyes are in the water", wet);
-            helper.succeed();
         });
     }
 
