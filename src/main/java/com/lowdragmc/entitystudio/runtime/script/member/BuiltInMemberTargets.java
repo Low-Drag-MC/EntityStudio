@@ -91,6 +91,13 @@ public final class BuiltInMemberTargets {
         MemberTargets.register(AbilityActivation.class, MemberTargets.onlyIn(EsAbilityGraph.class,
                 MemberTargets.fromRun(context -> context.latent() instanceof AbilityActivation running ? running : null,
                         true)));
+        // what holds a run's tasks — Unreal's IGameplayTaskOwnerInterface — in the graphs whose runs hold them: where a
+        // task function is offered at all (ScriptMembers.holdsTasks), and what a task of another mod's takes, hidden, to
+        // end itself by. An ability's run is the one today; a graph whose run is another host registers it the same way
+        MemberTargets.register(com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost.class,
+                MemberTargets.onlyIn(EsAbilityGraph.class, MemberTargets.fromRun(context ->
+                        context.latent() instanceof com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost host
+                                ? host : null, true)));
         // what a formula reads and what it writes are its run's, in a calculation's graph alone — Unreal's execution
         // parameters and output, handed to Execute
         MemberTargets.register(ExecutionContext.class, MemberTargets.onlyIn(EsCalculationGraph.class,

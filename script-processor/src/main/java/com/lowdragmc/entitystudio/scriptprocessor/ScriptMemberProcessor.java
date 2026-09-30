@@ -162,6 +162,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private final Set<String> functionNames = new HashSet<>();
         private final Set<String> propertyNames = new HashSet<>();
         private final Set<String> delegateNames = new HashSet<>();
+        /** What this class's delegates hand over — one struct for all of them, or nothing. */
+        private TypeElement delegatePayload;
         /** Every lang key the members' text is under, with its English — the class's lang manifest. */
         private final Map<String, String> lang = new LinkedHashMap<>();
         private Javadocs.Doc ownerDoc;
@@ -347,6 +349,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 AnnotationMirror pin = mirror(method, PIN);
                 langResult(name, doc.returns(), pin == null ? "" : string(pin, "name"));
                 if (pin != null) {
+                    if (bool(pin, "hidden")) {
+                        error(method, "a return value is what the node hands on, not something the run hands in — "
+                                + "only a parameter can be hidden");
+                    }
                     appendIf(call, "returnName", string(pin, "name"));
                     appendIf(call, "returnKind", string(pin, "kind"));
                 }
@@ -559,6 +565,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             if (!checkType(field, payload)) {
                 return;
+            }
+            if (!nothing) {
+                if (delegatePayload == null) {
+                    delegatePayload = payloadClass;
+                } else if (!delegatePayload.equals(payloadClass)) {
+                    error(field, "every script delegate of a class hands over the same struct, or nothing: the node has "
+                            + "one set of outputs — " + delegatePayload.getSimpleName() + " is handed over already");
+                }
             }
             String docText = Javadocs.parse(processingEnv.getElementUtils().getDocComment(field)).body();
             StringBuilder declaration = new StringBuilder();
@@ -807,6 +821,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             }
             if (bool(pin, "defaultToSelf")) {
                 error(where, "a component of a struct is a value, not the script's self");
+            }
+            if (bool(pin, "hidden")) {
+                error(where, "a component of a struct is a value its Make takes and its Break hands on — it cannot be "
+                        + "hidden");
             }
         }
 

@@ -476,8 +476,10 @@ final class MemberCall implements ScriptCall {
             if (param.type() == ScriptContext.class) {
                 return context != null ? context : ScriptContext.STANDALONE;
             }
-            // a hidden parameter is what its class's target rule gives from the run — the activation, in an ability's
-            return MemberTargets.ruleFor(param.type()).target(null, context, param.type(), cache);
+            // a hidden parameter is what its class's target rule gives from the run, as this kind of graph aims it —
+            // the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin
+            return MemberTargets.ruleFor(param.type(), MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()))
+                    .target(null, context, param.type(), cache);
         }
         if (param.type().isEnum() && argUnread(index) && !argWired(index)) {
             // saved as a name the enum no longer has: LDLib2 put the pin's first constant in its place, which the

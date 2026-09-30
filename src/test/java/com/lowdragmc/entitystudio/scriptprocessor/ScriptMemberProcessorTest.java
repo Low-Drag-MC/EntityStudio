@@ -838,9 +838,18 @@ class ScriptMemberProcessorTest {
                         + "@ScriptCallable public void a() {}", "is called 'a' too"),
                 Arguments.of(DELEGATE + "@ScriptProperty public final " + MULTICAST + "<Void> a = new " + MULTICAST
                         + "<>();", "a script property or a script delegate, not both"),
-                // a hidden pin has nothing to describe
+                // one set of outputs: every delegate of a class hands over the same struct, or nothing
+                Arguments.of(DELEGATE + "public final " + MULTICAST + "<com.lowdragmc.entitystudio.core.effects"
+                        + ".EffectRemovalInfo> a = new " + MULTICAST + "<>(); " + DELEGATE + "public final " + MULTICAST
+                        + "<com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements> b = new " + MULTICAST + "<>();",
+                        "hands over the same struct"),
+                // a hidden pin has nothing to describe, and only a parameter is handed in by the run
                 Arguments.of("@ScriptCallable public void a(@ScriptPin(hidden = true, name = \"x\") Object run) {}",
-                        "a hidden parameter has no pin"));
+                        "a hidden parameter has no pin"),
+                Arguments.of("@ScriptCallable @ScriptPin(hidden = true) public int a() { return 0; }",
+                        "only a parameter can be hidden"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(hidden = true) int x) {}",
+                        "it cannot be hidden"));
     }
 
     private static final String DELEGATE = "@com.lowdragmc.entitystudio.core.script.ScriptDelegate ";

@@ -19,8 +19,10 @@ import java.lang.annotation.Target;
  * ({@code K2Node_BaseAsyncTask.cpp:150-178}).
  *
  * <p>The field's javadoc is the output's description. The rules the build enforces: not static, reachable from beside
- * the class, a {@code MulticastDelegate} of a {@code ScriptStruct} or of {@code Void}, and not named as one of the
- * node's own pins.
+ * the class, a {@code MulticastDelegate} of a {@code ScriptStruct} or of {@code Void}, one struct for every delegate of
+ * the class, and not named as one of the node's own pins. What spans classes — a subclass's delegates beside its
+ * parent's, a payload property named like a delegate — is checked when a node would be placed
+ * ({@code ScriptMembers.problemOf}), and a task that breaks it is left out and said.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

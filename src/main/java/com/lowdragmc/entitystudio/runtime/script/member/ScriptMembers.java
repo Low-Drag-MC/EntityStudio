@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptGetter;
 import com.lowdragmc.entitystudio.core.script.ScriptInvoker;
 import com.lowdragmc.entitystudio.core.script.ScriptMemberSink;
@@ -14,6 +15,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberResult;
 import net.neoforged.fml.ModList;
@@ -62,7 +65,7 @@ public final class ScriptMembers {
         }
 
         public boolean isEmpty() {
-            return functions.isEmpty() && properties.isEmpty();
+            return functions.isEmpty() && properties.isEmpty() && delegates.isEmpty();
         }
 
         /** By its name, or a name it had before. */
@@ -167,6 +170,7 @@ public final class ScriptMembers {
                 Type callable = Type.getType(ScriptCallable.class);
                 Type property = Type.getType(ScriptProperty.class);
                 Type struct = Type.getType(ScriptStruct.class);
+                Type delegate = Type.getType(ScriptDelegate.class);
                 Set<String> tabled = new HashSet<>();
                 Set<String> annotated = new LinkedHashSet<>();
                 for (ModFileScanData data : ModList.get().getAllScanData()) {
@@ -178,7 +182,8 @@ public final class ScriptMembers {
                             if (members != null && !members.isEmpty()) {
                                 found.add(members);
                             }
-                        } else if (type.equals(callable) || type.equals(property) || type.equals(struct)) {
+                        } else if (type.equals(callable) || type.equals(property) || type.equals(struct)
+                                || type.equals(delegate)) {
                             annotated.add(annotation.clazz().getClassName());
                         }
                     }
@@ -303,9 +308,101 @@ public final class ScriptMembers {
      * {@link com.lowdragmc.entitystudio.runtime.script.ScriptTask} with delegates to wait on.
      */
     public static boolean isTask(MemberFunction function) {
+        return returnsTask(function) && !delegatesOf(function.result().type()).isEmpty();
+    }
+
+    /** Whether {@code function} hands back a task at all — a node that dropped one would start nothing it waits on. */
+    public static boolean returnsTask(MemberFunction function) {
         MemberFunction.MemberResult result = function.result();
-        return result != null && com.lowdragmc.entitystudio.runtime.script.ScriptTask.class.isAssignableFrom(result.type())
-                && !delegatesOf(result.type()).isEmpty();
+        return result != null && ScriptTask.class.isAssignableFrom(result.type());
+    }
+
+    /**
+     * <b>What makes {@code function} one no node can place</b>, or null — what the build cannot refuse, because it
+     * spans classes (a task's delegates, what they hand over) or turns on the target rules registered as the game
+     * starts. Worked out the first time it is asked, said once, and listed in {@link #rejected}: the function is left
+     * out of every menu, and a node naming it is a missing one.
+     *
+     * <ul>
+     *   <li>a hidden parameter whose class's rule does not give it from the run — it would arrive as nothing;</li>
+     *   <li>a function that returns a task with no {@code @ScriptDelegate} — a node would start it and have nothing to
+     *       wait on (declare the factory as returning the class that declares them);</li>
+     *   <li>a task declared pure — its node goes on by {@code Then}, as every latent one does;</li>
+     *   <li>a task whose delegates hand over different things — its node has one set of outputs, the first
+     *       delegate's, as Unreal's async node does ({@code UK2Node_BaseAsyncTask});</li>
+     *   <li>two of a task node's outputs with one name — {@code Then}, {@code Async Task}, a delegate, a property of
+     *       what they hand over.</li>
+     * </ul>
+     */
+    @Nullable
+    public static String problemOf(MemberFunction function) {
+        return PROBLEMS.computeIfAbsent(function, key -> {
+            String problem = findProblem(key);
+            if (problem != null) {
+                String line = key.owner().getName() + "#" + key.name() + ": " + problem;
+                REJECTED.add(line);
+                EntityStudio.LOGGER.error("[es] script member {} is left out: {}",
+                        key.owner().getName() + "#" + key.name(), problem);
+            }
+            return Optional.ofNullable(problem);
+        }).orElse(null);
+    }
+
+    private static final Map<MemberFunction, Optional<String>> PROBLEMS = new ConcurrentHashMap<>();
+
+    @Nullable
+    private static String findProblem(MemberFunction function) {
+        for (MemberFunction.MemberParam param : function.params()) {
+            if (param.hidden() && MemberTargets.ruleFor(param.type()).pin(param.type()) != null) {
+                return "its hidden parameter '" + param.name() + "' is a " + param.type().getSimpleName()
+                        + ", which no run hands over — only a class whose target rule gives it from the run "
+                        + "(MemberTargets.fromRun) can be hidden";
+            }
+        }
+        if (!returnsTask(function)) {
+            return null;
+        }
+        List<MemberDelegate> delegates = delegatesOf(function.result().type());
+        if (delegates.isEmpty()) {
+            return "it returns a task, " + function.result().type().getSimpleName() + ", with no @ScriptDelegate to "
+                    + "wait on — declare it as returning the class that declares them";
+        }
+        if (function.pure()) {
+            return "it starts a task, which a pure function cannot: the node goes on by Then";
+        }
+        Class<?> payload = null;
+        for (MemberDelegate delegate : delegates) {
+            if (!delegate.handsOver()) {
+                continue;
+            }
+            if (payload == null) {
+                payload = delegate.payload();
+            } else if (payload != delegate.payload()) {
+                return "its task's delegates hand over " + payload.getSimpleName() + " and "
+                        + delegate.payload().getSimpleName() + " — a task node has one set of outputs, so every "
+                        + "delegate hands over the same struct, or nothing";
+            }
+        }
+        Set<String> outputs = new HashSet<>(List.of(MemberNodes.NEXT, MemberNodes.RESULT));
+        for (MemberDelegate delegate : delegates) {
+            if (!outputs.add(delegate.name())) {
+                return "two of its task node's outputs would be called '" + delegate.name() + "'";
+            }
+        }
+        MemberStruct struct = payload == null ? null : of(payload).struct();
+        if (struct != null) {
+            for (MemberProperty field : struct.fields()) {
+                if (!outputs.add(field.name())) {
+                    return "two of its task node's outputs would be called '" + field.name() + "'";
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Whether a graph of {@code graphType} holds tasks — whether its runs are {@link ScriptTaskHost}s. */
+    public static boolean holdsTasks(Class<?> graphType) {
+        return MemberTargets.ruleFor(ScriptTaskHost.class).availableIn(graphType);
     }
 
     private static ClassLoader loaderOf(Class<?> owner) {
@@ -319,7 +416,8 @@ public final class ScriptMembers {
                     || Stream.<AnnotatedElement>concat(Arrays.stream(owner.getDeclaredMethods()),
                             Arrays.stream(owner.getDeclaredFields()))
                     .anyMatch(member -> member.isAnnotationPresent(ScriptCallable.class)
-                            || member.isAnnotationPresent(ScriptProperty.class));
+                            || member.isAnnotationPresent(ScriptProperty.class)
+                            || member.isAnnotationPresent(ScriptDelegate.class));
         } catch (LinkageError e) {
             return false;
         }
@@ -798,7 +896,8 @@ public final class ScriptMembers {
         for (ClassMembers members : all()) {
             boolean reachable = MemberTargets.ruleFor(members.owner()).availableIn(graphType);
             for (MemberFunction function : members.functions()) {
-                if ((function.isStatic() || reachable) && handedOverIn(function, graphType)) {
+                if ((function.isStatic() || reachable) && handedOverIn(function, graphType)
+                        && (!returnsTask(function) || holdsTasks(graphType)) && problemOf(function) == null) {
                     out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
                 }
             }

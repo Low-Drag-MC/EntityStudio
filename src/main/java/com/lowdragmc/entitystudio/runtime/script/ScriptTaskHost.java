@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+
 import java.util.UUID;
 
 /**
@@ -24,4 +26,16 @@ public interface ScriptTaskHost {
 
     /** Whether {@code node} is waiting on a task right now. */
     boolean hasTask(UUID node);
+
+    /**
+     * Runs the chain from {@code node} for a delegate its task broadcast, <b>before returning</b> — Unreal's VM runs
+     * the event bound to a task's delegate inside the broadcast, so the chain is done by the time the task goes on:
+     * one the task fires from inside its activation runs before {@code Then}, and a guard the task holds around its
+     * broadcast (a wait that must not hear what its own chain applies) holds around the chain as well.
+     *
+     * <p>Refused, as Unreal's {@code ShouldBroadcastAbilityTaskDelegates}, once the host no longer runs anything.
+     *
+     * @param extra what the node reads the delegate's pin and payload from
+     */
+    void fireTask(NodeModel node, Object extra);
 }

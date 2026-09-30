@@ -12,6 +12,10 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -25,7 +29,8 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectStackC
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
@@ -40,6 +45,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 import java.util.List;
@@ -74,6 +80,13 @@ public class EffectTasksGameTest {
     private static final String INSTANT_REF = "estest:task_instant";
     private static final GameplayTag MARKED = GameplayTag.of("buff.task.marked");
     private static final GameplayTag FIRE = GameplayTag.of("damage.task.fire");
+    /** An instant effect the task below waits for, and a lasting one an On End takes off — told apart by asset tag. */
+    private static final String ECHO_REF = "estest:task_echo";
+    private static final String WARD_REF = "estest:task_ward_on";
+    private static final GameplayTag ECHO = GameplayTag.of("effect.task.echo");
+    private static final GameplayTag WARDED = GameplayTag.of("buff.task.warded");
+    /** What the ability holds while it runs — the reading that says whether a chain ran before its End or after. */
+    private static final String CASTING = "state.task.casting";
 
     static {
         AttributeSets.define(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(HEARD, 0f, 0f),
@@ -93,6 +106,11 @@ public class EffectTasksGameTest {
                     .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5).build();
             case INSTANT_REF -> EffectDef.instant(INSTANT_REF, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
                     -1f));
+            case ECHO_REF -> EffectDef.builder(ECHO_REF).duration(com.lowdragmc.entitystudio.core.effects.EffectDuration.INSTANT)
+                    .modifier(EffectModifier.of(THEN, ModOp.ADD_BASE, 1f))
+                    .component(new EffectComponents.AssetTags(GameplayTagContainer.of(ECHO))).build();
+            case WARD_REF -> EffectDef.builder(WARD_REF).lasting(30f)
+                    .component(new EffectComponents.AssetTags(GameplayTagContainer.of(WARDED))).build();
             default -> null;
         };
     }
@@ -108,9 +126,18 @@ public class EffectTasksGameTest {
     }
 
     private static Fixture fixture(GameTestHelper helper, CompoundTag graph) {
+        return fixture(helper, graph, null);
+    }
+
+    /** The same, the ability holding {@code ownedWhileActive} while it runs. */
+    private static Fixture fixture(GameTestHelper helper, CompoundTag graph, @Nullable String ownedWhileActive) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
-        AbilityDef def = AbilityDef.of(ABILITY, graph);
+        AbilityDef def = ownedWhileActive == null ? AbilityDef.of(ABILITY, graph)
+                : AbilityDef.of(ABILITY, graph, com.lowdragmc.entitystudio.core.ability.AbilitySettings.of(
+                        GameplayTagContainer.EMPTY, new GameplayTagRequirements(),
+                        GameplayTagContainer.parse(ownedWhileActive), GameplayTagContainer.EMPTY,
+                        GameplayTagContainer.EMPTY, "", ""));
         var assets = withAbilities(withEffects(clipLibrary(ref -> null, ref -> null), EffectTasksGameTest::effect),
                 ref -> ABILITY.equals(ref) ? def : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
@@ -249,15 +276,272 @@ public class EffectTasksGameTest {
         helper.succeed();
     }
 
-    /** ⚠️ <b>A task goes with its ability</b>: ended before the effect comes off, nothing is fired into it. */
+    /**
+     * ⚠️ <b>A task goes with its ability</b>: ended before the effect comes off, nothing is fired into it — and nothing
+     * of the task is left listening. The second is its own reading: three gates stop a leaked listener firing anything
+     * (the task's, the activation's, the cancel), so "nothing fired" alone would pass with the listener still there.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTaskGoesWithItsAbility(GameTestHelper helper) {
         Fixture f = fixture(helper, waitsForRemoval());
         f.system.tryActivateAbility(f.ability);
+        var buff = f.system.effectNamed(BUFF_REF);
+        assertTrue(helper, "while it waits, it listens to the buff", !buff.events().onEffectRemoved.isEmpty());
         f.system.endAbility(f.ability, true);
-        f.system.removeEffect(f.system.effectNamed(BUFF_REF).handle());
+        assertTrue(helper, "ended, it does not", buff.events().onEffectRemoved.isEmpty());
+        f.system.removeEffect(buff.handle());
         assertEq(helper, "the removal came after the ability ended, and fired nothing", 0f, f.marks(HEARD), EPS);
+        helper.succeed();
+    }
+
+    // ---- a delegate's chain runs inside the broadcast, as Unreal's VM runs it ----
+
+    /**
+     * ⚠️⚠️ <b>A chain that applies what its own task waits for is told once, not for ever</b> — Unreal's recursion
+     * guard ({@code AbilityTask_WaitGameplayEffectApplied.cpp:92-104}), which only works because the chain runs inside
+     * the broadcast: the second application arrives while the first is still being told, and is not.
+     *
+     * <pre>
+     *   [Activate] → Wait Gameplay Effect Applied To Self(asset query any(echo)) → Then → Apply(echo)
+     *                                                                             → On Applied → Apply(echo) → Apply(heard)
+     * </pre>
+     *
+     * <p>It used to queue the chain behind the run instead, where the guard was already let go: each echo was heard
+     * afresh and queued another, and the server's tick never came back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aChainThatAppliesWhatItsTaskWaitsForIsToldOnce(GameTestHelper helper) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addFunction(model, WaitGameplayEffectAppliedToSelfTask.class,
+                "waitGameplayEffectAppliedToSelfQuery", new Vector2f(200, 0));
+        wire(model, activate, "next", wait, "trigger");
+        setInputConstant(wait, "assetTagQuery", "any(" + ECHO.name() + ")");
+        NodeModel first = apply(model, ECHO_REF, 400, 0);
+        wire(model, wait, "next", first, "trigger");
+        NodeModel again = apply(model, ECHO_REF, 400, 200);
+        wire(model, wait, "onApplied", again, "trigger");
+        NodeModel heard = apply(model, HEARD_REF, 600, 200);
+        wire(model, again, "next", heard, "trigger");
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        assertEq(helper, "the echo went on twice: Then's, and the one its chain applied", 2f, f.marks(THEN), EPS);
+        assertEq(helper, "and was heard once — the second arrived inside the first's telling", 1f, f.marks(HEARD), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A delegate's chain runs before the End Ability that follows the broadcast</b> — Unreal's VM runs it inside
+     * the broadcast, while the ability is whole.
+     *
+     * <pre>
+     *   [Activate] → Wait Gameplay Effect Applied To Self(asset query any(echo), trigger once) → Then → Apply(echo) → End
+     *                On Applied → Branch(has state.task.casting) →true→ Apply(heard) / →false→ Apply(other)
+     * </pre>
+     *
+     * <p>It used to be queued behind the run, which had ended the ability by the time it came round: the chain read a
+     * body that no longer held what the ability holds.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDelegatesChainRunsBeforeTheEndThatFollowsIt(GameTestHelper helper) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addFunction(model, WaitGameplayEffectAppliedToSelfTask.class,
+                "waitGameplayEffectAppliedToSelfQuery", new Vector2f(200, 0));
+        wire(model, activate, "next", wait, "trigger");
+        setInputConstant(wait, "assetTagQuery", "any(" + ECHO.name() + ")");
+        setInputConstant(wait, "triggerOnce", true);
+        NodeModel echo = apply(model, ECHO_REF, 400, 0);
+        wire(model, wait, "next", echo, "trigger");
+        wire(model, echo, "next", end(model, 600, 0), "trigger");
+        NodeModel casting = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
+                new Vector2f(400, 350));
+        setInputConstant(casting, "tagToCheck", CASTING);
+        NodeModel whole = addNode(model, BranchNode.class, new Vector2f(600, 200));
+        wire(model, wait, "onApplied", whole, "in");
+        wire(model, casting, MemberNodes.RESULT, whole, "cond");
+        wire(model, whole, "trueExec", apply(model, HEARD_REF, 800, 150), "trigger");
+        wire(model, whole, "falseExec", apply(model, OTHER_REF, 800, 300), "trigger");
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()), CASTING);
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        assertEq(helper, "the chain ran while the ability still held its tag", 1f, f.marks(HEARD), EPS);
+        assertEq(helper, "not after it had let go", 0f, f.marks(OTHER), EPS);
+        assertTrue(helper, "and the ability ended down Then", !f.running());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An On End that takes off what its own task waits on is heard</b> — Unreal's ability is still active inside
+     * {@code K2_OnEndAbility} ({@code GameplayAbility.cpp:819}, inactive at {@code :847}), so its tasks still broadcast.
+     *
+     * <pre>
+     *   [Activate] → Apply(ward) → Wait For Gameplay Effect Removed →On Removed→ Apply(heard)
+     *   [On End]   → Remove Active Effects Matching Query(any(buff.task.warded))
+     * </pre>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOnEndThatTakesTheEffectOffIsHeardByItsOwnTask(GameTestHelper helper) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel ward = apply(model, WARD_REF, 200, 0);
+        wire(model, activate, "next", ward, "trigger");
+        NodeModel wait = addFunction(model, WaitGameplayEffectRemovedTask.class, "waitForGameplayEffectRemoved",
+                new Vector2f(400, 0));
+        wire(model, ward, "next", wait, "trigger");
+        wire(model, ward, MemberNodes.RESULT, wait, "handle");
+        wire(model, wait, "onRemoved", apply(model, HEARD_REF, 600, 0), "trigger");
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 300));
+        NodeModel cure = addFunction(model, AbilitySystemComponent.class, "removeActiveEffectsMatchingQuery",
+                new Vector2f(200, 300));
+        setInputConstant(cure, "query", "any(" + WARDED.name() + ")");
+        wire(model, ended, "next", cure, "trigger");
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        assertTrue(helper, "and waits on its ward", f.running() && f.system.effectNamed(WARD_REF) != null);
+        f.system.endAbility(f.ability, true);
+        assertTrue(helper, "its On End took the ward off", f.system.effectNamed(WARD_REF) == null);
+        assertEq(helper, "and its task heard it, inside On End", 1f, f.marks(HEARD), EPS);
+        helper.succeed();
+    }
+
+    // ---- a task of another mod's: a plain ScriptTask reaching its host through a hidden pin ----
+
+    /**
+     * <b>A task another mod could write</b>: not an ability task, a {@link ScriptTask} whose factory takes the run's
+     * {@link ScriptTaskHost} hidden — what it ends itself by — and whose delegate hands over nothing ({@code Void}).
+     * Pinged from outside, as a mod's own event would.
+     */
+    public static final class Ping implements ScriptTask {
+
+        /** Every ping waiting right now. */
+        static final List<Ping> WAITING = new java.util.ArrayList<>();
+
+        /** Pinged. */
+        @ScriptDelegate
+        public final MulticastDelegate<Void> onPing = new MulticastDelegate<>();
+
+        private final ScriptTaskHost host;
+        private final boolean once;
+
+        private Ping(ScriptTaskHost host, boolean once) {
+            this.host = host;
+            this.once = once;
+        }
+
+        /**
+         * Waits for a ping.
+         *
+         * @param host the run holding it
+         * @param once end after the first
+         * @return the task
+         */
+        @ScriptCallable
+        public static Ping waitForPing(@ScriptPin(hidden = true) ScriptTaskHost host, boolean once) {
+            return new Ping(host, once);
+        }
+
+        @Override
+        public void activate() {
+            WAITING.add(this);
+        }
+
+        @Override
+        public void cancel() {
+            WAITING.remove(this);
+        }
+
+        static void pingAll() {
+            for (Ping ping : List.copyOf(WAITING)) {
+                ping.onPing.broadcast(null);
+                if (ping.once) {
+                    ping.host.endTask(ping);
+                }
+            }
+        }
+    }
+
+    /**
+     * ⭐ <b>A task of another mod's is placed and run as ours are</b> — a node whose only outputs are {@code Then},
+     * {@code Async Task} and the delegate's (nothing handed over, so nothing more), and the host handed in hidden.
+     *
+     * <pre>
+     *   [Activate] → Wait For Ping(once = false) → On Ping → Apply(heard)
+     * </pre>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTaskAnotherModWritesIsPlacedAndRunAsOursAre(GameTestHelper helper) {
+        Ping.WAITING.clear();
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel ping = addFunction(model, Ping.class, "waitForPing", new Vector2f(300, 0));
+        wire(model, activate, "next", ping, "trigger");
+        wire(model, ping, "onPing", apply(model, HEARD_REF, 600, 0), "trigger");
+        assertTrue(helper, "placed as a task node",
+                ((com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel) ping).getNode()
+                        instanceof MemberNodes.CallTask);
+        java.util.Set<String> outputs = new java.util.HashSet<>(ping.getOutputsById().keySet());
+        assertEq(helper, "with Then, Async Task and On Ping, and nothing handed over",
+                java.util.Set.of(MemberNodes.NEXT, MemberNodes.RESULT, "onPing"), outputs);
+        assertTrue(helper, "and no pin for its host", !ping.getInputsById().containsKey("host"));
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        assertEq(helper, "and waits", 1, Ping.WAITING.size());
+        Ping.pingAll();
+        assertEq(helper, "a ping is heard", 1f, f.marks(HEARD), EPS);
+        Ping.pingAll();
+        assertEq(helper, "and every ping after it, while it waits", 2f, f.marks(HEARD), EPS);
+        f.system.endAbility(f.ability, true);
+        assertEq(helper, "ended with its ability", 0, Ping.WAITING.size());
+        helper.succeed();
+    }
+
+    /**
+     * One task per node: reached again while its task waits, the node cancels that one and starts another (doc 33
+     * §26.5), and a task that ends itself through its host leaves the node free to start one again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTaskNodeReachedAgainWaitsOnTheNewTask(GameTestHelper helper) {
+        Ping.WAITING.clear();
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel again = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+                new Vector2f(0, 300));
+        setOption(again, "name", "again");
+        NodeModel ping = addFunction(model, Ping.class, "waitForPing", new Vector2f(300, 300));
+        setInputConstant(ping, "once", true);
+        wire(model, again, "next", ping, "trigger");
+        wire(model, ping, "onPing", apply(model, HEARD_REF, 600, 300), "trigger");
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        var run = f.system.activation(f.ability);
+        run.callCustomScriptEvent("again", null);
+        Ping first = Ping.WAITING.getFirst();
+        run.callCustomScriptEvent("again", null);
+        assertEq(helper, "reached twice, one task waits", 1, Ping.WAITING.size());
+        assertTrue(helper, "the new one", Ping.WAITING.getFirst() != first);
+        Ping.pingAll();
+        assertEq(helper, "and the one ping is heard once", 1f, f.marks(HEARD), EPS);
+        assertEq(helper, "the task ended itself through its host", 0, Ping.WAITING.size());
+        assertTrue(helper, "and the node holds nothing", !run.hasTask(ping.getUid()));
+        run.callCustomScriptEvent("again", null);
+        assertEq(helper, "so it may start one again", 1, Ping.WAITING.size());
+        f.system.endAbility(f.ability, true);
         helper.succeed();
     }
 

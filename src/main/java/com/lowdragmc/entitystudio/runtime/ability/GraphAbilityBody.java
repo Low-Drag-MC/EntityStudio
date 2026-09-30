@@ -107,6 +107,11 @@ public final class GraphAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void resumeNow(AbilityActivation run, NodeModel node, @Nullable Object extra) {
+        runner.executeNow(run.context(extra), List.of(node));
+    }
+
+    @Override
     public EsScriptRunner runner() {
         return runner;
     }

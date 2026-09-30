@@ -594,7 +594,11 @@ public final class MemberNodes {
         @Override
         @Nullable
         protected MemberFunction lookUp(String ref) {
-            return ScriptMembers.function(ref);
+            MemberFunction function = ScriptMembers.function(ref);
+            // ⚠️ Not one that hands back a task: called as a plain function it would start the task and drop it, with
+            // nothing waiting and nothing said — a node saved before the function's class had delegates is a missing one
+            return function == null || ScriptMembers.returnsTask(function) || ScriptMembers.problemOf(function) != null
+                    ? null : function;
         }
 
         @Override
@@ -682,10 +686,10 @@ public final class MemberNodes {
      * broadcasts, each time it does, with the payload's properties on the outputs after them. {@code Async Task} is the
      * task itself (Unreal's {@code ExposedAsyncProxy}, which every gameplay task has).
      *
-     * <p>⚠️ A delegate the task broadcasts from inside its own activation — an invalid handle, answered at once — fires
-     * its output after {@code Then}'s chain rather than before it, as every wait here comes back: the run in progress
-     * finishes first ({@link com.lowdragmc.entitystudio.runtime.script.EsScriptRunner}). Unreal's VM runs it there and
-     * then.
+     * <p>A delegate's chain runs <b>inside the broadcast</b>, as Unreal's VM runs the event bound to it
+     * ({@link ScriptTaskHost#fireTask}): one the task broadcasts from inside its own activation — an invalid handle,
+     * answered at once — runs before {@code Then}, and one broadcast while the ability's graph is running is done
+     * before that run goes on, not queued behind it (where it used to run after the {@code End Ability} that followed).
      *
      * <p>⚠️ One task per node: reached again while its task still waits, the node cancels that one and starts another —
      * Unreal's would leave the first running beside the second, which a node keyed wait cannot hold.
@@ -711,7 +715,8 @@ public final class MemberNodes {
         @Nullable
         protected MemberFunction lookUp(String ref) {
             MemberFunction function = ScriptMembers.function(ref);
-            return function != null && ScriptMembers.isTask(function) ? function : null;
+            return function != null && ScriptMembers.isTask(function) && ScriptMembers.problemOf(function) == null
+                    ? function : null;
         }
 
         @Override
@@ -809,12 +814,12 @@ public final class MemberNodes {
             Object made = callFor(ctx.getExecutor()).startTask(function, ctx);
             if (made instanceof ScriptTask task) {
                 NodeModel node = ctx.getNode();
-                // each delegate comes back into this node through the run, as every wait does — Unreal's AddDynamic
-                // of a custom event per delegate, before the task is activated
+                // each delegate comes back into this node, there and then — Unreal's AddDynamic of a custom event per
+                // delegate, before the task is activated
                 for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
                     delegate.binder().bind(task,
-                            handed -> host.resume(node, new EsAbilityTasks.TaskResume(node, pin, handed)));
+                            handed -> tasks.fireTask(node, new EsAbilityTasks.TaskResume(node, pin, handed)));
                 }
                 tasks.beginTask(node.getUid(), task);
             }

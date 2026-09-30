@@ -103,6 +103,14 @@ public interface AbilityBody {
     }
 
     /**
+     * The same, <b>before returning</b> — even from inside a run of this body's graph: what a task's delegate does,
+     * which Unreal's VM runs inside the broadcast. Only called while the activation is still running or ending.
+     */
+    default void resumeNow(AbilityActivation run, NodeModel node, @Nullable Object extra) {
+        resume(run, node, extra);
+    }
+
+    /**
      * The runner, for {@code /es attr} and for tests that read a variable back.
      *
      * <p>⚠️ Debug only. Nothing in the runtime may branch on this being null — that is the whole

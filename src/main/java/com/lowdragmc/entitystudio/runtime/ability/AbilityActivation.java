@@ -15,15 +15,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -601,11 +597,21 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Whether a task this activation holds broadcasts what it heard — Unreal's
-     * {@code ShouldBroadcastAbilityTaskDelegates}, {@code Ability->IsActive()} ({@code AbilityTask.cpp:197-207}): not
-     * once the ability has ended.
+     * {@code ShouldBroadcastAbilityTaskDelegates}, {@code Ability->IsActive()} ({@code AbilityTask.cpp:197-207}): while
+     * it runs, and still inside {@code On End}, where Unreal's ability is active until {@code K2_OnEndAbility} has
+     * returned ({@code GameplayAbility.cpp:819}, {@code bIsActive = false} at {@code :847}) — an {@code On End} that
+     * takes off the effect its own task waits on hears it come off. Not once the end is through.
      */
     public boolean shouldBroadcastTaskDelegates() {
-        return !ended;
+        return isRunnable();
+    }
+
+    /** Runs the node's delegate chain there and then — see {@link ScriptTaskHost#fireTask}. */
+    @Override
+    public void fireTask(NodeModel node, Object extra) {
+        if (isRunnable()) {
+            body.resumeNow(this, node, extra);
+        }
     }
 
     /** Whether {@code node} is waiting on a task right now — what tells a re-trigger apart. */

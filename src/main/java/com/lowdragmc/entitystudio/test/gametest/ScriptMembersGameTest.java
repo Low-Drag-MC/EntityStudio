@@ -589,6 +589,11 @@ public final class ScriptMembersGameTest {
                 }
             }
         }
+        // what is only checked when a node would be placed — a task's delegates, a hidden parameter's rule — asked of
+        // every function of every table now, rather than whenever a menu happens to be built
+        for (ScriptMembers.ClassMembers members : ScriptMembers.all()) {
+            members.functions().forEach(ScriptMembers::problemOf);
+        }
         assertEq(helper, "no member of any table was refused a pin", List.of(), ScriptMembers.rejected());
         helper.succeed();
     }
