@@ -518,6 +518,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,
             com.lowdragmc.entitystudio.core.effects.ExecutionContext.class,
             com.lowdragmc.entitystudio.core.effects.ExecutionOutput.class,
+            com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo.class,
+            com.lowdragmc.entitystudio.core.effects.ActiveEffectEvents.StackChange.class,
             com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
             com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
             com.lowdragmc.entitystudio.runtime.combat.CombatLibrary.class,

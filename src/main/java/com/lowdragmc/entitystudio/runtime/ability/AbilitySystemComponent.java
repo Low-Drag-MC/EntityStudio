@@ -34,7 +34,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -168,6 +170,144 @@ public class AbilitySystemComponent extends ESComponent
             .build();
 
     /**
+     * <b>An effect was applied to this body</b> — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
+     * ({@link #onGameplayEffectAppliedToSelf}), heard on the ability system the script's object reaches.
+     *
+     * <p>⚠️ Unreal hands a Blueprint this only through {@code Wait Gameplay Effect Applied To Self} and its async
+     * action — the delegate itself is native. An entry is ours, as {@link #ON_TAG_CHANGED} is.
+     */
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF = ESEvent
+            .builder("entitystudio:ability_system/effect_applied_to_self",
+                    "es.event.ability_system.effect_applied_to_self", AbilitySystemComponent.class, EffectApplied.class)
+            .docs("kg.node.es_on_effect_applied_to_self")
+            .category("es.event.category.ability")
+            .providedBy("es.event.provider.ability_system")
+            .side(ESEvent.Side.SIMULATING)
+            .delegate(system -> system.appliedToSelf)
+            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
+            .param("source", Entity.class, "es.event.param.effect_source", EffectApplied::body)
+            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
+            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+            .build();
+
+    /**
+     * <b>This body applied an effect to one</b> — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
+     * ({@link #onGameplayEffectAppliedToTarget}): told on the applier's side, the effect's instigator's.
+     */
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_GAMEPLAY_EFFECT_APPLIED_TO_TARGET = ESEvent
+            .builder("entitystudio:ability_system/effect_applied_to_target",
+                    "es.event.ability_system.effect_applied_to_target", AbilitySystemComponent.class,
+                    EffectApplied.class)
+            .docs("kg.node.es_on_effect_applied_to_target")
+            .category("es.event.category.ability")
+            .providedBy("es.event.provider.ability_system")
+            .side(ESEvent.Side.SIMULATING)
+            .delegate(system -> system.appliedToTarget)
+            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
+            .param("target", Entity.class, "es.event.param.effect_target", EffectApplied::body)
+            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
+            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+            .build();
+
+    /**
+     * <b>An effect's tags and modifiers went on this body</b> — Unreal's
+     * {@code OnActiveGameplayEffectAddedDelegateToSelf} ({@link #onActiveGameplayEffectAddedToSelf}): a lasting effect
+     * that arrived awake, and every one that wakes.
+     */
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_ACTIVE_GAMEPLAY_EFFECT_ADDED = ESEvent
+            .builder("entitystudio:ability_system/active_effect_added",
+                    "es.event.ability_system.active_effect_added", AbilitySystemComponent.class, EffectApplied.class)
+            .docs("kg.node.es_on_active_effect_added")
+            .category("es.event.category.ability")
+            .providedBy("es.event.provider.ability_system")
+            .delegate(system -> system.addedToSelf)
+            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
+            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
+            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+            .build();
+
+    /**
+     * <b>An effect came off this body</b> — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}
+     * ({@link #onAnyGameplayEffectRemoved}).
+     */
+    public static final ESEvent<AbilitySystemComponent, EffectRemovalInfo> ON_GAMEPLAY_EFFECT_REMOVED = ESEvent
+            .builder("entitystudio:ability_system/effect_removed",
+                    "es.event.ability_system.effect_removed", AbilitySystemComponent.class, EffectRemovalInfo.class)
+            .docs("kg.node.es_on_effect_removed")
+            .category("es.event.category.ability")
+            .providedBy("es.event.provider.ability_system")
+            .delegate(system -> system.anyRemoved)
+            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                    (filter, info) -> info.activeEffect() != null && hasAssetTag(info.activeEffect().spec(), filter))
+            .param("effect", String.class, "es.event.param.effect",
+                    info -> info.activeEffect() == null ? "" : info.activeEffect().def().id())
+            .param("activeHandle", Integer.class, "es.event.param.active_handle",
+                    info -> info.activeEffect() == null ? 0 : info.activeEffect().handle())
+            .param("removalInfo", EffectRemovalInfo.class, "es.event.param.removal_info", info -> info)
+            .build();
+
+    /**
+     * <b>A periodic effect on this body executed</b> — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}
+     * ({@link #onPeriodicGameplayEffectExecuteOnSelf}). The authority's alone: nobody else runs a period.
+     */
+    public static final ESEvent<AbilitySystemComponent, EffectApplied> ON_PERIODIC_GAMEPLAY_EFFECT_EXECUTED = ESEvent
+            .builder("entitystudio:ability_system/periodic_effect_executed",
+                    "es.event.ability_system.periodic_effect_executed", AbilitySystemComponent.class,
+                    EffectApplied.class)
+            .docs("kg.node.es_on_periodic_effect_executed")
+            .category("es.event.category.ability")
+            .providedBy("es.event.provider.ability_system")
+            .side(ESEvent.Side.SERVER)
+            .delegate(system -> system.periodicOnSelf)
+            .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+            .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                    (filter, applied) -> hasAssetTag(applied.spec(), filter))
+            .param("source", Entity.class, "es.event.param.effect_source", EffectApplied::body)
+            .param("effect", String.class, "es.event.param.effect", applied -> applied.spec().def().id())
+            .param("spec", EffectSpec.class, "es.event.param.effect_spec", EffectApplied::spec)
+            .param("activeHandle", Integer.class, "es.event.param.active_handle", EffectApplied::activeHandle)
+            .build();
+
+    /**
+     * <b>An immunity on this body turned an effect away</b> — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
+     * ({@link #onImmunityBlockGameplayEffect}).
+     */
+    public static final ESEvent<AbilitySystemComponent, ImmunityBlocked> ON_GAMEPLAY_EFFECT_BLOCKED_BY_IMMUNITY =
+            ESEvent.builder("entitystudio:ability_system/effect_blocked_by_immunity",
+                            "es.event.ability_system.effect_blocked_by_immunity", AbilitySystemComponent.class,
+                            ImmunityBlocked.class)
+                    .docs("kg.node.es_on_effect_blocked_by_immunity")
+                    .category("es.event.category.ability")
+                    .providedBy("es.event.provider.ability_system")
+                    .side(ESEvent.Side.SIMULATING)
+                    .delegate(system -> system.immunityBlocked)
+                    .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
+                    .filter("assetTag", "es.event.filter.effect_asset_tag", EsTagTypeHandles.TAG,
+                            (filter, blocked) -> hasAssetTag(blocked.blockedSpec(), filter))
+                    .param("effect", String.class, "es.event.param.effect",
+                            blocked -> blocked.blockedSpec().def().id())
+                    .param("spec", EffectSpec.class, "es.event.param.effect_spec", ImmunityBlocked::blockedSpec)
+                    .param("immunityHandle", Integer.class, "es.event.param.immunity_handle",
+                            blocked -> blocked.immunity().handle())
+                    .build();
+
+    /** Whether the application carries {@code written}, or a tag under it, among its asset tags — a filter's test. */
+    private static boolean hasAssetTag(EffectSpec spec, String written) {
+        GameplayTag tag = GameplayTag.tryOf(written);
+        return tag != null && spec.allAssetTags().hasTag(tag);
+    }
+
+    /**
      * Which attribute sets this body is given when it loads — Unreal's {@code DefaultStartingData}
      * ({@code AbilitySystemComponent.h:208}), except that a set is a name rather than a C++ class.
      *
@@ -184,6 +324,10 @@ public class AbilitySystemComponent extends ESComponent
 
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
+
+    {
+        effects.setListener(new EffectEvents());
+    }
     /** A client's copies of the authority's effects, by the authority's handle — one map per field they come in. */
     private final Map<Integer, ActiveEffect> mirrored = new HashMap<>(0);
     private final Map<Integer, ActiveEffect> ownerMirrored = new HashMap<>(0);
@@ -990,7 +1134,8 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         EffectSpec spec = new EffectSpec(def, 1, context, attributes)
-                .fromLibrary(this::resolveEffect, this::calculation);
+                .fromLibrary(this::resolveEffect, this::calculation)
+                .captureSourceTags(ownedTags());
         for (var row : hit.actions().setByCaller) {
             if (row.tag.isValid()) {
                 spec.setByCaller(row.tag.name(), row.value);
@@ -2032,7 +2177,7 @@ public class AbilitySystemComponent extends ESComponent
                                 + "it is treated as free", ref);
                 continue;
             }
-            EffectSpec spec = new EffectSpec(cost, level, EffectContext.NONE, attributes);
+            EffectSpec spec = new EffectSpec(cost, level, EffectContext.NONE, attributes).captureSourceTags(ownedTags());
             for (EffectModifier modifier : cost.modifiers()) {
                 if (modifier.op() != ModOp.ADD_BASE) {
                     continue;
@@ -2399,6 +2544,160 @@ public class AbilitySystemComponent extends ESComponent
         return effects;
     }
 
+    // ---- what happens to effects, for whoever wants to hear (doc 33 §26) ----------------------
+
+    /**
+     * One application, as the ability system tells it — Unreal's {@code FOnGameplayEffectAppliedDelegate}
+     * ({@code AbilitySystemComponent.h:120}): the other ability system, the spec, the handle.
+     *
+     * @param abilitySystem whose, besides this one — on {@link #onGameplayEffectAppliedToSelf} and the periodic
+     *                      {@code OnSelf} the applier's (the effect's instigator's, null when it had none); on the
+     *                      {@code ToTarget} pair the receiver's; on {@link #onActiveGameplayEffectAddedToSelf} this
+     *                      one's own, as Unreal passes its {@code Owner}
+     * @param activeHandle  the active effect's handle — {@code 0} for an instant one, which Unreal's invalid
+     *                      {@code InstantExecutedHandle} is
+     */
+    public record EffectApplied(@Nullable AbilitySystemComponent abilitySystem, EffectSpec spec, int activeHandle) {
+
+        /** The other ability system's body, or null. */
+        @Nullable
+        public Entity body() {
+            return abilitySystem == null ? null : abilitySystem.hostEntity();
+        }
+    }
+
+    /**
+     * An application an immunity turned away — Unreal's {@code FImmunityBlockGE} ({@code AbilitySystemComponent.h:74}).
+     *
+     * @param blockedSpec what was turned away
+     * @param immunity    the effect on this body that did it
+     */
+    public record ImmunityBlocked(EffectSpec blockedSpec, ActiveEffect immunity) {
+    }
+
+    private final transient MulticastDelegate<EffectApplied> appliedToSelf = new MulticastDelegate<>();
+    private final transient MulticastDelegate<EffectApplied> appliedToTarget = new MulticastDelegate<>();
+    private final transient MulticastDelegate<EffectApplied> addedToSelf = new MulticastDelegate<>();
+    private final transient MulticastDelegate<EffectApplied> periodicOnSelf = new MulticastDelegate<>();
+    private final transient MulticastDelegate<EffectApplied> periodicOnTarget = new MulticastDelegate<>();
+    private final transient MulticastDelegate<EffectRemovalInfo> anyRemoved = new MulticastDelegate<>();
+    private final transient MulticastDelegate<ImmunityBlocked> immunityBlocked = new MulticastDelegate<>();
+
+    /**
+     * An effect was applied to this body — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
+     * ({@code AbilitySystemComponent.cpp:1170}): an instant one, a new lasting one, a stack onto one already here;
+     * after the effects it brought with it. Where the application is made — the authority, or the client predicting
+     * it — and never for a client's copy of the authority's, as Unreal's replication never calls it.
+     */
+    public MulticastDelegate<EffectApplied> onGameplayEffectAppliedToSelf() {
+        return appliedToSelf;
+    }
+
+    /**
+     * This body applied an effect to one — Unreal's {@code OnGameplayEffectAppliedDelegateToTarget}
+     * ({@code AbilitySystemComponent.cpp:1173-1176}), told on the effect's instigator by the receiver: right after the
+     * receiver's own {@link #onGameplayEffectAppliedToSelf}. Nothing when the context names no instigator with an
+     * ability system on this side.
+     */
+    public MulticastDelegate<EffectApplied> onGameplayEffectAppliedToTarget() {
+        return appliedToTarget;
+    }
+
+    /**
+     * An effect's tags and modifiers went on this body — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}
+     * ({@code GameplayEffect.cpp:4740}). ⚠️ What that means is narrower than its name: a lasting effect that arrives
+     * awake, and <b>every time one wakes</b>; not a stack, not an effect that arrives dormant. Told on every copy,
+     * a client's copy of the authority's included, which Unreal's {@code PostReplicatedAdd} goes through too.
+     */
+    public MulticastDelegate<EffectApplied> onActiveGameplayEffectAddedToSelf() {
+        return addedToSelf;
+    }
+
+    /**
+     * A periodic effect on this body executed — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}
+     * ({@code GameplayEffect.cpp:4788}). The authority's alone: nobody else runs a period.
+     */
+    public MulticastDelegate<EffectApplied> onPeriodicGameplayEffectExecuteOnSelf() {
+        return periodicOnSelf;
+    }
+
+    /** And on its instigator — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnTarget} ({@code :4789-4792}). */
+    public MulticastDelegate<EffectApplied> onPeriodicGameplayEffectExecuteOnTarget() {
+        return periodicOnTarget;
+    }
+
+    /**
+     * An effect came off this body — Unreal's {@code OnAnyGameplayEffectRemovedDelegate} ({@code GameplayEffect.cpp:4946}),
+     * after its tags and modifiers are gone and after the effect's own {@code OnEffectRemoved}. On every copy.
+     */
+    public MulticastDelegate<EffectRemovalInfo> onAnyGameplayEffectRemoved() {
+        return anyRemoved;
+    }
+
+    /**
+     * An immunity on this body turned an application away — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}.
+     */
+    public MulticastDelegate<ImmunityBlocked> onImmunityBlockGameplayEffect() {
+        return immunityBlocked;
+    }
+
+    /**
+     * What happens to the effect under {@code handle} — Unreal's {@code OnGameplayEffectRemoved_InfoDelegate},
+     * {@code OnGameplayEffectStackChangeDelegate}, {@code OnGameplayEffectTimeChangeDelegate} and
+     * {@code OnGameplayEffectInhibitionChangeDelegate} in one ({@code AbilitySystemComponent.cpp:680-708}); null when
+     * no effect is on the body under it, as theirs is.
+     */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.effects.ActiveEffectEvents activeEffectEvents(int handle) {
+        ActiveEffect effect = effects.byHandle(handle);
+        return effect == null ? null : effect.events();
+    }
+
+    /** The ability system of the effect's instigator on this side, or null — Unreal's {@code GetInstigatorAbilitySystemComponent}. */
+    @Nullable
+    private AbilitySystemComponent instigatorOf(EffectSpec spec) {
+        Entity instigator = spec.context().instigator(level());
+        return instigator == null ? null : AbilitySystems.of(instigator);
+    }
+
+    /** The container's half of the delegates above. */
+    private final class EffectEvents implements ActiveEffects.Listener {
+
+        @Override
+        public void applied(EffectSpec spec, int handle) {
+            AbilitySystemComponent instigator = instigatorOf(spec);
+            appliedToSelf.broadcast(new EffectApplied(instigator, spec, handle));
+            if (instigator != null) {
+                instigator.appliedToTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, spec, handle));
+            }
+        }
+
+        @Override
+        public void added(ActiveEffect effect) {
+            addedToSelf.broadcast(new EffectApplied(AbilitySystemComponent.this, effect.spec(), effect.handle()));
+        }
+
+        @Override
+        public void periodicExecuted(ActiveEffect effect) {
+            AbilitySystemComponent instigator = instigatorOf(effect.spec());
+            periodicOnSelf.broadcast(new EffectApplied(instigator, effect.spec(), effect.handle()));
+            if (instigator != null) {
+                instigator.periodicOnTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, effect.spec(),
+                        effect.handle()));
+            }
+        }
+
+        @Override
+        public void removed(ActiveEffect effect, EffectRemovalInfo info) {
+            anyRemoved.broadcast(info);
+        }
+
+        @Override
+        public void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {
+            AbilitySystemComponent.this.immunityBlocked.broadcast(new ImmunityBlocked(blocked, immunity));
+        }
+    }
+
     /**
      * ⚠️⚠️ <b>Both sides tick, and a client's copies only decide whether they are inhibited.</b> A client
      * running the clock would expire its own copy of a buff a fraction before or after the server did,
@@ -2553,6 +2852,11 @@ public class AbilitySystemComponent extends ESComponent
                         addLooseTag(tag, 1, now);
                         removeLooseTag(tag, 1, was);
                     }
+                }
+                // and the ones this application granted on top (EffectSpec.dynamicGrantedTags), held the same way
+                for (GameplayTag tag : effect.spec().dynamicGrantedTags()) {
+                    addLooseTag(tag, 1, now);
+                    removeLooseTag(tag, 1, was);
                 }
             }
         }
@@ -2867,6 +3171,7 @@ public class AbilitySystemComponent extends ESComponent
                 // ⚠️ THIS body's library, unusually — an incoming hit's effect is configured on the
                 // victim ({@link #incomingDamageEffect}), so the victim is the applier here.
                 .fromLibrary(this::resolveEffect, this::calculation)
+                .captureSourceTags(from == null ? null : from.ownedTags())
                 .setByCaller(caller, raw);
         float[] result = {0f};
         effects.applyInto(spec, attacker == null ? 0 : attacker.getId(), new ActiveEffects.MetaSink() {
@@ -2997,7 +3302,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     public EffectSpec makeOutgoingSpec(EffectDef effect, int level, @Nullable EffectContext context) {
         return new EffectSpec(effect, level, context == null ? EffectContext.NONE : context, attributes)
-                .fromLibrary(this::resolveEffect, this::calculation);
+                .fromLibrary(this::resolveEffect, this::calculation)
+                .captureSourceTags(ownedTags());
     }
 
     // ---- effects, from a script (doc 47): the body the call is made on is the SOURCE ----
@@ -3273,6 +3579,7 @@ public class AbilitySystemComponent extends ESComponent
         EffectSpec spec = new EffectSpec(def, level, scriptEffectContext(context), attributes)
                 // the library it came out of travels with it, so what this one names is looked up where it was
                 .fromLibrary(this::resolveEffect, this::calculation)
+                .captureSourceTags(ownedTags())
                 .withStacks(stacks);
         return applySpecFromScript(context, spec, receiver, what);
     }
@@ -3385,6 +3692,7 @@ public class AbilitySystemComponent extends ESComponent
                 // snapshots the victim's armour would otherwise read the first victim's for all of them.
                 EffectSpec spec = new EffectSpec(effect, level, entry.addTo(context, false), attributes)
                         .fromLibrary(this::resolveEffect, this::calculation)
+                        .captureSourceTags(ownedTags())
                         .withStacks(stacks);
                 AbilitySystemComponent victim = AbilitySystems.of(actor);
                 if (victim != null) {
@@ -4730,7 +5038,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * What Unreal replicates of each active effect ({@code GameplayEffect.h:1203-1290, 1419-1431}): the effect, its
      * level, its stack count, the clock as a length and the game tick it started, the period, each modifier row's
-     * number for one stack, the dynamic asset tags and the context — under the authority's handle, which a client
+     * number for one stack, the dynamic asset and granted tags and the context — under the authority's handle, which a client
      * files its copy by and never uses as its own. Not sent, as in Unreal: set-by-caller values, captures, whether
      * it is inhibited.
      */
@@ -4761,6 +5069,9 @@ public class AbilitySystemComponent extends ESComponent
                 out.f32(single[i]);
             }
             TagWire.write(out, effect.spec().dynamicAssetTags());
+            // a copy holds them as the authority does, as it holds the effect's own granted tags
+            // (DynamicGrantedTags is replicated, GameplayEffect.h:1238-1240)
+            TagWire.write(out, effect.spec().dynamicGrantedTags());
             byte[] context = contextWire.computeIfAbsent(effect.handle(),
                     handle -> encodeContext(effect.spec().context()));
             out.bytes(context, 0, context.length);
@@ -4792,6 +5103,8 @@ public class AbilitySystemComponent extends ESComponent
             }
             GameplayTagContainer assetTags = new GameplayTagContainer();
             TagWire.read(in, assetTags);
+            GameplayTagContainer grantedTags = new GameplayTagContainer();
+            TagWire.read(in, grantedTags);
             byte[] context = in.bytes();
 
             ActiveEffect copy = copies.remove(handle);
@@ -4811,7 +5124,8 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             EffectSpec spec = new EffectSpec(def, level, decodeContext(context), null)
-                    .addDynamicAssetTags(assetTags);
+                    .addDynamicAssetTags(assetTags)
+                    .addDynamicGrantedTags(grantedTags);
             kept.put(handle, effects.addMirror(handle, spec, sourceId, stacks, duration, startTick, period, single));
         }
         for (ActiveEffect gone : copies.values()) {

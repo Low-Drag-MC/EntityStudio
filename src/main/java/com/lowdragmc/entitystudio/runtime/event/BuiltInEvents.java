@@ -38,6 +38,12 @@ final class BuiltInEvents {
         ESEvents.register(MontageEvents.NOTIFY_END);
         // the ability system
         ESEvents.register(AbilitySystemComponent.ON_TAG_CHANGED);
+        ESEvents.register(AbilitySystemComponent.ON_GAMEPLAY_EFFECT_APPLIED_TO_SELF);
+        ESEvents.register(AbilitySystemComponent.ON_GAMEPLAY_EFFECT_APPLIED_TO_TARGET);
+        ESEvents.register(AbilitySystemComponent.ON_ACTIVE_GAMEPLAY_EFFECT_ADDED);
+        ESEvents.register(AbilitySystemComponent.ON_GAMEPLAY_EFFECT_REMOVED);
+        ESEvents.register(AbilitySystemComponent.ON_PERIODIC_GAMEPLAY_EFFECT_EXECUTED);
+        ESEvents.register(AbilitySystemComponent.ON_GAMEPLAY_EFFECT_BLOCKED_BY_IMMUNITY);
         // the mover
         ESEvents.register(MovementComponent.ON_GAMEPLAY_TAG_ADDED);
         ESEvents.register(MovementComponent.ON_GAMEPLAY_TAG_REMOVED);

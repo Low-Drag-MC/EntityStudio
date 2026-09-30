@@ -92,6 +92,30 @@ public final class EffectSpec {
     private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicAssetTags =
             new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
 
+    /**
+     * <b>Tags this one application grants on top of its effect's own</b> — Unreal's {@code DynamicGrantedTags}
+     * ({@code GameplayEffect.h:1238-1240}): held on the target for as long as the effect is on and awake, exactly as
+     * the effect's {@code Grant Tags To Target} are ({@code GameplayEffect.cpp:4658-4680}, {@code :4971-4986}) — real
+     * owned tags, which every tag requirement sees. What lets one {@code Buff} asset be a buff "from the fire totem".
+     */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicGrantedTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
+    /**
+     * What the applier held when this was made — Unreal's {@code CapturedSourceTags}' actor tags, captured with the
+     * source's attributes ({@code FGameplayEffectSpec::CaptureDataFromSource}). Empty for a spec with no applier.
+     */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer capturedSourceTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
+    /**
+     * What the receiver held when this was applied, before the effect's own tags went on — Unreal's
+     * {@code CapturedTargetTags} ({@code GameplayEffect.cpp:4382}, before the add at {@code :4557}). Written by each
+     * application: a spec applied to several bodies holds the last one's.
+     */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer capturedTargetTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
     public EffectSpec(EffectDef def, int level, EffectContext context,
                       @Nullable AttributeContainer source) {
         this.def = def;
@@ -143,6 +167,70 @@ public final class EffectSpec {
     /** The effect's own asset tags and this application's — Unreal's {@code GetAllAssetTags}. */
     public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer allAssetTags() {
         var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        all.addAll(def.assetTags());
+        all.addAll(dynamicAssetTags);
+        return all;
+    }
+
+    /** Unreal's {@code DynamicGrantedTags.AppendTags} — see {@link #dynamicGrantedTags()}. */
+    public EffectSpec addDynamicGrantedTags(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
+        dynamicGrantedTags.addAll(tags);
+        return this;
+    }
+
+    /** The tags this application grants on top of its effect's — see the field. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicGrantedTags() {
+        return dynamicGrantedTags;
+    }
+
+    /** The tags the effect grants and this application's — Unreal's {@code GetAllGrantedTags}. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer allGrantedTags() {
+        var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        for (EffectComponents.GrantTagsToTarget granted : EffectComponents.of(def, EffectComponents.GrantTagsToTarget.class)) {
+            all.addAll(granted.tags());
+        }
+        all.addAll(dynamicGrantedTags);
+        return all;
+    }
+
+    /** Captures what the applier holds now — see {@link #capturedSourceTags()}. Replaces what was captured before. */
+    public EffectSpec captureSourceTags(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer held) {
+        capturedSourceTags.set(held);
+        sourceTagsCaptured = true;
+        return this;
+    }
+
+    /** What the applier held when this was made. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer capturedSourceTags() {
+        return capturedSourceTags;
+    }
+
+    /** Whether an applier's tags were captured at all — a spec made by a test or by nobody has none to have. */
+    public boolean hasCapturedSourceTags() {
+        return sourceTagsCaptured;
+    }
+
+    private boolean sourceTagsCaptured;
+
+    /** Captures what the receiver holds now, before the effect goes on — see {@link #capturedTargetTags()}. */
+    public void captureTargetTags(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer held) {
+        capturedTargetTags.set(held);
+    }
+
+    /** What the receiver held when this was last applied, before the effect went on. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer capturedTargetTags() {
+        return capturedTargetTags;
+    }
+
+    /**
+     * The applier's tags and what this application says about itself — Unreal's
+     * {@code CapturedSourceTags.GetAggregatedTags()}: the actor's, and the spec's own, which are the effect's asset
+     * tags and this application's ({@code GameplayEffect.cpp:1705}, {@code :1966-1976}). What a source tag requirement
+     * is asked of.
+     */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer aggregatedSourceTags() {
+        var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+        all.addAll(capturedSourceTags);
         all.addAll(def.assetTags());
         all.addAll(dynamicAssetTags);
         return all;

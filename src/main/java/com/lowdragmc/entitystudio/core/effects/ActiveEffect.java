@@ -231,6 +231,30 @@ public final class ActiveEffect {
     }
 
     /**
+     * What happens to this effect, for whoever wants to hear it — Unreal's {@code FActiveGameplayEffect::EventSet},
+     * reached as its {@code OnGameplayEffectRemoved_InfoDelegate} / {@code OnGameplayEffectStackChangeDelegate} /
+     * {@code …TimeChangeDelegate} / {@code …InhibitionChangeDelegate} are. Made the first time it is asked for: most
+     * effects come and go with nobody listening.
+     */
+    public ActiveEffectEvents events() {
+        ActiveEffectEvents made = events;
+        if (made == null) {
+            made = new ActiveEffectEvents();
+            events = made;
+        }
+        return made;
+    }
+
+    /** The events, or null while nobody has asked for them — what the container tells without making them. */
+    @Nullable
+    ActiveEffectEvents eventsIfAny() {
+        return events;
+    }
+
+    @Nullable
+    private ActiveEffectEvents events;
+
+    /**
      * ⚠️ Dormant, not gone. Its modifiers are out of the aggregators and its ticks do nothing, but its
      * clocks run on, and its stacks and its handle are all still here.
      */

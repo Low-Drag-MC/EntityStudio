@@ -115,6 +115,61 @@ public final class ActiveEffects {
         }
     }
 
+    /**
+     * <b>What happens to any effect on this body</b> — the container's half of the ability system's effect delegates
+     * ({@code AbilitySystemComponent.h:517-530}), told by whoever owns it. What happens to one effect is on that
+     * effect ({@link ActiveEffect#events()}).
+     *
+     * <p>⚠️ Each is told where Unreal tells it, on the copies Unreal tells it on: an application only where it is
+     * made — the authority, or a client predicting it — never for a client's copy of the authority's; the rest on every
+     * copy that holds the effect.
+     */
+    public interface Listener {
+
+        /**
+         * An application went through — Unreal's {@code OnGameplayEffectAppliedDelegateToSelf}
+         * ({@code AbilitySystemComponent.cpp:1170}): an instant one, a new effect, or a stack onto one already here;
+         * after what it brought with it. Not a periodic execution, and never a client's copy.
+         *
+         * @param handle the active effect's handle, or {@code 0} for an instant one — which Unreal's invalid
+         *               {@code InstantExecutedHandle} is
+         */
+        default void applied(EffectSpec spec, int handle) {
+        }
+
+        /**
+         * An effect's tags and modifiers went on — Unreal's {@code OnActiveGameplayEffectAddedDelegateToSelf}
+         * ({@code GameplayEffect.cpp:4740}): a new effect that is awake, and <b>every time one wakes</b>; not a stack,
+         * and not an effect that arrives dormant. On a client's copy too.
+         */
+        default void added(ActiveEffect effect) {
+        }
+
+        /** One periodic execution — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf} ({@code :4788}). */
+        default void periodicExecuted(ActiveEffect effect) {
+        }
+
+        /** An effect came off — Unreal's {@code OnAnyGameplayEffectRemovedDelegate} ({@code :4946}). */
+        default void removed(ActiveEffect effect, EffectRemovalInfo info) {
+        }
+
+        /**
+         * An immunity on this body turned an application away — Unreal's {@code OnImmunityBlockGameplayEffectDelegate}
+         * ({@code ImmunityGameplayEffectComponent.cpp:61-69}).
+         */
+        default void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {
+        }
+    }
+
+    private static final Listener NO_LISTENER = new Listener() {
+    };
+    private Listener listener = NO_LISTENER;
+
+    /** Who hears what happens to every effect here — the owner; nobody by default. */
+    public void setListener(@Nullable Listener listener) {
+        this.listener = listener == null ? NO_LISTENER : listener;
+    }
+
     /** What a client's prediction is told, so that it can take back what it made when its key resolves. */
     public interface PredictionSink {
         /** An entry the prediction made. */
@@ -157,12 +212,19 @@ public final class ActiveEffects {
         if (!active.contains(effect)) {
             return;
         }
+        int before = effect.stacks();
         if (effect.isMirror()) {
+            long startTick = effect.startTick();
+            float duration = effect.durationSeconds();
             boolean moved = effect.stacks() != effect.replicatedStacks();
             effect.restoreReplicated();
             if (moved && !effect.isInhibited()) {
                 removeModifiers(effect);
                 addModifiers(effect);
+            }
+            tellStacks(effect, before);
+            if (effect.startTick() != startTick || Float.compare(effect.durationSeconds(), duration) != 0) {
+                tellTime(effect);
             }
             return;
         }
@@ -175,6 +237,7 @@ public final class ActiveEffects {
             removeModifiers(effect);
             addModifiers(effect);
         }
+        tellStacks(effect, before);
     }
 
     public List<ActiveEffect> list() {
@@ -208,7 +271,9 @@ public final class ActiveEffects {
         if (predicting != null && def.isPeriodic()) {
             return -1;   // "Don't allow prediction of periodic effects" (AbilitySystemComponent.cpp:1021-1033)
         }
-        if (isImmune(spec)) {
+        ActiveEffect immunity = immunityTo(spec);
+        if (immunity != null) {
+            listener.immunityBlocked(spec, immunity);
             return -1;
         }
         for (EffectComponent component : def.components()) {
@@ -216,6 +281,8 @@ public final class ActiveEffects {
                 return -1;
             }
         }
+        // what the receiver held before any of this effect's own tags went on (GameplayEffect.cpp:4382)
+        spec.captureTargetTags(target.ownedTags());
 
         // ⚠️ Every application tells the components it happened, whatever the duration — see
         // EffectComponent.onApplied for why that is a different moment from onAdded.
@@ -234,6 +301,7 @@ public final class ActiveEffects {
                 component.onExecuted(target, spec);
             }
             applyAdditional(spec, true);
+            listener.applied(spec, 0);
             return 0;
         }
 
@@ -243,6 +311,9 @@ public final class ActiveEffects {
             int handle = stackOnto(existing, spec);
             if (predicting != null && existing.stacks() > before) {
                 predicting.stacked(existing, existing.stacks() - before);
+            }
+            if (handle >= 0) {
+                listener.applied(spec, handle);
             }
             return handle;
         }
@@ -279,33 +350,71 @@ public final class ActiveEffects {
         // ⚠️ Only when it is actually inhibited: calling it with `false` would run `addModifiers`
         // here and again in the branch below, installing everything twice.
         if (!allowed) {
-            setInhibited(effect, true);
+            // ⚠️ Untold: an effect that arrives dormant was never awake, and Unreal's goes from "inhibited" to
+            // "inhibited" and tells nobody (AbilitySystemComponent.cpp:362-405)
+            setInhibited(effect, true, false);
             // nothing is installed, but a client's copy may decide otherwise and needs the numbers
             evaluate(effect);
         }
         if (allowed) {
             addModifiers(effect);
+            grantDynamicTags(effect, true);
+            listener.added(effect);
             if (def.isPeriodic() && def.executeOnApplication()) {
                 execute(spec, effect.stacks());
             }
         }
         applyAdditional(spec, true);
+        listener.applied(spec, effect.handle());
         return effect.handle();
     }
 
-    /** Whether anything already on this body turns {@code incoming} away. */
-    private boolean isImmune(EffectSpec incoming) {
+    /** The awake immunity on this body that turns {@code incoming} away, or null. */
+    @Nullable
+    private ActiveEffect immunityTo(EffectSpec incoming) {
         for (ActiveEffect effect : active) {
             if (effect.isInhibited()) {
                 continue;   // a dormant immunity does not protect
             }
             for (var immunity : EffectComponents.of(effect.def(), EffectComponents.Immunity.class)) {
                 if (immunity.blocks(incoming)) {
-                    return true;
+                    return effect;
                 }
             }
         }
-        return false;
+        return null;
+    }
+
+    /**
+     * Holds or lets go of the tags this application grants on top of its effect's — {@link EffectSpec#dynamicGrantedTags},
+     * which Unreal puts on and takes off beside the effect's own ({@code GameplayEffect.cpp:4663-4664},
+     * {@code :4985-4986}): while it is on and awake.
+     */
+    private void grantDynamicTags(ActiveEffect effect, boolean grant) {
+        for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : effect.spec().dynamicGrantedTags()) {
+            if (grant) {
+                target.addTag(tag, 1);
+            } else {
+                target.removeTag(tag, 1);
+            }
+        }
+    }
+
+    // ---- telling what happened to one effect ----
+
+    private void tellStacks(ActiveEffect effect, int before) {
+        ActiveEffectEvents events = effect.eventsIfAny();
+        if (events != null && effect.stacks() != before) {
+            events.onStackChanged.broadcast(new ActiveEffectEvents.StackChange(effect.handle(), effect.stacks(), before));
+        }
+    }
+
+    private void tellTime(ActiveEffect effect) {
+        ActiveEffectEvents events = effect.eventsIfAny();
+        if (events != null) {
+            events.onTimeChanged.broadcast(new ActiveEffectEvents.TimeChange(effect.handle(), effect.startTick(),
+                    effect.durationSeconds()));
+        }
     }
 
     /** The active effect a second application would stack onto, or null. */
@@ -330,6 +439,9 @@ public final class ActiveEffects {
      */
     private int stackOnto(ActiveEffect effect, EffectSpec spec) {
         EffectDef def = spec.def();
+        int before = effect.stacks();
+        long startTick = effect.startTick();
+        float duration = effect.durationSeconds();
         boolean atLimit = def.stackLimit() > 0 && effect.stacks() >= def.stackLimit();
         if (atLimit) {
             // ⚠️ Overflow fires whether or not the application is denied — "at five stacks it
@@ -361,6 +473,12 @@ public final class ActiveEffects {
             removeModifiers(effect);
             addModifiers(effect);
         }
+        // the clock first, then the count — Unreal's OnDurationChange (GameplayEffect.cpp:4478) before its
+        // OnStackCountChange (:4549-4552)
+        if (effect.startTick() != startTick || Float.compare(effect.durationSeconds(), duration) != 0) {
+            tellTime(effect);
+        }
+        tellStacks(effect, before);
         return effect.handle();
     }
 
@@ -419,8 +537,13 @@ public final class ActiveEffects {
         // fresh from the context and the level ({@code FConditionalGameplayEffect::CreateSpec}), so
         // a live capture inside the follow-up is live. Handing it the frozen copy would freeze it
         // twice and make every follow-up read the world as it was at the original application.
-        return new EffectSpec(def, from.level(), from.context(), from.liveSource())
+        EffectSpec derived = new EffectSpec(def, from.level(), from.context(), from.liveSource())
                 .fromLibrary(from.library(), from.calculationLibrary());
+        // the same applier, as Unreal's spec made from the same context captures it again from its instigator
+        if (from.hasCapturedSourceTags()) {
+            derived.captureSourceTags(from.capturedSourceTags());
+        }
+        return derived;
     }
 
     @Nullable
@@ -476,7 +599,7 @@ public final class ActiveEffects {
             // removing by tags is the authority's, a client's predictions included
             // (TargetTagRequirementsGameplayEffectComponent.cpp:31, 137)
             if (requirements != null && target.hasAuthority() && requirements.shouldRemove(target)) {
-                changed |= remove(effect.handle());
+                changed |= remove(effect, true, false);
                 continue;
             }
             boolean woke = false;
@@ -566,6 +689,7 @@ public final class ActiveEffects {
         for (EffectComponent component : effect.def().components()) {
             component.onExecuted(target, effect.spec());
         }
+        listener.periodicExecuted(effect);
     }
 
     /**
@@ -592,13 +716,15 @@ public final class ActiveEffects {
     /** What happens when a lasting effect's clock runs out. */
     private void expire(ActiveEffect effect) {
         EffectDef def = effect.def();
+        // ⚠️ Not premature: it ran its course (GameplayEffect.cpp:5462, 5487)
         if (def.stacking() == Stacking.Type.NONE || effect.stacks() <= 1) {
-            remove(effect.handle());
+            remove(effect, false, false);
             return;
         }
         switch (def.stackExpiration()) {
-            case CLEAR_ENTIRE_STACK -> remove(effect.handle());
+            case CLEAR_ENTIRE_STACK -> remove(effect, false, false);
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
+                int before = effect.stacks();
                 effect.setStacks(effect.stacks() - 1);
                 effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
                 // an inhibited effect's clock runs out too, and has nothing installed to re-scale
@@ -606,35 +732,63 @@ public final class ActiveEffects {
                     removeModifiers(effect);
                     addModifiers(effect);
                 }
+                tellTime(effect);
+                tellStacks(effect, before);
             }
-            case REFRESH_DURATION ->
-                    effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
+            case REFRESH_DURATION -> {
+                effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
+                tellTime(effect);
+            }
         }
     }
 
     // ---- removing ---------------------------------------------------------------------------
 
-    /** @return true if there was one to take off */
+    /**
+     * Takes an effect off before it ran out — Unreal's {@code RemoveActiveGameplayEffect}, a premature removal
+     * ({@code GameplayEffect.cpp:4753}).
+     *
+     * @return true if there was one to take off
+     */
     public boolean remove(int handle) {
         ActiveEffect effect = byHandle(handle);
-        if (effect == null) {
-            return false;
-        }
+        return effect != null && remove(effect, true, false);
+    }
+
+    /**
+     * Takes {@code effect} off: its modifiers, what its components hold, and then tells whoever listens — Unreal's
+     * {@code InternalOnActiveGameplayEffectRemoved} ({@code GameplayEffect.cpp:4920-4947}): the tags and the
+     * modifiers are gone by the time {@code OnEffectRemoved} and then {@code OnAnyGameplayEffectRemovedDelegate} are
+     * told.
+     */
+    private boolean remove(ActiveEffect effect, boolean premature, boolean predictionRejected) {
         if (effect.isMirror()) {
             return removeMirror(effect);   // a copy comes off as a copy: what removal brings is the authority's
         }
-        active.remove(effect);
+        if (!active.remove(effect)) {
+            return false;
+        }
         if (!effect.isInhibited()) {
             removeModifiers(effect);
+            grantDynamicTags(effect, false);
         }
         for (EffectComponent component : effect.def().components()) {
             component.onRemoved(target, effect);
         }
+        tellRemoved(effect, EffectRemovalInfo.of(effect, premature, predictionRejected));
         // what a removal brings is the authority's to apply (AdditionalEffectsGameplayEffectComponent.cpp:15)
         if (target.hasAuthority()) {
             applyAdditional(effect.spec(), false);
         }
         return true;
+    }
+
+    private void tellRemoved(ActiveEffect effect, EffectRemovalInfo info) {
+        ActiveEffectEvents events = effect.eventsIfAny();
+        if (events != null) {
+            events.onEffectRemoved.broadcast(info);
+        }
+        listener.removed(effect, info);
     }
 
     /** Takes off every effect whose <b>asset tags</b> match — a cure, a dispel. */
@@ -644,7 +798,7 @@ public final class ActiveEffects {
         }
         int removed = 0;
         for (ActiveEffect effect : List.copyOf(active)) {
-            if (query.matches(effect.def().assetTags()) && remove(effect.handle())) {
+            if (query.matches(effect.def().assetTags()) && remove(effect, true, false)) {
                 removed++;
             }
         }
@@ -654,7 +808,7 @@ public final class ActiveEffects {
     /** Everything off — the body is going away. */
     public void clear() {
         for (ActiveEffect effect : List.copyOf(active)) {
-            remove(effect.handle());
+            remove(effect, true, false);
         }
     }
 
@@ -683,8 +837,11 @@ public final class ActiveEffects {
         }
         if (allowed) {
             addModifiers(effect);
+            grantDynamicTags(effect, true);
+            // Unreal's PostReplicatedAdd goes through the same add (GameplayEffect.cpp:2885)
+            listener.added(effect);
         } else {
-            setInhibited(effect, true);
+            setInhibited(effect, true, false);
         }
         return effect;
     }
@@ -698,10 +855,11 @@ public final class ActiveEffects {
      */
     public boolean updateMirror(ActiveEffect effect, int stacks, float durationSeconds, long startTick,
                                 float periodSeconds, float[] evaluated) {
-        boolean clock = effect.startTick() != startTick
-                || Float.compare(effect.durationSeconds(), durationSeconds) != 0
-                || Float.compare(effect.periodSeconds(), periodSeconds) != 0;
+        boolean started = effect.startTick() != startTick
+                || Float.compare(effect.durationSeconds(), durationSeconds) != 0;
+        boolean clock = started || Float.compare(effect.periodSeconds(), periodSeconds) != 0;
         boolean numbers = effect.stacks() != stacks || !Arrays.equals(effect.evaluatedMagnitudes(), evaluated);
+        int before = effect.stacks();
         effect.restartDuration(durationSeconds, startTick);
         effect.setPeriodSeconds(periodSeconds);
         effect.rememberReplicated(stacks, durationSeconds, startTick);
@@ -713,6 +871,11 @@ public final class ActiveEffects {
                 addModifiers(effect);
             }
         }
+        // what the copy saw move, as Unreal's PostReplicatedChange tells it (GameplayEffect.cpp:2891-2940)
+        if (started) {
+            tellTime(effect);
+        }
+        tellStacks(effect, before);
         return clock || numbers;
     }
 
@@ -727,24 +890,53 @@ public final class ActiveEffects {
         }
         if (!effect.isInhibited()) {
             removeModifiers(effect);
+            grantDynamicTags(effect, false);
         }
         for (EffectComponent component : effect.def().components()) {
             component.onRemoved(target, effect);
         }
+        // ⚠️ Never premature: the copy comes off when the authority's does and never learns why — Unreal's client
+        // copy only calls it premature with a duration timer, which a client never sets (GameplayEffect.cpp:2767-2802)
+        tellRemoved(effect, EffectRemovalInfo.of(effect, false, false));
         return true;
     }
 
     // ---- the two ways a modifier reaches an attribute ----------------------------------------
 
     private void setInhibited(ActiveEffect effect, boolean inhibited) {
+        setInhibited(effect, inhibited, true);
+    }
+
+    /**
+     * Puts it to sleep or wakes it — Unreal's {@code SetActiveGameplayEffectInhibit}
+     * ({@code AbilitySystemComponent.cpp:362-405}): waking puts its tags and modifiers back and tells
+     * {@link Listener#added} as a new effect does; then whoever listens to the effect hears the change.
+     *
+     * @param tell false for an effect that arrives dormant, which was never awake and tells nobody
+     */
+    private void setInhibited(ActiveEffect effect, boolean inhibited, boolean tell) {
         effect.setInhibited(inhibited);
         if (inhibited) {
             removeModifiers(effect);
+            if (tell) {
+                grantDynamicTags(effect, false);
+            }
         } else {
             addModifiers(effect);
+            grantDynamicTags(effect, true);
         }
         for (EffectComponent component : effect.def().components()) {
             component.onInhibitionChanged(target, effect, inhibited);
+        }
+        if (!tell) {
+            return;
+        }
+        if (!inhibited) {
+            listener.added(effect);
+        }
+        ActiveEffectEvents events = effect.eventsIfAny();
+        if (events != null) {
+            events.onInhibitionChanged.broadcast(new ActiveEffectEvents.InhibitionChange(effect.handle(), inhibited));
         }
     }
 
@@ -853,16 +1045,19 @@ public final class ActiveEffects {
 
     @Nullable
     private com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags(EffectSpec spec) {
-        // ⚠️ The applier's tags are not reachable from here — a spec holds the source's ATTRIBUTES,
-        // not its tag container, because an active effect outlives the frame it was applied in and a
-        // reference to another body's live tags would be a reference to something that may be gone.
-        // A source-tag filter therefore only counts the applier's own tags when the applier is the
-        // target, which is the case a self-applied buff is. The general answer needs the tags
-        // captured into the spec, and is the next thing this layer needs.
+        // The applier's tags as they were when the spec was made — Unreal's CapturedSourceTags, a copy rather than a
+        // reference, because an active effect outlives the frame it was applied in and another body's live tags may
+        // be gone by then. A spec an ability system made has them (EffectSpec.captureSourceTags).
+        //
+        // ⚠️ One that nobody captured for — a test's, a spec made by hand — still counts the receiver's tags when it
+        // has an applier at all, which is the case a self-applied buff is: what this layer did before it captured.
         //
         // What the spec says about ITSELF does count, always: Unreal aggregates the spec's tags into
         // the source's (CapturedSourceTags.GetSpecTags), which is how an attack's own tags —
         // attack.heavy — reach a formula and a modifier's tag requirement.
+        if (spec.hasCapturedSourceTags()) {
+            return spec.aggregatedSourceTags();
+        }
         var own = spec.source() == null ? null : target.ownedTags();
         var specTags = spec.allAssetTags();
         if (specTags.isEmpty()) {
