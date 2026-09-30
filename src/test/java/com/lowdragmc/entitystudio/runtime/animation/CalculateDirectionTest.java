@@ -1,10 +1,8 @@
-package com.lowdragmc.entitystudio.runtime.eventgraph;
+package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
-
-import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
 
 import static com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.directionOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;

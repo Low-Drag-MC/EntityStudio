@@ -1158,8 +1158,13 @@ public final class EsUiTest {
      */
     public static boolean eventGraphOnWorkers(TestContext ctx, @Nullable AnimationBlueprintComponent blueprint) {
         var instance = blueprint == null ? null : blueprint.instance();
-        if (instance == null) {
-            ctx.log("no graph to ask");
+        // ⚠️ an instance with no Event Graph is "ready" too — there is nothing to hold back — so it is asked first
+        if (instance == null || instance.eventGraph() == null) {
+            ctx.log("no Event Graph to ask");
+            return false;
+        }
+        if (!blueprint.isParallelEventGraph()) {
+            ctx.log("the blueprint keeps its Event Graph on the render thread (Parallel Event Graph off)");
             return false;
         }
         if (instance.eventGraph() instanceof com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution run

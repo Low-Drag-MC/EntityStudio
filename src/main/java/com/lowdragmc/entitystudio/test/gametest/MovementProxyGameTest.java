@@ -265,7 +265,7 @@ public final class MovementProxyGameTest {
      * come from anywhere else is the normal: before this, {@code SimulatedBackend} allocated the
      * floor block by writing {@code grounded} into it, which defeated the "no floor state, assume
      * straight up" fallback — so every proxy in the game reported a <b>zero vector</b> as the
-     * direction of the ground it was standing on, and {@code es_get_ground_normal} read it.
+     * direction of the ground it was standing on, and {@code Get Ground Normal} read it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

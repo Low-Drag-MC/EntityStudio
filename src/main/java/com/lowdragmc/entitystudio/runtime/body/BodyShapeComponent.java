@@ -66,7 +66,7 @@ public class BodyShapeComponent extends ESComponent {
     protected final StanceShape gliding = new StanceShape(0.6f, 0.6f, 0.4f);
 
     /**
-     * Whether {@link #stepHeight} replaces the host's own step height in the mover's environment.
+     * Whether Step Height replaces the body's own step height — vanilla's Step Height attribute.
      *
      * <p>Off by default so that adding this component changes nothing a body was already doing; a
      * pig keeps stepping up its own 0.6 until somebody says otherwise. A flag beside the number
@@ -108,7 +108,7 @@ public class BodyShapeComponent extends ESComponent {
      * Puts this body's box on another profile — Unreal's {@code SetCollisionProfileName} on the capsule. The
      * next query sees it. A blank name changes nothing.
      *
-     * @param profile the profile's id, {@code body} say
+     * @param profile the profile's id — {@code es:body}, say
      */
     @ScriptCallable(name = "setCollisionProfileName")
     public void setCollisionProfile(String profile) {
@@ -156,7 +156,10 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     public void setStepHeight(float stepHeight, boolean override) {
-        this.stepHeight = stepHeight;
+        if (Float.isFinite(stepHeight)) {
+            // the Inspector's range: a script's number in centimetres would otherwise step the body over houses
+            this.stepHeight = Math.clamp(stepHeight, 0f, MAX_STEP);
+        }
         this.overrideStepHeight = override;
         reapplyStep();
     }
@@ -169,10 +172,17 @@ public class BodyShapeComponent extends ESComponent {
         setStepHeight(stepHeight, override);
     }
 
-    /** The step the body takes now, not at its mover's next tick. */
+    /**
+     * The step the body takes now, not at its mover's next tick — when this is the shape the body goes by: the one
+     * its driving mover reads. A shape anywhere else on the tree decides nothing about the body's step, and writing
+     * it here would only be taken back at the mover's next tick.
+     */
     private void reapplyStep() {
         if (host != null && isActive()) {
-            BodyShapes.applyStepHeight(host, this);
+            var mover = com.lowdragmc.entitystudio.runtime.movement.DrivenEntities.drivingMover(host);
+            if (mover != null && mover.bodyShape() == this) {
+                BodyShapes.applyStepHeight(host, this);
+            }
         }
     }
 
@@ -188,66 +198,69 @@ public class BodyShapeComponent extends ESComponent {
     // ---- what a script changes (doc 47) ----
 
     /**
-     * Resizes one stance's box — Unreal's {@code SetCapsuleSize}. The body wears it at once if it is in
-     * that stance, and a mover holds a smaller stance while the bigger box has no room, as it does for a
-     * box set in the Inspector.
+     * Resizes one stance's box — Unreal's {@code SetCapsuleSize}. The body wears it at once if it is in that
+     * stance, with no look for room, as Unreal's does not look: grown under a ceiling, it is in the ceiling until it
+     * moves. A mover asks for room when it changes stance, and holds a smaller one while the bigger box has none.
      *
-     * <p>Every copy works its box out for itself, so set it on every copy — from Begin Play or an event
-     * every copy hears — and not behind Has Authority.
+     * <p>Every copy works its box out for itself, so set it on every copy — from Begin Play or an event every copy
+     * hears — and not behind Switch Has Authority.
      *
      * @param stance    which box
-     * @param width     blocks across, and deep: a body's box is square
-     * @param height    blocks from the feet up
+     * @param width     blocks across, and deep: a body's box is square — the whole width, not a radius
+     * @param height    blocks from the feet up — the whole height, not a half
      * @param eyeHeight where the eyes, and the camera, sit above the feet
-     * @implNote {@code UCapsuleComponent::SetCapsuleSize}. Nothing about the box is sent, as Unreal sends no
-     * capsule size: a size set behind Has Authority leaves the player's client moving in a box the server
-     * does not have.
+     * @implNote {@code UCapsuleComponent::SetCapsuleSize}, in blocks and whole sizes. Nothing about the box is sent,
+     * as Unreal sends no capsule size: a size set behind Switch Has Authority leaves the player's client moving in a
+     * box the server does not have. Held to the Inspector's ranges, 0.05 to 16 blocks — Unreal clamps at 0 alone,
+     * but a body of no size is one nothing can find or push, and one of a hundred blocks makes every move sweep a
+     * hundred blocks of world — and a number that is not one (a division by zero) is refused.
      */
-    @ScriptCallable(keywords = {"capsule", "collision size", "dimensions"})
+    @ScriptCallable(keywords = {"capsule size", "collision size", "dimensions"})
     public void setBodySize(Stance stance, float width, float height, float eyeHeight) {
         if (stance == null) {
             return;
         }
         StanceShape target = shape(stance);
-        target.width = Math.max(MIN_SIZE, width);
-        target.height = Math.max(MIN_SIZE, height);
-        target.eyeHeight = Math.max(0f, eyeHeight);
+        target.width = size(width, target.width);
+        target.height = size(height, target.height);
+        target.eyeHeight = eyes(eyeHeight, target.eyeHeight);
         reapply();
     }
 
     /**
-     * Sets how wide one stance's box is, leaving its height and eyes — Unreal's {@code SetCapsuleRadius}.
-     * See Set Body Size.
+     * Sets how wide one stance's box is, leaving its height and eyes — Unreal's {@code SetCapsuleRadius}, but the
+     * whole width. See Set Body Size.
      *
      * @param stance which box
      * @param width  blocks across, and deep
      */
-    @ScriptCallable(keywords = {"capsule radius"})
+    @ScriptCallable(keywords = {"capsule radius", "body width"})
     public void setBodyWidth(Stance stance, float width) {
         if (stance != null) {
-            shape(stance).width = Math.max(MIN_SIZE, width);
+            shape(stance).width = size(width, shape(stance).width);
             reapply();
         }
     }
 
     /**
-     * Sets how tall one stance's box is, leaving its width and eyes — Unreal's {@code SetCapsuleHalfHeight}.
-     * See Set Body Size.
+     * Sets how tall one stance's box is, leaving its width and eyes — Unreal's {@code SetCapsuleHalfHeight}, but the
+     * whole height. See Set Body Size.
      *
      * @param stance which box
      * @param height blocks from the feet up
      */
-    @ScriptCallable(keywords = {"capsule half height"})
+    @ScriptCallable(keywords = {"capsule half height", "body height"})
     public void setBodyHeight(Stance stance, float height) {
         if (stance != null) {
-            shape(stance).height = Math.max(MIN_SIZE, height);
+            shape(stance).height = size(height, shape(stance).height);
             reapply();
         }
     }
 
     /**
      * Sets where the eyes, and the camera, sit in one stance — Unreal's {@code BaseEyeHeight} and
-     * {@code CrouchedEyeHeight}. See Set Body Size.
+     * {@code CrouchedEyeHeight}, measured from the feet where Unreal's is from the capsule's middle. See Set Body
+     * Size.
      *
      * @param stance    which box
      * @param eyeHeight blocks above the feet
@@ -255,9 +268,19 @@ public class BodyShapeComponent extends ESComponent {
     @ScriptCallable(keywords = {"base eye height", "crouched eye height", "camera height"})
     public void setEyeHeight(Stance stance, float eyeHeight) {
         if (stance != null) {
-            shape(stance).eyeHeight = Math.max(0f, eyeHeight);
+            shape(stance).eyeHeight = eyes(eyeHeight, shape(stance).eyeHeight);
             reapply();
         }
+    }
+
+    /** A size in the Inspector's range; {@code was} for a number that is not one. */
+    private static float size(float wanted, float was) {
+        return Float.isFinite(wanted) ? Math.clamp(wanted, MIN_SIZE, MAX_SIZE) : was;
+    }
+
+    /** An eye height in the Inspector's range; {@code was} for a number that is not one. */
+    private static float eyes(float wanted, float was) {
+        return Float.isFinite(wanted) ? Math.clamp(wanted, 0f, MAX_SIZE) : was;
     }
 
     /**
@@ -323,6 +346,10 @@ public class BodyShapeComponent extends ESComponent {
 
     /** The smallest box a script can ask for: a body of no size is one nothing can find or push. */
     private static final float MIN_SIZE = 0.05f;
+    /** The largest, as the Inspector's: every move sweeps the box through the world. */
+    private static final float MAX_SIZE = 16f;
+    /** The highest step, as the Inspector's. */
+    private static final float MAX_STEP = 4f;
 
     /** The body wears the change now, not at its next stance change. */
     private void reapply() {

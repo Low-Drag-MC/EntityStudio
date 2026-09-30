@@ -31,7 +31,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      *       so its answer is one tick older than the mode and the normal it would be read beside.
      *       A landing seen as "walking, not grounded" for one tick is a blend that pops.</li>
      *   <li><b>{@code groundNormal} cannot be derived at all</b>, and an animation graph reads it
-     *       ({@code es_get_ground_normal}). Before this it was not merely missing on a watcher's
+     *       ({@code Get Ground Normal}). Before this it was not merely missing on a watcher's
      *       copy: {@code SimulatedBackend} allocates the block, which defeats the "no floor state,
      *       assume straight up" fallback, so every proxy in the game reported a zero vector.</li>
      *   <li><b>{@code airTicks} is not sent.</b> It is the one field here that changes <i>every

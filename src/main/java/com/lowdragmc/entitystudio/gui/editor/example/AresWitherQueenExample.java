@@ -780,13 +780,15 @@ public final class AresWitherQueenExample {
     private static void buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel found = CharacterExample.owningMovementFound(event, -1600, 0);
+        NodeModel mover = CharacterExample.owningMovement(event, -1800, 0);
+        NodeModel found = CharacterExample.found(event, mover, -1600, 0);
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel speed = CharacterExample.read(event, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, MovementComponent.class, "getMovementIntent", -1100, -320);
+        NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
+        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getLastInputVector", -1100,
+                -320);
         NodeModel amount = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(-1030, -320));
         wire(event, asked, MemberNodes.RESULT, amount, "in");
@@ -796,7 +798,7 @@ public final class AresWitherQueenExample {
         NodeModel leading = addNode(event, MaxNode.class, new Vector2f(-900, -240));
         wire(event, speed, MemberNodes.RESULT, leading, "in1");
         wire(event, askedSpeed, "out", leading, "in2");
-        NodeModel ceiling = CharacterExample.read(event, MovementComponent.class, "getMaxSpeed", -1100, -180);
+        NodeModel ceiling = CharacterExample.read(event, mover, MovementComponent.class, "getMaxSpeed", -1100, -180);
         NodeModel locomotion = addNode(event, MinNode.class, new Vector2f(-900, -200));
         wire(event, leading, "out", locomotion, "in1");
         wire(event, ceiling, MemberNodes.RESULT, locomotion, "in2");
@@ -809,7 +811,7 @@ public final class AresWitherQueenExample {
         wire(event, gateRamp, "out", gated, "in2");
         NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, gated, "out", -520, -240);
 
-        last = CharacterExample.setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
+        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
         last = CharacterExample.set(event, last, "next", WALK_RATE, rate(event, gated, WALK_SPEED, -820, 40),
                 "out", -320, 40);
         last = CharacterExample.set(event, last, "next", RUN_RATE, rate(event, gated, RUN_SPEED, -820, 140),
@@ -819,15 +821,16 @@ public final class AresWitherQueenExample {
         wire(event, amount, "out", steering, "a");
         setInputConstant(steering, "b", WitheredExample.STEERING_THRESHOLD);
         last = CharacterExample.set(event, last, "next", MOVING, steering, "out", -320, 240);
-        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isSprinting", SPRINTING,
-                -1100, 340);
+        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
+                SPRINTING, -1100, 340);
 
         // Direction, and whether it is forward: only while she is asked to go somewhere — a request of
         // nothing has no direction, so both keep what they were and a stop plays the stop of the way
         // she was going
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 460));
         setOption(getFacing, "var", FACING);
-        NodeModel up = CharacterExample.call(event, last, MovementComponent.class, "getUpDirection", -1020, 560);
+        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020,
+                560);
         NodeModel direction = CharacterExample.direction(event, asked, MemberNodes.RESULT, getFacing, "out", up,
                 -620, 460);
         NodeModel asking = addNode(event, BranchNode.class, new Vector2f(0, 320));

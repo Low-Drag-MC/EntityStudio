@@ -538,7 +538,7 @@ public final class MoveGraphAuthoringGameTest {
                 .declare(MoveGraphDocument.Var.of("stop", VarType.FLOAT, 0f));
 
         CustomGraphModelImpl model = document.graph().graphModel;
-        GraphAuthoring.setInputConstant(proposalOf(model), "velocity", 0f);
+        GraphAuthoring.setInputConstant(proposalOf(model), "velocity", new org.joml.Vector3f());
 
         // finished = stop > 0.5, with `stop` a parameter the caller sets
         NodeModel stop = add(model, GetVariableEditorNodes.GetFloat.class, -200, 0);
@@ -636,7 +636,7 @@ public final class MoveGraphAuthoringGameTest {
                 .duration(1f)
                 .declare(MoveGraphDocument.Var.of("enabled", VarType.BOOL, 1f))
                 .declare(MoveGraphDocument.Var.of("push", VarType.VECTOR, 1f, 2f, 3f));
-        GraphAuthoring.setInputConstant(proposalOf(document.graph().graphModel), "velocity", 0f);
+        GraphAuthoring.setInputConstant(proposalOf(document.graph().graphModel), "velocity", new org.joml.Vector3f());
 
         CompileReport report = new CompileReport();
         CompiledMoveGraph graph = document.compile(HANDOVER_REF, report);

@@ -141,18 +141,26 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
     /**
      * This entity's calls of the graph's member nodes — its own, because the graph is the whole crowd's
      * ({@link com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope}). A subgraph's run keeps them with
-     * the run that entered it.
+     * the run that entered it — and a subgraph's environment is made on every function call, so it makes none of
+     * this: only the entering run's is ever made, on first use.
      */
-    private final com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls =
-            new com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope();
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls;
 
     @Override
     public com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope memberCalls() {
-        return eventSource != null ? eventSource.memberCalls() : memberCalls;
+        if (eventSource != null) {
+            return eventSource.memberCalls();
+        }
+        if (memberCalls == null) {
+            memberCalls = new com.lowdragmc.entitystudio.runtime.script.member.MemberCallScope();
+        }
+        return memberCalls;
     }
 
     /** What the blueprint's own functions are called on — Unreal's AnimInstance as self; pointed at each run's instance. */
-    private final AnimationBlueprintRun blueprintRun = new AnimationBlueprintRun();
+    @Nullable
+    private AnimationBlueprintRun blueprintRun;
     @Nullable
     private com.lowdragmc.entitystudio.runtime.script.ScriptContext context;
     @Nullable
@@ -163,8 +171,8 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
     /**
      * The run as a script member sees it: the blueprint's object and component, and the blueprint's run as its extra —
      * what a member aimed at "the mover this blueprint animates", or at the blueprint itself, reads. Made again only
-     * when the object or the component changes, so a frame allocates nothing for it; the time owed is the
-     * environment's ({@link #deltaSeconds}), not the context's.
+     * when the object or the component changes, so a frame allocates nothing for it; its time owed is read from the
+     * environment ({@link #deltaSeconds}) each time it is asked, so Delta Seconds is this update's.
      */
     @Override
     @Nullable
@@ -176,17 +184,20 @@ public final class EsEvalEnvironment extends EvaluationEnvironment
         if (bound == null) {
             return null;
         }
+        if (blueprintRun == null) {
+            blueprintRun = new AnimationBlueprintRun();
+        }
         blueprintRun.bind(bound);
         Object host = bound.host();
         Object blueprint = bound.blueprint();
         if (host != contextHost || blueprint != contextBlueprint || context == null) {
             contextHost = host;
             contextBlueprint = blueprint;
-            context = com.lowdragmc.entitystudio.runtime.script.ScriptContext.of(
+            context = com.lowdragmc.entitystudio.runtime.script.ScriptContext.clocked(
                     host instanceof com.lowdragmc.entitystudio.runtime.prefab.ESObject object ? object : null,
                     blueprint instanceof com.lowdragmc.entitystudio.runtime.prefab.ESComponent component
                             ? component : null,
-                    0f, blueprintRun);
+                    this::deltaSeconds, blueprintRun);
         }
         return context;
     }

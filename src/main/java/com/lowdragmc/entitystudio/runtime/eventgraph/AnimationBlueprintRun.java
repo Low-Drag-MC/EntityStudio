@@ -36,8 +36,8 @@ public final class AnimationBlueprintRun {
     /**
      * The mover this blueprint animates — the nearest one above it in its prefab, while it is moving a body — or
      * nothing: Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}. Nothing in an editor preview, whose mover
-     * moves no body and still holds the numbers it was built with; Is Valid on it is the guard every update opens
-     * with. What a movement function's Target means when nothing is wired into it here.
+     * moves no body and still holds the numbers it was built with; a Not Null on it (Unreal's Is Valid) is the guard
+     * every update opens with. Wire it into the Target of what reads the mover — left unwired, a Target reads nothing.
      */
     @Nullable
     @ScriptCallable(pure = true, keywords = {"try get pawn owner", "movement component", "mover"})

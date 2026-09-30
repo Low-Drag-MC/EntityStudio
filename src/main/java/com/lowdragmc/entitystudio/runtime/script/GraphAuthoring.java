@@ -246,13 +246,23 @@ public final class GraphAuthoring {
         throw new IllegalArgumentException("Unknown option: " + optionId);
     }
 
-    /** Sets an unconnected input port's embedded constant. */
+    /**
+     * Sets an unconnected input port's embedded constant.
+     *
+     * <p>⚠️ Refuses a value of another type than the pin's rather than keeping it: a constant is saved by its pin's
+     * type, so an {@code Integer} on a {@code float} pin fails to save and quietly comes back as the default — a
+     * generated asset or a test fixture then runs on a number nobody wrote, and nothing says so.
+     */
     public static void setInputConstant(NodeModel node, String portId, Object value) {
         var constant = node.getInputConstantsById().get(portId);
         if (constant == null) {
             throw new IllegalStateException("No input constant for " + portId);
         }
-        constant.setValue(value);
+        if (!constant.trySetValue(value)) {
+            throw new IllegalArgumentException("Input " + portId + " takes " + constant.getType().getTypeName()
+                    + ", not " + (value == null ? "null" : value.getClass().getSimpleName() + " " + value)
+                    + " — it would not save");
+        }
     }
 
     public static PortModel port(NodeModel node, String portId, boolean input) {

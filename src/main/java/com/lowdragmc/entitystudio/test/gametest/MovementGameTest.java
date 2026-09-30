@@ -767,7 +767,7 @@ public final class MovementGameTest {
      *
      * <p>That is the property, and it is asserted as a <i>difference</i> rather than as a pair of
      * numbers, because the difference is the only thing anything downstream reads: an animation
-     * graph computes the aim offset as {@code es_get_control_yaw − es_get_actor_yaw}, and an
+     * graph computes the aim offset as {@code Get Control Yaw − Get Actor Yaw}, and an
      * unsteered body is not looking anywhere other than where it points.
      *
      * <p>Two versions of this have been wrong in opposite directions. {@code controlYaw} was once the

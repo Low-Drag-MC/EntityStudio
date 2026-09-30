@@ -1073,12 +1073,16 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Which way, and how hard, the body was last asked to move — Unreal's {@code GetMovementIntent}: world space, and
+     * Which way, and how hard, the body was last asked to move — Unreal's {@code GetLastInputVector}: world space, and
      * never longer than 1, so half a stick is half. What a walk starts on before the body has any speed, and stops on
-     * while it still has plenty.
+     * while it still has plenty. Only the copy that simulates the body has one — the player's own, the server's; a
+     * body watched from another client answers zero, as a simulated proxy's last input is zero in Unreal.
+     *
+     * @implNote Not Mover's {@code GetMovementIntent}, which reads the intent the mode worked out into the sync state
+     * and so reaches every client ({@code MoverComponent.cpp:2213-2221}): our sync state does not carry one yet.
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"requested move", "input vector"})
-    public Vector3f getMovementIntent() {
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"movement intent", "requested move", "input vector"})
+    public Vector3f getLastInputVector() {
         return requestedMove(new Vector3f());
     }
 
@@ -1113,8 +1117,8 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * The fastest the body's mode lets it go right now, blocks per second — Unreal's {@code GetMaxSpeed}. Zero for a
-     * mode with no top speed.
+     * The fastest the body's mode lets it go right now, blocks per second — Unreal's {@code GetMaxSpeed}: the mode's
+     * own top speed, the walk's for a mode that sets none; zero for a mover with no character movement settings.
      */
     @ScriptCallable(pure = true, threadSafe = true)
     public float getMaxSpeed() {
@@ -1127,29 +1131,36 @@ public abstract class MovementComponent extends ESComponent
         return yaw();
     }
 
-    /** How far the body is tipped nose-up or down, degrees — Unreal's {@code GetActorRotation().Pitch}. */
+    /**
+     * How far the body is tipped nose-up or down, degrees, <b>positive nose-down</b> — Minecraft's, the opposite of
+     * Unreal's {@code GetActorRotation().Pitch}.
+     */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
     public float getActorPitch() {
         return pitch();
     }
 
-    /** How far the body is rolled, degrees — Unreal's {@code GetActorRotation().Roll}. */
+    /** How far the body is rolled, degrees, positive right side down — Unreal's {@code GetActorRotation().Roll}. */
     @ScriptCallable(pure = true, threadSafe = true, keywords = "actor rotation")
     public float getActorRoll() {
         return roll();
     }
 
     /**
-     * Where the body is being told to look, yaw, degrees — Unreal's {@code GetControlRotation().Yaw}: the facing
-     * itself until anything steers it, so an aim offset worked out from the two is zero on a body nobody aims.
+     * Where the body is being told to look, yaw, degrees — the facing itself until anything steers it, so an aim
+     * offset worked out from the two is zero on a body nobody aims: Unreal's {@code GetBaseAimRotation().Yaw}, which
+     * is the controller's rotation when there is one and the actor's otherwise ({@code Pawn.cpp:1005-1018}).
      */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation"})
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation", "base aim rotation"})
     public float getControlYaw() {
         return controlYaw();
     }
 
-    /** Where the body is being told to look, pitch, degrees — Unreal's {@code GetControlRotation().Pitch}. */
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation"})
+    /**
+     * Where the body is being told to look, pitch, degrees, <b>positive down</b> — Minecraft's, the opposite of
+     * Unreal's {@code GetBaseAimRotation().Pitch}; the body's own pitch until anything steers it.
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"aim", "look", "control rotation", "base aim rotation"})
     public float getControlPitch() {
         return controlPitch();
     }
@@ -1674,8 +1685,9 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Which way is up for this body — Unreal's {@code GetUpDirection}; one block long, never zero. With exec pins,
-     * as Unreal's is ({@code BlueprintPure = false}).
+     * Which way is up for this body — Unreal's {@code GetUpDirection}; one block long, never zero (a call with no
+     * mover to ask answers zero, as Unreal's on None does). With exec pins, as Unreal's is ({@code BlueprintPure =
+     * false}).
      */
     @ScriptCallable(threadSafe = true)
     public Vector3f getUpDirection() {

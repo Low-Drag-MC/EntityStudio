@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -15,27 +14,28 @@ import org.jetbrains.annotations.Nullable;
  * animation graph aims at differently from a script ({@link MemberTargets#perGraph}):
  *
  * <ul>
- *   <li>a <b>mover</b> — the one the blueprint animates, Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}:
- *       the nearest mover above the blueprint in its own tree, and only while it is moving a body — a prefab open in
- *       the editor has a mover that never ticks and reports the airborne numbers it was built with. Its pin takes a
- *       mover reference (an ABP variable, {@code Get Owning Movement}), not an entity, as the old movement nodes' did,
- *       so a rider's blueprint reads its mount's mover by wiring it;</li>
+ *   <li>a <b>mover</b> — the one wired in, and <b>nothing when nothing is</b>, as Unreal's Target pin on a
+ *       {@code UMoverComponent} function in an Animation Blueprint has no self to fall back on. The pin takes a mover
+ *       reference — {@code Get Owning Movement}, Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}, or an ABP
+ *       variable holding one — not an entity, as the old movement nodes' did. No default, by the user's ruling
+ *       (doc 14 §7.4.3: 「target 的默认值就是 null 不就行了?」): a fallback would turn "read my mount" into "read
+ *       myself" the moment the mount is gone. A mover moving no body is nothing too — an unticked one reports the
+ *       airborne numbers it was built with, and is built lazily on first use, which must not happen on a worker;</li>
  *   <li>the <b>blueprint</b> itself — Unreal's AnimInstance {@code self}: no pin, the component running the graph.</li>
  * </ul>
  *
  * <p>Both are quiet: an editor preview has no mover with a body behind it every frame it draws, and a read that finds
  * nothing answers the type's zero, as the old nodes answered it.
  *
- * <p>⚠️ Called on workers: a graph whose nodes are all thread-safe runs there ({@code EsEventGraph.unsafeNodeName}).
- * Both read fields the frame's update does not write — the instance's bound mover and component, set before the
- * update on the render thread ({@code AnimationBlueprintComponent.bindGraphToTree}).
+ * <p>⚠️ Called on workers: a graph whose nodes are all thread-safe runs there ({@code EsEventGraph.unsafeNodeName}),
+ * while the game thread waits at the frame's join — which is what makes a mover's state safe to read from there.
  */
 public final class AnimationBlueprintTargets {
 
     private AnimationBlueprintTargets() {
     }
 
-    /** The mover a blueprint animates, or the one wired in. */
+    /** The mover wired in, when it is moving a body. */
     public static MemberTargets.Rule mover() {
         return MOVER;
     }
@@ -55,13 +55,7 @@ public final class AnimationBlueprintTargets {
         @Nullable
         public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
                              MemberTargets.TargetCache cache) {
-            if (wired != null) {
-                return owner.isInstance(wired) ? wired : null;
-            }
-            AnimationBlueprintRun run = context == null ? null : context.extra(AnimationBlueprintRun.class);
-            AnimGraphInstance instance = run == null ? null : run.instance();
-            Object source = instance == null ? null : instance.movementSource();
-            return source instanceof MovementView view && view.hasBody() && owner.isInstance(view) ? view : null;
+            return wired instanceof MovementView view && view.hasBody() && owner.isInstance(view) ? view : null;
         }
 
         @Override
@@ -70,13 +64,13 @@ public final class AnimationBlueprintTargets {
         }
 
         @Override
-        public String ownLabel() {
-            return "es.node.member.target.owning_movement";
+        public boolean ownWhenUnwired(Class<?> owner) {
+            return false;
         }
 
         @Override
         public Component describe(Class<?> owner, boolean each) {
-            return Component.translatable("es.node.member.target.animated_mover", MemberDocs.name(owner));
+            return Component.translatable("es.node.member.target.mover", MemberDocs.name(owner));
         }
     };
 

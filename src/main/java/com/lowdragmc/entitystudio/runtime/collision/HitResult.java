@@ -51,7 +51,7 @@ import java.util.List;
  * and the object type are read off what was met there.
  */
 @ScriptStruct
-@ScriptClass(category = "es_collision")
+@ScriptClass(category = "es_collision", threadSafe = true)
 public record HitResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
                         @ScriptProperty(name = "component") @Nullable ColliderComponent volume,
                         @ScriptProperty @Nullable BlockPos blockPos, @Nullable Direction face,

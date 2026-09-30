@@ -386,7 +386,7 @@ public class ColliderComponent extends ESComponent {
      * Custom, as there — kept as a name, it would read back as a preset that applied nothing. A blank
      * name is no profile at all, and changes nothing.
      *
-     * @param profile the profile's id, {@code hurt_box} say
+     * @param profile the profile's id — {@code es:hurt_box}, say
      * @implNote Unreal's unregistered profile: {@code LoadProfileData} → {@code InvalidateCollisionProfileName},
      * {@code BodyInstance.cpp:4508–4512}.
      */

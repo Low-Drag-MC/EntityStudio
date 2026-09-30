@@ -46,6 +46,7 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -805,14 +806,14 @@ public final class CharacterExample {
     /**
      * Everything the pose graph reads, asked of the mover and written into variables.
      *
-     * <p>Each reading is a member of the mover with its Target left unwired, which in an Animation Blueprint means
-     * the mover it animates — Unreal's {@code TryGetPawnOwner()->GetMovementComponent()}. {@code Get Owning Movement}
-     * is asked once, for the guard.
+     * <p>Each reading is a member of the mover, its Target wired from one {@code Get Owning Movement} — Unreal's
+     * {@code TryGetPawnOwner()->GetMovementComponent()} — which is also what the guard asks about.
      */
     private static void buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel found = owningMovementFound(event, -1600, 0);
+        NodeModel mover = owningMovement(event, -1800, 0);
+        NodeModel found = found(event, mover, -1600, 0);
 
         // <b>Nothing is written when there is no mover to read.</b> This is the branch every Unreal
         // ABP template opens with — {@code Cast to Character → if invalid, return} — and it is not
@@ -827,21 +828,21 @@ public final class CharacterExample {
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel velocity = read(event, MovementComponent.class, "getVelocity", -1100, -320);
+        NodeModel velocity = read(event, mover, MovementComponent.class, "getVelocity", -1100, -320);
         NodeModel last = set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT, -820, -320);
-        last = setFrom(event, last, MovementComponent.class, "getGroundSpeed", SPEED, -1100, -240);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isGrounded", GROUNDED, -1100, -160);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isFalling", FALLING, -1100, -80);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isCrouching", CROUCHING, -1100, 0);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isSprinting", SPRINTING, -1100, 80);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isSwimming", SWIMMING, -1100, 160);
+        last = setFrom(event, last, mover, MovementComponent.class, "getGroundSpeed", SPEED, -1100, -240);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isGrounded", GROUNDED, -1100, -160);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isFalling", FALLING, -1100, -80);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isCrouching", CROUCHING, -1100, 0);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting", SPRINTING, -1100, 80);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isSwimming", SWIMMING, -1100, 160);
         // the three modes vanilla has and a walk cycle cannot describe. Asked of the mode rather
         // than of the world, so a character whose table renames one still answers — see
         // CharacterMovementComponent.isClimbing.
-        last = setFrom(event, last, CharacterMovementComponent.class, "isFlying", FLYING, -1100, 240);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isGliding", GLIDING, -1100, 320);
-        last = setFrom(event, last, CharacterMovementComponent.class, "isClimbing", CLIMBING, -1100, 400);
-        last = setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, 480);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isFlying", FLYING, -1100, 240);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isGliding", GLIDING, -1100, 320);
+        last = setFrom(event, last, mover, CharacterMovementComponent.class, "isClimbing", CLIMBING, -1100, 400);
+        last = setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, 480);
 
         // vertical speed: the Y of the velocity we already read, so a jump can be told from a fall
         NodeModel breakVelocity = addNode(event,
@@ -875,44 +876,52 @@ public final class CharacterExample {
         // the facing is an angle about the body's up, so the travel is read about it too — the
         // world's up until something turns the body (doc 43). Get Up Direction runs in the chain, as
         // Unreal's does (it is not pure), and its answer is read after it
-        NodeModel up = call(event, last, MovementComponent.class, "getUpDirection", -1020, 930);
+        NodeModel up = call(event, last, mover, MovementComponent.class, "getUpDirection", -1020, 930);
         NodeModel wrapped = direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up, -620, 830);
         set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 860);
     }
 
     /**
-     * {@code Is Valid(Get Owning Movement)} — whether the blueprint has a mover to read, Unreal's
-     * {@code TryGetPawnOwner → IsValid} that every template's update opens with. Its {@code out} is the answer.
+     * {@code Get Owning Movement} — the mover the blueprint animates, Unreal's
+     * {@code TryGetPawnOwner()->GetMovementComponent()}: asked once, and wired into the Target of every read, which
+     * reads nothing when left unwired (doc 14 §7.4.3). Its answer is {@link MemberNodes#RESULT}.
      */
-    static NodeModel owningMovementFound(CustomGraphModelImpl event, float x, float y) {
-        NodeModel mover = GraphAuthoring.addFunction(event,
+    static NodeModel owningMovement(CustomGraphModelImpl event, float x, float y) {
+        return GraphAuthoring.addFunction(event,
                 com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class, "getOwningMovement",
                 new Vector2f(x, y));
+    }
+
+    /**
+     * {@code Not Null(mover)} — whether the blueprint has a mover to read, Unreal's {@code TryGetPawnOwner → IsValid}
+     * that every template's update opens with. Its {@code out} is the answer.
+     */
+    static NodeModel found(CustomGraphModelImpl event, NodeModel mover, float x, float y) {
         NodeModel valid = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class,
-                new Vector2f(x + 200, y));
+                new Vector2f(x, y));
         wire(event, mover, MemberNodes.RESULT, valid, "in");
         return valid;
     }
 
-    /** A {@code Set Variable} fed by a movement reading, appended to the execution chain. */
-    static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, Class<?> owner, String member,
-                             String variable, float x, float y) {
-        NodeModel node = read(event, owner, member, x, y);
+    /** A {@code Set Variable} fed by a reading of {@code mover}, appended to the execution chain. */
+    static NodeModel setFrom(CustomGraphModelImpl event, NodeModel previous, NodeModel mover, Class<?> owner,
+                             String member, String variable, float x, float y) {
+        NodeModel node = read(event, mover, owner, member, x, y);
         return set(event, previous, "next", variable, node, MemberNodes.RESULT, x + 280, y);
     }
 
-    /**
-     * A reading of the mover the blueprint animates — a pure member with its Target unwired, which in an Animation
-     * Blueprint means that mover. Its answer is {@link MemberNodes#RESULT}.
-     */
-    static NodeModel read(CustomGraphModelImpl event, Class<?> owner, String member, float x, float y) {
-        return GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
+    /** A reading of {@code mover} — a pure member, its Target wired from it. Its answer is {@link MemberNodes#RESULT}. */
+    static NodeModel read(CustomGraphModelImpl event, NodeModel mover, Class<?> owner, String member, float x,
+                          float y) {
+        NodeModel node = GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
+        wire(event, mover, MemberNodes.RESULT, node, ScriptTargets.PORT);
+        return node;
     }
 
-    /** A member with execution pins, run after {@code previous}; read its answer after it. */
-    static NodeModel call(CustomGraphModelImpl event, NodeModel previous, Class<?> owner, String member,
-                          float x, float y) {
-        NodeModel node = GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
+    /** A member of {@code mover} with execution pins, run after {@code previous}; read its answer after it. */
+    static NodeModel call(CustomGraphModelImpl event, NodeModel previous, NodeModel mover, Class<?> owner,
+                          String member, float x, float y) {
+        NodeModel node = read(event, mover, owner, member, x, y);
         wire(event, previous, "next", node, MemberNodes.TRIGGER);
         return node;
     }

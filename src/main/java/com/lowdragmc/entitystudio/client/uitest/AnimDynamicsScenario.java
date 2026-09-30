@@ -399,8 +399,21 @@ public class AnimDynamicsScenario implements UIScenario {
             });
             g.timeoutMs(30_000).waitUntil("…for exactly as long as the ball will get", ctx -> {
                 AnimDynamicsSim sim = sim(ctx);
+                AnimDynamicsChain chain = chain(ctx);
                 Float before = ctx.get(SECONDS_BEFORE);
-                return sim != null && before != null && sim.secondsApplied() >= before + WINDOW_SECONDS;
+                if (sim == null || before == null) {
+                    return false;
+                }
+                float span = sim.secondsApplied() - before;
+                if (span > WINDOW_SECONDS * 1.5f && chain != null && chain.isBuilt() && chain.bodyCount() >= 2) {
+                    // ⚠️ one long frame — a hitch on a loaded machine — overshot the window: the drift over it is not
+                    // the drift over the ball's 0.2 s, so the control is taken again from here rather than kept
+                    ctx.log("the control window came out " + span + " s long; taking it again");
+                    ctx.put(LINK_BEFORE, new Vector3f(chain.body(1).position));
+                    ctx.put(SECONDS_BEFORE, sim.secondsApplied());
+                    return false;
+                }
+                return span >= WINDOW_SECONDS;
             });
             g.check("note how far that was", ctx -> {
                 AnimDynamicsChain chain = chain(ctx);

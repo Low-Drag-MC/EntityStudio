@@ -106,10 +106,9 @@ public final class ReferenceVariableGameTest {
         throw new IllegalStateException("no " + nodeClass.getSimpleName() + " in the graph");
     }
 
+    /** A mover moving a body — one that moves nothing is nothing to read ({@link #aReferenceToAMoverMovingNoBodyReadsZero}). */
     private static CharacterMovementComponent moverAt(float speed) {
-        CharacterMovementComponent mover = new CharacterMovementComponent();
-        mover.state().velocity.set(0f, 0f, speed);
-        return mover;
+        return MovementNodesGameTest.moverAt(speed);
     }
 
     /**
@@ -124,6 +123,9 @@ public final class ReferenceVariableGameTest {
         CompoundTag event = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
 
         ESObject root = new ESObject();
+        // ⚠️ the blueprint's own mover on the tree, at a speed no variable here holds: a reference that fell back to it
+        // would read 9 instead of what it holds, or of nothing
+        root.addComponent(moverAt(9f));
         PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
         AnimationBlueprintComponent component = new AnimationBlueprintComponent();
         component.setSkeletonRef("s");
@@ -160,11 +162,28 @@ public final class ReferenceVariableGameTest {
         helper.succeed();
     }
 
-    /** Nothing in the variable is nothing to read — not an error, and not somebody else's mover. */
+    /**
+     * Nothing in the variable is nothing to read — not an error, and not somebody else's mover: the blueprint's own
+     * mover on the tree moves at 9, which a fallback would read.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anEmptyReferenceReadsZero(GameTestHelper helper) {
         assertEq(helper, "an unset reference reads as nothing", 0f, run(helper, null), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * A mover in the variable that moves no body is nothing to read either — as Get Owning Movement answers nothing
+     * for one: an unticked mover reports the airborne numbers it was built with, and builds its mode table on first
+     * use, which a graph on a worker must not be the one to do.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReferenceToAMoverMovingNoBodyReadsZero(GameTestHelper helper) {
+        CharacterMovementComponent idle = new CharacterMovementComponent();
+        idle.state().velocity.set(0f, 0f, 5f);
+        assertEq(helper, "a mover moving nothing reads as nothing", 0f, run(helper, idle), EPS);
         helper.succeed();
     }
 

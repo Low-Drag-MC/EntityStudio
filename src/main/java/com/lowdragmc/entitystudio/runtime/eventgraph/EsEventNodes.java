@@ -420,9 +420,9 @@ public final class EsEventNodes {
                     }
                     int width = params.widthOf(name);
                     if (width > 1) {
-                        float[] components = componentsOf(ctx.getInputRaw("value"));
+                        Object raw = ctx.getInputRaw("value");
                         for (int c = 0; c < width; c++) {
-                            instance.setParamRaw(slot + c, c < components.length ? components[c] : 0f);
+                            instance.setParamRaw(slot + c, componentOf(raw, c));
                         }
                     } else {
                         instance.setParamRaw(slot, ctx.getFloat("value", 0f));
@@ -571,27 +571,22 @@ public final class EsEventNodes {
     // ---- shared helpers
 
     /**
-     * The components behind a pin, whatever width it carries.
+     * Component {@code c} of what is behind a pin, whatever width it carries — 0 past its width.
      *
      * <p>Vector operations are width-polymorphic — that is the whole reason {@code VarType} is a
      * registry rather than an enum, and a mod's width-4 type has to work in the same nodes a
      * Vector3 does. Reading components rather than casting to {@code Vector3f} is what keeps that
-     * true: casting would silently drop the fourth one.
+     * true: casting would silently drop the fourth one. One at a time, so a vector written every
+     * frame allocates nothing.
      */
-    private static float[] componentsOf(Object raw) {
-        if (raw instanceof org.joml.Vector4f v) {
-            return new float[] {v.x, v.y, v.z, v.w};
-        }
-        if (raw instanceof Vector3f v) {
-            return new float[] {v.x, v.y, v.z};
-        }
-        if (raw instanceof org.joml.Vector2f v) {
-            return new float[] {v.x, v.y};
-        }
-        if (raw instanceof Number n) {
-            return new float[] {n.floatValue()};
-        }
-        return new float[] {0f};
+    private static float componentOf(Object raw, int c) {
+        return switch (raw) {
+            case org.joml.Vector4f v -> c < 4 ? v.get(c) : 0f;
+            case Vector3f v -> c < 3 ? v.get(c) : 0f;
+            case org.joml.Vector2f v -> c < 2 ? v.get(c) : 0f;
+            case Number n -> c == 0 ? n.floatValue() : 0f;
+            case null, default -> 0f;
+        };
     }
 
     /**

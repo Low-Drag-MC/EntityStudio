@@ -60,9 +60,9 @@ public final class MovementNodesGameTest {
     /**
      * A blueprint whose event graph writes {@code Get Ground Speed} into a variable called {@code Speed}.
      *
-     * <p><b>{@code Get Owning Movement} → {@code Target}, wired</b> — the shape an author writes when a graph asks
-     * for the mover once and reads it several times. Left unwired the Target means the same mover
-     * ({@code AnimationBlueprintTargets.mover}), which {@link #anUnwiredTargetReadsTheOwningMover} holds.
+     * <p><b>{@code Get Owning Movement} → {@code Target}, wired</b> — the only way to the mover the graph animates:
+     * the Target has no default (doc 14 §7.4.3), which {@link #anUnwiredTargetReadsNothingRatherThanTheOwningMover}
+     * holds.
      */
     private static AnimationBlueprint speedReadingBlueprint() {
         return speedReadingBlueprint(true);
@@ -130,7 +130,7 @@ public final class MovementNodesGameTest {
         return blueprint;
     }
 
-    /** A blueprint whose event graph writes {@code es_movement_has_tag(tag, exact)} of the owning mover into {@code Held}. */
+    /** A blueprint whose event graph writes {@code Has Gameplay Tag(tag, exact)} of the owning mover into {@code Held}. */
     private static AnimationBlueprint tagReadingBlueprint(String tag, boolean exact) {
         AnimGraph main = new AnimGraph(true);
         CustomGraphModelImpl pose = main.graphModel;
@@ -368,7 +368,7 @@ public final class MovementNodesGameTest {
      *
      * <p><b>"Is there a mover" was the wrong question.</b> The right one is "is there a mover about
      * something", and the answer is whether {@code Get Owning Movement} hands back a mover — what a
-     * graph's Is Valid stops writing its variables on when there is nothing behind them, and which
+     * graph's Not Null (Unreal's Is Valid) stops writing its variables on when there is nothing behind them, and which
      * was answering yes.
      *
      * <p>The velocity is set deliberately: this reads 4.25 rather than 0 the day the check is lost.
@@ -482,26 +482,26 @@ public final class MovementNodesGameTest {
     }
 
     /**
-     * <b>An unwired Target reads the mover the blueprint animates</b> — the one {@code Get Owning Movement} answers,
-     * as a script member's unwired Target is the script's own.
+     * <b>An unwired Target reads nothing, even with a mover right there</b> — the pin has no default (doc 14 §7.4.3,
+     * the user's ruling), as Unreal's Target on a {@code UMoverComponent} function in an Animation Blueprint has no
+     * self to fall back on. The mover on the tree is deliberately non-zero, so this fails loudly if a default comes
+     * back: it would read 3.75 instead of 0.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anUnwiredTargetReadsTheOwningMover(GameTestHelper helper) {
+    public static void anUnwiredTargetReadsNothingRatherThanTheOwningMover(GameTestHelper helper) {
         ESObject root = new ESObject();
         root.addComponent(moverAt(3.75f));
-        assertEq(helper, "the bare pin reads the mover on the tree", 3.75f,
+        assertEq(helper, "an unwired target is not a request to guess", 0f,
                 runBlueprintOnTree(helper, root, speedReadingBlueprint(false)), EPS);
         helper.succeed();
     }
 
     /**
-     * ⭐ <b>A Target wired to nothing reads nothing, even with a mover right there</b> — the hazard the old nodes'
-     * "no default at all" rule was made for (design doc 14 §7.4): a fallback that fires on a {@code null} turns
-     * "read my mount" into "read myself" the moment the mount is gone, a different real object with plausible
-     * numbers. A member node tells an unwired pin from a wired one that brought nothing, so the default can mean the
-     * owning mover without that: here a rider's Mount variable is empty and the mover on the tree is deliberately
-     * non-zero, so a fallback would read 3.75.
+     * ⭐ <b>A Target wired to nothing reads nothing, even with a mover right there</b> — the hazard the "no default"
+     * rule was made for (design doc 14 §7.4.3): a fallback that fires on a {@code null} turns "read my mount" into
+     * "read myself" the moment the mount is gone, a different real object with plausible numbers. Here a rider's
+     * Mount variable is empty and the mover on the tree is deliberately non-zero, so a fallback would read 3.75.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -696,7 +696,7 @@ public final class MovementNodesGameTest {
      * {@link #speedReadingBlueprint()} with {@code Calculate Direction} in place of the speed node —
      * and, deliberately, <b>the composition an author writes</b> rather than one node: the velocity
      * and the yaw come off {@code Get Owning Movement} through {@code Get Velocity} and
-     * {@code Get Body Yaw}, exactly as {@code SwordCharacterExample} wires them.
+     * {@code Get Actor Yaw}, exactly as {@code SwordCharacterExample} wires them.
      *
      * <p>⚠️ There WAS a single node doing the fetching, and it registered under the same name as
      * this one — so a graph built with either got the other's pins. {@code CalculateDirectionTest}

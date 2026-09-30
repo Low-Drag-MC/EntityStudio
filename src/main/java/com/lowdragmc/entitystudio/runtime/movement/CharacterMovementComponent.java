@@ -241,16 +241,41 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     // ---- CharacterMovementView: the questions only a thing with legs has ----
 
     /**
-     * Whether the body stands on something walkable — Unreal's {@code IsMovingOnGround}.
+     * Whether the body's feet are on something walkable — the contact itself, whatever the mode: true too while it
+     * swims or climbs with a floor under it, which is what stops a graph playing a swim cycle over planted feet. Is
+     * On Ground asks the mode instead, as Unreal's does.
      *
      * @implNote {@code peek} rather than {@code block}, so asking does not allocate the block on a mover that happens
-     * never to have touched the ground.
+     * never to have touched the ground. Unreal's nearest is the Character Movement Component's
+     * {@code IsMovingOnGround}; its Mover asks the tag ({@link #isOnGround}).
      */
     @Override
-    @ScriptCallable(pure = true, threadSafe = true, keywords = {"on ground", "is moving on ground"})
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"feet on ground", "is moving on ground", "contact"})
     public boolean isGrounded() {
         var legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null && legs.grounded;
+    }
+
+    /**
+     * Whether the body's mode puts it on the ground — Unreal's {@code IsOnGround}: walking, or anything else that
+     * gives the body the on-ground tag.
+     *
+     * @implNote {@link MoverTags#IS_ON_GROUND} exactly ({@code CharacterMoverComponent.cpp:94-97}).
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = "on ground")
+    public boolean isOnGround() {
+        return hasGameplayTag(MoverTags.IS_ON_GROUND, true);
+    }
+
+    /**
+     * Whether the body's mode has it in the air — Unreal's {@code IsAirborne}: falling, flying and gliding alike, or
+     * anything else that gives the body the in-air tag.
+     *
+     * @implNote {@link MoverTags#IS_IN_AIR} exactly ({@code CharacterMoverComponent.cpp:89-92}).
+     */
+    @ScriptCallable(pure = true, threadSafe = true, keywords = {"in air", "airborne"})
+    public boolean isAirborne() {
+        return hasGameplayTag(MoverTags.IS_IN_AIR, true);
     }
 
     /**
@@ -260,7 +285,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * @implNote {@link MoverTags#IS_FALLING} exactly ({@code CharacterMoverComponent.cpp:86}).
      */
     @Override
-    @ScriptCallable(pure = true, threadSafe = true, keywords = "in air")
+    @ScriptCallable(pure = true, threadSafe = true)
     public boolean isFalling() {
         return hasGameplayTag(MoverTags.IS_FALLING, true);
     }
@@ -325,7 +350,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return hasGameplayTag(MoverTags.IS_CROUCHING, true);
     }
 
-    /** Whether the body is sprinting. */
+    /**
+     * Whether the body is sprinting — only while something is asking it to move: a sprint key held standing still is
+     * not a sprint, and a graph that took the key would blend a run over a body at zero speed.
+     */
     @Override
     @ScriptCallable(pure = true, threadSafe = true, keywords = "running")
     public boolean isSprinting() {
@@ -357,16 +385,29 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return true;
     }
 
-    /** Straight up when there is no floor state to read — see {@link #isGrounded()}. */
+    /**
+     * World space. The legs keep it in the body's own frame, where the modes write it (doc 43) — so on a body turned
+     * onto a wall it is turned out of that frame here, or a graph would read the world's up off a wall. The body's up
+     * before it has ever simulated.
+     */
     @Override
     public Vector3f groundNormal(Vector3f dest) {
         var legs = state.peek(CharacterMoveBlock.TYPE);
-        return legs == null ? dest.set(0f, 1f, 0f) : dest.set(legs.groundNormal);
+        if (legs == null) {
+            dest.set(0f, 1f, 0f);
+        } else {
+            dest.set(legs.groundNormal);
+        }
+        // a body nothing has turned has the world's frame: nothing to turn, and nothing allocated
+        return state.gravity.hasUp() || state.gravity.hasGravity()
+                ? com.lowdragmc.entitystudio.core.movement.MovementUtils.localToWorld(upDirection(new Vector3f()), dest)
+                : dest;
     }
 
     /**
-     * Which way the ground under the body faces, one block long — straight up when it has no floor to read. What a
-     * foot or a lean is laid along on a slope; Unreal's floor result's {@code ImpactNormal}.
+     * Which way the floor under the body faces, world space, one block long — zero while it is not on the ground.
+     * Every floor a body stands on is a block's top, so on the ground it is the body's up: the world's, or a wall's
+     * for a body turned onto one. Unreal's floor result's {@code ImpactNormal}.
      */
     @ScriptCallable(pure = true, threadSafe = true, keywords = {"floor normal", "slope"})
     public Vector3f getGroundNormal() {

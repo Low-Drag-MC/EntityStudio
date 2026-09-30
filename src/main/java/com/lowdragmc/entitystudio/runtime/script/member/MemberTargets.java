@@ -99,11 +99,6 @@ public final class MemberTargets {
             return true;
         }
 
-        /** What an unwired target pin reads as, when it means the run's own — a lang key: "Owner (Self)". */
-        default String ownLabel() {
-            return "es.node.target.owner";
-        }
-
         /** What the pin means, for the node's description. */
         default Component describe(Class<?> owner, boolean each) {
             return Component.translatable(ownWhenUnwired(owner) ? "es.node.member.target.own"
@@ -142,61 +137,79 @@ public final class MemberTargets {
     }
 
     /**
+     * A rule that answers as another does wherever it says nothing of its own — what {@link #perGraph} and
+     * {@link #onlyIn} are made of, so a question added to {@link Rule} later is forwarded rather than answered with
+     * its default by a wrapper that did not know of it.
+     */
+    private abstract static class Forwarding implements Rule {
+        protected final Rule rule;
+
+        Forwarding(Rule rule) {
+            this.rule = rule;
+        }
+
+        @Override
+        @Nullable
+        public TypeHandle pin(Class<?> owner) {
+            return rule.pin(owner);
+        }
+
+        @Override
+        @Nullable
+        public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                             TargetCache cache) {
+            return rule.target(wired, context, owner, cache);
+        }
+
+        @Override
+        public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                TargetCache cache) {
+            return rule.targets(wired, context, owner, cache);
+        }
+
+        @Override
+        public boolean takesTreeReferences() {
+            return rule.takesTreeReferences();
+        }
+
+        @Override
+        public boolean quiet() {
+            return rule.quiet();
+        }
+
+        @Override
+        public boolean ownWhenUnwired(Class<?> owner) {
+            return rule.ownWhenUnwired(owner);
+        }
+
+        @Override
+        public Component describe(Class<?> owner, boolean each) {
+            return rule.describe(owner, each);
+        }
+
+        @Override
+        public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
+            rule.warnNone(wired, context, owner, what);
+        }
+
+        @Override
+        public boolean availableIn(Class<?> graphType) {
+            return rule.availableIn(graphType);
+        }
+
+        @Override
+        public Rule inGraph(Class<?> graphType) {
+            return rule.inGraph(graphType);
+        }
+    }
+
+    /**
      * {@code inIt} in graphs of {@code graphType} and its subclasses, {@code elsewhere} in every other — one class
-     * aimed two ways by two kinds of graph, as Unreal's Animation Blueprint reaches the pawn's movement through
-     * {@code TryGetPawnOwner} where an actor Blueprint reaches its own.
+     * aimed two ways by two kinds of graph: an Animation Blueprint's pin takes the mover it reads, as Unreal's takes a
+     * {@code UMoverComponent}, where a script's takes the body the mover moves.
      */
     public static Rule perGraph(Class<?> graphType, Rule inIt, Rule elsewhere) {
-        return new Rule() {
-            @Override
-            @Nullable
-            public TypeHandle pin(Class<?> owner) {
-                return elsewhere.pin(owner);
-            }
-
-            @Override
-            @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
-                return elsewhere.target(wired, context, owner, cache);
-            }
-
-            @Override
-            public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                    TargetCache cache) {
-                return elsewhere.targets(wired, context, owner, cache);
-            }
-
-            @Override
-            public boolean takesTreeReferences() {
-                return elsewhere.takesTreeReferences();
-            }
-
-            @Override
-            public boolean quiet() {
-                return elsewhere.quiet();
-            }
-
-            @Override
-            public boolean ownWhenUnwired(Class<?> owner) {
-                return elsewhere.ownWhenUnwired(owner);
-            }
-
-            @Override
-            public String ownLabel() {
-                return elsewhere.ownLabel();
-            }
-
-            @Override
-            public Component describe(Class<?> owner, boolean each) {
-                return elsewhere.describe(owner, each);
-            }
-
-            @Override
-            public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
-                elsewhere.warnNone(wired, context, owner, what);
-            }
-
+        return new Forwarding(elsewhere) {
             @Override
             public boolean availableIn(Class<?> type) {
                 return inGraph(type).availableIn(type);
@@ -219,51 +232,7 @@ public final class MemberTargets {
      * graph's run has: an ability activation's, a calculation run's.
      */
     public static Rule onlyIn(Class<?> graphType, Rule rule) {
-        return new Rule() {
-            @Override
-            @Nullable
-            public TypeHandle pin(Class<?> owner) {
-                return rule.pin(owner);
-            }
-
-            @Override
-            @Nullable
-            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                 TargetCache cache) {
-                return rule.target(wired, context, owner, cache);
-            }
-
-            @Override
-            public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
-                                    TargetCache cache) {
-                return rule.targets(wired, context, owner, cache);
-            }
-
-            @Override
-            public boolean takesTreeReferences() {
-                return rule.takesTreeReferences();
-            }
-
-            @Override
-            public boolean quiet() {
-                return rule.quiet();
-            }
-
-            @Override
-            public boolean ownWhenUnwired(Class<?> owner) {
-                return rule.ownWhenUnwired(owner);
-            }
-
-            @Override
-            public Component describe(Class<?> owner, boolean each) {
-                return rule.describe(owner, each);
-            }
-
-            @Override
-            public void warnNone(@Nullable Object wired, ScriptContext context, Class<?> owner, String what) {
-                rule.warnNone(wired, context, owner, what);
-            }
-
+        return new Forwarding(rule) {
             @Override
             public boolean availableIn(Class<?> type) {
                 return graphType.isAssignableFrom(type) && rule.availableIn(type);
@@ -272,8 +241,9 @@ public final class MemberTargets {
     }
 
     /**
-     * <b>What a node found last time</b>, kept for its next call — one per member node, so a script calling a
-     * component's method every tick does not search the tree every tick.
+     * <b>What a node found last time</b>, kept for its next call — one per member node (per node and executor, in a
+     * graph a crowd shares: {@link MemberCallScope}), so a script calling a component's method every tick does not
+     * search the tree every tick.
      *
      * <p>A component found under an object stays found while the object's structure does:
      * {@code ESObject.structureEpoch} is bumped, on the object and every ancestor, by every add, remove, reorder and

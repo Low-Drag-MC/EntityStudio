@@ -698,15 +698,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * Runs this graph's Event Graph, and every linked layer's, <b>ahead of</b> the tree walk that
      * would otherwise do it — after which {@link #update} skips that step for the same {@code dt}.
      *
-     * <p><b>This exists so that the tree walk can leave the render thread and the Event Graph cannot.</b>
-     * An Event Graph is a KilaGraph blueprint, and KilaGraph resolves a graph's structure lazily into
-     * a {@code PreparedGraph} that is <i>shared by every executor over that graph</i> and can still
-     * grow during a run ({@code PreparedGraph.node} → {@code admit}, and the static {@code CACHE}).
-     * Two entities evaluating the same blueprint on two threads would race on that structure — so the
-     * half that reads the world and mutates shared state stays where the world is single-threaded,
-     * and only the pure pose maths is handed out. Unreal draws the line in the same place and for a
-     * related reason: {@code BlueprintUpdateAnimation} is game thread, and the node tree goes to a
-     * worker through a proxy.
+     * <p><b>This exists so that the tree walk can leave the render thread when the Event Graph may not</b> —
+     * one that has not run and sealed yet, or holds a node that may not leave the game thread
+     * ({@link #eventGraphsReadyForWorker}). An Event Graph is a KilaGraph blueprint, and KilaGraph resolves a
+     * graph's structure lazily into a {@code PreparedGraph} that is <i>shared by every executor over that graph</i>
+     * and can grow during a run until it is sealed ({@code PreparedGraph.node} → {@code admit}). Unreal's
+     * {@code BlueprintUpdateAnimation} is always game thread and the node tree goes to a worker through a proxy; a
+     * graph of thread-safe nodes, here, goes along with the tree — our own step, doc 47 §12.
      *
      * <p>Calling this is optional. A caller that just calls {@link #update} gets exactly the previous
      * behaviour — the Event Graph runs first, inside it.
@@ -1557,6 +1555,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     public void setHost(@Nullable Object host) {
         this.host = host;
         notifyDispatcher.setHost(host);
+        // the links can be made before the component names the host — a layer is linked on the first frame, ahead of
+        // the bind — so the layers are told again here rather than only in adopt()
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setHost(host);
+        }
     }
 
     /**

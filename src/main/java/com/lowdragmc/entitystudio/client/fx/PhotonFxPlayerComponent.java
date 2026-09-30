@@ -84,7 +84,8 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
 
     /**
      * Unreal's {@code SetAsset}: the same FX changes nothing; another one takes what was showing down at once, and
-     * starts if the old one was playing or the component plays on enable — from the Inspector as from a script.
+     * starts if the old one was playing or the component plays on enable — from the Inspector as from a script. No FX
+     * starts nothing ({@code NiagaraComponent.cpp:4675}).
      */
     @Override
     public void setFx(String fx) {
@@ -134,8 +135,11 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
 
     @Override
     public void play() {
-        playing = true;
-        spawn();
+        // no FX, nothing to play — Unreal's Activate on a component with no asset leaves it inactive
+        playing = !fx.isEmpty();
+        if (playing) {
+            spawn();
+        }
     }
 
     @Override
@@ -232,6 +236,11 @@ public final class PhotonFxPlayerComponent extends ESComponent implements FxPlay
         }
         instance = FxSpawns.spawn(level, fx, new ObjectAnchor(object), attached,
                 new PhotonFxSource.Component(this), tree);
+        if (instance == null) {
+            // an FX this client cannot make — a mistyped id, a pack it lacks — is not retried every frame: Photon
+            // opens the resource again and says so again each time. Said once there; Set FX Asset starts over
+            playing = false;
+        }
     }
 
     // ---- inspector

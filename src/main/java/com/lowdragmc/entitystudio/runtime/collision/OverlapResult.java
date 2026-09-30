@@ -22,7 +22,7 @@ import java.util.List;
  * @implNote From a script (doc 47) it is taken apart by one Break node; there is no Make.
  */
 @ScriptStruct
-@ScriptClass(category = "es_collision")
+@ScriptClass(category = "es_collision", threadSafe = true)
 public record OverlapResult(@ScriptProperty(name = "actor") @Nullable Entity entity,
                             @Nullable ColliderComponent volume, @ScriptProperty @Nullable BlockPos blockPos,
                             @ScriptProperty String objectType, @ScriptProperty boolean blocking) {

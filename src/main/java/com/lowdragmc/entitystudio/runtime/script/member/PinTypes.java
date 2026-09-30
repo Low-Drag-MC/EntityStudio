@@ -74,6 +74,25 @@ public final class PinTypes {
     private static final Map<Class<?>, Supplier<?>> MADE_ZEROS = new ConcurrentHashMap<>();
     /** One handle per component class — a {@code ColliderComponent} pin rather than a bare {@code ESComponent} one. */
     private static final Map<Class<?>, TypeHandle> COMPONENT_HANDLES = new ConcurrentHashMap<>();
+    /**
+     * One {@code AttributeRef} per id a pin has carried, so a Get Float Attribute pulled every frame off a constant
+     * allocates nothing. Ids are what graphs name — a handful — and a runaway wire of made-up text is cut off.
+     */
+    private static final Map<String, com.lowdragmc.entitystudio.core.attributes.AttributeRef> ATTRIBUTE_REFS =
+            new ConcurrentHashMap<>();
+
+    private static com.lowdragmc.entitystudio.core.attributes.AttributeRef attributeRef(String id) {
+        var known = ATTRIBUTE_REFS.get(id);
+        if (known != null) {
+            return known;
+        }
+        if (ATTRIBUTE_REFS.size() > 4096) {
+            ATTRIBUTE_REFS.clear();
+        }
+        known = com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(id);
+        ATTRIBUTE_REFS.put(id, known);
+        return known;
+    }
 
     static {
         registerKind("color", PinTypes::color);
@@ -100,7 +119,7 @@ public final class PinTypes {
         // an attribute rides as its id, as a tag rides as its name: a String wires in, and the pin draws the picker
         register(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class, new PinType(EsScriptTypeHandles.ATTRIBUTE,
                 value -> value instanceof com.lowdragmc.entitystudio.core.attributes.AttributeRef ref ? ref
-                        : com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(value.toString()),
+                        : attributeRef(value.toString()),
                 value -> ((com.lowdragmc.entitystudio.core.attributes.AttributeRef) value).id()));
         registerZero(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
                 () -> com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY);
@@ -446,6 +465,16 @@ public final class PinTypes {
      * and w default to 1. Text is read as its numbers, {@code "1, 1, 1"} — a {@code @ScriptPin(defaultValue)}.
      */
     private static Object vectorOf(Class<?> type, Object value) {
+        // the same width: one copy, not a copy of a copy
+        if (value.getClass() == type) {
+            return switch (value) {
+                case Vector3f v -> new Vector3f(v);
+                case Vector2f v -> new Vector2f(v);
+                case Vector4f v -> new Vector4f(v);
+                case Quaternionf q -> new Quaternionf(q);
+                default -> throw new IllegalStateException("not a vector: " + type);
+            };
+        }
         float[] c = switch (value) {
             case Vector2f v -> new float[]{v.x, v.y, 0f, 1f};
             case Vector3f v -> new float[]{v.x, v.y, v.z, 1f};

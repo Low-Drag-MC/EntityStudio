@@ -118,13 +118,15 @@ public class EventGraphScenario implements UIScenario {
                             com.lowdragmc.entitystudio.runtime.movement.MovementView.class);
                     NodeModel owning = memberNode(ctx, com.lowdragmc.entitystudio.runtime.eventgraph
                             .AnimationBlueprintRun.class, "getOwningMovement", false);
-                    NodeModel speed = memberNode(ctx, com.lowdragmc.entitystudio.runtime.movement
-                            .MovementComponent.class, "getGroundSpeed", true);
+                    // ⚠️ the Get Ground Speed fed by THAT node: the fixture has another, fed by the Mount variable,
+                    // and its wire surviving would say nothing about this one
+                    NodeModel speed = fedBy(ctx, com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                            "getGroundSpeed", owning);
                     var out = owning == null ? null : owning.getOutputsById()
                             .get(com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT).getDataTypeHandle();
                     var in = speed == null ? null : speed.getInputsById()
                             .get(com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT).getDataTypeHandle();
-                    ctx.log("owning-movement out = " + out + ", ground-speed target = " + in);
+                    ctx.log("owning-movement out = " + out + ", ground-speed target fed by it = " + in);
                     // the target takes a mover reference — what a mover variable carries — and the mover the member
                     // hands out wires into it
                     return out != null && in != null && in.equals(mover) && in.isAssignableFrom(out);
@@ -293,7 +295,9 @@ public class EventGraphScenario implements UIScenario {
                 .screenshot("61_event_graph_driving"));
 
         // ---- the script members an Event Graph calls (doc 47 §12): in its menu, placed with their pins
-        s.step("count the calls already there", ctx -> {
+        // the fixture already calls Get Ground Speed three times, all with the same pins: what the menu placed is the
+        // one that was not there before, not whichever is last in the list
+        s.step("write down the calls already there", ctx -> {
             ctx.put(SPEED_CALLS, calls(ctx, MovementComponent.class, "getGroundSpeed"));
             ctx.put(CURVE_CALLS, calls(ctx, AnimationBlueprintRun.class, "getCurveValue"));
         });
@@ -305,15 +309,16 @@ public class EventGraphScenario implements UIScenario {
                 .waitUntil("typing finds the mover's Get Ground Speed", ctx -> groundSpeedRow(ctx) != null);
         EsUiTest.doubleClick(s, "place Get Ground Speed", ctx -> ScriptMembersScenario.centre(groundSpeedRow(ctx)));
         s.waitUntil("the menu closed and the member is in the graph", ctx -> eventView(ctx).itemLibrary.getParent() == null
-                        && calls(ctx, MovementComponent.class, "getGroundSpeed") == ctx.<Integer>get(SPEED_CALLS) + 1)
-                .check("its Target takes a mover, and it hands back a number", ctx -> {
-                    NodeModel placed = lastCall(ctx, MovementComponent.class, "getGroundSpeed");
+                        && placed(ctx, MovementComponent.class, "getGroundSpeed", SPEED_CALLS) != null)
+                .check("its Target takes a mover, unwired, and it hands back a number", ctx -> {
+                    NodeModel placed = placed(ctx, MovementComponent.class, "getGroundSpeed", SPEED_CALLS);
                     var target = placed.getInputsById().get(ScriptTargets.PORT);
                     var result = placed.getOutputsById().get(MemberNodes.RESULT);
                     ctx.log("target " + (target == null ? null : target.getDataTypeHandle()) + ", result "
                             + (result == null ? null : result.getDataTypeHandle()));
-                    return target != null && result != null && target.getDataTypeHandle().equals(
-                            com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(MovementView.class));
+                    return target != null && result != null && target.getConnectedWires().isEmpty()
+                            && target.getDataTypeHandle().equals(com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
+                            .TypeHandleHelpers.fromType(MovementView.class));
                 });
         // the blueprint's own function: offered here and nowhere a script runs
         EsUiTest.rightClickPoint(s, "right-click the canvas again", ctx -> ScriptMembersScenario.toArray(
@@ -324,10 +329,11 @@ public class EventGraphScenario implements UIScenario {
                 .waitUntil("typing finds the blueprint's Get Curve Value", ctx -> curveRow(ctx) != null);
         EsUiTest.doubleClick(s, "place Get Curve Value", ctx -> ScriptMembersScenario.centre(curveRow(ctx)));
         s.waitUntil("and it is in the graph, with no Target — it is the blueprint's own",
-                ctx -> eventView(ctx).itemLibrary.getParent() == null
-                        && calls(ctx, AnimationBlueprintRun.class, "getCurveValue") == ctx.<Integer>get(CURVE_CALLS) + 1
-                        && lastCall(ctx, AnimationBlueprintRun.class, "getCurveValue").getInputsById()
-                        .get(ScriptTargets.PORT) == null)
+                ctx -> {
+                    NodeModel placed = placed(ctx, AnimationBlueprintRun.class, "getCurveValue", CURVE_CALLS);
+                    return eventView(ctx).itemLibrary.getParent() == null && placed != null
+                            && placed.getInputsById().get(ScriptTargets.PORT) == null;
+                })
                 .settleMs(300).screenshot("62_event_graph_members");
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -351,29 +357,25 @@ public class EventGraphScenario implements UIScenario {
     }
 
     /** How many nodes in the Event Graph call {@code owner}'s {@code member}. */
-    private static int calls(TestContext ctx, Class<?> owner, String member) {
-        int count = 0;
-        String ref = ScriptMembers.ref(owner, member);
-        for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
-            if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.CallFunction call
-                    && ref.equals(call.memberRef())) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    /** The last node placed that calls {@code owner}'s {@code member}. */
-    private static NodeModel lastCall(TestContext ctx, Class<?> owner, String member) {
-        NodeModel last = null;
+    private static java.util.List<NodeModel> calls(TestContext ctx, Class<?> owner, String member) {
+        java.util.List<NodeModel> found = new java.util.ArrayList<>();
         String ref = ScriptMembers.ref(owner, member);
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
             if (model instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.CallFunction call
                     && ref.equals(call.memberRef()) && model instanceof NodeModel node) {
-                last = node;
+                found.add(node);
             }
         }
-        return last;
+        return found;
+    }
+
+    /** The one call of {@code owner}'s {@code member} that was not there when {@code before} was written down. */
+    @org.jetbrains.annotations.Nullable
+    private static NodeModel placed(TestContext ctx, Class<?> owner, String member, String before) {
+        java.util.List<NodeModel> was = ctx.get(before);
+        java.util.List<NodeModel> added = calls(ctx, owner, member).stream()
+                .filter(node -> was.stream().noneMatch(old -> old == node)).toList();
+        return added.size() == 1 ? added.getFirst() : null;
     }
 
     private static AnimGraphInstance instance(TestContext ctx) {
@@ -409,6 +411,26 @@ public class EventGraphScenario implements UIScenario {
      * {@code wiredTarget}, so the wire's survival through the asset is what is being looked at.
      */
     @org.jetbrains.annotations.Nullable
+    private static NodeModel fedBy(TestContext ctx, Class<?> owner, String member, @org.jetbrains.annotations.Nullable
+                                   NodeModel source) {
+        if (source == null) {
+            return null;
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(owner, member);
+        for (var model : eventGraph(ctx).graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.member.MemberNodes
+                    .CallFunction call && ref.equals(call.memberRef()) && model instanceof NodeModel node) {
+                var target = node.getInputsById().get(com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+                if (target != null && target.getConnectedWires().stream().anyMatch(wire -> wire.getFromPort() != null
+                        && wire.getFromPort().getNodeModel() == source)) {
+                    return node;
+                }
+            }
+        }
+        return null;
+    }
+
     private static NodeModel memberNode(TestContext ctx, Class<?> owner, String member, boolean wiredTarget) {
         String ref = com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.ref(owner, member);
         for (var model : eventGraph(ctx).graphModel.getNodeModels()) {

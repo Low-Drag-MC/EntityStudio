@@ -82,7 +82,7 @@ public final class MoverScriptGameTest {
     }
 
     /**
-     * ⭐ <b>A graph reads what the body is doing</b> — Get Velocity, Get Movement Mode Name and Get Movement Intent:
+     * ⭐ <b>A graph reads what the body is doing</b> — Get Velocity, Get Movement Mode Name and Get Last Input Vector:
      * the simulation's own numbers, the ones its modes and blueprints go by.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
@@ -102,7 +102,7 @@ public final class MoverScriptGameTest {
             NodeModel mode = setFrom(model, "mode", mover(model, "getMovementModeName", 400, 200), MemberNodes.RESULT,
                     500, 0);
             then(model, velocity, mode);
-            then(model, mode, setFrom(model, "intent", mover(model, "getMovementIntent", 600, 200),
+            then(model, mode, setFrom(model, "intent", mover(model, "getLastInputVector", 600, 200),
                     MemberNodes.RESULT, 700, 0));
         }), null);
         assertEq(helper, "the velocity the simulation has", moving.velocity(new Vector3f()), runner.variable("velocity"));

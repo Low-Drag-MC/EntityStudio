@@ -120,8 +120,8 @@ public final class BuiltInMemberTargets {
                 "add a Controller component to the prefab (Player Input brings one)"));
         // the mover driving a body, the same way: a knock-up, a cleanse, a question about the air are all asked of
         // "that body", and which mover drives it is its mounts' business
-        // — except in an Animation Blueprint's graph, which reads the mover it animates, or one wired in as a
-        // reference: Unreal's TryGetPawnOwner()->GetMovementComponent()
+        // — except in an Animation Blueprint's graph, whose pin takes the mover itself, as Unreal's takes a
+        // UMoverComponent: Get Owning Movement (TryGetPawnOwner()->GetMovementComponent()) or a variable holding one
         MemberTargets.register(MovementComponent.class, MemberTargets.perGraph(
                 com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph.class,
                 com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets.mover(),

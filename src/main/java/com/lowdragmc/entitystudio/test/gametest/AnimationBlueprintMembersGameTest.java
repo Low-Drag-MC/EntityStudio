@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary;
 import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
+import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintTargets;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
@@ -13,15 +15,19 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MathLibrary;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -34,8 +40,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
  * <b>An Animation Blueprint's Event Graph calling script members</b> (doc 47 §12) — what the hand-written movement,
- * curve and trigonometry nodes became: which members its menu offers, which keep it on the game thread, and that a
- * crowd over one shared graph reads each entity's own mover however many threads it runs on.
+ * curve and trigonometry nodes became: which members its menu offers, what a mover Target reads, which members keep
+ * the graph on the game thread and that they run there, and that a crowd over one shared graph reads each entity's
+ * own mover however many threads it runs on.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class AnimationBlueprintMembersGameTest {
@@ -88,27 +95,114 @@ public final class AnimationBlueprintMembersGameTest {
     }
 
     /**
-     * ⭐ <b>Reads leave the game thread; a call that may not keeps the graph on it, and says which</b> — Unreal's
-     * {@code BlueprintThreadSafe}. A mover's numbers are thread-safe reads; Add Gameplay Tag writes the mover, so the
-     * graph that calls it stays where the world is single-threaded, named by the member rather than by the node
-     * class every member shares.
+     * ⭐ <b>A mover Target reads what is wired into it, and only a mover moving a body</b> — no default (doc 14 §7.4.3),
+     * and a mover with no body is nothing, wired or not: an unticked one reports the airborne numbers it was built
+     * with, and builds its mode table on first use — which a graph on a worker must not be the one to do. Asked of the
+     * rule an Animation Blueprint aims a mover by, so the wired path is held as the unwired one is.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void readsLeaveTheGameThreadAndACallThatActsKeepsTheGraphOnIt(GameTestHelper helper) {
+    public static void aMoverTargetReadsOnlyAMoverMovingABody(GameTestHelper helper) {
+        MemberTargets.Rule rule = MemberTargets.ruleFor(MovementComponent.class, EsEventGraph.class);
+        MemberTargets.TargetCache cache = new MemberTargets.TargetCache();
+        CharacterMovementComponent moving = MovementNodesGameTest.moverAt(2f);
+        CharacterMovementComponent still = new CharacterMovementComponent();
+        assertEq(helper, "the rule is the Animation Blueprint's", AnimationBlueprintTargets.mover(), rule);
+        assertTrue(helper, "a wired mover moving a body is read",
+                rule.target(moving, null, MovementComponent.class, cache) == moving);
+        assertTrue(helper, "a wired mover moving nothing is not",
+                rule.target(still, null, MovementComponent.class, cache) == null);
+        assertTrue(helper, "unwired is nothing — there is no default",
+                rule.target(null, null, MovementComponent.class, cache) == null);
+        assertTrue(helper, "and the pin says so rather than claiming a self", !rule.ownWhenUnwired(MovementComponent.class));
+        helper.succeed();
+    }
+
+    /**
+     * <b>Nothing is written with no body behind the mover</b> — the guard every example opens with, Unreal's
+     * {@code TryGetPawnOwner → IsValid}: Not Null on Get Owning Movement. An editor preview's mover moves no body, and
+     * an unguarded graph would write the zeros its reads answer over the variables every frame. Speed is set to 7 by
+     * hand first; the guarded graph over a mover with no body must leave it, and over one with a body must replace it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGuardedGraphWritesNothingWithNoBodyBehindTheMover(GameTestHelper helper) {
+        EventGraphShapes.Shape shape = EventGraphShapes.shape("guarded", 6, AnimationBlueprintMembersGameTest::guarded);
+        List<AnimGraphInstance> two = EventGraphShapes.crowd(shape, 2, true);
+        two.get(0).setMovementSource(new CharacterMovementComponent());
+        two.get(1).setMovementSource(MovementNodesGameTest.moverAt(2.5f));
+        for (AnimGraphInstance instance : two) {
+            instance.setFloat(instance.paramIndex("Speed"), 7f);
+            instance.update(1f / 60f);
+        }
+        assertEq(helper, "no body: the author's 7 is left alone", 7f, param(two.get(0), "Speed"), 1e-6f);
+        assertEq(helper, "a body: its speed is written", 2.5f, param(two.get(1), "Speed"), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A member with exec pins runs in the chain, and what it answered is read after it</b> — Get Up Direction,
+     * which Unreal declares {@code BlueprintPure = false}. On a body turned onto a wall (an up override, doc 43) its
+     * answer is the wall's up, not the world's — the case where a lost wire or a stale answer would read as the
+     * world's up and pass everywhere else.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExecMemberRunsInTheChainAndItsAnswerIsReadAfterIt(GameTestHelper helper) {
+        EventGraphShapes.Shape shape = EventGraphShapes.shape("up", 4, blueprint -> {
+            CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+            NodeModel mover = owningMovement(event);
+            NodeModel up = read(event, mover, MovementComponent.class, "getUpDirection", -600, 0);
+            wire(event, blueprint.eventGraph().entryNode(), "next", up, MemberNodes.TRIGGER);
+            NodeModel setUp = set(event, "Velocity", up, -200, 0);
+            wire(event, up, MemberNodes.NEXT, setUp, "trigger");
+        });
+        AnimGraphInstance instance = EventGraphShapes.crowd(shape, 1, true).getFirst();
+        CharacterMovementComponent onAWall = MovementNodesGameTest.moverAt(0f);
+        onAWall.state().gravity.setUp(true, new Vector3f(1f, 0f, 0f));
+        instance.setMovementSource(onAWall);
+        instance.update(1f / 60f);
+        int at = instance.paramIndex("Velocity");
+        assertEq(helper, "it ran, and the chain went on to write its answer: the wall's up",
+                new Vector3f(1f, 0f, 0f), new Vector3f(instance.getParam(at), instance.getParam(at + 1),
+                        instance.getParam(at + 2)));
+        assertTrue(helper, "and it may leave the game thread",
+                ((EventGraphExecution) instance.eventGraph()).graph().unsafeNodeName() == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Reads leave the game thread; a call that may not keeps the graph on it, says which — and runs</b>. Unreal's
+     * {@code BlueprintThreadSafe} decides it: a mover's numbers are thread-safe reads; Add Gameplay Tag writes the
+     * mover, so the graph that calls it stays where the world is single-threaded, named by the member rather than by
+     * the node class every member shares — and the tag is really added, from the game thread.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallThatActsKeepsTheGraphOnTheGameThreadAndRunsThere(GameTestHelper helper) {
+        EventGraphExecution.setWorkerExecutionAllowed(true);
         AnimationBlueprint reads = EventGraphShapes.bareBlueprint();
         wireMoverReads(reads);
         assertEq(helper, "a graph of reads has nothing keeping it on the game thread", null,
                 reads.eventGraph().unsafeNodeName());
 
-        AnimationBlueprint acts = EventGraphShapes.bareBlueprint();
-        NodeModel last = wireMoverReads(acts);
-        var model = acts.eventGraph().graphModel;
-        NodeModel tag = GraphAuthoring.addFunction(model, MovementComponent.class, "addGameplayTag",
-                new Vector2f(400, 0));
-        wire(model, last, "next", tag, "trigger");
-        assertEq(helper, "one that acts keeps it there, and is named",
-                ScriptMembers.ref(MovementComponent.class, "addGameplayTag"), acts.eventGraph().unsafeNodeName());
+        GameplayTag acted = GameplayTag.of("test.abp.acted");
+        EventGraphShapes.Shape shape = EventGraphShapes.shape("acts", 12, blueprint -> {
+            NodeModel last = wireMoverReads(blueprint);
+            CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+            NodeModel tag = read(event, moverOf(event), MovementComponent.class, "addGameplayTag", 400, 0);
+            GraphAuthoring.setInputConstant(tag, "tagToAdd", acted.name());
+            wire(event, last, "next", tag, MemberNodes.TRIGGER);
+        });
+        AnimGraphInstance instance = EventGraphShapes.crowd(shape, 1, true).getFirst();
+        CharacterMovementComponent mover = MovementNodesGameTest.moverAt(1f);
+        instance.setMovementSource(mover);
+        EventGraphExecution run = (EventGraphExecution) instance.eventGraph();
+        assertEq(helper, "the call that acts is named",
+                ScriptMembers.ref(MovementComponent.class, "addGameplayTag"), run.graph().unsafeNodeName());
+        instance.update(1f / 60f);
+        assertTrue(helper, "the graph stays on the game thread", !instance.eventGraphsReadyForWorker());
+        assertTrue(helper, "and the call ran there: the mover holds the tag", mover.hasGameplayTag(acted, true));
         helper.succeed();
     }
 
@@ -117,8 +211,8 @@ public final class AnimationBlueprintMembersGameTest {
      * per-entity call state exists for. The graph is the crowd's, and a member node keeps what it resolved (the target,
      * the pins that are wired) per executor ({@code MemberCallScope}); kept on the shared node instead, the first
      * entity's mover would be every entity's, and on workers whichever wrote last. Each mover here moves at its own
-     * speed in its own direction, so a borrowed one reads as a wrong number, and the parallel frames must match the
-     * serial ones bit for bit.
+     * speed in its own direction and faces its own way, all of it changing every frame, so a borrowed mover or a stale
+     * answer reads as a wrong number; and the parallel frames must match the serial ones bit for bit.
      */
     @GameTest(template = "empty", timeoutTicks = 900)
     @PrefixGameTestTemplate(false)
@@ -126,8 +220,10 @@ public final class AnimationBlueprintMembersGameTest {
         EventGraphExecution.setWorkerExecutionAllowed(true);
         EventGraphShapes.Shape shape = EventGraphShapes.shape("mover reads", 12,
                 AnimationBlueprintMembersGameTest::wireMoverReads);
-        List<AnimGraphInstance> serial = moved(EventGraphShapes.crowd(shape, CROWD, true));
-        List<AnimGraphInstance> parallel = moved(EventGraphShapes.crowd(shape, CROWD, true));
+        List<AnimGraphInstance> serial = EventGraphShapes.crowd(shape, CROWD, true);
+        List<AnimGraphInstance> parallel = EventGraphShapes.crowd(shape, CROWD, true);
+        movers(serial);
+        movers(parallel);
 
         serial.forEach(instance -> instance.update(1f / 60f));
         parallel.forEach(instance -> instance.update(1f / 60f));
@@ -136,6 +232,8 @@ public final class AnimationBlueprintMembersGameTest {
         ForkJoinPool pool = new ForkJoinPool(4);
         try {
             for (int frame = 1; frame <= FRAMES; frame++) {
+                move(serial, frame);
+                move(parallel, frame);
                 serial.forEach(instance -> instance.update(1f / 60f));
                 inParallel(pool, parallel);
                 for (int i = 0; i < CROWD; i++) {
@@ -143,12 +241,15 @@ public final class AnimationBlueprintMembersGameTest {
                     MovementComponent mover = (MovementComponent) one.movementSource();
                     assertEq(helper, "entity " + i + " reads its own speed on frame " + frame,
                             Float.floatToRawIntBits(mover.getGroundSpeed()), bits(one, "Speed"));
+                    assertEq(helper, "and its own facing", Float.floatToRawIntBits(mover.getActorYaw()),
+                            bits(one, "Facing"));
                     assertEq(helper, "and its own direction",
                             Float.floatToRawIntBits(AnimationLibrary.calculateDirection(mover.getVelocity(),
                                     mover.getActorYaw(), 0.01f, null)), bits(one, "Direction"));
-                    assertEq(helper, "the same as on one thread", bits(serial.get(i), "Speed"), bits(one, "Speed"));
-                    assertEq(helper, "direction the same as on one thread", bits(serial.get(i), "Direction"),
-                            bits(one, "Direction"));
+                    for (String variable : List.of("Speed", "Facing", "Direction")) {
+                        assertEq(helper, variable + " the same as on one thread", bits(serial.get(i), variable),
+                                bits(one, variable));
+                    }
                 }
             }
         } finally {
@@ -172,41 +273,36 @@ public final class AnimationBlueprintMembersGameTest {
         two.get(0).setMovementSource(creeping(0.005f));
         two.get(1).setMovementSource(creeping(0.02f));
         two.forEach(instance -> instance.update(1f / 60f));
-        assertEq(helper, "inside the dead zone is standing still", 0f,
-                Float.intBitsToFloat(bits(two.get(0), "Direction")), 1e-6f);
-        assertEq(helper, "outside it is a strafe", 90f,
-                Math.abs(Float.intBitsToFloat(bits(two.get(1), "Direction"))), 1e-3f);
+        assertEq(helper, "inside the dead zone is standing still", 0f, param(two.get(0), "Direction"), 1e-6f);
+        assertEq(helper, "outside it is a strafe", 90f, Math.abs(param(two.get(1), "Direction")), 1e-3f);
         helper.succeed();
     }
 
     // ---- fixture ----
 
     /**
-     * Speed, Grounded, Facing and Direction from the mover the blueprint animates, every Target unwired — how an author
-     * writes a locomotion update once the reads are members.
+     * Speed, Grounded, Facing and Direction from the mover the blueprint animates — every Target wired from one
+     * {@code Get Owning Movement}, how an author writes a locomotion update.
      *
      * @return the chain's last node
      */
     static NodeModel wireMoverReads(AnimationBlueprint blueprint) {
-        var event = blueprint.eventGraph().graphModel;
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = blueprint.eventGraph().entryNode();
-        NodeModel speed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
-                new Vector2f(-600, 0));
+        NodeModel mover = owningMovement(event);
+        NodeModel speed = read(event, mover, MovementComponent.class, "getGroundSpeed", -600, 0);
         NodeModel setSpeed = set(event, "Speed", speed, -200, 0);
         wire(event, entry, "next", setSpeed, "trigger");
 
-        NodeModel grounded = GraphAuthoring.addFunction(event, CharacterMovementComponent.class, "isGrounded",
-                new Vector2f(-600, 120));
+        NodeModel grounded = read(event, mover, CharacterMovementComponent.class, "isGrounded", -600, 120);
         NodeModel setGrounded = set(event, "Grounded", grounded, -200, 120);
         wire(event, setSpeed, "next", setGrounded, "trigger");
 
-        NodeModel yaw = GraphAuthoring.addFunction(event, MovementComponent.class, "getActorYaw",
-                new Vector2f(-600, 240));
+        NodeModel yaw = read(event, mover, MovementComponent.class, "getActorYaw", -600, 240);
         NodeModel setFacing = set(event, "Facing", yaw, -200, 240);
         wire(event, setGrounded, "next", setFacing, "trigger");
 
-        NodeModel velocity = GraphAuthoring.addFunction(event, MovementComponent.class, "getVelocity",
-                new Vector2f(-800, 360));
+        NodeModel velocity = read(event, mover, MovementComponent.class, "getVelocity", -800, 360);
         NodeModel direction = GraphAuthoring.addFunction(event, AnimationLibrary.class, "calculateDirection",
                 new Vector2f(-500, 360));
         wire(event, velocity, MemberNodes.RESULT, direction, "velocity");
@@ -216,24 +312,72 @@ public final class AnimationBlueprintMembersGameTest {
         return setDirection;
     }
 
-    private static NodeModel set(com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl event,
-                                 String variable, NodeModel from, float x, float y) {
+    /** Speed from the mover, behind Not Null on it — the guard the examples open with. */
+    private static void guarded(AnimationBlueprint blueprint) {
+        CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
+        NodeModel mover = owningMovement(event);
+        NodeModel found = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode.class,
+                new Vector2f(-800, -200));
+        wire(event, mover, MemberNodes.RESULT, found, "in");
+        NodeModel guard = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+                new Vector2f(-600, -200));
+        wire(event, found, "out", guard, "cond");
+        wire(event, blueprint.eventGraph().entryNode(), "next", guard, "in");
+        NodeModel speed = read(event, mover, MovementComponent.class, "getGroundSpeed", -600, 0);
+        NodeModel setSpeed = set(event, "Speed", speed, -200, 0);
+        wire(event, guard, "trueExec", setSpeed, "trigger");
+    }
+
+    private static NodeModel owningMovement(CustomGraphModelImpl event) {
+        return GraphAuthoring.addFunction(event, AnimationBlueprintRun.class, "getOwningMovement",
+                new Vector2f(-1000, 0));
+    }
+
+    /** The graph's one Get Owning Movement. */
+    private static NodeModel moverOf(CustomGraphModelImpl event) {
+        String ref = ScriptMembers.ref(AnimationBlueprintRun.class, "getOwningMovement");
+        for (var node : event.getNodeModels()) {
+            if (node instanceof NodeModel model
+                    && node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                    && custom.getNode() instanceof MemberNodes.CallFunction call && ref.equals(call.memberRef())) {
+                return model;
+            }
+        }
+        throw new IllegalStateException("no Get Owning Movement in the graph");
+    }
+
+    /** {@code owner}'s {@code member}, its Target wired from {@code mover}. */
+    private static NodeModel read(CustomGraphModelImpl event, NodeModel mover, Class<?> owner, String member, float x,
+                                  float y) {
+        NodeModel node = GraphAuthoring.addFunction(event, owner, member, new Vector2f(x, y));
+        wire(event, mover, MemberNodes.RESULT, node, ScriptTargets.PORT);
+        return node;
+    }
+
+    private static NodeModel set(CustomGraphModelImpl event, String variable, NodeModel from, float x, float y) {
         NodeModel set = addNode(event, EsEventNodes.SetVariable.class, new Vector2f(x, y));
         setOption(set, "var", variable);
         wire(event, from, MemberNodes.RESULT, set, "value");
         return set;
     }
 
-    /** Gives each entity a mover of its own, each moving at its own speed and in its own direction. */
-    private static List<AnimGraphInstance> moved(List<AnimGraphInstance> crowd) {
-        for (int i = 0; i < crowd.size(); i++) {
-            CharacterMovementComponent mover = MovementNodesGameTest.moverAt(0f);
-            double angle = i * 0.37;
-            float speed = 0.5f + i * 0.013f;
-            mover.state().velocity.set((float) Math.sin(angle) * speed, 0f, (float) Math.cos(angle) * speed);
-            crowd.get(i).setMovementSource(mover);
+    /** Gives each entity a mover of its own. */
+    private static void movers(List<AnimGraphInstance> crowd) {
+        for (AnimGraphInstance instance : crowd) {
+            instance.setMovementSource(MovementNodesGameTest.moverAt(0f));
         }
-        return crowd;
+        move(crowd, 0);
+    }
+
+    /** Each entity's mover, on {@code frame}: its own speed, direction and facing, all changing frame to frame. */
+    private static void move(List<AnimGraphInstance> crowd, int frame) {
+        for (int i = 0; i < crowd.size(); i++) {
+            MovementComponent mover = (MovementComponent) crowd.get(i).movementSource();
+            double angle = i * 0.37 + frame * 0.11;
+            float speed = 0.5f + i * 0.013f + frame * 0.07f;
+            mover.state().velocity.set((float) Math.sin(angle) * speed, 0f, (float) Math.cos(angle) * speed);
+            mover.state().yaw = (i * 7.3f + frame * 13f) % 360f - 180f;
+        }
     }
 
     /** A mover drifting sideways at {@code speed}. */
@@ -241,6 +385,10 @@ public final class AnimationBlueprintMembersGameTest {
         CharacterMovementComponent mover = MovementNodesGameTest.moverAt(0f);
         mover.state().velocity.set(speed, 0f, 0f);
         return mover;
+    }
+
+    private static float param(AnimGraphInstance instance, String variable) {
+        return instance.getParam(instance.paramIndex(variable));
     }
 
     private static int bits(AnimGraphInstance instance, String variable) {

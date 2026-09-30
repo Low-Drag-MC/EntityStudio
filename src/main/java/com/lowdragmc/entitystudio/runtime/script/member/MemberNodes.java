@@ -375,7 +375,10 @@ public final class MemberNodes {
             return false;
         }
 
-        /** A member is any Java method or field of a game object — nothing a host may run off the game thread. */
+        /**
+         * A member is any Java method or field of a game object — off the game thread only when it says so
+         * ({@code ScriptCallable.threadSafe}), which each kind of node asks; a node naming nothing stays here.
+         */
         @Override
         public boolean isThreadSafe() {
             return false;
@@ -443,7 +446,7 @@ public final class MemberNodes {
                 .withDisplayName(Component.translatable("es.node.member.target"));
         MemberTargets.Rule rule = MemberTargets.ruleFor(owner, graphType);
         if (rule.ownWhenUnwired(owner)) {
-            port.withConfigurable(EsScriptTypeHandles.ownTarget(rule.ownLabel()));
+            port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
         } else {
             port.withoutConfigurator();
         }
@@ -797,9 +800,21 @@ public final class MemberNodes {
             }
         }
 
-        /** Taking a value apart reads nothing but the value. */
+        /**
+         * As its properties declare, every one of them — a struct's computed property is code, and one that reads the
+         * world is no safer for being read through a Break.
+         */
         @Override
         public boolean isThreadSafe() {
+            MemberStruct struct = member();
+            if (struct == null) {
+                return false;
+            }
+            for (MemberProperty field : struct.fields()) {
+                if (!field.threadSafe()) {
+                    return false;
+                }
+            }
             return true;
         }
     }

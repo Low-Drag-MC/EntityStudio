@@ -946,14 +946,15 @@ public final class WitheredExample {
     private static void buildEventGraph(AnimationBlueprint blueprint) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.Entry.class);
-        NodeModel found = CharacterExample.owningMovementFound(event, -1600, 0);
+        NodeModel mover = CharacterExample.owningMovement(event, -1800, 0);
+        NodeModel found = CharacterExample.found(event, mover, -1600, 0);
         // nothing is written when there is no mover to read: the preview has none, and a variable
         // written from a missing reader would be a zero overwriting the default every frame
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel velocity = CharacterExample.read(event, MovementComponent.class, "getVelocity", -1100, -320);
+        NodeModel velocity = CharacterExample.read(event, mover, MovementComponent.class, "getVelocity", -1100, -320);
         NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT,
                 -820, -320);
 
@@ -963,8 +964,9 @@ public final class WitheredExample {
         // still. Taking the larger of what the body HAS and what it is being ASKED for makes the
         // walk begin on the frame the key goes down. Lifted from SwordCharacterExample, which found
         // it the hard way on a character coming out of a cancelled montage.
-        NodeModel speed = CharacterExample.read(event, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, MovementComponent.class, "getMovementIntent", -1100, -300);
+        NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
+        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getLastInputVector", -1100,
+                -300);
         NodeModel amount = addNode(event, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
                 new Vector2f(-1030, -300));
         wire(event, asked, MemberNodes.RESULT, amount, "in");
@@ -993,7 +995,7 @@ public final class WitheredExample {
         // javadoc says "dividing speed by this is how a walk cycle keeps its feet planted at any max
         // speed"). It also keeps "faster than walking plays the walk faster" working, because the
         // ceiling rises with whatever raised it.
-        NodeModel ceiling = CharacterExample.read(event, MovementComponent.class, "getMaxSpeed", -1100, -180);
+        NodeModel ceiling = CharacterExample.read(event, mover, MovementComponent.class, "getMaxSpeed", -1100, -180);
         NodeModel locomotion = addNode(event, MinNode.class, new Vector2f(-900, -200));
         wire(event, leading, "out", locomotion, "in1");
         wire(event, ceiling, MemberNodes.RESULT, locomotion, "in2");
@@ -1029,7 +1031,7 @@ public final class WitheredExample {
         wire(event, gateRamp, "out", gated, "in2");
         last = CharacterExample.set(event, last, "next", SPEED, gated, "out", -520, -240);
 
-        last = CharacterExample.setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
+        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
 
         // the blend space's Play Rate: never below 1 (under WALK_SPEED the idle blend is what covers
         // the slowing down, and a cycle played slower than authored reads as wading), never above
@@ -1079,7 +1081,8 @@ public final class WitheredExample {
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 290));
         setOption(getFacing, "var", FACING);
         // about the body's up, as its facing is (doc 43) — Get Up Direction runs in the chain, as Unreal's does
-        NodeModel up = CharacterExample.call(event, last, MovementComponent.class, "getUpDirection", -1020, 390);
+        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020,
+                390);
         NodeModel wrapped = CharacterExample.direction(event, asked, MemberNodes.RESULT, getFacing, "out", up,
                 -620, 290);
 

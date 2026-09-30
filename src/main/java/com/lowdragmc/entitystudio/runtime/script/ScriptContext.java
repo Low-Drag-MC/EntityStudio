@@ -60,6 +60,15 @@ public final class ScriptContext {
     /** See {@link #withScope}. */
     @Nullable
     private final RunScope scope;
+    /** See {@link #clocked} — where the time owed comes from when a context outlives one run. */
+    @Nullable
+    private final Clock clock;
+
+    /** The time owed to whichever run a context kept between runs is serving now. */
+    @FunctionalInterface
+    public interface Clock {
+        float deltaSeconds();
+    }
 
     /**
      * What a run is wrapped in: opened as the run starts and closed as it ends — whenever that is, which for a run
@@ -73,12 +82,28 @@ public final class ScriptContext {
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
                           @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope) {
+        this(owner, component, deltaSeconds, extra, latentHost, scope, null);
+    }
+
+    private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
+                          @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope,
+                          @Nullable Clock clock) {
         this.owner = owner;
         this.component = component;
         this.deltaSeconds = deltaSeconds;
         this.extra = extra;
         this.latentHost = latentHost;
         this.scope = scope;
+        this.clock = clock;
+    }
+
+    /**
+     * A context kept from one run to the next — an Animation Blueprint's, made once per entity so a frame allocates
+     * nothing — whose time owed is read from {@code clock} as each run asks, rather than frozen at the first.
+     */
+    public static ScriptContext clocked(@Nullable ESObject owner, @Nullable ESComponent component, Clock clock,
+                                        @Nullable Object extra) {
+        return new ScriptContext(owner, component, 0f, extra, null, null, clock);
     }
 
     /**
@@ -120,7 +145,7 @@ public final class ScriptContext {
      * was asked for inside a window and queued until after it closed.
      */
     public ScriptContext withScope(RunScope scope) {
-        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope);
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock);
     }
 
     /** Opens what the run is wrapped in; runs the returned closer when it ends. */
@@ -307,7 +332,7 @@ public final class ScriptContext {
     /** Seconds owed to the current run: a tick's, a frame's, a notify state's step. Zero for an event with none. */
     @ScriptCallable(pure = true)
     public float deltaSeconds() {
-        return deltaSeconds;
+        return clock != null ? clock.deltaSeconds() : deltaSeconds;
     }
 
     /**

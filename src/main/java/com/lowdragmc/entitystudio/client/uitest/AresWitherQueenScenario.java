@@ -1539,6 +1539,14 @@ public class AresWitherQueenScenario implements UIScenario {
                     ctx.log((side == 0 ? "client" : "server") + " turned " + turned + "° under " + move);
                     ok &= turns ? turned > 20f : turned < 1f;
                 }
+                if (!ok) {
+                    // what each side played and when its committed part let go — a side whose move had already ended
+                    // turns with the camera, as it should, and that is a clock, not a steering fault
+                    for (Recorder recorder : sides(ctx)) {
+                        ctx.log(recorder.side + " played " + recorder.log + ", " + move + " at "
+                                + position(ctx, move));
+                    }
+                }
                 return ok;
             });
             // ⚠️ The camera stays where it was turned, and a step forward once the move is over faces

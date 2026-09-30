@@ -134,6 +134,17 @@ public class ClipAuthoringScenario implements UIScenario {
     /** A cache folder no source owns, named to sort ahead of every real one. */
     private static final String ORPHAN_UUID = "00000000-0000-0000-0000-000000000000";
     private static final String ORPHAN_DIR = "orphan_dir";
+    private static final String LIVE_UUID = "orphan_live_uuid";
+
+    /** Where the first ref naming {@code part} is, or -1. */
+    private static int firstContaining(java.util.List<String> refs, String part) {
+        for (int i = 0; i < refs.size(); i++) {
+            if (refs.get(i).contains(part)) {
+                return i;
+            }
+        }
+        return -1;
+    }
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -205,19 +216,32 @@ public class ClipAuthoringScenario implements UIScenario {
             File from = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheDir(source.uuid());
             File orphan = com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheDir(ORPHAN_UUID);
             ctx.put(ORPHAN_DIR, orphan);
+            ctx.put(LIVE_UUID, String.valueOf(source.uuid()));
+            // every rig and mesh the source has, so the orphan holds the preview's rig whichever it is — one file
+            // picked out of an unordered listing could be another rig, and the check below pass for that reason
             for (String kind : new String[]{"skeleton", "mesh"}) {
                 File[] files = new File(from, kind).listFiles(File::isFile);
                 ctx.require("the source has a " + kind, files != null && files.length > 0);
                 File into = new File(orphan, kind);
                 ctx.require("made the orphan's " + kind + " folder", into.mkdirs() || into.isDirectory());
-                try {
-                    java.nio.file.Files.copy(files[0].toPath(), new File(into, files[0].getName()).toPath(),
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                } catch (java.io.IOException e) {
-                    throw new java.io.UncheckedIOException(e);
+                for (File file : files) {
+                    try {
+                        java.nio.file.Files.copy(file.toPath(), new File(into, file.getName()).toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } catch (java.io.IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
                 }
             }
             com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.invalidate();
+        }).check("the orphan's rig is listed, ahead of the live one — the tie it used to win", ctx -> {
+            java.util.List<String> rigs = com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup
+                    .listRefs(com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource.INSTANCE).stream()
+                    .map(java.util.Map.Entry::getKey).toList();
+            int orphanAt = firstContaining(rigs, ORPHAN_UUID);
+            int liveAt = firstContaining(rigs, ctx.get(LIVE_UUID));
+            ctx.log("rigs " + rigs + ", the orphan's at " + orphanAt + ", the live source's at " + liveAt);
+            return orphanAt >= 0 && liveAt >= 0 && orphanAt < liveAt;
         }).check("the copy still infers a source that exists, not the orphan", ctx -> {
             PreviewSubject inferred = com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects.infer(
                     ctx.get(COPY_PATH), view(ctx).state().document.toAsset(), null, "");

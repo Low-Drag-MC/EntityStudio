@@ -162,6 +162,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | Character Movement Component | 角色移动组件（UE 官方） |
 | Owning Movement（ABP 里未连线的 Target） | 所属 Mover |
 | ground speed / ground normal | 地面速度 / 地面法线（Get Velocity 已占「获取速度」） |
+| Is Grounded / Is On Ground / Is Airborne | 是否着地（脚的接触）/ 是否在地面上（模式）/ 是否在空中（模式） |
+| Get Last Input Vector | 获取最后输入向量（UE `GetLastInputVector`） |
 | Get Actor Yaw / Pitch / Roll | 获取 Actor 偏航 / 俯仰 / 翻滚（Actor 不译；「身体偏航」留在关键词） |
 | Body Shape Component / body size / width / height | 身体形状组件 / 身体尺寸 / 宽度 / 高度 |
 | box（实体的碰撞盒） | 碰撞箱 |
@@ -226,4 +228,4 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | widget | 控件 |
 | billboard | 广告牌 |
 | VFX / particle / effect (visual) | 视觉特效 / 粒子 / 特效 |
-| FX Asset / Play On Enable / Attached（FX 播放器） | 特效资产 / 启用时播放 / 附着（共享引脚 `es.pin.attached` 仍是「已附加」） |
+| FX Asset / Play On Enable / Attached（FX 播放器；检视面板和成员同一个词） | 特效资产 / 启用时播放 / 附着 |

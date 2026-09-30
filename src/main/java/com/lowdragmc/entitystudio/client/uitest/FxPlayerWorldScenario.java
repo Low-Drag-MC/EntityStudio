@@ -164,6 +164,31 @@ public class FxPlayerWorldScenario implements UIScenario {
             PhotonFxPlayerComponent player = clientPlayer(ctx);
             return player.fxInstance() == ctx.get(FIRST_PLAYBACK) && player.fxInstance().isAlive();
         });
+        // no FX, and an FX this client cannot make: nothing plays, and the component does not say it does — Unreal's
+        // Set Asset activates only with an asset; a looped FX that cannot be made is not tried again every frame
+        s.step("no FX at all", ctx -> {
+            PhotonFxPlayerComponent player = clientPlayer(ctx);
+            ctx.put(FIRST_PLAYBACK, player.fxInstance());
+            swap(ctx, player, "");
+        }).check("stops what played, and is not playing", ctx -> {
+            PhotonFxPlayerComponent player = clientPlayer(ctx);
+            var first = ctx.<com.lowdragmc.entitystudio.client.fx.PhotonFxInstance>get(FIRST_PLAYBACK);
+            ctx.log("fx '" + player.fx() + "', playing " + player.isPlaying() + ", instance " + player.fxInstance());
+            return !player.isPlaying() && player.fxInstance() == null && (first == null || !first.isAlive());
+        });
+        s.step("an FX no pack has", ctx -> swap(ctx, clientPlayer(ctx), "photon:es_no_such_fx"))
+                .settleMs(200).step("a few frames on", ctx -> { })
+                .check("plays nothing and says so", ctx -> {
+                    PhotonFxPlayerComponent player = clientPlayer(ctx);
+                    ctx.log("playing " + player.isPlaying() + ", instance " + player.fxInstance());
+                    return !player.isPlaying() && player.fxInstance() == null;
+                });
+        s.step("and back to the FX it had", ctx -> swap(ctx, clientPlayer(ctx), OTHER_FX))
+                .check("which plays again if the component plays on enable", ctx -> {
+                    PhotonFxPlayerComponent player = clientPlayer(ctx);
+                    return player.isPlaying() == player.playOnEnable()
+                            && (!player.playOnEnable() || player.fxInstance() != null);
+                });
 
         // ---- the same prefab standing in the level by itself, with no entity under it
         // ⚠️⚠️ Reported as "the FX I put on her vortex never shows": the FX player asked the tree's HOST for a level

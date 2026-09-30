@@ -125,21 +125,8 @@ public final class EsScriptTypeHandles {
      * {@link #TARGET} type carries it for every hand-written node's target pin; a script member's target pin is typed
      * as its own class, so the member nodes hand it to each pin ({@code MemberNodes}).
      */
-    public static final ITypeConfigurable OWN_TARGET;
-
-    // ⚠️ declared before OWN_TARGET is made from it: a static field is null until its line has run
-    private static final java.util.Map<String, ITypeConfigurable> OWN_TARGETS =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    static {
-        OWN_TARGET = ownTarget("es.node.target.owner");
-    }
-
-    /** {@link #OWN_TARGET} saying something else — an Animation Blueprint's mover pin reads "Owning Movement". */
-    public static ITypeConfigurable ownTarget(String labelKey) {
-        return OWN_TARGETS.computeIfAbsent(labelKey, key -> (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(new HeaderConfigurator(Component.translatable(key), 0))));
-    }
+    public static final ITypeConfigurable OWN_TARGET = (value, type) -> IConfigurable.create(group ->
+            group.addConfigurator(new HeaderConfigurator(Component.translatable("es.node.target.owner"), 0)));
 
     /** A World UI's tick mode — the pin of {@code Set Tick Mode}, Unreal's {@code ETickMode}. */
     public static final TypeHandle WORLD_UI_TICK_MODE = TypeHandleHelpers.fromType(

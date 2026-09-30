@@ -58,7 +58,7 @@ import java.util.List;
  * pitches the elytra pose inside the renderer, from the look angle, because a {@code LivingEntity}
  * has nowhere to put a body pitch. We have somewhere — this is the first mode that writes it — so
  * the body really is tilted, every watcher is told, and an animation graph can read it
- * ({@code es_get_actor_pitch}).
+ * ({@code Get Actor Pitch}).
  *
  * <p><b>WASD does nothing here, and that is correct.</b> Vanilla's branch never looks at
  * {@code travelVector}; the mouse is the entire control surface. A mode that also took the intent

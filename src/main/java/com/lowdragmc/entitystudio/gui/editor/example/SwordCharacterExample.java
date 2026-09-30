@@ -850,13 +850,14 @@ public final class SwordCharacterExample {
     private static void buildEventGraph(AnimationBlueprint blueprint, float walkStrideSpeed) {
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel found = CharacterExample.owningMovementFound(event, -1600, 0);
+        NodeModel mover = CharacterExample.owningMovement(event, -1800, 0);
+        NodeModel found = CharacterExample.found(event, mover, -1600, 0);
         // nothing is written when there is no mover to read — see CharacterExample.buildEventGraph
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-1400, -420));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
 
-        NodeModel velocity = CharacterExample.read(event, MovementComponent.class, "getVelocity", -1100, -320);
+        NodeModel velocity = CharacterExample.read(event, mover, MovementComponent.class, "getVelocity", -1100, -320);
         NodeModel last = CharacterExample.set(event, guard, "trueExec", VELOCITY, velocity, MemberNodes.RESULT,
                 -820, -320);
         // ⚠️⚠️⚠️ <b>Speed leads the body by one acceleration ramp</b>, and it is the fix for the thing
@@ -876,8 +877,9 @@ public final class SwordCharacterExample {
         // earlier signal to pose from, and why the alternative is a pose that starts an acceleration
         // ramp late. It also makes an ordinary standing start read as walking on the frame the key
         // goes down.
-        NodeModel speed = CharacterExample.read(event, MovementComponent.class, "getGroundSpeed", -1100, -240);
-        NodeModel asked = CharacterExample.read(event, MovementComponent.class, "getMovementIntent", -1100, -300);
+        NodeModel speed = CharacterExample.read(event, mover, MovementComponent.class, "getGroundSpeed", -1100, -240);
+        NodeModel asked = CharacterExample.read(event, mover, MovementComponent.class, "getLastInputVector", -1100,
+                -300);
         NodeModel amount = addNode(event, VectorNodes.Length.class, new Vector2f(-1030, -300));
         wire(event, asked, MemberNodes.RESULT, amount, "in");
         NodeModel askedSpeed = addNode(event, MultiplyNode.class, new Vector2f(-960, -300));
@@ -887,15 +889,16 @@ public final class SwordCharacterExample {
         wire(event, speed, MemberNodes.RESULT, leading, "in1");
         wire(event, askedSpeed, "out", leading, "in2");
         last = CharacterExample.set(event, last, "next", SPEED, leading, "out", -820, -240);
-        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isGrounded", GROUNDED,
+        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isGrounded", GROUNDED,
                 -1100, -160);
-        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isFalling", FALLING,
+        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isFalling", FALLING,
                 -1100, -80);
-        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isCrouching", CROUCHING,
-                -1100, 0);
-        last = CharacterExample.setFrom(event, last, CharacterMovementComponent.class, "isSprinting", SPRINTING,
-                -1100, 80);
-        last = CharacterExample.setFrom(event, last, MovementComponent.class, "getActorYaw", FACING, -1100, 160);
+        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isCrouching",
+                CROUCHING, -1100, 0);
+        last = CharacterExample.setFrom(event, last, mover, CharacterMovementComponent.class, "isSprinting",
+                SPRINTING, -1100, 80);
+        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100,
+                160);
 
         NodeModel breakVelocity = addNode(event, VectorNodes.Break.class, new Vector2f(-820, 300));
         wire(event, velocity, MemberNodes.RESULT, breakVelocity, "in");
@@ -944,7 +947,8 @@ public final class SwordCharacterExample {
         NodeModel getFacing = addNode(event, EsEventNodes.GetVariable.class, new Vector2f(-1020, 590));
         setOption(getFacing, "var", FACING);
         // about the body's up, as its facing is (doc 43) — Get Up Direction runs in the chain, as Unreal's does
-        NodeModel up = CharacterExample.call(event, last, MovementComponent.class, "getUpDirection", -1020, 690);
+        NodeModel up = CharacterExample.call(event, last, mover, MovementComponent.class, "getUpDirection", -1020,
+                690);
         NodeModel wrapped = CharacterExample.direction(event, velocity, MemberNodes.RESULT, getFacing, "out", up,
                 -620, 590);
         last = CharacterExample.set(event, up, "next", DIRECTION, wrapped, MemberNodes.RESULT, 60, 620);

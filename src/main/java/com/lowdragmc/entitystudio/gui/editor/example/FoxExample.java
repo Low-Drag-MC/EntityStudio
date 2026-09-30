@@ -184,7 +184,8 @@ public final class FoxExample {
         // ---- the Event Graph: one value, guarded ----
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel found = CharacterExample.owningMovementFound(event, -900, 0);
+        NodeModel mover = CharacterExample.owningMovement(event, -1100, 0);
+        NodeModel found = CharacterExample.found(event, mover, -900, 0);
         // ⚠️ The guard every Unreal template opens with (Cast to Character → return if invalid), and
         // for the same reason: the editor preview runs the Event Graph with no entity behind it, so
         // without this a zero is written over Speed every frame and the preview can never be walked.
@@ -193,7 +194,7 @@ public final class FoxExample {
         wire(event, entry, "next", guard, "in");
         // ⚠️ "trueExec", not "next": this is the first write after the guard, so it hangs off the
         // branch's true side. Everything after it would chain from "next".
-        NodeModel speed = CharacterExample.read(event,
+        NodeModel speed = CharacterExample.read(event, mover,
                 com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed", -460, -120);
         CharacterExample.set(event, guard, "trueExec", SPEED, speed,
                 com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, -240, -200);

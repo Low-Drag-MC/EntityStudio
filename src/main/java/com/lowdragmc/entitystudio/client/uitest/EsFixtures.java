@@ -547,8 +547,8 @@ public final class EsFixtures {
         ESGameTestHelpers.wire(event, owningMover, MemberNodes.RESULT, moverSpeed, ScriptTargets.PORT);
         ESGameTestHelpers.wire(event, moverSpeed, MemberNodes.RESULT, setMoverSpeed, "value");
         ESGameTestHelpers.wire(event, setEcho, "next", setMoverSpeed, "trigger");
-        // and one with its target left unwired, which in an Animation Blueprint means the mover it animates —
-        // the pin's "Owning Movement" label, a different UI path from a wired pin
+        // and one with its target left unwired, which reads nothing — the pin has no default (doc 14 §7.4.3). Kept in
+        // the fixture so the editor is exercised drawing a bare object pin, a different UI path from a wired one
         NodeModel loneSpeed = GraphAuthoring.addFunction(event, MovementComponent.class, "getGroundSpeed",
                 new Vector2f(880, 560));
         NodeModel setLoneSpeed = ESGameTestHelpers.addNode(event, EsEventNodes.SetVariable.class,

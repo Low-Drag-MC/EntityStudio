@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -33,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
  * @param optionalObject2 a second one — Unreal's {@code OptionalObject2}
  */
 @ScriptStruct
+@ScriptClass(threadSafe = true)
 public record GameplayEventData(@ScriptProperty(name = "eventTag") GameplayTag tag,
                                 @ScriptProperty @Nullable Entity instigator,
                                 @ScriptProperty @Nullable Entity target,

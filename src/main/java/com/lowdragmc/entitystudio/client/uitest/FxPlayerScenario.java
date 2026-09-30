@@ -90,10 +90,12 @@ public class FxPlayerScenario implements UIScenario {
                     ctx.log("pickers " + pickers + ", boolean rows " + booleans);
                     return pickers >= 1 && booleans >= 3;
                 })
-                .check("Play On Enable started it, but with no effect chosen nothing plays", ctx -> {
+                // Unreal's Activate on a component with no asset leaves it inactive (NiagaraComponent.cpp:4675): Play On
+                // Enable with no effect chosen plays nothing and does not claim to — choosing one below starts it
+                .check("with no effect chosen, Play On Enable plays nothing and does not say it plays", ctx -> {
                     PhotonFxPlayerComponent player = player(ctx);
                     ctx.log("playing " + player.isPlaying() + ", instance " + player.fxInstance());
-                    return player.isPlaying() && player.fxInstance() == null;
+                    return player.playOnEnable() && !player.isPlaying() && player.fxInstance() == null;
                 });
 
         // ---- 1b. and a second one beside it: several effects on one object are several players,

@@ -310,11 +310,12 @@ public final class SpiderExample {
         // ---- the Event Graph: the body's speed, guarded the way every template guards it ----
         CustomGraphModelImpl event = blueprint.eventGraph().graphModel;
         NodeModel entry = require(event, EsEventNodes.Entry.class);
-        NodeModel found = CharacterExample.owningMovementFound(event, -900, 0);
+        NodeModel mover = CharacterExample.owningMovement(event, -1100, 0);
+        NodeModel found = CharacterExample.found(event, mover, -900, 0);
         NodeModel guard = addNode(event, BranchNode.class, new Vector2f(-700, -200));
         wire(event, found, "out", guard, "cond");
         wire(event, entry, "next", guard, "in");
-        NodeModel speed = CharacterExample.read(event,
+        NodeModel speed = CharacterExample.read(event, mover,
                 com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class, "getGroundSpeed", -460, -120);
         NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, speed,
                 com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, -240, -200);

@@ -244,6 +244,14 @@ public class AnimationLayerTest {
         Object mount = new Object();
         base.setMovementSource(mount);
         assertSame(mount, sword.movementSource(), "and told again every frame after it");
+        Object otherComponent = new Object();
+        base.setBlueprint(otherComponent);
+        assertSame(otherComponent, sword.blueprint());
+        // ⚠️ the host too: a layer is linked on the component's first frame, before it names the host, so adopting
+        // it at the link hands the layer a null for good — its members' context then has no object to aim at
+        Object host = new Object();
+        base.setHost(host);
+        assertSame(host, sword.host(), "a host named after the link reaches the layer");
     }
 
     @Test

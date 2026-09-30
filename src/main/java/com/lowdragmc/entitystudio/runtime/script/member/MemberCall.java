@@ -20,7 +20,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * <b>A member node's calls</b> — one per node, bound to each call as it is made: the {@link ScriptCall} a generated
+ * <b>A member node's calls</b> — one per node (per node and executor, in a graph a crowd shares:
+ * {@link MemberCallScope}), bound to each call as it is made: the {@link ScriptCall} a generated
  * invoker reads its arguments from and hands its result to, what the call is made on, and the result kept for pulls
  * after the run. The shape a hand-written node has, with nothing copied in between.
  *
