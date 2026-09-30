@@ -265,12 +265,10 @@ public final class ModelImportDialog {
         } else {
             group.addConfigurator(text(Component.translatable("es.import.mode.assets.tips")));
             group.addConfigurator(destinationRow());
-            if (kinds().stream().anyMatch(kind -> ResourceFolders.find(kind.resource(), folder) == null)) {
-                var list = new BooleanConfigurator("es.import.list_folder", () -> listFolder,
-                        value -> listFolder = value, false, true);
-                list.setTips("es.import.list_folder.tips");
-                list.setId("es_import_list_folder");
-                group.addConfigurator(list);
+            // only while it would do something: a kind this file has, whose panel does not list the folder yet
+            if (contents.entrySet().stream().anyMatch(kind -> !kind.getValue().isEmpty()
+                    && ResourceFolders.find(kind.getKey().resource(), folder) == null)) {
+                group.addConfigurator(listFolderRow());
             }
             if (anyConflict()) {
                 group.addConfigurator(conflictRow("es.import.conflict.replace"));
@@ -351,6 +349,18 @@ public final class ModelImportDialog {
                     }
                 }).show(dialog.getModularUI()));
         row.inlineContainer.addChildren(path, browse);
+        return row;
+    }
+
+    /**
+     * Whether the folder is added to the panels of the types written into it — asked, never assumed: what is
+     * written is referenced by its path and works either way, and a tab per folder is the author's to want.
+     */
+    private Configurator listFolderRow() {
+        var row = new BooleanConfigurator("es.import.list_folder", () -> listFolder, value -> listFolder = value,
+                false, true);
+        row.setTips("es.import.list_folder.tips");
+        row.setId("es_import_list_folder");
         return row;
     }
 

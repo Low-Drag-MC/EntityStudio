@@ -61,7 +61,8 @@ public final class ResourceFolders {
 
     /**
      * The type's provider on {@code dir}, wherever that folder is, added the first time it is asked for —
-     * what makes files a person chose to write there (an import's separate assets) show up in the type's panel.
+     * what makes files a person chose to write there show up in the type's panel (an import's separate assets,
+     * when the author ticks "List in resource panels").
      */
     public static <T> FileResourceProvider<T> at(Resource<T> resource, File dir) {
         var found = find(resource, dir);

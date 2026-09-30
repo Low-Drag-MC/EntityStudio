@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -137,7 +138,7 @@ public final class ModelImport {
                 file -> new FilePath(file).getPathWithType(), issues);
         if (listFolder) {
             written.stream().map(Written::kind).filter(java.util.Objects::nonNull).distinct()
-                    .forEach(kind -> com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.at(kind.resource(), folder));
+                    .forEach(kind -> ResourceFolders.at(kind.resource(), folder));
         }
         // the libraries answer from what they last read: a file written under a known path, or one
         // they looked for and did not find a moment ago, is only seen after they forget
