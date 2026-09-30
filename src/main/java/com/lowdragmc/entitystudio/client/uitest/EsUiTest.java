@@ -84,12 +84,6 @@ public final class EsUiTest {
      *
      * <p>Run them when the editor is what changed:
      * {@code gradlew runParTest verifyParTest -PldTest=group:entitystudio_editor -PldTestJobs=4}.
-     *
-     * <p>⚠️ <b>Five editor scenarios are NOT here and must not be moved here</b> —
-     * {@code es_montage_editor}, {@code es_clip_authoring}, {@code es_skeleton_editor},
-     * {@code es_script_events}, {@code es_sword}. The mutation tables run those by name
-     * ({@code tools/mutate_notify.py --uitest} and friends), and a scenario a sweep no longer runs
-     * is a mutation entry with no observer, which reports as "killed" and proves nothing.
      */
     public static final String EDITOR_GROUP = "entitystudio_editor";
 

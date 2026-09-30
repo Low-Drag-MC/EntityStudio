@@ -43,7 +43,7 @@ import java.util.List;
  *
  * <ul>
  *   <li>that the kind dropdown <b>exists on the node</b> and offers the shipped kinds — the
- *       {@code mutate_modifier.py} sweep says in as many words that it cannot reach this;</li>
+ *       GameTest cannot reach this;</li>
  *   <li>that the kinds are shown by <b>name</b> and not by id. The label key is built from the id
  *       ({@code es:scaled_speed} → {@code es.movement.modifier.es_scaled_speed}), so
  *       {@code ModifierKindsTest} can only check that the key is in the language file — whether the

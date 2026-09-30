@@ -189,8 +189,7 @@ public class FxPlayerScenario implements UIScenario {
         //
         // ⚠️⚠️ Verified by mutation rather than assumed: with {@code if (loop)} in
         // {@code PhotonFxPlayerComponent.updateFrame} replaced by {@code if (false)}, this step
-        // times out. It is not in a mutation table because the FX line's table
-        // ({@code tools/mutate_notify.py --uitest}) runs one hard-wired scenario.
+        // times out.
         s.step("end the playback under it, the way running out would", ctx -> {
             PhotonFxInstance looped = ctx.get(LOOPED);
             looped.stop(true);

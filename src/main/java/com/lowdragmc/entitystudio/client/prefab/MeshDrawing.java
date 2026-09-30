@@ -205,8 +205,7 @@ public final class MeshDrawing {
                     // AFTER_ENTITIES handler flushes whatever the viewport queued, one frame later.
                     // Without this line the preview would draw the pose it had last frame (and, on
                     // the very first frame, a stretch of pool nobody had written yet). Established
-                    // by mutating it away and watching the picture not change — see
-                    // tools/mutate_renderer.py, which records why it is not in the table.
+                    // by mutating it away and watching the picture not change.
                     DeformScheduler.runQueuedWork();
                 }
                 boolean drawn = MeshDrawCall.draw(gpuMesh, section, sectionPalette, sectionSlot, pose,

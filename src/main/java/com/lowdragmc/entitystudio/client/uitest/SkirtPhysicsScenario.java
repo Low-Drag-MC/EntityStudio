@@ -761,8 +761,7 @@ public class SkirtPhysicsScenario implements UIScenario {
             // ⚠️⚠️ The damping VALUE was never observable here and the removed comment said so: 0.7
             // against 0.9 moved the reading from 0.251 to 0.238. At a spring this soft what happens
             // after the first half second is the panels drifting back rather than oscillating, and
-            // drift is over-damped whatever the number says. tools/mutate_animdynamics.py carried an
-            // entry claiming otherwise; it is gone too, with the measurement above as the reason.
+            // drift is over-damped whatever the number says.
 
             // ⚠️⚠️ Watched over a window and scored on its WORST moment, not sampled once. A chain that
             // has been let go swings about where it hangs with a period of about a second, so a single

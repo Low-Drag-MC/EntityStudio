@@ -729,7 +729,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * How many tag listeners are registered — the reading that makes a leaked subscription visible.
-     * {@code tools/mutate_gas.py} says why it is the count and not "did the graph resume".
+     * It is the count and not "did the graph resume": a second guard already stops an ended ability
+     * resuming, so a test asking that stays green with a task's teardown deleted.
      */
     public int tagListenerCount() {
         int total = anyTagListeners.size();

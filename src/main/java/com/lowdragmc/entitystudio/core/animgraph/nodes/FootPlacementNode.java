@@ -580,7 +580,7 @@ public final class FootPlacementNode extends SkeletalControlNode<FootPlacementNo
         // and the blend above lands inside [desiredOffsetMin, maxOffsetMin] — already below
         // minOffsetMax whenever the bounds cross. Both spellings therefore return the same number;
         // this one is here because it is Unreal's. Measured, not assumed: the mutation that swaps it
-        // for "X < min ? min : min(X, max)" survives the whole suite (tools/mutate_ik.py says why).
+        // for "X < min ? min : min(X, max)" survives the whole suite.
         pelvisOffsetZ = Math.max(Math.min(pelvisOffsetZ, maxOffsetMin), minOffsetMax);
         pelvisOffsetDelta.fma(-pelvisOffsetZ, APPROACH_CS);
         s.pelvisCS.translation.add(pelvisOffsetDelta);
