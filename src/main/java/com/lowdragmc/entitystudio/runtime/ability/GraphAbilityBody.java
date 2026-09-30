@@ -68,10 +68,15 @@ public final class GraphAbilityBody implements AbilityBody {
         runner.execute(run.context(null), activateEntries);
     }
 
+    /**
+     * ⚠️ Now, even from inside this graph's own run — an {@code End Ability} reached from {@code On Activate} — as
+     * Unreal calls {@code K2_OnEndAbility} there and then ({@code GameplayAbility.cpp:819}). Queued behind the run, it
+     * ran after the ability had let go of its tags and its tasks, and read a body it was no longer on.
+     */
     @Override
     public void onEnd(AbilityActivation run, boolean cancelled) {
         if (!endEntries.isEmpty()) {
-            runner.execute(run.context(null), endEntries);
+            runner.executeNow(run.context(null), endEntries);
         }
     }
 

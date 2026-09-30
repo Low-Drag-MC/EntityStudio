@@ -392,11 +392,23 @@ public final class AbilityActivation implements LatentHost {
      * <b>Ends it, once</b>, runs the {@code On End Ability} entries, and sweeps up everything it was
      * waiting on.
      *
-     * <p>⚠️ <b>The order is Unreal's and it matters</b> ({@code GameplayAbility.cpp:802-902}): the
-     * waits are cleared <b>before</b> the end entries run, so a {@code Wait Delay} cannot fire into
-     * a graph that is already unwinding; and the flag is set before either, so an {@code End
-     * Ability} reached from inside the end entries finds it already ended and does nothing rather
-     * than recursing.
+     * <p>⚠️ <b>The order is Unreal's and it matters</b> ({@code GameplayAbility.cpp:802-901}):
+     * <ol>
+     *   <li>the flag, first — Unreal's {@code bIsAbilityEnding} ({@code :815}) — so an {@code End Ability}
+     *       reached from inside the end entries finds it already ended and does nothing rather than recursing;</li>
+     *   <li>the end entries, <b>while the ability is still whole</b> — {@code K2_OnEndAbility} ({@code :819}) runs
+     *       before its latent actions and timers are cleared ({@code :828-836}), before its tasks end
+     *       ({@code :852-860}), before its {@code ActivationOwnedTags} come off ({@code :870}) and before its blocks
+     *       are lifted ({@code :885-889}); and it runs <b>there and then</b>, even when the {@code End Ability} that
+     *       asked for it is a node of this same graph ({@link EsScriptRunner#executeNow});</li>
+     *   <li>then the waits, the tasks, what the graph bound — including anything the end entries started, which
+     *       Unreal's sweep after them takes too;</li>
+     *   <li>and last the ability system's half: tags, blocks, the grant ready again.</li>
+     * </ol>
+     *
+     * <p>It used to clear the waits first and queue the end entries behind a run of the graph that was under way,
+     * so an {@code On End} reached from the graph's own {@code End Ability} ran after all of that — reading a body
+     * whose {@code ActivationOwnedTags} were already gone.
      *
      * @param cancelled whether something took it away — {@code On End}'s pin
      * @return false when it had already ended
@@ -423,6 +435,14 @@ public final class AbilityActivation implements LatentHost {
         }
         ended = true;
         this.cancelled = cancelled;
+        // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
+        // have an end", and `ending` being true around a no-op is unobservable.
+        ending = true;
+        try {
+            body.onEnd(this, cancelled);
+        } finally {
+            ending = false;
+        }
         // ⚠️ Unreal's bStopWhenAbilityEnds, and the reason a task has to know its ability: a
         // cancelled cast must not deliver its payoff a second later.
         ESTimers timers = timers();
@@ -440,21 +460,13 @@ public final class AbilityActivation implements LatentHost {
                 task.cancel();
             }
         }
-        // and what its graph bound with Bind Event, for good — On End binding more would outlive the run —
+        // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run —
         // and what its nodes wait on outside it: there is no graph left to call back into
         boundEvents.close();
         if (!externalWaits.isEmpty()) {
             List<Runnable> cancels = List.copyOf(externalWaits);
             externalWaits.clear();
             cancels.forEach(Runnable::run);
-        }
-        // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
-        // have an end", and `ending` being true around a no-op is unobservable.
-        ending = true;
-        try {
-            body.onEnd(this, cancelled);
-        } finally {
-            ending = false;
         }
         if (!cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, false);

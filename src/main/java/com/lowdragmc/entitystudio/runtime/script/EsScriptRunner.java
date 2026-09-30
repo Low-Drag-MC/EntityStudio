@@ -40,7 +40,8 @@ public final class EsScriptRunner {
      * the rpc entry of the very graph that is running. Nesting that would let the inner run's
      * {@code clearCache} and its final {@code bind(null)} wipe the outer run's memo and context, so
      * every node after the call node answered its no-run default. The inner run is queued instead
-     * and runs when the outer one has finished, as its own run.
+     * and runs when the outer one has finished, as its own run — unless it asks to run now
+     * ({@link #executeNow}), which nests it inside the running one without either of those.
      */
     private boolean running;
     private final java.util.ArrayDeque<Object[]> deferred = new java.util.ArrayDeque<>();
@@ -135,6 +136,41 @@ public final class EsScriptRunner {
             running = false;
             deferred.clear();
             settleExecOutputs();
+        }
+    }
+
+    /**
+     * <b>Runs {@code entries} before returning, even from inside a run of this graph</b> — an event called in the
+     * middle of another, as Unreal's VM calls {@code K2_OnEndAbility} from inside the {@code End Ability} node that
+     * ended the ability ({@code GameplayAbility.cpp:819}): the event's chain has run, whole, by the time the node that
+     * asked for it goes on.
+     *
+     * <p>With no run under way it is {@link #execute}. Inside one it is nested on the running frame rather than
+     * queued behind it: no {@code clearCache} — what the outer run published stays readable to the inner, as one
+     * ubergraph frame is — and the outer run's context bound again afterwards, so the nodes after the call go on
+     * answering for their own run. KilaGraph starts a session of its own for a flow entered from inside another.
+     */
+    public void executeNow(ScriptContext context, List<NodeModel> entries) {
+        if (!running) {
+            execute(context, entries);
+            return;
+        }
+        if (failed || entries.isEmpty()) {
+            return;
+        }
+        ScriptContext outer = environment.context();
+        Runnable closeScope = context.openScope();
+        environment.bind(context);
+        try {
+            for (int i = 0; i < entries.size(); i++) {
+                executor.executeFrom(entries.get(i));
+            }
+        } catch (Exception e) {
+            failed = true;
+            EntityStudio.LOGGER.warn("[es] a prefab script threw; it is disabled for this host", e);
+        } finally {
+            environment.bind(outer);
+            closeScope.run();
         }
     }
 

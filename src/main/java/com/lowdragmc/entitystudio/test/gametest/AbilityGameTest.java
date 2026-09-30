@@ -85,12 +85,16 @@ public class AbilityGameTest {
     private static final String MARK_EVENTS = "estest:events";
     private static final String EVENT_MARK_REF = "estest:ability_event";
     private static final String EVENT_NAME = "Ping";
+    /** Whatever ran after the graph's own End Ability — see {@link #anAbilityEndingItselfRunsOnEndWhileItIsStillWhole}. */
+    private static final String MARK_AFTER_END = "estest:after_end";
+    private static final String AFTER_END_MARK_REF = "estest:ability_after_end";
 
     static {
         AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(MARK_SET,
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_EVENTS, 0f, 0f)));
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_EVENTS, 0f, 0f),
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_AFTER_END, 0f, 0f)));
     }
 
     private static EffectDef damageOne() {
@@ -126,6 +130,8 @@ public class AbilityGameTest {
             case CANCEL_MARK_REF -> cancelMark();
             case EVENT_MARK_REF -> EffectDef.instant(EVENT_MARK_REF,
                     EffectModifier.of(MARK_EVENTS, ModOp.ADD_BASE, 1f));
+            case AFTER_END_MARK_REF -> EffectDef.instant(AFTER_END_MARK_REF,
+                    EffectModifier.of(MARK_AFTER_END, ModOp.ADD_BASE, 1f));
             // ⚠️ A curve over level, which is the only magnitude form that can tell "checked at
             // level 5" apart from "checked at level 1" — a constant reads the same either way.
             case SCALING_COST_REF -> EffectDef.instant(SCALING_COST_REF,
@@ -883,6 +889,70 @@ public class AbilityGameTest {
         assertEq(helper, "it landed", 19f, health(f), EPS);
         assertTrue(helper, "and gave the tag back when it ended", !f.system.hasTag(casting));
         helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️⚠️ <b>An ability that ends itself runs {@code On End} while it is still whole</b> — Unreal calls
+     * {@code K2_OnEndAbility} there and then, nested in the {@code End Ability} that asked for it
+     * ({@code GameplayAbility.cpp:819}), before its {@code ActivationOwnedTags} come off ({@code :870}); and the node
+     * after the {@code End Ability} goes on with the ability gone.
+     *
+     * <pre>
+     *   [Activate] → End Ability → Branch(has casting) →(true) Apply(afterMark)   ← the tag is gone: not applied
+     *   [On End]   → Branch(has casting) →(true) Apply(endMark)                   ← the tag is still on: applied
+     * </pre>
+     *
+     * <p>It used to queue {@code On End} behind the run, and both readings were the wrong way round: the node after
+     * {@code End Ability} still saw the tag, and {@code On End}, running last, never did.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityEndingItselfRunsOnEndWhileItIsStillWhole(GameTestHelper helper) {
+        Fixture f = fixture(helper, true);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(AbilityDef.of(SWING_REF, endsItselfAndLooksGraph(),
+                gates("", "", "", "", CASTING, "", "")), 1);
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and has ended by the time the call returns", !f.system.ability(handle).isActive());
+        assertEq(helper, "On End ran once, and saw the tag the ability held", 1f, ends(f), EPS);
+        assertEq(helper, "the node after End Ability did not: by then the ability had let go of it", 0f,
+                f.system.attribute(MARK_AFTER_END), EPS);
+        assertTrue(helper, "and nothing is left holding it",
+                !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING)));
+        helper.succeed();
+    }
+
+    /** See {@link #anAbilityEndingItselfRunsOnEndWhileItIsStillWhole}. */
+    private static CompoundTag endsItselfAndLooksGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(200, 0));
+        wire(model, activate, "next", end, "trigger");
+        NodeModel stillCasting = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
+                new Vector2f(200, 150));
+        setInputConstant(stillCasting, "tagToCheck", CASTING);
+        NodeModel after = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+                new Vector2f(400, 0));
+        wire(model, end, "next", after, "in");
+        wire(model, stillCasting, MemberNodes.RESULT, after, "cond");
+        NodeModel afterMark = addApplyEffectToSelf(model, new Vector2f(600, 0));
+        setInputConstant(afterMark, EFFECT_CLASS_PIN, AFTER_END_MARK_REF);
+        wire(model, after, "trueExec", afterMark, "trigger");
+
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
+        NodeModel casting = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag",
+                new Vector2f(200, 550));
+        setInputConstant(casting, "tagToCheck", CASTING);
+        NodeModel during = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class,
+                new Vector2f(400, 400));
+        wire(model, ended, "next", during, "in");
+        wire(model, casting, MemberNodes.RESULT, during, "cond");
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, 400));
+        setInputConstant(mark, EFFECT_CLASS_PIN, END_MARK_REF);
+        wire(model, during, "trueExec", mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /**
