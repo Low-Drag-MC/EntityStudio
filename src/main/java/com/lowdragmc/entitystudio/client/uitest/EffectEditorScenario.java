@@ -314,20 +314,24 @@ public class EffectEditorScenario implements UIScenario {
             return path.getPathWithType().equals(ability);
         });
 
-        s.check("the removal policy row reads as words, not a key", ctx -> {
-            var policy = removalPolicyRow(ctx);
-            if (policy == null) {
-                return false;
-            }
-            String key = EnumAccessor.getEnumDisplayKey(EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END);
-            String shown = net.minecraft.network.chat.Component.translatable(key).getString();
-            ctx.log("'" + key + "' reads '" + shown + "'");
-            return !shown.equals(key);
-        });
         s.step("take it away once it ends, rather than at once", ctx ->
                 removalPolicyRow(ctx).selector.setValue(
                         EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END, true));
         s.settleMs(200);
+        // ⚠️ What the row SHOWS, read off its own preview — not the lang file asked for the key, which would pass with
+        // the row drawing Enum::name
+        s.check("the removal policy row reads as words, not a key or a constant", ctx -> {
+            var policy = removalPolicyRow(ctx);
+            if (policy == null) {
+                return false;
+            }
+            var chosen = EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END;
+            String shown = EsUiTest.textOf(policy.selector.preview).trim();
+            String words = net.minecraft.network.chat.Component.translatable(EnumAccessor.getEnumDisplayKey(chosen))
+                    .getString();
+            ctx.log("the row shows '" + shown + "'");
+            return shown.equals(words) && !shown.equals(chosen.name()) && !shown.contains("RemovalPolicy");
+        });
         // ⭐ What the document BUILDS — the component the runtime is handed — not what the rows show
         s.check("and the effect it builds grants that ability, taken away on end", ctx -> {
             IResourcePath path = ctx.get(ABILITY_PATH);

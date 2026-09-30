@@ -902,8 +902,9 @@ public class AbilityGameTest {
      *   [On End]   → Branch(has casting) →(true) Apply(endMark)                   ← the tag is still on: applied
      * </pre>
      *
-     * <p>It used to queue {@code On End} behind the run, and both readings were the wrong way round: the node after
-     * {@code End Ability} still saw the tag, and {@code On End}, running last, never did.
+     * <p>It used to queue {@code On End} behind the run, so {@code On End}, running last, never saw the tag — the first
+     * reading is the one that tells. The node after {@code End Ability} is the control: the ability has let go of the
+     * tag by then either way, and a fix that held it on longer would show there.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -916,7 +917,7 @@ public class AbilityGameTest {
         assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
         assertTrue(helper, "and has ended by the time the call returns", !f.system.ability(handle).isActive());
         assertEq(helper, "On End ran once, and saw the tag the ability held", 1f, ends(f), EPS);
-        assertEq(helper, "the node after End Ability did not: by then the ability had let go of it", 0f,
+        assertEq(helper, "and the node after End Ability, the control, did not: by then the ability had let go of it", 0f,
                 f.system.attribute(MARK_AFTER_END), EPS);
         assertTrue(helper, "and nothing is left holding it",
                 !f.system.hasTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CASTING)));
