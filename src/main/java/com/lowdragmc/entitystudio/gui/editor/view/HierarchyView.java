@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
@@ -85,13 +87,16 @@ public class HierarchyView extends View {
         // Ctrl+D/C/V act on the selected object when no text field has focus
         addEventListener(UIEvents.VALIDATE_COMMAND, this::onValidateCommand);
         addEventListener(UIEvents.EXECUTE_COMMAND, this::onExecuteCommand);
-        // a Source Model or prefab dropped on empty space goes under the root
+        // a Source Model, skeleton or prefab dropped on empty space goes under the root
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (root == null || isStandIn(root)) {
                 return;   // a variant whose base could not be read: nothing added to it would be saved
             }
             if (e.dragHandler.getDraggingObject() instanceof SourceModel source) {
                 instantiate(root, source);
+            } else if (e.dragHandler.getDraggingObject() instanceof DraggedAsset asset
+                    && asset.value() instanceof Skeleton skeleton) {
+                instantiate(root, skeleton, asset.path().getResourceName());
             } else {
                 dropPrefabs(root, e.dragHandler.getDraggingObject());
             }
@@ -199,10 +204,13 @@ public class HierarchyView extends View {
                     nodeUI.addChildAt(eyeButton, 0);
                     // for UI tests, by the name at creation
                     nodeUI.setId("es_hier_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
-                    // a Source Model or prefab dropped on a row goes under that object
+                    // a Source Model, skeleton or prefab dropped on a row goes under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
                         Object payload = e.dragHandler.getDraggingObject();
-                        if (isStandIn(node.getKey()) && (payload instanceof SourceModel || carriesPrefab(payload))) {
+                        Skeleton skeleton = payload instanceof DraggedAsset asset
+                                && asset.value() instanceof Skeleton dropped ? dropped : null;
+                        if (isStandIn(node.getKey())
+                                && (payload instanceof SourceModel || skeleton != null || carriesPrefab(payload))) {
                             // a stand-in takes nothing, and the drop must not fall through to the root
                             e.stopPropagation();
                             return;
@@ -210,6 +218,9 @@ public class HierarchyView extends View {
                         ResourceLocation single = e.isCtrlDown() ? singlePrefab(payload) : null;
                         if (payload instanceof SourceModel source) {
                             instantiate(node.getKey(), source);
+                            e.stopPropagation();
+                        } else if (skeleton != null) {
+                            instantiate(node.getKey(), skeleton, ((DraggedAsset) payload).path().getResourceName());
                             e.stopPropagation();
                         } else if (single != null) {
                             // Ctrl: Unity's drop menu
@@ -436,6 +447,12 @@ public class HierarchyView extends View {
     private void instantiate(ESObject parent, SourceModel source) {
         if (editor != null) {
             editor.prefabs.instantiate(parent, source);
+        }
+    }
+
+    private void instantiate(ESObject parent, Skeleton skeleton, String name) {
+        if (editor != null) {
+            editor.prefabs.instantiate(parent, skeleton, name);
         }
     }
 

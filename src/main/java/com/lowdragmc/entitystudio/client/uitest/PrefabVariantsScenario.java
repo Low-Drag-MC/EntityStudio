@@ -1,10 +1,13 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
@@ -67,6 +70,7 @@ public class PrefabVariantsScenario implements UIScenario {
     /** What no prefab file reads as. */
     private static final byte[] DAMAGED = {0x7f, 0x00, 0x13, 0x37};
     private static final String IMPORTED = "es.variants.imported";
+    private static final String SKELETON_REF = "es.variants.skeleton_ref";
     /** Every prefab file's bytes before a gesture that must write none. */
     private static final String PREFAB_FILES = "es.variants.prefab_files";
     /** The imported source's own prefabs from earlier builds, set aside for the re-import and put back after. */
@@ -409,6 +413,52 @@ public class PrefabVariantsScenario implements UIScenario {
         s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
                 .waitUntil("Ctrl+Z takes it away", ctx -> sourceTree(ctx) == null);
 
+        // ---- 6c. a skeleton dragged in: its joints as objects at the bind pose, and nothing else
+        s.step("arm a drag of that source's skeleton", ctx -> {
+            String ref = PrefabBuilder.skeletonRefOf((SourceModel) ctx.get(IMPORTED));
+            ctx.require("the source imported a skeleton", !ref.isEmpty());
+            ctx.put(SKELETON_REF, ref);
+            ctx.put(PREFAB_FILES, prefabFiles());
+            EsUiTest.armAssetDrag(ctx, SkeletonResource.INSTANCE, ref, "skeleton");
+        });
+        s.drag(EsUiTest.DRAG_SOURCE, "#es_hier_Kennel");
+        s.waitUntil("the kennel holds the skeleton's rig", ctx -> skeletonTree(ctx) != null)
+                .check("one object per joint, named and parented as the skeleton has them", ctx -> {
+                    Skeleton skeleton = skeleton(ctx);
+                    ESObject rig = skeletonTree(ctx);
+                    int[] objects = {0};
+                    rig.forEachInSubtree(object -> objects[0]++);
+                    boolean parented = true;
+                    for (int i = 0; i < skeleton.jointCount(); i++) {
+                        ESObject bone = rig.findByName(skeleton.joint(i).name());
+                        int parent = skeleton.joint(i).parent();
+                        ESObject expected = parent < 0 ? rig : rig.findByName(skeleton.joint(parent).name());
+                        parented &= bone != null && bone.parent() == expected;
+                    }
+                    ctx.log(skeleton.jointCount() + " joints, " + (objects[0] - 1) + " objects under the rig");
+                    return parented && objects[0] - 1 == skeleton.jointCount();
+                })
+                .check("standing at the bind pose", ctx -> {
+                    Skeleton skeleton = skeleton(ctx);
+                    var bind = new com.lowdragmc.entitystudio.core.skeleton.LocalPose(skeleton.jointCount());
+                    skeleton.copyBindPoseTo(bind);
+                    int last = skeleton.jointCount() - 1;
+                    ESObject bone = skeletonTree(ctx).findByName(skeleton.joint(last).name());
+                    var expected = bind.getTranslation(last, new org.joml.Vector3f());
+                    ctx.log(skeleton.joint(last).name() + " at " + bone.transform().localPosition() + ", bind " + expected);
+                    return bone.transform().localPosition().distance(expected) < 1e-5f
+                            && bone.transform().localRotation().equals(bind.getRotation(last, new org.joml.Quaternionf()), 1e-5f);
+                })
+                .check("with no component anywhere: no renderer, no animation", ctx -> {
+                    boolean[] any = {false};
+                    skeletonTree(ctx).forEachInSubtree(object -> any[0] |= !object.components().isEmpty());
+                    return !any[0];
+                })
+                .check("and no prefab file was written or changed", ctx -> samePrefabFiles(ctx));
+        s.blur();
+        s.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
+                .waitUntil("Ctrl+Z takes it away", ctx -> skeletonTree(ctx) == null);
+
         // ---- 7. importing it again writes no prefab either, not even where earlier builds wrote one
         s.timeoutMs(120_000).step("set aside the source's prefabs from earlier builds, and import it again", ctx -> {
             String base = PrefabLoader.nameFrom(ModelImporter.baseName(((SourceModel) ctx.get(IMPORTED)).fileName()));
@@ -548,6 +598,29 @@ public class PrefabVariantsScenario implements UIScenario {
 
     /** The tree the dragged source built under the kennel, or null. */
     @Nullable
+    /** The skeleton the drag in 6c carried. */
+    private static Skeleton skeleton(TestContext ctx) {
+        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, ctx.get(SKELETON_REF));
+        ctx.require("the skeleton resolves", skeleton != null);
+        return skeleton;
+    }
+
+    /** The rig a skeleton drop built under the kennel, named after the skeleton asset; null until it is there. */
+    @Nullable
+    private static ESObject skeletonTree(TestContext ctx) {
+        var path = com.lowdragmc.lowdraglib2.editor.resource.IResourcePath.parse(ctx.get(SKELETON_REF));
+        ESObject kennel = root(ctx).findByName("Kennel");
+        if (path == null || kennel == null) {
+            return null;
+        }
+        for (ESObject child : kennel.childObjects()) {
+            if (child.name().equals(path.getResourceName())) {
+                return child;
+            }
+        }
+        return null;
+    }
+
     private static ESObject sourceTree(TestContext ctx) {
         String name = ModelImporter.baseName(((SourceModel) ctx.get(IMPORTED)).fileName());
         for (ESObject child : root(ctx).childObjects()) {

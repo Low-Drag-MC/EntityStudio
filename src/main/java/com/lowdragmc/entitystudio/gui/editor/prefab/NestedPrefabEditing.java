@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
@@ -162,6 +163,25 @@ public final class NestedPrefabEditing {
         }
         int index = built.siblingIndex();
         push("entitystudio.hierarchy.history.instantiate_source", EditAction.of(
+                () -> attach(built, parent, index),
+                () -> detach(built)));
+        select(built);
+        return built;
+    }
+
+    /** A skeleton dropped on the Hierarchy: its joints as plain objects under a root called {@code name}. */
+    @Nullable
+    public ESObject instantiate(ESObject parent, Skeleton skeleton, String name) {
+        if (!inDocument(parent)) {
+            return null;
+        }
+        ESObject built = PrefabBuilder.instantiate(parent, skeleton, name);
+        if (built == null) {
+            tell("entitystudio.prefab.nesting", Component.translatable("entitystudio.hierarchy.skeleton_empty", name));
+            return null;
+        }
+        int index = built.siblingIndex();
+        push("entitystudio.hierarchy.history.instantiate_skeleton", EditAction.of(
                 () -> attach(built, parent, index),
                 () -> detach(built)));
         select(built);

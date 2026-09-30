@@ -176,6 +176,25 @@ public final class PrefabBuilder {
         return modelRoot;
     }
 
+    /**
+     * A skeleton's joints as objects and nothing else — the "drag a skeleton into the Hierarchy" step: a root
+     * called {@code name} and, under it, one object per joint in the skeleton's own hierarchy holding the bind
+     * pose, as {@link #instantiate(ESObject, SourceModel)} builds them. No renderer, no animation, no component
+     * at all: a rig to hang things on, pose or build a prefab around.
+     *
+     * @return the created root (already parented), or null when the skeleton has no joints
+     */
+    @Nullable
+    public static ESObject instantiate(ESObject parent, Skeleton skeleton, String name) {
+        if (skeleton.jointCount() == 0) {
+            return null;
+        }
+        ESObject rigRoot = new ESObject(name);
+        buildBones(rigRoot, skeleton);
+        parent.addChild(rigRoot);
+        return rigRoot;
+    }
+
     /** One object per joint in the skeleton's own hierarchy, holding the bind pose. */
     private static ESObject[] buildBones(ESObject modelRoot, @Nullable Skeleton skeleton) {
         if (skeleton == null) {

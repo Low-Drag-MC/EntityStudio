@@ -457,6 +457,8 @@
   "entitystudio.hierarchy.history.paste": "Paste Object",
   "entitystudio.hierarchy.history.instantiate_source": "Place Model",
   "entitystudio.hierarchy.source_empty": "%s has nothing to build yet: import it first.",
+  "entitystudio.hierarchy.history.instantiate_skeleton": "Place Skeleton",
+  "entitystudio.hierarchy.skeleton_empty": "%s has no joints to build.",
   "entitystudio.prefab.menu": "Prefab",
   "entitystudio.prefab.open": "Open Prefab '%s'",
   "entitystudio.prefab.revert": "Revert",

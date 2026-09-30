@@ -445,6 +445,8 @@
   "entitystudio.hierarchy.history.paste": "粘贴对象",
   "entitystudio.hierarchy.history.instantiate_source": "放置模型",
   "entitystudio.hierarchy.source_empty": "%s 还没有可构建的内容：请先导入。",
+  "entitystudio.hierarchy.history.instantiate_skeleton": "放置骨架",
+  "entitystudio.hierarchy.skeleton_empty": "%s 没有可构建的骨骼。",
   "entitystudio.prefab.menu": "预制体",
   "entitystudio.prefab.open": "打开预制体“%s”",
   "entitystudio.prefab.revert": "还原",

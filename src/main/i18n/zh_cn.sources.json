@@ -445,6 +445,8 @@
   "entitystudio.hierarchy.history.paste": "ef5cfabd8997/3a9cb830a44e",
   "entitystudio.hierarchy.history.instantiate_source": "c1414038bea2/2e847faf6e85",
   "entitystudio.hierarchy.source_empty": "8ce43e629001/d153dbca8381",
+  "entitystudio.hierarchy.history.instantiate_skeleton": "744976f3305e/5077fffeec7b",
+  "entitystudio.hierarchy.skeleton_empty": "d4a1b4aab177/31b4fc7ba1cc",
   "entitystudio.prefab.menu": "79758447a8da/0f77e34a6a3a",
   "entitystudio.prefab.open": "c9991e9567fb/cb4ca04f5d14",
   "entitystudio.prefab.revert": "272607a7bd01/457d449ce1d4",
