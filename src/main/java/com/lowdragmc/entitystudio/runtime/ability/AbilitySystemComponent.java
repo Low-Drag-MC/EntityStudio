@@ -1650,6 +1650,10 @@ public class AbilitySystemComponent extends ESComponent
         if (spec == null) {
             return false;
         }
+        // a grant on its way out is not started again (AbilitySystemComponent_Abilities.cpp:1615-1618)
+        if (spec.removeAfterActivation()) {
+            return false;
+        }
         // "This should only come from button presses/local instigation (AI, etc)"
         if (isSimulatedProxy()) {
             return false;
@@ -1785,6 +1789,85 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * What an effect says it is to a player — its UI Data component's name, description and icon — Unreal's
+     * {@code GetGameplayEffectUIData}: what a buff bar reads, so an effect a mod added shows as its author meant.
+     * Empty for an effect with none, or one that is not in this body's library.
+     *
+     * @param gameplayEffectClass the effect
+     */
+    @ScriptCallable(pure = true, category = "es_effects")
+    public EffectComponents.UIData getGameplayEffectUIData(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass) {
+        EffectDef def = gameplayEffectClass == null || gameplayEffectClass.isEmpty() ? null
+                : resolveEffect(gameplayEffectClass);
+        EffectComponents.UIData data = def == null ? null : EffectComponents.first(def, EffectComponents.UIData.class);
+        return data == null ? EffectComponents.UIData.NONE : data;
+    }
+
+    /**
+     * Grants an ability, runs it once, and takes the grant away again when it ends — Unreal's
+     * {@code K2_GiveAbilityAndActivateOnce}: a scroll read, a shrine's blessing, one use of something the body does not
+     * keep. The server's, as every grant is. Refused for an ability that only runs on its player's client, which the
+     * server cannot start; one that cannot start now is not granted at all.
+     *
+     * @param abilityClass the ability
+     * @param level        what it is granted at
+     * @param inputID      the input it answers to while it runs; -1 for none
+     * @return the grant's handle; 0 when it was not granted, or granted and could not start
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public int giveAbilityAndActivateOnce(@ScriptPin(kind = "asset:" + ESAssetKinds.ABILITY_ID) String abilityClass,
+                                          int level, @ScriptPin(defaultValue = "-1") int inputID) {
+        AbilityDef def = abilityClass == null || abilityClass.isEmpty() ? null : resolveAbility(abilityClass);
+        if (def == null) {
+            if (abilityClass != null && !abilityClass.isEmpty()) {
+                ESRpc.warnOnce("give-ability-missing:" + abilityClass,
+                        "Give Ability And Activate Once names '{}', which is not an ability", abilityClass);
+            }
+            return 0;
+        }
+        return grantAbilityAndActivateOnce(def, level, inputID, null);
+    }
+
+    /**
+     * Grants {@code ability}, runs it once and takes the grant away when it ends — Unreal's
+     * {@code GiveAbilityAndActivateOnce} ({@code AbilitySystemComponent_Abilities.cpp:333-385}): the grant is marked to
+     * go once it stops running, then activated here with no prediction key; if it will not start, the grant goes at
+     * once and nothing is returned.
+     *
+     * <p>⚠️ Refused for {@link NetExecutionPolicy#LOCAL_ONLY}, as Unreal refuses it: the server cannot run it. A
+     * {@code LocalPredicted} ability of a body a player steers is not refused here, and then does not start, since the
+     * server does not start those for a remote player — Unreal's behaviour exactly ({@code :1766-1778}).
+     *
+     * @param event what it is started with, as a trigger's event would be, or null
+     * @return the grant's handle, or 0
+     */
+    public int grantAbilityAndActivateOnce(AbilityDef ability, int level, int inputId,
+                                           @Nullable GameplayEventData event) {
+        if (ability.settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_ONLY) {
+            ESRpc.warnOnce("give-activate-once-local:" + ability.id(), "Give Ability And Activate Once cannot run '{}', "
+                    + "which only ever runs on its player's client", ability.id());
+            return 0;
+        }
+        if (!isAuthority()) {
+            ESRpc.warnOnce("give-activate-once-client:" + ability.id(),
+                    "a client asked to grant and run '{}'; only the server grants abilities", ability.id());
+            return 0;
+        }
+        int handle = grantAbility(ability, level, inputId);
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return 0;
+        }
+        spec.setRemoveAfterActivation(true);
+        if (!internalTryActivateAbility(handle, PredictionKey.NONE, event)) {
+            revokeAbility(handle);
+            return 0;
+        }
+        return handle;
+    }
+
+    /**
      * Takes back the grant under a handle — Unreal's {@code ClearAbility}. One running is cancelled first.
      *
      * @param handle the grant, as Give Ability handed it back
@@ -1916,9 +1999,12 @@ public class AbilitySystemComponent extends ESComponent
         return settings.activationRequirements().met(ownedTags()) && !isBlockedByAnother(settings);
     }
 
-    /** Whether an ability that is running named this one's asset tags among those it blocks. */
+    /**
+     * Whether an ability that is running named this one's asset tags among those it blocks — or an effect on the body
+     * does (Block Ability Tags), which Unreal counts in the same container.
+     */
     private boolean isBlockedByAnother(AbilitySettings settings) {
-        return blockedAbilityTags.hasAny(settings.assetTags());
+        return blockedAbilityTags.hasAny(settings.assetTags()) || effectBlockedAbilityTags.hasAny(settings.assetTags());
     }
 
     /**
@@ -2141,8 +2227,11 @@ public class AbilitySystemComponent extends ESComponent
         }
         // ⚠️ Blocked by ANOTHER ability that is running and named this one's asset tags. Asked last
         // because it is the only gate that depends on what else the body is doing.
-        if (isBlockedByAnother(settings)) {
+        if (blockedAbilityTags.hasAny(settings.assetTags())) {
             return "blocked by another ability";
+        }
+        if (effectBlockedAbilityTags.hasAny(settings.assetTags())) {
+            return "blocked by an effect";
         }
         // Unreal's IsAbilityInputBlocked, after the tags (GameplayAbility.cpp:538-547)
         if (isAbilityInputBlocked(spec.inputId())) {
@@ -2526,6 +2615,11 @@ public class AbilitySystemComponent extends ESComponent
         spec.setActive(false);
         // after the flag is down, so what this ability blocked is not counted as still blocked
         rebuildBlockedAbilityTags();
+        // a grant that was to go once it stopped running goes now — Unreal's NotifyAbilityEnded, the authority's alone
+        // (AbilitySystemComponent_Abilities.cpp:1285-1291)
+        if (spec.removeAfterActivation() && isAuthority()) {
+            revokeAbility(handle);
+        }
     }
 
     /** The activation running under a grant, or null when it is not running. */
@@ -2942,6 +3036,140 @@ public class AbilitySystemComponent extends ESComponent
             }
         }
         return cancelled;
+    }
+
+    /**
+     * What the effects on this body stop from starting, counted — Unreal keeps these in the same
+     * {@code BlockedAbilityTags} as an ability's Block Abilities With Tag ({@code AbilitySystemComponent_Abilities.cpp:1454-1462});
+     * here they sit beside {@link #blockedAbilityTags}, which is rebuilt from what runs, and every gate asks both.
+     */
+    private final GameplayTagCountContainer effectBlockedAbilityTags = new GameplayTagCountContainer();
+
+    @Override
+    public void blockAbilitiesWithTags(GameplayTagContainer tags, boolean block) {
+        effectBlockedAbilityTags.updateCounts(tags, block ? 1 : -1);
+    }
+
+    @Override
+    public int grantAbilityFromEffect(String abilityRef, int level, int inputId, ActiveEffect source) {
+        AbilityDef def = abilityRef == null || abilityRef.isEmpty() ? null : resolveAbility(abilityRef);
+        if (def == null) {
+            ESRpc.warnOnce("effect-grants-missing:" + source.def().id() + ":" + abilityRef,
+                    "the effect '{}' grants '{}', which is not an ability", source.def().id(), abilityRef);
+            return 0;
+        }
+        int handle = grantAbility(def, level, inputId);
+        AbilitySpec spec = ability(handle);
+        if (spec != null) {
+            spec.setGameplayEffectHandle(source.handle());
+        }
+        return handle;
+    }
+
+    @Override
+    public List<Integer> abilitiesGrantedBy(String abilityRef, ActiveEffect source) {
+        List<Integer> handles = new ArrayList<>(1);
+        String wanted = AbilityDef.idOf(abilityRef);
+        for (AbilitySpec spec : abilities) {
+            if (spec.gameplayEffectHandle() == source.handle() && spec.def().id().equals(wanted)) {
+                handles.add(spec.handle());
+            }
+        }
+        return handles;
+    }
+
+    /**
+     * Takes the grant under {@code handle} away once it is no longer running — Unreal's {@code SetRemoveAbilityOnEnd}
+     * ({@code AbilitySystemComponent_Abilities.cpp:420-434}): at once when it is not running, otherwise when it ends,
+     * and meanwhile it is not started again. The server's, as every grant is.
+     */
+    @Override
+    public void setRemoveAbilityOnEnd(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null || !isAuthority()) {
+            return;
+        }
+        if (spec.isActive()) {
+            spec.setRemoveAfterActivation(true);
+        } else {
+            revokeAbility(handle);
+        }
+    }
+
+    /** The vanilla effects the effects on this body are holding — by the effect, which is what lets them go. */
+    private final Map<ActiveEffect, List<VanillaHold>> vanillaHolds = new HashMap<>(0);
+
+    /** One vanilla effect held for an effect, and what hears its clock move. */
+    private record VanillaHold(net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect, int amplifier,
+                               com.lowdragmc.entitystudio.core.util.Subscription clock) {
+    }
+
+    @Override
+    public void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
+        if (!(hostEntity() instanceof LivingEntity living)) {
+            return;
+        }
+        var id = net.minecraft.resources.ResourceLocation.tryParse(effectId);
+        var holder = id == null ? null
+                : net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getHolder(id).orElse(null);
+        if (holder == null) {
+            ESRpc.warnOnce("vanilla-mob-effect-missing:" + effectId,
+                    "an effect gives the vanilla effect '{}', which Minecraft has not got", effectId);
+            return;
+        }
+        if (source == null) {
+            // an instant effect's one moment
+            if (holder.value().isInstantenous()) {
+                holder.value().applyInstantenousEffect(null, null, living, amplifier, 1.0);
+            } else {
+                ESRpc.warnOnce("vanilla-mob-effect-instant:" + effectId, "an instant effect gives the vanilla effect "
+                        + "'{}', which lasts — give it from an effect with a duration", effectId);
+            }
+            return;
+        }
+        living.addEffect(vanillaInstance(holder, amplifier, source));
+        // given again whenever the effect's clock moves — a refresh, a stack's own clock — so vanilla's runs out with it
+        com.lowdragmc.entitystudio.core.util.Subscription clock = source.events().onTimeChanged.add(change -> {
+            if (hostEntity() instanceof LivingEntity still && !source.isInhibited()) {
+                still.addEffect(vanillaInstance(holder, amplifier, source));
+            }
+        });
+        vanillaHolds.computeIfAbsent(source, key -> new ArrayList<>(1)).add(new VanillaHold(holder, amplifier, clock));
+    }
+
+    /** As long as {@code source} has left, or for good for one that never runs out; visible, as a potion's is. */
+    private static net.minecraft.world.effect.MobEffectInstance vanillaInstance(
+            net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> holder, int amplifier, ActiveEffect source) {
+        int ticks = source.def().duration() == EffectDuration.HAS_DURATION
+                ? Math.max(1, Math.round(source.remainingSeconds() * 20f))
+                : net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION;
+        return new net.minecraft.world.effect.MobEffectInstance(holder, ticks, amplifier, false, true, true);
+    }
+
+    @Override
+    public void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {
+        List<VanillaHold> holds = vanillaHolds.get(source);
+        var id = net.minecraft.resources.ResourceLocation.tryParse(effectId);
+        if (holds == null || id == null) {
+            return;
+        }
+        for (VanillaHold hold : List.copyOf(holds)) {
+            if (hold.amplifier() != amplifier || !hold.effect().is(id)) {
+                continue;
+            }
+            hold.clock().close();
+            holds.remove(hold);
+            // ⚠️ Only if what vanilla holds is still this one: a potion drunk meanwhile at another level is its own
+            if (hostEntity() instanceof LivingEntity living) {
+                var held = living.getEffect(hold.effect());
+                if (held != null && held.getAmplifier() == amplifier) {
+                    living.removeEffect(hold.effect());
+                }
+            }
+        }
+        if (holds.isEmpty()) {
+            vanillaHolds.remove(source);
+        }
     }
 
     @Override

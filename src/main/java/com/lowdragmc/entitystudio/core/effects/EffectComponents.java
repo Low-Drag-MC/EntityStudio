@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -50,8 +53,8 @@ public final class EffectComponents {
      * gates on tags: a stun effect grants {@code state.stunned}, and every ability blocked by that
      * tag is blocked without knowing the stun exists.
      *
-     * <p>⚠️ Removed when the effect is removed <b>or inhibited</b> — a dormant stun must not keep
-     * stunning.
+     * <p>⚠️ Held while the effect is <b>awake</b> — put on when it is (which is what arriving awake is told as), taken
+     * off when it goes to sleep or comes off: a dormant stun must not keep stunning.
      */
     public record GrantTagsToTarget(GameplayTagContainer tags) implements EffectComponent {
         public static final String KIND = "grant_tags";
@@ -63,14 +66,6 @@ public final class EffectComponents {
         @Override
         public String kind() {
             return KIND;
-        }
-
-        @Override
-        public boolean onAdded(EffectTarget target, ActiveEffect active) {
-            for (GameplayTag tag : tags) {
-                target.addTag(tag, 1);
-            }
-            return true;
         }
 
         @Override
@@ -141,9 +136,14 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Abilities this effect stops from running</b> — Unreal's
-     * {@code UBlockAbilityTagsGameplayEffectComponent}. Held as tags on the target for as long as the
-     * effect is, so the gate is the same one every other block goes through.
+     * <b>Abilities this effect stops from starting</b> — Unreal's
+     * {@code UBlockAbilityTagsGameplayEffectComponent}: while the effect is awake, an ability whose asset tags match
+     * one of these is refused, as by another ability's Block Abilities With Tag — the same count, the same gate
+     * ({@code BlockAbilitiesWithTags} on wake, {@code GameplayEffect.cpp:4683}; {@code UnBlock…} on sleep or removal,
+     * {@code :4991}). What is already running is not stopped; that is Cancel Ability Tags.
+     *
+     * <p>On every copy that holds the effect, as Unreal's: a client refuses the ability too, rather than predicting
+     * one the server will not start.
      */
     public record BlockAbilityTags(GameplayTagContainer tags) implements EffectComponent {
         public static final String KIND = "block_abilities";
@@ -155,6 +155,18 @@ public final class EffectComponents {
         @Override
         public String kind() {
             return KIND;
+        }
+
+        @Override
+        public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
+            target.blockAbilitiesWithTags(tags, !inhibited);
+        }
+
+        @Override
+        public void onRemoved(EffectTarget target, ActiveEffect active) {
+            if (!active.isInhibited()) {
+                target.blockAbilitiesWithTags(tags, false);
+            }
         }
     }
 
@@ -280,12 +292,51 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Abilities granted while this is on</b> — Unreal's
-     * {@code UAbilitiesGameplayEffectComponent}. A weapon buff that lets you do something new, taken
-     * away with the buff.
+     * <b>Abilities granted while this is on and awake</b> — Unreal's {@code UAbilitiesGameplayEffectComponent}
+     * ({@code AbilitiesGameplayEffectComponent.cpp}): a weapon buff that lets you do something new, taken away with the
+     * buff as each grant's {@link AbilityGrant#removalPolicy} says.
+     *
+     * <p>⚠️ The authority's alone, and never for a prediction: a grant is the server's, told to the owner's client
+     * with every other grant ({@code :146-155} binds only {@code IsNetAuthority()}). Granted when the effect wakes —
+     * arriving awake is waking — and taken back as the policy says when it sleeps or comes off ({@code :33-57},
+     * {@code :157-171}); a grant this effect already made is not made twice ({@code :84-88}).
      */
-    public record GrantAbilities(List<String> abilities) implements EffectComponent {
+    public record GrantAbilities(List<AbilityGrant> abilities) implements EffectComponent {
         public static final String KIND = "grant_abilities";
+
+        /** What happens to an ability the effect granted, when the effect sleeps or comes off — Unreal's
+         * {@code EGameplayEffectGrantedAbilityRemovePolicy} ({@code GameplayAbilitySpec.h:49-57}). */
+        public enum RemovalPolicy {
+            /** Taken away at once — running, it is ended (Unreal's {@code ClearAbility}). */
+            CANCEL_ABILITY_IMMEDIATELY,
+            /** Taken away once it is not running, so a cast under way finishes (Unreal's {@code SetRemoveAbilityOnEnd}). */
+            REMOVE_ABILITY_ON_END,
+            /** Left granted — the effect gave it for good. */
+            DO_NOTHING
+        }
+
+        /**
+         * One ability it grants — Unreal's {@code FGameplayAbilitySpecConfig} ({@code AbilitiesGameplayEffectComponent.h:12-32}).
+         *
+         * @param ability       the ability
+         * @param level         what it is granted at, worked out at the effect's level and taken whole — Unreal's
+         *                      {@code LevelScalableFloat}, 1 by default
+         * @param inputId       the input it answers to, or {@code -1}
+         * @param removalPolicy what becomes of it when the effect sleeps or comes off
+         */
+        public record AbilityGrant(String ability, EffectMagnitude level, int inputId, RemovalPolicy removalPolicy) {
+            public AbilityGrant {
+                ability = ability == null ? "" : ability;
+                level = level == null ? EffectMagnitude.constant(1f) : level;
+                inputId = inputId < 0 ? -1 : inputId;
+                removalPolicy = removalPolicy == null ? RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY : removalPolicy;
+            }
+
+            /** {@code ability} at level 1, no input, taken away at once — Unreal's defaults. */
+            public static AbilityGrant of(String ability) {
+                return new AbilityGrant(ability, null, -1, null);
+            }
+        }
 
         public GrantAbilities {
             abilities = abilities == null ? List.of() : List.copyOf(abilities);
@@ -295,17 +346,74 @@ public final class EffectComponents {
         public String kind() {
             return KIND;
         }
+
+        @Override
+        public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
+            if (!grants(target, active)) {
+                return;
+            }
+            if (inhibited) {
+                takeBack(target, active);
+                return;
+            }
+            for (AbilityGrant grant : abilities) {
+                if (grant.ability().isEmpty() || !target.abilitiesGrantedBy(grant.ability(), active).isEmpty()) {
+                    continue;   // this effect granted it already — Unreal's check on the ability and the handle
+                }
+                // ⚠️ Taken whole, as Unreal's (int32) cast is (AbilitiesGameplayEffectComponent.cpp:91)
+                int level = (int) grant.level().compute(active.spec().level(), null, target.attributes(),
+                        active.spec().callerMagnitudes());
+                target.grantAbilityFromEffect(grant.ability(), level, grant.inputId(), active);
+            }
+        }
+
+        @Override
+        public void onRemoved(EffectTarget target, ActiveEffect active) {
+            if (grants(target, active)) {
+                takeBack(target, active);
+            }
+        }
+
+        /** The authority's own effect: never a client's copy, never a prediction. */
+        private static boolean grants(EffectTarget target, ActiveEffect active) {
+            return target.hasAuthority() && !active.isMirror() && !active.isPredicted();
+        }
+
+        /** Each grant this effect made, as its ability's policy says — Unreal's {@code RemoveAbilities} ({@code :104-144}). */
+        private void takeBack(EffectTarget target, ActiveEffect active) {
+            for (AbilityGrant grant : abilities) {
+                for (int handle : target.abilitiesGrantedBy(grant.ability(), active)) {
+                    switch (grant.removalPolicy()) {
+                        case CANCEL_ABILITY_IMMEDIATELY -> target.clearAbility(handle);
+                        case REMOVE_ABILITY_ON_END -> target.setRemoveAbilityOnEnd(handle);
+                        case DO_NOTHING -> {
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**
-     * <b>What to show a player</b> — Unreal's {@code UUIDataGameplayEffectComponent}.
+     * <b>What to show a player</b> — Unreal's {@code UGameplayEffectUIData} component, and its
+     * {@code UGameplayEffectUIData_TextOnly}'s description ({@code GameplayEffectUIData_TextOnly.h:14-21}).
      *
-     * <p>Carried rather than used: nothing in this layer draws anything. A HUD asks the ability
-     * system what is on a body and reads these off — which is the only way a buff bar can show the
-     * right icon for an effect a mod added.
+     * <p>Carried rather than acted on, as Unreal's is: a HUD asks what is on a body and reads these off — Get Gameplay
+     * Effect UI Data, Unreal's {@code GetGameplayEffectUIData} — which is the only way a buff bar can show the right name
+     * and icon for an effect a mod added.
+     *
+     * @param nameKey        what the effect is called to a player — a lang key, or plain text
+     * @param descriptionKey what it does, the same way
+     * @param icon           a texture, as a resource location
      */
-    public record UIData(String nameKey, String descriptionKey, String icon) implements EffectComponent {
+    @ScriptStruct
+    @ScriptClass(threadSafe = true)
+    public record UIData(@ScriptProperty String nameKey, @ScriptProperty String descriptionKey,
+                         @ScriptProperty String icon) implements EffectComponent {
         public static final String KIND = "ui";
+
+        /** An effect with no UI data says nothing. */
+        public static final UIData NONE = new UIData("", "", "");
 
         public UIData {
             nameKey = nameKey == null ? "" : nameKey;
@@ -327,6 +435,12 @@ public final class EffectComponents {
      * {@code MobEffectInstance}. An effect that slows somebody should be able to say "and to vanilla
      * this is Slowness", so that the rest of the game agrees.
      *
+     * <p>Held for as long as the effect is on and awake, on the authority — vanilla's own effects reach the client
+     * their own way: given when it wakes, lasting as long as the effect has left (or for good, for one that never runs
+     * out) and given again when its clock moves, and taken back when it sleeps or comes off — unless vanilla's is by
+     * then a different one, a potion drunk meanwhile, which is left alone. An instant effect gives an instantaneous one
+     * (Instant Health) once, and a lasting one nothing: there is no life to hold it for.
+     *
      * @param effectId vanilla's registry id, {@code minecraft:slowness}
      * @param amplifier vanilla's level, 0-based as vanilla counts them
      */
@@ -340,6 +454,38 @@ public final class EffectComponents {
         @Override
         public String kind() {
             return KIND;
+        }
+
+        @Override
+        public void onExecuted(EffectTarget target, EffectSpec spec) {
+            // an instant effect's one moment: only an instantaneous vanilla effect has anything to do in it
+            if (spec.def().duration() == EffectDuration.INSTANT && target.hasAuthority() && !effectId.isEmpty()) {
+                target.addVanillaMobEffect(effectId, amplifier, null);
+            }
+        }
+
+        @Override
+        public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
+            if (!holds(target, active)) {
+                return;
+            }
+            if (inhibited) {
+                target.removeVanillaMobEffect(effectId, amplifier, active);
+            } else {
+                target.addVanillaMobEffect(effectId, amplifier, active);
+            }
+        }
+
+        @Override
+        public void onRemoved(EffectTarget target, ActiveEffect active) {
+            if (holds(target, active) && !active.isInhibited()) {
+                target.removeVanillaMobEffect(effectId, amplifier, active);
+            }
+        }
+
+        /** The authority's own lasting effect. */
+        private boolean holds(EffectTarget target, ActiveEffect active) {
+            return !effectId.isEmpty() && target.hasAuthority() && !active.isMirror() && !active.isPredicted();
         }
     }
 

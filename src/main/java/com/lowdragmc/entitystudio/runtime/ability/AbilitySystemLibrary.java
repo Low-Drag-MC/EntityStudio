@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -119,6 +120,158 @@ public final class AbilitySystemLibrary {
                     "Assign Tag Set By Caller Magnitude has no tag, so the number it was given goes nowhere");
         }
         return specHandle;
+    }
+
+    // ---- a spec's own tags, length and stacks (doc 33 §26): Unreal's spec-handle functions ----
+
+    /**
+     * This application of the effect will grant {@code newGameplayTag} to the body it is applied to, for as long as it is
+     * on and awake, beside the tags the effect itself grants — Unreal's {@code AddGrantedTag}. What makes one buff
+     * asset a buff "from the fire totem".
+     *
+     * @param specHandle     the spec, as Make Outgoing Spec made it
+     * @param newGameplayTag the tag
+     * @return the same spec, granting the tag
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec addGrantedTag(@Nullable EffectSpec specHandle, GameplayTag newGameplayTag) {
+        if (specHandle != null && newGameplayTag.isValid()) {
+            specHandle.addDynamicGrantedTags(GameplayTagContainer.of(newGameplayTag));
+        }
+        return specHandle;
+    }
+
+    /**
+     * The same for several tags — Unreal's {@code AddGrantedTags}.
+     *
+     * @param specHandle      the spec
+     * @param newGameplayTags the tags
+     * @return the same spec, granting the tags
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec addGrantedTags(@Nullable EffectSpec specHandle, GameplayTagContainer newGameplayTags) {
+        if (specHandle != null) {
+            specHandle.addDynamicGrantedTags(newGameplayTags);
+        }
+        return specHandle;
+    }
+
+    /**
+     * Every tag this application grants — the effect's own and the ones added to it — Unreal's {@code GetGrantedTags}.
+     *
+     * @param specHandle the spec
+     * @return its granted tags; none for no spec
+     */
+    @ScriptCallable(category = "es_effects")
+    public static GameplayTagContainer getGrantedTags(@Nullable EffectSpec specHandle) {
+        return specHandle == null ? new GameplayTagContainer() : specHandle.allGrantedTags();
+    }
+
+    /**
+     * Adds a tag to what this application is — its asset tags, which queries match and tag requirements read as the
+     * source's — Unreal's {@code AddAssetTag}: what an attack says a blow was, {@code attack.heavy}.
+     *
+     * @param specHandle     the spec
+     * @param newGameplayTag the tag
+     * @return the same spec, carrying the tag
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec addAssetTag(@Nullable EffectSpec specHandle, GameplayTag newGameplayTag) {
+        if (specHandle != null && newGameplayTag.isValid()) {
+            specHandle.addDynamicAssetTags(GameplayTagContainer.of(newGameplayTag));
+        }
+        return specHandle;
+    }
+
+    /**
+     * The same for several tags — Unreal's {@code AddAssetTags}.
+     *
+     * @param specHandle      the spec
+     * @param newGameplayTags the tags
+     * @return the same spec, carrying the tags
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec addAssetTags(@Nullable EffectSpec specHandle, GameplayTagContainer newGameplayTags) {
+        if (specHandle != null) {
+            specHandle.addDynamicAssetTags(newGameplayTags);
+        }
+        return specHandle;
+    }
+
+    /**
+     * Every asset tag of this application — the effect's own and the ones added to it — Unreal's {@code GetAssetTags}.
+     *
+     * @param specHandle the spec
+     * @return its asset tags; none for no spec
+     */
+    @ScriptCallable(category = "es_effects")
+    public static GameplayTagContainer getAssetTags(@Nullable EffectSpec specHandle) {
+        return specHandle == null ? new GameplayTagContainer() : specHandle.allAssetTags();
+    }
+
+    /**
+     * How long this application lasts, whatever the effect's own duration says — Unreal's {@code SetDuration}, which
+     * locks it there. Only an effect with a duration has one to set.
+     *
+     * @param specHandle the spec
+     * @param duration   seconds
+     * @return the same spec, lasting that long
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec setDuration(@Nullable EffectSpec specHandle, float duration) {
+        if (specHandle != null) {
+            specHandle.setDuration(duration);
+        }
+        return specHandle;
+    }
+
+    /**
+     * How many stacks this one application is worth — Unreal's {@code SetStackCount}: one application of three stacks,
+     * which asks the stacking rules once, not three applications.
+     *
+     * @param specHandle the spec
+     * @param stackCount how many; below one is one
+     * @return the same spec, worth that many
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec setStackCount(@Nullable EffectSpec specHandle, int stackCount) {
+        if (specHandle != null) {
+            specHandle.withStacks(stackCount);
+        }
+        return specHandle;
+    }
+
+    /**
+     * Worth as many stacks as the effect allows — Unreal's {@code SetStackCountToMax}. Nothing for an effect with no
+     * limit.
+     *
+     * @param specHandle the spec
+     * @return the same spec, at its limit
+     */
+    @Nullable
+    @ScriptCallable(category = "es_effects")
+    public static EffectSpec setStackCountToMax(@Nullable EffectSpec specHandle) {
+        if (specHandle != null && specHandle.def().stackLimit() > 0) {
+            specHandle.withStacks(specHandle.def().stackLimit());
+        }
+        return specHandle;
+    }
+
+    /**
+     * Where this application came from — Unreal's {@code GetEffectContext}.
+     *
+     * @param specHandle the spec
+     * @return its context; the empty one for no spec
+     */
+    @ScriptCallable(category = "es_effects")
+    public static EffectContext getEffectContext(@Nullable EffectSpec specHandle) {
+        return specHandle == null ? EffectContext.NONE : specHandle.context();
     }
 
     // ---- target data: making one ----

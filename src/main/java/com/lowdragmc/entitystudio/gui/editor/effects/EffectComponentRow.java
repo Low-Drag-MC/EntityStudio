@@ -2,9 +2,14 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -12,6 +17,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -71,6 +77,35 @@ public class EffectComponentRow {
     public String description = "";
     public String icon = "";
     public int amplifier;
+    /** The abilities the grant kind grants — each its own row, as Unreal's {@code GrantAbilityConfigs} array is. */
+    public final List<GrantRow> grants = new ArrayList<>();
+
+    /**
+     * One ability a Grant Abilities component grants, while it is being edited — Unreal's
+     * {@code FGameplayAbilitySpecConfig}: which ability, at what level, on which input, and what becomes of it when the
+     * effect sleeps or comes off.
+     */
+    public static final class GrantRow {
+        public String ability = "";
+        /** Kept whole so a level curve an author gave in Java survives; the row edits its number. */
+        public EffectMagnitude level = EffectMagnitude.constant(1f);
+        public int inputId = -1;
+        public EffectComponents.GrantAbilities.RemovalPolicy removalPolicy =
+                EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
+
+        static GrantRow of(EffectComponents.GrantAbilities.AbilityGrant grant) {
+            GrantRow row = new GrantRow();
+            row.ability = grant.ability();
+            row.level = grant.level();
+            row.inputId = grant.inputId();
+            row.removalPolicy = grant.removalPolicy();
+            return row;
+        }
+
+        EffectComponents.GrantAbilities.AbilityGrant toGrant() {
+            return new EffectComponents.GrantAbilities.AbilityGrant(ability, level, inputId, removalPolicy);
+        }
+    }
 
     public EffectComponentRow() {
     }
@@ -102,7 +137,11 @@ public class EffectComponentRow {
                 row.refs = String.join(";", c.onApplication());
                 row.refsOnRemoval = String.join(";", c.onRemoval());
             }
-            case EffectComponents.GrantAbilities c -> row.refs = String.join(";", c.abilities());
+            case EffectComponents.GrantAbilities c -> {
+                for (EffectComponents.GrantAbilities.AbilityGrant grant : c.abilities()) {
+                    row.grants.add(GrantRow.of(grant));
+                }
+            }
             case EffectComponents.UIData c -> {
                 row.text = c.nameKey();
                 row.description = c.descriptionKey();
@@ -156,7 +195,7 @@ public class EffectComponentRow {
             case EffectComponents.AdditionalEffects.KIND ->
                     new EffectComponents.AdditionalEffects(split(refs), split(refsOnRemoval));
             case EffectComponents.GrantAbilities.KIND ->
-                    new EffectComponents.GrantAbilities(split(refs));
+                    new EffectComponents.GrantAbilities(grants.stream().map(GrantRow::toGrant).toList());
             case EffectComponents.UIData.KIND ->
                     new EffectComponents.UIData(text, description, icon);
             case EffectComponents.ApplyVanillaMobEffect.KIND ->
@@ -203,6 +242,7 @@ public class EffectComponentRow {
         text(row, "es.effect.component_refs", get, set, r -> r.refs, (r, v) -> r.refs = v);
         text(row, "es.effect.component_refs_removal", get, set,
                 r -> r.refsOnRemoval, (r, v) -> r.refsOnRemoval = v);
+        row.addConfigurators(grantList(get, set));
         text(row, "es.effect.component_text", get, set, r -> r.text, (r, v) -> r.text = v);
         text(row, "es.effect.component_description", get, set, r -> r.description, (r, v) -> r.description = v);
         text(row, "es.effect.component_icon", get, set, r -> r.icon, (r, v) -> r.icon = v);
@@ -212,6 +252,61 @@ public class EffectComponentRow {
                     get.get().amplifier = value.intValue();
                     set.accept(get.get());
                 }, 0, true));
+        return row;
+    }
+
+    /**
+     * The abilities a Grant Abilities component grants, a row each — the ability through the library's picker rather
+     * than a text box that has to be spelt right.
+     */
+    private static Configurator grantList(Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
+        ArrayConfiguratorGroup<GrantRow> list = new ArrayConfiguratorGroup<>("es.effect.ability_grants", true,
+                () -> get.get().grants, (grant, update) -> grantRow(grant, update), true);
+        list.setAddDefault(GrantRow::new);
+        list.setCanAdd(true);
+        list.setCanRemove(true);
+        list.setCanReorder(true);
+        list.setOnUpdate(rows -> {
+            get.get().grants.clear();
+            get.get().grants.addAll(rows);
+            set.accept(get.get());
+        });
+        list.setTips("es.effect.ability_grants.tips");
+        list.addButton.setId("es_effect_grant_add");
+        return list;
+    }
+
+    private static Configurator grantRow(Supplier<GrantRow> get, Consumer<GrantRow> set) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.addConfigurators(InspectorFields.assetRef("es.effect.grant_ability", ESAssetKinds.ABILITY,
+                () -> get.get().ability,
+                ref -> {
+                    get.get().ability = ref == null ? "" : ref;
+                    set.accept(get.get());
+                }));
+        row.addConfigurators(new NumberConfigurator("es.effect.grant_level",
+                () -> get.get().level.value(),
+                value -> {
+                    EffectMagnitude was = get.get().level;
+                    get.get().level = new EffectMagnitude(was.type(), value.floatValue(), was.curve(), was.capture(),
+                            was.preAdd(), was.postAdd(), was.name());
+                    set.accept(get.get());
+                }, 1f, true).setTips("es.effect.grant_level.tips"));
+        row.addConfigurators(new NumberConfigurator("es.effect.grant_input_id",
+                () -> get.get().inputId,
+                value -> {
+                    get.get().inputId = Math.max(-1, value.intValue());
+                    set.accept(get.get());
+                }, -1, true).setTips("es.effect.grant_input_id.tips"));
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.grant_removal_policy",
+                () -> get.get().removalPolicy,
+                policy -> {
+                    get.get().removalPolicy = policy == null
+                            ? EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY : policy;
+                    set.accept(get.get());
+                }, EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY, true,
+                List.of(EffectComponents.GrantAbilities.RemovalPolicy.values()), EnumAccessor::getEnumDisplayKey)
+                .setTips("es.effect.grant_removal_policy.tips"));
         return row;
     }
 

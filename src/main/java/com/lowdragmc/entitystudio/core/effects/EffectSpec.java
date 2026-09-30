@@ -323,10 +323,23 @@ public final class EffectSpec {
                 target, setByCaller);
     }
 
-    /** The effect's duration in seconds for this spec — see {@link EffectDef#duration}. */
+    /** The effect's duration in seconds for this spec — see {@link EffectDef#duration}; what {@link #setDuration} set. */
     public float durationSeconds(@Nullable AttributeContainer target) {
-        return def.durationMagnitude().compute(level, sourceSnapshot, target, setByCaller);
+        return Float.isNaN(duration) ? def.durationMagnitude().compute(level, sourceSnapshot, target, setByCaller)
+                : duration;
     }
+
+    /**
+     * Sets how long this application lasts, whatever the effect's own duration says — Unreal's
+     * {@code SetDuration(NewDuration, bLockDuration = true)}: set, it is no longer worked out from the magnitude.
+     */
+    public EffectSpec setDuration(float seconds) {
+        this.duration = Math.max(0f, seconds);
+        return this;
+    }
+
+    /** What {@link #setDuration} locked the duration at; NaN while the effect's own magnitude decides. */
+    private float duration = Float.NaN;
 
     /** How long between ticks, seconds; {@code 0} for an effect that does not tick. */
     public float periodSeconds(@Nullable AttributeContainer target) {

@@ -345,7 +345,19 @@ public final class EffectCodec {
                 tag.put("onApplication", strings(c.onApplication()));
                 tag.put("onRemoval", strings(c.onRemoval()));
             }
-            case EffectComponents.GrantAbilities c -> tag.put("abilities", strings(c.abilities()));
+            case EffectComponents.GrantAbilities c -> {
+                ListTag grants = new ListTag();
+                for (EffectComponents.GrantAbilities.AbilityGrant grant : c.abilities()) {
+                    CompoundTag each = new CompoundTag();
+                    each.putString("ability", grant.ability());
+                    each.put("level", writeMagnitude(grant.level()));
+                    each.putInt("inputId", grant.inputId());
+                    // by name, as every enum in an asset is
+                    each.putString("removalPolicy", grant.removalPolicy().name());
+                    grants.add(each);
+                }
+                tag.put("abilities", grants);
+            }
             case EffectComponents.UIData c -> {
                 tag.putString("name", c.nameKey());
                 tag.putString("description", c.descriptionKey());
@@ -388,8 +400,18 @@ public final class EffectCodec {
                     new EffectComponents.ChanceToApply(tag.getFloat("chance"));
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
                     readStrings(tag, "onApplication"), readStrings(tag, "onRemoval"));
-            case EffectComponents.GrantAbilities.KIND ->
-                    new EffectComponents.GrantAbilities(readStrings(tag, "abilities"));
+            case EffectComponents.GrantAbilities.KIND -> {
+                List<EffectComponents.GrantAbilities.AbilityGrant> grants = new ArrayList<>();
+                ListTag list = tag.getList("abilities", Tag.TAG_COMPOUND);
+                for (int i = 0; i < list.size(); i++) {
+                    CompoundTag each = list.getCompound(i);
+                    grants.add(new EffectComponents.GrantAbilities.AbilityGrant(each.getString("ability"),
+                            each.contains("level") ? readMagnitude(each.getCompound("level")) : null,
+                            each.contains("inputId") ? each.getInt("inputId") : -1,
+                            removalPolicy(each.getString("removalPolicy"))));
+                }
+                yield new EffectComponents.GrantAbilities(grants);
+            }
             case EffectComponents.UIData.KIND -> new EffectComponents.UIData(
                     tag.getString("name"), tag.getString("description"), tag.getString("icon"));
             case EffectComponents.ApplyVanillaMobEffect.KIND -> new EffectComponents.ApplyVanillaMobEffect(
@@ -401,6 +423,17 @@ public final class EffectCodec {
                 yield null;
             }
         };
+    }
+
+    /** A grant's removal policy by its name; one this build does not know is Unreal's default. */
+    private static EffectComponents.GrantAbilities.RemovalPolicy removalPolicy(String name) {
+        for (EffectComponents.GrantAbilities.RemovalPolicy policy
+                : EffectComponents.GrantAbilities.RemovalPolicy.values()) {
+            if (policy.name().equals(name)) {
+                return policy;
+            }
+        }
+        return EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
     }
 
     // ---- small shared forms -----------------------------------------------------------------

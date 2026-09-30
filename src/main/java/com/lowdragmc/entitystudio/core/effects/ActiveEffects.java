@@ -333,36 +333,24 @@ public final class ActiveEffects {
             predicting.added(effect);
         }
 
+        // ⚠️ Every component is asked, not just until one says no — each has its say, and none of them holds anything
+        // yet: what a component holds for the effect's awake life goes on when it is told the effect is awake
         boolean allowed = true;
         for (EffectComponent component : def.components()) {
-            // ⚠️ Every component is asked, not just until one says no: a component that grants a tag
-            // has to have granted it even if a later one inhibits the effect, or removing the effect
-            // would take away a tag nobody added.
             allowed &= component.onAdded(target, effect);
         }
-        // ⚠️⚠️⚠️ Through the private setter, which tells the components — NOT the raw one.
-        // `onAdded` above deliberately asks every component even after one of them says no, so a
-        // component that grants a tag has granted it by now; the raw setter left it granted with
-        // nobody told, and `GrantTagsToTarget.onRemoved` then SKIPS removal precisely because the
-        // effect is inhibited — so the tag outlived the effect for ever. Waking it later added a
-        // second count on top of the one that was never removed.
-        //
-        // ⚠️ Only when it is actually inhibited: calling it with `false` would run `addModifiers`
-        // here and again in the branch below, installing everything twice.
-        if (!allowed) {
-            // ⚠️ Untold: an effect that arrives dormant was never awake, and Unreal's goes from "inhibited" to
-            // "inhibited" and tells nobody (AbilitySystemComponent.cpp:362-405)
-            setInhibited(effect, true, false);
-            // nothing is installed, but a client's copy may decide otherwise and needs the numbers
-            evaluate(effect);
-        }
         if (allowed) {
-            addModifiers(effect);
-            grantDynamicTags(effect, true);
-            listener.added(effect);
+            wake(effect);
             if (def.isPeriodic() && def.executeOnApplication()) {
                 execute(spec, effect.stacks());
             }
+        } else {
+            // ⚠️⚠️ Arrived dormant, and nothing is told: Unreal's goes from inhibited to inhibited
+            // (AbilitySystemComponent.cpp:362-405). It used to tell the components it had gone to sleep — after their
+            // onAdded had already granted a tag, which they then had to take back.
+            effect.setInhibited(true);
+            // nothing is installed, but a client's copy may decide otherwise and needs the numbers
+            evaluate(effect);
         }
         applyAdditional(spec, true);
         listener.applied(spec, effect.handle());
@@ -440,8 +428,6 @@ public final class ActiveEffects {
     private int stackOnto(ActiveEffect effect, EffectSpec spec) {
         EffectDef def = spec.def();
         int before = effect.stacks();
-        long startTick = effect.startTick();
-        float duration = effect.durationSeconds();
         boolean atLimit = def.stackLimit() > 0 && effect.stacks() >= def.stackLimit();
         if (atLimit) {
             // ⚠️ Overflow fires whether or not the application is denied — "at five stacks it
@@ -459,11 +445,15 @@ public final class ActiveEffects {
             effect.setStacks(capStacks(def, effect.stacks() + spec.stacks()));
         }
 
+        // ⚠️ Told whenever the clock is started over or lengthened, as Unreal's OnDurationChange is — not "when its
+        // numbers differ": started over within the same game tick, a refresh leaves the stamp as it was and still
+        // gives the effect back its whole time
+        boolean clockMoved = def.duration() == EffectDuration.HAS_DURATION;
         switch (def.stackDuration()) {
             case REFRESH_ON_SUCCESSFUL_APPLICATION ->
                     effect.restartDuration(spec.durationSeconds(target.attributes()), clock.getAsLong());
             case EXTEND_DURATION -> effect.extendDuration(spec.durationSeconds(target.attributes()));
-            case NEVER_REFRESH -> { }
+            case NEVER_REFRESH -> clockMoved = false;
         }
         if (def.stackPeriod() == Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION) {
             effect.setUntilNextTick(spec.periodSeconds(target.attributes()));
@@ -475,7 +465,7 @@ public final class ActiveEffects {
         }
         // the clock first, then the count — Unreal's OnDurationChange (GameplayEffect.cpp:4478) before its
         // OnStackCountChange (:4549-4552)
-        if (effect.startTick() != startTick || Float.compare(effect.durationSeconds(), duration) != 0) {
+        if (clockMoved) {
             tellTime(effect);
         }
         tellStacks(effect, before);
@@ -835,13 +825,11 @@ public final class ActiveEffects {
         for (EffectComponent component : spec.def().components()) {
             allowed &= component.onAdded(target, effect);
         }
+        // Unreal's PostReplicatedAdd goes through the same add (GameplayEffect.cpp:2885)
         if (allowed) {
-            addModifiers(effect);
-            grantDynamicTags(effect, true);
-            // Unreal's PostReplicatedAdd goes through the same add (GameplayEffect.cpp:2885)
-            listener.added(effect);
+            wake(effect);
         } else {
-            setInhibited(effect, true, false);
+            effect.setInhibited(true);
         }
         return effect;
     }
@@ -903,41 +891,43 @@ public final class ActiveEffects {
 
     // ---- the two ways a modifier reaches an attribute ----------------------------------------
 
-    private void setInhibited(ActiveEffect effect, boolean inhibited) {
-        setInhibited(effect, inhibited, true);
-    }
-
     /**
      * Puts it to sleep or wakes it — Unreal's {@code SetActiveGameplayEffectInhibit}
-     * ({@code AbilitySystemComponent.cpp:362-405}): waking puts its tags and modifiers back and tells
-     * {@link Listener#added} as a new effect does; then whoever listens to the effect hears the change.
-     *
-     * @param tell false for an effect that arrives dormant, which was never awake and tells nobody
+     * ({@code AbilitySystemComponent.cpp:362-405}), for an effect that is changing: its tags and modifiers come off or
+     * go back, its components are told, and whoever listens to the effect hears the change.
      */
-    private void setInhibited(ActiveEffect effect, boolean inhibited, boolean tell) {
-        effect.setInhibited(inhibited);
+    private void setInhibited(ActiveEffect effect, boolean inhibited) {
         if (inhibited) {
+            effect.setInhibited(true);
             removeModifiers(effect);
-            if (tell) {
-                grantDynamicTags(effect, false);
+            grantDynamicTags(effect, false);
+            for (EffectComponent component : effect.def().components()) {
+                component.onInhibitionChanged(target, effect, true);
             }
         } else {
-            addModifiers(effect);
-            grantDynamicTags(effect, true);
-        }
-        for (EffectComponent component : effect.def().components()) {
-            component.onInhibitionChanged(target, effect, inhibited);
-        }
-        if (!tell) {
-            return;
-        }
-        if (!inhibited) {
-            listener.added(effect);
+            wake(effect);
         }
         ActiveEffectEvents events = effect.eventsIfAny();
         if (events != null) {
             events.onInhibitionChanged.broadcast(new ActiveEffectEvents.InhibitionChange(effect.handle(), inhibited));
         }
+    }
+
+    /**
+     * Its tags and modifiers go on — a new effect that arrives awake, a copy of one, one that wakes: Unreal's
+     * {@code AddActiveGameplayEffectGrantedTagsAndModifiers} and then its {@code OnInhibitionChanged(false)}
+     * ({@code GameplayEffect.cpp:4593-4741}, {@code AbilitySystemComponent.cpp:388-394}). The components are told it is
+     * awake before the body's listener hears it was added, so what they grant — the effect's own tags among it — is on
+     * by then; Unreal's ability grant comes a moment after that listener, ours a moment before.
+     */
+    private void wake(ActiveEffect effect) {
+        effect.setInhibited(false);
+        addModifiers(effect);
+        grantDynamicTags(effect, true);
+        for (EffectComponent component : effect.def().components()) {
+            component.onInhibitionChanged(target, effect, false);
+        }
+        listener.added(effect);
     }
 
     /**

@@ -88,6 +88,34 @@ public final class AbilitySpec {
         this.active = active;
     }
 
+    private int gameplayEffectHandle;
+    private boolean removeAfterActivation;
+
+    /**
+     * The active effect that granted it, or {@code 0} — Unreal's {@code GameplayEffectHandle}
+     * ({@code GameplayAbilitySpec.h}): what a Grant Abilities component finds its own grants by, and takes back.
+     */
+    public int gameplayEffectHandle() {
+        return gameplayEffectHandle;
+    }
+
+    public void setGameplayEffectHandle(int handle) {
+        this.gameplayEffectHandle = handle;
+    }
+
+    /**
+     * Whether the grant goes as soon as it stops running — Unreal's {@code RemoveAfterActivation}: what Give Ability
+     * And Activate Once grants, and what an effect's removal policy of "remove on end" leaves on one still running.
+     * A grant waiting to go is not started again.
+     */
+    public boolean removeAfterActivation() {
+        return removeAfterActivation;
+    }
+
+    public void setRemoveAfterActivation(boolean remove) {
+        this.removeAfterActivation = remove;
+    }
+
     @Override
     public String toString() {
         return "AbilitySpec{" + def.id() + " #" + handle + (inputId == NO_INPUT ? "" : " input " + inputId)

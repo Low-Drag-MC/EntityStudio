@@ -33,6 +33,42 @@ class EffectCodecTest {
     }
 
     /**
+     * The four components that act on the body (doc 33 §26) survive a save with every field set — a grant's level
+     * curve, its input and its removal policy among them, which a list of ability names used to drop.
+     */
+    @Test
+    void theComponentsThatActOnTheBodySurviveTheRoundTrip() {
+        EffectDef written = EffectDef.builder("es:empowered").lasting(10f)
+                .component(new EffectComponents.GrantAbilities(List.of(
+                        new EffectComponents.GrantAbilities.AbilityGrant("es:smite",
+                                EffectMagnitude.scalable(2f, new com.lowdragmc.entitystudio.core.clip.ClipCurve("level",
+                                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                                        new float[]{1f, 5f}, new float[]{1f, 3f})), 4,
+                                EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END),
+                        EffectComponents.GrantAbilities.AbilityGrant.of("es:guard"))))
+                .component(new EffectComponents.BlockAbilityTags(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("ability.cast")))
+                .component(new EffectComponents.UIData("effect.empowered", "effect.empowered.desc", "es:icons/fist"))
+                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:strength", 2))
+                .build();
+
+        EffectDef read = EffectCodec.read("es:empowered", EffectCodec.write(written));
+
+        // a ClipCurve compares by identity, so the grants are compared field by field and the curve by what it gives
+        assertEquals(written.components().subList(1, 4), read.components().subList(1, 4));
+        var grants = EffectComponents.first(read, EffectComponents.GrantAbilities.class).abilities();
+        var smite = grants.getFirst();
+        assertEquals("es:smite", smite.ability());
+        assertEquals(4, smite.inputId());
+        assertEquals(EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END, smite.removalPolicy());
+        assertEquals(6f, smite.level().compute(5, null, null, java.util.Map.of()), EPS, "its level curve came back");
+        assertEquals(EffectComponents.GrantAbilities.AbilityGrant.of("es:guard"), grants.get(1));
+        assertEquals(EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY,
+                grants.get(1).removalPolicy(), "a grant that says nothing is Unreal's default");
+        assertEquals(-1, grants.get(1).inputId());
+    }
+
+    /**
      * ⚠️⚠️ An execution row with <b>everything on it</b>, because a codec loses a field quietly.
      * Comparing the whole record is what makes this assert the fields nobody thought about — a
      * scoped modifier's operator, a conditional effect's required tags, the passed-in tags — rather

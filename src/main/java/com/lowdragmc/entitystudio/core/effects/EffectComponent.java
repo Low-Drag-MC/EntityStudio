@@ -24,7 +24,12 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@link #onAdded} — it is on. ⚠️ Returning <b>false</b> means "on but <b>inhibited</b>", which
  *       is not the same as removed — see {@link ActiveEffect}.</li>
  *   <li>{@link #onExecuted} — an instant application, or one tick of a periodic one.</li>
- *   <li>{@link #onInhibitionChanged} — it just became inhibited, or stopped being.</li>
+ *   <li>{@link #onInhibitionChanged} — it woke, or went to sleep. ⚠️ Including the first time: an effect that
+ *       arrives awake is told {@code false} once every component has said so in {@link #onAdded}, as Unreal's is
+ *       ({@code SetActiveGameplayEffectInhibit} from {@code GameplayEffect.cpp:4589}); one that arrives dormant is
+ *       told nothing until it wakes. So what a component holds for the effect's <i>awake</i> life — a tag, a
+ *       blocked ability, a granted one — goes on here and never in {@code onAdded}, which runs before anyone knows
+ *       whether it will be awake.</li>
  *   <li>{@link #onRemoved} — it is off, for any reason.</li>
  * </ol>
  */
@@ -72,7 +77,10 @@ public interface EffectComponent {
     default void onExecuted(EffectTarget target, EffectSpec spec) {
     }
 
-    /** It became inhibited, or stopped being. */
+    /**
+     * It went to sleep, or woke — and, with {@code false}, it arrived awake: see the class note. What a component holds
+     * for the effect's awake life goes on with {@code false} and comes off with {@code true} or in {@link #onRemoved}.
+     */
     default void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
     }
 
@@ -118,6 +126,57 @@ public interface EffectComponent {
 
         /** Cancels every running ability whose asset tags match — what Cancel Ability Tags needs. */
         int cancelAbilities(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags);
+
+        /**
+         * Stops abilities whose asset tags match from starting — or, with {@code block} false, takes one such stop back
+         * — Unreal's {@code BlockAbilitiesWithTags} / {@code UnBlockAbilitiesWithTags}, counted, what Block Ability
+         * Tags holds while its effect is awake.
+         */
+        default void blockAbilitiesWithTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags, boolean block) {
+        }
+
+        /**
+         * Grants an ability because an effect is on — Unreal's {@code GiveAbility} of a spec whose
+         * {@code GameplayEffectHandle} is the effect's ({@code AbilitiesGameplayEffectComponent.cpp:60-100}).
+         *
+         * @param abilityRef the ability
+         * @param level      what it is granted at
+         * @param inputId    what it answers to, or {@code -1}
+         * @param source     the effect granting it
+         * @return the grant's handle, or {@code 0} when nothing was granted
+         */
+        default int grantAbilityFromEffect(String abilityRef, int level, int inputId, ActiveEffect source) {
+            return 0;
+        }
+
+        /**
+         * The grants of {@code abilityRef} that {@code source} made and that are still on the body, by handle — Unreal's
+         * {@code FindAbilitySpecsFromGEHandle}, narrowed to one ability: what it looks for before granting again
+         * ({@code AbilitiesGameplayEffectComponent.cpp:84-88}) and what a removal policy is applied to.
+         */
+        default java.util.List<Integer> abilitiesGrantedBy(String abilityRef, ActiveEffect source) {
+            return java.util.List.of();
+        }
+
+        /** Takes a grant back now, ending it if it runs — Unreal's {@code ClearAbility}. */
+        default void clearAbility(int handle) {
+        }
+
+        /** Takes a grant back once it is no longer running — Unreal's {@code SetRemoveAbilityOnEnd}. */
+        default void setRemoveAbilityOnEnd(int handle) {
+        }
+
+        /**
+         * Gives this body a vanilla potion effect beside a gameplay effect — what Apply Vanilla Mob Effect holds.
+         *
+         * @param source the gameplay effect it lasts as long as — or null for an instant one's single moment
+         */
+        default void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
+        }
+
+        /** Takes back the vanilla potion effect {@link #addVanillaMobEffect} gave for {@code source}, if it is still that one. */
+        default void removeVanillaMobEffect(String effectId, int amplifier, ActiveEffect source) {
+        }
 
         /** A random number in {@code [0,1)} — so a chance-to-apply is testable. */
         float random();
