@@ -33,7 +33,11 @@ public final class TagTables {
     /** The file suffix a table is saved under; the resource name is {@link TagTableCodec#TYPE}. */
     public static final String SUFFIX = "." + TagTableCodec.TYPE + ".nbt";
 
-    private static final Set<String> SKIPPED = Set.of("cache", "sources");
+    /**
+     * The import cache and the model files, under the library root — generated and binary, never a table. Those
+     * two folders and no other: a folder of an author's own that happens to be called {@code cache} is read.
+     */
+    private static final Set<String> SKIPPED = Set.of("entitystudio/cache", "entitystudio/sources");
 
     private TagTables() {
     }
@@ -61,7 +65,7 @@ public final class TagTables {
             return 0;
         }
         for (File namespace : namespaces) {
-            collect(namespace, files);
+            collect(root, namespace, files);
         }
         int read = 0;
         for (File file : files) {
@@ -76,15 +80,15 @@ public final class TagTables {
         return read;
     }
 
-    private static void collect(File dir, List<File> into) {
+    private static void collect(File root, File dir, List<File> into) {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
         }
         for (File child : children) {
             if (child.isDirectory()) {
-                if (!SKIPPED.contains(child.getName())) {
-                    collect(child, into);
+                if (!SKIPPED.contains(root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
+                    collect(root, child, into);
                 }
             } else if (child.getName().endsWith(SUFFIX)) {
                 into.add(child);

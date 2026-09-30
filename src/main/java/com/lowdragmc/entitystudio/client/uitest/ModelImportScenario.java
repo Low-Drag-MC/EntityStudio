@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.client.render.ESTextureCache;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
+import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -39,6 +42,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -232,6 +236,19 @@ public class ModelImportScenario implements UIScenario {
                     ctx.log("cache: " + present);
                     return present.equals(List.of("skeleton=1", "mesh=1", "material=1", "animation=0"));
                 })
+                // ⭐ By path, into this source's own cache: by name the texture was looked for in every cache,
+                // and two models with a texture of the same name drew whichever was listed first
+                .check("its material names its texture by path, in its own cache, and it draws", ctx -> {
+                    File dir = SourceCache.cacheDir(((SourceModel) ctx.get(SOURCE)).uuid());
+                    MaterialData material = (MaterialData) decode(ImportedKind.MATERIAL,
+                            new File(new File(dir, ImportedKind.MATERIAL.folder), PAINT + ImportedKind.MATERIAL.extension()));
+                    String ref = material.baseColor().ref();
+                    boolean bound = IResourcePath.parse(ref) instanceof FilePath file
+                            && sameFile(file.file, new File(new File(dir, "textures"), TEXTURE + ".png"));
+                    var location = ESTextureCache.get(ref);
+                    ctx.log("cached base color " + ref + " -> " + location);
+                    return bound && !MissingTextureAtlasSprite.getLocation().equals(location);
+                })
                 .check("the clips it leaves out are still on record", ctx -> SourceCache.contentsOf(ctx.get(SOURCE))
                         .get(ImportedKind.ANIMATION).equals(List.of(WAVE, SPIN)))
                 .check("and the part rides on the node above it", ctx -> {
@@ -292,7 +309,68 @@ public class ModelImportScenario implements UIScenario {
                 })
                 .step("close the report", ctx -> close(ctx, "#es_import_report"));
 
+        // ------------------------------------------------ separate assets into a folder of their own
+        //
+        // ⚠️ Written to a folder no provider was on, the files resolved by path and no panel or picker listed
+        // them. The folder is made a provider for each type written, as a panel's "New → file" would.
+        s.timeoutMs(60_000).step("write the parts into a folder of their own", ctx -> {
+            List<com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue> issues = new ArrayList<>();
+            var written = ModelImport.intoFolder(ModelImport.scan(ctx.get(FILE), ImportSettings.DEFAULT),
+                    ImportSelection.ALL, ELSEWHERE, ModelImport.OnConflict.REPLACE, issues);
+            ctx.log("wrote " + written.size() + " files, issues " + issues);
+            ctx.require("something was written", !written.isEmpty());
+        }).check("the clip panel has a tab on that folder", ctx ->
+                        providerOn(ClipResource.INSTANCE, ELSEWHERE) != null)
+                .check("and the clip written there is one a picker offers", ctx -> {
+                    String wave = new FilePath(new File(ELSEWHERE, WAVE + ImportedKind.ANIMATION.extension()))
+                            .getPathWithType();
+                    return AssetLookup.listRefs(ClipResource.INSTANCE).stream().anyMatch(ref -> ref.getKey().equals(wave));
+                })
+                .check("as are the material and the mesh", ctx -> providerOn(MaterialResource.INSTANCE, ELSEWHERE) != null
+                        && providerOn(MeshResource.INSTANCE, ELSEWHERE) != null);
+
+        // ------------------------------------------------ where a new source's record goes
+        //
+        // ⚠️ It used to go into the first file provider, custom ones first: once anybody had a folder of their
+        // own for source models, every import made from anywhere else landed in it.
+        s.step("give the source models a folder of their own, then add the source twice", ctx -> {
+            var own = com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.at(SourceModelResource.INSTANCE, ELSEWHERE);
+            SourceModelResource.addToLibrary(ctx.get(SOURCE), BASE + "_library");
+            SourceModelResource.addTo(own, ctx.get(SOURCE), BASE + "_panel");
+        }).check("the one added from outside a panel is in the library's folder, not that one", ctx -> {
+            String name = BASE + "_library" + SourceModelResource.INSTANCE.getFileExtension();
+            File library = com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.library(SourceModelResource.INSTANCE)
+                    .resourceLocation;
+            return new File(library, name).isFile() && !new File(ELSEWHERE, name).exists();
+        }).check("and the one added to that panel is in its folder", ctx ->
+                new File(ELSEWHERE, BASE + "_panel" + SourceModelResource.INSTANCE.getFileExtension()).isFile());
+
         s.teardown("remove everything the scenario wrote", ctx -> cleanUp());
+    }
+
+    /** A folder of its own for the separate-assets check, beside {@code global}. */
+    private static final File ELSEWHERE = new File(
+            com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.root(), "uitest_import_elsewhere");
+
+    private static <T> void dropProvider(Resource<T> resource, File dir) {
+        IResourceProvider<T> provider = providerOn(resource, dir);
+        if (provider != null) {
+            resource.getResourceInstance().removeCustomProvider(provider);
+        }
+    }
+
+    /** The type's provider on {@code dir}, or null — asked without making one. */
+    @Nullable
+    private static <T> IResourceProvider<T> providerOn(Resource<T> resource, File dir) {
+        for (var providers : resource.getResourceInstance().getCustomProviders().values()) {
+            for (var provider : providers) {
+                if (provider instanceof com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider<T> files
+                        && sameFile(files.resourceLocation, dir)) {
+                    return provider;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -441,6 +519,14 @@ public class ModelImportScenario implements UIScenario {
      */
     private static void cleanUp() {
         AssetLookup.invalidate();
+        // the separate-assets folder, and the tabs its import put on the panels
+        for (ImportedKind kind : ImportedKind.values()) {
+            dropProvider(kind.resource(), ELSEWHERE);
+        }
+        dropProvider(SourceModelResource.INSTANCE, ELSEWHERE);
+        if (ELSEWHERE.isDirectory()) {
+            deleteTree(ELSEWHERE);
+        }
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
             if (entry.getValue().fileName().startsWith(BASE)) {
                 SourceCache.remove(entry.getValue());

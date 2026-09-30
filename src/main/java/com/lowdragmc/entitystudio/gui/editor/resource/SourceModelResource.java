@@ -564,7 +564,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                         ModelImportDialog.open(container, file, new ModelImportDialog.Request(
                                 ModelImportDialog.Mode.SOURCE, ModelImportDialog.defaultFolder(), null,
                                 (name, source) -> {
-                                    addToLibrary(source, name);
+                                    // the panel the Import was picked from, as a drop on it would be
+                                    addTo(container.resourceProvider, source, name);
                                     container.reloadResourceContainer();
                                 }, null, null));
                     }
@@ -585,23 +586,27 @@ public class SourceModelResource extends Resource<SourceModel> {
     }
 
     /**
-     * Adds a source to the library under {@code name}: into the first writable (file) provider of
-     * this resource type, under a free name.
+     * Adds a source to the library's own folder under {@code name}, or under the first free {@code name_N}.
+     *
+     * <p>⚠️ The library by name ({@link ResourceFolders#library}), not the first file provider: that is
+     * whichever folder was registered first, so one person's folder for their models would have taken
+     * every import made from anywhere else.
      */
     public static void addToLibrary(SourceModel source, String name) {
-        var instance = INSTANCE.getResourceInstance();
-        for (var providersByType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
-            for (var providers : providersByType.values()) {
-                for (var writable : providers) {
-                    if (!(writable instanceof com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider<SourceModel>)) continue;
-                    var path = writable.createSubPath(name);
-                    for (int n = 1; writable.hasResource(path); n++) {
-                        path = writable.createSubPath(name + "_" + n);
-                    }
-                    if (writable.addResource(path, source)) {
-                        return;
-                    }
-                }
+        addTo(ResourceFolders.library(INSTANCE), source, name);
+    }
+
+    /** The same into {@code provider} — the panel an import was started from — or the library when it cannot take it. */
+    public static void addTo(@Nullable IResourceProvider<SourceModel> provider, SourceModel source, String name) {
+        IResourceProvider<SourceModel> writable = provider != null && provider.supportAdd()
+                ? provider : ResourceFolders.library(INSTANCE);
+        if (writable != null) {
+            var path = writable.createSubPath(name);
+            for (int n = 1; writable.hasResource(path); n++) {
+                path = writable.createSubPath(name + "_" + n);
+            }
+            if (writable.addResource(path, source)) {
+                return;
             }
         }
         EntityStudio.LOGGER.warn("No writable provider for source model '{}'", name);

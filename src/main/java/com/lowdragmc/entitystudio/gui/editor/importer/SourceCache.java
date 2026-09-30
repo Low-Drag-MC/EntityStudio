@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.lowdraglib2.LDLib2;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -14,6 +16,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -78,7 +81,12 @@ public final class SourceCache {
     }
 
     public static File cacheDir(String uuid) {
-        return new File(LDLib2.getAssetsDir(), "entitystudio/cache/" + uuid);
+        return new File(cacheRoot(), uuid);
+    }
+
+    /** Where every source's cache folder is — the one {@code cache} folder that is ours to rebuild. */
+    public static File cacheRoot() {
+        return new File(LDLib2.getAssetsDir(), "entitystudio/cache");
     }
 
     /**
@@ -141,9 +149,15 @@ public final class SourceCache {
         }
     }
 
-    /** What a cache is stamped with besides its file: the settings, and which importer wrote it. */
+    /**
+     * How this class lays a cache out, for the stamp below: 2 = materials bind their textures by path. A change
+     * here re-parses every cache written the old way, whichever importer wrote it.
+     */
+    private static final int LAYOUT = 2;
+
+    /** What a cache is stamped with besides its file: the settings, which importer wrote it, and how it is laid out. */
     private static int settingsHash(SourceModel source, ModelImporter importer) {
-        return source.settings().hashCode() * 31 + importer.formatVersion();
+        return (source.settings().hashCode() * 31 + importer.formatVersion()) * 31 + LAYOUT;
     }
 
     /**
@@ -222,16 +236,23 @@ public final class SourceCache {
         String base = ModelImporter.baseName(source.fileName());
         ImportResult result = source.settings().selection().apply(converted, base);
         try {
-            for (ImportedKind kind : ImportedKind.values()) {
-                for (var asset : kind.assets(result, base)) {
-                    kind.write(new File(new File(dir, kind.folder), asset.getKey() + kind.extension()),
-                            asset.getValue());
-                }
-            }
+            // ⚠️ The textures first, so each material can be bound to its own source's file by path — by
+            // name it went looking through every cache, and two models with a texture of the same name
+            // drew whichever cache was listed first (doc 45 §6)
             File texturesDir = new File(dir, "textures");
+            Map<String, String> textureRefs = new HashMap<>();
             for (var texture : result.textures()) {
                 if (!texturesDir.isDirectory() && !texturesDir.mkdirs()) continue;
-                Files.write(new File(texturesDir, texture.fileName()).toPath(), texture.data());
+                File textureFile = new File(texturesDir, texture.fileName());
+                Files.write(textureFile.toPath(), texture.data());
+                textureRefs.put(texture.name(), new FilePath(textureFile).getPathWithType());
+            }
+            for (ImportedKind kind : ImportedKind.values()) {
+                for (var asset : kind.assets(result, base)) {
+                    Object value = asset.getValue() instanceof MaterialData material
+                            ? ModelImport.bindTextures(material, textureRefs) : asset.getValue();
+                    kind.write(new File(new File(dir, kind.folder), asset.getKey() + kind.extension()), value);
+                }
             }
             CompoundTag manifest = new CompoundTag();
             manifest.putString("sourceHash", sourceHash);

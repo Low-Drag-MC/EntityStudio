@@ -86,15 +86,19 @@ class TagTablesTest {
         assertTrue(TagTables.write(new File(ns, "deeper/folder/more.es_tags.nbt"), new GameplayTagTable(
                 List.of(new GameplayTagTable.Entry("state.burning", "")), List.of())));
         // a table in the derived cache is not read, nor one that is not a table
-        assertTrue(TagTables.write(new File(ns, "cache/abc/hidden.es_tags.nbt"), new GameplayTagTable(
-                List.of(new GameplayTagTable.Entry("should.not.load", "")), List.of())));
+        assertTrue(TagTables.write(root.resolve("entitystudio/cache/abc/hidden.es_tags.nbt").toFile(),
+                new GameplayTagTable(List.of(new GameplayTagTable.Entry("should.not.load", "")), List.of())));
+        // ⚠️ but a folder of the author's own that is only CALLED cache is theirs, and read
+        assertTrue(TagTables.write(new File(ns, "cache/own.es_tags.nbt"), new GameplayTagTable(
+                List.of(new GameplayTagTable.Entry("state.own_cache", "")), List.of())));
         Files.writeString(root.resolve("mymod/tags/notes.txt"), "not a table");
         assertNull(TagTables.read(root.resolve("mymod/tags/notes.txt").toFile()));
 
-        assertEquals(2, TagTables.load(root.toFile()));
+        assertEquals(3, TagTables.load(root.toFile()));
         assertTrue(GameplayTag.of("ability.slash").isRegistered());
         assertEquals("a slash", GameplayTag.of("ability.slash").comment());
         assertTrue(GameplayTag.of("state.burning").isRegistered());
+        assertTrue(GameplayTag.of("state.own_cache").isRegistered());
         assertFalse(GameplayTag.of("should.not.load").isRegistered());
         assertEquals(0, TagTables.load(root.resolve("does-not-exist").toFile()));
         assertEquals(0, TagTables.load((File) null));

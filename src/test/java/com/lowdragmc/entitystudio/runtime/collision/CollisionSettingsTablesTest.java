@@ -221,11 +221,15 @@ class CollisionSettingsTablesTest {
         File ns = root.resolve("mymod").toFile();
         assertTrue(CollisionSettingsTables.write(new File(ns, "collision/combat.es_collision_settings.nbt"),
                 new CollisionSettings(List.of(), List.of(ward("estest:ward_loaded", ChannelResponse.BLOCK)), List.of(), List.of())));
-        assertTrue(CollisionSettingsTables.write(new File(ns, "cache/abc/hidden.es_collision_settings.nbt"),
+        assertTrue(CollisionSettingsTables.write(root.resolve("entitystudio/cache/abc/hidden.es_collision_settings.nbt")
+                        .toFile(),
                 new CollisionSettings(List.of(), List.of(ward("estest:ward_hidden", ChannelResponse.BLOCK)), List.of(), List.of())));
+        assertTrue(CollisionSettingsTables.write(new File(ns, "cache/own.es_collision_settings.nbt"),
+                new CollisionSettings(List.of(), List.of(ward("estest:ward_own_cache", ChannelResponse.BLOCK)), List.of(), List.of())));
 
-        assertEquals(1, CollisionSettingsTables.load(root.toFile()));
+        assertEquals(2, CollisionSettingsTables.load(root.toFile()));
         assertNotNull(CollisionProfiles.get("estest:ward_loaded"));
+        assertNotNull(CollisionProfiles.get("estest:ward_own_cache"), "a folder only called cache is the author's");
         assertNull(CollisionProfiles.get("estest:ward_hidden"), "the derived cache is not read");
         assertEquals(0, CollisionSettingsTables.load(root.resolve("does-not-exist").toFile()));
         assertEquals(0, CollisionSettingsTables.load((File) null));

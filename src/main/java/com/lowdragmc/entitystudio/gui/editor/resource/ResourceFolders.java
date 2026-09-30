@@ -56,7 +56,14 @@ public final class ResourceFolders {
      * <p>⚠️ Found by its folder before one is made: two providers on one folder list every file twice.
      */
     public static <T> FileResourceProvider<T> folder(Resource<T> resource, String name) {
-        File dir = new File(root(), name);
+        return at(resource, new File(root(), name));
+    }
+
+    /**
+     * The type's provider on {@code dir}, wherever that folder is, added the first time it is asked for —
+     * what makes files a person chose to write there (an import's separate assets) show up in the type's panel.
+     */
+    public static <T> FileResourceProvider<T> at(Resource<T> resource, File dir) {
         var instance = resource.getResourceInstance();
         for (var byType : List.of(instance.getCustomProviders(), instance.getBuiltinProviders())) {
             for (var providers : byType.values()) {

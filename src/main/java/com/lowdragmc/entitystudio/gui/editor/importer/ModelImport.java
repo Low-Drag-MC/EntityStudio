@@ -124,6 +124,9 @@ public final class ModelImport {
      * textures. A texture file already there with the same bytes is used as it is instead of written
      * again, so importing the parts of one model in two goes does not leave copies.
      *
+     * <p>⚠️ <b>The folder becomes a provider for every type written into it</b>, the way a panel's "New → file"
+     * makes one: without that the files resolve by path and no panel or picker lists them.
+     *
      * @param issues what went wrong on the way is added here
      * @return what was written, in the order it was
      */
@@ -131,6 +134,8 @@ public final class ModelImport {
                                            OnConflict onConflict, List<ImportIssue> issues) {
         List<Written> written = writeAssets(scan, selection, folder, onConflict,
                 file -> new FilePath(file).getPathWithType(), issues);
+        written.stream().map(Written::kind).filter(java.util.Objects::nonNull).distinct()
+                .forEach(kind -> com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders.at(kind.resource(), folder));
         // the libraries answer from what they last read: a file written under a known path, or one
         // they looked for and did not find a moment ago, is only seen after they forget
         for (ImportedKind kind : ImportedKind.values()) {
@@ -195,7 +200,7 @@ public final class ModelImport {
     }
 
     /** {@code material} with every texture of this import bound to the file it was written as. */
-    private static MaterialData bindTextures(MaterialData material, Map<String, String> textureRefs) {
+    static MaterialData bindTextures(MaterialData material, Map<String, String> textureRefs) {
         MaterialData bound = material;
         for (var param : material.params().entrySet()) {
             MaterialValue value = param.getValue();

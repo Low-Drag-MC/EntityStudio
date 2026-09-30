@@ -20,38 +20,60 @@ class ClipFilesTest {
         assertEquals(".es_animation.nbt", ClipFiles.EXTENSION);
     }
 
+    /** {@code SourceCache.cacheRoot} for a game in {@code .}, spelt out so this needs no game directory. */
+    private static final File CACHE = new File("ldlib2/assets/entitystudio/cache");
+
     /**
      * The rule that stops an edited clip from being deleted by the next re-import:
      * {@code SourceCache.ensureParsed} removes {@code cache/<uuid>} whole and rebuilds it.
      */
     @Test
-    void anythingUnderACacheFolderIsOffLimits() {
-        assertTrue(ClipFiles.isInsideCache(
-                new File("ldlib2/assets/entitystudio/cache/abcd-1234/animation/Walk.es_animation.nbt")));
-        assertTrue(ClipFiles.isInsideCache(new File("ldlib2/assets/entitystudio/cache")),
+    void anythingUnderTheCacheIsOffLimits() {
+        assertTrue(ClipFiles.isInside(
+                new File("ldlib2/assets/entitystudio/cache/abcd-1234/animation/Walk.es_animation.nbt"), CACHE));
+        assertTrue(ClipFiles.isInside(new File("ldlib2/assets/entitystudio/cache"), CACHE),
                 "the cache root itself is not a place to save either");
-        assertTrue(ClipFiles.isInsideCache(
-                new File("ldlib2/assets/entitystudio/cache/abcd/deeply/nested/thing.nbt")),
+        assertTrue(ClipFiles.isInside(
+                new File("ldlib2/assets/entitystudio/cache/abcd/deeply/nested/thing.nbt"), CACHE),
                 "depth does not make it safe; the whole folder goes");
+        assertTrue(ClipFiles.isInside(
+                new File("ldlib2/assets/entitystudio/cache/../cache/abcd/Walk.es_animation.nbt"), CACHE),
+                "nor does spelling the way there differently");
     }
 
     @Test
     void ordinaryLibraryFoldersAreFine() {
-        assertFalse(ClipFiles.isInsideCache(
-                new File("ldlib2/assets/ldlib2/resources/global/Walk.es_animation.nbt")));
-        assertFalse(ClipFiles.isInsideCache(
-                new File("ldlib2/assets/entitystudio/prefabs/character.esprefab")));
-        assertFalse(ClipFiles.isInsideCache(null));
+        assertFalse(ClipFiles.isInside(
+                new File("ldlib2/assets/ldlib2/resources/global/Walk.es_animation.nbt"), CACHE));
+        assertFalse(ClipFiles.isInside(
+                new File("ldlib2/assets/entitystudio/prefabs/character.esprefab"), CACHE));
+        assertFalse(ClipFiles.isInside(null, CACHE));
     }
 
     /**
-     * A folder that merely has "cache" inside its name is not the cache — the check is on the path
-     * SEGMENT, so a perfectly reasonable folder called "cached_takes" stays usable.
+     * ⭐ A folder of the author's own that is <b>called</b> {@code cache} is not the cache — nobody rebuilds it.
+     * This used to refuse every folder of that name, and one that merely has "cache" inside its name was
+     * only ever safe by luck.
      */
     @Test
-    void aFolderThatOnlyLooksLikeTheCacheIsNotTheCache() {
-        assertFalse(ClipFiles.isInsideCache(new File("ldlib2/assets/my_cached_takes/Walk.es_animation.nbt")));
-        assertFalse(ClipFiles.isInsideCache(new File("ldlib2/assets/cachexyz/Walk.es_animation.nbt")));
+    void aFolderThatIsOnlyNamedLikeTheCacheIsNotTheCache() {
+        assertFalse(ClipFiles.isInside(new File("ldlib2/assets/ldlib2/resources/cache/Walk.es_animation.nbt"), CACHE));
+        assertFalse(ClipFiles.isInside(new File("ldlib2/assets/my_mod/cache/Walk.es_animation.nbt"), CACHE));
+        assertFalse(ClipFiles.isInside(new File("ldlib2/assets/my_cached_takes/Walk.es_animation.nbt"), CACHE));
+        assertFalse(ClipFiles.isInside(new File("ldlib2/assets/entitystudio/cachexyz/Walk.es_animation.nbt"), CACHE));
+    }
+
+    /** And the public check asks about that folder, wherever the game's assets are. */
+    @Test
+    void theCheckIsAboutTheGamesOwnCacheFolder(@org.junit.jupiter.api.io.TempDir java.nio.file.Path assets) {
+        com.lowdragmc.entitystudio.testsupport.AssetsDir.pointAt(assets);
+        try {
+            assertTrue(ClipFiles.isInsideCache(assets.resolve("entitystudio/cache/abcd/animation/Walk.es_animation.nbt")
+                    .toFile()));
+            assertFalse(ClipFiles.isInsideCache(assets.resolve("ldlib2/resources/cache/Walk.es_animation.nbt").toFile()));
+        } finally {
+            com.lowdragmc.entitystudio.testsupport.AssetsDir.restore();
+        }
     }
 
     @Test

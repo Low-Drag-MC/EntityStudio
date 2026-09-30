@@ -61,20 +61,24 @@ public final class ClipFiles {
     }
 
     /**
-     * True for anything under a {@code cache/} folder of the derived-import library.
+     * True for anything under the derived-import library's cache ({@code SourceCache.cacheRoot}).
      *
      * <p>⚠️ The reason the copy dialog refuses these: {@code SourceCache.ensureParsed} deletes the
      * whole {@code cache/<uuid>} folder and re-parses whenever the source model or its import
      * settings change. A clip edited in there disappears at the next re-import with nothing to
      * show for it — a loss that is impossible to explain after the fact.
+     *
+     * <p>That folder and no other: a folder of the author's own that happens to be called {@code cache}
+     * is rebuilt by nobody, and this used to refuse it for its name.
      */
     public static boolean isInsideCache(@Nullable File file) {
-        for (File at = file; at != null; at = at.getParentFile()) {
-            if ("cache".equals(at.getName())) {
-                return true;
-            }
-        }
-        return false;
+        return isInside(file, com.lowdragmc.entitystudio.gui.editor.importer.SourceCache.cacheRoot());
+    }
+
+    /** Whether {@code file} is {@code root} or anywhere under it — path arithmetic, no disk. */
+    static boolean isInside(@Nullable File file, File root) {
+        return file != null && file.getAbsoluteFile().toPath().normalize()
+                .startsWith(root.getAbsoluteFile().toPath().normalize());
     }
 
     /** Appends the resource extension unless the name already carries it. */

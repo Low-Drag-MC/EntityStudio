@@ -328,9 +328,13 @@ public final class ModelImportDialog {
         Button browse = new Button();
         browse.setText("...", false);
         browse.setId("es_import_browse");
-        browse.setOnClick(e -> Dialog.showFileDialog("es.import.destination", LDLib2.getAssetsDir().getParentFile(),
+        // ⚠️ Rooted at the assets folder, not above it: a reference names a file under it ({@code AssetFile}),
+        // so what was written anywhere else loads in the editor and nowhere else. The import cache is refused,
+        // since the next re-import deletes whatever is in there.
+        browse.setOnClick(e -> Dialog.showFileDialog("es.import.destination", LDLib2.getAssetsDir(),
                 true, folder, node -> !node.isFile(), picked -> {
-                    if (picked != null && picked.isDirectory()) {
+                    if (picked != null && picked.isDirectory()
+                            && !com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles.isInsideCache(picked)) {
                         folder = picked;
                         rebuild = true;
                     }

@@ -56,7 +56,8 @@ public final class CollisionSettingsTables {
      */
     public static final String EDITOR = "editor";
 
-    private static final Set<String> SKIPPED = Set.of("cache", "sources");
+    /** The import cache and the model files, under the library root; see {@code TagTables.SKIPPED}. */
+    private static final Set<String> SKIPPED = Set.of("entitystudio/cache", "entitystudio/sources");
 
     /** The paths the last read declared, so that the next can take back a table no longer there. */
     private static Set<String> declared = Set.of();
@@ -109,7 +110,7 @@ public final class CollisionSettingsTables {
             return 0;
         }
         for (File namespace : namespaces) {
-            collect(namespace, files);
+            collect(root, namespace, files);
         }
         // Keyed by the path under the library — what the registries record as the source, and what a
         // second read of the same file replaces — and walked in path order rather than the order the
@@ -137,15 +138,15 @@ public final class CollisionSettingsTables {
         return now.size();
     }
 
-    private static void collect(File dir, List<File> into) {
+    private static void collect(File root, File dir, List<File> into) {
         File[] children = dir.listFiles();
         if (children == null) {
             return;
         }
         for (File child : children) {
             if (child.isDirectory()) {
-                if (!SKIPPED.contains(child.getName())) {
-                    collect(child, into);
+                if (!SKIPPED.contains(root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
+                    collect(root, child, into);
                 }
             } else if (child.getName().endsWith(SUFFIX)) {
                 into.add(child);
