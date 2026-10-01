@@ -648,10 +648,11 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
 
         // ---- the lang manifest: every key the members' text is under, with its English (MemberDocs) ----
 
-        /** A member's name and javadoc; {@code annotation} null for the Make, which has no keywords. */
+        /** A member's title and javadoc; {@code annotation} null for the Make, which has no keywords or display name. */
         private void langMember(String name, String doc, AnnotationMirror annotation) {
             String key = classKey + "." + name;
-            lang.put(key, words(name));
+            String displayName = annotation == null ? "" : string(annotation, "displayName");
+            lang.put(key, displayName.isEmpty() ? words(name) : displayName);
             putIfAny(key + ".desc", doc);
             if (annotation != null) {
                 putIfAny(key + ".keywords", String.join(" ", strings(annotation, "keywords")));
@@ -1023,6 +1024,7 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 out.append("\n                .threadSafe()");
             }
             appendIf(out, "category", string(annotation, "category"));
+            appendIf(out, "displayName", string(annotation, "displayName"));
             List<String> keywords = strings(annotation, "keywords");
             if (!keywords.isEmpty()) {
                 out.append("\n                .keywords(").append(literals(keywords)).append(")");

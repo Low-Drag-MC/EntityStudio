@@ -15,6 +15,9 @@ public sealed interface Member permits MemberFunction, MemberProperty, MemberStr
     /** The name scripts know it by. */
     String name();
 
+    /** Its title in English — the display name it was given, or its name split into words; translated under its key. */
+    String displayName();
+
     /** The node menu's folder, a lang key; {@code a/b} is a folder in a folder. */
     String category();
 

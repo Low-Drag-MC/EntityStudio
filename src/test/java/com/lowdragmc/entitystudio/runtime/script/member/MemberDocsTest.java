@@ -25,7 +25,7 @@ class MemberDocsTest {
     private static final Language ENGLISH = Language.getInstance();
 
     /** A Lamp's {@code setLit(boolean on, @ScriptPin(name = "Gameplay Tags") List<String> tags)} returning a float. */
-    private static final MemberFunction SET_LIT = new MemberFunction(MemberDocsTest.class, "setLit", "es_lamps",
+    private static final MemberFunction SET_LIT = new MemberFunction(MemberDocsTest.class, "setLit", "Set Lit", "es_lamps",
             List.of("light"), List.of(), "Switches it. A second sentence.\n\nA second paragraph.",
             false, false, false, ScriptSide.BOTH,
             List.of(new MemberParam("on", boolean.class, "", "whether to light it", "", null, "", false, false, null),
@@ -77,6 +77,22 @@ class MemberDocsTest {
         String search = MemberDocs.searchTerms(SET_LIT, MemberDocs.title(SET_LIT));
         assertTrue(search.contains("点亮") && search.contains("Set Lit"), "found by either name: " + search);
         assertTrue(search.contains("灯 照明") && search.contains("light"), "and by either keywords: " + search);
+    }
+
+    /**
+     * ⭐ A display name is the title with nothing translated — Unreal's {@code DisplayName} meta — and the menu still
+     * finds the member by its name in words, which is what its Java API calls it.
+     */
+    @Test
+    void aDisplayNameIsTheTitleAndTheNameStillFindsIt() {
+        MemberFunction timer = new MemberFunction(MemberDocsTest.class, "setTimerByEvent", "Set Timer by Event",
+                "es_script", List.of(), List.of(), "", true, false, false, ScriptSide.BOTH, List.of(), null, null,
+                false);
+        speak(Map.of());
+        assertEquals("Set Timer by Event", MemberDocs.title(timer).getString());
+        String search = MemberDocs.searchTerms(timer, MemberDocs.title(timer));
+        assertTrue(search.contains("Set Timer by Event") && search.contains("Set Timer By Event"),
+                "found by either: " + search);
     }
 
     /** A {@code .tooltip} of its own wins over the description's first sentence. */

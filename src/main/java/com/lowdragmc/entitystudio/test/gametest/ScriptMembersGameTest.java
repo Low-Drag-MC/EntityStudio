@@ -767,7 +767,7 @@ public final class ScriptMembersGameTest {
             }
             for (Member member : all) {
                 if (!(member instanceof MemberStruct)) {
-                    expect.accept(MemberDocs.key(member), MemberDocs.words(member.name()));
+                    expect.accept(MemberDocs.key(member), member.displayName());
                 }
                 if (!member.doc().isEmpty()) {
                     expect.accept(MemberDocs.key(member) + ".desc", member.doc());

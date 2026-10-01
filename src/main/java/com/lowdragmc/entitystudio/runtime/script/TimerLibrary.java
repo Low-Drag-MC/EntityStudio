@@ -43,7 +43,7 @@ public final class TimerLibrary {
      * moved by a random amount within the variance; the event's existing timer is found and set again
      * ({@code K2_FindDynamicTimerHandle}). Time on the tick clock, as every timer here.
      */
-    @ScriptCallable(keywords = {"set timer by event", "delegate", "repeat", "every"})
+    @ScriptCallable(displayName = "Set Timer by Event", keywords = {"delegate", "repeat", "every"})
     public static ESTimers.Handle setTimerByEvent(ScriptContext run, @Nullable ScriptEventRef event,
                                                   @ScriptPin(defaultValue = "1") float time, boolean looping,
                                                   boolean maxOncePerFrame, float initialStartDelay,
@@ -73,7 +73,7 @@ public final class TimerLibrary {
      * @param event the event to run — what Create Event makes, with the values it hands over
      * @return the timer, for the timer functions; none when nothing was set
      */
-    @ScriptCallable(keywords = {"set timer for next tick by event", "delegate", "defer", "next frame"})
+    @ScriptCallable(displayName = "Set Timer for Next Tick by Event", keywords = {"delegate", "defer", "next frame"})
     public static ESTimers.Handle setTimerForNextTickByEvent(ScriptContext run, @Nullable ScriptEventRef event) {
         ESTimers timers = timersOf(event, "Set Timer for Next Tick by Event");
         if (timers == null) {
@@ -100,7 +100,7 @@ public final class TimerLibrary {
      * @implNote {@code KismetSystemLibrary.cpp:691-711}, which refuses a function with parameters. Unreal leaves the
      * variance out on its way to Set Timer by Event (its own bug); it is passed on here.
      */
-    @ScriptCallable(keywords = {"set timer by function name", "repeat", "every"})
+    @ScriptCallable(displayName = "Set Timer by Function Name", keywords = {"repeat", "every"})
     public static ESTimers.Handle setTimerByFunctionName(ScriptContext run,
                                                          @ScriptPin(defaultToSelf = true) @Nullable ESObject object,
                                                          String functionName, @ScriptPin(defaultValue = "1") float time,
@@ -118,7 +118,7 @@ public final class TimerLibrary {
      * @param functionName the Custom Script Event's name
      * @return the timer, for the timer functions; none when nothing was set
      */
-    @ScriptCallable(keywords = {"set timer for next tick by function name", "defer", "next frame"})
+    @ScriptCallable(displayName = "Set Timer for Next Tick by Function Name", keywords = {"defer", "next frame"})
     public static ESTimers.Handle setTimerForNextTickByFunctionName(ScriptContext run,
                                                                    @ScriptPin(defaultToSelf = true) @Nullable ESObject object,
                                                                    String functionName) {

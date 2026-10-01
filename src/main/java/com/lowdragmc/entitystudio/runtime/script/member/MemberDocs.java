@@ -115,13 +115,13 @@ public final class MemberDocs {
         return Component.translatableWithFallback(key(owner), words(owner.getSimpleName()));
     }
 
-    /** A member's name in words — a property's on its Get and Set nodes' pins, a struct field's on its Break. */
+    /** A member's title — a property's on its Get and Set nodes' pins, a struct field's on its Break. */
     public static Component name(Member member) {
         return member instanceof MemberStruct ? name(member.owner())
-                : Component.translatableWithFallback(key(member), words(member.name()));
+                : Component.translatableWithFallback(key(member), member.displayName());
     }
 
-    /** A function's title — its name in words, unless a language file says otherwise. */
+    /** A function's title — its display name, or its name in words, unless a language file says otherwise. */
     public static Component title(MemberFunction function) {
         return name(function);
     }
@@ -229,7 +229,10 @@ public final class MemberDocs {
 
     /** The words the node menu finds a member by: its name as it shows and in English, and its keywords in both. */
     public static String searchTerms(Member member, Component shown) {
-        String english = member instanceof MemberStruct ? words(member.owner().getSimpleName()) : words(member.name());
+        // and its name in words where a display name says something else: what the Java API calls it still finds it
+        String named = member instanceof MemberStruct ? "" : words(member.name());
+        String english = named.isEmpty() || named.equals(member.displayName()) ? member.displayName()
+                : member.displayName() + " " + named;
         String translated = Language.getInstance().getOrDefault(key(member) + ".keywords", "");
         return shown.getString() + " " + english + " " + member.owner().getSimpleName() + " "
                 + String.join(" ", member.keywords()) + (translated.isEmpty() ? "" : " " + translated);

@@ -34,7 +34,7 @@ public final class MathLibrary {
      *
      * @param degrees the angle
      */
-    @ScriptCallable(pure = true, keywords = {"sin", "sine", "deg sin"})
+    @ScriptCallable(pure = true, displayName = "Sin (Degrees)", keywords = {"sine", "deg sin"})
     public static float degSin(float degrees) {
         return (float) Math.sin(Math.toRadians(degrees));
     }
@@ -44,7 +44,7 @@ public final class MathLibrary {
      *
      * @param degrees the angle
      */
-    @ScriptCallable(pure = true, keywords = {"cos", "cosine", "deg cos"})
+    @ScriptCallable(pure = true, displayName = "Cos (Degrees)", keywords = {"cosine", "deg cos"})
     public static float degCos(float degrees) {
         return (float) Math.cos(Math.toRadians(degrees));
     }
@@ -54,7 +54,7 @@ public final class MathLibrary {
      *
      * @param degrees the angle
      */
-    @ScriptCallable(pure = true, keywords = {"tan", "tangent", "deg tan"})
+    @ScriptCallable(pure = true, displayName = "Tan (Degrees)", keywords = {"tangent", "deg tan"})
     public static float degTan(float degrees) {
         return (float) Math.tan(Math.toRadians(degrees));
     }
@@ -64,7 +64,7 @@ public final class MathLibrary {
      *
      * @param value the sine, from -1 to 1
      */
-    @ScriptCallable(pure = true, keywords = {"asin", "arcsine", "deg asin"})
+    @ScriptCallable(pure = true, displayName = "Asin (Degrees)", keywords = {"arcsine", "deg asin"})
     public static float degAsin(float value) {
         return (float) Math.toDegrees(Math.asin(Math.max(-1f, Math.min(1f, value))));
     }
@@ -74,7 +74,7 @@ public final class MathLibrary {
      *
      * @param value the cosine, from -1 to 1
      */
-    @ScriptCallable(pure = true, keywords = {"acos", "arccosine", "deg acos"})
+    @ScriptCallable(pure = true, displayName = "Acos (Degrees)", keywords = {"arccosine", "deg acos"})
     public static float degAcos(float value) {
         return (float) Math.toDegrees(Math.acos(Math.max(-1f, Math.min(1f, value))));
     }
@@ -84,7 +84,7 @@ public final class MathLibrary {
      *
      * @param value the tangent
      */
-    @ScriptCallable(pure = true, keywords = {"atan", "arctangent", "deg atan"})
+    @ScriptCallable(pure = true, displayName = "Atan (Degrees)", keywords = {"arctangent", "deg atan"})
     public static float degAtan(float value) {
         return (float) Math.toDegrees(Math.atan(value));
     }
@@ -96,7 +96,7 @@ public final class MathLibrary {
      * @param y the point's y
      * @param x the point's x
      */
-    @ScriptCallable(pure = true, keywords = {"atan2", "angle of", "deg atan2"})
+    @ScriptCallable(pure = true, displayName = "Atan2 (Degrees)", keywords = {"angle of", "deg atan2"})
     public static float degAtan2(float y, float x) {
         return (float) Math.toDegrees(Math.atan2(y, x));
     }
@@ -136,7 +136,7 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the value after this step
      */
-    @ScriptCallable(pure = true, keywords = {"finterp", "interp", "ease", "smooth", "approach"})
+    @ScriptCallable(pure = true, displayName = "FInterp To", keywords = {"interp", "ease", "smooth", "approach"})
     public static float fInterpTo(float current, @ScriptPin(name = "Target") float targetValue, float deltaTime,
                                   float interpSpeed) {
         return IkMath.interpTo(current, targetValue, deltaTime, interpSpeed);
@@ -152,7 +152,8 @@ public final class MathLibrary {
      * @param interpSpeed units a second
      * @return the value after this step
      */
-    @ScriptCallable(pure = true, keywords = {"finterp", "interp", "constant", "approach", "move towards"})
+    @ScriptCallable(pure = true, displayName = "FInterp to Constant",
+            keywords = {"interp", "constant", "approach", "move towards"})
     public static float fInterpToConstant(float current, @ScriptPin(name = "Target") float targetValue,
                                           float deltaTime, float interpSpeed) {
         float distance = targetValue - current;
@@ -173,7 +174,7 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, keywords = {"vinterp", "interp", "ease", "smooth", "position"})
+    @ScriptCallable(pure = true, displayName = "VInterp To", keywords = {"interp", "ease", "smooth", "position"})
     public static Vector3f vInterpTo(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
                                      float deltaTime, float interpSpeed) {
         if (interpSpeed <= 0f || targetValue.distanceSquared(current) < IkMath.KINDA_SMALL) {
@@ -192,7 +193,8 @@ public final class MathLibrary {
      * @param interpSpeed blocks a second
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, keywords = {"vinterp", "interp", "constant", "position", "move towards"})
+    @ScriptCallable(pure = true, displayName = "VInterp to Constant",
+            keywords = {"interp", "constant", "position", "move towards"})
     public static Vector3f vInterpToConstant(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
                                              float deltaTime, float interpSpeed) {
         Vector3f delta = targetValue.sub(current, new Vector3f());
@@ -213,7 +215,7 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, keywords = {"interp", "ease", "smooth", "2d"})
+    @ScriptCallable(pure = true, displayName = "Vector2D Interp To", keywords = {"interp", "ease", "smooth", "2d"})
     public static Vector2f vector2DInterpTo(Vector2fc current, @ScriptPin(name = "Target") Vector2fc targetValue,
                                             float deltaTime, float interpSpeed) {
         if (interpSpeed <= 0f || targetValue.distanceSquared(current) < IkMath.KINDA_SMALL) {
@@ -231,7 +233,8 @@ public final class MathLibrary {
      * @param interpSpeed units a second
      * @return the vector after this step
      */
-    @ScriptCallable(pure = true, keywords = {"interp", "constant", "2d", "move towards"})
+    @ScriptCallable(pure = true, displayName = "Vector2D Interp to Constant",
+            keywords = {"interp", "constant", "2d", "move towards"})
     public static Vector2f vector2DInterpToConstant(Vector2fc current,
                                                     @ScriptPin(name = "Target") Vector2fc targetValue,
                                                     float deltaTime, float interpSpeed) {
@@ -255,7 +258,8 @@ public final class MathLibrary {
      * @param interpSpeed how fast; at or below zero, at once
      * @return the rotation after this step
      */
-    @ScriptCallable(pure = true, keywords = {"rinterp", "interp", "ease", "smooth", "rotation", "rotate"})
+    @ScriptCallable(pure = true, displayName = "RInterp To",
+            keywords = {"interp", "ease", "smooth", "rotation", "rotate"})
     public static Vector3f rInterpTo(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
                                      float deltaTime, float interpSpeed) {
         if (deltaTime == 0f || same(current, targetValue)) {
@@ -283,7 +287,8 @@ public final class MathLibrary {
      * @param interpSpeed degrees a second, on each axis; at or below zero, at once
      * @return the rotation after this step
      */
-    @ScriptCallable(pure = true, keywords = {"rinterp", "interp", "constant", "rotation", "rotate", "turn towards"})
+    @ScriptCallable(pure = true, displayName = "RInterp to Constant",
+            keywords = {"interp", "constant", "rotation", "rotate", "turn towards"})
     public static Vector3f rInterpToConstant(Vector3fc current, @ScriptPin(name = "Target") Vector3fc targetValue,
                                              float deltaTime, float interpSpeed) {
         if (deltaTime == 0f || same(current, targetValue)) {

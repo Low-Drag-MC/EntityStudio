@@ -94,7 +94,7 @@ public final class AnimationBlueprintMembersBenchGameTest {
                     moverRead(model, mover, MovementComponent.class, "getGroundSpeed", i), 0.5),
             new Chain("Is Falling", "Flag", (model, mover, i) ->
                     moverRead(model, mover, CharacterMovementComponent.class, "isFalling", i), 0.5),
-            new Chain("Deg Sin", "Speed", (model, mover, i) -> {
+            new Chain("Sin (Degrees)", "Speed", (model, mover, i) -> {
                 NodeModel sin = GraphAuthoring.addFunction(model, MathLibrary.class, "degSin",
                         new Vector2f(-400, i * 120));
                 setInputConstant(sin, "degrees", 30f);

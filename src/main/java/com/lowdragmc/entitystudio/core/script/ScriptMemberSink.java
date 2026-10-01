@@ -46,6 +46,9 @@ public interface ScriptMemberSink {
 
         Function category(String category);
 
+        /** Its title — {@link ScriptCallable#displayName}. */
+        Function displayName(String displayName);
+
         Function keywords(String... keywords);
 
         Function formerNames(String... names);
@@ -114,6 +117,9 @@ public interface ScriptMemberSink {
         Property threadSafe();
 
         Property category(String category);
+
+        /** Its title — {@link ScriptProperty#displayName}. */
+        Property displayName(String displayName);
 
         Property keywords(String... keywords);
 

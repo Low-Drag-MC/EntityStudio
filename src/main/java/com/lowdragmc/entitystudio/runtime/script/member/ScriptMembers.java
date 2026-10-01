@@ -594,6 +594,7 @@ public final class ScriptMembers {
         private boolean threadSafe;
         private ScriptSide side = ScriptSide.BOTH;
         private String category = "";
+        private String displayName = "";
         private List<String> keywords = List.of();
         private List<String> former = List.of();
         private String doc = "";
@@ -653,6 +654,12 @@ public final class ScriptMembers {
         @Override
         public Function category(String category) {
             this.category = category;
+            return this;
+        }
+
+        @Override
+        public Function displayName(String displayName) {
+            this.displayName = displayName;
             return this;
         }
 
@@ -795,8 +802,9 @@ public final class ScriptMembers {
                 }
                 MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
                         returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"), returnSplit);
-                sink.functions.add(new MemberFunction(sink.owner, name, sink.categoryOf(category), keywords, former,
-                        doc, isStatic, pure, each, side, List.copyOf(built), result, invoker, threadSafe));
+                sink.functions.add(new MemberFunction(sink.owner, name, titleOf(name, displayName),
+                        sink.categoryOf(category), keywords, former, doc, isStatic, pure, each, side, List.copyOf(built),
+                        result, invoker, threadSafe));
             } catch (IllegalArgumentException e) {
                 sink.reject(name, e.getMessage());
             }
@@ -834,6 +842,7 @@ public final class ScriptMembers {
         private boolean readOnly;
         private boolean threadSafe;
         private String category = "";
+        private String displayName = "";
         private List<String> keywords = List.of();
         private List<String> former = List.of();
         private String doc = "";
@@ -877,6 +886,12 @@ public final class ScriptMembers {
         @Override
         public Property category(String category) {
             this.category = category;
+            return this;
+        }
+
+        @Override
+        public Property displayName(String displayName) {
+            this.displayName = displayName;
             return this;
         }
 
@@ -933,12 +948,18 @@ public final class ScriptMembers {
                 PinType pin = pinOf(type, kind, element, "its value");
                 List<MemberParam> argument = List.of(new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin,
                         "", false, false, null));
-                sink.properties.add(new MemberProperty(sink.owner, name, sink.categoryOf(category), keywords, former,
-                        doc, type, generic, pin, getter, readOnly ? null : setter, directWrite, argument, threadSafe));
+                sink.properties.add(new MemberProperty(sink.owner, name, titleOf(name, displayName),
+                        sink.categoryOf(category), keywords, former, doc, type, generic, pin, getter,
+                        readOnly ? null : setter, directWrite, argument, threadSafe));
             } catch (IllegalArgumentException e) {
                 sink.reject(name, e.getMessage());
             }
         }
+    }
+
+    /** A member's English title: its display name, or its name split into words — what the build lists it under. */
+    private static String titleOf(String name, String displayName) {
+        return displayName.isEmpty() ? MemberDocs.words(name) : displayName;
     }
 
     /** @param element what a collection holds, when its declaration says; a kind speaks for the whole type */

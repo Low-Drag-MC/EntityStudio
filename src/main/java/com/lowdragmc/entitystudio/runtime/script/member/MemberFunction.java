@@ -14,7 +14,7 @@ import java.util.List;
  * @param result     null for a method that returns nothing
  * @param threadSafe callable off the game thread — {@code ScriptCallable.threadSafe}
  */
-public record MemberFunction(Class<?> owner, String name, String category, List<String> keywords,
+public record MemberFunction(Class<?> owner, String name, String displayName, String category, List<String> keywords,
                              List<String> formerNames, String doc,
                              boolean isStatic, boolean pure, boolean each, ScriptSide side,
                              List<MemberParam> params, @Nullable MemberResult result,

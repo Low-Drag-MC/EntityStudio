@@ -22,6 +22,12 @@ public record MemberStruct(Class<?> owner, String category, String doc, PinType 
         return BREAK;
     }
 
+    /** The struct's own name: a Break is titled by what it takes apart. */
+    @Override
+    public String displayName() {
+        return MemberDocs.words(owner.getSimpleName());
+    }
+
     @Override
     public List<String> keywords() {
         return List.of();

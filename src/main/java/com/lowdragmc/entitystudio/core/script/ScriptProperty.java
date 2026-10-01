@@ -33,6 +33,9 @@ public @interface ScriptProperty {
     /** The name scripts know it by. Empty is the field's own name. */
     String name() default "";
 
+    /** Its Get and Set nodes' title, in English — {@link ScriptCallable#displayName}. Empty: the name, split into words. */
+    String displayName() default "";
+
     /** Names it was saved under before a rename. */
     String[] formerNames() default {};
 

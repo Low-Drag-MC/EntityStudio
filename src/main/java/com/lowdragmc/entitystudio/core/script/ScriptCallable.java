@@ -40,6 +40,13 @@ public @interface ScriptCallable {
     String name() default "";
 
     /**
+     * The node's title, in English — Unreal's {@code DisplayName} meta: {@code K2_SetTimerDelegate} is titled
+     * "Set Timer by Event". Empty: the name, split into words. A language file translates it under the member's key,
+     * as it does any title.
+     */
+    String displayName() default "";
+
+    /**
      * Names it was saved under before it was renamed, so graphs saved then still find it — Unreal's
      * {@code FunctionRedirects}, Unity's {@code [RenamedFrom]}.
      */

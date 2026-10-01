@@ -617,7 +617,7 @@ final class MemberCall implements ScriptCall {
         Object value = exec != null ? exec.getInputRaw(ScriptTargets.PORT) : eval.getInputRaw(ScriptTargets.PORT);
         if (value == null) {
             if (!rule.quiet() && run != null) {
-                ScriptTargets.warnNothingArrived(MemberDocs.words(member.name()), run);
+                ScriptTargets.warnNothingArrived(member.displayName(), run);
             }
             return MISSING;
         }
@@ -899,7 +899,7 @@ final class MemberCall implements ScriptCall {
     private static void warnNotFound(MemberTargets.Rule rule, Member member, @Nullable Object wired,
                                      @Nullable ScriptContext context) {
         if (!rule.quiet() && context != null) {
-            rule.warnNone(wired, context, member.owner(), MemberDocs.words(member.name()));
+            rule.warnNone(wired, context, member.owner(), member.displayName());
         }
     }
 
@@ -913,7 +913,7 @@ final class MemberCall implements ScriptCall {
         }
         String where = ScriptTargets.ownerName(context);
         WarnOnce.warn("member-arg:" + member.ref() + ":" + param.name() + ":" + where, "{}'s {} on '{}' got a {} it "
-                        + "cannot use as a {} — the call was made with nothing for it", MemberDocs.words(member.name()),
+                        + "cannot use as a {} — the call was made with nothing for it", member.displayName(),
                 MemberDocs.words(param.name()), where, raw.getClass().getSimpleName(), param.type().getSimpleName());
     }
 
@@ -924,7 +924,7 @@ final class MemberCall implements ScriptCall {
         }
         String where = ScriptTargets.ownerName(context);
         WarnOnce.warn("member-arg-null:" + member.ref() + ":" + param.name() + ":" + where, "{}'s {} on '{}' is wired "
-                        + "but nothing arrived on it — the call was made with nothing for it", MemberDocs.words(member.name()),
+                        + "but nothing arrived on it — the call was made with nothing for it", member.displayName(),
                 MemberDocs.words(param.name()), where);
     }
 
@@ -932,7 +932,7 @@ final class MemberCall implements ScriptCall {
         String key = "member-threw:" + member.ref() + ":" + e.getClass().getName();
         boolean first = !WarnOnce.said(key);
         WarnOnce.warn(key, "{} ({}) threw {} — this call was dropped, the script goes on",
-                MemberDocs.words(member.name()), member.ref(), e.toString());
+                member.displayName(), member.ref(), e.toString());
         if (first) {
             // the one place the stack is worth having: the member's author reads it, not the script's
             EntityStudio.LOGGER.warn("[es] where {} threw", member.ref(), e);

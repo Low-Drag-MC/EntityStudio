@@ -992,7 +992,7 @@ public final class MemberNodes {
             if (!(host instanceof ScriptTaskHost tasks)) {
                 // Unreal refuses a latent node outside the graphs that can hold one; one reached here waits on nothing
                 WarnOnce.warn("member-task-no-host:" + memberRef(), "{} starts a task, which only a run that can hold "
-                        + "one — an ability's, a character script's — can; it does nothing here", MemberDocs.words(function.name()));
+                        + "one — an ability's, a character script's — can; it does nothing here", function.displayName());
                 ctx.flow(NEXT);
                 return;
             }
@@ -1007,7 +1007,7 @@ public final class MemberNodes {
                 }
                 if (!tasks.beginTask(task)) {
                     WarnOnce.warn("member-task-after-end:" + memberRef(), "{} was reached after its run ended — the "
-                            + "task was not started", MemberDocs.words(function.name()));
+                            + "task was not started", function.displayName());
                 }
             }
             ctx.flow(NEXT);
@@ -1106,7 +1106,7 @@ public final class MemberNodes {
                 // nothing here would ever run the node again — said once rather than left as a pin that never fires
                 WarnOnce.warn("member-latent-no-host:" + memberRef(), "{} waits, which only a run that can hold a "
                         + "wait — an ability's, a character script's — can; it does nothing here",
-                        MemberDocs.words(function.name()));
+                        function.displayName());
                 return;
             }
             callFor(ctx.getExecutor()).execute(function, ctx);

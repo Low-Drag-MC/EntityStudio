@@ -17,7 +17,7 @@ import java.util.List;
  *                 rather than building it
  * @param threadSafe its Get can run off the game thread — {@code ScriptProperty.threadSafe}
  */
-public record MemberProperty(Class<?> owner, String name, String category, List<String> keywords,
+public record MemberProperty(Class<?> owner, String name, String displayName, String category, List<String> keywords,
                              List<String> formerNames, String doc,
                              Class<?> type, String generic, PinType pin, ScriptGetter getter,
                              @Nullable ScriptSetter setter, boolean directWrite,

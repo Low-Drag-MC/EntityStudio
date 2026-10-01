@@ -1386,9 +1386,16 @@ class ScriptMemberProcessorTest {
                     public void fadeOut(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
                     }
 
+                    @ScriptCallable(displayName = "Dim to Half")
+                    public void dimHalf() {
+                    }
+
                     /** How bright. */
                     @ScriptProperty(category = "es_lamps")
                     public float level;
+
+                    @ScriptProperty(displayName = "Glow Colour")
+                    public int glowColorArgb;
                 }
                 """);
         assertEquals(List.of(), compiled.errors());
@@ -1407,9 +1414,16 @@ class ScriptMemberProcessorTest {
                 "\"" + key + "setLit.out.returnValue\": \"what it was before\"",
                 "\"" + key + "brightness.out.returnValue.name\": \"Glow\"",
                 "\"" + key + "level\": \"Level\"",
-                "\"" + key + "level.desc\": \"How bright.\"")) {
+                "\"" + key + "level.desc\": \"How bright.\"",
+                // a display name is the title, Unreal's DisplayName meta — on a function and on a property
+                "\"" + key + "dimHalf\": \"Dim to Half\"",
+                "\"" + key + "glowColorArgb\": \"Glow Colour\"")) {
             assertTrue(manifest.contains(line), line + " in:\n" + manifest);
         }
+        String table = compiled.generated().values().stream().filter(source -> source.contains("sink.function("))
+                .findFirst().orElse("");
+        assertTrue(table.contains(".displayName(\"Dim to Half\")") && table.contains(".displayName(\"Glow Colour\")"),
+                "and the table carries it, for the title nothing translates: " + table);
         assertTrue(!manifest.contains("es.pin.tags"), "a parameter that names its label is not under the shared one");
         assertTrue(!manifest.contains("context"), "the run parameter is never drawn, so has no text");
         assertTrue(manifest.contains("\"" + key + "fadeOut\": \"Fade Out\"") && !manifest.contains("latent"),
