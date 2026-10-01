@@ -77,13 +77,18 @@ public final class CombatNodesGameTest {
     private static final String WINDOW = "Slash";
     private static final String SMASH = "Smash";
     private static final String LUNGE = "Lunge";
-    /** How far the far pig stands from the attacker: three times the volume's reach. */
+    /** How far the far pig stands from the attacker: well past the volume's reach. */
     private static final int FAR = 6;
     private static final float DAMAGE = 5f;
     /** The Set By Caller tag the window carries its damage under. */
     private static final GameplayTag DAMAGE_TAG = GameplayTag.of("damage");
-    /** The reach of the attacker's volume: it sits on the body, so it has to cover the gap itself. */
-    private static final float BLADE_REACH = 2f;
+    /**
+     * The reach of the attacker's volume: it sits on the body, so it has to cover the gap itself — with room to spare.
+     * ⚠️ Not 2: the near pig's box starts 1.55 blocks out, and a scene placed past 8.4 million blocks (2^23) has the
+     * prefab's float transform a whole block apart, so the volume can sit half a block back and miss it — what the
+     * overlap test kept doing now and then (2026-10-01, attacker at x = 8404112.5).
+     */
+    private static final float BLADE_REACH = 2.5f;
 
     /**
      * The graph under test:
@@ -680,10 +685,10 @@ public final class CombatNodesGameTest {
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
-        // ⚠️ By membership, as the lunge below: a sphere of two blocks reaches the next scene's bodies
+        // ⚠️ By membership, as the lunge below: the blade's sphere reaches the next scene's bodies
         // whenever the batch's layout puts one that near (2026-09-25, after tests joined other batches)
-        // ⚠️ With where everything was: this has failed once in many runs (2026-10-01, a scene six million blocks
-        // out), and not again in eight runs after — the next failure says what the world looked like
+        // ⚠️ With where everything was: this failed now and then until the reach had room to spare (see BLADE_REACH)
+        // — the printout showed a scene 8.4 million blocks out (2026-10-01). A next failure still says where things were
         var world = CollisionWorld.of(fight.attacker().level());
         String where = " (collision origin " + world.originX() + ", " + world.originY() + ", " + world.originZ()
                 + "; " + world.volumeCount() + " volumes; attacker at " + fight.attacker().position() + ", near pig at "
