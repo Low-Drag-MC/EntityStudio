@@ -48,7 +48,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -139,7 +139,7 @@ public final class WitheredGasExample {
      * How far a strike reaches, blocks — short, so it takes whatever it is up against and nothing
      * else.
      *
-     * <p>⚠️ <b>Reach, not direction.</b> {@code Overlap Sphere} is what Unreal's
+     * <p>⚠️ <b>Reach, not direction.</b> {@code Sphere Overlap Actors By Channel} is what Unreal's
      * {@code SphereOverlapActors} is: a radius round a point, with no facing in it. A strike that
      * should only hit what is <i>in front</i> wants the character's own authored attack collider
      * ({@code Attack Overlap}), which is the sword example's shape and is directional because the
@@ -388,8 +388,9 @@ public final class WitheredGasExample {
         NodeModel onBlow = addNode(model, BranchNode.class, new Vector2f(820, -180));
         wire(model, play, "onNotifyBegin", onBlow, "in");
         wire(model, isBlow, "out", onBlow, "cond");
-        NodeModel reach = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(1060, -180));
-        setInputConstant(reach, "radius", STRIKE_REACH);
+        NodeModel reach = addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
+                new Vector2f(1060, -180));
+        setInputConstant(reach, "sphereRadius", STRIKE_REACH);
         wire(model, onBlow, "trueExec", reach, "trigger");
 
         NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTargets",
@@ -429,8 +430,9 @@ public final class WitheredGasExample {
         // ⚠️⚠️ On the blend-in, NOT on a notify window: a notify is authored on a montage, and of
         // the withered's three only the light chain carries any. Hung on onNotifyBegin the hit here
         // would silently never land. Blended-in is the one moment every montage has.
-        NodeModel overlap = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(820, -180));
-        setInputConstant(overlap, "radius", radius);
+        NodeModel overlap = addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
+                new Vector2f(820, -180));
+        setInputConstant(overlap, "sphereRadius", radius);
         wire(model, play, "onBlendedIn", overlap, "trigger");
 
         NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToTargets",

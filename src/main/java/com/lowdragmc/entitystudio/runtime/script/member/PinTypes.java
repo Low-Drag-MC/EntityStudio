@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.script.CollisionFilterPins;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
@@ -106,6 +107,12 @@ public final class PinTypes {
                 "a kind of component"));
         registerKind("event", (type, argument) -> named(type, EsScriptTypeHandles.EVENT, "a declared event"));
         registerKind("fx", (type, argument) -> named(type, EsScriptTypeHandles.FX_ASSET, "an FX"));
+        registerKind("collision_channel", (type, argument) -> named(type, CollisionFilterPins.CHANNEL,
+                "a collision channel"));
+        registerKind("collision_object_types", (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPES,
+                "object types"));
+        registerKind("collision_profile", (type, argument) -> named(type, CollisionFilterPins.PROFILE,
+                "a collision profile"));
         registerKind("movement_mode", (type, argument) -> named(type, EsMovementTypeHandles.MOVEMENT_MODE,
                 "a movement mode"));
 

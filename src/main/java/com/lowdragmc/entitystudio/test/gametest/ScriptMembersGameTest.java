@@ -178,6 +178,29 @@ public final class ScriptMembersGameTest {
         }
 
         /**
+         * A parcel, handed over taken apart.
+         *
+         * @param howMany its count
+         */
+        @ScriptCallable(pure = true)
+        @ScriptPin(split = true)
+        public static Parcel splitParcel(int howMany) {
+            return new Parcel("split", howMany, 1.5f);
+        }
+
+        /**
+         * Packs a parcel, counting the call, and hands it over taken apart.
+         *
+         * @param howMany its count
+         */
+        @ScriptCallable
+        @ScriptPin(split = true)
+        public Parcel packParcel(int howMany) {
+            calls++;
+            return new Parcel("packed", howMany, 3f);
+        }
+
+        /**
          * Adds to a running total — a call with a number going in and nothing coming back.
          *
          * @param amount how much
@@ -572,6 +595,9 @@ public final class ScriptMembersGameTest {
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
             WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,
             WorldReticleComponent.class, HitResult.class, OverlapResult.class, DebugDraw.class,
+            com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary.class,
+            com.lowdragmc.entitystudio.runtime.collision.TraceResults.class,
+            com.lowdragmc.entitystudio.runtime.collision.OverlapResults.class,
             ESEntityRuntime.class, GameplayTagLibrary.class,
             com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
@@ -951,6 +977,44 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "a Break given nothing hands out a zero, not nothing", "", run.read("nothingName"));
         assertEq(helper, "for a number too", 0, run.read("nothingCount"));
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A result split into its struct's properties — Unreal's out parameters, {@code @ScriptPin(split = true)}: no
+     * Return Value, a pin per property, a worked-out one too, from a pure node and from one with a way on alike — and
+     * the called one's pins read again after the call hand over what that call returned, not a second call.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSplitResultIsHandedOverTakenApart(GameTestHelper helper) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel pure = GraphAuthoring.addFunction(model, Fixture.class, "splitParcel", new Vector2f());
+        assertEq(helper, "a pin per property and no Return Value", List.of("name", "count", "scale", "twiceCount"),
+                outputs(pure));
+        NodeModel called = GraphAuthoring.addFunction(model, Fixture.class, "packParcel", new Vector2f());
+        assertEq(helper, "after the way on, for one with a way on", List.of(MemberNodes.NEXT, "name", "count", "scale",
+                "twiceCount"), outputs(called));
+
+        CompoundTag script = script(chain -> {
+            NodeModel made = chain.pure(Fixture.class, "splitParcel");
+            GraphAuthoring.setInputConstant(made, "howMany", 4);
+            chain.keep("pureName", made, "name");
+            chain.keep("pureTwice", made, "twiceCount");
+            NodeModel packed = chain.call("packParcel");
+            GraphAuthoring.setInputConstant(packed, "howMany", 5);
+            chain.keep("packedName", packed, "name");
+            chain.keep("packedCount", packed, "count");
+            chain.keep("packedScale", packed, "scale");
+        });
+        Run run = run(helper, script);
+        assertEq(helper, "the pure one's properties come out", "split", run.read("pureName"));
+        assertEq(helper, "its worked-out one too, off what went in", 8, run.read("pureTwice"));
+        assertEq(helper, "the called one's, read after it ran", "packed", run.read("packedName"));
+        assertEq(helper, "each its own", 5, run.read("packedCount"));
+        assertEq(helper, "every one", 3f, run.read("packedScale"));
+        assertEq(helper, "and reading them three times did not call it three times", 1, run.own().calls);
+        assertTrue(helper, "the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }
 

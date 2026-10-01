@@ -2,13 +2,14 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -26,8 +27,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,7 +64,7 @@ public final class CollisionNodesGameTest {
 
     /**
      * Tick → Component Overlap Actors (unwired: this body's own volume, asked as itself) → hit;
-     * Line Trace for hurt volumes (from, to) → traceHit.
+     * Line Trace For Objects, hurt volumes (start, end) → traceHit.
      *
      * <p>⚠️ The trace asks <b>for objects</b>, not by channel, on purpose: an attack <i>overlaps</i> a
      * hurt box, and a trace's {@code hit} is Unreal's return value — "something blocked" — so by the
@@ -78,22 +81,22 @@ public final class CollisionNodesGameTest {
 
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
 
-        NodeModel overlap = GraphAuthoring.addNode(model, EsCollisionQueryNodes.ComponentOverlapActors.class,
+        NodeModel overlap = GraphAuthoring.addFunction(model, ColliderComponent.class, "componentOverlapActors",
                 new Vector2f(300, 0));
         GraphAuthoring.wire(model, tick, "next", overlap, "trigger");
         NodeModel hit = setFrom(model, "hit", overlap, "any", 600, 0);
         GraphAuthoring.wire(model, overlap, "next", hit, "trigger");
 
-        NodeModel trace = GraphAuthoring.addNode(model, EsCollisionQueryNodes.LineTrace.class,
+        NodeModel trace = GraphAuthoring.addFunction(model, CollisionLibrary.class, "lineTraceForObjects",
                 new Vector2f(900, 0));
-        GraphAuthoring.setOption(trace, "by", EsCollisionQueryNodes.QueryBy.OBJECT_TYPES);
-        GraphAuthoring.setInputConstant(trace, "from", new Vector3f(traceFrom));
-        GraphAuthoring.setInputConstant(trace, "to", new Vector3f(traceTo));
-        GraphAuthoring.setInputConstant(trace, "filter", CollisionChannels.HURT_ID);
-        // drawn, in this test's own colours: the pins reaching the query is asserted from the lines
+        GraphAuthoring.setInputConstant(trace, "start", new Vector3f(traceFrom));
+        GraphAuthoring.setInputConstant(trace, "end", new Vector3f(traceTo));
+        GraphAuthoring.setInputConstant(trace, "objectTypes", CollisionChannels.HURT_ID);
+        // drawn, in this test's own colours — a colour pin is 0..1, as the picker edits it: the pins reaching the query
+        // is asserted from the lines
         GraphAuthoring.setInputConstant(trace, "drawDebugType", DrawDebugTrace.FOR_ONE_FRAME);
-        GraphAuthoring.setInputConstant(trace, "traceColor", NODE_WAY);
-        GraphAuthoring.setInputConstant(trace, "traceHitColor", NODE_WAY_ON);
+        GraphAuthoring.setInputConstant(trace, "traceColor", picked(NODE_WAY));
+        GraphAuthoring.setInputConstant(trace, "traceHitColor", picked(NODE_WAY_ON));
         GraphAuthoring.wire(model, hit, "next", trace, "trigger");
         NodeModel traceHit = setFrom(model, "traceHit", trace, "hit", 1200, 0);
         GraphAuthoring.wire(model, trace, "next", traceHit, "trigger");
@@ -111,7 +114,36 @@ public final class CollisionNodesGameTest {
             previous = set;
             x += 300;
         }
+
+        // the other two families down the same line, and Only Object Types narrowing what a channel or a profile meets
+        previous = traced(model, previous, x, "lineTraceByChannel", traceFrom, traceTo, "narrowMet", null,
+                "traceChannel", CollisionChannels.ATTACK_ID, "onlyObjectTypes", CollisionChannels.HURT_ID);
+        previous = traced(model, previous, x + 900, "lineTraceByChannel", traceFrom, traceTo, "wrongTypeMet", null,
+                "traceChannel", CollisionChannels.ATTACK_ID, "onlyObjectTypes", CollisionChannels.TRIGGER_ID);
+        traced(model, previous, x + 1800, "lineTraceByProfile", traceFrom, traceTo, "profileMet", "profileHit",
+                "profileName", CollisionProfiles.ATTACK_VOLUME);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** One more trace down the same line, what it met and whether anything blocked kept in variables. */
+    private static NodeModel traced(CustomGraphModelImpl model, NodeModel previous, float x, String function,
+                                    Vector3f from, Vector3f to, String metVar, @Nullable String hitVar,
+                                    String... constants) {
+        NodeModel trace = GraphAuthoring.addFunction(model, CollisionLibrary.class, function, new Vector2f(x, 300));
+        GraphAuthoring.setInputConstant(trace, "start", new Vector3f(from));
+        GraphAuthoring.setInputConstant(trace, "end", new Vector3f(to));
+        for (int i = 0; i < constants.length; i += 2) {
+            GraphAuthoring.setInputConstant(trace, constants[i], constants[i + 1]);
+        }
+        GraphAuthoring.wire(model, previous, "next", trace, "trigger");
+        NodeModel last = setFrom(model, metVar, trace, "hits", x + 300, 300);
+        GraphAuthoring.wire(model, trace, "next", last, "trigger");
+        if (hitVar != null) {
+            NodeModel hit = setFrom(model, hitVar, trace, "hit", x + 600, 300);
+            GraphAuthoring.wire(model, last, "next", hit, "trigger");
+            last = hit;
+        }
+        return last;
     }
 
     private static NodeModel setFrom(CustomGraphModelImpl model, String var, NodeModel from,
@@ -120,6 +152,18 @@ public final class CollisionNodesGameTest {
         GraphAuthoring.setOption(set, "varName", var);
         GraphAuthoring.wire(model, from, port, set, "value");
         return set;
+    }
+
+    /** An ARGB colour as a colour pin holds it: red, green, blue, alpha, each 0..1. */
+    private static Vector4f picked(int argb) {
+        return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
+                (argb >>> 24) / 255f);
+    }
+
+    /** Whether a trace's hits met a hurt volume. */
+    private static boolean metAHurtBox(@Nullable Object hits) {
+        return hits instanceof List<?> met && met.stream().anyMatch(hit -> hit instanceof HitResult h
+                && h.volume() != null && CollisionChannels.HURT_ID.equals(h.volume().objectType()));
     }
 
     /** The Line Trace's debug colours — this class's own, so no other test's lines are read. */
@@ -139,7 +183,7 @@ public final class CollisionNodesGameTest {
      * — a second body two blocks away carrying an ordinary hurt volume.
      */
     private static Running running(GameTestHelper helper, boolean withVictim) {
-        CollisionChannels.bootstrap();
+        CollisionProfiles.bootstrap();
         buildFloor(helper);
 
         Vector3f traceFrom = new Vector3f();
@@ -242,6 +286,15 @@ public final class CollisionNodesGameTest {
                 !traceMarks(helper, running, NODE_WAY_ON).isEmpty());
         assertTrue(helper, "with a point where it was stopped",
                 traceMarks(helper, running, NODE_WAY).stream().anyMatch(DebugDraw.Mark::isPoint));
+        // ⭐ By Channel narrowed by Only Object Types: the hurt box is met, and a type nothing there is meets nothing
+        assertTrue(helper, "by the attack channel, hurt boxes only, the victim's is met: "
+                + runner.variable("narrowMet"), metAHurtBox(runner.variable("narrowMet")));
+        assertEq(helper, "and triggers only, nothing", List.of(), runner.variable("wrongTypeMet"));
+        // ⭐ By Profile: asked as an attack volume, with its table — the hurt box overlaps it, so it is in Hits and
+        // nothing blocked: Hit is "something blocked", not "something was met"
+        assertTrue(helper, "asked as the attack volume profile, the victim's hurt box is met: "
+                + runner.variable("profileMet"), metAHurtBox(runner.variable("profileMet")));
+        assertEq(helper, "and only overlapped, so nothing blocked", false, runner.variable("profileHit"));
         helper.succeed();
     }
 
@@ -319,7 +372,7 @@ public final class CollisionNodesGameTest {
     private static final String ACTORS_REF = "estest:overlap_actors";
 
     /**
-     * ⭐ <b>Sphere Overlap Actors names each entity once, and every volume once</b> — the two answers
+     * ⭐ <b>Sphere Overlap Actors By Channel names each entity once, and every volume once</b> — the two answers
      * it has: {@code Actors} is Unreal's (each actor once), {@code Results} is ours (one row per volume,
      * so a caller can tell a head from a shield). A body with two hurt boxes in the sphere is the case
      * that tells them apart; a caller about to deal damage per element of the wrong one would deal it
@@ -332,7 +385,7 @@ public final class CollisionNodesGameTest {
             helper.succeed();
             return;
         }
-        com.lowdragmc.entitystudio.core.collision.CollisionProfiles.bootstrap();
+        CollisionProfiles.bootstrap();
         buildFloor(helper);
         Pig victim = pig(helper, new BlockPos(4, 2, 4));
         // ⚠️ Ten blocks up: the template is one block and the scenes a few apart, so a sphere at pig
@@ -355,11 +408,11 @@ public final class CollisionNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
-        NodeModel sphere = GraphAuthoring.addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class,
+        NodeModel sphere = GraphAuthoring.addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
                 new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(sphere, "at", new Vector3f((float) victim.getX(),
+        GraphAuthoring.setInputConstant(sphere, "spherePos", new Vector3f((float) victim.getX(),
                 (float) victim.getY() + 10.15f, (float) victim.getZ()));
-        GraphAuthoring.setInputConstant(sphere, "radius", 1.2f);
+        GraphAuthoring.setInputConstant(sphere, "sphereRadius", 1.2f);
         GraphAuthoring.wire(model, tick, "next", sphere, "trigger");
         NodeModel actors = setFrom(model, "actors", sphere, "actors", 600, 0);
         GraphAuthoring.wire(model, sphere, "next", actors, "trigger");

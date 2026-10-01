@@ -11,7 +11,7 @@ import net.minecraft.network.chat.Component;
  * <b>{@code /es collision ...}</b> — Unreal's collision console commands (doc 41 §13.3):
  * <ul>
  *   <li>{@code tracetag <name>} — {@code TraceTag}: every query tagged {@code name} draws itself; with
- *       no name, none does. A trace or overlap node is tagged with its own id ({@code es_line_trace}).</li>
+ *       no name, none does. A trace or overlap function is tagged with its name ({@code lineTraceByChannel}).</li>
  *   <li>{@code tracetagall} — {@code TraceTagAll}: every query draws itself, tagged or not; again to stop.</li>
  *   <li>{@code flushpersistentdebuglines} — {@code FlushPersistentDebugLines}.</li>
  *   <li>{@code stats} — which backend answers queries here (or why none does), then every collision world on

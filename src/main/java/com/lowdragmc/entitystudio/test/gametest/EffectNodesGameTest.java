@@ -16,7 +16,7 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -411,15 +411,17 @@ public class EffectNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
 
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel here = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(200, 0));
-        setInputConstant(here, "radius", radius);
+        NodeModel here = addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
+                new Vector2f(200, 0));
+        setInputConstant(here, "sphereRadius", radius);
         wire(model, begin, "next", here, "trigger");
         NodeModel setHere = setFrom(model, "here", here, "actors", 500, 0);
         wire(model, here, "next", setHere, "trigger");
 
-        NodeModel there = addNode(model, EsCollisionQueryNodes.SphereOverlapActors.class, new Vector2f(800, 0));
-        setInputConstant(there, "radius", radius);
-        setInputConstant(there, "at", new org.joml.Vector3f(away));
+        NodeModel there = addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel",
+                new Vector2f(800, 0));
+        setInputConstant(there, "sphereRadius", radius);
+        setInputConstant(there, "spherePos", new org.joml.Vector3f(away));
         wire(model, setHere, "next", there, "trigger");
         NodeModel setThere = setFrom(model, "there", there, "actors", 1100, 0);
         wire(model, there, "next", setThere, "trigger");

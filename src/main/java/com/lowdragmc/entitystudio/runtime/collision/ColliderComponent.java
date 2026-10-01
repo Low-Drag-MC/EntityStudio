@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -694,6 +695,47 @@ public class ColliderComponent extends ESComponent {
             }
         }
         return out;
+    }
+
+    /**
+     * Every entity this volume's own shape touches where it stands, asking the world now — Unreal's
+     * {@code ComponentOverlapActors}. The shape is authored once, as a collider following its bone, and never typed in
+     * again here.
+     *
+     * <p>⚠️ Object Types empty asks as this volume — its own type and its own table — which is what Unreal does with an
+     * empty list too. Listed, it finds whoever is one of those types.
+     *
+     * <p>⚠️ A volume that is off finds nothing, as a component with no collision has nothing to ask with in Unreal. A
+     * blade is off outside its attack windows: switch it on, or ask with a trigger, to know what is near it. This volume
+     * itself is always left out.
+     *
+     * @param objectTypes    the object types it finds; none to ask as this volume
+     * @param actorsToIgnore entities left out entirely
+     * @param ignoreSelf     leave the body carrying this volume out
+     * @param drawDebugType  draw the query: for a frame, for Draw Time, or for good
+     * @param traceColor     the colour the query is drawn in
+     * @param traceHitColor  the colour of what it found
+     * @param drawTime       how long a Draw Time drawing stays, seconds
+     * @implNote An empty list in Unreal hands an invalid object filter to {@code ComponentOverlapMulti}, which then
+     * asks as the component: {@code KismetSystemLibrary.cpp:1863–1882}. Ours: the volume's current place rather than a
+     * transform pin, and Ignore Self.
+     */
+    @ScriptCallable(keywords = {"area", "overlap"})
+    @ScriptPin(split = true)
+    public OverlapResults componentOverlapActors(
+            @ScriptPin(kind = "collision_object_types") String objectTypes,
+            @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
+            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = "0xFFFF0000") int traceColor,
+            @ScriptPin(kind = "color", defaultValue = "0xFF00FF00") int traceHitColor,
+            @ScriptPin(defaultValue = "5") float drawTime) {
+        OverlapQuery query = Collision.overlapVolume(this).world(false);
+        if (objectTypes != null && !objectTypes.isBlank()) {
+            query.byObjectTypes(CollisionLibrary.types(objectTypes.trim()));
+        }
+        List<OverlapResult> found = new ArrayList<>(2);
+        CollisionLibrary.common(query, "componentOverlapActors", ignoreSelf ? host() : null, actorsToIgnore,
+                drawDebugType, traceColor, traceHitColor, drawTime).multi(found);
+        return OverlapResults.of(found);
     }
 
     /**
