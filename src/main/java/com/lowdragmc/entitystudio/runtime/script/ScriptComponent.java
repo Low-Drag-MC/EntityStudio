@@ -526,7 +526,14 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             begun = false;
             EsScriptRunner outgoing = runner;
             if (outgoing != null && !endPlay.isEmpty()) {
-                outgoing.execute(context(0f, null), endPlay);
+                // ⚠️ and what End Play starts is let go as it starts: it is past the sweep above, and nothing would
+                // be left to take it back
+                retiring = true;
+                try {
+                    outgoing.execute(context(0f, null), endPlay);
+                } finally {
+                    retiring = false;
+                }
             }
         }
     }
@@ -608,7 +615,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (task == null) {
             return false;
         }
-        if (runner == null || !isActive() || !runsHere()) {
+        if (runner == null || !isActive() || !runsHere() || retiring) {
             task.cancel();
             return false;
         }
@@ -664,6 +671,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     /** The action each latent node waits on, by node — Unreal's FLatentActionManager, for this graph. */
     private final Map<UUID, LatentAction> latentActions = new HashMap<>();
+    /**
+     * True while the outgoing graph's End Play runs: a wait or a task it starts is past the sweep, with nothing left to
+     * take it back — so it is let go as it is started, as an ended ability lets its own go.
+     */
+    private boolean retiring;
 
     @Override
     public Object timerOwner() {
@@ -684,6 +696,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere() && node.getGraphModel() == active.graph().graphModel) {
             active.execute(context(ScriptContext.timeOf(extra), extra), List.of(node));
+        } else if (extra instanceof LatentInfo.Resume finished) {
+            finished.completes();   // the node will not go on, so its finished wait is let go here
         }
     }
 
@@ -697,6 +711,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     public void putLatentAction(UUID node, @Nullable LatentAction action) {
         if (action == null) {
             latentActions.remove(node);
+        } else if (retiring || !isActive()) {
+            action.cancel();
         } else {
             latentActions.put(node, action);
         }

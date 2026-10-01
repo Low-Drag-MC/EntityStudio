@@ -444,6 +444,31 @@ public class AbilityGameTest {
      * graph, resumed through the activation. The middle reading — running, no damage — is the whole
      * point; without it a cast time would be indistinguishable from an instant hit.
      */
+    /**
+     * <b>A wait started after the ability ended is let go as it starts</b> — {@code End Ability} then a {@code Delay}:
+     * the end swept the waits already, and one kept after it would be held by nothing, counting on a dead activation.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitStartedAfterTheAbilityEndedIsLetGo(GameTestHelper helper) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(200, 0));
+        wire(model, activate, "next", end, "trigger");
+        NodeModel wait = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(400, 0));
+        setInputConstant(wait, "duration", 1f);
+        wire(model, end, "next", wait, "trigger");
+        Fixture f = fixtureWith(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and has ended itself", !f.system.ability(handle).isActive());
+        assertEq(helper, "the Delay after its end left no timer counting", 0, f.system.owner().tree().timers().size());
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityWaitsInsideItsOwnGraph(GameTestHelper helper) {

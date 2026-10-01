@@ -76,12 +76,23 @@ public final class LatentFunctionsGameTest {
         assertEq(helper, "an action already finished finishes nothing again", 1, own.calls);
 
         run.script().callCustomScriptEvent("wait", ESGameTestHelpers.argsOf(3));
+        Signal replaced = own.signals.get(0);
+        // another action takes its place, on a host that still runs: the one let go finishing is nothing
+        Signal instead = new Signal(own, replaced.latent, 4);
+        replaced.latent.start(instead);
+        assertTrue(helper, "the wait taken over was let go", replaced.cancelled);
+        replaced.fire();
+        assertEq(helper, "and finishing it anyway does not go on", 1, own.calls);
+        instead.fire();
+        assertEq(helper, "the one that took its place does", 2, own.calls);
+
+        run.script().callCustomScriptEvent("wait", ESGameTestHelpers.argsOf(3));
         Signal second = own.signals.get(0);
         assertTrue(helper, "reached after it finished, the node waits anew", second != signal && second.tag == 3);
         run.script().setEnabled(false);
         assertTrue(helper, "⭐ the graph went, and let the wait go with it", second.cancelled && own.signals.isEmpty());
         second.fire();
-        assertEq(helper, "a wait let go never comes back into the graph", 1, own.calls);
+        assertEq(helper, "a wait let go never comes back into the graph", 2, own.calls);
         assertTrue(helper, "the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }
@@ -170,6 +181,76 @@ public final class LatentFunctionsGameTest {
             more++;
         }
         assertEq(helper, "it completed, once, when 0.2 s had passed since the second trigger", 1, own.calls);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A latent node whose function is gone stops</b>, where a missing plain call goes on: its way on means later,
+     * and a Delay whose Completed leads back into it would otherwise go round at once, for ever, on the server thread.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLatentNodeWhoseFunctionIsGoneStops(GameTestHelper helper) {
+        CompoundTag saved = ScriptMembersGameTest.script(chain -> {
+            NodeModel gone = GraphAuthoring.addNode(chain.model, MemberNodes.CallLatent.class, chain.next());
+            // a latent function this build does not have, drawn as it was saved: Trigger in, Completed out
+            GraphAuthoring.setOption(gone, MemberNodes.MIRROR_OPTION, "latent\n");
+            GraphAuthoring.setOption(gone, MemberNodes.MEMBER_OPTION, "com.example.Gone#waitAWhile");
+            chain.then(gone);
+            NodeModel bump = GraphAuthoring.addFunction(chain.model, Fixture.class, "bump", chain.next());
+            GraphAuthoring.wire(chain.model, gone, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
+        });
+        Run run = ScriptMembersGameTest.run(helper, saved);
+        assertEq(helper, "nothing after Completed ran", 0, run.own().calls);
+        assertTrue(helper, "it was said", WarnOnce.said("member-missing:com.example.Gone#waitAWhile"));
+        assertTrue(helper, "and the script did not give up over it", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A wait that finishes inside a run comes back once</b>, however often the run reaches its node before it
+     * does: the finished wait stays the node's until the node has gone on, as Unreal's stays in its manager until the
+     * manager runs it — reached again, the function finds it there rather than starting a second.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitFinishedInsideARunComesBackOnce(GameTestHelper helper) {
+        Run run = ScriptMembersGameTest.run(helper, ScriptMembersGameTest.onEvent("twice", chain -> {
+            NodeModel both = GraphAuthoring.addNode(chain.model,
+                    com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class, chain.next());
+            GraphAuthoring.wire(chain.model, chain.last, "next", both, "in");
+            NodeModel wait = GraphAuthoring.addFunction(chain.model, Fixture.class, "waitForNothing", chain.next());
+            GraphAuthoring.wire(chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), wait,
+                    MemberNodes.TRIGGER);
+            GraphAuthoring.wire(chain.model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), wait,
+                    MemberNodes.TRIGGER);
+            NodeModel bump = GraphAuthoring.addFunction(chain.model, Fixture.class, "bump", chain.next());
+            GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, bump, MemberNodes.TRIGGER);
+        }));
+        run.script().callCustomScriptEvent("twice", (java.util.Map<String, Object>) null);
+        assertEq(helper, "reached twice, finished at once, it went on once", 1, run.own().calls);
+        run.script().callCustomScriptEvent("twice", (java.util.Map<String, Object>) null);
+        assertEq(helper, "and once more for the next run: the finished wait was let go when it went on", 2,
+                run.own().calls);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A wait End Play starts is let go as it starts</b> — the graph's waits were swept before End Play ran, and one
+     * kept after would be held by nothing that could take it back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitEndPlayStartsIsLetGo(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel end = GraphAuthoring.addNode(model, EsScriptNodes.EndPlay.class, new Vector2f());
+        NodeModel wait = GraphAuthoring.addFunction(model, Fixture.class, "waitForSignal", new Vector2f(300, 0));
+        GraphAuthoring.wire(model, end, "next", wait, MemberNodes.TRIGGER);
+        Run run = ScriptMembersGameTest.run(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+        run.script().setEnabled(false);
+        assertEq(helper, "End Play started one, and it was let go there and then", 1, run.own().signalsCancelled);
+        assertTrue(helper, "nothing is left waiting", run.own().signals.isEmpty());
         helper.succeed();
     }
 

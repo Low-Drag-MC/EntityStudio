@@ -242,6 +242,22 @@ public final class ScriptMembersGameTest {
         }
 
         final List<Signal> signals = new ArrayList<>();
+        /** How many of the waits {@link #waitForSignal} started were let go. */
+        int signalsCancelled;
+
+        /**
+         * Waits for nothing: its action finishes as it starts — a wait whose condition already holds. Reached again
+         * while that is still to come back, it keeps it.
+         */
+        @ScriptCallable
+        public void waitForNothing(LatentInfo latent) {
+            if (latent.existing(Signal.class) != null) {
+                return;
+            }
+            Signal done = new Signal(this, latent, 0);
+            latent.start(done);
+            done.fire();
+        }
 
         /**
          * Adds two numbers.
@@ -415,6 +431,7 @@ public final class ScriptMembersGameTest {
         @Override
         public void cancel() {
             cancelled = true;
+            fixture.signalsCancelled++;
             fixture.signals.remove(this);
         }
     }

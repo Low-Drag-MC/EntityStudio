@@ -509,6 +509,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // one that covers anything whose cancellation is not a timer.
         if (!ended) {
             body.resume(this, node, extra);
+        } else if (extra instanceof com.lowdragmc.entitystudio.runtime.script.LatentInfo.Resume finished) {
+            finished.completes();   // the node will not go on, so its finished wait is let go here
         }
     }
 
@@ -518,10 +520,17 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return latentActions.get(node);
     }
 
+    /**
+     * ⚠️ Not once it has ended: a wait started after {@link #end} swept them — {@code End Ability} then a
+     * {@code Delay} — would sit here unswept, nothing ever taking it back. Let go at once instead, as
+     * {@link #beginTask} lets a task go.
+     */
     @Override
     public void putLatentAction(UUID node, @Nullable LatentAction action) {
         if (action == null) {
             latentActions.remove(node);
+        } else if (!isRunnable()) {
+            action.cancel();
         } else {
             latentActions.put(node, action);
         }

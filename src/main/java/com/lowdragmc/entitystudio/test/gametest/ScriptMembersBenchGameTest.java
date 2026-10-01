@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.function.Function;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
@@ -116,15 +117,21 @@ public final class ScriptMembersBenchGameTest {
         }
 
         // last, since a wait left pending keeps the run's outputs for as long as it is (KilaGraph CONVENTIONS §10)
-        Result[] latent = measureLatent(run.script());
+        java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel> waits =
+                run.runner().graph().entriesOf(MemberNodes.CallLatent.class);
+        java.util.List<Object> started = new java.util.ArrayList<>();
+        Result[] latent = measureLatent(run.script(), waits, started);
         EntityStudio.LOGGER.info("[es bench] ===== a latent call reached while it waits, one Noop's cost taken off =====");
         for (int i = 1; i < latent.length; i++) {
             EntityStudio.LOGGER.info("[es bench] {}", String.format("%-18s %7.1f ns/call  %7.1f B/call",
                     latent[i].label(), latent[i].nsPerRun() - latent[0].nsPerRun(),
                     latent[i].bytesPerRun() - latent[0].bytesPerRun()));
         }
-        assertTrue(helper, "both waits are still the ones the first calls started",
-                run.root().tree().timers().size() >= 2);
+        assertEq(helper, "two waits were started", 2, started.size());
+        for (int i = 0; i < waits.size(); i++) {
+            assertTrue(helper, "each is still the one its first call started, reached all the while it waited",
+                    started.get(i) != null && run.script().latentAction(waits.get(i).getUid()) == started.get(i));
+        }
         assertTrue(helper, "a Delay reached while it waits — one fed from Tick — allocates nothing beyond a Noop: "
                         + (latent[1].bytesPerRun() - latent[0].bytesPerRun()) + " B",
                 latent[1].bytesPerRun() - latent[0].bytesPerRun() <= 0.5);
@@ -136,13 +143,18 @@ public final class ScriptMembersBenchGameTest {
      * costs every tick — against one {@code Noop}. The Delay lets its wait run on; the Retriggerable one sets its
      * timer again, which is a timer's worth of allocation, as it was as a node of its own.
      */
-    private static Result[] measureLatent(ScriptComponent script) {
+    private static Result[] measureLatent(ScriptComponent script,
+                                         java.util.List<com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel> waits,
+                                         java.util.List<Object> started) {
         String[] events = {"noopOnce", "delayPending", "retriggerPending"};
         Runnable[] bodies = new Runnable[events.length];
         for (int i = 0; i < events.length; i++) {
             String event = events[i];
             script.callCustomScriptEvent(event, (Map<String, Object>) null);
             bodies[i] = () -> script.callCustomScriptEvent(event, (Map<String, Object>) null);
+        }
+        for (var wait : waits) {
+            started.add(script.latentAction(wait.getUid()));
         }
         return inTurns(events, bodies, WARMUP_RUNS, TIMED_RUNS, ALLOC_RUNS);
     }

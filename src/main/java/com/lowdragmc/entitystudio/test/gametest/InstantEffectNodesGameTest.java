@@ -183,6 +183,15 @@ public final class InstantEffectNodesGameTest {
         assertTrue(helper, "and faces where it was told, got " + mover.state().yaw,
                 Math.abs(mover.state().yaw - 90f) < 1f);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
+
+        // ⚠️ and a pin left alone reaches the effect as the kind's own default: Use Actor Rotation's true keeps the
+        // facing — read as its type's false, the body would be turned to a Target Yaw of 0
+        Vector3f back = new Vector3f((float) wasX, to.y, to.z);
+        run(entity, script("queueInstantMovementEffect", TeleportEffect.TYPE.id(),
+                node -> GraphAuthoring.setInputConstant(node, pin("targetLocation"), back)));
+        ESGameTestHelpers.tick(entity);
+        assertTrue(helper, "sent back, it went", Math.abs(entity.getX() - back.x) < 0.5);
+        assertTrue(helper, "still facing where it was, got " + mover.state().yaw, Math.abs(mover.state().yaw - 90f) < 1f);
         helper.succeed();
     }
 

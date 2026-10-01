@@ -97,8 +97,9 @@ public final class FlowControlLibrary {
                 return;
             }
             Wait wait = new Wait(latent, timers);
-            latent.start(wait);
+            // counting first: a host that keeps nothing more lets it go at once, and the cancel clears the timer
             wait.count(seconds);
+            latent.start(wait);
         }
 
         /** Counts {@code seconds} from now, whatever it was counting — zero, or not a number, the next tick. */

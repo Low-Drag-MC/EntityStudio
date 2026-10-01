@@ -31,7 +31,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
@@ -66,8 +65,8 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     private final Class<T> base;
     private final Supplier<? extends Collection<String>> ids;
     private final Function<String, ? extends Supplier<? extends T>> factories;
-    /** Each kind's description, by id: made once — empty for an id nothing here registered. */
-    private final Map<String, Optional<Kind<T>>> kinds = new ConcurrentHashMap<>();
+    /** Each registered kind's description, by id: made once. */
+    private final Map<String, Kind<T>> kinds = new ConcurrentHashMap<>();
 
     /**
      * @param base      the registry's base class, where the walk up a kind's superclasses stops
@@ -91,14 +90,21 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     private record Kind<T>(Class<?> type, Supplier<? extends T> factory, List<Pin> pins, Write[] writes) {
     }
 
+    /**
+     * The kind by id, described once — or null for one nothing has registered yet, which is not remembered: a mod's
+     * kind registers when its class loads, and a node asking before then finds it once it has.
+     */
     @Nullable
     private Kind<T> kindOf(String id) {
         // a plain read first: every call asks, and computeIfAbsent would make its lambda each time
-        Optional<Kind<T>> known = kinds.get(id);
-        if (known == null) {
-            known = kinds.computeIfAbsent(id, key -> Optional.ofNullable(describe(key)));
+        Kind<T> known = kinds.get(id);
+        if (known == null && !id.isEmpty()) {
+            Kind<T> described = describe(id);
+            if (described != null) {
+                known = kinds.computeIfAbsent(id, key -> described);
+            }
         }
-        return known.orElse(null);
+        return known;
     }
 
     @Nullable
@@ -210,7 +216,8 @@ public final class KindExpansion<T> implements PinExpansion<T> {
     public T assemble(@Nullable Object choice, Values values) {
         String id = choice instanceof String picked ? picked : NONE;
         NodeMemo<T> memo = values.memo() instanceof NodeMemo<?> kept && kept.id.equals(id) ? (NodeMemo<T>) kept : null;
-        if (memo == null) {
+        // asked again while the kind is not registered: it may be by now
+        if (memo == null || memo.kind == null && !id.isEmpty()) {
             memo = new NodeMemo<>(id, id.isEmpty() ? null : kindOf(id), values);
             values.memo(memo);
         }
@@ -253,16 +260,19 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         }
 
         static byte how(MemberProperty property, @Nullable Object held) {
-            if (property.pin().unboxed()) {
-                Class<?> type = property.type();
+            Class<?> type = property.type();
+            // a char is a number to no lane, and a kinded primitive (a colour's int) has a conversion to go through
+            if (property.pin().unboxed() && type != char.class) {
                 return type == float.class ? FLOAT : type == double.class ? DOUBLE : type == long.class ? LONG
-                        : type == boolean.class ? BOOLEAN : INT;   // int, and the narrower ones read as it
+                        : type == boolean.class ? BOOLEAN : INT;   // int, and byte and short read as it
             }
-            return held instanceof Vector3f || held instanceof Vector3d || held instanceof Vector2f
-                    || held instanceof Vector4f ? INTO_VECTOR : OBJECT;
+            // only into a field's own vector: a setter may check or turn what it is given, and a getter may hand a copy
+            return property.directWrite() && (held instanceof Vector3f || held instanceof Vector3d
+                    || held instanceof Vector2f || held instanceof Vector4f) ? INTO_VECTOR : OBJECT;
         }
 
         void apply(Object made, Values values, Value argument) {
+            argument.clear();
             switch (how) {
                 case FLOAT -> argument.number = values.getFloat(name);
                 case DOUBLE -> argument.number = values.getDouble(name);
@@ -286,7 +296,10 @@ public final class KindExpansion<T> implements PinExpansion<T> {
             property.setter().set(made, argument);
         }
 
-        /** The pin's value as the property takes it; false when there is none to write. */
+        /**
+         * The pin's value as the property takes it; false when there is none to write. A primitive that came this way —
+         * a char, a colour's int — is read off it by the setter in its own lane ({@link Value}).
+         */
         private boolean object(Values values, Value argument) {
             Object value = property.pin().java(values.get(name));
             argument.object = value;
@@ -361,7 +374,11 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         return DeclarationDocs.row(Component.literal(text(id)), tooltip);
     }
 
-    /** One argument, in the lane its type rides — what a setter reads its value from, and a getter writes into. */
+    /**
+     * One argument, in the lane its type rides — what a setter reads its value from, and a getter writes into. A
+     * primitive that came boxed — a kinded one, converted on the way ({@link Write#object}) — is read off the box, so a
+     * setter asking its own lane gets it whichever way it came.
+     */
     private static final class Value implements ScriptCall {
         @Nullable
         Object object;
@@ -379,19 +396,28 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         /** What a getter handed over, boxed as {@code type} — only for a pin's default. */
         @Nullable
         Object boxed(Class<?> type) {
+            if (!type.isPrimitive() || object != null) {
+                return object;
+            }
             if (type == float.class) {
                 return (float) number;
             }
             if (type == double.class) {
                 return number;
             }
-            if (type == int.class) {
-                return (int) bits;
+            if (type == boolean.class) {
+                return flag;
             }
             if (type == long.class) {
                 return bits;
             }
-            return type == boolean.class ? flag : object;
+            if (type == byte.class) {
+                return (byte) bits;
+            }
+            if (type == short.class) {
+                return (short) bits;
+            }
+            return type == char.class ? (char) bits : (Object) (int) bits;
         }
 
         @Override
@@ -402,42 +428,42 @@ public final class KindExpansion<T> implements PinExpansion<T> {
 
         @Override
         public boolean getBoolean(int index) {
-            return flag;
+            return object instanceof Boolean boxed ? boxed : flag;
         }
 
         @Override
         public byte getByte(int index) {
-            return (byte) bits;
+            return object instanceof Number boxed ? boxed.byteValue() : (byte) bits;
         }
 
         @Override
         public short getShort(int index) {
-            return (short) bits;
+            return object instanceof Number boxed ? boxed.shortValue() : (short) bits;
         }
 
         @Override
         public char getChar(int index) {
-            return (char) bits;
+            return object instanceof Character boxed ? boxed : (char) bits;
         }
 
         @Override
         public int getInt(int index) {
-            return (int) bits;
+            return object instanceof Number boxed ? boxed.intValue() : (int) bits;
         }
 
         @Override
         public long getLong(int index) {
-            return bits;
+            return object instanceof Number boxed ? boxed.longValue() : bits;
         }
 
         @Override
         public float getFloat(int index) {
-            return (float) number;
+            return object instanceof Number boxed ? boxed.floatValue() : (float) number;
         }
 
         @Override
         public double getDouble(int index) {
-            return number;
+            return object instanceof Number boxed ? boxed.doubleValue() : number;
         }
 
         @Override

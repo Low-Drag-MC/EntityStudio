@@ -1062,13 +1062,16 @@ public final class MemberNodes {
             ScriptContext run = EsScriptEnv.contextOf(ctx);
             LatentInfo.Resume resume = run == null ? null : run.extra(LatentInfo.Resume.class);
             if (resume != null && resume.take(ctx.getNode())) {
-                ctx.flow(COMPLETED);
+                if (resume.completes()) {
+                    ctx.flow(COMPLETED);
+                }
                 return;
             }
             MemberFunction function = member();
             if (function == null) {
+                // ⚠️ Stops, where a missing plain call goes on: Completed means later, and a Delay whose Completed
+                // leads back into it — the every-N-seconds loop — would go round at once, for ever
                 warnMissing();
-                ctx.flow(COMPLETED);
                 return;
             }
             if (run == null || run.latent() == null) {

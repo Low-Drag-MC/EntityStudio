@@ -25,7 +25,11 @@ public record LatentInfo(NodeModel node, LatentHost host) {
         return type.isInstance(pending) ? type.cast(pending) : null;
     }
 
-    /** Makes {@code action} what this node waits on — Unreal's {@code AddNewAction}; one it waited on before is let go. */
+    /**
+     * Makes {@code action} what this node waits on — Unreal's {@code AddNewAction}; one it waited on before is let go.
+     * ⚠️ So may this one be, at once ({@link LatentAction#cancel}): a host past its sweep — an ability that has ended, a
+     * graph being retired — keeps nothing more. Arm what it waits on first, so the cancel finds it.
+     */
     public void start(LatentAction action) {
         LatentAction pending = host.latentAction(node.getUid());
         if (pending != null && pending != action) {
@@ -34,13 +38,16 @@ public record LatentInfo(NodeModel node, LatentHost host) {
         host.putLatentAction(node.getUid(), action);
     }
 
-    /** {@code action} is done: the node goes on from {@code Completed} — unless something has taken its place. */
+    /**
+     * {@code action} is done: the node goes on from {@code Completed} — unless something has taken its place. It stays
+     * the node's until the node has gone on, as Unreal's stays in its manager until the manager runs the response: a run
+     * under way queues the resume, and the node reached again before it finds the wait still there rather than starting
+     * another — which would come back a second time.
+     */
     public void finish(LatentAction action) {
-        if (host.latentAction(node.getUid()) != action) {
-            return;
+        if (host.latentAction(node.getUid()) == action) {
+            host.resume(node, new Resume(node, host, action));
         }
-        host.putLatentAction(node.getUid(), null);
-        host.resume(node, new Resume(node));
     }
 
     /** The tree's clock — null while the host is on no tree. */
@@ -56,9 +63,25 @@ public record LatentInfo(NodeModel node, LatentHost host) {
 
     /** The run's extra when a finished action comes back into its node. Taken once ({@link NodeResume}). */
     public static final class Resume extends NodeResume {
+        private final LatentHost host;
+        private final LatentAction action;
 
-        Resume(NodeModel node) {
+        Resume(NodeModel node, LatentHost host, LatentAction action) {
             super(node);
+            this.host = host;
+            this.action = action;
+        }
+
+        /**
+         * Whether the node goes on: its action is let go — but only if it is still the one that finished, not one that
+         * took its place, or was let go with the graph, while this was queued.
+         */
+        public boolean completes() {
+            if (host.latentAction(node().getUid()) != action) {
+                return false;
+            }
+            host.putLatentAction(node().getUid(), null);
+            return true;
         }
     }
 }
