@@ -74,8 +74,14 @@ public class WorldUIModesScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // ⚠️ Twice, keeping the larger: something passing in front of the bar can only hide pixels, and once
+        // (2026-10-01) the head-on reading came back 223 short of the full bar the frozen one then showed — a red on a
+        // gate that had held
         WorldUIFixture.spawnSubject(s)
                 .step("measure it head on", ctx -> ctx.put(BASELINE, WorldUIPixels.countBarRed(ctx)))
+                .settleMs(300)
+                .step("and again, keeping the larger", ctx -> ctx.put(BASELINE,
+                        Math.max(ctx.<Integer>get(BASELINE), WorldUIPixels.countBarRed(ctx))))
                 .check("the bar is on screen to begin with",
                         ctx -> ctx.<Integer>get(BASELINE) > 20);
 
