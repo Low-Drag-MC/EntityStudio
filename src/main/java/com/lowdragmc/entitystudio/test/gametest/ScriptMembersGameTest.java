@@ -432,7 +432,7 @@ public final class ScriptMembersGameTest {
     }
 
     /** A graph whose Begin Play runs the nodes {@code build} chains, each after the one before. */
-    private static CompoundTag script(Consumer<Chain> build) {
+    static CompoundTag script(Consumer<Chain> build) {
         EsScriptGraph graph = new EsScriptGraph();
         Chain chain = new Chain(graph.graphModel);
         build.accept(chain);
@@ -450,7 +450,7 @@ public final class ScriptMembersGameTest {
     }
 
     /** Builds a straight line of exec nodes from an entry. */
-    private static final class Chain {
+    static final class Chain {
         final CustomGraphModelImpl model;
         NodeModel last;
         float x = 300;
@@ -704,7 +704,7 @@ public final class ScriptMembersGameTest {
 
     // ---- the pins ----
 
-    private static List<String> inputs(NodeModel node) {
+    static List<String> inputs(NodeModel node) {
         List<String> ids = new ArrayList<>();
         for (PortModel port : node.getInputsByDisplayOrder()) {
             ids.add(port.getPortId());
@@ -790,7 +790,7 @@ public final class ScriptMembersGameTest {
         helper.succeed();
     }
 
-    private static Object constant(NodeModel node, String port) {
+    static Object constant(NodeModel node, String port) {
         var constant = node.getInputConstantsById().get(port);
         return constant == null ? null : constant.getValue();
     }
@@ -1237,17 +1237,17 @@ public final class ScriptMembersGameTest {
      * ⚠️ Read at the top, a helper finds nothing in a real save — which is how a retired-pin warning once passed its
      * test while never firing.
      */
-    private static CompoundTag saved(CompoundTag tag) {
+    static CompoundTag saved(CompoundTag tag) {
         return tag.getCompound("_additional");
     }
 
     /** An option's saved key: the value of its own pin, which LDLib2 names with a prefix. */
-    private static String optionKey(String option) {
+    static String optionKey(String option) {
         return NodeOption.PORT_ID_PREFIX + option;
     }
 
     /** The saved member node naming {@code ref}. */
-    private static CompoundTag savedNode(CompoundTag graph, String ref) {
+    static CompoundTag savedNode(CompoundTag graph, String ref) {
         ListTag nodes = saved(graph).getList("nodes", Tag.TAG_COMPOUND);
         for (int i = 0; i < nodes.size(); i++) {
             CompoundTag member = saved(nodes.getCompound(i)).getCompound("inputConstants")
@@ -1260,7 +1260,7 @@ public final class ScriptMembersGameTest {
     }
 
     /** Points a saved member node at another member name, as a rename would leave it. */
-    private static void rename(CompoundTag graph, String from, String to) {
+    static void rename(CompoundTag graph, String from, String to) {
         saved(savedNode(graph, from)).getCompound("inputConstants").getCompound(optionKey(MemberNodes.MEMBER_OPTION))
                 .putString("value", to);
     }

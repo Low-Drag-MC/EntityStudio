@@ -17,7 +17,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * <b>A member node's calls</b> — one per node (per node and executor, in a graph a crowd shares:
@@ -89,6 +91,10 @@ final class MemberCall implements ScriptCall {
      * each, found with {@link #wiredArgs}. LDLib2 puts the pin's default in its place and flags it.
      */
     private long unreadArgs;
+    /** Which arguments are put together from their node's choice and pins ({@link PinExpansion}), a bit each. */
+    private long expandingArgs;
+    /** Each expanding argument's, by index — null where none expands. */
+    private Expanded @Nullable [] expanded;
     private boolean wiredArgsKnown;
 
     /** Forgets what the node was defined for: its member's rule, and which of its pins are wired. */
@@ -166,8 +172,11 @@ final class MemberCall implements ScriptCall {
         NodeModel node = node(exec, eval);
         long wired = 0L;
         long unread = 0L;
+        long expanding = 0L;
+        Expanded[] made = null;
         for (int i = 0; i < args.size() && i < Long.SIZE; i++) {
-            String name = args.get(i).name();
+            MemberParam param = args.get(i);
+            String name = param.name();
             if (ScriptTargets.wired(node, name)) {
                 wired |= 1L << i;
             }
@@ -175,10 +184,65 @@ final class MemberCall implements ScriptCall {
             if (port != null && port.getEmbeddedValue() instanceof Constant constant && constant.isDeserializeFailed()) {
                 unread |= 1L << i;
             }
+            // a function's parameters alone: a property's value is one pin, whatever its type
+            PinExpansion<?> expansion = member instanceof MemberFunction && !param.runContext()
+                    ? PinExpansions.of(param.type()) : null;
+            if (expansion != null) {
+                expanding |= 1L << i;
+                if (made == null) {
+                    made = new Expanded[args.size()];
+                }
+                made[i] = new Expanded(expansion, name);
+            }
         }
         wiredArgs = wired;
         unreadArgs = unread;
+        expandingArgs = expanding;
+        expanded = made;
         wiredArgsKnown = true;
+    }
+
+    /**
+     * One expanding argument: what its expansion makes of the node's choice — read live, as every option is — and the
+     * pins it expanded into, each read off the call bound now.
+     */
+    private final class Expanded implements PinExpansion.Values {
+        private final PinExpansion<?> expansion;
+        private final String param;
+        /** Each pin's id by its own name, made once rather than on every read. */
+        private final Map<String, String> ids = new HashMap<>();
+
+        Expanded(PinExpansion<?> expansion, String param) {
+            this.expansion = expansion;
+            this.param = param;
+        }
+
+        @Nullable
+        Object assemble() {
+            Object choice = exec != null ? exec.getOption(param, Object.class, null)
+                    : eval.getOption(param, Object.class, null);
+            return expansion.assemble(choice, this);
+        }
+
+        @Override
+        @Nullable
+        public Object get(String name) {
+            return raw(id(name));
+        }
+
+        @Override
+        public boolean isWired(String name) {
+            return ScriptTargets.wired(node(exec, eval), id(name));
+        }
+
+        private String id(String name) {
+            String id = ids.get(name);
+            if (id == null) {
+                id = PinExpansions.pinId(param, name);
+                ids.put(name, id);
+            }
+            return id;
+        }
     }
 
     // ---- a function ----
@@ -480,6 +544,10 @@ final class MemberCall implements ScriptCall {
             // the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin
             return MemberTargets.ruleFor(param.type(), MemberNodes.graphTypeOf(node(exec, eval).getGraphModel()))
                     .target(null, context, param.type(), cache);
+        }
+        knowArgs();
+        if ((expandingArgs & 1L << index) != 0L) {
+            return expanded[index].assemble();
         }
         if (param.type().isEnum() && argUnread(index) && !argWired(index)) {
             // saved as a name the enum no longer has: LDLib2 put the pin's first constant in its place, which the

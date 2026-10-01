@@ -358,6 +358,11 @@ public final class ScriptMembers {
                         + ", which no run hands over — only a class whose target rule gives it from the run "
                         + "(MemberTargets.fromRun) can be hidden";
             }
+            if (!param.runContext() && PinExpansions.of(param.type()) != null
+                    && (param.name().equals(MemberNodes.MEMBER_OPTION) || param.name().equals(MemberNodes.MIRROR_OPTION))) {
+                return "its parameter '" + param.name() + "' expands by an option of its own name, which its node keeps "
+                        + "for itself — rename the parameter";
+            }
         }
         if (!returnsTask(function)) {
             return null;

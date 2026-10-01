@@ -1,0 +1,61 @@
+package com.lowdragmc.entitystudio.runtime.script.member;
+
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * <b>A parameter type drawn as more than one pin</b> (doc 47 §13.3) — what a choice made on the node decides: Unreal's
+ * class pin and the {@code ExposeOnSpawn} pins it puts under itself ({@code K2Node_LatentGameplayTaskCall.cpp:197}).
+ *
+ * <p>Registered against the parameter's Java type ({@link PinExpansions#register}); nothing else in the member nodes knows
+ * about it. A parameter of the type puts one option on its node, saved under the parameter's name — it decides the pins,
+ * so it is an option — and is drawn as the pins {@link #pins} gives, where the parameter stands, each saved under
+ * {@link PinExpansions#pinId}. The call is handed what {@link #assemble} makes of the choice and those pins.
+ *
+ * @param <T> the parameter's type
+ */
+public interface PinExpansion<T> {
+
+    /** What the choice is saved as. */
+    TypeHandle optionType();
+
+    /**
+     * The choice's default and editor, on the option the node made for {@code param} — labelled with the parameter's
+     * name already. The node builds it.
+     */
+    void defineOption(IOptionBuilder<?> option, MemberParam param);
+
+    /**
+     * The pins {@code choice} expands into, in order, by their own names — or null when the choice cannot be read on this
+     * side (what it names has not loaded): the node then keeps the pins it was saved with.
+     */
+    @Nullable
+    List<Pin> pins(@Nullable Object choice);
+
+    /** The argument, from the choice and what is on its pins. */
+    @Nullable
+    T assemble(@Nullable Object choice, Values values);
+
+    /**
+     * One pin a choice expands into.
+     *
+     * @param defaultValue its value while nothing is wired or written, or null for its type's
+     */
+    record Pin(String name, TypeHandle type, Component label, @Nullable Object defaultValue) {
+    }
+
+    /** What is on one parameter's pins, by their own names. */
+    interface Values {
+        /** The value on the pin, as it arrived — null for a pin this node has not got. */
+        @Nullable
+        Object get(String name);
+
+        /** Whether a wire brings it. */
+        boolean isWired(String name);
+    }
+}

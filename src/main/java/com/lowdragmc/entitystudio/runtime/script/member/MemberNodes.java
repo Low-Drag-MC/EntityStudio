@@ -135,16 +135,18 @@ public final class MemberNodes {
     // ---- the pins a node was drawn with ----
 
     /**
-     * A node's pins by id and type — what {@link #mirror} writes and a node whose member is gone draws.
-     * One line per pin, tab between the fields, so no type id can be mistaken for a separator.
+     * A node's pins by id and type — what {@link #mirror} writes and a node whose member is gone draws — and the options
+     * its parameters expand by ({@link PinExpansion}), so their choices are kept too. One line per pin, tab between the
+     * fields, so no type id can be mistaken for a separator.
      */
-    record Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs, List<String> flows) {
+    record Shape(boolean exec, @Nullable TypeHandle target, List<Pin> options, List<Pin> inputs, List<Pin> outputs,
+                 List<String> flows) {
 
         record Pin(String id, TypeHandle type) {
         }
 
         Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs) {
-            this(exec, target, inputs, outputs, List.of());
+            this(exec, target, List.of(), inputs, outputs, List.of());
         }
 
         String write() {
@@ -158,23 +160,40 @@ public final class MemberNodes {
             if (target != null) {
                 out.append("target\t").append(target.getIdentification()).append('\n');
             }
-            for (Pin pin : inputs) {
-                out.append("in\t").append(pin.id()).append('\t').append(pin.type().getIdentification()).append('\n');
-            }
-            for (Pin pin : outputs) {
-                out.append("out\t").append(pin.id()).append('\t').append(pin.type().getIdentification()).append('\n');
-            }
+            write(out, "option", options);
+            write(out, "in", inputs);
+            write(out, "out", outputs);
             return out.toString();
+        }
+
+        private static void write(StringBuilder out, String kind, List<Pin> pins) {
+            for (Pin pin : pins) {
+                out.append(kind).append('\t').append(pin.id()).append('\t').append(pin.type().getIdentification())
+                        .append('\n');
+            }
         }
 
         static Shape parse(String text) {
             boolean exec = false;
             TypeHandle target = null;
+            List<Pin> options = new ArrayList<>();
             List<Pin> inputs = new ArrayList<>();
             List<Pin> outputs = new ArrayList<>();
             List<String> flows = new ArrayList<>();
             for (String line : text.split("\n")) {
                 String[] fields = line.split("\t");
+                List<Pin> pins = switch (fields[0]) {
+                    case "option" -> options;
+                    case "in" -> inputs;
+                    case "out" -> outputs;
+                    default -> null;
+                };
+                if (pins != null) {
+                    if (fields.length > 2) {
+                        pins.add(new Pin(fields[1], TypeHandle.create(fields[2])));
+                    }
+                    continue;
+                }
                 switch (fields[0]) {
                     case "exec" -> exec = true;
                     case "flow" -> {
@@ -183,35 +202,52 @@ public final class MemberNodes {
                         }
                     }
                     case "target" -> target = fields.length > 1 ? TypeHandle.create(fields[1]) : null;
-                    case "in" -> {
-                        if (fields.length > 2) {
-                            inputs.add(new Pin(fields[1], TypeHandle.create(fields[2])));
-                        }
-                    }
-                    case "out" -> {
-                        if (fields.length > 2) {
-                            outputs.add(new Pin(fields[1], TypeHandle.create(fields[2])));
-                        }
-                    }
                     default -> {
                     }
                 }
             }
-            return new Shape(exec, target, inputs, outputs, flows);
+            return new Shape(exec, target, options, inputs, outputs, flows);
+        }
+
+        /** The pins {@code param} expanded into, as saved. */
+        List<Pin> expandedFrom(String param) {
+            String prefix = PinExpansions.pinId(param, "");
+            List<Pin> pins = new ArrayList<>();
+            for (Pin pin : inputs) {
+                if (pin.id().startsWith(prefix)) {
+                    pins.add(pin);
+                }
+            }
+            return pins;
         }
     }
 
     /**
-     * The pins a node for {@code member} is drawn with in a graph of {@code graphType} — a property's Set node's when
-     * {@code set}.
+     * The pins {@code node}, which stands for {@code member} in a graph of {@code graphType}, is drawn with — a
+     * property's Set node's when {@code set}.
      */
-    static Shape shapeOf(Member member, boolean set, Class<?> graphType) {
+    static Shape shapeOf(Member member, boolean set, Class<?> graphType, MemberNode<?> node) {
         return switch (member) {
             case MemberFunction function -> {
+                List<Shape.Pin> options = new ArrayList<>();
                 List<Shape.Pin> inputs = new ArrayList<>();
                 for (MemberParam param : function.params()) {
-                    if (!param.runContext()) {
+                    if (param.runContext()) {
+                        continue;
+                    }
+                    PinExpansion<?> expansion = PinExpansions.of(param.type());
+                    if (expansion == null) {
                         inputs.add(new Shape.Pin(param.name(), param.pin().handle()));
+                        continue;
+                    }
+                    options.add(new Shape.Pin(param.name(), expansion.optionType()));
+                    List<PinExpansion.Pin> pins = node.expanded(expansion, param);
+                    if (pins == null) {
+                        inputs.addAll(Shape.parse(node.mirror()).expandedFrom(param.name()));
+                    } else {
+                        for (PinExpansion.Pin pin : pins) {
+                            inputs.add(new Shape.Pin(PinExpansions.pinId(param.name(), pin.name()), pin.type()));
+                        }
                     }
                 }
                 List<Shape.Pin> outputs = new ArrayList<>();
@@ -230,8 +266,8 @@ public final class MemberNodes {
                         }
                     }
                 }
-                yield new Shape(!function.pure(), targetPin(function.owner(), function.isStatic(), graphType), inputs,
-                        outputs, flows);
+                yield new Shape(!function.pure(), targetPin(function.owner(), function.isStatic(), graphType), options,
+                        inputs, outputs, flows);
             }
             case MemberProperty property -> {
                 Shape.Pin value = new Shape.Pin(VALUE, property.pin().handle());
@@ -327,15 +363,36 @@ public final class MemberNodes {
                     ref.substring(ref.indexOf('#') + 1));
         }
 
+        /**
+         * The member, then the options its parameters expand by ({@link PinExpansion}) — found here, as the options are
+         * defined, since an option the node's first definition after loading leaves out loses its saved value. A member
+         * that is gone keeps the ones it was saved with.
+         */
         @Override
-        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+        protected final void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             ctx.addOption(MEMBER_OPTION, TypeHandles.STRING).withDefaultValue("").withoutConfigurator().build();
             ctx.addOption(MIRROR_OPTION, TypeHandles.STRING).withDefaultValue("").withoutConfigurator().build();
+            M member = resolve().member();
+            if (member instanceof MemberFunction function) {
+                for (MemberParam param : function.params()) {
+                    PinExpansion<?> expansion = param.runContext() ? null : PinExpansions.of(param.type());
+                    if (expansion != null) {
+                        var option = ctx.addOption(param.name(), expansion.optionType())
+                                .withDisplayName(MemberDocs.label(function, param));
+                        expansion.defineOption(option, param);
+                        option.build();
+                    }
+                }
+            } else if (member == null) {
+                for (Shape.Pin option : Shape.parse(mirror()).options()) {
+                    ctx.addOption(option.id(), option.type()).withoutConfigurator().build();
+                }
+            }
         }
 
         @Override
         protected final void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            M member = resolve().member();
+            M member = member();
             if (member != null) {
                 definePins(ctx, member);
             } else {
@@ -366,14 +423,51 @@ public final class MemberNodes {
                         .build();
             }
             for (Shape.Pin pin : shape.inputs()) {
-                IInputPortBuilder<?> port = ctx.addInputPort(pin.id(), pin.type());
-                if (!hasEditor(pin.type())) {
-                    port.withoutConfigurator();
-                }
-                port.build();
+                mirroredInput(ctx, pin);
             }
             for (Shape.Pin pin : shape.outputs()) {
                 ctx.addOutputPort(pin.id(), pin.type()).build();
+            }
+        }
+
+        /** The pins {@code param} expands into as the node's choice stands, or null to keep the ones it was saved with. */
+        @Nullable
+        final List<PinExpansion.Pin> expanded(PinExpansion<?> expansion, MemberParam param) {
+            return expansion.pins(optionValue(param.name(), Object.class, null));
+        }
+
+        /**
+         * A function's parameters' pins, in order: one each, but a parameter of a type that expands
+         * ({@link PinExpansion}) as the pins its choice gives — where it stands, so an expansion between two plain
+         * parameters is drawn between them — or as it was saved when the choice cannot be read here.
+         */
+        final void parameterPins(IPortDefinitionContext ctx, MemberFunction function) {
+            for (MemberParam param : function.params()) {
+                if (param.runContext()) {
+                    continue;
+                }
+                PinExpansion<?> expansion = PinExpansions.of(param.type());
+                if (expansion == null) {
+                    inputPin(ctx, param, MemberDocs.label(function, param), MemberDocs.doc(function, param));
+                    continue;
+                }
+                List<PinExpansion.Pin> pins = expanded(expansion, param);
+                if (pins == null) {
+                    for (Shape.Pin pin : Shape.parse(mirror()).expandedFrom(param.name())) {
+                        mirroredInput(ctx, pin);
+                    }
+                    continue;
+                }
+                for (PinExpansion.Pin pin : pins) {
+                    IInputPortBuilder<?> port = ctx.addInputPort(PinExpansions.pinId(param.name(), pin.name()), pin.type())
+                            .withDisplayName(pin.label());
+                    if (!hasEditor(pin.type())) {
+                        port.withoutConfigurator();
+                    } else if (pin.defaultValue() != null) {
+                        port.withDefaultValue(pin.defaultValue());
+                    }
+                    port.build();
+                }
             }
         }
 
@@ -484,6 +578,15 @@ public final class MemberNodes {
         if (rule.ownWhenUnwired(owner)) {
             port.withConfigurable(EsScriptTypeHandles.OWN_TARGET);
         } else {
+            port.withoutConfigurator();
+        }
+        port.build();
+    }
+
+    /** A pin as it was saved: its id and type, and nothing to type into unless the type has an editor. */
+    private static void mirroredInput(IPortDefinitionContext ctx, Shape.Pin pin) {
+        IInputPortBuilder<?> port = ctx.addInputPort(pin.id(), pin.type());
+        if (!hasEditor(pin.type())) {
             port.withoutConfigurator();
         }
         port.build();
@@ -617,11 +720,7 @@ public final class MemberNodes {
                 execPins(ctx);
             }
             targetPin(ctx, function.owner(), function.isStatic(), graphType());
-            for (MemberParam param : function.params()) {
-                if (!param.runContext()) {
-                    inputPin(ctx, param, MemberDocs.label(function, param), MemberDocs.doc(function, param));
-                }
-            }
+            parameterPins(ctx, function);
             if (function.result() != null) {
                 var port = ctx.addOutputPort(RESULT, function.result().pin().handle())
                         .withDisplayName(MemberDocs.label(function, function.result()));
@@ -637,7 +736,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberFunction function = member();
-            return function == null ? null : shapeOf(function, false, graphType());
+            return function == null ? null : shapeOf(function, false, graphType(), this);
         }
 
         @Override
@@ -733,11 +832,7 @@ public final class MemberNodes {
         protected void definePins(IPortDefinitionContext ctx, MemberFunction function) {
             execPins(ctx);
             targetPin(ctx, function.owner(), function.isStatic(), graphType());
-            for (MemberParam param : function.params()) {
-                if (!param.runContext()) {
-                    inputPin(ctx, param, MemberDocs.label(function, param), MemberDocs.doc(function, param));
-                }
-            }
+            parameterPins(ctx, function);
             ctx.addOutputPort(RESULT, function.result().pin().handle())
                     .withDisplayName(Component.translatableWithFallback("es.node.member.async_task", "Async Task"))
                     .build();
@@ -769,7 +864,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberFunction function = member();
-            return function == null ? null : shapeOf(function, false, graphType());
+            return function == null ? null : shapeOf(function, false, graphType(), this);
         }
 
         @Override
@@ -854,7 +949,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberProperty property = member();
-            return property == null ? null : shapeOf(property, false, graphType());
+            return property == null ? null : shapeOf(property, false, graphType(), this);
         }
 
         @Override
@@ -906,7 +1001,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberProperty property = member();
-            return property == null ? null : shapeOf(property, true, graphType());
+            return property == null ? null : shapeOf(property, true, graphType(), this);
         }
 
         @Override
@@ -976,7 +1071,7 @@ public final class MemberNodes {
         @Nullable
         protected Shape liveShape() {
             MemberStruct struct = member();
-            return struct == null ? null : shapeOf(struct, false, graphType());
+            return struct == null ? null : shapeOf(struct, false, graphType(), this);
         }
 
         @Override
