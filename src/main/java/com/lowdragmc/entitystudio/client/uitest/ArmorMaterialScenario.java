@@ -71,6 +71,8 @@ public class ArmorMaterialScenario implements UIScenario {
     private static final String CLOAK = "es.armor_material.cloak";
     private static final String PREFAB = "es.armor_material.prefab";
     private static final String GLINT_ON = "es.armor_material.glint_on";
+    private static final String GLINT_SPEED = "es.armor_material.glint_speed";
+    private static final String GLINT_OFF = "es.armor_material.glint_off";
 
     private static final ResourceLocation LEATHER = vanilla("textures/models/armor/leather_layer_1.png");
     private static final ResourceLocation LEATHER_OVERLAY = vanilla("textures/models/armor/leather_layer_1_overlay.png");
@@ -102,6 +104,12 @@ public class ArmorMaterialScenario implements UIScenario {
         worldSection(s);
 
         s.teardown("stop recording", ctx -> MeshDrawing.recordTextures(false));
+        s.teardown("let the glint move again", ctx -> {
+            Double speed = ctx.get(GLINT_SPEED);
+            if (speed != null) {
+                ctx.mc().options.glintSpeed().set(speed);
+            }
+        });
         s.teardownServer("remove the living studio body", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
                 if (entity instanceof StudioLivingEntity wearer) {
@@ -242,6 +250,13 @@ public class ArmorMaterialScenario implements UIScenario {
                 }).timeoutMs(20_000)
                 .waitUntil("its tree reaches the client", ctx -> stand(ctx) != null
                         && ESEntityRuntime.instance(stand(ctx), ESMount.BODY) != null)
+                // ⚠️ The glint scrolls with the wall clock (setupGlintTexturing), and how much of its bright
+                // streak lies on the chestplate swings with it — measured 2 to 34 of blue on average.
+                // Speed 0 holds it at one place, so the A/B below reads the same every run.
+                .step("hold the glint still", ctx -> {
+                    ctx.put(GLINT_SPEED, ctx.mc().options.glintSpeed().get());
+                    ctx.mc().options.glintSpeed().set(0.0);
+                })
                 .step("record what it draws", ctx -> MeshDrawing.recordTextures(true))
                 .settleMs(1200)
                 .step("photograph it with its glint", ctx -> ctx.put(GLINT_ON, EsUiTest.screenSnapshot()))
@@ -260,28 +275,47 @@ public class ArmorMaterialScenario implements UIScenario {
                             .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
                 })
                 .settleMs(800)
+                .step("photograph it without", ctx -> ctx.put(GLINT_OFF, EsUiTest.screenSnapshot()))
                 .screenshot("armor_material_world_no_glint")
+                .settleMs(400)
                 // ⚠️ Measured as the blue the glint ADDS to the same red pixels, not as "purple pixels":
-                // in daylight the glint over dyed leather is faint — measured, 12 of 255 of blue on
-                // average over pixels that have none without it — so a per-pixel colour threshold
-                // reads zero either way. Same camera, same pixels, one variable.
+                // in daylight the glint over dyed leather is faint, so a per-pixel colour threshold
+                // reads zero either way. Same camera, same pixels, one variable — and a second frame
+                // without it as the control, for how much a still scene moves on its own. Measured,
+                // held still: mean 2.1 of blue over 57% of the pixels, against exactly 0 for the
+                // control. A glint under the armor is painted over and reads the control's 0.
                 .check("the glint was on top of the armor, not under it", ctx -> {
-                    int[] with = ctx.get(GLINT_ON);
-                    int[] without = EsUiTest.screenSnapshot();
-                    long added = 0;
-                    int red = 0;
-                    for (int i = 0; i < Math.min(with.length, without.length); i++) {
-                        if (RED.test(without[i])) {
-                            red++;
-                            added += ((with[i] >> 16) & 0xFF) - ((without[i] >> 16) & 0xFF);
-                        }
-                    }
-                    double mean = red == 0 ? 0 : (double) added / red;
-                    ctx.log("red pixels without the glint " + red + "; blue the glint added there, on average " + mean);
-                    return red > 200 && mean > 4;
+                    int[] without = ctx.get(GLINT_OFF);
+                    double[] glint = blueAdded(ctx.get(GLINT_ON), without);
+                    double[] still = blueAdded(EsUiTest.screenSnapshot(), without);
+                    ctx.log("red pixels " + (int) glint[0] + "; blue added with the glint: mean " + glint[1]
+                            + ", share of pixels " + glint[2] + "; without, a frame later: mean " + still[1]
+                            + ", share " + still[2]);
+                    return glint[0] > 200 && still[2] < 0.01 && glint[1] > 1 && glint[2] > 0.25;
                 });
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE);
+    }
+
+    /**
+     * Over the pixels that are red in {@code base}: their count, the blue {@code frame} has on top of
+     * them on average, and the share of them with at least 2 more blue.
+     */
+    private static double[] blueAdded(int[] frame, int[] base) {
+        long added = 0;
+        int red = 0;
+        int raised = 0;
+        for (int i = 0; i < Math.min(frame.length, base.length); i++) {
+            if (RED.test(base[i])) {
+                red++;
+                int delta = ((frame[i] >> 16) & 0xFF) - ((base[i] >> 16) & 0xFF);
+                added += delta;
+                if (delta >= 2) {
+                    raised++;
+                }
+            }
+        }
+        return red == 0 ? new double[] {0, 0, 0} : new double[] {red, (double) added / red, (double) raised / red};
     }
 
     /** A red leather chestplate with a gold coast trim and a glint. */
