@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Everything about an ability that is not its graph</b> — Unreal's class defaults on
@@ -33,6 +34,11 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
  *       matches its own asset tags would cancel itself ({@code GameplayAbility.cpp:1001}).</li>
  *   <li>{@code blockAbilitiesWithTag} — abilities that may not <b>start</b> while this one runs.
  *       Cancel is about the past, block is about the future, and an ability usually wants both.</li>
+ *   <li>{@code sourceRequirements} / {@code targetRequirements} — what the <b>event</b> that starts it says
+ *       its instigator and its target held: Unreal's {@code SourceRequired/BlockedTags} and
+ *       {@code TargetRequired/BlockedTags}. ⚠️ Asked only of an activation an event started — a trigger,
+ *       or an activation handed an event — because only an event says who caused it and to whom
+ *       ({@code GameplayAbility.cpp:409-427}); an ability activated by name skips them.</li>
  * </ul>
  *
  * <p>And the two that are effects rather than tags, which is Unreal's real economy:
@@ -55,6 +61,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
  * @param cooldownEffect         the effect whose duration is the cooldown, or empty
  * @param additionalCosts        further effects paid alongside the cost — see the field note
  * @param net                    where it runs and what a client may ask of it — {@link AbilityNetSettings}
+ * @param sourceRequirements     what an event's instigator must and must not have held, by the event's own
+ *                               {@code instigatorTags}
+ * @param targetRequirements     what its target must and must not have held, by its {@code targetTags}
  */
 public record AbilitySettings(GameplayTagContainer assetTags,
                               GameplayTagRequirements activationRequirements,
@@ -65,7 +74,9 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                               String cooldownEffect,
                               java.util.List<String> additionalCosts,
                               java.util.List<AbilityTrigger> triggers,
-                              AbilityNetSettings net) {
+                              AbilityNetSettings net,
+                              GameplayTagRequirements sourceRequirements,
+                              GameplayTagRequirements targetRequirements) {
 
     /** No gates at all — what an ability has until an author says otherwise. */
     public static final AbilitySettings NONE = new AbilitySettings(
@@ -78,6 +89,16 @@ public record AbilitySettings(GameplayTagContainer assetTags,
                            java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers) {
         this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
                 costEffect, cooldownEffect, additionalCosts, triggers, AbilityNetSettings.DEFAULT);
+    }
+
+    /** Everything but what an event's two sides must hold, which is then nothing. */
+    public AbilitySettings(GameplayTagContainer assetTags, GameplayTagRequirements activationRequirements,
+                           GameplayTagContainer activationOwnedTags, GameplayTagContainer cancelAbilitiesWithTag,
+                           GameplayTagContainer blockAbilitiesWithTag, String costEffect, String cooldownEffect,
+                           java.util.List<String> additionalCosts, java.util.List<AbilityTrigger> triggers,
+                           AbilityNetSettings net) {
+        this(assetTags, activationRequirements, activationOwnedTags, cancelAbilitiesWithTag, blockAbilitiesWithTag,
+                costEffect, cooldownEffect, additionalCosts, triggers, net, null, null);
     }
 
     /** The six-argument form, for an ability with one cost and no extras. */
@@ -101,14 +122,28 @@ public record AbilitySettings(GameplayTagContainer assetTags,
     public AbilitySettings withTriggers(java.util.List<AbilityTrigger> replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, replacement, net);
+                additionalCosts, replacement, net, sourceRequirements, targetRequirements);
     }
 
     /** This settings with {@code replacement} as its network half. */
     public AbilitySettings withNet(AbilityNetSettings replacement) {
         return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
                 cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
-                additionalCosts, triggers, replacement);
+                additionalCosts, triggers, replacement, sourceRequirements, targetRequirements);
+    }
+
+    /** This settings with {@code replacement} as what a starting event's instigator must hold. */
+    public AbilitySettings withSourceRequirements(@Nullable GameplayTagRequirements replacement) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
+                additionalCosts, triggers, net, replacement, targetRequirements);
+    }
+
+    /** This settings with {@code replacement} as what a starting event's target must hold. */
+    public AbilitySettings withTargetRequirements(@Nullable GameplayTagRequirements replacement) {
+        return new AbilitySettings(assetTags, activationRequirements, activationOwnedTags,
+                cancelAbilitiesWithTag, blockAbilitiesWithTag, costEffect, cooldownEffect,
+                additionalCosts, triggers, net, sourceRequirements, replacement);
     }
 
     /**
@@ -147,6 +182,8 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
         additionalCosts = additionalCosts == null ? java.util.List.of() : java.util.List.copyOf(additionalCosts);
         net = net == null ? AbilityNetSettings.DEFAULT : net;
+        sourceRequirements = sourceRequirements == null ? new GameplayTagRequirements() : sourceRequirements;
+        targetRequirements = targetRequirements == null ? new GameplayTagRequirements() : targetRequirements;
         // ⚠️ Unset rows are dropped here rather than defended against everywhere downstream: an
         // editor list starts a new row empty, and a trigger that names no tag is a row an author has
         // not filled in yet, not an ability that answers to nothing.
@@ -181,6 +218,6 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         return assetTags.isEmpty() && activationRequirements.isEmpty() && activationOwnedTags.isEmpty()
                 && cancelAbilitiesWithTag.isEmpty() && blockAbilitiesWithTag.isEmpty()
                 && !hasCost() && !hasCooldown() && additionalCosts.isEmpty() && triggers.isEmpty()
-                && net.isDefault();
+                && net.isDefault() && sourceRequirements.isEmpty() && targetRequirements.isEmpty();
     }
 }

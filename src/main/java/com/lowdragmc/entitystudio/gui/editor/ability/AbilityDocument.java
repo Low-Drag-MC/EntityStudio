@@ -69,6 +69,11 @@ public class AbilityDocument implements IConfigurable {
     private final GameplayTagContainer ownedTags = new GameplayTagContainer();
     private final GameplayTagContainer cancelTags = new GameplayTagContainer();
     private final GameplayTagContainer blockTags = new GameplayTagContainer();
+    /** What a starting event's instigator and target must and must not hold — Unreal's Source / Target tags. */
+    private final GameplayTagContainer sourceRequiredTags = new GameplayTagContainer();
+    private final GameplayTagContainer sourceBlockedTags = new GameplayTagContainer();
+    private final GameplayTagContainer targetRequiredTags = new GameplayTagContainer();
+    private final GameplayTagContainer targetBlockedTags = new GameplayTagContainer();
     private String costEffect = "";
     private String cooldownEffect = "";
     private final List<String> additionalCosts = new ArrayList<>();
@@ -191,6 +196,10 @@ public class AbilityDocument implements IConfigurable {
         ownedTags.set(settings.activationOwnedTags());
         cancelTags.set(settings.cancelAbilitiesWithTag());
         blockTags.set(settings.blockAbilitiesWithTag());
+        sourceRequiredTags.set(settings.sourceRequirements().require());
+        sourceBlockedTags.set(settings.sourceRequirements().ignore());
+        targetRequiredTags.set(settings.targetRequirements().require());
+        targetBlockedTags.set(settings.targetRequirements().ignore());
         costEffect = settings.costEffect();
         cooldownEffect = settings.cooldownEffect();
         additionalCosts.clear();
@@ -216,7 +225,11 @@ public class AbilityDocument implements IConfigurable {
                 GameplayTagContainer.of(blockTags.explicit()),
                 costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers),
                 new AbilityNetSettings(netExecutionPolicy, netSecurityPolicy,
-                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly));
+                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly),
+                new GameplayTagRequirements(GameplayTagContainer.of(sourceRequiredTags.explicit()),
+                        GameplayTagContainer.of(sourceBlockedTags.explicit()), null),
+                new GameplayTagRequirements(GameplayTagContainer.of(targetRequiredTags.explicit()),
+                        GameplayTagContainer.of(targetBlockedTags.explicit()), null));
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
@@ -270,7 +283,12 @@ public class AbilityDocument implements IConfigurable {
         }));
         rows.addButton.setId("es_ability_trigger_add");
         rows.removeButton.setId("es_ability_trigger_remove");
-        triggered.addConfigurators(rows);
+        triggered.addConfigurators(rows,
+                // only an event says who caused it and to whom, so these sit with what starts it
+                tagRow("es.ability.source_required_tags", "es.ability.source_required_tags.tips", sourceRequiredTags),
+                tagRow("es.ability.source_blocked_tags", "es.ability.source_blocked_tags.tips", sourceBlockedTags),
+                tagRow("es.ability.target_required_tags", "es.ability.target_required_tags.tips", targetRequiredTags),
+                tagRow("es.ability.target_blocked_tags", "es.ability.target_blocked_tags.tips", targetBlockedTags));
         father.addConfigurators(triggered);
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);

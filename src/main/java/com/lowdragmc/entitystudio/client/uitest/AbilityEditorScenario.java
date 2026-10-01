@@ -210,6 +210,27 @@ public class AbilityEditorScenario implements UIScenario {
                     com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TRIGGER), AbilityTrigger.Source.OWNED_TAG_ADDED)));
         });
 
+        // ---- Unreal's Source / Target Required / Blocked Tags: what an event's two sides must carry ----
+        s.check("the Triggers group has the four source and target tag rows", ctx -> {
+            for (String key : SIDE_ROWS) {
+                if (tagRowNamed(ctx, key) == null) {
+                    ctx.log("no row " + key);
+                    return false;
+                }
+            }
+            return true;
+        });
+        s.step("say the instigator must carry one tag and the target must not carry another", ctx -> {
+            tagRowNamed(ctx, "es.ability.source_required_tags").setRows(List.of(SOURCE_REQUIRED));
+            tagRowNamed(ctx, "es.ability.target_blocked_tags").setRows(List.of(TARGET_BLOCKED));
+        });
+        s.settleMs(300);
+        s.check("which reached the document, each on its own side", ctx -> {
+            var settings = view(ctx).document().toSettings();
+            ctx.log("source " + settings.sourceRequirements() + ", target " + settings.targetRequirements());
+            return sidesAsWritten(settings);
+        });
+
         // ---- ⚠️ the field is the value; the list explains it ----
         // The picker used to put the tag's comment in the FIELD — "state.stunned  — cannot act" —
         // and leave the dropdown rows to LDLib2's default mapping, which is a translation-key lookup
@@ -269,7 +290,8 @@ public class AbilityEditorScenario implements UIScenario {
                     && def.settings().assetTags().hasTag(
                             com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG))
                     && def.settings().triggers().size() == 1
-                    && def.settings().triggers().getFirst().source() == AbilityTrigger.Source.OWNED_TAG_ADDED;
+                    && def.settings().triggers().getFirst().source() == AbilityTrigger.Source.OWNED_TAG_ADDED
+                    && sidesAsWritten(def.settings());
         });
 
         // ---- ⚠️⚠️ closing a clean ability asks nothing ----
@@ -295,6 +317,12 @@ public class AbilityEditorScenario implements UIScenario {
             ctx.log("trigger rows: " + triggerRows(list) + ", first answers to: "
                     + (picker == null ? null : picker.searchComponent.getValue()));
             return triggerRows(list) == 1 && picker != null && TRIGGER.equals(picker.searchComponent.getValue());
+        });
+        s.check("and so are the tags each side must carry", ctx -> {
+            int sourceRequired = rowsIn(tagRowNamed(ctx, "es.ability.source_required_tags"));
+            int targetBlocked = rowsIn(tagRowNamed(ctx, "es.ability.target_blocked_tags"));
+            ctx.log("source required rows: " + sourceRequired + ", target blocked rows: " + targetBlocked);
+            return sourceRequired == 1 && targetBlocked == 1;
         });
         s.step("edit a tag", ctx -> tagRow(ctx).addRow());
         s.settleMs(300);
@@ -515,6 +543,39 @@ public class AbilityEditorScenario implements UIScenario {
             var found = firstTagRow(child);
             if (found != null) {
                 return found;
+            }
+        }
+        return null;
+    }
+
+    private static final List<String> SIDE_ROWS = List.of("es.ability.source_required_tags",
+            "es.ability.source_blocked_tags", "es.ability.target_required_tags", "es.ability.target_blocked_tags");
+    private static final String SOURCE_REQUIRED = "team.scenario.red";
+    private static final String TARGET_BLOCKED = "state.scenario.guarding";
+
+    /** The source and target tags as the scenario typed them, and nothing on the other two rows. */
+    private static boolean sidesAsWritten(com.lowdragmc.entitystudio.core.ability.AbilitySettings settings) {
+        return settings.sourceRequirements().require().hasTag(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag.of(SOURCE_REQUIRED))
+                && settings.sourceRequirements().ignore().isEmpty()
+                && settings.targetRequirements().ignore().hasTag(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TARGET_BLOCKED))
+                && settings.targetRequirements().require().isEmpty();
+    }
+
+    /** The Details pane's tag row whose label is {@code labelKey}'s text. */
+    @Nullable
+    private static GameplayTagContainerConfigurator tagRowNamed(TestContext ctx, String labelKey) {
+        Inspector inspector = inspectorOf(view(ctx));
+        if (inspector == null) {
+            return null;
+        }
+        String wanted = net.minecraft.network.chat.Component.translatable(labelKey).getString();
+        List<GameplayTagContainerConfigurator> rows = new ArrayList<>();
+        collect(inspector, GameplayTagContainerConfigurator.class, rows);
+        for (var row : rows) {
+            if (row.label.getText().getString().equals(wanted)) {
+                return row;
             }
         }
         return null;

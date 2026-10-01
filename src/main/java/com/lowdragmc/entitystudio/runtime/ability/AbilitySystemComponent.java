@@ -2058,16 +2058,12 @@ public class AbilitySystemComponent extends ESComponent
                 || policy == NetExecutionPolicy.SERVER_INITIATED)) {
             return false;
         }
-        if (!canActivateAbility(handle)) {
+        if (!canActivateAbility(handle, event)) {
             return false;
         }
-        if (spec.isActive()) {
-            AbilityActivation running = activations.get(handle);
-            if (!net.retriggerInstancedAbility() || running == null) {
-                return false;
-            }
-            // Unreal's "Ending %s prematurely to retrigger": replicated, not cancelled
-            running.end(false, true);
+        AbilityActivation running = spec.isActive() ? activations.get(handle) : null;
+        if (spec.isActive() && (!net.retriggerInstancedAbility() || running == null)) {
+            return false;
         }
         AbilityActivation activation = AbilityActivation.of(this, spec);
         if (activation == null || !activation.hasEntry()) {
@@ -2078,6 +2074,17 @@ public class AbilitySystemComponent extends ESComponent
                     "the ability '{}' has no Activate Ability entry in its graph, so there is "
                             + "nothing to run — open the asset and add one", spec.def().id());
             return false;
+        }
+        // ⚠️ Unreal asks this before CanActivateAbility (AbilitySystemComponent_Abilities.cpp:1800), of the CDO or
+        // the instance it keeps. Here it is asked of the cast it would start, and that cast costs a graph to build,
+        // so it is asked last of the refusals — every one of them is a plain no with nothing to notify, so the order
+        // only decides what is built.
+        if (event != null && !activation.shouldRespondToEvent(event)) {
+            return false;
+        }
+        if (running != null) {
+            // Unreal's "Ending %s prematurely to retrigger": replicated, not cancelled
+            running.end(false, true);
         }
         if (policy == NetExecutionPolicy.LOCAL_ONLY || isAuthority()) {
             boolean serverKey = isAuthority() && (!key.isValidKey()
@@ -2199,6 +2206,17 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * The same, for an activation an event started: its instigator's and its target's tags are then asked
+     * about too — Unreal's {@code CanActivateAbility} with {@code SourceTags} and {@code TargetTags}, which
+     * {@code InternalTryActivateAbility} passes only with an event ({@code AbilitySystemComponent_Abilities.cpp:1813}).
+     *
+     * @param event the event starting it, or null for an activation by name, which skips those two sets
+     */
+    public boolean canActivateAbility(int handle, @Nullable GameplayEventData event) {
+        return whyNotActivate(handle, event) == null;
+    }
+
+    /**
      * <b>The same gate, as the reason</b> — {@code null} when it would pass.
      *
      * <p>⚠️⚠️ Not a second implementation: {@link #canActivateAbility} <i>is</i> this method, asked
@@ -2211,6 +2229,12 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Nullable
     public String whyNotActivate(int handle) {
+        return whyNotActivate(handle, null);
+    }
+
+    /** {@link #whyNotActivate(int)}, for an activation {@code event} started — see {@link #canActivateAbility(int, GameplayEventData)}. */
+    @Nullable
+    public String whyNotActivate(int handle, @Nullable GameplayEventData event) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return "not granted";
@@ -2232,6 +2256,14 @@ public class AbilitySystemComponent extends ESComponent
         }
         if (!settings.activationRequirements().met(ownedTags())) {
             return "tag requirements not met";
+        }
+        // only with an event: it is what says who caused this and to whom (GameplayAbility.cpp:409-427). An event
+        // that names no tags meets no requirement, as in Unreal — a tag trigger's has none to give
+        if (event != null && !settings.sourceRequirements().met(event.instigatorTags())) {
+            return "the event's instigator does not meet its source tags";
+        }
+        if (event != null && !settings.targetRequirements().met(event.targetTags())) {
+            return "the event's target does not meet its target tags";
         }
         // ⚠️ Blocked by ANOTHER ability that is running and named this one's asset tags. Asked last
         // because it is the only gate that depends on what else the body is doing.

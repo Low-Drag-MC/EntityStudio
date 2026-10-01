@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
@@ -56,6 +57,11 @@ public interface AbilityBody {
 
     /** Runs it. ⚠️ Reaching the end of this does not end the ability — see {@link GameplayAbility}. */
     void onActivate(AbilityActivation run);
+
+    /** Whether an event should start it — see {@link GameplayAbility#shouldRespondToEvent}. Asked before {@link #onActivate}. */
+    default boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+        return true;
+    }
 
     /**
      * Runs the teardown. Called exactly once, with the waits already swept.

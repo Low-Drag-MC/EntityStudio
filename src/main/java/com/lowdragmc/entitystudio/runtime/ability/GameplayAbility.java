@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+
 /**
  * <b>An ability written in Java</b> — Unreal's {@code UGameplayAbility} subclass, the half of that
  * class that is <i>not</i> a Blueprint (doc 33 §4.4).
@@ -42,6 +44,20 @@ public interface GameplayAbility {
      * @param run this cast — the same object the graph's nodes act on
      */
     void onActivate(AbilityActivation run);
+
+    /**
+     * Whether an event that names this ability's trigger should start it — Unreal's
+     * {@code ShouldAbilityRespondToEvent} ({@code GameplayAbility.cpp:578}): asked with the event before it starts,
+     * after its tag requirements, its cost and its cooldown were found met. Every event, unless overridden.
+     *
+     * <p>⚠️ Asked of a cast that has not begun — answer, do not act: nothing here should commit, wait or end it.
+     *
+     * @param run     the cast the event would start, not yet running
+     * @param payload the event
+     */
+    default boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+        return true;
+    }
 
     /**
      * It finished, however it finished. Unreal's {@code OnEndAbility}.

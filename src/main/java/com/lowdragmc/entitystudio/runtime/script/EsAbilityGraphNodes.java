@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
+import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
+import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -129,6 +133,56 @@ public final class EsAbilityGraphNodes {
         @Override
         public void execute(ExecContext ctx) {
             ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Should Ability Respond To Event</b> — Unreal's {@code K2_ShouldAbilityRespondToEvent}
+     * ({@code GameplayAbility.h:530}): asked before an event starts this ability, with the event, and answered by a
+     * {@link ReturnNode}. A graph without this entry responds to every event its triggers name.
+     *
+     * <p>⚠️ An answer, not a run: it is asked of an activation that has not started, so nothing here should
+     * commit, wait or end it — Unreal's "has no side effects". And a flow that reaches no {@code Return Node}
+     * refuses, as Unreal's override returns its result's default.
+     */
+    @NodeAttribute(name = "es_ability_should_respond_to_event", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class ShouldRespondToEvent extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The event asking — its instigator, its target, its tags and the rest. */
+        @OutputPort
+        public GameplayEventData payload;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            ScriptAnswer answer = context == null ? null : context.extra(ScriptAnswer.class);
+            ctx.setOutput("payload", answer != null && answer.question() instanceof GameplayEventData event ? event : null);
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Return Node</b> — where a run that is asked something gives its answer: Unreal's function result node.
+     * Reached anywhere else it answers nobody, and says so once.
+     */
+    @NodeAttribute(name = "es_ability_return", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class ReturnNode extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort(display = "es.node.member.return_value")
+        public boolean returnValue;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            ScriptAnswer answer = context == null ? null : context.extra(ScriptAnswer.class);
+            if (answer == null) {
+                WarnOnce.warn("ability-return-unasked", "a Return Node was reached in a run nothing asked a question "
+                        + "of — it belongs after Should Ability Respond To Event; it does nothing here");
+                return;
+            }
+            answer.answer(ctx.getBool("returnValue", false));
         }
     }
 }

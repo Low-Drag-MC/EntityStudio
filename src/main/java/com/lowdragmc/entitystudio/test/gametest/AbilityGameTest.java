@@ -1644,6 +1644,106 @@ public class AbilityGameTest {
     }
 
     /**
+     * {@code On Activate → Apply Effect(event mark) → End Ability}, asked about events by
+     * {@code Should Ability Respond To Event → Return Node(Break(payload).eventMagnitude > 1)} — or, {@code answers}
+     * off, by an entry whose flow reaches no {@code Return Node}.
+     */
+    private static CompoundTag respondingGraph(boolean answers) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(300, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, activate, "next", mark, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(600, 0));
+        wire(model, mark, "next", end, "trigger");
+        NodeModel asked = addNode(model, EsAbilityGraphNodes.ShouldRespondToEvent.class, new Vector2f(0, 300));
+        if (answers) {
+            NodeModel payload = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(model,
+                    GameplayEventData.class, new Vector2f(200, 400));
+            wire(model, asked, "payload", payload, MemberNodes.STRUCT);
+            NodeModel big = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
+                    new Vector2f(400, 400));
+            wire(model, payload, "eventMagnitude", big, "a");
+            setInputConstant(big, "b", 1f);
+            NodeModel answer = addNode(model, EsAbilityGraphNodes.ReturnNode.class, new Vector2f(600, 300));
+            wire(model, asked, "next", answer, "trigger");
+            wire(model, big, "out", answer, "returnValue");
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>A graph answers whether an event starts it</b> — Unreal's {@code K2_ShouldAbilityRespondToEvent}, a
+     * Blueprint function override: {@code Should Ability Respond To Event} hands the graph the event, a
+     * {@code Return Node} gives the answer. Activated by name, nothing is asked.
+     */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphAnswersWhetherAnEventStartsIt(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, respondingGraph(true));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+        GameplayTag tag = GameplayTag.of(EVENT_TAG);
+
+        assertEq(helper, "too small: its Return Node said no", 0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 0.5f)), EPS);
+        ticks(f.pig, 2);
+        assertEq(helper, "so it did not run", 0f, resumes(f), EPS);
+
+        assertEq(helper, "⭐ big enough: yes", 1f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 2f)), EPS);
+        ticks(f.pig, 2);
+        assertEq(helper, "and it ran", 1f, resumes(f), EPS);
+
+        assertTrue(helper, "by name it starts, unasked", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertEq(helper, "and ran again", 2f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An entry whose flow reaches no {@code Return Node} refuses every event</b> — Unreal's function override
+     * returns its result pin's default, false. By name it still starts.
+     */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphThatNeverAnswersRefusesEveryEvent(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, respondingGraph(false));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(new AbilityDef(SWING_REF, f.ability.graph(),
+                AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))), 1);
+
+        assertEq(helper, "refused", 0f, f.system.handleGameplayEvent(
+                GameplayEventData.of(GameplayTag.of(EVENT_TAG), null, null, 2f)), EPS);
+        assertTrue(helper, "by name it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertEq(helper, "and ran once", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /** The source and target tags are saved with the ability — and an ability without them writes neither. */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void theSourceAndTargetTagsAreSaved(GameTestHelper helper) {
+        AbilitySettings settings = AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))
+                .withSourceRequirements(new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                        GameplayTagContainer.parse("team.red"), GameplayTagContainer.parse("state.disguised"), null))
+                .withTargetRequirements(new com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements(
+                        GameplayTagContainer.parse("state.exposed"), GameplayTagContainer.EMPTY, null));
+        CompoundTag written = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(settings);
+        AbilitySettings back = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(written);
+        assertTrue(helper, "⭐ they came back", back.equals(settings));
+        assertTrue(helper, "with what each side requires and refuses",
+                back.sourceRequirements().ignore().equals(GameplayTagContainer.parse("state.disguised"))
+                        && back.targetRequirements().require().equals(GameplayTagContainer.parse("state.exposed")));
+        CompoundTag bare = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(AbilitySettings.NONE);
+        assertTrue(helper, "none written when there are none", !bare.contains("source") && !bare.contains("target"));
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐⭐ <b>Two abilities waiting on the same attribute both hear it change.</b>
      *
      * <p>⚠️⚠️ {@code Wait Attribute Change} was the first listener in this repo to remove itself

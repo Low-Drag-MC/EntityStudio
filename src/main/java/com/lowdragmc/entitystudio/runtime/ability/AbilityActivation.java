@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -156,6 +157,21 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     /** Whether there is anything to run at all — {@link AbilityBody#hasEntry}. */
     public boolean hasEntry() {
         return body.hasEntry();
+    }
+
+    /**
+     * Whether {@code event} should start this cast — {@link AbilityBody#shouldRespondToEvent}, asked before it
+     * begins. An answer that throws is a no, said once: an event that cannot be judged does not start anything.
+     */
+    public boolean shouldRespondToEvent(GameplayEventData event) {
+        try {
+            return body.shouldRespondToEvent(this, event);
+        } catch (RuntimeException e) {
+            WarnOnce.warn("ability-respond-threw-" + spec.def().id(),
+                    "the ability '{}' threw while deciding whether to respond to an event; it does not: {}",
+                    spec.def().id(), e.toString());
+            return false;
+        }
     }
 
     /** What this activation runs. ⚠️ Nothing in the runtime may ask what <i>kind</i> it is. */
@@ -834,8 +850,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * what an ability triggers the next one of its body's by.
      *
      * @param eventTag what happened
-     * @param payload  everything to carry — Make Gameplay Event Data; unwired names this body as the instigator and
-     *                 the target (ours: Unreal passes an empty one on)
+     * @param payload  everything to carry — Make Gameplay Event Data; an instigator or a target it leaves empty, or all
+     *                 of it unwired, is this body (ours: Unreal passes it on as it is)
      */
     @ScriptCallable
     public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {

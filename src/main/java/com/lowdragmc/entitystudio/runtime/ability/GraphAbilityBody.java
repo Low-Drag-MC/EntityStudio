@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.ScriptAnswer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +27,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> activateEntries;
     private final List<NodeModel> endEntries;
     private final List<NodeModel> commitEntries;
+    private final List<NodeModel> respondEntries;
     private final Map<String, List<NodeModel>> customScriptEvents;
 
     public GraphAbilityBody(EsScriptRunner runner) {
@@ -33,6 +36,7 @@ public final class GraphAbilityBody implements AbilityBody {
         activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
         commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
+        respondEntries = graph.entriesOf(EsAbilityGraphNodes.ShouldRespondToEvent.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
             if (node instanceof ICustomNodeModel custom
@@ -66,6 +70,17 @@ public final class GraphAbilityBody implements AbilityBody {
     @Override
     public void onActivate(AbilityActivation run) {
         runner.execute(run.context(null), activateEntries);
+    }
+
+    /** Every event, without the entry; with it, what its {@code Return Node} said — no, if it said nothing. */
+    @Override
+    public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+        if (respondEntries.isEmpty()) {
+            return true;
+        }
+        ScriptAnswer answer = new ScriptAnswer(payload);
+        runner.executeNow(run.context(answer), respondEntries);
+        return answer.yes();
     }
 
     /**

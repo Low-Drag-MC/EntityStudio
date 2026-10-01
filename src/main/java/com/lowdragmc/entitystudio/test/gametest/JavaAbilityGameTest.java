@@ -2,7 +2,10 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -61,6 +64,12 @@ public class JavaAbilityGameTest {
     private static final String FOLLOW_UP = "estest:java_follow_up";
     private static final String UNRELATED = "estest:java_unrelated";
     private static final String CHAIN_TAG = "state.chained";
+    /** Started by an event — see {@link #anEventsTagsAreCheckedAgainstTheSourceAndTargetTags} and the three after it. */
+    private static final String SIDED = "estest:java_sided";
+    private static final String PICKY = "estest:java_picky";
+    private static final String PICKY_STAYING = "estest:java_picky_staying";
+    private static final String TOUCHY = "estest:java_touchy";
+    private static final String PING = "event.java.ping";
 
     /**
      * How many times each kind of callback has run, so "it ended" has a reading.
@@ -74,6 +83,8 @@ public class JavaAbilityGameTest {
     private static final AtomicInteger ENDS = new AtomicInteger();
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
     private static final AtomicInteger EVENTS = new AtomicInteger();
+    /** How many times an ability was asked whether to respond to an event. */
+    private static final AtomicInteger ASKED = new AtomicInteger();
 
     /**
      * <b>The ability, as a project would write one.</b> Commit, do the thing, end — the three lines
@@ -149,12 +160,64 @@ public class JavaAbilityGameTest {
         }
     }
 
+    /** One that ends itself, so every event that starts it is a reading. */
+    private static class Quick implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            ACTIVATIONS.incrementAndGet();
+            run.end(false);
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            ENDS.incrementAndGet();
+        }
+    }
+
+    /** One that answers only to an event of magnitude one or more. */
+    private static class Picky extends Quick {
+        @Override
+        public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+            ASKED.incrementAndGet();
+            return payload.magnitude() >= 1f;
+        }
+    }
+
+    /** The same answer, from one that stays running. */
+    private static class PickyStaying extends Waiting {
+        @Override
+        public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+            ASKED.incrementAndGet();
+            return payload.magnitude() >= 1f;
+        }
+    }
+
+    /** One whose answer throws. */
+    private static class Touchy extends Quick {
+        @Override
+        public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+            ASKED.incrementAndGet();
+            throw new IllegalStateException("an unwired pin, as a graph would throw");
+        }
+    }
+
     private static void register() {
         GameplayAbilities.resetForTests();
         ACTIVATIONS.set(0);
         ENDS.set(0);
         CANCELLED_ENDS.set(0);
         EVENTS.set(0);
+        ASKED.set(0);
+        AbilitySettings onPing = AbilitySettings.triggeredBy(AbilityTrigger.onEvent(PING));
+        GameplayAbilities.define(SIDED, onPing
+                .withSourceRequirements(new GameplayTagRequirements(GameplayTagContainer.parse("team.red"),
+                        GameplayTagContainer.parse("state.disguised"), null))
+                .withTargetRequirements(new GameplayTagRequirements(GameplayTagContainer.parse("state.exposed"),
+                        GameplayTagContainer.EMPTY, null)), Quick::new);
+        GameplayAbilities.define(PICKY, onPing, Picky::new);
+        GameplayAbilities.define(PICKY_STAYING, onPing.withNet(new AbilityNetSettings(null, null, true, true, false)),
+                PickyStaying::new);
+        GameplayAbilities.define(TOUCHY, onPing, Touchy::new);
         GameplayAbilities.define(PLAIN, Swing::new);
         GameplayAbilities.define(WAITING, Waiting::new);
         GameplayAbilities.define(LISTENING, Listening::new);
@@ -520,6 +583,113 @@ public class JavaAbilityGameTest {
 
         assertTrue(helper, "both casts had an ability object", first != null && second != null);
         assertTrue(helper, "and they are not the same one", first != second);
+        helper.succeed();
+    }
+
+    private static GameplayEventData ping(String instigatorTags, String targetTags) {
+        return new GameplayEventData(GameplayTag.of(PING), null, null, 0f, GameplayTagContainer.parse(instigatorTags),
+                GameplayTagContainer.parse(targetTags), null, null, null, null);
+    }
+
+    /**
+     * ⭐⭐ <b>An event's two tag containers are checked against the ability's source and target tags</b> — Unreal's
+     * Source/Target Required/Blocked Tags, read off {@code InstigatorTags} and {@code TargetTags}
+     * ({@code GameplayAbility.cpp:409-427}): required means every one, blocked means any one.
+     *
+     * <p>⚠️ Only when an event starts it. Activated by name there is no source or target to check, and Unreal passes
+     * none — so the same ability that refused the bare event starts.
+     */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void anEventsTagsAreCheckedAgainstTheSourceAndTargetTags(GameTestHelper helper) {
+        Fixture f = body(helper, SIDED);
+        int handle = handle(f, SIDED);
+
+        assertEq(helper, "⚠️ an event carrying no tags lacks what both sides require", 0f,
+                f.system.handleGameplayEvent(ping("", "")), EPS);
+        assertTrue(helper, "and says which side", "the event's instigator does not meet its source tags"
+                .equals(f.system.whyNotActivate(handle, ping("", "state.exposed"))));
+        assertTrue(helper, "or the other", "the event's target does not meet its target tags"
+                .equals(f.system.whyNotActivate(handle, ping("team.red", ""))));
+        assertEq(helper, "nothing ran", 0f, ACTIVATIONS.get(), EPS);
+
+        assertEq(helper, "⭐ both sides met, it starts", 1f,
+                f.system.handleGameplayEvent(ping("team.red", "state.exposed")), EPS);
+        assertEq(helper, "a blocked tag on the instigator refuses it", 0f,
+                f.system.handleGameplayEvent(ping("team.red state.disguised", "state.exposed")), EPS);
+        assertEq(helper, "so one cast so far", 1f, ACTIVATIONS.get(), EPS);
+
+        assertTrue(helper, "⚠️ by name there is no event to check, and it starts", f.system.tryActivateAbility(handle));
+        assertEq(helper, "two casts", 2f, ACTIVATIONS.get(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A Java ability answers whether an event starts it</b> — Unreal's {@code ShouldAbilityRespondToEvent}
+     * ({@code GameplayAbility.cpp:578}): asked with the event, refusing means not starting, and an activation by name
+     * is never asked.
+     */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void aJavaAbilityAnswersWhetherAnEventStartsIt(GameTestHelper helper) {
+        Fixture f = body(helper, PICKY);
+        int handle = handle(f, PICKY);
+        GameplayTag ping = GameplayTag.of(PING);
+
+        assertEq(helper, "too small: refused", 0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 0.5f)), EPS);
+        assertEq(helper, "it was asked", 1f, ASKED.get(), EPS);
+        assertEq(helper, "and did not run", 0f, ACTIVATIONS.get(), EPS);
+
+        assertEq(helper, "⭐ big enough: it starts", 1f,
+                f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 2f)), EPS);
+        assertEq(helper, "asked again", 2f, ASKED.get(), EPS);
+        assertEq(helper, "and ran", 1f, ACTIVATIONS.get(), EPS);
+
+        assertTrue(helper, "by name it starts", f.system.tryActivateAbility(handle));
+        assertEq(helper, "⚠️ without being asked", 2f, ASKED.get(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>An event refused does not end the run it would have retriggered.</b> Unreal asks before it ends the
+     * running instance to start again ({@code AbilitySystemComponent_Abilities.cpp:1800} before {@code :1838}), so a
+     * refusal leaves the cast that is running alone — and an event it does answer ends it and starts the next.
+     */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void aRefusedEventLeavesTheRunItWouldHaveRetriggered(GameTestHelper helper) {
+        Fixture f = body(helper, PICKY_STAYING);
+        int handle = handle(f, PICKY_STAYING);
+        GameplayTag ping = GameplayTag.of(PING);
+
+        assertEq(helper, "it starts", 1f, f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 2f)), EPS);
+        var first = f.system.activation(handle);
+        assertEq(helper, "refused while running", 0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 0f)), EPS);
+        assertTrue(helper, "⚠️ and the running one was left alone", f.system.activation(handle) == first
+                && !first.hasEnded());
+        assertEq(helper, "nothing ended", 0f, ENDS.get(), EPS);
+
+        assertEq(helper, "answered while running: retriggered", 1f,
+                f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 2f)), EPS);
+        assertTrue(helper, "the first one ended", first.hasEnded() && ENDS.get() == 1);
+        assertTrue(helper, "and a second runs", f.system.activation(handle) != first && ACTIVATIONS.get() == 2);
+        helper.succeed();
+    }
+
+    /** ⚠️ <b>An answer that throws is a no</b> — and the body is not left wedged: by name it still starts. */
+    @GameTest(template = "empty", batch = "ability_event_gates")
+    @PrefixGameTestTemplate(false)
+    public static void anAnswerThatThrowsRefusesTheEvent(GameTestHelper helper) {
+        Fixture f = body(helper, TOUCHY);
+        int handle = handle(f, TOUCHY);
+
+        assertEq(helper, "refused", 0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(PING), null, null, 2f)), EPS);
+        assertTrue(helper, "after asking, without running", ASKED.get() == 1 && ACTIVATIONS.get() == 0);
+        assertTrue(helper, "by name it still starts", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and ran", 1f, ACTIVATIONS.get(), EPS);
         helper.succeed();
     }
 }

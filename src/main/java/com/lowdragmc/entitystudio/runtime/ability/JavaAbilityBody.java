@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+
 import java.util.Map;
 
 /**
@@ -26,6 +28,11 @@ public final class JavaAbilityBody implements AbilityBody {
     @Override
     public void onActivate(AbilityActivation run) {
         ability.onActivate(run);
+    }
+
+    @Override
+    public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
+        return ability.shouldRespondToEvent(run, payload);
     }
 
     @Override

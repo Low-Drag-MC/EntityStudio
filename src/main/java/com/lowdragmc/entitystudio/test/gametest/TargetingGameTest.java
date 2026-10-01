@@ -528,6 +528,9 @@ public class TargetingGameTest {
         own.removeEventListener(listening);
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
         assertEq(helper, "carrying its magnitude", 3f, heard.getFirst().magnitude(), EPS);
+        // ours: Unreal passes a payload on as it is, so an instigator and a target nobody set stay empty
+        assertTrue(helper, "⭐ who it left empty was filled in: the script's body sent it, to itself",
+                heard.getFirst().instigator() == caster && heard.getFirst().target() == caster);
 
         int queued = Targeting.queued();
         assertTrue(helper, "another async search started", script.callCustomScriptEvent("search_async"));

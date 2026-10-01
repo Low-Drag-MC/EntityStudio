@@ -55,8 +55,9 @@ public final class AbilitySystemLibrary {
      * it triggers may start there is the ability system's rule — a player's predicted ability on their own client, a
      * server-run one on the server — and a Wait Gameplay Event hears it on the copy it was sent to.
      *
-     * <p>A payload left unwired names this body as the instigator and the body told as the target — ours: Unreal passes
-     * an empty payload on as it is ({@code AbilitySystemBlueprintLibrary.cpp:82-99}).
+     * <p>An instigator the payload leaves empty is this body, and an empty target is the body told — a payload left
+     * unwired, both. Ours: Unreal passes the payload on as it is ({@code AbilitySystemBlueprintLibrary.cpp:82-99}), so a
+     * Make Gameplay Event Data that set only a magnitude reaches the ability with nobody in it.
      *
      * @param actor    who to tell
      * @param eventTag what happened
@@ -81,8 +82,8 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The event a script sends: the payload under the call's tag, or — the payload unwired — this body as the instigator
-     * and {@code told} as the target. Null when there is no tag to send under.
+     * The event a script sends: the payload under the call's tag, its empty instigator this body and its empty target
+     * {@code told}. Null when there is no tag to send under.
      */
     @Nullable
     static GameplayEventData eventFor(ScriptContext context, @Nullable Entity told, GameplayTag eventTag,
@@ -91,12 +92,14 @@ public final class AbilitySystemLibrary {
         if (tag.isNone()) {
             return null;
         }
-        return payload == null
-                ? GameplayEventData.of(tag, context.hostEntity(), told, 0f)
-                // the payload as it was made, under this call's tag — who is left empty stays empty
-                : new GameplayEventData(tag, payload.instigator(), payload.target(), payload.magnitude(),
-                payload.instigatorTags(), payload.targetTags(), payload.context(), payload.targetData(),
-                payload.optionalObject(), payload.optionalObject2());
+        if (payload == null) {
+            return GameplayEventData.of(tag, context.hostEntity(), told, 0f);
+        }
+        return new GameplayEventData(tag,
+                payload.instigator() != null ? payload.instigator() : context.hostEntity(),
+                payload.target() != null ? payload.target() : told,
+                payload.magnitude(), payload.instigatorTags(), payload.targetTags(), payload.context(),
+                payload.targetData(), payload.optionalObject(), payload.optionalObject2());
     }
 
     /**

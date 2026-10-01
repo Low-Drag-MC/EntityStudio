@@ -56,6 +56,12 @@ public final class AbilityCodec {
         tag.put("ownedTags", TagNbt.writeTags(settings.activationOwnedTags()));
         tag.put("cancelTags", TagNbt.writeTags(settings.cancelAbilitiesWithTag()));
         tag.put("blockTags", TagNbt.writeTags(settings.blockAbilitiesWithTag()));
+        if (!settings.sourceRequirements().isEmpty()) {
+            tag.put("source", TagNbt.writeRequirements(settings.sourceRequirements()));
+        }
+        if (!settings.targetRequirements().isEmpty()) {
+            tag.put("target", TagNbt.writeRequirements(settings.targetRequirements()));
+        }
         if (settings.hasCost()) {
             tag.putString("cost", settings.costEffect());
         }
@@ -106,7 +112,9 @@ public final class AbilityCodec {
                 tag.getString("cooldown"),
                 readStrings(tag, "additionalCosts"),
                 readTriggers(tag),
-                readNet(tag));
+                readNet(tag),
+                TagNbt.readRequirements(tag.getCompound("source")),
+                TagNbt.readRequirements(tag.getCompound("target")));
     }
 
     private static com.lowdragmc.entitystudio.core.ability.AbilityNetSettings readNet(CompoundTag tag) {
