@@ -13,10 +13,13 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -522,6 +525,56 @@ public class ESObject implements ESTarget {
     @ScriptCallable(name = "getMountId", pure = true)
     public String mountId() {
         return tree == null || tree.entity() == null ? "" : tree.entity().mountIdOf(tree);
+    }
+
+    /**
+     * Puts a prefab into the world — Unreal's {@code Spawn Actor from Class} ({@code K2Node_SpawnActorFromClass}): the
+     * class picked on the node, its spawn parameters the pins under it, set before its {@code Begin Play}, which runs
+     * before the node goes on.
+     *
+     * <p>⚠️ On the machine that runs it. On the server it stands on a body of its own ({@link StudioEntities}), which every
+     * player near it is told about — Unreal's actor that replicates — unless {@code serverOnly} keeps it there. On a
+     * client it goes into that client's level alone ({@link LocalPrefabs}), as Unreal's spawn on a client does. A script
+     * runs on the server and on every client that has its body, so gate the spawn on the side that should make it.
+     *
+     * @param context     the run
+     * @param prefabClass the prefab, and what to set on it first
+     * @param location    where it stands, in the level
+     * @param rotation    pitch, yaw and roll in degrees, in the level — the three {@code Set World Rotation} takes
+     * @param serverOnly  spawned on the server, told to no player — Unreal's actor with {@code Replicates} off
+     * @param instigator  who it is spawned for — Unreal's {@code Instigator}; unwired, nobody
+     * @return its root; nothing when the class could not be spawned here
+     */
+    @Nullable
+    @ScriptCallable(keywords = "spawn actor from class")
+    public static ESObject spawnPrefab(ScriptContext context,
+                                       @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass,
+                                       Vector3f location, Vector3f rotation, boolean serverOnly,
+                                       @Nullable Entity instigator) {
+        Level level = context.level();
+        if (level == null || prefabClass == null) {
+            WarnOnce.warn("spawn-prefab-class:" + (prefabClass == null ? "" : prefabClass.prefab()), level == null
+                    ? "[es] Spawn Prefab ran with no level to spawn into — an editor's document"
+                    : "[es] Spawn Prefab has no class picked, so it spawned nothing");
+            return null;
+        }
+        // built as Set World Rotation builds it, so a Get Transform's reading round-trips
+        Quaternionf inLevel = new Quaternionf().rotationYXZ((float) Math.toRadians(rotation.y),
+                (float) Math.toRadians(rotation.x), (float) Math.toRadians(rotation.z));
+        Consumer<PrefabInstance> beforeBeginPlay = spawned -> {
+            spawned.setInstigator(instigator);
+            SpawnParameters.apply(spawned, prefabClass.parameters());
+        };
+        Vec3 where = new Vec3(location.x, location.y, location.z);
+        PrefabInstance made;
+        if (level instanceof ServerLevel server) {
+            StudioEntity body = StudioEntities.spawn(server, prefabClass.prefab(), where, inLevel,
+                    StudioEntities.Options.DEFAULT.withServerOnly(serverOnly), beforeBeginPlay);
+            made = body == null ? null : ESEntityRuntime.instance(body, ESMount.BODY);
+        } else {
+            made = LocalPrefabs.spawn(level, prefabClass.prefab(), where, inLevel, beforeBeginPlay);
+        }
+        return made == null ? null : made.root();
     }
 
     /**

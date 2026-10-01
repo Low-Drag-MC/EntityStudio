@@ -277,10 +277,14 @@ tasks.register('langPrune') {
         def target = new LinkedHashMap<String, String>(s.target)
         def sidecar = new LinkedHashMap<String, String>(s.sidecar)
         doomed.each { target.remove(it); sidecar.remove(it) }
+        // and the stamps of translations already gone — removed from <lang>.json by hand
+        def stampsGone = sidecar.keySet().findAll { !target.containsKey(it) }
+        sidecar.keySet().removeAll(stampsGone)
         langWriteTarget(lang, s.source, target)
         langWriteSidecar(lang, s.source, sidecar)
         logger.lifecycle("dropped ${doomed.size()} ${lang} entries the English no longer has" +
-                (doomed.isEmpty() ? '' : ': ' + doomed.take(5).join(', ') + (doomed.size() > 5 ? ', …' : '')))
+                (doomed.isEmpty() ? '' : ': ' + doomed.take(5).join(', ') + (doomed.size() > 5 ? ', …' : '')) +
+                (stampsGone.isEmpty() ? '' : ", and ${stampsGone.size()} stamps of translations already gone"))
     }
 }
 

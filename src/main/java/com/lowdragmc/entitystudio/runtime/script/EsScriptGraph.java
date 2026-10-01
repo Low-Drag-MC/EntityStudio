@@ -96,7 +96,6 @@ public class EsScriptGraph extends BlueprintGraph {
         EsMovementNodes.init();
         EsTargetDataNodes.init();
         EsDelegateNodes.init();
-        EsSpawnNodes.init();
         MemberNodes.init();
         EsScriptTypeHandles.init();
         EsTagTypeHandles.init();
@@ -161,7 +160,6 @@ public class EsScriptGraph extends BlueprintGraph {
                 EventParams.mirrorCallers(this);
                 EsScriptNodes.mirrorRpcCallers(this);
                 EsMovementNodes.mirrorMoveGraphCallers(this);
-                SpawnClassPins.mirror(this);
                 MemberNodes.mirror(this);
                 return super.serializeNBT(provider);
             }

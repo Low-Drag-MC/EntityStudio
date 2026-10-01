@@ -110,8 +110,9 @@ public final class MemberNodes {
     }
 
     /**
-     * Before a graph is written out, every member node writes down the pins it is drawn with — see
-     * {@code SpawnClassPins.mirror} for why a node whose pins come from elsewhere must.
+     * Before a graph is written out, every member node writes down the pins it is drawn with: a node whose pins come
+     * from elsewhere — a member's table, a class an expansion reads — would come back with none of them where that is
+     * not loaded, and drop every wire on them.
      */
     public static void mirror(@Nullable GraphModel model) {
         if (model == null) {

@@ -116,7 +116,6 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -1773,9 +1772,8 @@ public final class AresWitherQueenExample {
         NodeModel which = named(model, play, notified, port, AresMoves.PULL, x, y);
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(x + 240, y));
         wire(model, which, "trueExec", server, "trigger");
-        NodeModel raise = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes.SpawnPrefab.class,
-                new Vector2f(x + 480, y));
-        setOption(raise, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION, aiming.vortex().toString());
+        NodeModel raise = addFunction(model, ESObject.class, "spawnPrefab", new Vector2f(x + 480, y));
+        setOption(raise, "prefabClass", aiming.vortex().toString());
         wire(model, point, MemberNodes.RESULT, raise, "location");
         NodeModel her = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(x + 240, y + 240));
         wire(model, her, MemberNodes.RESULT, raise, "instigator");
