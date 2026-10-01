@@ -271,6 +271,24 @@ public final class AbilityTasksGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ A task is offered where a run can hold one — an ability's graph and a character script's — and not in a
+     * calculation's, which runs through and is gone, as Unreal offers no latent node in a function.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void tasksAreOfferedWhereARunCanHoldThem(GameTestHelper helper) {
+        assertTrue(helper, "in an ability's graph",
+                com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(EsAbilityGraph.class));
+        assertTrue(helper, "in a character script's",
+                com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(
+                        com.lowdragmc.entitystudio.runtime.script.EsScriptGraph.class));
+        assertTrue(helper, "not in a calculation's",
+                !com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers.holdsTasks(
+                        com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph.class));
+        helper.succeed();
+    }
+
     /** A task with a name, which counts what the ability does to it. */
     private static final class Named implements AbilityTask {
         private final String name;

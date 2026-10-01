@@ -48,10 +48,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsCollisionQueryNodes;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -374,8 +372,7 @@ public final class WitheredGasExample {
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(260, 0));
         wire(model, activate, "next", commit, "trigger");
 
-        NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(520, 0));
-        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, montageRef);
+        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 520, 0);
         wire(model, commit, "next", play, "trigger");
 
         // ⚠️ The blow's own window opening is when the hit happens, not the key going down: the
@@ -426,8 +423,7 @@ public final class WitheredGasExample {
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(260, 0));
         wire(model, activate, "next", commit, "trigger");
 
-        NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(520, 0));
-        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, montageRef);
+        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 520, 0);
         wire(model, commit, "next", play, "trigger");
 
         // ⚠️⚠️ On the blend-in, NOT on a notify window: a notify is authored on a montage, and of
@@ -512,8 +508,7 @@ public final class WitheredGasExample {
         wire(model, commit, "next", paid, "in");
         wire(model, commit, MemberNodes.RESULT, paid, "cond");
 
-        NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(1880, -200));
-        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, montageRef);
+        NodeModel play = InputExample.playMontageAndWait(model, montageRef, 1880, -200);
         wire(model, paid, "trueExec", play, "trigger");
 
         // ⚠️ Round where it was put down, not round the body: the point the player's copy sent, read off the data

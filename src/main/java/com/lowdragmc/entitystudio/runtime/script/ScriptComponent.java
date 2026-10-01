@@ -1,10 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.montage.Montage;
-import com.lowdragmc.entitystudio.core.montage.MontageInstance;
-import com.lowdragmc.entitystudio.core.montage.MontageListener;
-import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
@@ -82,7 +78,7 @@ import java.util.List;
  * for it; the notify handler path is separate and does fire in the clip editor's preview, because
  * lighting a notify up is what that preview is for.
  */
-public class ScriptComponent extends ESComponent implements LatentHost {
+public class ScriptComponent extends ESComponent implements LatentHost, ScriptTaskHost {
 
     public static final String TYPE = "script";
 
@@ -522,7 +518,7 @@ public class ScriptComponent extends ESComponent implements LatentHost {
      * again to whatever graph comes next.
      */
     private void retireRunner() {
-        forgetLatentPlays();
+        forgetTasks();
         forgetLatentTimers();
         forgetExternalWaits();
         // closed before End Play runs: what it binds would fire into a graph that has gone
@@ -599,149 +595,70 @@ public class ScriptComponent extends ESComponent implements LatentHost {
         events.tellOwed();
     }
 
-    // ---- the Play Montage node's latent pins (doc 24 §12.8): Unreal's PlayMontageCallbackProxy ----
+    // ---- the tasks its graph started (doc 47 §13.4): Play Montage's, as Unreal's PlayMontageCallbackProxy ----
+
+    /** The tasks running for this script's graph — given back when the graph goes. */
+    private final List<ScriptTask> tasks = new ArrayList<>(0);
 
     /**
-     * A play a {@code Play Montage} node of this script made, whose events come back to that node.
-     *
-     * <p>⚠️ Keyed by the <b>player and</b> the instance id, not the id alone: ids are one player's
-     * counter, so a play on the character and a play aimed at a weapon can both be instance 1, and
-     * the second would have taken over the first's node.
+     * Holds a task and starts it. ⚠️ Refused, and the task cancelled, while the component runs no graph: nothing would
+     * take it back.
      */
-    private record LatentKey(MontagePlayer player, int instanceId) {
-    }
-
-    /**
-     * A tracked play: the node that made it, and <b>who to run that node through</b>.
-     *
-     * <p>⚠️⚠️ The host is not always this component. A {@code Play Montage} inside an <b>ability's</b>
-     * graph has to come back into that graph and has to stop coming back when the ability ends, and
-     * only the activation knows both — so the run's latent host is carried here and the resume goes
-     * through it. Without it the callback pins of every montage played by an ability would be wires
-     * that never fire, which is the quietest failure this layer has.
-     */
-    private record LatentPlay(NodeModel node, LatentHost host) {
-    }
-
-    private final Map<LatentKey, LatentPlay> latentPlays = new LinkedHashMap<>();
-    /**
-     * The listener on each player a tracked play landed on — the owner's, a weapon's. One per
-     * player, so an event knows which player's instance it names.
-     */
-    private final Map<MontagePlayer, MontageListener> latentListened = new HashMap<>();
-
-    /**
-     * ⚠️ A listener of its own per player, apart from the montage {@code Event} entries (which hear the
-     * <b>owner's</b> player through {@code MontageEvents}): a play aimed at a weapon is tracked on the weapon's
-     * player, and comes back to its node from there without the character's entries hearing it.
-     */
-    private MontageListener latentListenerOn(MontagePlayer player) {
-        return new MontageListener() {
-            @Override
-            public void onMontageBlendedIn(MontageInstance instance) {
-                // ⚠️ Unreal's OnBlendedIn. The event has always been here and there was no pin for
-                // it, so "the montage is fully on" was a moment a script could not name — the one an
-                // ability waits for before it commits to anything the animation promises.
-                resumePlay(player, instance.instanceId(), "onBlendedIn", "", false);
-            }
-
-            @Override
-            public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
-                // Unreal's PlayMontageCallbackProxy: OnMontageBlendingOut → OnInterrupted or OnBlendOut
-                resumePlay(player, instance.instanceId(), interrupted ? "onInterrupted" : "onBlendOut", "", false);
-            }
-
-            @Override
-            public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
-                // OnMontageEnded → OnCompleted only when it was not interrupted (that pin already fired)
-                resumePlay(player, instanceId, interrupted ? null : "onCompleted", "", true);
-            }
-
-            @Override
-            public void onMontageNotifyBegin(int instanceId, String notifyName, NotifyFire fire) {
-                resumePlay(player, instanceId, "onNotifyBegin", notifyName, false);
-            }
-
-            @Override
-            public void onMontageNotifyEnd(int instanceId, String notifyName, NotifyFire fire) {
-                resumePlay(player, instanceId, "onNotifyEnd", notifyName, false);
-            }
-        };
-    }
-
-    /**
-     * Remembers a play a {@code Play Montage} node of this script just made, so the montage's
-     * later events come back to that node's latent pins, and listens on the player the play landed
-     * on — the owner's or another object's alike.
-     */
-    public void trackPlay(MontagePlayer player, int instanceId, NodeModel node) {
-        trackPlay(player, instanceId, node, this);
-    }
-
-    /**
-     * The same, for a run whose graph is not this component's — an ability's.
-     *
-     * <p>⚠️ The tracking stays here even then, because the <b>listener</b> belongs to whoever is
-     * watching the player and one per component is the arrangement that already works. What the
-     * host decides is only where the event is delivered.
-     */
-    public void trackPlay(MontagePlayer player, int instanceId, NodeModel node, LatentHost host) {
-        latentPlays.put(new LatentKey(player, instanceId), new LatentPlay(node, host == null ? this : host));
-        latentListened.computeIfAbsent(player, p -> {
-            MontageListener listener = latentListenerOn(p);
-            p.addListener(listener);
-            return listener;
-        });
-    }
-
-    /**
-     * Runs the {@code Play Montage} node that made the play again, with the event as the run's
-     * extra, so it fires the matching pin ({@link EsMontageNodes.MontageCallback}). {@code pin}
-     * null means the event ends the tracking without firing anything.
-     */
-    private void resumePlay(MontagePlayer player, int instanceId, @Nullable String pin, String notifyName,
-                            boolean over) {
-        LatentKey key = new LatentKey(player, instanceId);
-        LatentPlay play = latentPlays.get(key);
-        if (play == null) {
-            return;
+    @Override
+    public boolean beginTask(ScriptTask task) {
+        if (task == null) {
+            return false;
         }
-        if (over) {
-            // before the run, not after: the run's end asks whether anything is still pending to
-            // decide whether to keep what the entries published, and this play no longer is
-            latentPlays.remove(key);
+        if (runner == null || !isActive() || !runsHere()) {
+            task.cancel();
+            return false;
         }
-        if (pin != null && isActive()) {
-            // ⚠️ Through the play's host, which is this component for a script and the activation
-            // for an ability — see LatentPlay. The host decides whether it still wants the event.
-            play.host().resume(play.node(),
-                    new EsMontageNodes.MontageCallback(play.node(), pin, instanceId, notifyName));
-        }
-        if (over) {
-            forgetIdleLatentPlayers();
+        tasks.add(task);
+        task.activate();
+        return true;
+    }
+
+    @Override
+    public void endTask(ScriptTask task) {
+        tasks.removeIf(running -> running == task);
+        task.cancel();
+        EsScriptRunner active = runner;
+        if (active != null) {
+            // a task ends after its last chain ran — a montage's On Completed — and that run kept what the entries
+            // published for it
+            active.settle();
         }
     }
 
-    /** Drops the listener on a player none of the tracked plays is on any more. */
-    private void forgetIdleLatentPlayers() {
-        Iterator<Map.Entry<MontagePlayer, MontageListener>> it = latentListened.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<MontagePlayer, MontageListener> listened = it.next();
-            boolean inUse = false;
-            for (LatentKey key : latentPlays.keySet()) {
-                inUse |= key.player() == listened.getKey();
+    @Override
+    public boolean hasTask(ScriptTask task) {
+        for (ScriptTask running : tasks) {
+            if (running == task) {
+                return true;
             }
-            if (!inUse) {
-                listened.getKey().removeListener(listened.getValue());
-                it.remove();
-            }
+        }
+        return false;
+    }
+
+    /**
+     * Runs the node's delegate chain there and then — see {@link ScriptTaskHost#fireTask}. Nothing when the component
+     * runs no graph any more, or a node of another graph: one saved over since the task was started.
+     */
+    @Override
+    public void fireTask(NodeModel node, Object extra) {
+        EsScriptRunner active = runner;
+        if (active != null && isActive() && runsHere() && node.getGraphModel() == active.graph().graphModel) {
+            active.executeNow(context(ScriptContext.timeOf(extra), extra), List.of(node));
         }
     }
 
-    private void forgetLatentPlays() {
-        latentPlays.clear();
-        latentListened.forEach(MontagePlayer::removeListener);
-        latentListened.clear();
+    /** The graph is going: its tasks are given back. Copied first — a task's cancel may end another. */
+    private void forgetTasks() {
+        if (!tasks.isEmpty()) {
+            List<ScriptTask> running = new ArrayList<>(tasks);
+            tasks.clear();
+            running.forEach(ScriptTask::cancel);
+        }
     }
 
     // ---- the latent nodes' host (doc 24 §14): Delay and the timer nodes wait on the tree's timers ----
@@ -1048,9 +965,9 @@ public class ScriptComponent extends ESComponent implements LatentHost {
             runnerEpoch++;
             index(runner);
             if (runner != null) {
-                // the chains a Delay, a montage pin, a bound event or an async search will resume read their
+                // the chains a Delay, a task, a bound event or an async search will resume read their
                 // entry's outputs
-                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !latentPlays.isEmpty()
+                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !tasks.isEmpty()
                         || !boundEvents.isEmpty() || !externalWaits.isEmpty());
                 boundEvents.open();
                 applyOverrides(runner);

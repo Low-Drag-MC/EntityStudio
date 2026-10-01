@@ -4,8 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -114,7 +114,7 @@ public final class ScriptGraphWiringGameTest {
     /**
      * The target pins: typed {@code ES Target}, which is the supertype of an object and a component,
      * so both go in — and nothing else does. An {@code Entity} is the one a script also has in hand
-     * and must not be able to aim a montage at by accident; it is not an {@code ESTarget}, so the
+     * and must not be able to aim a transform at by accident; it is not an {@code ESTarget}, so the
      * refusal is Java's, not a rule written twice.
      *
      * <p>⚠️ It used to be typed {@code ESObject} and this test asserted that a component is
@@ -132,7 +132,7 @@ public final class ScriptGraphWiringGameTest {
         NodeModel object = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 120));
         NodeModel component = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(0, 240));
         NodeModel host = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 360));
-        NodeModel play = GraphAuthoring.addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
+        NodeModel play = GraphAuthoring.addFunction(model, ESTransform.class, "setLocalPosition", new Vector2f(300, 0));
         PortModel target = GraphAuthoring.port(play, ScriptTargets.PORT, true);
         if (!EsScriptTypeHandles.TARGET.equals(target.getDataTypeHandle())) {
             helper.fail("the target pin is not typed ES Target but " + target.getDataTypeHandle());

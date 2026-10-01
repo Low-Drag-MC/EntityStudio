@@ -182,6 +182,33 @@ public final class ESGameTestHelpers {
         return set;
     }
 
+    /** A script's {@code Play Montage} — its task — at {@code x, y}, its montage left to the caller. */
+    public static NodeModel playMontage(CustomGraphModelImpl model, float x, float y) {
+        return com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask.class, "playMontage",
+                new org.joml.Vector2f(x, y));
+    }
+
+    /**
+     * What a montage task says of its play — {@code instanceId}, {@code length}, {@code key} — read off its
+     * {@code Async Task} by a Get placed under it; the value is on {@code MemberNodes.VALUE}.
+     */
+    public static NodeModel played(CustomGraphModelImpl model, NodeModel task, String property) {
+        NodeModel get = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addGetter(model,
+                com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask.class, property,
+                new org.joml.Vector2f(task.getPosition()).add(0, 260));
+        wire(model, task, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, get,
+                com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+        return get;
+    }
+
+    /** Sets {@code var} to what a montage task says of its play — see {@link #played}. */
+    public static NodeModel setPlayed(CustomGraphModelImpl model, String var, NodeModel task, String property,
+                                      float x, float y) {
+        return setFrom(model, var, played(model, task, property),
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE, x, y);
+    }
+
     // ---- core fixtures (same shapes as the JUnit suite: root → spine → arm, identity bind)
 
     public static Skeleton skeleton3() {

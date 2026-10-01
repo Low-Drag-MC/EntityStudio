@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -60,12 +59,12 @@ public final class MontageScriptGameTest {
 
         // Begin Play -> Play Montage(attack) -> played = instanceId, length = length
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(200, 0));
-        setInputConstant(play, "montage", MONTAGE_REF);
+        NodeModel play = playMontage(model, 200, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
-        NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 400, 0);
+        NodeModel setPlayed = setPlayed(model, "played", play, "instanceId", 400, 0);
         wire(model, play, "next", setPlayed, "trigger");
-        NodeModel setLength = setFrom(model, "length", play, "length", 600, 0);
+        NodeModel setLength = setPlayed(model, "length", play, "length", 600, 0);
         wire(model, setPlayed, "next", setLength, "trigger");
 
         // entries, each writing what it was told
@@ -356,6 +355,8 @@ public final class MontageScriptGameTest {
         assertTrue(helper, "the montage is playing on the weapon's blueprint", weaponBlueprint.montages().isPlaying(montage));
         assertTrue(helper, "and on the character's — the tree's first — it is not", !component.montages().isPlaying(montage));
         assertEq(helper, "a target wired to a missing object played nothing", -1, runner.variable("missing"));
+        assertEq(helper, "⭐ and said On Interrupted for it, as Unreal's proxy does when nothing plays", -1,
+                runner.variable("missInterrupted"));
         assertTrue(helper, "Get Object said so", Boolean.FALSE.equals(runner.variable("found")));
         assertTrue(helper, "the weapon's script heard the plays on the weapon — the last was its own: "
                         + weaponRunner.variable("heardId") + " vs " + weaponRunner.variable("played"),
@@ -625,20 +626,20 @@ public final class MontageScriptGameTest {
                 new Vector2f(300, 150));
         setInputConstant(weaponBlueprint, "type", "animation_blueprint");
         wire(model, weapon, MemberNodes.RESULT, weaponBlueprint, ScriptTargets.PORT);
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
-        setInputConstant(play, "montage", MONTAGE_REF);
-        wire(model, weaponBlueprint, MemberNodes.RESULT, play, ScriptTargets.PORT);
+        NodeModel play = playMontage(model, 600, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
+        wire(model, weaponBlueprint, MemberNodes.RESULT, play, "object");
         wire(model, begin, "next", play, "trigger");
-        NodeModel setVia = setFrom(model, "viaComponent", play, "instanceId", 900, 0);
+        NodeModel setVia = setPlayed(model, "viaComponent", play, "instanceId", 900, 0);
         wire(model, play, "next", setVia, "trigger");
         // the owner's own script component: not a blueprint, so the object it is on answers
         NodeModel ownScript = GraphAuthoring.addFunction(model, ESObject.class, "getComponent", new Vector2f(900, 150));
         setInputConstant(ownScript, "type", ScriptComponent.TYPE);
-        NodeModel viaScript = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(1200, 0));
-        setInputConstant(viaScript, "montage", MONTAGE_REF);
-        wire(model, ownScript, MemberNodes.RESULT, viaScript, ScriptTargets.PORT);
+        NodeModel viaScript = playMontage(model, 1200, 0);
+        setInputConstant(viaScript, "montageToPlay", MONTAGE_REF);
+        wire(model, ownScript, MemberNodes.RESULT, viaScript, "object");
         wire(model, setVia, "next", viaScript, "trigger");
-        NodeModel setViaScript = setFrom(model, "viaScript", viaScript, "instanceId", 1500, 0);
+        NodeModel setViaScript = setPlayed(model, "viaScript", viaScript, "instanceId", 1500, 0);
         wire(model, viaScript, "next", setViaScript, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -716,24 +717,27 @@ public final class MontageScriptGameTest {
         NodeModel weapon = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(0, 150));
         setInputConstant(weapon, "path", "weapon");
         wire(model, owner, MemberNodes.RESULT, weapon, ScriptTargets.PORT);
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(play, "montage", MONTAGE_REF);
-        wire(model, weapon, MemberNodes.RESULT, play, ScriptTargets.PORT);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
+        wire(model, weapon, MemberNodes.RESULT, play, "object");
         wire(model, begin, "next", play, "trigger");
-        NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 600, 0);
+        NodeModel setPlayed = setPlayed(model, "played", play, "instanceId", 600, 0);
         wire(model, play, "next", setPlayed, "trigger");
         NodeModel nobody = GraphAuthoring.addFunction(model, ESObject.class, "findObject", new Vector2f(600, 150));
         setInputConstant(nobody, "path", "nobody");
-        NodeModel miss = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
-        setInputConstant(miss, "montage", MONTAGE_REF);
-        wire(model, nobody, MemberNodes.RESULT, miss, ScriptTargets.PORT);
+        NodeModel miss = playMontage(model, 900, 0);
+        setInputConstant(miss, "montageToPlay", MONTAGE_REF);
+        wire(model, nobody, MemberNodes.RESULT, miss, "object");
         wire(model, setPlayed, "next", miss, "trigger");
         NodeModel nobodyFound = addNode(model, NotNullNode.class, new Vector2f(900, 250));
         wire(model, nobody, MemberNodes.RESULT, nobodyFound, "in");
         NodeModel setFound = setFrom(model, "found", nobodyFound, "out", 1200, 150);
         wire(model, miss, "next", setFound, "trigger");
-        NodeModel setMissing = setFrom(model, "missing", miss, "instanceId", 1500, 0);
+        NodeModel setMissing = setPlayed(model, "missing", miss, "instanceId", 1500, 0);
         wire(model, setFound, "next", setMissing, "trigger");
+        // nothing to play says On Interrupted, there and then, as Unreal's proxy does
+        NodeModel missInterrupted = setPlayed(model, "missInterrupted", miss, "instanceId", 1200, 450);
+        wire(model, miss, "onInterrupted", missInterrupted, "trigger");
         NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 400));
         wire(model, started, "next", setFrom(model, "started", started, "montage", 300, 400), "trigger");
         // Tick: the pure nodes, aimed and unaimed
@@ -763,13 +767,60 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(play, "montage", MONTAGE_REF);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
-        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
+        wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 600, 0), "trigger");
         NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, 300));
         wire(model, started, "next", setFrom(model, "heardId", started, "instanceId", 300, 300), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐ <b>Montage Play</b> — Unreal's {@code Montage_Play}, the play without callbacks (what a notify's script, which holds
+     * no task, plays with): the montage plays on the script's own blueprint, and hands back its duration at the rate it
+     * was given when asked for that.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void montagePlayPlaysWithoutCallbacks(GameTestHelper helper) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel play = addFunction(model, AnimationBlueprintComponent.class, "montagePlay", new Vector2f(300, 0));
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
+        setInputConstant(play, "inPlayRate", 2f);
+        setInputConstant(play, "returnValueType", AnimationBlueprintComponent.MontagePlayReturnType.DURATION);
+        wire(model, begin, "next", play, "trigger");
+        wire(model, play, "next", setFrom(model, "duration", play, MemberNodes.RESULT, 600, 0), "trigger");
+        CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
+        Montage montage = attack();
+        buildFloor(helper);
+        var pig = pig(helper, new net.minecraft.core.BlockPos(1, 2, 1));
+        var assets = clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true),
+                ref -> SCRIPT_REF.equals(ref) ? script : null,
+                ref -> MONTAGE_REF.equals(ref) ? montage : null);
+        var instance = MoverPrefabs.giveBody(pig, () -> {
+            ESObject root = new ESObject();
+            ScriptComponent scripted = new ScriptComponent();
+            scripted.setScriptRef(SCRIPT_REF);
+            root.addComponent(scripted);
+            AnimationBlueprintComponent fresh = new AnimationBlueprintComponent();
+            fresh.setSkeletonRef("s");
+            root.addComponent(fresh);
+            return root;
+        });
+        com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance.in(assets)
+                .host(pig).controlledBy(() -> true).adopt(instance.root());
+        AnimationBlueprintComponent own = resolveLive(instance.root().getComponent(AnimationBlueprintComponent.class));
+        ScriptComponent scripted = instance.root().getComponent(ScriptComponent.class);
+        frames = 0;
+        until(helper, pig, "Begin Play played", () -> scripted.runner() != null
+                && scripted.runner().variable("duration") != null, 3);
+        assertEq(helper, "⭐ its duration at twice the rate is half its length", montage.length() / 2f,
+                (Float) scripted.runner().variable("duration"), 1e-3f);
+        assertTrue(helper, "and it plays on the script's own blueprint", own.montages().isPlaying(montage));
+        helper.succeed();
     }
 
     /** Begin Play → Play Montage (unwired) → played. */
@@ -777,10 +828,10 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(play, "montage", MONTAGE_REF);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
-        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
+        wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 600, 0), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -993,8 +1044,8 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         setInputConstant(play, "playRate", 2f);
         wire(model, begin, "next", play, "trigger");
         NodeModel readBefore = addFunction(model, AnimationBlueprintComponent.class, "montageGetPlayRate",
@@ -1028,10 +1079,10 @@ public final class MontageScriptGameTest {
         wire(model, playing, MemberNodes.RESULT, branch, "cond");
         wire(model, tick, "next", branch, "in");
         var read = model.createVariableNode(attackVar, new Vector2f(300, 150), null, null);
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
-        model.createWire(port(play, "montage", true), read.getOutputPort());
+        NodeModel play = playMontage(model, 600, 0);
+        model.createWire(port(play, "montageToPlay", true), read.getOutputPort());
         wire(model, branch, "falseExec", play, "trigger");
-        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 900, 0), "trigger");
+        wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 900, 0), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1079,11 +1130,11 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
-        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
-        NodeModel completed = setFrom(model, "completed", play, "instanceId", 600, 300);
+        wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 600, 0), "trigger");
+        NodeModel completed = setPlayed(model, "completed", play, "instanceId", 600, 300);
         wire(model, play, "onCompleted", completed, "trigger");
         NodeModel once = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.DoOnceNode.class,
                 new Vector2f(900, 300));
@@ -1100,18 +1151,18 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(play, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, begin, "next", play, "trigger");
-        wire(model, play, "next", setFrom(model, "played", play, "instanceId", 600, 0), "trigger");
+        wire(model, play, "next", setPlayed(model, "played", play, "instanceId", 600, 0), "trigger");
         NodeModel notifyBegin = setFrom(model, "notifyBegin", play, "notifyName", 600, 150);
         wire(model, play, "onNotifyBegin", notifyBegin, "trigger");
-        wire(model, notifyBegin, "next", setFrom(model, "windowId", play, "instanceId", 900, 150), "trigger");
+        wire(model, notifyBegin, "next", setPlayed(model, "windowId", play, "instanceId", 900, 150), "trigger");
         wire(model, play, "onNotifyEnd", setFrom(model, "notifyEnd", play, "notifyName", 600, 300), "trigger");
-        wire(model, play, "onBlendOut", setFrom(model, "blendOut", play, "instanceId", 600, 450), "trigger");
-        NodeModel completed = setFrom(model, "completed", play, "instanceId", 600, 600);
+        wire(model, play, "onBlendOut", setPlayed(model, "blendOut", play, "instanceId", 600, 450), "trigger");
+        NodeModel completed = setPlayed(model, "completed", play, "instanceId", 600, 600);
         wire(model, play, "onCompleted", completed, "trigger");
-        wire(model, play, "onInterrupted", setFrom(model, "interrupted", play, "instanceId", 600, 750), "trigger");
+        wire(model, play, "onInterrupted", setPlayed(model, "interrupted", play, "instanceId", 600, 750), "trigger");
         // a Custom Script Event that only publishes its arguments; On Completed reads them long after
         NodeModel tag = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, 900));
@@ -1126,21 +1177,21 @@ public final class MontageScriptGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel playA = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(300, 0));
-        setInputConstant(playA, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
+        NodeModel playA = playMontage(model, 300, 0);
+        setInputConstant(playA, "montageToPlay", MONTAGE_REF);
         setInputConstant(playA, "startingSection", "B");
         wire(model, begin, "next", playA, "trigger");
-        NodeModel setA = setFrom(model, "playedA", playA, "instanceId", 600, 0);
+        NodeModel setA = setPlayed(model, "playedA", playA, "instanceId", 600, 0);
         wire(model, playA, "next", setA, "trigger");
-        NodeModel playB = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(900, 0));
-        setInputConstant(playB, EsMontageNodes.MONTAGE_PIN, MONTAGE_REF);
-        setInputConstant(playB, "stopAllMontages", false);
+        NodeModel playB = playMontage(model, 900, 0);
+        setInputConstant(playB, "montageToPlay", MONTAGE_REF);
+        setInputConstant(playB, "shouldStopAllMontages", false);
         wire(model, setA, "next", playB, "trigger");
-        wire(model, playB, "next", setFrom(model, "playedB", playB, "instanceId", 1200, 0), "trigger");
-        wire(model, playA, "onInterrupted", setFrom(model, "interruptedA", playA, "instanceId", 600, 300), "trigger");
-        wire(model, playA, "onCompleted", setFrom(model, "completedA", playA, "instanceId", 600, 450), "trigger");
-        wire(model, playB, "onInterrupted", setFrom(model, "interruptedB", playB, "instanceId", 1200, 300), "trigger");
-        wire(model, playB, "onCompleted", setFrom(model, "completedB", playB, "instanceId", 1200, 450), "trigger");
+        wire(model, playB, "next", setPlayed(model, "playedB", playB, "instanceId", 1200, 0), "trigger");
+        wire(model, playA, "onInterrupted", setPlayed(model, "interruptedA", playA, "instanceId", 600, 300), "trigger");
+        wire(model, playA, "onCompleted", setPlayed(model, "completedA", playA, "instanceId", 600, 450), "trigger");
+        wire(model, playB, "onInterrupted", setPlayed(model, "interruptedB", playB, "instanceId", 1200, 300), "trigger");
+        wire(model, playB, "onCompleted", setPlayed(model, "completedB", playB, "instanceId", 1200, 450), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 }

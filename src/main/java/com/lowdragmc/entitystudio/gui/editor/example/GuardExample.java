@@ -26,7 +26,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -203,7 +202,7 @@ public final class GuardExample {
         setOption(armed, EsAnimVariableNodes.TYPE_OPTION, EsAnimVariableNodes.VarKind.BOOL);
         setInputConstant(armed, "value", true);
         wire(model, server, "authority", armed, "trigger");
-        NodeModel stand = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, guardRef, 800, 0);
+        NodeModel stand = InputExample.playMontage(model, guardRef, 800, 0);
         wire(model, armed, "next", stand, "trigger");
 
         NodeModel struck = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
@@ -213,11 +212,11 @@ public final class GuardExample {
         wire(model, struck, "blocked", blocked, "cond");
         NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(520, 400));
         wire(model, blocked, "trueExec", side, "trigger");
-        NodeModel counter = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, counterRef,
+        NodeModel counter = InputExample.playMontage(model, counterRef,
                 800, 400);
         wire(model, side, "authority", counter, "trigger");
         // and back on guard as the counter lets go of the body — which lights the shield again
-        NodeModel again = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, guardRef,
+        NodeModel again = InputExample.playMontage(model, guardRef,
                 1100, 400);
         wire(model, counter, "onBlendOut", again, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

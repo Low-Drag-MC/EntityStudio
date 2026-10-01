@@ -191,6 +191,17 @@ public final class EsScriptRunner {
         this.retainExecOutputs = pending == null ? () -> false : pending;
     }
 
+    /**
+     * What is pending changed between runs — a task ended after its last delegate's chain had run: what the entries
+     * published is let go now if nothing is pending any more, rather than kept until the next run. Nothing inside a run,
+     * whose end asks anyway.
+     */
+    public void settle() {
+        if (!running) {
+            settleExecOutputs();
+        }
+    }
+
     private void settleExecOutputs() {
         boolean retain = retainExecOutputs.getAsBoolean();
         executor.retainExecOutputs(retain);

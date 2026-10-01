@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -70,10 +69,10 @@ public final class TagNodesGameTest {
         wire(model, begin, "next", addPhase, "trigger");
         NodeModel setAdded = setFrom(model, "added", addPhase, MemberNodes.RESULT, 400, 0);
         wire(model, addPhase, "next", setAdded, "trigger");
-        NodeModel play = addNode(model, EsMontageNodes.PlayMontage.class, new Vector2f(600, 0));
-        setInputConstant(play, "montage", MONTAGE_REF);
+        NodeModel play = playMontage(model, 600, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, setAdded, "next", play, "trigger");
-        NodeModel setPlayed = setFrom(model, "played", play, "instanceId", 800, 0);
+        NodeModel setPlayed = setPlayed(model, "played", play, "instanceId", 800, 0);
         wire(model, play, "next", setPlayed, "trigger");
 
         // Tick -> has = Has Tag(state.uncancelable); stateCount = Get Tag Count(state);

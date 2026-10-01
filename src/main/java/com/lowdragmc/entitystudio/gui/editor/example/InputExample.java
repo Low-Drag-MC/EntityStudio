@@ -15,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.PrintNode;
@@ -26,7 +25,10 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
+import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -313,7 +315,7 @@ public final class InputExample {
         NodeModel gateHere = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(320, 1100));
         GraphAuthoring.wire(model, pressed, "started", gateHere, "in");
         GraphAuthoring.wire(model, busyHere, MemberNodes.RESULT, gateHere, "cond");
-        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, 1100);
+        NodeModel predict = playMontage(model, montage, 560, 1100);
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
         // 2. the server: serves it under the client's key — the client owns the decision, see the javadoc.
         // Declared FIRST: a call node's pins are the entry's, so the entry has to exist to mirror.
@@ -325,8 +327,8 @@ public final class InputExample {
                 new Vector2f(1000, 1100));
         GraphAuthoring.setOption(ask, "name", RPC_ATTACK);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
-        GraphAuthoring.wire(model, predict, "key", ask, EventParams.portId(0));
-        NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, 1450);
+        GraphAuthoring.wire(model, played(model, predict, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
+        NodeModel serve = playMontage(model, montage, 620, 1450);
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
         // 3. the window: every copy hears it; the server is where a hit would be judged
@@ -368,8 +370,8 @@ public final class InputExample {
         // can listen to Started because it has no chord: its None → Triggered raises both.
         GraphAuthoring.wire(model, pressed, "triggered", gateHere, "in");
         GraphAuthoring.wire(model, busyHere, MemberNodes.RESULT, gateHere, "cond");
-        NodeModel predict = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 560, y);
-        GraphAuthoring.setInputConstant(predict, "startAt", starts[0]);
+        NodeModel predict = playMontage(model, montage, 560, y);
+        GraphAuthoring.setInputConstant(predict, "startingPosition", starts[0]);
         GraphAuthoring.wire(model, gateHere, "falseExec", predict, "trigger");
         // the server: serves it under the client's key, from the section the client asked for.
         // Two declared parameters — the key it was predicted under and where it started — where this
@@ -383,13 +385,13 @@ public final class InputExample {
                 new Vector2f(1200, y));
         GraphAuthoring.setOption(ask, "name", RPC_DODGE);
         GraphAuthoring.wire(model, predict, "next", ask, "trigger");
-        GraphAuthoring.wire(model, predict, "key", ask, EventParams.portId(0));
+        GraphAuthoring.wire(model, played(model, predict, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
         GraphAuthoring.setInputConstant(ask, EventParams.portId(1), starts[0]);
         y += 350;
-        NodeModel serve = montageNode(model, EsMontageNodes.PlayMontage.class, montage, 620, y);
+        NodeModel serve = playMontage(model, montage, 620, y);
         GraphAuthoring.wire(model, request, "next", serve, "trigger");
         GraphAuthoring.wire(model, request, EventParams.portId(0), serve, "predictionKey");
-        GraphAuthoring.wire(model, request, EventParams.portId(1), serve, "startAt");
+        GraphAuthoring.wire(model, request, EventParams.portId(1), serve, "startingPosition");
     }
 
     /** Declares an rpc entry's parameters, the way the list on the node writes them. */
@@ -397,13 +399,33 @@ public final class InputExample {
         GraphAuthoring.setOption(entry, EventParams.OPTION, EventParams.write(java.util.List.of(params)));
     }
 
-    /** A montage node with its montage pin's constant set; an empty one means "any montage". */
-    static NodeModel montageNode(CustomGraphModelImpl model,
-                                         Class<? extends com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node> type,
-                                         String montage, float x, float y) {
-        NodeModel node = GraphAuthoring.addNode(model, type, new Vector2f(x, y));
-        GraphAuthoring.setInputConstant(node, EsMontageNodes.MONTAGE_PIN, montage);
+    /** A script's {@code Play Montage} with its montage set, on the script's own body. */
+    static NodeModel playMontage(CustomGraphModelImpl model, String montage, float x, float y) {
+        NodeModel node = GraphAuthoring.addFunction(model, PlayMontageTask.class, "playMontage", new Vector2f(x, y));
+        GraphAuthoring.setInputConstant(node, MONTAGE_TO_PLAY, montage);
         return node;
+    }
+
+    /** An ability's {@code Play Montage And Wait} with its montage set, on the ability's own body. */
+    static NodeModel playMontageAndWait(CustomGraphModelImpl model, String montage, float x, float y) {
+        NodeModel node = GraphAuthoring.addFunction(model, PlayMontageAndWaitTask.class, "playMontageAndWait",
+                new Vector2f(x, y));
+        GraphAuthoring.setInputConstant(node, MONTAGE_TO_PLAY, montage);
+        return node;
+    }
+
+    /** The montage pin of both montage tasks — their {@code montageToPlay} parameter, Unreal's {@code MontageToPlay}. */
+    static final String MONTAGE_TO_PLAY = "montageToPlay";
+
+    /**
+     * What a montage task's play was filed under — {@code key}, {@code instanceId}, {@code length} — read off its
+     * {@code Async Task}, as Unreal's proxy's own properties are.
+     */
+    static NodeModel played(CustomGraphModelImpl model, NodeModel task, String property) {
+        Vector2f at = new Vector2f(task.getPosition()).add(0, 260);
+        NodeModel get = GraphAuthoring.addGetter(model, PlayMontageTask.class, property, at);
+        GraphAuthoring.wire(model, task, MemberNodes.RESULT, get, ScriptTargets.PORT);
+        return get;
     }
 
     /**
@@ -414,7 +436,7 @@ public final class InputExample {
         NodeModel node = GraphAuthoring.addFunction(model,
                 com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class, function,
                 new Vector2f(x, y));
-        GraphAuthoring.setInputConstant(node, EsMontageNodes.MONTAGE_PIN, montage);
+        GraphAuthoring.setInputConstant(node, "montage", montage);
         return node;
     }
 

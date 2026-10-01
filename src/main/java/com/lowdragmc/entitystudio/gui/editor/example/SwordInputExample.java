@@ -22,7 +22,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -473,7 +472,7 @@ public final class SwordInputExample {
         // nothing in the way: the first stage — aimed at whatever is near — or the draw
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
         NodeModel aimed = aim(model, isArmed, "trueExec", 820, y);
-        NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 2040, y);
+        NodeModel first = InputExample.playMontage(model, montages.light(), 2040, y);
         setInputConstant(first, "startingSection", "1");
         wire(model, aimed, PortIds.out(3), first, "trigger");
         NodeModel askFirst = callServer(model, first, "next", RPC_LIGHT, 2580, y);
@@ -688,7 +687,7 @@ public final class SwordInputExample {
         }
         NodeModel busy = branch(model, pressed, "started", blocked, "out", 320, y);
         NodeModel isArmed = branch(model, busy, "falseExec", armed, "value", 560, y);
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 820, y);
+        NodeModel play = InputExample.playMontage(model, montages.heavy(), 820, y);
         setInputConstant(play, "startingSection", HEAVY_SECTION);
         wire(model, isArmed, "trueExec", play, "trigger");
         NodeModel askHeavy = callServer(model, play, "next", RPC_HEAVY, 1360, y);
@@ -719,7 +718,7 @@ public final class SwordInputExample {
         wire(model, inFirst, "out", canFinish, "in2");
         NodeModel finish = branch(model, busy, "trueExec", canFinish, "out", 560, cy);
         // a new play, which ends the light chain — Play Montage stops the group's other montages
-        NodeModel finisher = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 820, cy);
+        NodeModel finisher = InputExample.playMontage(model, montages.heavy(), 820, cy);
         setInputConstant(finisher, "startingSection", FINISHER_SECTION);
         wire(model, finish, "trueExec", finisher, "trigger");
         // a new play ends the light chain, and with it the stage's tag window
@@ -771,7 +770,7 @@ public final class SwordInputExample {
         wire(model, moving, "out", section, "cond");
         setInputConstant(section, "ifTrue", DODGE_F);
         setInputConstant(section, "ifFalse", DODGE_B);
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.dodge(), 820, y);
+        NodeModel play = InputExample.playMontage(model, montages.dodge(), 820, y);
         wire(model, section, "out", play, "startingSection");
         wire(model, isArmed, "trueExec", play, "trigger");
         NodeModel askDodge = callServer(model, play, "next", RPC_DODGE, 1360, y);
@@ -788,14 +787,14 @@ public final class SwordInputExample {
         // and reads their declared pins — p0 the key, p1 the section, p2 (light only) the jump flag.
         // draw / sheathe: play under the client's key, and record the state the client predicted
         NodeModel drawRequest = place(entries.get(RPC_DRAW), 0, y);
-        NodeModel serveDraw = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.draw(), 620, y);
+        NodeModel serveDraw = InputExample.playMontage(model, montages.draw(), 620, y);
         wire(model, drawRequest, "next", serveDraw, "trigger");
         wire(model, drawRequest, EventParams.portId(0), serveDraw, "predictionKey");
         setArmed(model, whenPlayed(model, serveDraw, 920, y), "trueExec", true, 1160, y);
 
         y += 360;
         NodeModel sheatheRequest = place(entries.get(RPC_SHEATHE), 0, y);
-        NodeModel serveSheathe = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.sheathe(), 620, y);
+        NodeModel serveSheathe = InputExample.playMontage(model, montages.sheathe(), 620, y);
         wire(model, sheatheRequest, "next", serveSheathe, "trigger");
         wire(model, sheatheRequest, EventParams.portId(0), serveSheathe, "predictionKey");
         setArmed(model, whenPlayed(model, serveSheathe, 920, y), "trueExec", false, 1160, y);
@@ -813,7 +812,7 @@ public final class SwordInputExample {
         // the one the component replicates back — to every client, the predicting one included — is
         // this one. A client cannot lunge onto anything the server did not find near it.
         NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
-        NodeModel serveLight = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.light(), 1980, y + 200);
+        NodeModel serveLight = InputExample.playMontage(model, montages.light(), 1980, y + 200);
         wire(model, lightRequest, EventParams.portId(1), serveLight, "startingSection");
         wire(model, lightRequest, EventParams.portId(0), serveLight, "predictionKey");
         wire(model, aimed, PortIds.out(3), serveLight, "trigger");
@@ -821,7 +820,7 @@ public final class SwordInputExample {
         if (montages.heavy() != null) {
             y += 800;
             NodeModel heavyRequest = place(entries.get(RPC_HEAVY), 0, y);
-            NodeModel serveHeavy = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.heavy(), 620, y);
+            NodeModel serveHeavy = InputExample.playMontage(model, montages.heavy(), 620, y);
             wire(model, heavyRequest, "next", serveHeavy, "trigger");
             wire(model, heavyRequest, EventParams.portId(0), serveHeavy, "predictionKey");
             wire(model, heavyRequest, EventParams.portId(1), serveHeavy, "startingSection");
@@ -842,7 +841,7 @@ public final class SwordInputExample {
 
         y += 400;
         NodeModel dodgeRequest = place(entries.get(RPC_DODGE), 0, y);
-        NodeModel serveDodge = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.dodge(), 620, y);
+        NodeModel serveDodge = InputExample.playMontage(model, montages.dodge(), 620, y);
         wire(model, dodgeRequest, "next", serveDodge, "trigger");
         wire(model, dodgeRequest, EventParams.portId(0), serveDodge, "predictionKey");
         wire(model, dodgeRequest, EventParams.portId(1), serveDodge, "startingSection");
@@ -889,7 +888,7 @@ public final class SwordInputExample {
         setInputConstant(waiting, "b", 0f);
         NodeModel cutIn = branch(model, mine, "trueExec", waiting, "out", 1040, y + 1200);
         NodeModel spent = setBuffer(model, cutIn, "trueExec", 0f, 1280, y + 1200);
-        NodeModel firstStage = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+        NodeModel firstStage = InputExample.playMontage(model,
                 montages.light(), 1560, y + 1200);
         setInputConstant(firstStage, "startingSection", "1");
         wire(model, spent, "next", firstStage, "trigger");
@@ -1058,7 +1057,7 @@ public final class SwordInputExample {
      */
     private static NodeModel whenPlayed(CustomGraphModelImpl model, NodeModel play, float x, float y) {
         NodeModel played = addNode(model, GreaterThanNode.class, new Vector2f(x, y + 140));
-        wire(model, play, "instanceId", played, "a");
+        wire(model, InputExample.played(model, play, "instanceId"), MemberNodes.VALUE, played, "a");
         setInputConstant(played, "b", 0f);
         return branch(model, play, "next", played, "out", x, y);
     }
@@ -1066,7 +1065,7 @@ public final class SwordInputExample {
     /** Play the draw, note the state, tell the server — from a sheathed body. */
     private static void drawChain(CustomGraphModelImpl model, NodeModel from, String port, Montages montages,
                                   float x, float y) {
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.draw(), x, y);
+        NodeModel play = InputExample.playMontage(model, montages.draw(), x, y);
         wire(model, from, port, play, "trigger");
         NodeModel played = whenPlayed(model, play, x + 300, y);
         NodeModel noted = setArmed(model, played, "trueExec", true, x + 540, y);
@@ -1075,7 +1074,7 @@ public final class SwordInputExample {
 
     private static void sheatheChain(CustomGraphModelImpl model, NodeModel from, String port, Montages montages,
                                      float x, float y) {
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montages.sheathe(), x, y);
+        NodeModel play = InputExample.playMontage(model, montages.sheathe(), x, y);
         wire(model, from, port, play, "trigger");
         NodeModel played = whenPlayed(model, play, x + 300, y);
         NodeModel noted = setArmed(model, played, "trueExec", false, x + 540, y);
@@ -1098,7 +1097,7 @@ public final class SwordInputExample {
     /** The prediction key: from the play that made it, or zero when nothing was predicted here. */
     private static void key(CustomGraphModelImpl model, NodeModel ask, @Nullable NodeModel keyFrom) {
         if (keyFrom != null) {
-            wire(model, keyFrom, "key", ask, EventParams.portId(0));
+            wire(model, InputExample.played(model, keyFrom, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
         } else {
             setInputConstant(ask, EventParams.portId(0), 0);
         }

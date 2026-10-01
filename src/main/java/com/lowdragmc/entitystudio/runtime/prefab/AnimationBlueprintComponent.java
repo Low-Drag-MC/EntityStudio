@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -24,6 +25,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageReplication;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -47,6 +49,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.util.StringRepresentable;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -1197,6 +1200,51 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     // A montage pin left empty means every montage, as Unreal's null does; one naming a montage the library cannot
     // resolve is NOT "every montage" — that is how a Stop Montage whose asset was renamed would stop everything the body
     // plays — and the call is dropped and said once.
+
+    /** What {@link #montagePlay} hands back — Unreal's {@code EMontagePlayReturnType}. */
+    public enum MontagePlayReturnType implements StringRepresentable {
+        /** The montage's length. */
+        MONTAGE_LENGTH("montage_length"),
+        /** How long it plays for at the rate it was given. */
+        DURATION("duration");
+
+        private final String name;
+
+        MontagePlayReturnType(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return name;
+        }
+    }
+
+    /**
+     * Plays a montage — Unreal's {@code Montage_Play}: no callbacks, so it works where a task cannot be held (a notify's
+     * script); {@code Play Montage} is the one that calls back. Under a prediction key where a play wants one.
+     *
+     * @param montageToPlay          the montage
+     * @param inPlayRate             how fast
+     * @param returnValueType        what to hand back
+     * @param inTimeToStartMontageAt where to start, in seconds
+     * @param stopAllMontages        stop whatever else plays in the montage's group first
+     * @return the montage's length or its duration, as asked; 0 when nothing played
+     */
+    @ScriptCallable(category = "es_montage")
+    public float montagePlay(ScriptContext context,
+                             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
+                             @ScriptPin(defaultValue = "1") float inPlayRate, MontagePlayReturnType returnValueType,
+                             float inTimeToStartMontageAt, @ScriptPin(defaultValue = "true") boolean stopAllMontages) {
+        var played = MontagePlays.play(context, this, montageToPlay, inPlayRate,
+                inTimeToStartMontageAt, "", stopAllMontages, 0,
+                RootMotionMix.DEFAULT, "Montage Play");
+        if (!played.played()) {
+            return 0f;
+        }
+        return returnValueType == MontagePlayReturnType.DURATION && inPlayRate != 0f
+                ? played.length() / Math.abs(inPlayRate) : played.length();
+    }
 
     /**
      * Blends a montage out — Unreal's {@code Montage_Stop}: the playing instance of the montage named, or every playing

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -80,6 +81,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * is cleared by owner in one sweep, a subscription has to be handed its own listener back.
      */
     private final List<ScriptTask> tasks = new ArrayList<>();
+
+    /**
+     * Told when the ability is cancelled, before it ends — Unreal's {@code OnGameplayAbilityCancelled}: what a task that
+     * must answer a cancel its own way listens to ({@code Play Montage And Wait} stops its montage and says
+     * {@code On Interrupted}).
+     */
+    public final MulticastDelegate<Void> onGameplayAbilityCancelled = new MulticastDelegate<>();
 
     /**
      * The event that started this, when a trigger did — Unreal's {@code CurrentEventData}
@@ -429,6 +437,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
         if (cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, true);
+        }
+        if (cancelled && !onGameplayAbilityCancelled.isEmpty()) {
+            // while it is still whole, before its end — Unreal's CancelAbility (GameplayAbility.cpp:759-761)
+            onGameplayAbilityCancelled.broadcast(null);
         }
         ended = true;
         this.cancelled = cancelled;

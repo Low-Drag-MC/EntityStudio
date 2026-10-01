@@ -414,9 +414,8 @@ public final class EsMpFixtures {
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, owned,
                 com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, branch, "cond");
 
-        var play = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 0));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(play, "montage", montageRef);
+        var play = com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.playMontage(model, 400, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(play, "montageToPlay", montageRef);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, branch, "trueExec", play, "trigger");
         // ⚠️ The entry first: a call node's argument pins are the entry's declaration, mirrored, so
         // one built after its caller would leave it with nothing to wire.
@@ -434,16 +433,19 @@ public final class EsMpFixtures {
                 com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.CallServerRpc.class, new org.joml.Vector2f(800, 0));
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(call, "name", "attack");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "next", call, "trigger");
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, play, "key", call, keyPin);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model,
+                com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.played(model, play, "key"),
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE, call, keyPin);
         var setSent = setVar(model, "sent", call, "sent", 1000, 0);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, call, "next", setSent, "trigger");
 
-        var serve = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class, new org.joml.Vector2f(400, 400));
-        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(serve, "montage", montageRef);
+        var serve = com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.playMontage(model, 400, 400);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(serve, "montageToPlay", montageRef);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, "next", serve, "trigger");
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, attack, keyPin, serve, "predictionKey");
-        var setServed = setVar(model, "served", serve, "instanceId", 700, 400);
+        var setServed = setVar(model, "served",
+                com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.played(model, serve, "instanceId"),
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.VALUE, 700, 400);
         com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, serve, "next", setServed, "trigger");
 
         var started = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,

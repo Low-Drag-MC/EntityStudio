@@ -240,6 +240,16 @@ public final class MemberTargets {
         };
     }
 
+    /** {@code rule}, offered in every kind of graph but {@code graphType} and its own kinds. */
+    public static Rule notIn(Class<?> graphType, Rule rule) {
+        return new Forwarding(rule) {
+            @Override
+            public boolean availableIn(Class<?> type) {
+                return !graphType.isAssignableFrom(type) && rule.availableIn(type);
+            }
+        };
+    }
+
     /**
      * <b>What a node found last time</b>, kept for its next call — one per member node (per node and executor, in a
      * graph a crowd shares: {@link MemberCallScope}), so a script calling a component's method every tick does not

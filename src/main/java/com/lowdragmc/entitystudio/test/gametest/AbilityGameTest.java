@@ -23,7 +23,6 @@ import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -1114,11 +1113,8 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class,
-                new Vector2f(300, 0));
-        setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
-                MONTAGE_REF);
+        NodeModel play = playMontage(model, 300, 0);
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
         setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
@@ -1138,9 +1134,9 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel play = addNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class, new Vector2f(300, 0));
-        setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
-                MONTAGE_REF);
+        NodeModel play = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
+                "playMontageAndWait", new Vector2f(300, 0));
+        setInputConstant(play, "montageToPlay", MONTAGE_REF);
         setInputConstant(play, "stopWhenAbilityEnds", stopWhenAbilityEnds);
         wire(model, activate, "next", play, "trigger");
         NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
@@ -1226,10 +1222,60 @@ public class AbilityGameTest {
         ticks(f.pig, 3);
         assertTrue(helper, "the montage is playing", playing(f));
 
-        f.system.endAbility(handle, true);
+        f.system.endAbility(handle, false);
         ticks(f.pig, 2);
 
         assertTrue(helper, "and it is still playing, because this one said so", playing(f));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>Nothing to play says On Cancelled</b> — Unreal's {@code Activate} ({@code AbilityTask_PlayMontageAndWait.cpp:177-184}):
+     * a montage the library has not got is not a wait that hangs for ever.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMontageTaskWithNothingToPlaySaysCancelled(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel play = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask.class,
+                "playMontageAndWait", new Vector2f(300, 0));
+        setInputConstant(play, "montageToPlay", "file(./ldlib2/assets/entitystudio/montages/nowhere.es_montage.nbt)");
+        wire(model, activate, "next", play, "trigger");
+        NodeModel hurt = addApplyEffectToSelf(model, new Vector2f(600, 0));
+        setInputConstant(hurt, EFFECT_CLASS_PIN, DAMAGE_REF);
+        wire(model, play, "onCancelled", hurt, "trigger");
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_task_nowhere",
+                model.serializeNBT(Platform.getFrozenRegistry())), 1);
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 2);
+        assertEq(helper, "⭐ On Cancelled fired, at once", 19f, health(f), EPS);
+        assertTrue(helper, "and nothing plays", !playing(f));
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A cancel stops it whatever {@code stopWhenAbilityEnds} says</b> — Unreal's {@code OnGameplayAbilityCancelled}
+     * ({@code AbilityTask_PlayMontageAndWait.cpp:67-83}): the flag is about an ability that ends; one taken away stops
+     * its montage and says {@code On Interrupted}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCancelledAbilityStopsItsMontageWhateverItSaid(GameTestHelper helper) {
+        Fixture f = montageFixture(helper);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(AbilityDef.of("estest:montage_task", montageTaskGraph(false)), 1);
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        ticks(f.pig, 3);
+        assertTrue(helper, "the montage is playing", playing(f));
+
+        f.system.endAbility(handle, true);
+        ticks(f.pig, 2);
+
+        assertTrue(helper, "⭐ cancelled, it stopped", !playing(f));
         helper.succeed();
     }
 

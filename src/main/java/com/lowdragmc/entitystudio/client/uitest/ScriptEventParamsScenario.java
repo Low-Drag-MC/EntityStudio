@@ -96,7 +96,7 @@ public class ScriptEventParamsScenario implements UIScenario {
                     view.getPositionX() + view.getSizeWidth() - 720f, view.getPositionY() + 640f)));
             // ⚠️ and the Play Montage out from under the event's parameter list: its pins are labelled (On Blended In,
             // Stop All Montages…), and a node that wide at its saved place covered the + a click is aimed at
-            nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class).setPosition(
+            nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallTask.class).setPosition(
                     container.worldToLocalLayoutOffset(new Vector2f(view.getPositionX() + 60f, view.getPositionY() + 520f)));
             view.clearAllSelected();
             view.addSelected(eventModel(ctx));
@@ -114,7 +114,7 @@ public class ScriptEventParamsScenario implements UIScenario {
                 .step("select the Play Montage node", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
                     view.clearAllSelected();
-                    view.addSelected(nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class));
+                    view.addSelected(nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallTask.class));
                 })
                 .settleMs(400)
                 // ⚠️ The pin's own editor on the node body (a PortConstantEditorElement), not an option
@@ -203,13 +203,13 @@ public class ScriptEventParamsScenario implements UIScenario {
         s.group("a wired target pin drops the hint", g -> g
                 .step("wire Get Owner into the Play Montage target", ctx -> {
                     GraphView view = scriptView(ctx).getCurrentView();
-                    NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+                    NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallTask.class);
                     NodeModel owner = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(
                             graphModel(ctx), com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getOwner",
                             new Vector2f(play.getPosition().x - 260f, play.getPosition().y + 60f));
                     com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(graphModel(ctx),
                             owner, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, play,
-                            com.lowdragmc.entitystudio.runtime.script.ScriptTargets.PORT);
+                            "object");
                     view.clearAllSelected();
                     view.addSelected(play);
                 })
@@ -315,7 +315,7 @@ public class ScriptEventParamsScenario implements UIScenario {
         // USED, not merely identified — clicked on the node body, and a selector dialog has to come up.
         s.step("bring the Play Montage node into the canvas and select it", ctx -> {
             GraphView view = scriptView(ctx).getCurrentView();
-            NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+            NodeModel play = nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallTask.class);
             // clear of the event node, the notify entry below it and the canvas's bottom edge: the node is tall
             play.setPosition(view.getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(
                     view.getPositionX() + 700f, view.getPositionY() + 250f)));
@@ -325,7 +325,7 @@ public class ScriptEventParamsScenario implements UIScenario {
         float[] pickAt = new float[2];
         s.step("slide the montage pin's picker box into the canvas", ctx ->
                         revealOnCanvas(ctx, "#es_asset_pick", pinIndex(ctx, "#es_asset_pick"),
-                                nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class)))
+                                nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallTask.class)))
                 .settleMs(250)
                 .check("it is on the canvas", ctx -> onCanvas(ctx, "#es_asset_pick", pinIndex(ctx, "#es_asset_pick")))
                 .step("hover it", ctx -> {
@@ -577,13 +577,12 @@ public class ScriptEventParamsScenario implements UIScenario {
         ESGameTestHelpers.wire(model, event, "next", call, "trigger");
         call.setPosition(new Vector2f(700, 0));
         // a Play Montage, for the montage pin's control — see the group that selects it
-        NodeModel play = ESGameTestHelpers.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.PlayMontage.class);
+        NodeModel play = ESGameTestHelpers.playMontage(model, 0, 500);
         // ⚠️ With a montage chosen, as every saved node in the field has: a constant that has been
         // through a save carries its Java type, and that is what decided the control — a fresh pin
         // drew the picker and a loaded one a text box
-        ESGameTestHelpers.setInputConstant(play, com.lowdragmc.entitystudio.runtime.script.EsMontageNodes.MONTAGE_PIN,
+        ESGameTestHelpers.setInputConstant(play, "montageToPlay",
                 "file(./ldlib2/assets/entitystudio/montages/attack.es_montage.nbt)");
-        play.setPosition(new Vector2f(0, 500));
         // a notify entry, for the two rows only it has: "Notify" and "Which montage"
         NodeModel notify = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
                 com.lowdragmc.entitystudio.runtime.animation.MontageEvents.NOTIFY_BEGIN);

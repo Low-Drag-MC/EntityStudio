@@ -114,8 +114,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsSpawnNodes;
@@ -1582,7 +1580,7 @@ public final class AresWitherQueenExample {
             wire(model, server, "authority", wake, "trigger");
         }
 
-        NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
+        NodeModel play = InputExample.playMontageAndWait(model,
                 montageRef, 3120, 0);
         if (mix.mixMode() != RootMotionMix.DEFAULT.mixMode()) {
             setInputConstant(play, "rootMotionMixMode", mix.mixMode());
@@ -1610,7 +1608,7 @@ public final class AresWitherQueenExample {
             wire(model, setFlag(model, bridge, STARTING_VAR, true, 720, 0), "next", play, "trigger");
         }
         if (dodge) {
-            wire(model, dodgeSection(model, 3120, 360), "out", play, "startingSection");
+            wire(model, dodgeSection(model, 3120, 360), "out", play, "startSection");
         }
         wire(model, play, "onCompleted", endAbility(model,
                 new Vector2f(3920, -120)), "trigger");
@@ -1919,7 +1917,7 @@ public final class AresWitherQueenExample {
         NodeModel ready = waitBehind(model, fork, PortIds.out(1), BLOCK_TURN, flags, 480, 0);
         NodeModel raise = looseTag(model, true, AresMoves.BLOCKING, 2880, 0);
         wire(model, ready, "trueExec", raise, "trigger");
-        NodeModel play = InputExample.montageNode(model, EsAbilityTaskNodes.PlayMontageAndWait.class,
+        NodeModel play = InputExample.playMontageAndWait(model,
                 montageRef, 3360, 0);
         setInputConstant(play, "stopWhenAbilityEnds", false);
         wire(model, setFlag(model, raise, BLOCKING_VAR, true, 3120, 0), "next", play, "trigger");

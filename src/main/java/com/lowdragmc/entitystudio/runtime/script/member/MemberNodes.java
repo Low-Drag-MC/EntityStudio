@@ -922,7 +922,7 @@ public final class MemberNodes {
             if (!(host instanceof ScriptTaskHost tasks)) {
                 // Unreal refuses a latent node outside the graphs that can hold one; one reached here waits on nothing
                 WarnOnce.warn("member-task-no-host:" + memberRef(), "{} starts a task, which only a run that can hold "
-                        + "one — an ability's — can; it does nothing here", MemberDocs.words(function.name()));
+                        + "one — an ability's, a character script's — can; it does nothing here", MemberDocs.words(function.name()));
                 ctx.flow(NEXT);
                 return;
             }

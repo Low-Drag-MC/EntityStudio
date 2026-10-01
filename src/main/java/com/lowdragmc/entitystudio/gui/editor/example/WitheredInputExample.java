@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
-import com.lowdragmc.entitystudio.runtime.script.EsMontageNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -566,7 +565,7 @@ public final class WitheredInputExample {
         wire(model, hit, "blocked", blocked, "cond");
         NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(560, y));
         wire(model, blocked, "trueExec", side, "trigger");
-        NodeModel recoil = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, recoilMontage,
+        NodeModel recoil = InputExample.playMontage(model, recoilMontage,
                 820, y);
         wire(model, side, "authority", recoil, "trigger");
     }
@@ -599,11 +598,11 @@ public final class WitheredInputExample {
         NodeModel busy = branch(model, pressed, "started", blockedGate(model, 0, y + 200), "out", 560, y);
 
         // free: the first stage
-        NodeModel first = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage, 820, y);
+        NodeModel first = InputExample.playMontage(model, montage, 820, y);
         setInputConstant(first, "startingSection", "1");
         wire(model, busy, "falseExec", first, "trigger");
         NodeModel askFirst = callServer(model, first, "next", RPC_LIGHT, 1360, y);
-        wire(model, first, "key", askFirst, EventParams.portId(0));
+        wire(model, InputExample.played(model, first, "key"), MemberNodes.VALUE, askFirst, EventParams.portId(0));
         setInputConstant(askFirst, EventParams.portId(1), "1");
         setInputConstant(askFirst, EventParams.portId(2), false);
 
@@ -753,7 +752,7 @@ public final class WitheredInputExample {
      */
     private static void serverBlock(CustomGraphModelImpl model, NodeModel dodgeRpc, NodeModel lightRpc,
                                     Chain chain, String dodgeMontage, String lightMontage, float y) {
-        NodeModel serveDodge = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+        NodeModel serveDodge = InputExample.playMontage(model,
                 dodgeMontage, 620, y);
         dodgeRpc.setPosition(new Vector2f(0, y));
         wire(model, dodgeRpc, "next", serveDodge, "trigger");
@@ -773,7 +772,7 @@ public final class WitheredInputExample {
         wire(model, lightRpc, EventParams.portId(3), link, "sectionNameToChange");
         wire(model, lightRpc, EventParams.portId(1), link, "nextSection");
         wire(model, which, "trueExec", link, "trigger");
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+        NodeModel play = InputExample.playMontage(model,
                 lightMontage, 760, ly + 220);
         wire(model, lightRpc, EventParams.portId(1), play, "startingSection");
         wire(model, lightRpc, EventParams.portId(0), play, "predictionKey");
@@ -927,12 +926,12 @@ public final class WitheredInputExample {
                                   VariableDeclarationModelBase heavySection, NodeModel from,
                                   String port, float x, float y) {
         var chosen = model.createVariableNode(heavySection, new Vector2f(x, y + 300), null, null);
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+        NodeModel play = InputExample.playMontage(model,
                 wiring.heavyMontage(), x, y);
         model.createWire(port(play, "startingSection", true), chosen.getOutputPort());
         wire(model, from, port, play, "trigger");
         NodeModel ask = callServer(model, play, "next", RPC_HEAVY, x + 540, y);
-        wire(model, play, "key", ask, EventParams.portId(0));
+        wire(model, InputExample.played(model, play, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
         model.createWire(port(ask, EventParams.portId(1), true), chosen.getOutputPort());
     }
 
@@ -979,12 +978,12 @@ public final class WitheredInputExample {
             NodeModel pressed = InputExample.event(model, wiring.skillActions().get(i), sy);
             NodeModel busy = branch(model, pressed, "started", blockedGate(model, 0, sy + 200),
                     "out", 560, sy);
-            NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class,
+            NodeModel play = InputExample.playMontage(model,
                     wiring.skillsMontage(), 820, sy);
             setInputConstant(play, "startingSection", section);
             wire(model, busy, "falseExec", play, "trigger");
             NodeModel ask = callServer(model, play, "next", RPC_SKILL, 1360, sy);
-            wire(model, play, "key", ask, EventParams.portId(0));
+            wire(model, InputExample.played(model, play, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
             setInputConstant(ask, EventParams.portId(1), section);
         }
     }
@@ -999,7 +998,7 @@ public final class WitheredInputExample {
     private static void serveSection(CustomGraphModelImpl model, NodeModel rpc, String montage,
                                      float y) {
         rpc.setPosition(new Vector2f(0, y));
-        NodeModel play = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage,
+        NodeModel play = InputExample.playMontage(model, montage,
                 620, y);
         wire(model, rpc, "next", play, "trigger");
         wire(model, rpc, EventParams.portId(0), play, "predictionKey");
@@ -1159,7 +1158,7 @@ public final class WitheredInputExample {
         NodeModel gate = branch(model, pressed, "started", blockedGate(model, 0, y + 180), "out", 560, y);
 
         NodeModel section = pickSection(model, y + 420);
-        NodeModel predict = InputExample.montageNode(model, EsMontageNodes.PlayMontage.class, montage,
+        NodeModel predict = InputExample.playMontage(model, montage,
                 820, y);
         wire(model, section, "out", predict, "startingSection");
         wire(model, gate, "falseExec", predict, "trigger");
@@ -1167,7 +1166,7 @@ public final class WitheredInputExample {
         NodeModel ask = callServer(model, predict, "next", RPC_DODGE, 1360, y);
         // the key the client predicted under: the replication layer confirms the prediction by it,
         // which is what stops the server's own copy playing the dodge a second time
-        wire(model, predict, "key", ask, EventParams.portId(0));
+        wire(model, InputExample.played(model, predict, "key"), MemberNodes.VALUE, ask, EventParams.portId(0));
         wire(model, section, "out", ask, EventParams.portId(1));
     }
 

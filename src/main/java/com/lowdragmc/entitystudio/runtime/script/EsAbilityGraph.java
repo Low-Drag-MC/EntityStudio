@@ -49,9 +49,6 @@ public class EsAbilityGraph extends EsScriptGraph {
     public EsAbilityGraph() {
         super();
         EsAbilityGraphNodes.init();
-        // ⚠️ The task nodes register against this same graph type, so their class has to be loaded
-        // before the registry is read — see EsAbilityTaskNodes.
-        EsAbilityTaskNodes.init();
     }
 
     /**
