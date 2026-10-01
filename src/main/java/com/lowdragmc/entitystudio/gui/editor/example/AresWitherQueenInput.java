@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -302,7 +303,7 @@ public final class AresWitherQueenInput {
         InputExample.inputEvent(model, BuiltinInputs.TOGGLE_FLY, -280, CharacterIntentBlock.TOGGLE_FLIGHT);
         InputExample.inputEvent(model, BuiltinInputs.SNEAK, -140, CharacterIntentBlock.DESCEND);
         NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 440);
-        NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 440));
+        NodeModel turn = addFunction(model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 440));
         wire(model, look, "triggered", turn, "trigger");
         wire(model, look, "value", turn, "look");
 

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -403,7 +404,7 @@ public final class SwordInputExample {
         InputExample.inputEvent(model, BuiltinInputs.SNEAK, 540, CharacterIntentBlock.CROUCH,
                 CharacterIntentBlock.DESCEND);
         NodeModel look = InputExample.event(model, BuiltinInputs.LOOK, 720);
-        NodeModel turn = addNode(model, EsInputNodes.AddControlRotation.class, new Vector2f(320, 720));
+        NodeModel turn = addFunction(model, ControllerComponent.class, "addControlRotation", new Vector2f(320, 720));
         wire(model, look, "triggered", turn, "trigger");
         wire(model, look, "value", turn, "look");
 

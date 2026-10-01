@@ -7,12 +7,15 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
@@ -231,6 +234,32 @@ public class ControllerComponent extends ESComponent {
         }
         rotationInputYaw = 0f;
         rotationInputPitch = 0f;
+    }
+
+    /**
+     * <b>Turns the view</b> — Unreal's {@code AddYawInput} and {@code AddPitchInput} in one, with one pin so a Look
+     * action's value wires straight in: that value came through Minecraft's own sensitivity curve, smoothing, spyglass
+     * factor and inverted-Y, so the camera behaves as vanilla's does, and a Scalar on the binding is sensitivity, a
+     * Response Curve acceleration, a Dead Zone a threshold.
+     *
+     * <p>From an input handler of the body this steers it is spent once at the end of that frame, with everything else
+     * the frame asked for — Unreal's {@code RotationInput}, spent by {@code UpdateRotation}. From anywhere else — an
+     * ability, a Tick, another object's script — at once: that frame is not one this controller's input is collecting.
+     *
+     * <p>⚠️ From an input handler, nothing turns unless an active context binds a mouse axis: that is what stops
+     * vanilla turning the player as well, and a prefab that never mentions the mouse keeps the camera it always had.
+     *
+     * @param run  the run
+     * @param look X turns left and right, Y up and down, in vanilla's units ({@code Entity.turn} takes 0.15 of a degree
+     *             for each)
+     */
+    @ScriptCallable(keywords = {"add yaw input", "add pitch input", "add controller yaw input", "look", "turn"})
+    public void addControlRotation(ScriptContext run, Vector2f look) {
+        addYawInput(look.x);
+        addPitchInput(look.y);
+        if (!(run.extra(ScriptInputHost.class) instanceof PlayerInputComponent input && input.controller() == this)) {
+            updateRotation();
+        }
     }
 
     /**

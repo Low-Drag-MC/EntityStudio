@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValue;
@@ -29,7 +30,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -746,12 +750,111 @@ public final class PlayerScriptGameTest {
         }
     }
 
+    /**
+     * ⭐ <b>Add Control Rotation outside an input handler turns at once</b> — an ability, a Tick, a custom event: the
+     * frame it ran on is not one the controller's input is collecting, so nothing would spend a turn left for the end
+     * of it. Inside a handler it is spent at the end of the frame ({@link #aFrameHandlerTurnsTheView}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTurnAskedOutsideAnInputHandlerIsMadeAtOnce(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = scripted(helper, eventTurnScript());
+            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            if (script == null) {
+                helper.fail("the tree did not build its script");
+                return;
+            }
+            float before = entity.getYRot();
+            assertTrue(helper, "the event ran", script.callCustomScriptEvent("turn"));
+            assertEq(helper, "⭐ turned before the call returned, by vanilla's 0.15 a unit", before + TURN_BY * 0.15f,
+                    entity.getYRot(), 1e-3f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** {@code Custom Script Event(turn) → Add Control Rotation(TURN_BY, 0)}. */
+    private static CompoundTag eventTurnScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        NodeModel event = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(event, "name", "turn");
+        NodeModel turn = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
+                new Vector2f(320, 0));
+        GraphAuthoring.setInputConstant(turn, "look", new Vector2f(TURN_BY, 0f));
+        GraphAuthoring.wire(model, event, "next", turn, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐ <b>A handler reads how long another action has been going and firing</b> — Get Action Elapsed / Triggered
+     * Seconds, the Input Action event's own two pins for an action other than its own: Move's handler reads Jump's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHandlerReadsHowLongAnotherActionHasBeenHeld(GameTestHelper helper) {
+        installSource();
+        try {
+            StudioEntity entity = scripted(helper, heldForScript());
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            if (input == null || script == null) {
+                helper.fail("the tree did not build its input and its script");
+                return;
+            }
+            Driver jump = new Driver(JUMP, InputValueType.BOOL);
+            for (int i = 0; i < 3; i++) {
+                jump.frame(InputValue.of(true));
+            }
+            ActionInstance held = STATES.get(JUMP);
+            assertTrue(helper, "the held jump has been going a while", held.elapsedSeconds() > 0f);
+            assertTrue(helper, "and firing a while", held.triggeredSeconds() > 0f);
+            say(MOVE, InputValue.of(1f, 0f), true);
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "⭐ Move's handler read how long Jump has been going", held.elapsedSeconds(),
+                    script.runner().variable("elapsed"));
+            assertEq(helper, "⭐ and how long it has been firing", held.triggeredSeconds(),
+                    script.runner().variable("triggered"));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** {@code [Move] Triggered → elapsed = Get Action Elapsed Seconds(Jump) → triggered = Get Action Triggered Seconds(Jump)}. */
+    private static CompoundTag heldForScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        model.createVariable("elapsed", float.class, 0f, VariableKind.LOCAL);
+        model.createVariable("triggered", float.class, 0f, VariableKind.LOCAL);
+        NodeModel moveEvent = event(model, MOVE, 0);
+        NodeModel elapsed = GraphAuthoring.addFunction(model, PlayerInputComponent.class, "getActionElapsedSeconds",
+                new Vector2f(200, 200));
+        GraphAuthoring.setInputConstant(elapsed, "action", JUMP);
+        NodeModel triggered = GraphAuthoring.addFunction(model, PlayerInputComponent.class,
+                "getActionTriggeredSeconds", new Vector2f(200, 320));
+        GraphAuthoring.setInputConstant(triggered, "action", JUMP);
+        NodeModel keepElapsed = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(420, 0));
+        GraphAuthoring.setOption(keepElapsed, "varName", "elapsed");
+        GraphAuthoring.wire(model, moveEvent, "triggered", keepElapsed, "trigger");
+        GraphAuthoring.wire(model, elapsed, MemberNodes.RESULT, keepElapsed, "value");
+        NodeModel keepTriggered = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(640, 0));
+        GraphAuthoring.setOption(keepTriggered, "varName", "triggered");
+        GraphAuthoring.wire(model, keepElapsed, "next", keepTriggered, "trigger");
+        GraphAuthoring.wire(model, triggered, MemberNodes.RESULT, keepTriggered, "value");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     /** A prefab that pitches the view down hard whenever Jump fires, with a camera to limit it. */
     private static CompoundTag pitchScript() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
         NodeModel entry = event(model, JUMP, 0);
-        NodeModel turn = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+        NodeModel turn = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
                 new Vector2f(320, 0));
         // 400 * 0.15 = 60 degrees of pitch asked for, against a 30 degree limit
         GraphAuthoring.setInputConstant(turn, "look", new Vector2f(0f, 400f));
@@ -1297,10 +1400,10 @@ public final class PlayerScriptGameTest {
         // ⚠️ TWO of them, in sequence. With one, "accumulates" and "assigns" produce the same
         // number and a mutation between them changes nothing — which is what a first version of
         // this fixture proved by surviving exactly that mutation.
-        NodeModel first = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+        NodeModel first = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
                 new Vector2f(320, 0));
         GraphAuthoring.setInputConstant(first, "look", new Vector2f(TURN_BY, 0f));
-        NodeModel second = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+        NodeModel second = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
                 new Vector2f(520, 0));
         GraphAuthoring.setInputConstant(second, "look", new Vector2f(TURN_BY, 0f));
         GraphAuthoring.wire(model, entry, "triggered", first, "trigger");

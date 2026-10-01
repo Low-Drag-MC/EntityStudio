@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -545,7 +547,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * it runs, and at most one entity on a client gets this far ({@link #steeredHere}).
      */
     @Nullable
-    private ControllerComponent controller() {
+    ControllerComponent controller() {
         return ControllerComponent.of(ControllerComponent.searchRoot(tree(), owner()));
     }
 
@@ -629,6 +631,31 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
                         + "works, but nothing can lock its camera or its walk. Add one (Add "
                         + "Component -> Controller) to get those.");
         ControllerComponent.turn(host, yaw, pitch);
+    }
+
+    /**
+     * How long an action has been going — ongoing and triggered, the whole attempt: what a charge bar reads, and what
+     * a "hold longer for a bigger jump" rule reads. Kept by the action rather than the script, so two scripts asking
+     * get the same answer — the Input Action event's {@code Elapsed Seconds}, for an action other than its own.
+     *
+     * @param action the input action
+     * @return seconds; 0 for an action doing nothing
+     */
+    @ScriptCallable(pure = true, category = "es_input")
+    public float getActionElapsedSeconds(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_ACTION_ID) String action) {
+        return action(action).elapsedSeconds();
+    }
+
+    /**
+     * How long an action has been firing — triggered only: the Input Action event's {@code Triggered Seconds}, for an
+     * action other than its own.
+     *
+     * @param action the input action
+     * @return seconds; 0 for an action not firing
+     */
+    @ScriptCallable(pure = true, category = "es_input")
+    public float getActionTriggeredSeconds(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_ACTION_ID) String action) {
+        return action(action).triggeredSeconds();
     }
 
     /**

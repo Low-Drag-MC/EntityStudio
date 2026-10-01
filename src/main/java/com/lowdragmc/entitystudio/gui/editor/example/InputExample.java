@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
@@ -251,7 +252,7 @@ public final class InputExample {
         // Triggered pin, one line. It turns the view every frame and the five above fill a request
         // that is assembled once a tick, and an author needs to know neither of those things.
         NodeModel look = event(model, BuiltinInputs.LOOK, 900);
-        NodeModel turn = GraphAuthoring.addNode(model, EsInputNodes.AddControlRotation.class,
+        NodeModel turn = GraphAuthoring.addFunction(model, ControllerComponent.class, "addControlRotation",
                 new Vector2f(320, 900));
         GraphAuthoring.wire(model, look, "triggered", turn, "trigger");
         // one wire: the action is Axis2D and the node takes one vector, so no break node between

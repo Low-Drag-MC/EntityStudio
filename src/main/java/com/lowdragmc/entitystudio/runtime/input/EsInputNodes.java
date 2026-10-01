@@ -136,14 +136,6 @@ public final class EsInputNodes {
         MoveIntentBuilder intent() {
             return own ? host.intent() : host.externalIntent();
         }
-
-        void addControlRotation(float yaw, float pitch) {
-            if (own) {
-                host.addControlRotation(yaw, pitch);
-            } else {
-                host.addExternalControlRotation(yaw, pitch);
-            }
-        }
     }
 
     /**
@@ -484,46 +476,12 @@ public final class EsInputNodes {
         }
     }
 
-    /**
-     * How long the action has been going, and how long it has been firing.
-     *
-     * <p>What a charge bar reads, and what a "hold longer for a bigger jump" rule reads. Kept by the
-     * action rather than by the script, so it survives the script being reloaded and so two scripts
-     * asking get the same answer.
-     */
-    @NodeAttribute(name = "es_action_time", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class GetActionTime extends AnnotatedNode {
-
-        @InputPort
-        public ESTarget target;
-        /** Ongoing plus triggered — the whole attempt. */
-        @OutputPort
-        public float elapsed;
-        /** Triggered only. */
-        @OutputPort
-        public float triggered;
-
-        /** Which action — a pin, since no pin here depends on it, unlike the value readers whose pin is typed by it. */
-        @Override
-        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
-            ctx.addInputPort(ACTION_OPTION, EsAssetTypeHandles.of(ESAssetKinds.INPUT_ACTION))
-                    .withDisplayName(net.minecraft.network.chat.Component.translatable("es.node.option.action"))
-                    .build();
-        }
-
-        @Override
-        public void evaluate(EvalContext ctx) {
-            Aim aim = aimOf(ctx, "Action Time");
-            Object picked = ctx.getInputRaw(ACTION_OPTION);
-            String id = picked == null ? "" : picked.toString();
-            ActionInstance instance = aim == null ? ActionSource.SILENT : aim.host().action(id);
-            ctx.setOutput("elapsed", instance.elapsedSeconds());
-            ctx.setOutput("triggered", instance.triggeredSeconds());
-        }
-    }
-
     // Get Control Rotation — where the view is aimed, the frame everything else is measured in — is the controller's
-    // (doc 47): ControllerComponent's script function, reached from any graph, as Unreal's is on AController
+    // (doc 47): ControllerComponent's script function, reached from any graph, as Unreal's is on AController; and so is
+    // turning it, Add Control Rotation (Unreal's AddYawInput / AddPitchInput)
+
+    // How long an action has been going or firing, asked of another action than an event's own, is the input
+    // component's: Get Action Elapsed / Triggered Seconds
 
     // Get View Perspective is the machine's: ActionSource's script function (doc 47) — no target pin, since the
     // perspective is not a property of a body, and so it reads correctly from a Tick handler too
@@ -826,87 +784,4 @@ public final class EsInputNodes {
             return "move-input-unread:" + type.id();
         }
     }
-
-    /** Handed out when a {@code look} pin is unwired. Never mutated — the node only reads it. */
-    private static final Vector2f ZERO_2 = new Vector2f();
-
-    /**
-     * <b>Turns the view.</b> Unreal's {@code AddYawInput} / {@code AddPitchInput}.
-     *
-     * <p>Wire a Look action's value straight in and the camera behaves exactly as vanilla's does —
-     * the value arrived through Minecraft's own sensitivity curve, smoothing, spyglass factor and
-     * inverted-Y, and the units are the ones {@code Entity.turn} takes. Everything an author adds on
-     * top of that is a modifier on the binding: a Scalar is sensitivity, a Response Curve is
-     * acceleration, a Dead Zone is a threshold.
-     *
-     * <p>Wire it like anything else — same entry node, same Triggered pin. It takes effect on the
-     * frame it runs, because that is the only clock a handler has; the view is turned once at the
-     * end of that frame with everything asked for during it, which is Unreal's arrangement for
-     * {@code CachedLookInput} exactly ({@code MoverExamplesCharacter.cpp:69}).
-     *
-     * <p>⚠️ <b>It does not go through the movement request, and does not need to.</b> Where the view
-     * ends up is stated by the tick's {@code look}, which the component says on its own from the
-     * host's angles — so a turn made here is already in the next request without this node knowing
-     * anything about one.
-     *
-     * <p>⚠️ <b>Nothing happens unless an active context binds a mouse axis.</b> That is what stops
-     * vanilla turning the player as well ({@code MouseHandlerMixin}), and it is deliberately about
-     * the <i>binding</i> rather than about this node: a prefab that never mentions the mouse must
-     * keep the camera it always had.
-     */
-    @NodeAttribute(name = "es_add_control_rotation", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class AddControlRotation extends AnnotatedNode {
-
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        /** Whose view: an object with an input component under it; unwired, the script's owner. */
-        @InputPort
-        public ESTarget target;
-
-        /**
-         * X turns left and right, Y up and down — <b>one pin, so a Look action wires straight in</b>.
-         *
-         * <p>The same decision the character block's Move field makes: two floats would make the primary
-         * path — an {@code Axis2D} action's value pin into this — need a break node between them for
-         * no reason, and the rarer case of two genuinely separate scalars can use
-         * {@code vector_make2}.
-         *
-         * <p>Y is already through the player's inverted-Y setting, because the value came from the
-         * game's own filtering; see {@code ClientMouse}.
-         */
-        @InputPort
-        public Vector2f look;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            Vector2f value = ctx.getInput("look", Vector2f.class, ZERO_2);
-            Aim aim = aimOf(ctx, "Add Control Rotation");
-            if (aim != null) {
-                aim.addControlRotation(value.x, value.y);
-                ctx.flow("next");
-                return;
-            }
-            // ⚠️⚠️ No input component on that object — but the view belongs to the CONTROLLER, and a
-            // graph that is not an input handler is entitled to turn it. Without this fallback the
-            // camera was reachable only from a prefab carrying Player Input, which made "aim the
-            // view" a thing only a keyboard could do: an ability, a cutscene or a mob's script had
-            // no way in at all. Unreal puts AddYawInput on the controller for the same reason.
-            //
-            // Applied at once rather than batched to the end of a frame, which is what the external
-            // path does too: the frame this ran on is not a frame that host is collecting.
-            com.lowdragmc.entitystudio.runtime.control.ControllerComponent controller =
-                    ScriptTargets.component(ctx, EsScriptEnv.contextOf(ctx), "Add Control Rotation",
-                            com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
-            if (controller != null) {
-                controller.addYawInput(value.x);
-                controller.addPitchInput(value.y);
-                controller.updateRotation();
-            }
-            ctx.flow("next");
-        }
-    }
-
 }
