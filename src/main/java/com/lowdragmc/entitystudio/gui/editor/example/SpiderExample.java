@@ -230,6 +230,8 @@ public final class SpiderExample {
         // heard (WalkForwardComponent says why).
         InputExample.Built input = InputExample.build(name);
         root.addComponent(new com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent());
+        // the controller the Look action turns — Unreal's AController, as every playable character carries one
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.control.ControllerComponent());
         var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
         script.setScriptRef(input.scriptRef());
         root.addComponent(script);

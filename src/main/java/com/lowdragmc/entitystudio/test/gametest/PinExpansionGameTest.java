@@ -123,6 +123,36 @@ public final class PinExpansionGameTest {
         public static float three() {
             return 3f;
         }
+
+        /**
+         * A size, and a height of its own — a name a box's expansion has too.
+         *
+         * @param shape  a size
+         * @param height a height
+         */
+        @ScriptCallable
+        public static String sizedWithHeight(Sized shape, float height) {
+            return (shape == null ? "null" : shape.text()) + "|" + height;
+        }
+    }
+
+    /**
+     * ⭐ <b>An expanded pin named as one of the function's own parameters is left out</b> — Unreal's
+     * {@code CreatePinsForClass} skips a property whose name the node already has a pin of — and what it would have
+     * carried is what the expansion has no pin for.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anExpandedPinNamedAsTheFunctionsOwnParameterIsLeftOut(GameTestHelper helper) {
+        CustomGraphModelImpl model = new EsScriptGraph().graphModel;
+        NodeModel node = GraphAuthoring.addFunction(model, Shapes.class, "sizedWithHeight", new Vector2f());
+        List<String> pins = new java.util.ArrayList<>();
+        for (var port : node.getInputsByDisplayOrder()) {
+            pins.add(port.getPortId());
+        }
+        assertEq(helper, "the box's width, and the function's own height alone", List.of("trigger",
+                PinExpansions.pinId("shape", "width"), "height"), pins);
+        helper.succeed();
     }
 
     private static final String DESCRIBE = ScriptMembers.ref(Shapes.class, "describe");

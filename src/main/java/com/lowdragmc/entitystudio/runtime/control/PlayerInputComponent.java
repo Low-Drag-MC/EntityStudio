@@ -584,56 +584,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     }
 
     /**
-     * Hands the ask to the controller — Unreal's {@code AddYawInput} / {@code AddPitchInput}, which
-     * is where the look lock is checked and where the accumulation happens.
-     *
-     * <p>⚠️⚠️⚠️ <b>And turns the body itself when there is no controller</b>, which is not
-     * belt-and-braces: it is the whole of what keeps prefabs authored before that component existed
-     * working. They are files on disk — {@code PrefabLoader.write} — so re-running an example does
-     * not reach the one already in somebody's project, and the companion that brings a controller
-     * along only fires when a human clicks Add Component. <b>The first version of this returned
-     * silently, and the symptom was a camera that had stopped moving at all</b>: the prefab claims
-     * the mouse (its context binds the axes), so vanilla stays out of the way, and then nothing
-     * turned the view. Reported from a world, one commit after the refactor.
-     *
-     * <p>⚠️ The fallback applies at once instead of accumulating, and the result is the same number:
-     * {@code Entity.turn} is itself additive, so two handlers turning in one frame compose whether
-     * they are summed first or applied one after the other. What is genuinely lost is the
-     * <b>locks</b> — with no controller there is nothing holding a counter — and that is Unreal's
-     * own answer too: {@code APawn::IsMoveInputIgnored} is <i>"{@code GetController() != nullptr
-     * && ...}"</i>, so an unpossessed pawn is never ignored.
-     */
-    @Override
-    public void addControlRotation(float yaw, float pitch) {
-        ControllerComponent controller = controller();
-        if (controller != null) {
-            controller.addYawInput(yaw);
-            controller.addPitchInput(pitch);
-            return;
-        }
-        turnWithoutAController(yaw, pitch);
-    }
-
-    /**
-     * The no-controller path, said once — see {@link #addControlRotation}.
-     *
-     * <p>Through {@code ControllerComponent.turn}, not a second copy of it: the pitch limit a
-     * prefab's camera declares is part of what turning the view means, and a fallback that forgot
-     * it would let an old prefab look straight up through a camera that says it may not.
-     */
-    private void turnWithoutAController(float yaw, float pitch) {
-        Entity host = hostEntity();
-        if (host == null) {
-            return;
-        }
-        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("player-input-no-controller",
-                "[es] a prefab is turning the view with no Controller component on it — it still "
-                        + "works, but nothing can lock its camera or its walk. Add one (Add "
-                        + "Component -> Controller) to get those.");
-        ControllerComponent.turn(host, yaw, pitch);
-    }
-
-    /**
      * How long an action has been going — ongoing and triggered, the whole attempt: what a charge bar reads, and what
      * a "hold longer for a bigger jump" rule reads. Kept by the action rather than the script, so two scripts asking
      * get the same answer — the Input Action event's {@code Elapsed Seconds}, for an action other than its own.
@@ -702,19 +652,6 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         return outside.at(client ? inputFrame : 0, controlYaw(), controlPitch());
     }
 
-    @Override
-    public void addExternalControlRotation(float yaw, float pitch) {
-        ControllerComponent controller = controller();
-        if (controller == null) {
-            turnWithoutAController(yaw, pitch);
-            return;
-        }
-        controller.addYawInput(yaw);
-        controller.addPitchInput(pitch);
-        // at once, rather than at the end of a frame this host may not be running
-        controller.updateRotation();
-    }
-
     /**
      * Where the controller is looking, taken from the host entity.
      *
@@ -728,8 +665,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * is measured in whether or not this prefab carries a controller, and a prefab authored before
      * that component existed carries none: routing the read through it would leave every such prefab
      * stating a control rotation of zero, which is not "no opinion" — it is a body walking towards
-     * world north whatever the camera does. {@link #addControlRotation} keeps such a prefab working
-     * the other way round, by turning the host itself when there is no controller to accumulate on.
+     * world north whatever the camera does.
      */
     @Override
     public float controlYaw() {

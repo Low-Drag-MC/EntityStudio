@@ -68,7 +68,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
     public LayeredMove create(@Nullable Entity body) {
         BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(move);
         if (builtIn != null) {
-            return builtIn.create(new Arguments(parameters, body));
+            return builtIn.create(new Arguments(parameters, builtIn.parameters(), body));
         }
         CompiledMoveGraph graph = MoveGraphAssets.compiled(move);
         if (graph == null) {
@@ -101,13 +101,25 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         }
     }
 
-    /** What a built-in reads its pins through — a pin nothing defines reads as the zero of its kind. */
-    private record Arguments(Map<String, Object> values, @Nullable Entity body) implements BuiltInMoveGraphs.Arguments {
+    /**
+     * What a built-in reads its pins through — a parameter nothing carries reads as what the move declares, as a fresh
+     * move of the kind holds (a node drawn before the move gained it, or a Java caller that left it out).
+     */
+    private record Arguments(Map<String, Object> values, List<EventParams.Param> declared, @Nullable Entity body)
+            implements BuiltInMoveGraphs.Arguments {
 
         @Nullable
         @Override
         public Object value(String name) {
-            return values.get(name);
+            if (values.containsKey(name)) {
+                return values.get(name);
+            }
+            for (EventParams.Param param : declared) {
+                if (param.name().equals(name)) {
+                    return param.declaredDefault();
+                }
+            }
+            return null;
         }
     }
 

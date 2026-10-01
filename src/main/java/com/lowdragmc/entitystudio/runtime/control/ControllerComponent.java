@@ -15,7 +15,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
+import org.joml.Vector2fc;
 import org.joml.Vector3f;
 
 /**
@@ -254,9 +254,9 @@ public class ControllerComponent extends ESComponent {
      *             for each)
      */
     @ScriptCallable(keywords = {"add yaw input", "add pitch input", "add controller yaw input", "look", "turn"})
-    public void addControlRotation(ScriptContext run, Vector2f look) {
-        addYawInput(look.x);
-        addPitchInput(look.y);
+    public void addControlRotation(ScriptContext run, Vector2fc look) {
+        addYawInput(look.x());
+        addPitchInput(look.y());
         if (!(run.extra(ScriptInputHost.class) instanceof PlayerInputComponent input && input.controller() == this)) {
             updateRotation();
         }

@@ -46,4 +46,15 @@ public record MemberFunction(Class<?> owner, String name, String category, List<
     /** What it returns; {@code generic} as a parameter's. */
     public record MemberResult(Class<?> type, String generic, String doc, String label, PinType pin) {
     }
+
+    /** The parameter named {@code name}, or null. */
+    @Nullable
+    public MemberParam param(String name) {
+        for (MemberParam param : params) {
+            if (param.name().equals(name)) {
+                return param;
+            }
+        }
+        return null;
+    }
 }

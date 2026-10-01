@@ -825,6 +825,47 @@ public final class PlayerScriptGameTest {
         }
     }
 
+    /**
+     * ⭐ <b>…from a script on another object of the tree too</b>: a handler's unwired input component is the one it runs
+     * for, wherever the script is — not one at or below the script's own object, which here has none.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHandlerOnAChildObjectReadsTheInputItRunsFor(GameTestHelper helper) {
+        installSource();
+        try {
+            ESGameTestHelpers.buildFloor(helper);
+            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+            installServer(new ScriptResolver(heldForScript(), null, root -> {
+                root.removeComponent(root.getComponent(com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class));
+                ESObject brain = new ESObject("brain");
+                var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+                script.setScriptRef(ScriptResolver.SCRIPT_REF);
+                brain.addComponent(script);
+                root.addChild(brain);
+            }));
+            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
+            PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+            var script = ESEntityRuntime.find(entity, com.lowdragmc.entitystudio.runtime.script.ScriptComponent.class);
+            if (input == null || script == null || script.owner() == input.owner()) {
+                helper.fail("the tree did not build its input on the root and its script on a child");
+                return;
+            }
+            Driver jump = new Driver(JUMP, InputValueType.BOOL);
+            for (int i = 0; i < 3; i++) {
+                jump.frame(InputValue.of(true));
+            }
+            say(MOVE, InputValue.of(1f, 0f), true);
+            input.updateFrame(1f / 240f);
+            assertEq(helper, "⭐ the child's handler read Jump through the input it ran for",
+                    STATES.get(JUMP).elapsedSeconds(), script.runner().variable("elapsed"));
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
     /** {@code [Move] Triggered → elapsed = Get Action Elapsed Seconds(Jump) → triggered = Get Action Triggered Seconds(Jump)}. */
     private static CompoundTag heldForScript() {
         EsScriptGraph graph = new EsScriptGraph();

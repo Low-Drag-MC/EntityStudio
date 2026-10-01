@@ -443,6 +443,24 @@ public class TargetingGameTest {
         wire(model, kept, "targeted", strikeKept, "trigger");
         wire(model, kept, "targets", strikeKept, "targets");
         row += 300;
+        // immediate: the search as a plain function, for a script that holds no task
+        NodeModel immediate = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+                new Vector2f(0, row));
+        setOption(immediate, "name", "immediate");
+        NodeModel executed = addFunction(model, PerformTargetingAction.class, "executeTargetingRequest",
+                new Vector2f(200, row));
+        setInputConstant(executed, "targetingPreset", PRESET_REF);
+        wire(model, immediate, "next", executed, "trigger");
+        NodeModel results = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(model,
+                com.lowdragmc.entitystudio.runtime.targeting.TargetingResults.class, new Vector2f(400, row + 100));
+        wire(model, executed, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.RESULT, results,
+                com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.STRUCT);
+        NodeModel strikeNow = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                "applyGameplayEffectToTargets", new Vector2f(600, row));
+        setInputConstant(strikeNow, EFFECT_CLASS_PIN, MARK);
+        wire(model, executed, "next", strikeNow, "trigger");
+        wire(model, results, "targets", strikeNow, "targets");
+        row += 300;
         NodeModel send = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(send, "name", "send");
@@ -500,6 +518,10 @@ public class TargetingGameTest {
         assertEq(helper, "⭐ Perform Filtering kept what it was handed, with no selection of its own", 3f,
                 struck.attribute(MARKS), EPS);
 
+        assertTrue(helper, "the immediate search ran", script.callCustomScriptEvent("immediate"));
+        assertEq(helper, "⭐ Execute Targeting Request handed back what it found, there and then", 4f,
+                struck.attribute(MARKS), EPS);
+
         List<com.lowdragmc.entitystudio.core.ability.GameplayEventData> heard = new ArrayList<>();
         var listening = own.addEventListener(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(PING), true, heard::add);
         assertTrue(helper, "the send ran", script.callCustomScriptEvent("send"));
@@ -507,11 +529,13 @@ public class TargetingGameTest {
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
         assertEq(helper, "carrying its magnitude", 3f, heard.getFirst().magnitude(), EPS);
 
+        int queued = Targeting.queued();
         assertTrue(helper, "another async search started", script.callCustomScriptEvent("search_async"));
+        assertEq(helper, "and is waiting in the queue", queued + 1, Targeting.queued());
         script.setEnabled(false);
-        Targeting.tick();
-        assertEq(helper, "⭐ the script switched off took its search out of the queue", 3f, struck.attribute(MARKS),
-                EPS);
+        // ⚠️ the queue, not the marks: a switched-off script ignores what its tasks fire anyway, so the marks would
+        // stay put even if the search went on
+        assertEq(helper, "⭐ the script switched off took its search out of the queue", queued, Targeting.queued());
         gone(caster, foe);
         helper.succeed();
     }

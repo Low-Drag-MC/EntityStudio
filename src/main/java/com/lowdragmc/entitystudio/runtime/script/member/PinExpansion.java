@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -62,5 +63,9 @@ public interface PinExpansion<T> {
 
         /** Whether a wire brings it. */
         boolean isWired(String name);
+
+        /** The run the argument is made for — which side's library to read, say; null where nothing runs. */
+        @Nullable
+        ScriptContext run();
     }
 }

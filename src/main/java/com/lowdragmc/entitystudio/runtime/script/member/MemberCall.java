@@ -241,6 +241,12 @@ final class MemberCall implements ScriptCall {
             return ScriptTargets.wired(node(exec, eval), id(name));
         }
 
+        @Override
+        @Nullable
+        public ScriptContext run() {
+            return context;
+        }
+
         private String id(String name) {
             String id = ids.get(name);
             if (id == null) {

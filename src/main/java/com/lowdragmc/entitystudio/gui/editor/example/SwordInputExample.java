@@ -936,9 +936,9 @@ public final class SwordInputExample {
         // (SwordCharacterExample.FINISHER_LAUNCH), exactly as its damage is, rather than a shape in
         // this graph that has to be found and understood before it can be changed.
         //
-        // ⚠️ The server's alone, with no branch for it: Queue Layered Move is authority-only (Unreal's
-        // BlueprintAuthorityOnly), since a layered move a client started on its own is one the next correction
-        // removes — a client hearing its own copy of the hit skips it, and the victim does not twitch and drop.
+        // ⚠️ The server's alone, with no branch for it: Queue Layered Move is authority-only here (stricter than
+        // Unreal's, which any end may call), since a layered move a client started on its own is one the next
+        // correction removes — a client hearing its own copy of the hit skips it, and the victim does not twitch.
         NodeModel hit = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_HIT, new Vector2f(0, y + 800));
         setFilter(hit, "window", DAMAGE_WINDOW);
         NodeModel height = addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude",

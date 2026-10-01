@@ -63,37 +63,8 @@ public interface ScriptInputHost {
         return null;
     }
 
-    /**
-     * {@link #addControlRotation} for a writer that is not one of this host's own frame handlers:
-     * applied at once rather than at the end of a frame this host may not be running.
-     */
-    default void addExternalControlRotation(float yaw, float pitch) {
-    }
-
-    /**
-     * <b>Asks the view to turn</b> — Unreal's {@code AddYawInput} / {@code AddPitchInput}.
-     *
-     * <p>Accumulated, not applied: the host adds up everything a frame's handlers asked for and
-     * turns once, which is what {@code APlayerController::UpdateRotation} does with
-     * {@code RotationInput} before zeroing it. Two handlers that both want to turn therefore
-     * compose, the same way two producers contributing to one request do.
-     *
-     * <p>⚠️ <b>Vanilla's units, not degrees</b> — {@code Entity.turn} scales by {@code 0.15} on the
-     * way in, and these are the numbers it takes. Passing a mouse axis straight through is then
-     * exactly what the game would have done by itself; see {@code ClientMouse}.
-     *
-     * <p>Spent at the end of the frame that asked for it, and there is no other clock it could be
-     * spent on — Unreal's {@code CachedLookInput} is likewise emptied by the character's own
-     * {@code Tick} rather than by {@code OnProduceInput} ({@code MoverExamplesCharacter.cpp:74}).
-     *
-     * <p>⚠️ And ignored entirely on a copy that is <b>not</b> the one this machine is steering.
-     * There is one keyboard, so there is one {@link ActionSource}; a frame handler riding a prefab
-     * on somebody else's player would read this machine's input and turn <i>their</i> body. The
-     * tick side gets that restriction for free because a mover only pulls from its own producers —
-     * see {@code PlayerInputComponent.steeredHere}.
-     */
-    default void addControlRotation(float yaw, float pitch) {
-    }
+    // Turning the view is the controller's — ControllerComponent's Add Control Rotation, spent at the end of the frame
+    // that asked when that frame is one of its input's, as Unreal's RotationInput is by UpdateRotation
 
     /** Where the controller is looking, degrees, Minecraft's convention. */
     float controlYaw();

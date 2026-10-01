@@ -23,6 +23,9 @@ import java.util.List;
 public record TargetingResults(@ScriptProperty List<Entity> targets, @ScriptProperty List<HitResult> hitResults,
                                @ScriptProperty TargetDataHandle targetData) {
 
+    /** Nothing found. */
+    public static final TargetingResults NONE = new TargetingResults(List.of(), List.of(), TargetDataHandle.EMPTY);
+
     public static TargetingResults of(TargetingRequest request) {
         return new TargetingResults(request.actors(), request.hitResults(), request.toTargetData());
     }

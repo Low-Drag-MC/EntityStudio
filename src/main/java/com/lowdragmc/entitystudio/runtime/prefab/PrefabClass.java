@@ -146,7 +146,9 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
             if (prefabClass == null) {
                 return null;
             }
-            ESAssets assets = libraryWith(prefabClass);
+            // the running side's library — the class it spawns from; either, for a pull with no run behind it
+            PrefabInstance tree = values.run() == null ? null : values.run().tree();
+            ESAssets assets = tree != null ? tree.assets() : libraryWith(prefabClass);
             Map<String, Object> set = new LinkedHashMap<>();
             for (SpawnParameters.Parameter parameter : assets == null ? List.<SpawnParameters.Parameter>of()
                     : SpawnParameters.of(prefabClass, assets)) {

@@ -251,6 +251,37 @@ public final class MemberTargets {
     }
 
     /**
+     * {@code rule}, except that an unwired pin means what the run was started for when it is one of the class — the
+     * input component whose handler is running, wherever in the tree the script is — and {@code rule}'s own only when
+     * it is not.
+     */
+    public static Rule runFirst(Function<ScriptContext, Object> fromRun, Rule rule) {
+        return new Forwarding(rule) {
+            @Override
+            @Nullable
+            public Object target(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                 TargetCache cache) {
+                Object own = wired == null && context != null ? fromRun.apply(context) : null;
+                return owner.isInstance(own) ? own : rule.target(wired, context, owner, cache);
+            }
+
+            @Override
+            public Object[] targets(@Nullable Object wired, @Nullable ScriptContext context, Class<?> owner,
+                                    TargetCache cache) {
+                Object own = wired == null && context != null ? fromRun.apply(context) : null;
+                return owner.isInstance(own) ? cache.one(own) : rule.targets(wired, context, owner, cache);
+            }
+
+            /** Still first in every kind of graph: what aims the call there is this, around that graph's rule. */
+            @Override
+            public Rule inGraph(Class<?> graphType) {
+                Rule inIt = rule.inGraph(graphType);
+                return inIt == rule ? this : runFirst(fromRun, inIt);
+            }
+        };
+    }
+
+    /**
      * <b>What a node found last time</b>, kept for its next call — one per member node (per node and executor, in a
      * graph a crowd shares: {@link MemberCallScope}), so a script calling a component's method every tick does not
      * search the tree every tick.

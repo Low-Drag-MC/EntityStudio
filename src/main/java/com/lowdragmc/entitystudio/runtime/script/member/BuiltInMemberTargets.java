@@ -17,6 +17,8 @@ import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -121,6 +123,10 @@ public final class BuiltInMemberTargets {
         // the damage an On Damage Incoming offers is refused or changed there alone — and a call anywhere else is said
         MemberTargets.register(DamageEvents.Incoming.class,
                 MemberTargets.fromRun(context -> context.extra(DamageEvents.Incoming.class), false));
+        // the input component a handler runs for is its own, wherever in the tree the script is; elsewhere one at or
+        // below the script's object, as any component's
+        MemberTargets.register(PlayerInputComponent.class, MemberTargets.runFirst(
+                context -> context.extra(ScriptInputHost.class), MemberTargets.components(false)));
         // what steers a body is found from the body — wired, else the one the hit this run answers struck, else the
         // run's own — on every call, as the movement nodes aim: steering changes hands with what is mounted. A rider
         // keeps theirs, as the input and /es lock find it: the view is still theirs to aim, and to lock

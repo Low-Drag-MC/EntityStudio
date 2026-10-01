@@ -427,6 +427,26 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
+     * ⭐ <b>From Java too, a parameter left out is what the move declares</b> — {@code LayeredMoveClass.of}, the value
+     * Queue Layered Move takes, with nothing set: Jump To's own distance, height and duration, not zeros.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveMadeInJavaWithNothingSetIsTheDeclaredOne(GameTestHelper helper) {
+        LayeredMove made = com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass
+                .of(BuiltInMoveGraphs.JUMP_TO.toString()).with("Jump Height", 3f).create(null);
+        if (!(made instanceof JumpToMove jump)) {
+            helper.fail("a Jump To, got " + made);
+            return;
+        }
+        assertEq(helper, "the declared distance", 4f, jump.jumpDistance, EPS);
+        assertEq(helper, "the height it was given", 3f, jump.jumpHeight, EPS);
+        assertEq(helper, "the declared duration", 1f, jump.duration, EPS);
+        assertTrue(helper, "and a flag declared true arrives true", jump.useBodyYaw);
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>The properties every layered move has go through the node, through a save and a load</b>:
      * the dropdowns as the enum they show, the numbers as numbers.
      *

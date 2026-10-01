@@ -1780,12 +1780,15 @@ public abstract class MovementComponent extends ESComponent
      * fights the mode instead of scaling it; one written as an instant effect lasts a tick.
      *
      * <p>The kind is picked on the node, and its own settings are the pins — read off its {@code @Configurable} fields
-     * ({@code ModifierKinds}), so a kind somebody registers is reachable with no function written for it. The server's
-     * call: it decides who is slowed, and a client's own would be removed by the next correction.
+     * ({@code ModifierKinds}), so a kind somebody registers is reachable with no function written for it.
+     *
+     * <p>⚠️ The server's call, which is stricter than Unreal's (any end may queue one there): it decides who is slowed,
+     * and a client's own would be removed by the next correction. A client's run skips it; a body on a client — one a
+     * prefab spawned on that client steers — is refused, and said once.
      *
      * @param movementModifier the kind and its settings
      * @param duration         seconds; negative lasts until something cancels it, zero applies for exactly one tick
-     * @return the handle to cancel it with; none when no kind was picked
+     * @return the handle to cancel it with; none when no kind was picked or on a client
      */
     @ScriptCallable(name = "queueMovementModifier", side = ScriptSide.AUTHORITY_ONLY)
     public int queueMovementModifierFrom(@Nullable MovementModifier movementModifier,
@@ -1795,8 +1798,24 @@ public abstract class MovementComponent extends ESComponent
                     + "here registered, so it did nothing.");
             return MovementModifier.NO_HANDLE;
         }
+        if (refusedOnAClient(hostEntity(), "Queue Movement Modifier")) {
+            return MovementModifier.NO_HANDLE;
+        }
         movementModifier.duration = duration;
         return queueModifier(movementModifier);
+    }
+
+    /**
+     * Whether {@code body} is a client's, said once: a layered move or a modifier lives in the replicated movement
+     * state, and one a client queued on its own is removed by the next correction.
+     */
+    private static boolean refusedOnAClient(@Nullable Entity body, String what) {
+        if (body == null || !body.level().isClientSide()) {
+            return false;
+        }
+        WarnOnce.warn("movement-node-client:" + what, "[es] {} ran on a client and did nothing: what it queues is the "
+                + "server's, and the next correction would remove one a client queued on its own.", what);
+        return true;
     }
 
     /**
@@ -1808,19 +1827,28 @@ public abstract class MovementComponent extends ESComponent
      * away afterwards ({@link TemporaryMovers}). That is what lets a knock-up hang on anything — vanilla's {@code aiStep}
      * subtracts gravity every tick with no seam to suspend it.
      *
-     * <p>⚠️ The server's: a move a predicting client started on its own is a guess the server never made, and the next
-     * correction is right to remove it. Queueing a move that will do nothing is not free either — the body is ours for
-     * its duration, its AI and vanilla's knockback suspended — so branch before it rather than queue a silent one.
+     * <p>⚠️ The server's, which is stricter than Unreal's (any end may queue one there): a move a predicting client
+     * started on its own is a guess the server never made, and the next correction is right to remove it. A client's run
+     * skips it; a body on a client — one a prefab spawned on that client steers — is refused, and said once. Queueing a
+     * move that will do nothing is not free either — the body is ours for its duration, its AI and vanilla's knockback
+     * suspended — so branch before it rather than queue a silent one.
      *
      * @param run  the run
      * @param body who to move; unwired, the body the hit this run answers struck, else the script's own
      * @param move the move, and what its parameters carry
-     * @return whether it started: false on a body nothing can drive, or for a move this side cannot make
+     * @return whether it started: false on a body nothing can drive, on a client, or for a move this side cannot make
      */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"knock up", "launch", "dash", "root motion"})
     public static boolean queueLayeredMove(ScriptContext run, @Nullable Entity body, @Nullable LayeredMoveClass move) {
+        if (move == null) {
+            WarnOnce.warn("queue-layered-move-none", "[es] Queue Layered Move has no move picked, so it did nothing.");
+            return false;
+        }
         Entity moved = body != null ? body : ScriptTargets.bodyOf(run);
-        LayeredMove made = moved == null || move == null ? null : move.create(moved);
+        if (moved == null || refusedOnAClient(moved, "Queue Layered Move")) {
+            return false;
+        }
+        LayeredMove made = move.create(moved);
         if (made == null) {
             return false;
         }
@@ -1971,8 +1999,11 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * <b>Puts this body somewhere, this tick</b> — Unreal's {@code FTeleportEffect}, queued as an instant effect. No
-     * sweep and no collision: it will place a body inside a wall if that is what it was given; a move that stops at
+     * sweep: nothing traces the way, so it passes through a wall to get there — but it does not end inside one: a solid
+     * spot is lifted clear, or the teleport refused, as Unreal's {@code TeleportTo} finds a spot. A move that stops at
      * what is in the way is Queue Layered Move. On whichever end runs it, as {@code Queue Next Mode} is.
+     *
+     * <p>⚠️ The facing is a yaw: Unreal's {@code TargetRotation} is a whole rotator, and a body here turns about up only.
      *
      * @param run              the run
      * @param targetLocation   where to, in the level
@@ -1981,12 +2012,12 @@ public abstract class MovementComponent extends ESComponent
      * @return whether it was queued
      */
     @ScriptCallable(keywords = {"teleport effect", "set location"})
-    public boolean teleportBody(ScriptContext run, Vector3f targetLocation,
+    public boolean teleportBody(ScriptContext run, Vector3fc targetLocation,
                                 @ScriptPin(defaultValue = "true") boolean useActorRotation, float targetYaw) {
         if (targetLocation == null || run.answersAHitDecidedElsewhere()) {
             return false;
         }
-        TeleportEffect effect = TeleportEffect.to(targetLocation.x, targetLocation.y, targetLocation.z);
+        TeleportEffect effect = TeleportEffect.to(targetLocation.x(), targetLocation.y(), targetLocation.z());
         if (!useActorRotation) {
             effect.facing(targetYaw);
         }
@@ -2021,12 +2052,12 @@ public abstract class MovementComponent extends ESComponent
      * @return whether it was queued
      */
     @ScriptCallable(keywords = {"apply velocity effect", "add impulse", "launch character"})
-    public boolean applyVelocity(ScriptContext run, Vector3f velocityToApply, boolean additiveVelocity,
+    public boolean applyVelocity(ScriptContext run, Vector3fc velocityToApply, boolean additiveVelocity,
                                  @ScriptPin(kind = "movement_mode") String forceMovementMode) {
         if (velocityToApply == null || run.answersAHitDecidedElsewhere()) {
             return false;
         }
-        return queueInstantEffect(ApplyVelocityEffect.of(velocityToApply.x, velocityToApply.y, velocityToApply.z)
+        return queueInstantEffect(ApplyVelocityEffect.of(velocityToApply.x(), velocityToApply.y(), velocityToApply.z())
                 .additive(additiveVelocity)
                 .forcing(forceMovementMode == null ? "" : forceMovementMode));
     }

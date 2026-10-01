@@ -442,6 +442,11 @@ public final class MemberNodes {
          * A function's parameters' pins, in order: one each, but a parameter of a type that expands
          * ({@link PinExpansion}) as the pins its choice gives — where it stands, so an expansion between two plain
          * parameters is drawn between them — or as it was saved when the choice cannot be read here.
+         *
+         * <p>An expanded pin named as one of the function's own parameters is left out, as Unreal's
+         * {@code CreatePinsForClass} skips a property whose name the node already has a pin of — a spawned class's
+         * {@code location} beside the spawn's own; so is one whose name no pin can carry (a {@code .} is LDLib2's
+         * sub-pin separator), said once.
          */
         final void parameterPins(IPortDefinitionContext ctx, MemberFunction function) {
             for (MemberParam param : function.params()) {
@@ -461,6 +466,15 @@ public final class MemberNodes {
                     continue;
                 }
                 for (PinExpansion.Pin pin : pins) {
+                    MemberParam named = function.param(pin.name());
+                    if (named != null && named != param && !named.runContext()) {
+                        continue;
+                    }
+                    if (pin.name().indexOf('.') >= 0) {
+                        WarnOnce.warn("expanded-pin-name:" + pin.name(), "[es] {} would expand into a pin named '{}', "
+                                + "and a pin's name cannot hold a '.' — it is left off the node", param.name(), pin.name());
+                        continue;
+                    }
                     IInputPortBuilder<?> port = ctx.addInputPort(PinExpansions.pinId(param.name(), pin.name()), pin.type())
                             .withDisplayName(pin.label());
                     if (pin.tooltip() != null) {
