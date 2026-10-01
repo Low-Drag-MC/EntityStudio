@@ -84,9 +84,10 @@ public final class CombatNodesGameTest {
     private static final GameplayTag DAMAGE_TAG = GameplayTag.of("damage");
     /**
      * The reach of the attacker's volume: it sits on the body, so it has to cover the gap itself — with room to spare.
-     * ⚠️ Not 2: the near pig's box starts 1.55 blocks out, and a scene placed past 8.4 million blocks (2^23) has the
-     * prefab's float transform a whole block apart, so the volume can sit half a block back and miss it — what the
-     * overlap test kept doing now and then (2026-10-01, attacker at x = 8404112.5).
+     * ⚠️ Not 2: the near pig's box starts 1.55 blocks out. 2 missed now and then at 8.4 million blocks
+     * (x = 8404112.5), and 2.5 still did at 14 million (x = -14045768.5), both 2026-10-01 — but a volume is placed
+     * from its collision world's origin ({@code ColliderComponent.placeInWorld}), so a float a block apart out there
+     * is not why. The overlap test prints what each stage saw when it misses.
      */
     private static final float BLADE_REACH = 2.5f;
 
@@ -682,17 +683,19 @@ public final class CombatNodesGameTest {
         EsScriptRunner runner = fight.script().runner();
 
         assertTrue(helper, "the overlap runs", fight.script().callCustomScriptEvent("smash"));
+        // ⚠️ What each stage saw, read at once, while the blade is where the attack asked it: this missed now and then far
+        // from spawn (see BLADE_REACH), and a next failure should say which stage dropped the pig
+        String stages = runner.variable("smashEntities") instanceof java.util.List<?> found
+                && found.contains(fight.victim()) ? "" : stages(fight);
         for (int i = 0; i < 2; i++) {
             frameThenTick(fight.attacker());
         }
         // ⚠️ By membership, as the lunge below: the blade's sphere reaches the next scene's bodies
         // whenever the batch's layout puts one that near (2026-09-25, after tests joined other batches)
-        // ⚠️ With where everything was: this failed now and then until the reach had room to spare (see BLADE_REACH)
-        // — the printout showed a scene 8.4 million blocks out (2026-10-01). A next failure still says where things were
         var world = CollisionWorld.of(fight.attacker().level());
         String where = " (collision origin " + world.originX() + ", " + world.originY() + ", " + world.originZ()
                 + "; " + world.volumeCount() + " volumes; attacker at " + fight.attacker().position() + ", near pig at "
-                + fight.victim().position() + ")";
+                + fight.victim().position() + stages + ")";
         assertTrue(helper, "and reaches the near pig, not the far one or itself: " + runner.variable("smashEntities") + where,
                 runner.variable("smashEntities") instanceof java.util.List<?> met && met.contains(fight.victim())
                         && !met.contains(fight.far()) && !met.contains(fight.attacker()));
@@ -721,6 +724,45 @@ public final class CombatNodesGameTest {
                 fight.farHealthBefore() - fight.far().getHealth(), 0.001f);
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();
+    }
+
+    /**
+     * Where the blade was and what stood around it, for a swing that missed the near pig: the blade's last place, whether
+     * it is in the world and on, what a bare sphere of its reach there finds, and whether a block stands between the
+     * attacker's eyes and the pig — each stage of the attack, so a miss says which one dropped it.
+     */
+    private static String stages(Fight fight) {
+        ColliderComponent blade = fight.blueprint().owner().getComponent(ColliderComponent.class);
+        if (blade == null) {
+            return "; no blade";
+        }
+        var level = fight.attacker().level();
+        var at = blade.worldPositionAbsolute();
+        var bare = com.lowdragmc.entitystudio.runtime.collision.OverlapResult.entities(
+                com.lowdragmc.entitystudio.runtime.collision.Collision.overlap(level, EsShape.sphere(BLADE_REACH),
+                                com.lowdragmc.entitystudio.runtime.collision.Collision.NO_TURN, at)
+                        .byChannel(CollisionChannels.ATTACK_ID).world(false).multi());
+        var eyes = fight.attacker().getEyePosition();
+        var wall = level.clip(new net.minecraft.world.level.ClipContext(eyes, fight.victim().getBoundingBox().getCenter(),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE,
+                fight.attacker()));
+        // and the near pig's own side of the body scan: is it in the scan, what does it answer as, is it in reach
+        Pig pig = fight.victim();
+        var bounds = com.lowdragmc.entitystudio.runtime.collision.Narrowphase.bounds(EsShape.sphere(BLADE_REACH),
+                at.x, at.y, at.z);
+        var profile = Body.profileOf(pig);
+        return "; blade at " + at + ", in the world " + blade.isInWorld() + ", on " + blade.isCollisionEnabled()
+                + ", tree at " + fight.blueprint().owner().tree().levelOrigin(1f) + "; a bare sphere there finds "
+                + bare + "; eyes to the pig: " + wall.getType() + " at " + wall.getLocation()
+                + "; the pig: box " + pig.getBoundingBox() + ", scanned " + level.getEntities((net.minecraft.world.entity.Entity) null,
+                bounds, net.minecraft.world.entity.Entity::isAlive).contains(pig)
+                + ", in reach " + com.lowdragmc.entitystudio.runtime.collision.Narrowphase.overlaps(
+                EsShape.sphere(BLADE_REACH), com.lowdragmc.entitystudio.runtime.collision.Collision.NO_TURN, at.x, at.y,
+                at.z, pig.getBoundingBox())
+                + ", body on " + Body.enabled(pig) + ", profile " + profile.id() + " as " + profile.objectType()
+                + " on " + profile.enabled() + " answering attack " + profile.responses().get(CollisionChannels.ATTACK_ID)
+                + ", live volumes " + Body.liveVolumes(pig).size() + ", channels v" + CollisionChannels.version()
+                + ", attack bit " + CollisionChannels.bit(CollisionChannels.ATTACK_ID);
     }
 
     /**
