@@ -762,7 +762,13 @@ public final class CombatNodesGameTest {
                 + ", body on " + Body.enabled(pig) + ", profile " + profile.id() + " as " + profile.objectType()
                 + " on " + profile.enabled() + " answering attack " + profile.responses().get(CollisionChannels.ATTACK_ID)
                 + ", live volumes " + Body.liveVolumes(pig).size() + ", channels v" + CollisionChannels.version()
-                + ", attack bit " + CollisionChannels.bit(CollisionChannels.ATTACK_ID);
+                + ", attack bit " + CollisionChannels.bit(CollisionChannels.ATTACK_ID)
+                // ⚠️ "scanned false" with all of the above right (2026-10-01, twice): is the pig still alive and in
+                // the world — a neighbouring scene's blast or clean-up — or alive in a chunk the level does not count?
+                + "; alive " + pig.isAlive() + " (health " + pig.getHealth() + ", removed " + pig.getRemovalReason()
+                + "), counted by the level " + (((net.minecraft.server.level.ServerLevel) level).getEntity(
+                pig.getUUID()) == pig) + ", its chunk entity-ticking "
+                + ((net.minecraft.server.level.ServerLevel) level).isPositionEntityTicking(pig.blockPosition());
     }
 
     /**
