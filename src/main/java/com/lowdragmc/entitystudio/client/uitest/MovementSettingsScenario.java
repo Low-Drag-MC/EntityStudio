@@ -493,6 +493,14 @@ public class MovementSettingsScenario implements UIScenario {
     }
 
     private static void fold(ScenarioBuilder s, String title) {
+        // ⚠️ Back on screen first: an open group is as tall as its rows, and how far the Inspector has scrolled by now
+        // depends on what else the session left open — in a shard after other scenarios, the bar was past the edge
+        s.step("bring '" + title + "' back on screen", ctx -> {
+            ConfiguratorGroup group = groupTitled(ctx, title);
+            if (group != null && !group.isCollapse()) {
+                EsUiTest.scrollToShow(group.label);
+            }
+        }).settleMs(300);
         s.step("fold '" + title + "' again", ctx -> {
             ConfiguratorGroup group = groupTitled(ctx, title);
             if (group != null && !group.isCollapse()) {

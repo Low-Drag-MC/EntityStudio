@@ -264,8 +264,11 @@ public class ScriptMembersScenario implements UIScenario {
                         if (port.getModel() == value) {
                             List<SearchComponentConfigurator> pickers = new ArrayList<>();
                             collect(port, SearchComponentConfigurator.class, pickers);
-                            ctx.log(pickers.size() + " search pickers on the value pin");
-                            return pickers.size() == 1 && !(pickers.getFirst() instanceof GameplayTagConfigurator);
+                            List<GameplayTagConfigurator> tagPickers = new ArrayList<>();
+                            collect(port, GameplayTagConfigurator.class, tagPickers);
+                            ctx.log(pickers.size() + " search pickers on the value pin, " + tagPickers.size()
+                                    + " tag pickers");
+                            return pickers.size() == 1 && tagPickers.isEmpty();
                         }
                     }
                     ctx.log("the value pin is not drawn");

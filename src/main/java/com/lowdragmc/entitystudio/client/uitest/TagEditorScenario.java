@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemLibraryPanel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -33,10 +34,8 @@ import java.util.List;
  * tag can be used before it is declared. Then a montage's Tags row: rows of pickers, one added
  * through the row's own button and set through the picker, landing in the document as a tag.
  *
- * <p>What is driven through the widgets' own API rather than the mouse — the picker's
- * {@code search} and {@code setSelected} — is the same thing {@code InputAssetScenario} does for
- * the key row: the search box is a text field with an async candidate list, and a scenario typing
- * into it would be testing the candidate list's timing, not the picker's answer.
+ * <p>The picker's answer to a word is asked of {@code GameplayTagConfigurator.search}; the montage row's picker is
+ * driven with the mouse and the keyboard — opened by a click, searched, a row double-clicked, None chosen.
  */
 @LDLRegisterClient(name = "es_tag_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -201,19 +200,54 @@ public class TagEditorScenario implements UIScenario {
                             containerRow(ctx) != null)
                     .check("and no tags yet", ctx -> document(ctx).tags().isEmpty());
             EsUiTest.clickPoint(g, "press the Tags row's +", EsUiTest.at("#es_tag_container_add"));
+            g.settleMs(400).check("the row grew a picker", ctx -> !pickers(containerRow(ctx)).isEmpty());
+            EsUiTest.clickPoint(g, "open the new row's picker", TagEditorScenario::lastPickerField);
             g.settleMs(400)
-                    .step("pick the declared tag in the new picker", ctx -> {
-                        List<GameplayTagConfigurator> pickers = pickers(containerRow(ctx));
-                        ctx.require("the row grew a picker", !pickers.isEmpty());
-                        pickers.get(pickers.size() - 1).searchComponent.setSelected(DECLARED.name());
+                    .awaitElement("#es_tag_picker_search")
+                    .check("the picker lists None and the declared tags as a tree by their paths", ctx -> {
+                        ctx.log("none " + ctx.count("#es_tag_pick_none") + ", scenario "
+                                + ctx.count("#es_tag_pick_scenario") + ", its window, folded "
+                                + ctx.count("#es_tag_pick_scenario_window"));
+                        return ctx.count("#es_tag_pick_none") == 1 && ctx.count("#es_tag_pick_scenario") == 1
+                                && ctx.count("#es_tag_pick_scenario_window") == 0;
                     })
+                    .typeInto("#es_tag_picker_search", "window")
                     .settleMs(400)
+                    .check("searching keeps the path down to what it found, unfolded", ctx -> {
+                        ctx.log("found window " + ctx.count("#es_tag_found_scenario_window") + ", under scenario "
+                                + ctx.count("#es_tag_found_scenario") + ", typed as itself "
+                                + ctx.count("#es_tag_found_window"));
+                        return ctx.count("#es_tag_found_scenario_window") == 1
+                                && ctx.count("#es_tag_found_scenario") == 1;
+                    })
+                    .screenshot("98_tag_picker_search");
+            EsUiTest.doubleClick(g, "choose it", EsUiTest.at("#es_tag_found_scenario_window"));
+            g.settleMs(400)
+                    .check("the picker closed", ctx -> openPicker(ctx) == null)
                     .check("the document carries the tag", ctx -> {
                         ctx.log("montage tags: " + document(ctx).tags());
                         return document(ctx).tags().hasTagExact(DECLARED);
                     })
                     .check("hierarchically", ctx -> document(ctx).tags().hasTag(GameplayTag.of("scenario")))
                     .screenshot("99_montage_tags_row");
+            EsUiTest.clickPoint(g, "open the picker again", TagEditorScenario::lastPickerField);
+            g.settleMs(400)
+                    .awaitElement("#es_tag_picker_search")
+                    .check("it opens on the tag, its comment beside the list", ctx -> {
+                        ItemLibraryPanel<?> picker = openPicker(ctx);
+                        String said = picker == null ? "" : EsUiTest.textOf(picker.descriptionPanel);
+                        ctx.log("description: '" + said + "', shown " + (picker != null
+                                && picker.descriptionPanel.isDisplayed()));
+                        return picker != null && picker.descriptionPanel.isDisplayed()
+                                && said.contains(DECLARED.name()) && said.contains("the scenario's window");
+                    })
+                    .screenshot("97_tag_picker_on_the_tag");
+            EsUiTest.doubleClick(g, "choose None", EsUiTest.at("#es_tag_pick_none"));
+            g.settleMs(400)
+                    .check("None empties it: the row goes", ctx -> {
+                        ctx.log("montage tags: " + document(ctx).tags());
+                        return document(ctx).tags().isEmpty();
+                    });
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -275,9 +309,30 @@ public class TagEditorScenario implements UIScenario {
      * class running its production search.
      */
     private static List<String> pickerSearch(TestContext ctx, String word) {
-        List<String> hits = new ArrayList<>();
-        new GameplayTagConfigurator("", () -> "", name -> { }, false).search(word, hits::add);
-        return hits;
+        return GameplayTagConfigurator.search(word);
+    }
+
+    /** The centre of the last picker's field in the montage's Tags row — the newest row's. */
+    private static float[] lastPickerField(TestContext ctx) {
+        List<GameplayTagConfigurator> pickers = pickers(containerRow(ctx));
+        ctx.require("the Tags row has a picker", !pickers.isEmpty());
+        List<UIElement> fields = EsUiTest.descendantsWithIdPrefix(pickers.getLast(), "es_tag_field");
+        ctx.require("which has a field", fields.size() == 1);
+        UIElement field = fields.getFirst();
+        return new float[]{field.getPositionX() + field.getSizeWidth() / 2f,
+                field.getPositionY() + field.getSizeHeight() / 2f};
+    }
+
+    /** The open tag picker, or null. */
+    @Nullable
+    private static ItemLibraryPanel<?> openPicker(TestContext ctx) {
+        for (var ref : ctx.query().type(ItemLibraryPanel.class).list()) {
+            if (ref.element() instanceof ItemLibraryPanel<?> panel
+                    && "es_tag_picker_search".equals(panel.searchField.getId())) {
+                return panel;
+            }
+        }
+        return null;
     }
 
     /** The declaration rows' name fields, in row order. */

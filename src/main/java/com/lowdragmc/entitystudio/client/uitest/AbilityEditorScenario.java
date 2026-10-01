@@ -192,11 +192,20 @@ public class AbilityEditorScenario implements UIScenario {
         s.click("#es_ability_trigger_add");
         s.settleMs(300);
         s.check("+ adds a row, and it stays", ctx -> triggerRows(triggerList(ctx)) == 1);
-        s.step("pick the tag it answers to, and say it is one the body gains", ctx -> {
-            var list = triggerList(ctx);
-            GameplayTagConfigurator picker = first(list, GameplayTagConfigurator.class);
+        // the tag through the picker's popup: nobody declared it, so it is offered as typed
+        EsUiTest.clickPoint(s, "open the trigger's tag picker", ctx -> {
+            GameplayTagConfigurator picker = first(triggerList(ctx), GameplayTagConfigurator.class);
             ctx.require("the row has a tag picker", picker != null);
-            picker.searchComponent.setSelected(TRIGGER, true);
+            return EsUiTest.clickPointInside(ctx, "the picker's field",
+                    EsUiTest.descendantsWithIdPrefix(picker, "es_tag_field").getFirst(), picker);
+        });
+        s.settleMs(300).awaitElement("#es_tag_picker_search")
+                .typeInto("#es_tag_picker_search", TRIGGER)
+                .settleMs(300);
+        EsUiTest.doubleClick(s, "choose the typed tag", EsUiTest.at("#es_tag_found_" + TRIGGER.replace('.', '_')));
+        s.settleMs(300);
+        s.step("say it is one the body gains", ctx -> {
+            var list = triggerList(ctx);
             @SuppressWarnings("unchecked")
             SelectorConfigurator<AbilityTrigger.Source> source = first(list, SelectorConfigurator.class);
             ctx.require("and a source", source != null);
@@ -231,20 +240,18 @@ public class AbilityEditorScenario implements UIScenario {
             return sidesAsWritten(settings);
         });
 
-        // ---- ⚠️ the field is the value; the list explains it ----
-        // The picker used to put the tag's comment in the FIELD — "state.stunned  — cannot act" —
-        // and leave the dropdown rows to LDLib2's default mapping, which is a translation-key lookup
-        // and so showed the bare name. Backwards both ways: the field held something that is not a
-        // tag (and is what clicking into it starts the search with), and the list explained nothing.
-        s.check("the tag field holds the tag, and the list row explains it", ctx -> {
+        // ---- ⚠️ the field is the value; the tooltip explains it ----
+        // The picker once put the tag's comment in the FIELD — "state.stunned  — cannot act" — which
+        // is not a tag. The comment is the tooltip's and the picker's description's.
+        s.check("the tag field holds the tag, and its tooltip explains it", ctx -> {
             var picker = tagPicker(ctx);
             if (picker == null) {
                 return false;
             }
-            String field = picker.resultText(TAG);
-            String listed = GameplayTagConfigurator.describe(TAG).getString();
-            ctx.log("field: '" + field + "', list row: '" + listed + "'");
-            return field.equals(TAG) && listed.startsWith(TAG) && !listed.equals(TAG);
+            String field = picker.fieldText();
+            String described = GameplayTagConfigurator.describe(TAG).getString();
+            ctx.log("field: '" + field + "', tooltip: '" + described + "'");
+            return field.equals(TAG) && described.startsWith(TAG) && !described.equals(TAG);
         });
 
         // ---- ⚠️ and editing the defaults dirties the document's one Save ----
@@ -315,8 +322,8 @@ public class AbilityEditorScenario implements UIScenario {
             var list = triggerList(ctx);
             GameplayTagConfigurator picker = list == null ? null : first(list, GameplayTagConfigurator.class);
             ctx.log("trigger rows: " + triggerRows(list) + ", first answers to: "
-                    + (picker == null ? null : picker.searchComponent.getValue()));
-            return triggerRows(list) == 1 && picker != null && TRIGGER.equals(picker.searchComponent.getValue());
+                    + (picker == null ? null : picker.getValue()));
+            return triggerRows(list) == 1 && picker != null && TRIGGER.equals(picker.getValue());
         });
         s.check("and so are the tags each side must carry", ctx -> {
             int sourceRequired = rowsIn(tagRowNamed(ctx, "es.ability.source_required_tags"));

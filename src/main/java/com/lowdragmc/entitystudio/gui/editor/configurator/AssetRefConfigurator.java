@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -132,7 +133,12 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
             layout.setAspectRatio(1f);
             layout.setPipelineState(StyleOrigin.INLINE);
         }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
-        preview.addEventListener(UIEvents.MOUSE_DOWN, this::showSelectorDialog);
+        // the left button only: the right one is the row's menu (copy, paste, none)
+        preview.addEventListener(UIEvents.MOUSE_DOWN, event -> {
+            if (event.button == 0) {
+                showSelectorDialog(event);
+            }
+        });
         // repeated once per reference row, so a test picks one with query("#es_asset_pick").nth(i)
         preview.setId("es_asset_pick");
 
@@ -163,6 +169,14 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
                         && dragging.graphResource() == assetResource)
                 || (object instanceof com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset dragged
                         && assetClass.isInstance(dragged.value())));
+        // the reference itself is what is copied; pasting one is ValueConfigurator's, for the String it is
+        setCopiable(ref -> ref == null ? "" : ref);
+        addMenuContributor((clicked, menu) -> {
+            String ref = getValue();
+            if (clicked == this && ref != null && !ref.isEmpty()) {
+                menu.leaf(Icons.REMOVE, Component.translatable("es.asset_ref.none"), () -> updateValueActively(""));
+            }
+        });
     }
 
     @Override
@@ -227,7 +241,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
 
     private void showLibraryDialog(UIEvent event) {
         String previous = getValue();
-        assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
+        Dialog dialog = assetResource.getResourceInstance().createSelectorDialog(event.x, event.y,
                 selectedValue -> {
                     String ref = refOf(selectedValue);
                     if (ref != null) {
@@ -235,7 +249,17 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
                     }
                 },
                 () -> updateValueActively(previous)
-        ).show(getModularUI());
+        );
+        // Unity's object picker opens on None; here it is a button before Confirm and Cancel
+        Button none = new Button();
+        none.setText("es.asset_ref.none");
+        none.setOnClick(e -> {
+            updateValueActively("");
+            dialog.close();
+        });
+        none.setId("es_asset_none");
+        dialog.buttonContainer.addChildAt(none, 0);
+        dialog.show(getModularUI());
     }
 
     /**

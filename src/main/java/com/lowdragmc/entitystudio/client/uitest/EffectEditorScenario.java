@@ -314,6 +314,32 @@ public class EffectEditorScenario implements UIScenario {
             return path.getPathWithType().equals(ability);
         });
 
+        // ---- a reference row's menu: copy, None, paste — and None in the library dialog ----
+        EsUiTest.rightClickPoint(s, "right-click the grant's ability picker",
+                ctx -> visiblePoint(ctx, "the grant's ability picker", grantPicker(ctx)));
+        s.settleMs(200);
+        EsUiTest.clickMenuLeaf(s, "copy the reference", "Copy");
+        s.settleMs(200);
+        EsUiTest.rightClickPoint(s, "right-click it again",
+                ctx -> visiblePoint(ctx, "the grant's ability picker", grantPicker(ctx)));
+        s.settleMs(200);
+        EsUiTest.clickMenuLeaf(s, "choose None", "None");
+        s.settleMs(200).check("None empties it", ctx -> grantedAbility(ctx).isEmpty());
+        pasteTheGrantBack(s, "paste the copied reference back");
+        EsUiTest.clickPoint(s, "open the library dialog", ctx -> {
+            var picker = grantPicker(ctx);
+            ctx.require("the grant row has an ability picker", picker != null);
+            return visiblePoint(ctx, "the picker's box",
+                    EsUiTest.descendantsWithIdPrefix(picker, "es_asset_pick").getFirst());
+        });
+        s.settleMs(400).awaitElement("#es_asset_none").screenshot("61_library_dialog_none");
+        EsUiTest.clickPoint(s, "press the dialog's None", EsUiTest.at("#es_asset_none"));
+        s.settleMs(300).check("the dialog's None empties it, and closes", ctx -> {
+            ctx.log("grant's ability: '" + grantedAbility(ctx) + "', dialogs: " + ctx.count("#es_asset_none"));
+            return grantedAbility(ctx).isEmpty() && ctx.count("#es_asset_none") == 0;
+        });
+        pasteTheGrantBack(s, "paste it back again");
+
         s.step("take it away once it ends, rather than at once", ctx ->
                 removalPolicyRow(ctx).selector.setValue(
                         EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END, true));
@@ -418,6 +444,24 @@ public class EffectEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The first grant's ability, as the document holds it. */
+    private static String grantedAbility(TestContext ctx) {
+        return document(ctx).componentRows().getFirst().grants.getFirst().ability;
+    }
+
+    /** Right-click the grant's picker, Paste, and check the authored ability is back. */
+    private static void pasteTheGrantBack(ScenarioBuilder s, String label) {
+        EsUiTest.rightClickPoint(s, label + ": right-click",
+                ctx -> visiblePoint(ctx, "the grant's ability picker", grantPicker(ctx)));
+        s.settleMs(200);
+        EsUiTest.clickMenuLeaf(s, label, "Paste");
+        s.settleMs(200).check(label + ": the copied reference is back", ctx -> {
+            IResourcePath path = ctx.get(ABILITY_PATH);
+            ctx.log("grant's ability: '" + grantedAbility(ctx) + "'");
+            return path.getPathWithType().equals(grantedAbility(ctx));
+        });
     }
 
     /** The first grant's ability picker. */
