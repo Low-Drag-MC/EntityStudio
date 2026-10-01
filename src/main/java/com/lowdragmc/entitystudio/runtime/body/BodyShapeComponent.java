@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.body;
 
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -111,7 +112,7 @@ public class BodyShapeComponent extends ESComponent {
      * @param profile the profile's id — {@code es:body}, say
      */
     @ScriptCallable(name = "setCollisionProfileName")
-    public void setCollisionProfile(String profile) {
+    public void setCollisionProfile(@ScriptPin(kind = "collision_profile") String profile) {
         if (profile != null && !profile.isBlank()) {
             this.collisionProfile = com.lowdragmc.entitystudio.core.collision.ProfileName.of(profile.strip());
         }

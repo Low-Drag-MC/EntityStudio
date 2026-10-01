@@ -392,7 +392,7 @@ public class ColliderComponent extends ESComponent {
      * {@code BodyInstance.cpp:4508–4512}.
      */
     @ScriptCallable(name = "setCollisionProfileName")
-    public void setProfile(String profile) {
+    public void setProfile(@ScriptPin(kind = "collision_profile") String profile) {
         if (profile == null || profile.isBlank()) {
             return;
         }
@@ -421,7 +421,7 @@ public class ColliderComponent extends ESComponent {
      * @param objectType the channel it is from now on
      */
     @ScriptCallable(name = "setCollisionObjectType")
-    public void setObjectType(String objectType) {
+    public void setObjectType(@ScriptPin(kind = "collision_object_type") String objectType) {
         if (objectType == null || objectType.isBlank()) {
             return;
         }
@@ -451,7 +451,7 @@ public class ColliderComponent extends ESComponent {
      * @param channel the other side's channel
      */
     @ScriptCallable(name = "getCollisionResponseToChannel", pure = true)
-    public ChannelResponse responseTo(String channel) {
+    public ChannelResponse responseTo(@ScriptPin(kind = "collision_channel") String channel) {
         if (channel == null || channel.isBlank()) {
             return ChannelResponse.IGNORE;
         }
@@ -467,7 +467,7 @@ public class ColliderComponent extends ESComponent {
      *                 query stops at it
      */
     @ScriptCallable(name = "setCollisionResponseToChannel")
-    public void setResponse(String channel, ChannelResponse response) {
+    public void setResponse(@ScriptPin(kind = "collision_channel") String channel, ChannelResponse response) {
         if (channel == null || channel.isBlank() || response == null) {
             return;
         }

@@ -222,7 +222,9 @@ public final class CombatLibrary {
                                                  @ScriptPin(defaultToSelf = true) @Nullable Entity damageCauser,
                                                  @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
                                                  boolean doFullDamage,
-                                                 @ScriptPin(defaultValue = CollisionChannels.VISIBILITY_ID) String damagePreventionChannel) {
+                                                 @ScriptPin(kind = "collision_channel",
+                                                         defaultValue = CollisionChannels.VISIBILITY_ID)
+                                                 String damagePreventionChannel) {
         Vec3 at = epicentre(context, origin);
         Level level = damageCauser != null ? damageCauser.level() : context.level();
         // an ability's client run leaves it to its server run, without the "on a client" warning
@@ -262,7 +264,9 @@ public final class CombatLibrary {
                                                             String damageType, @Nullable List<Entity> ignoreActors,
                                                             @ScriptPin(defaultToSelf = true) @Nullable Entity damageCauser,
                                                             @ScriptPin(defaultToSelf = true) @Nullable Entity instigatedBy,
-                                                            @ScriptPin(defaultValue = CollisionChannels.VISIBILITY_ID) String damagePreventionChannel) {
+                                                            @ScriptPin(kind = "collision_channel",
+                                                                    defaultValue = CollisionChannels.VISIBILITY_ID)
+                                                            String damagePreventionChannel) {
         Vec3 at = epicentre(context, origin);
         Level level = damageCauser != null ? damageCauser.level() : context.level();
         if (at == null || level == null || AbilityActivation.isClientRun(context)) {
@@ -324,9 +328,11 @@ public final class CombatLibrary {
      */
     @ScriptCallable(keywords = {"hitbox", "area", "stomp"})
     public static List<HitResult> attackOverlap(ScriptContext context, @Nullable ColliderComponent collider,
-                                                @ScriptPin(defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
+                                                @ScriptPin(kind = "collision_object_type",
+                                                        defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
                                                 String window, int maxHits, boolean hitSelf, boolean hitOwnMount,
-                                                boolean hitAllies, String onlyObjectTypes,
+                                                boolean hitAllies,
+                                                @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
                                                 @ScriptPin(defaultValue = "true") boolean lineOfSight,
                                                 @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
                                                 GameplayTag setByCaller, float setByCallerMagnitude,
@@ -364,9 +370,11 @@ public final class CombatLibrary {
     @ScriptCallable(keywords = {"hitbox", "thrust", "dash"})
     public static List<HitResult> attackSweep(ScriptContext context, @Nullable ColliderComponent collider,
                                               @Nullable Vector3f from, @Nullable Vector3f to,
-                                              @ScriptPin(defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
+                                              @ScriptPin(kind = "collision_object_type",
+                                                      defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
                                               String window, int maxHits, boolean hitSelf, boolean hitOwnMount,
-                                              boolean hitAllies, String onlyObjectTypes,
+                                              boolean hitAllies,
+                                              @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
                                               @ScriptPin(defaultValue = "true") boolean lineOfSight,
                                               @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
                                               GameplayTag setByCaller, float setByCallerMagnitude,

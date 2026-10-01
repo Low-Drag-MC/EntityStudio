@@ -148,6 +148,14 @@ public final class CollisionSettingsNodesGameTest {
         GraphAuthoring.wire(model, respondAll, "next", setFrom(model, "attack", askAttack, result, 600, y),
                 "trigger");
 
+        // a string wired into a channel pin: what a read hands over, a channel's picker takes as well as its own pick
+        y += 300f;
+        NodeModel respondToOwn = step(model, "respondToOwnType",
+                collider(model, "setCollisionResponseToChannel", 300, y));
+        GraphAuthoring.wire(model, collider(model, "getCollisionObjectType", 0, y + 150f), result, respondToOwn,
+                "channel");
+        GraphAuthoring.setInputConstant(respondToOwn, "response", ChannelResponse.OVERLAP);
+
         y += 300f;
         NodeModel quiet = step(model, "quiet", collider(model, "setGenerateOverlapEvents", 300, y));
         GraphAuthoring.setInputConstant(quiet, "generate", false);
@@ -305,6 +313,10 @@ public final class CollisionSettingsNodesGameTest {
         assertEq(helper, "ignores everything, attacks included", ChannelResponse.IGNORE,
                 trigger.responseTo(CollisionChannels.ATTACK_ID));
         assertEq(helper, "read back", ChannelResponse.IGNORE, fixture.read("attack"));
+
+        fixture.call("respondToOwnType");
+        assertEq(helper, "a channel read off the volume and wired in reaches the setter", ChannelResponse.OVERLAP,
+                trigger.responseTo(CollisionChannels.TRIGGER_ID));
 
         fixture.call("quiet");
         assertTrue(helper, "reports no overlaps", !trigger.isGeneratingOverlapEvents());

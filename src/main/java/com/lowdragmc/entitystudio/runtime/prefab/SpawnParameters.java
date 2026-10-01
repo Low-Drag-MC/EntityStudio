@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.script.CollisionFilterPins;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
@@ -236,8 +237,11 @@ public final class SpawnParameters {
         if (type == boolean.class) {
             return TypeHandles.BOOL;
         }
-        if (type == String.class || type == ProfileName.class) {
-            return TypeHandles.STRING;   // a profile by its id, as Unreal's FCollisionProfileName pin is its name
+        if (type == String.class) {
+            return TypeHandles.STRING;
+        }
+        if (type == ProfileName.class) {
+            return CollisionFilterPins.PROFILE;   // a profile by its id, searched — Unreal's FCollisionProfileName pin
         }
         if (type == AssetRef.class) {
             ESAssetRef kind = field.getAnnotation(ESAssetRef.class);

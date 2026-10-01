@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
@@ -118,7 +119,8 @@ public class CollisionQueryPinsScenario implements UIScenario {
                 }));
 
         s.group("what a query asks as is picked, not spelled", g -> g
-                .check("a search for the channel, on Visibility, and one for the profile, on none", ctx -> {
+                .check("a search for the channel, on Visibility, one for the profile, on none, and the collider's "
+                        + "object type, on Trigger", ctx -> {
                     List<Object> values = new ArrayList<>();
                     List<SearchComponentConfigurator<?>> searches = collect(scriptView(ctx),
                             SearchComponentConfigurator.class);
@@ -126,8 +128,15 @@ public class CollisionQueryPinsScenario implements UIScenario {
                         values.add(search.getValue());
                     }
                     ctx.log("searches in the graph: " + values);
-                    return values.size() == 2 && values.contains(CollisionChannels.VISIBILITY_ID)
-                            && values.contains("");
+                    return values.size() == 3 && values.contains(CollisionChannels.VISIBILITY_ID)
+                            && values.contains("") && values.contains(CollisionChannels.TRIGGER_ID);
+                })
+                .check("an object type's search offers the object types and nothing else", ctx -> {
+                    List<String> found = new ArrayList<>();
+                    search(ctx, CollisionChannels.TRIGGER_ID).search("", found::add);
+                    ctx.log("an object type's search offers " + found);
+                    return found.containsAll(CollisionChannels.ids(CollisionChannels.Kind.OBJECT))
+                            && !found.contains(CollisionChannels.VISIBILITY_ID);
                 })
                 .check("and Only Object Types a tick per object type on each, none ticked", ctx -> {
                     List<String> types = CollisionChannels.ids(CollisionChannels.Kind.OBJECT);
@@ -195,7 +204,24 @@ public class CollisionQueryPinsScenario implements UIScenario {
         CustomGraphModelImpl model = graph.graphModel;
         GraphAuthoring.addFunction(model, CollisionLibrary.class, TRACE, new Vector2f(0, 0));
         GraphAuthoring.addFunction(model, CollisionLibrary.class, OVERLAP, new Vector2f(500, 0));
+        // a collider's own setter, its object type typed in already — what tells its search from the others
+        NodeModel type = GraphAuthoring.addFunction(model, ColliderComponent.class, "setCollisionObjectType",
+                new Vector2f(0, 500));
+        GraphAuthoring.setInputConstant(type, "objectType", CollisionChannels.TRIGGER_ID);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** The search showing {@code value}. */
+    @SuppressWarnings("unchecked")
+    private static SearchComponentConfigurator<String> search(TestContext ctx, String value) {
+        List<SearchComponentConfigurator<?>> searches = collect(scriptView(ctx), SearchComponentConfigurator.class);
+        for (SearchComponentConfigurator<?> search : searches) {
+            if (value.equals(search.getValue())) {
+                return (SearchComponentConfigurator<String>) search;
+            }
+        }
+        ctx.require("a search showing '" + value + "'", false);
+        return null;
     }
 
     /** The object-type ticks in the graph, or only those for {@code type}, left to right. */
@@ -216,13 +242,9 @@ public class CollisionQueryPinsScenario implements UIScenario {
     /** A colour with every channel its own, alpha included, so a swapped or dropped one shows. */
     private static final int PICKED = 0x80112233;
 
-    /** The overlap's Profile Name: the right-hand search — the trace's is its channel. */
-    @SuppressWarnings("unchecked")
+    /** The overlap's Profile Name: the search on none — the trace's is on its channel, the collider's on Trigger. */
     private static SearchComponentConfigurator<String> profileSearch(TestContext ctx) {
-        List<SearchComponentConfigurator<?>> searches = collect(scriptView(ctx), SearchComponentConfigurator.class);
-        searches.sort((a, b) -> Float.compare(a.getPositionX(), b.getPositionX()));
-        ctx.require("two searches", searches.size() == 2);
-        return (SearchComponentConfigurator<String>) searches.get(1);
+        return search(ctx, "");
     }
 
     /** The trace's Trace Color: the left-hand picker still red. */

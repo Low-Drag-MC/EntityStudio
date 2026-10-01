@@ -109,6 +109,8 @@ public final class PinTypes {
         registerKind("fx", (type, argument) -> named(type, EsScriptTypeHandles.FX_ASSET, "an FX"));
         registerKind("collision_channel", (type, argument) -> named(type, CollisionFilterPins.CHANNEL,
                 "a collision channel"));
+        registerKind("collision_object_type", (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPE,
+                "an object type"));
         registerKind("collision_object_types", (type, argument) -> named(type, CollisionFilterPins.OBJECT_TYPES,
                 "object types"));
         registerKind("collision_profile", (type, argument) -> named(type, CollisionFilterPins.PROFILE,

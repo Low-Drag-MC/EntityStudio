@@ -19,19 +19,23 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>What a trace or an overlap asks as, as a pin of its own type</b> — Unreal's three filter pins: a channel
- * ({@code ETraceTypeQuery}), object types ({@code TArray<EObjectTypeQuery>}), a profile ({@code FName}). A member says
- * which with {@code @ScriptPin(kind = "collision_channel" | "collision_object_types" | "collision_profile")} on a
- * {@code String}, so the pin offers the channels, the object types or the profiles there are — searched, as anything
- * a mod can register is — rather than a text box an author has to spell a name into.
+ * <b>A collision name, as a pin of its own type</b> — Unreal's filter pins: a channel ({@code ETraceTypeQuery},
+ * {@code ECollisionChannel}), an object type ({@code EObjectTypeQuery}), object types
+ * ({@code TArray<EObjectTypeQuery>}), a profile ({@code FName}). A member says which with
+ * {@code @ScriptPin(kind = "collision_channel" | "collision_object_type" | "collision_object_types" |
+ * "collision_profile")} on a {@code String}, so the pin offers the channels, the object types or the profiles there
+ * are — searched, as anything a mod can register is — rather than a text box an author has to spell a name into.
  *
- * <p>All three carry a string, so a wire from anything that makes one still works.
+ * <p>All four carry a string, so a wire from anything that makes one still works.
  */
 public final class CollisionFilterPins {
 
-    /** A channel, by id — searched among the channels. */
+    /** A channel, by id — searched among the channels, object types and the rest. */
     public static final TypeHandle CHANNEL = TypeHandleHelpers.customType(String.class, "ES_COLLISION_CHANNEL",
             "Collision Channel");
+    /** One object type, by id — searched among the object types. */
+    public static final TypeHandle OBJECT_TYPE = TypeHandleHelpers.customType(String.class, "ES_OBJECT_TYPE",
+            "Object Type");
     /** Object types, by id, separated by commas — edited as a tick per object type. */
     public static final TypeHandle OBJECT_TYPES = TypeHandleHelpers.customType(String.class, "ES_OBJECT_TYPES",
             "Object Types");
@@ -40,13 +44,15 @@ public final class CollisionFilterPins {
             "Collision Profile");
 
     static {
-        for (TypeHandle handle : List.of(CHANNEL, OBJECT_TYPES, PROFILE)) {
+        for (TypeHandle handle : List.of(CHANNEL, OBJECT_TYPE, OBJECT_TYPES, PROFILE)) {
             TypeHandleHelpers.setCustomColor(handle, 0xFF8FD16F);
             TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
         }
         // Unlabelled, as every inline editor here is: the pin draws its own name beside it
         TypeHandleHelpers.setCustomConfigurable(CHANNEL, (value, type) -> IConfigurable.create(group ->
                 group.addConfigurator(search(value, CollisionChannels::ids))));
+        TypeHandleHelpers.setCustomConfigurable(OBJECT_TYPE, (value, type) -> IConfigurable.create(group ->
+                group.addConfigurator(search(value, () -> CollisionChannels.ids(CollisionChannels.Kind.OBJECT)))));
         TypeHandleHelpers.setCustomConfigurable(PROFILE, (value, type) -> IConfigurable.create(group ->
                 group.addConfigurator(search(value, CollisionProfiles::ids))));
         TypeHandleHelpers.setCustomConfigurable(OBJECT_TYPES, (value, type) -> IConfigurable.create(group -> {
