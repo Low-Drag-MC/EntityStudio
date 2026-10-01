@@ -49,6 +49,10 @@ class TaskProblemsTest {
         }
     }
 
+    /** Results split into their properties' pins, once right and twice wrong. */
+    public static final class Splitting {
+    }
+
     /** A well-formed task, and two ways of offering it wrong. */
     public static final class Quiet implements ScriptTask {
         public final MulticastDelegate<Void> onQuiet = new MulticastDelegate<>();
@@ -103,5 +107,16 @@ class TaskProblemsTest {
     @Test
     void aHiddenParameterNoRunHandsOverIsRefused() {
         refused(Quiet.class, "waitWithNumber", "which no run hands over");
+    }
+
+    @Test
+    void aSplitResultThatIsNoStructIsRefused() {
+        refused(Splitting.class, "splitANumber", "is no @ScriptStruct to have any");
+    }
+
+    @Test
+    void aSplitPropertyNamedLikeAnInputIsRefused() {
+        refused(Splitting.class, "splitOverAnInput", "a property called 'stackCount', which is one of its node's inputs");
+        assertNull(ScriptMembers.problemOf(function(Splitting.class, "splitFine")), "named apart, the same is fine");
     }
 }

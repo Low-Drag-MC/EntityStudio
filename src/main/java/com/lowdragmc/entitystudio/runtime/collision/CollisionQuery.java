@@ -45,6 +45,8 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     protected long objectMask;
     /** For a channel or profile query: the only object types it may meet, or 0 for any. */
     protected long typeLimit;
+    /** Whether {@link #onlyObjectTypes} named any — a limit of 0 then is "none registered", not "any". */
+    protected boolean typeLimited;
     protected final List<Entity> ignoredEntities = new ArrayList<>(1);
     protected final List<ColliderComponent> ignoredVolumes = new ArrayList<>(1);
     protected boolean ignoreBlocks;
@@ -190,9 +192,10 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     }
 
     /**
-     * For a channel or profile query: meet only these object types, still asking responses as usual.
-     * Ours — Unreal's filters are one or the other; an attack window that should only ever cut hurt
-     * boxes needs both (doc 41 §7.3).
+     * For a channel or profile query: meet only these object types, still asking responses as usual; none
+     * for any. Ours — Unreal's filters are one or the other; an attack window that should only ever cut hurt
+     * boxes needs both (doc 41 §7.3). Types named and none of them registered meet nothing, as
+     * {@link #byObjectTypes} does — a typo would otherwise lift the limit and cut everything.
      */
     public Q onlyObjectTypes(String... objectTypes) {
         long mask = 0L;
@@ -200,6 +203,7 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
             mask |= CollisionChannels.bit(type);
         }
         this.typeLimit = mask;
+        this.typeLimited = objectTypes.length > 0;
         return self();
     }
 
@@ -350,12 +354,16 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
     }
 
     /**
-     * Whether this query can meet nothing at all: a channel or profile nothing registered, or no object
-     * type. Said here, before bodies and blocks are asked: their tables answer an unknown name with their
-     * fallback, and a typo found every body on {@code OverlapAll}.
+     * Whether this query can meet nothing at all: a channel or profile nothing registered, no object
+     * type, or only object types none of which is registered. Said here, before bodies and blocks are
+     * asked: their tables answer an unknown name with their fallback, and a typo found every body on
+     * {@code OverlapAll}.
      */
     protected boolean findsNothing() {
-        return mode == Mode.OBJECT_TYPES ? objectMask == 0L : CollisionChannels.bit(channel) == 0L;
+        if (mode == Mode.OBJECT_TYPES) {
+            return objectMask == 0L;
+        }
+        return CollisionChannels.bit(channel) == 0L || typeLimited && typeLimit == 0L;
     }
 
     /** Whether a point is somewhere — a query at not-a-number or infinity meets nothing. */

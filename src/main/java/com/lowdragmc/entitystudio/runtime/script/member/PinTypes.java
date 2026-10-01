@@ -321,8 +321,12 @@ public final class PinTypes {
     /** A colour pin's constant picked with the colour picker, as Unreal's {@code FLinearColor} pin is — not four numbers. */
     private static final ITypeConfigurable COLOR_PICKER = (value, type) -> IConfigurable.create(group ->
             // unlabelled, as every inline editor here is: the pin draws its own name beside it
-            group.addConfigurator(new ColorConfigurator("", () -> (Integer) argb(value.getValue()),
-                    argb -> value.setValue(linear(argb)), 0xFFFFFFFF, false)));
+            group.addConfigurator(new ColorConfigurator("", () -> argbOrWhite(value.getValue()),
+                    argb -> value.setValue(linear(argb)), argbOrWhite(value.getDefaultValue()), value.forceUpdate())));
+
+    private static int argbOrWhite(@Nullable Object value) {
+        return value == null ? 0xFFFFFFFF : (Integer) argb(value);
+    }
 
     private static Vector4f linear(int argb) {
         return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,

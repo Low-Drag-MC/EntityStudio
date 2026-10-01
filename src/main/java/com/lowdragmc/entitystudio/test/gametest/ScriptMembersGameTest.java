@@ -75,6 +75,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -198,6 +199,14 @@ public final class ScriptMembersGameTest {
         public Parcel packParcel(int howMany) {
             calls++;
             return new Parcel("packed", howMany, 3f);
+        }
+
+        /** No parcel at all, handed over taken apart. */
+        @Nullable
+        @ScriptCallable
+        @ScriptPin(split = true)
+        public Parcel noParcel() {
+            return null;
         }
 
         /**
@@ -997,23 +1006,48 @@ public final class ScriptMembersGameTest {
                 "twiceCount"), outputs(called));
 
         CompoundTag script = script(chain -> {
+            // the pure one fed by a property written twice between its reads: worked out again for each step
             NodeModel made = chain.pure(Fixture.class, "splitParcel");
-            GraphAuthoring.setInputConstant(made, "howMany", 4);
+            NodeModel counter = GraphAuthoring.addGetter(chain.model, Fixture.class, "counter",
+                    new Vector2f(chain.x, 400));
+            GraphAuthoring.wire(chain.model, counter, MemberNodes.VALUE, made, "howMany");
+            NodeModel four = chain.then(GraphAuthoring.addSetter(chain.model, Fixture.class, "counter", chain.next()));
+            GraphAuthoring.setInputConstant(four, MemberNodes.VALUE, 4);
             chain.keep("pureName", made, "name");
             chain.keep("pureTwice", made, "twiceCount");
+            NodeModel seven = chain.then(GraphAuthoring.addSetter(chain.model, Fixture.class, "counter", chain.next()));
+            GraphAuthoring.setInputConstant(seven, MemberNodes.VALUE, 7);
+            chain.keep("pureCountAgain", made, "count");
+
             NodeModel packed = chain.call("packParcel");
             GraphAuthoring.setInputConstant(packed, "howMany", 5);
             chain.keep("packedName", packed, "name");
-            chain.keep("packedCount", packed, "count");
-            chain.keep("packedScale", packed, "scale");
+            // ⚠️ and again after a tick's wait: that run is over, so its pins are read off what the call handed back
+            // — not served from the run that called it, and not by calling it again
+            NodeModel wait = chain.then(GraphAuthoring.addFunction(chain.model,
+                    com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary.class,
+                    "delayUntilNextTick", chain.next()));
+            NodeModel later = GraphAuthoring.addNode(chain.model, SetVarNode.class, chain.next());
+            GraphAuthoring.setOption(later, "varName", "packedCountLater");
+            GraphAuthoring.wire(chain.model, packed, "count", later, "value");
+            GraphAuthoring.wire(chain.model, wait, MemberNodes.COMPLETED, later, "trigger");
+            chain.last = later;
+            chain.keep("packedScaleLater", packed, "scale");
+
+            NodeModel nothing = chain.call("noParcel");
+            chain.keep("nothingCount", nothing, "count");
+            chain.keep("nothingTwice", nothing, "twiceCount");
         });
         Run run = run(helper, script);
         assertEq(helper, "the pure one's properties come out", "split", run.read("pureName"));
         assertEq(helper, "its worked-out one too, off what went in", 8, run.read("pureTwice"));
+        assertEq(helper, "and worked out again once what goes in changed", 7, run.read("pureCountAgain"));
         assertEq(helper, "the called one's, read after it ran", "packed", run.read("packedName"));
-        assertEq(helper, "each its own", 5, run.read("packedCount"));
-        assertEq(helper, "every one", 3f, run.read("packedScale"));
-        assertEq(helper, "and reading them three times did not call it three times", 1, run.own().calls);
+        assertEq(helper, "and a tick later, off what it handed back", 5, run.read("packedCountLater"));
+        assertEq(helper, "every one", 3f, run.read("packedScaleLater"));
+        assertEq(helper, "and reading them did not call it again", 1, run.own().calls);
+        assertEq(helper, "a struct handed back as nothing gives each property its zero", 0, run.read("nothingCount"));
+        assertEq(helper, "the worked-out one too", 0, run.read("nothingTwice"));
         assertTrue(helper, "the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }

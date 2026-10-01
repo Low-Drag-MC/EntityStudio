@@ -59,7 +59,7 @@ public final class CollisionFilterPins {
                         types.remove(id);
                     }
                     value.setValue(String.join(",", types));
-                }, false, false));
+                }, false, value.forceUpdate()));
             }
         }));
     }
@@ -80,7 +80,7 @@ public final class CollisionFilterPins {
         // asked here, on the render thread, before the search asks on a thread of its own
         List<String> known = List.copyOf(ids.get());
         Consumer<String> set = value::setValue;
-        return new SearchComponentConfigurator<>("", () -> valueOf(value), set, "", true, (word, results) -> {
+        return new SearchComponentConfigurator<>("", () -> valueOf(value), set, "", value.forceUpdate(), (word, results) -> {
             String needle = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
             String current = valueOf(value);
             if (!current.isEmpty() && !known.contains(current) && current.contains(needle)) {

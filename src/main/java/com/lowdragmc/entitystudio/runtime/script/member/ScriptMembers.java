@@ -386,14 +386,15 @@ public final class ScriptMembers {
                     return "its split result has a property called '" + MemberNodes.NEXT + "', which is its node's "
                             + "way on";
                 }
-                // a node's pins are one set of ids, in and out — pasting and wiring look a pin up by id alone
-                boolean taken = field.name().equals(MemberNodes.TRIGGER) || field.name().equals(ScriptTargets.PORT);
+                // a node's pins and options are one set of ids, in and out — pasting and wiring look one up by id alone
+                boolean taken = field.name().equals(MemberNodes.TRIGGER) || field.name().equals(ScriptTargets.PORT)
+                        || field.name().equals(MemberNodes.MEMBER_OPTION) || field.name().equals(MemberNodes.MIRROR_OPTION);
                 for (MemberParam param : function.params()) {
                     taken |= !param.runContext() && field.name().equals(param.name());
                 }
                 if (taken) {
                     return "its split result has a property called '" + field.name() + "', which is one of its "
-                            + "node's inputs too";
+                            + "node's inputs or options too";
                 }
             }
         }

@@ -116,7 +116,7 @@ public final class CollisionNodesGameTest {
         }
 
         // the other two families down the same line, and Only Object Types narrowing what a channel or a profile meets
-        previous = traced(model, previous, x, "lineTraceByChannel", traceFrom, traceTo, "narrowMet", null,
+        previous = traced(model, previous, x, "lineTraceByChannel", traceFrom, traceTo, "narrowMet", "narrowHit",
                 "traceChannel", CollisionChannels.ATTACK_ID, "onlyObjectTypes", CollisionChannels.HURT_ID);
         previous = traced(model, previous, x + 900, "lineTraceByChannel", traceFrom, traceTo, "wrongTypeMet", null,
                 "traceChannel", CollisionChannels.ATTACK_ID, "onlyObjectTypes", CollisionChannels.TRIGGER_ID);
@@ -289,6 +289,8 @@ public final class CollisionNodesGameTest {
         // ⭐ By Channel narrowed by Only Object Types: the hurt box is met, and a type nothing there is meets nothing
         assertTrue(helper, "by the attack channel, hurt boxes only, the victim's is met: "
                 + runner.variable("narrowMet"), metAHurtBox(runner.variable("narrowMet")));
+        // still asked as the attack channel, which a hurt box only overlaps — asked as object types, it would block
+        assertEq(helper, "and only overlapped, so nothing blocked", false, runner.variable("narrowHit"));
         assertEq(helper, "and triggers only, nothing", List.of(), runner.variable("wrongTypeMet"));
         // ⭐ By Profile: asked as an attack volume, with its table — the hurt box overlaps it, so it is in Hits and
         // nothing blocked: Hit is "something blocked", not "something was met"

@@ -459,6 +459,7 @@ public class EffectNodesGameTest {
         assertTrue(helper, "both answers were written", here != null && there != null);
         assertTrue(helper, "centred on the body, it finds the pig beside it: " + here, here.contains(beside));
         assertTrue(helper, "and not the one eight blocks off", !here.contains(victim));
+        assertTrue(helper, "nor the body it is centred on: Ignore Self starts on", !here.contains(f.pig));
         assertTrue(helper, "⚠️ centred where the graph said, it finds that one: " + there, there.contains(victim));
         assertTrue(helper, "and not the one beside the body", !there.contains(beside));
         helper.succeed();

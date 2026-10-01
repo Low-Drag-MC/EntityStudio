@@ -31,10 +31,15 @@ import java.util.List;
  *   <li>By Channel and By Profile take <b>Only Object Types</b> too — meet only these types, still asking as the
  *       channel or the profile: an attack that should only ever cut hurt boxes needs both, where Unreal's filters are
  *       one or the other;</li>
- *   <li>the overlaps come in all three families, where Unreal's are For Objects only, and centre on an object — this
- *       script's own unwired — when no place is given;</li>
+ *   <li>the overlaps come in all three families, where Unreal's are For Objects only, centre on an object — this
+ *       script's own unwired — when no place is given, and take Ignore Self and the four debug pins, which Unreal's
+ *       overlaps have none of;</li>
+ *   <li>a capsule trace turns its capsule (Orientation), where Unreal's stands upright;</li>
  *   <li>a capsule's Half Height is its straight section, the caps on top of it, where Unreal's includes the caps.</li>
  * </ul>
+ *
+ * <p>Unreal's, not here: Trace Complex (a block is met by its collision shape only) and the overlaps' Actor Class
+ * Filter. For Objects with no object type finds nothing, as Unreal's does ({@code KismetSystemLibrary.cpp:2041-2045}).
  *
  * <p>⚠️ Asking is not deciding: these run wherever the script runs, both sides. Gate the consequence on authority, not
  * the question. A query is tagged with its function's name, so {@code /es collision tracetag lineTraceByChannel} draws
@@ -264,7 +269,7 @@ public final class CollisionLibrary {
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
      * @param halfSize        half its size on each axis, blocks
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first
      * @param traceChannel    the channel it asks: whoever does not ignore it is met
      * @param onlyObjectTypes meet only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -299,7 +304,7 @@ public final class CollisionLibrary {
      * @param start          where its centre starts, in the level
      * @param end            where its centre ends, in the level
      * @param halfSize       half its size on each axis, blocks
-     * @param orientation    how it is turned, degrees, applied yaw then pitch then roll
+     * @param orientation    degrees about x (pitch), y (yaw) and z (roll), turned yaw first
      * @param objectTypes    the object types it meets: whoever is one of them, responses unasked
      * @param actorsToIgnore entities left out entirely
      * @param ignoreSelf     leave this script's own body out
@@ -332,7 +337,7 @@ public final class CollisionLibrary {
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
      * @param halfSize        half its size on each axis, blocks
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first
      * @param profileName     the profile it asks as: its object type, answered with its table
      * @param onlyObjectTypes meet only these object types, still asking as the profile; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -370,7 +375,7 @@ public final class CollisionLibrary {
      * @param end             where its centre ends, in the level
      * @param radius          its radius, blocks
      * @param halfHeight      half its straight section, blocks — the caps sit on top of it
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll; its axis is its own up
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
      * @param traceChannel    the channel it asks: whoever does not ignore it is met
      * @param onlyObjectTypes meet only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -406,7 +411,7 @@ public final class CollisionLibrary {
      * @param end            where its centre ends, in the level
      * @param radius         its radius, blocks
      * @param halfHeight     half its straight section, blocks — the caps sit on top of it
-     * @param orientation    how it is turned, degrees, applied yaw then pitch then roll; its axis is its own up
+     * @param orientation    degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
      * @param objectTypes    the object types it meets: whoever is one of them, responses unasked
      * @param actorsToIgnore entities left out entirely
      * @param ignoreSelf     leave this script's own body out
@@ -440,7 +445,7 @@ public final class CollisionLibrary {
      * @param end             where its centre ends, in the level
      * @param radius          its radius, blocks
      * @param halfHeight      half its straight section, blocks — the caps sit on top of it
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll; its axis is its own up
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
      * @param profileName     the profile it asks as: its object type, answered with its table
      * @param onlyObjectTypes meet only these object types, still asking as the profile; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -475,8 +480,8 @@ public final class CollisionLibrary {
      * attack volume, through Attack Overlap, which is directional because the blade is.
      *
      * @param around         what the sphere sits on while Sphere Pos is left at zero; unwired, this script's own object
-     * @param spherePos      where the sphere is, in the level; left at zero, on Around — the world's origin itself is
-     *                       asked for a hair off it
+     * @param spherePos      where the sphere is, in the level; zero, wired or not,
+     *                       is on Around — to ask at the world's origin itself, give a hair off it
      * @param sphereRadius   its radius, blocks
      * @param objectTypes    the object types it finds: whoever is one of them, responses unasked
      * @param actorsToIgnore entities left out entirely
@@ -509,8 +514,8 @@ public final class CollisionLibrary {
      *
      * @param around          what the sphere sits on while Sphere Pos is left at zero; unwired, this script's own
      *                        object
-     * @param spherePos       where the sphere is, in the level; left at zero, on Around — the world's origin itself
-     *                        is asked for a hair off it
+     * @param spherePos       where the sphere is, in the level; zero, wired or not,
+     *                        is on Around — to ask at the world's origin itself, give a hair off it
      * @param sphereRadius    its radius, blocks
      * @param channel         the channel it asks: whoever does not ignore it is found
      * @param onlyObjectTypes find only these object types, still asking the channel; none for any
@@ -545,8 +550,8 @@ public final class CollisionLibrary {
      *
      * @param around          what the sphere sits on while Sphere Pos is left at zero; unwired, this script's own
      *                        object
-     * @param spherePos       where the sphere is, in the level; left at zero, on Around — the world's origin itself
-     *                        is asked for a hair off it
+     * @param spherePos       where the sphere is, in the level; zero, wired or not,
+     *                        is on Around — to ask at the world's origin itself, give a hair off it
      * @param sphereRadius    its radius, blocks
      * @param profileName     the profile it asks as: its object type, answered with its table
      * @param onlyObjectTypes find only these object types, still asking as the profile; none for any
@@ -579,10 +584,10 @@ public final class CollisionLibrary {
      * Every entity in a box, of some object types — Unreal's Box Overlap Actors With Orientation.
      *
      * @param around         what the box sits on while Box Pos is left at zero; unwired, this script's own object
-     * @param boxPos         where the box's centre is, in the level; left at zero, on Around — the world's origin
-     *                       itself is asked for a hair off it
+     * @param boxPos         where the box's centre is, in the level; zero, wired or not,
+     *                       is on Around — to ask at the world's origin itself, give a hair off it
      * @param boxExtent      half its size on each axis, blocks
-     * @param orientation    how it is turned, degrees, applied yaw then pitch then roll
+     * @param orientation    degrees about x (pitch), y (yaw) and z (roll), turned yaw first
      * @param objectTypes    the object types it finds: whoever is one of them, responses unasked
      * @param actorsToIgnore entities left out entirely
      * @param ignoreSelf     leave this script's own body out
@@ -610,10 +615,10 @@ public final class CollisionLibrary {
      * Every entity in a box that does not ignore a channel — Box Overlap Actors, asking a channel.
      *
      * @param around          what the box sits on while Box Pos is left at zero; unwired, this script's own object
-     * @param boxPos          where the box's centre is, in the level; left at zero, on Around — the world's origin
-     *                        itself is asked for a hair off it
+     * @param boxPos          where the box's centre is, in the level; zero, wired or not,
+     *                        is on Around — to ask at the world's origin itself, give a hair off it
      * @param boxExtent       half its size on each axis, blocks
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first
      * @param channel         the channel it asks: whoever does not ignore it is found
      * @param onlyObjectTypes find only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -643,10 +648,10 @@ public final class CollisionLibrary {
      * Every entity in a box, asked as a profile — Box Overlap Actors, asking as a profile.
      *
      * @param around          what the box sits on while Box Pos is left at zero; unwired, this script's own object
-     * @param boxPos          where the box's centre is, in the level; left at zero, on Around — the world's origin
-     *                        itself is asked for a hair off it
+     * @param boxPos          where the box's centre is, in the level; zero, wired or not,
+     *                        is on Around — to ask at the world's origin itself, give a hair off it
      * @param boxExtent       half its size on each axis, blocks
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first
      * @param profileName     the profile it asks as: its object type, answered with its table
      * @param onlyObjectTypes find only these object types, still asking as the profile; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -679,11 +684,11 @@ public final class CollisionLibrary {
      *
      * @param around         what the capsule sits on while Capsule Pos is left at zero; unwired, this script's own
      *                       object
-     * @param capsulePos     where the capsule's centre is, in the level; left at zero, on Around — the world's origin
-     *                       itself is asked for a hair off it
+     * @param capsulePos     where the capsule's centre is, in the level; zero, wired or not,
+     *                       is on Around — to ask at the world's origin itself, give a hair off it
      * @param radius         its radius, blocks
      * @param halfHeight     half its straight section, blocks — the caps sit on top of it
-     * @param orientation    how it is turned, degrees, applied yaw then pitch then roll; its axis is its own up
+     * @param orientation    degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
      * @param objectTypes    the object types it finds: whoever is one of them, responses unasked
      * @param actorsToIgnore entities left out entirely
      * @param ignoreSelf     leave this script's own body out
@@ -712,11 +717,11 @@ public final class CollisionLibrary {
      *
      * @param around          what the capsule sits on while Capsule Pos is left at zero; unwired, this script's own
      *                        object
-     * @param capsulePos      where the capsule's centre is, in the level; left at zero, on Around — the world's
-     *                        origin itself is asked for a hair off it
+     * @param capsulePos      where the capsule's centre is, in the level; zero, wired or not,
+     *                        is on Around — to ask at the world's origin itself, give a hair off it
      * @param radius          its radius, blocks
      * @param halfHeight      half its straight section, blocks — the caps sit on top of it
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll; its axis is its own up
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
      * @param channel         the channel it asks: whoever does not ignore it is found
      * @param onlyObjectTypes find only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -748,11 +753,11 @@ public final class CollisionLibrary {
      *
      * @param around          what the capsule sits on while Capsule Pos is left at zero; unwired, this script's own
      *                        object
-     * @param capsulePos      where the capsule's centre is, in the level; left at zero, on Around — the world's
-     *                        origin itself is asked for a hair off it
+     * @param capsulePos      where the capsule's centre is, in the level; zero, wired or not,
+     *                        is on Around — to ask at the world's origin itself, give a hair off it
      * @param radius          its radius, blocks
      * @param halfHeight      half its straight section, blocks — the caps sit on top of it
-     * @param orientation     how it is turned, degrees, applied yaw then pitch then roll; its axis is its own up
+     * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
      * @param profileName     the profile it asks as: its object type, answered with its table
      * @param onlyObjectTypes find only these object types, still asking as the profile; none for any
      * @param actorsToIgnore  entities left out entirely
@@ -818,11 +823,12 @@ public final class CollisionLibrary {
     }
 
     /**
-     * The shape's centre: {@code at} when it holds a place, else where {@code around} stands.
+     * The shape's centre: {@code at} when it holds a place, else where {@code around} is — the object itself, a hand
+     * or a muzzle as much as a body's root, as Unreal's actor location is the actor wired.
      *
      * <p>⚠️⚠️ Not "null means unwired": a vector pin left alone hands over its zero. Read as a place, every area attack
      * whose author left it alone went off at the world's origin — the strike in {@code WitheredGasExample} found nobody.
-     * So the untouched zero is "on Around", and a place at the world's origin is asked for a hair off it.
+     * So zero is "on Around", wired or not, and a place at the world's origin is asked for a hair off it.
      */
     @Nullable
     private static Vec3 centre(@Nullable ESObject around, @Nullable Vector3fc at) {
@@ -830,8 +836,7 @@ public final class CollisionLibrary {
             return new Vec3(at.x(), at.y(), at.z());
         }
         var tree = around == null ? null : around.tree();
-        // where it stands: its entity's feet, or where its tree was put
-        return tree == null || tree.level() == null ? null : tree.levelOrigin(1f);
+        return tree == null || tree.level() == null ? null : around.levelPosition(1f);
     }
 
     private static <Q extends CollisionQuery<Q>> Q asked(Q query, ScriptContext run, String tag,

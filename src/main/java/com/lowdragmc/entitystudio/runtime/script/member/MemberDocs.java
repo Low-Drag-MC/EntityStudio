@@ -264,7 +264,13 @@ public final class MemberDocs {
                                 entryText(param.generic(), doc(function, param)));
                     }
                 }
-                if (function.result() != null) {
+                MemberStruct split = MemberNodes.splitOf(function);
+                if (split != null) {
+                    // handed over taken apart: the node's outputs are the struct's properties, as its Break's are
+                    for (MemberProperty field : split.fields()) {
+                        ui.entry(name(field), field.pin().handle(), entryText(field.generic(), tooltip(field)));
+                    }
+                } else if (function.result() != null) {
                     ui.entry(label(function, function.result()), function.result().pin().handle(),
                             entryText(function.result().generic(), doc(function, function.result())));
                 }

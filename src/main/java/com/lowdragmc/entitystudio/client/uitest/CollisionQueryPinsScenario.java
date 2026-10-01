@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
@@ -153,6 +154,26 @@ public class CollisionQueryPinsScenario implements UIScenario {
             return CollisionChannels.HURT_ID.equals(overlap) && "".equals(trace);
         }).screenshot("99_query_filter_pins");
 
+        // what the search offers and what a pick writes — the editors' own work, past being drawn
+        s.check("a word finds the profiles that hold it, and only those", ctx -> {
+            List<String> found = new ArrayList<>();
+            profileSearch(ctx).search("hurt", found::add);
+            ctx.log("'hurt' finds " + found);
+            return found.contains(CollisionProfiles.HURT_BOX) && !found.contains(CollisionProfiles.BLOCK_ALL);
+        });
+        s.step("pick the hurt box profile, and a half see-through blue for the trace", ctx -> {
+            // the way a pick from the list arrives: the search component selecting it, and saying so
+            profileSearch(ctx).searchComponent.setSelected(CollisionProfiles.HURT_BOX, true);
+            traceColourPicker(ctx).colorSelector.setColor(PICKED, true);
+        });
+        s.waitUntil("each is written to its pin, the colour as the 0..1 vector a colour pin holds", ctx -> {
+            Object profile = constant(node(ctx, OVERLAP), "profileName");
+            Object colour = constant(node(ctx, TRACE), "traceColor");
+            ctx.log("profile " + profile + ", trace colour " + colour);
+            return CollisionProfiles.HURT_BOX.equals(profile) && new Vector4f((PICKED >> 16 & 0xFF) / 255f,
+                    (PICKED >> 8 & 0xFF) / 255f, (PICKED & 0xFF) / 255f, (PICKED >>> 24) / 255f).equals(colour);
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the script back out of the library", ctx -> {
             var provider = EsUiTest.fileProvider(ScriptResource.INSTANCE);
@@ -190,6 +211,32 @@ public class CollisionQueryPinsScenario implements UIScenario {
         }
         ticks.sort((a, b) -> Float.compare(a.getPositionX(), b.getPositionX()));
         return ticks;
+    }
+
+    /** A colour with every channel its own, alpha included, so a swapped or dropped one shows. */
+    private static final int PICKED = 0x80112233;
+
+    /** The overlap's Profile Name: the right-hand search — the trace's is its channel. */
+    @SuppressWarnings("unchecked")
+    private static SearchComponentConfigurator<String> profileSearch(TestContext ctx) {
+        List<SearchComponentConfigurator<?>> searches = collect(scriptView(ctx), SearchComponentConfigurator.class);
+        searches.sort((a, b) -> Float.compare(a.getPositionX(), b.getPositionX()));
+        ctx.require("two searches", searches.size() == 2);
+        return (SearchComponentConfigurator<String>) searches.get(1);
+    }
+
+    /** The trace's Trace Color: the left-hand picker still red. */
+    private static ColorConfigurator traceColourPicker(TestContext ctx) {
+        List<ColorConfigurator> red = new ArrayList<>();
+        List<ColorConfigurator> all = collect(scriptView(ctx), ColorConfigurator.class);
+        for (ColorConfigurator picker : all) {
+            if (Integer.valueOf(0xFFFF0000).equals(picker.getValue())) {
+                red.add(picker);
+            }
+        }
+        red.sort((a, b) -> Float.compare(a.getPositionX(), b.getPositionX()));
+        ctx.require("a red picker on each node", red.size() == 2);
+        return red.get(0);
     }
 
     /** The overlap is the right-hand node: its Hurt tick is the right-hand one. */
