@@ -137,6 +137,16 @@ public class AssetBrowserDragScenario implements UIScenario {
         dragMeshOntoRow(s, "drag the mesh onto the row again", ModelImportScenario.HAND);
         s.waitUntil("the renderer names it", ctx -> meshRef(ModelImportScenario.HAND).equals(renderer(ctx).meshName()));
 
+        // ---- the row's folder button, pressed with the browser somewhere else. A folder with a provider of its own
+        // is the case that showed every file unreadable: the provider reads a file only when the folder is spelled
+        // the way its own is
+        s.step("move the browser to its root", ctx -> browser(ctx).openDirectory(browser(ctx).getRoot()))
+                .waitUntil("it is there", ctx -> browser(ctx).getRoot().equals(browser(ctx).getCurrentDirectory()));
+        EsUiTest.clickPoint(s, "press the mesh row's folder button", EsUiTest::shownLocateButton);
+        s.waitUntil("the Assets tab shows the mesh, in its folder reached from the root, read by the folder's provider",
+                ctx -> EsUiTest.assetBrowserShows(ctx, MeshResource.INSTANCE, meshFile(ModelImportScenario.HAND)))
+                .screenshot("20_shown_in_assets");
+
         // ---- 3. the provider deleted, the way the panel's delete does it
         s.step("clear the row, and delete the folder's provider", ctx -> {
             renderer(ctx).setMeshName("");

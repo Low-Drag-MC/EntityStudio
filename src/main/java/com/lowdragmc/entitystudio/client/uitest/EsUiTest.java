@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -1203,6 +1204,52 @@ public final class EsUiTest {
             }
         }
         return null;
+    }
+
+    /** The one folder button on screen — an asset row's, shown while its value is a file the Assets tab reaches. */
+    public static float[] shownLocateButton(TestContext ctx) {
+        List<UIElement> shown = new java.util.ArrayList<>();
+        for (UIElement locate : descendantsWithIdPrefix(editor(ctx).rootWindow, "es_asset_locate")) {
+            if (locate.isDisplayed() && locate.getSizeWidth() > 0) {
+                shown.add(locate);
+            }
+        }
+        ctx.require("exactly one asset row offers its folder button (found " + shown.size() + ")", shown.size() == 1);
+        UIElement button = shown.get(0);
+        return new float[]{button.getPositionX() + button.getSizeWidth() / 2f,
+                button.getPositionY() + button.getSizeHeight() / 2f};
+    }
+
+    /**
+     * Whether the Assets tab shows {@code file} the way a person sees it: on show, at its folder, with it selected —
+     * the folder reached from the root by the very same path (the breadcrumb and the tree compare paths, so an
+     * equivalent spelling climbs past the root to the drive and leaves the tree behind), the tree on that folder, and
+     * the file read by its type's provider there rather than drawn as unreadable.
+     */
+    public static boolean assetBrowserShows(TestContext ctx, Resource<?> resource, File file) {
+        var browser = editor(ctx).resourceView.getAssetBrowser();
+        File directory = browser.getCurrentDirectory();
+        File selected = browser.getSelectedFile();
+        boolean fromRoot = false;
+        for (File step = directory; step != null; step = step.getParentFile()) {
+            if (step.equals(browser.getRoot())) {
+                fromRoot = true;
+                break;
+            }
+        }
+        boolean tree = browser.tree.getSelected().stream().anyMatch(node -> node.getKey().equals(directory));
+        boolean selectedIt = selected != null && selected.toPath().toAbsolutePath().normalize()
+                .equals(file.toPath().toAbsolutePath().normalize());
+        boolean loaded = false;
+        for (UIElement child : browser.getChildren()) {
+            if (child instanceof ResourceProviderContainer<?> container && selected != null
+                    && container.resourceProvider.getResourceInstance() == resource.getResourceInstance()) {
+                loaded = container.resourceProvider.hasResource(new FilePath(selected));
+            }
+        }
+        ctx.log("browser at " + directory + " (root " + browser.getRoot() + " reached: " + fromRoot + ", tree on it: "
+                + tree + "), selected " + selected + " (the file: " + selectedIt + ", read: " + loaded + ")");
+        return browser.isDisplayed() && fromRoot && tree && selectedIt && loaded;
     }
 
     // ---- gestures ----

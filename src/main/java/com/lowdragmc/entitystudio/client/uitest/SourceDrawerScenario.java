@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -18,7 +19,6 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -102,24 +102,11 @@ public class SourceDrawerScenario implements UIScenario {
                 refOf(ctx.get(MESH)).equals(renderer(ctx).meshName()))
                 .screenshot("91_mesh_row_with_its_folder_button");
 
-        // ---- the row's folder button: the mesh's file, in the Assets tab
-        EsUiTest.clickPoint(s, "press the mesh row's folder button", ctx -> {
-            List<UIElement> shown = new ArrayList<>();
-            for (UIElement locate : EsUiTest.descendantsWithIdPrefix(EsUiTest.editor(ctx).rootWindow, "es_asset_locate")) {
-                if (locate.isDisplayed() && locate.getSizeWidth() > 0) {
-                    shown.add(locate);
-                }
-            }
-            // the material rows' values are empty, so theirs are hidden
-            ctx.require("exactly the mesh row offers one (found " + shown.size() + ")", shown.size() == 1);
-            return centre(shown.get(0));
-        });
-        s.waitUntil("the Assets tab is on show, at the mesh's folder, with the mesh selected", ctx -> {
-            var browser = EsUiTest.editor(ctx).resourceView.getAssetBrowser();
-            File mesh = ctx.get(MESH);
-            return browser.isDisplayed() && sameFile(mesh.getParentFile(), browser.getCurrentDirectory())
-                    && sameFile(mesh, browser.getSelectedFile());
-        });
+        // ---- the row's folder button: the mesh's file, in the Assets tab (the material rows are empty, so theirs
+        // are hidden)
+        EsUiTest.clickPoint(s, "press the mesh row's folder button", EsUiTest::shownLocateButton);
+        s.waitUntil("the Assets tab shows the mesh, in its folder reached from the root, read", ctx ->
+                EsUiTest.assetBrowserShows(ctx, MeshResource.INSTANCE, ctx.get(MESH)));
 
         // ---- a double-click opens a part the way its own type's cache tab does: a clip, read-only
         s.step("back to the source models", ctx -> EsUiTest.openResourceType(ctx, SourceModelResource.INSTANCE))
@@ -201,10 +188,5 @@ public class SourceDrawerScenario implements UIScenario {
 
     private static FilePath clipPath(TestContext ctx) {
         return new FilePath((File) ctx.get(CLIP));
-    }
-
-    private static boolean sameFile(@Nullable File a, @Nullable File b) {
-        return a != null && b != null
-                && a.toPath().toAbsolutePath().normalize().equals(b.toPath().toAbsolutePath().normalize());
     }
 }
