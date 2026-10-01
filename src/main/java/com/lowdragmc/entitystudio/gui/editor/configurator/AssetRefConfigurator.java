@@ -197,10 +197,10 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         if (!(IResourcePath.parse(ref) instanceof FilePath path) || !path.file.isFile()) {
             return null;
         }
-        // absolute: the reference is game-relative, the browser's tree and grid are not
+        // normalized only to ask whether it is inside: the browser compares by path, and the file as the reference
+        // resolves is spelled from the game directory, as its root is
         Path root = editor.resourceView.getAssetBrowser().getRoot().toPath().toAbsolutePath().normalize();
-        Path file = path.file.toPath().toAbsolutePath().normalize();
-        return file.startsWith(root) ? file.toFile() : null;
+        return path.file.toPath().toAbsolutePath().normalize().startsWith(root) ? path.file : null;
     }
 
     /** Found through the view the row is in, which a floated view still knows; null in a plain dialog. */
