@@ -35,6 +35,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameTh
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.whenEntitiesTick;
 
 /**
  * <b>An event entry is a subscription</b> (doc 41 §6.6) — the new entries run on the body they are
@@ -329,6 +330,10 @@ public final class EventEntriesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> overlapEndedDuringBeginPlay(helper));
+    }
+
+    private static void overlapEndedDuringBeginPlay(GameTestHelper helper) {
         buildFloor(helper);
         Pig cloud = pig(helper, new BlockPos(4, 2, 4));
         Pig walker = pig(helper, new BlockPos(11, 2, 11));

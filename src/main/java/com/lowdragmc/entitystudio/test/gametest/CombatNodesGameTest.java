@@ -46,6 +46,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameTh
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.whenEntitiesTick;
 
 /**
  * <b>A hit answered by a graph</b> — design doc 32 §3.4 end to end, headless: the window finds a
@@ -679,6 +680,10 @@ public final class CombatNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> sweepBetweenTwoPoints(helper));
+    }
+
+    private static void sweepBetweenTwoPoints(GameTestHelper helper) {
         Fight fight = fight(helper);
         EsScriptRunner runner = fight.script().runner();
 
