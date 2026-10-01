@@ -15,6 +15,9 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -304,11 +307,19 @@ public final class PinTypes {
         if (type != int.class && type != Integer.class) {
             throw new IllegalArgumentException("a colour is an ARGB int, not a " + type.getSimpleName());
         }
-        return new PinType(KGTypeHandles.VEC4, PinTypes::argb, value -> {
-            int argb = ((Number) value).intValue();
-            return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
-                    (argb >>> 24) / 255f);
-        });
+        return new PinType(KGTypeHandles.VEC4, PinTypes::argb, value -> linear(((Number) value).intValue()))
+                .withEditor(COLOR_PICKER);
+    }
+
+    /** A colour pin's constant picked with the colour picker, as Unreal's {@code FLinearColor} pin is — not four numbers. */
+    private static final ITypeConfigurable COLOR_PICKER = (value, type) -> IConfigurable.create(group ->
+            // unlabelled, as every inline editor here is: the pin draws its own name beside it
+            group.addConfigurator(new ColorConfigurator("", () -> (Integer) argb(value.getValue()),
+                    argb -> value.setValue(linear(argb)), 0xFFFFFFFF, false)));
+
+    private static Vector4f linear(int argb) {
+        return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
+                (argb >>> 24) / 255f);
     }
 
     private static Object argb(Object value) {

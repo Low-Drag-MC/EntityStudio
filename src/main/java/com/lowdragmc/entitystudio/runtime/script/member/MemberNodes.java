@@ -503,8 +503,13 @@ public final class MemberNodes {
                     }
                     if (!hasEditor(pin.type())) {
                         port.withoutConfigurator();
-                    } else if (pin.defaultValue() != null) {
-                        port.withDefaultValue(pin.defaultValue());
+                    } else {
+                        if (pin.defaultValue() != null) {
+                            port.withDefaultValue(pin.defaultValue());
+                        }
+                        if (pin.editor() != null) {
+                            port.withConfigurable(pin.editor());
+                        }
                     }
                     port.build();
                 }
@@ -650,6 +655,9 @@ public final class MemberNodes {
             Object value = defaultOf(param);
             if (value != null) {
                 port.withDefaultValue(value);
+            }
+            if (pin.editor() != null) {
+                port.withConfigurable(pin.editor());
             }
         } else {
             port.withoutConfigurator();

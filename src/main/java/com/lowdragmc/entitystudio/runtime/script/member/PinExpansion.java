@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -47,9 +48,16 @@ public interface PinExpansion<T> {
      *
      * @param tooltip      what it says on hover, or null for nothing
      * @param defaultValue its value while nothing is wired or written, or null for its type's
+     * @param editor       how its constant is typed in, or null for its type's own editor — {@link PinType#editor}
      */
     record Pin(String name, TypeHandle type, Component label, @Nullable Component tooltip,
-               @Nullable Object defaultValue) {
+               @Nullable Object defaultValue, @Nullable ITypeConfigurable editor) {
+
+        /** A pin typed in with its type's own editor. */
+        public Pin(String name, TypeHandle type, Component label, @Nullable Component tooltip,
+                   @Nullable Object defaultValue) {
+            this(name, type, label, tooltip, defaultValue, null);
+        }
     }
 
     /** What is on one parameter's pins, by their own names. */

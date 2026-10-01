@@ -127,7 +127,7 @@ public final class KindExpansion<T> implements PinExpansion<T> {
                 }
                 Object held = readOff(property, fresh, read);
                 pins.add(new Pin(property.name(), property.pin().handle(), MemberDocs.name(property),
-                        tooltipOf(property), property.pin().pin(held)));
+                        tooltipOf(property), property.pin().pin(held), property.pin().editor()));
                 writes.add(new Write(property, Write.how(property, held)));
             }
         }
