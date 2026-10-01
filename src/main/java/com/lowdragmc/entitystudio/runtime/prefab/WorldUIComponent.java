@@ -7,13 +7,14 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.annotation.DefaultValue;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -227,11 +228,13 @@ public class WorldUIComponent extends ESComponent {
      *
      * <p>White is "leave it alone". The alpha is the whole interface's opacity, which is how a
      * world UI fades in or out without every element having to know about it.
+     *
+     * <p>Kept in floats, as Unreal's {@code FLinearColor} is, so a script fading it a little each tick reads back what
+     * it wrote. ⚠️ Past 1 draws as 1: it is the quad's vertex colour, where Unreal's goes through a material.
      */
     @Configurable(name = "es.ui.tint", tips = "es.ui.tint.tips")
-    @ConfigColor
     @ScriptProperty(getter = "tintColorAndOpacity", setter = "setTintColorAndOpacity")
-    private int tintColorAndOpacity = 0xFFFFFFFF;
+    private HDRColor tintColorAndOpacity = HDRColor.white();
 
     /**
      * What the canvas is cleared to before the interface draws — Unreal's {@code BackgroundColor}.
@@ -240,9 +243,9 @@ public class WorldUIComponent extends ESComponent {
      * of that colour behind the whole interface, including the parts it deliberately left empty.
      */
     @Configurable(name = "es.ui.background", tips = "es.ui.background.tips")
-    @ConfigColor
+    @DefaultValue(numberValue = {0, 0, 0, 0, 1})
     @ScriptProperty(getter = "backgroundColor", setter = "setBackgroundColor")
-    private int backgroundColor = 0x00000000;
+    private HDRColor backgroundColor = new HDRColor(0f, 0f, 0f, 0f, 1f);
 
     /**
      * Bumped by {@link #requestRenderUpdate()}; the client redraws when it differs from what it last drew.
@@ -455,20 +458,22 @@ public class WorldUIComponent extends ESComponent {
         return true;
     }
 
-    public int tintColorAndOpacity() {
+    /** The tint itself — a read, not a copy; change it with {@link #setTintColorAndOpacity}. */
+    public HDRColor tintColorAndOpacity() {
         return tintColorAndOpacity;
     }
 
-    public void setTintColorAndOpacity(int tintColorAndOpacity) {
-        this.tintColorAndOpacity = tintColorAndOpacity;
+    public void setTintColorAndOpacity(HDRColor tintColorAndOpacity) {
+        this.tintColorAndOpacity = new HDRColor(tintColorAndOpacity);
     }
 
-    public int backgroundColor() {
+    /** The background itself — a read, not a copy; change it with {@link #setBackgroundColor}. */
+    public HDRColor backgroundColor() {
         return backgroundColor;
     }
 
-    public void setBackgroundColor(int backgroundColor) {
-        this.backgroundColor = backgroundColor;
+    public void setBackgroundColor(HDRColor backgroundColor) {
+        this.backgroundColor = new HDRColor(backgroundColor);
     }
 
     /**

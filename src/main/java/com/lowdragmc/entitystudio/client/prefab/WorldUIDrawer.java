@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
@@ -18,6 +19,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * Draws a {@link WorldUIComponent} as a quad in the world, sampling the off-screen target
@@ -143,15 +145,12 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      * fainter. The two solid modes do not blend, so their tint stays as authored.
      */
     private static int vertexColor(WorldUIComponent component) {
-        int tint = component.tintColorAndOpacity();
+        Vector4f tint = component.tintColorAndOpacity().toVector4f();
         if (component.blendMode() != WorldUIBlendMode.TRANSPARENT) {
-            return tint;
+            return Colors.argb(tint);
         }
-        int a = (tint >>> 24) & 0xFF;
-        int r = ((tint >> 16) & 0xFF) * a / 255;
-        int g = ((tint >> 8) & 0xFF) * a / 255;
-        int b = (tint & 0xFF) * a / 255;
-        return (a << 24) | (r << 16) | (g << 8) | b;
+        float a = Math.max(0f, Math.min(1f, tint.w));
+        return Colors.argb(Math.min(tint.x, 1f) * a, Math.min(tint.y, 1f) * a, Math.min(tint.z, 1f) * a, a);
     }
 
     /**

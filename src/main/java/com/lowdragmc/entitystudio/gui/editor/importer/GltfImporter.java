@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
@@ -591,7 +592,7 @@ public final class GltfImporter implements ModelImporter {
                     for (int v = 0; v < vertexCount; v++) {
                         for (int c = 0; c < 4; c++) {
                             float value = c < comps ? floatData.get(v, c) : 1f;
-                            colors[v * 4 + c] = (byte) Math.round(Math.min(Math.max(value, 0f), 1f) * 255f);
+                            colors[v * 4 + c] = (byte) Colors.channel(value);
                         }
                     }
                 } else {

@@ -153,6 +153,11 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
         // Unreal's delegate red
         TypeHandleHelpers.setCustomColor(EVENT_REF, 0xFFFF3838);
+        // a colour's handle is LDLib2's own: asked by class — an rpc argument, a variable — an HDRColor is that one, not
+        // a bare handle no colour pin wires to (doc 49)
+        com.lowdragmc.kilagraph.graph.type.KGTypeHandles.registerOverride(
+                com.lowdragmc.lowdraglib2.math.HDRColor.class,
+                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.HDR_COLOR);
         TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
         TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);
         TypeHandleHelpers.setCustomColor(COLLISION_LEASE, 0xFF8FD16F);

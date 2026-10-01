@@ -18,6 +18,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
@@ -116,10 +117,18 @@ public final class FxNodesGameTest {
         NodeModel setOk = setFrom(model, "setOk", set, MemberNodes.RESULT, 2100, 0);
         GraphAuthoring.wire(model, set, "next", setOk, "trigger");
 
+        // a colour past 1, so the intensity has to travel too
+        NodeModel color = GraphAuthoring.addFunction(model, FxHandle.class, "setFXColor", new Vector2f(2250, 0));
+        GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, color, ScriptTargets.PORT);
+        GraphAuthoring.setInputConstant(color, "object", "emitter");
+        GraphAuthoring.setInputConstant(color, "path", "color");
+        GraphAuthoring.setInputConstant(color, "value", new HDRColor(1f, 0.5f, 0.25f, 0.75f, 2f));
+        GraphAuthoring.wire(model, setOk, "next", color, "trigger");
+
         NodeModel stop = GraphAuthoring.addFunction(model, FxHandle.class, "stopFXInstance", new Vector2f(2400, 0));
         GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, stop, ScriptTargets.PORT);
         GraphAuthoring.setInputConstant(stop, "force", true);
-        GraphAuthoring.wire(model, setOk, "next", stop, "trigger");
+        GraphAuthoring.wire(model, color, "next", stop, "trigger");
         NodeModel stopAll = GraphAuthoring.addFunction(model, FxPlaybacks.class, "stopAllFX", new Vector2f(2700, 0));
         GraphAuthoring.wire(model, stop, "next", stopAll, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -198,6 +207,8 @@ public final class FxNodesGameTest {
             assertEq(helper, "Get Tagged FX found the one it spawned", 1, runner.variable("tagged"));
             assertEq(helper, "Set FX Float reached the handle", true, runner.variable("setOk"));
             assertEq(helper, "with the object, the path and the value", "emitter|rate|0.5", playback.handle.set);
+            assertEq(helper, "Set FX Color drove the colour slot, the intensity as a fifth channel",
+                    "emitter|config.color|[1.0, 0.5, 0.25, 0.75, 2.0]|5", playback.handle.driven);
             assertEq(helper, "Stop FX Instance stopped it, dropping what was in the air", "force", playback.handle.stopped);
             assertEq(helper, "and Stop All FX went to the body", "drain", playback.stoppedAll);
             assertTrue(helper, "the script never gave up", !runner.hasFailed());
@@ -239,6 +250,7 @@ public final class FxNodesGameTest {
     private static final class Handle implements FxHandle {
         String stopped = "";
         String set = "";
+        String driven = "";
         boolean alive = true;
         float rate = 1f;
 
@@ -271,7 +283,9 @@ public final class FxNodesGameTest {
 
         @Override
         public boolean drive(String object, String property, float[] values, int channels) {
-            return false;   // no script node drives a property; a notify's window does, and owns its own tests
+            // a notify's window drives properties, and owns its own tests; the one script node is Set FX Color
+            driven = object + "|" + property + "|" + java.util.Arrays.toString(values) + "|" + channels;
+            return true;
         }
 
         @Override

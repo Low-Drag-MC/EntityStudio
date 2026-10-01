@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 
@@ -72,6 +74,22 @@ public final class EsRpcArgTypes {
                 }
                 return ESComponentRef.deserialize(tag);
             });
+
+    /**
+     * A colour — the script's colour pin (doc 49), sent as the {@code HDRColor} it is: four channels and an intensity.
+     * Four floats or an ARGB int handed in are taken as one.
+     */
+    public static final RpcArgType COLOR = RpcArgTypes.register("color", HDRColor.class,
+            new HDRColor(0f, 0f, 0f, 0f, 1f), value -> new HDRColor((HDRColor) value), PinTypes::colorOf,
+            (out, value) -> {
+                HDRColor color = (HDRColor) value;
+                out.f32(color.getR());
+                out.f32(color.getG());
+                out.f32(color.getB());
+                out.f32(color.getA());
+                out.f32(color.getIntensity());
+            },
+            in -> new HDRColor(in.f32(), in.f32(), in.f32(), in.f32(), in.f32()));
 
     /** A block position — three varints, which is what every other block address in the game is. */
     public static final RpcArgType BLOCK_POS = RpcArgTypes.register("block_pos", BlockPos.class,

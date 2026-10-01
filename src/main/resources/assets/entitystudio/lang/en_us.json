@@ -2441,6 +2441,7 @@
   "es.node.montage_filter.name": "By name",
   "es_morph": "Morph Targets",
   "es_collision": "Collision",
+  "es_color": "Color",
   "kg.node.es_on_overlap_begin.tooltip": "Something walked into one of this body's volumes - Unreal's On Component Begin Overlap. Paired with On Component End Overlap, and that pairing is the point of it: an attack's On Hit reports an event that happened and has nothing to say afterwards, while this pair reports a STATE - standing in fire, holding a beam on a target, being inside a trigger. Anything that has to stop when the body leaves needs the other half.",
   "kg.node.es_on_overlap_begin.desc.1": "⚠️ The volume has to have Overlap Events switched on, which is OFF by default here, unlike Unreal's. Not because Box3D cannot produce the pairs, but because ordinary Minecraft mobs carry no volume of ours and are not in that world at all - so the pass that costs is the sweep over them, and it is per volume per tick whatever the backend does.",
   "kg.node.es_on_overlap_begin.desc.2": "⚠️ Fires on BOTH sides, like every collision event: colliders are placed on the client too. Gate anything the server owns with Switch Has Authority.",

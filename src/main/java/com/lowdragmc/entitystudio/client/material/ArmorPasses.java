@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.material;
 
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -140,8 +141,7 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
             }
             pass = new MaterialPass(MaterialData.defaultMaterial("armor_layer")
                     .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(new GameTextureSource(texture))))
-                    .withParam(BuiltinShaders.TINT, MaterialValue.color(((argb >>> 16) & 0xFF) / 255f,
-                            ((argb >>> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f, ((argb >>> 24) & 0xFF) / 255f))
+                    .withParam(BuiltinShaders.TINT, MaterialValue.color(Colors.rgbaArray(argb)))
                     .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true), false, item);
             layers.put(lookup.copy(), pass);
         }

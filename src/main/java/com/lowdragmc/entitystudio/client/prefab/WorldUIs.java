@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.OffscreenSurface;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.Lighting;
@@ -30,6 +31,7 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.client.ClientHooks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GL30C;
 
@@ -444,7 +446,8 @@ public final class WorldUIs {
          * The two settings <b>baked into the picture</b> rather than applied when the quad is drawn:
          * the background colour, and the blend mode, which decides how that colour is cleared.
          */
-        private int drawnBackground;
+        @Nullable
+        private HDRColor drawnBackground;
         @Nullable
         private WorldUIBlendMode drawnBlendMode;
 
@@ -803,7 +806,7 @@ public final class WorldUIs {
                  var ignoredActive = ModularUI.scopedActive(ui)) {
                 target.bindWrite(true);
                 WorldUIBlendMode blendMode = component.blendMode();
-                int background = component.backgroundColor();
+                HDRColor background = new HDRColor(component.backgroundColor());
                 clearCanvas(background, blendMode);
                 RenderSystem.viewport(0, 0, target.width, target.height);
 
@@ -939,11 +942,12 @@ public final class WorldUIs {
          * composited onto the world, so the parts the interface did not draw have to disappear rather
          * than become a black rectangle floating over a mob's head.
          */
-        private static void clearCanvas(int background, WorldUIBlendMode blendMode) {
-            float r = ((background >> 16) & 0xFF) / 255f;
-            float g = ((background >> 8) & 0xFF) / 255f;
-            float b = (background & 0xFF) / 255f;
-            float a = ((background >>> 24) & 0xFF) / 255f;
+        private static void clearCanvas(HDRColor background, WorldUIBlendMode blendMode) {
+            Vector4f color = background.toVector4f();
+            float r = color.x;
+            float g = color.y;
+            float b = color.z;
+            float a = Math.max(0f, Math.min(1f, color.w));
             switch (blendMode) {
                 // Never shows its background, whatever the colour's own alpha says: Unreal forces it
                 // to zero for this mode (UWidgetComponent::UpdateRenderTarget).
@@ -975,7 +979,7 @@ public final class WorldUIs {
             // So does a change to what is baked into the picture. The gate is about the
             // interface's own content going stale; the component's settings are not content, and
             // switching to OPAQUE under DISABLED should not wait for a redraw that will never come.
-            if (component.backgroundColor() != drawnBackground || component.blendMode() != drawnBlendMode) {
+            if (!component.backgroundColor().equals(drawnBackground) || component.blendMode() != drawnBlendMode) {
                 return true;
             }
             if (component.manuallyRedraw() || !awake()) {

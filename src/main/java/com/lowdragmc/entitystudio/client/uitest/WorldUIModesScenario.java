@@ -268,7 +268,7 @@ public class WorldUIModesScenario implements UIScenario {
                 .step("fade it to nothing", ctx -> {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
-                        ui.setTintColorAndOpacity(0x00FFFFFF);
+                        ui.setTintColorAndOpacity(new com.lowdragmc.lowdraglib2.math.HDRColor(1f, 1f, 1f, 0f, 1f));
                     }
                 })
                 .settleMs(800)
@@ -292,7 +292,7 @@ public class WorldUIModesScenario implements UIScenario {
                     WorldUIComponent ui = WorldUIFixture.component(ctx);
                     if (ui != null) {
                         ui.setTemplate(AssetRef.of(BuiltInWorldUIs.HEALTH_BAR.toString()));
-                        ui.setTintColorAndOpacity(0xFFFFFFFF);
+                        ui.setTintColorAndOpacity(com.lowdragmc.lowdraglib2.math.HDRColor.white());
                         ui.setPivot(0.5f, 1f);
                         ui.owner().transform().position(ctx.<Vector3f>get(ORIGINAL_POSITION));
                     }

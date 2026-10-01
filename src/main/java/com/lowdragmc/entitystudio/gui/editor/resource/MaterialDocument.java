@@ -23,14 +23,15 @@ import com.lowdragmc.entitystudio.gui.editor.input.StructureChanging;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -299,10 +300,14 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         String label = label(param);
         switch (param.type()) {
             case TEXTURE -> addTextureRows(group, label, param);
-            case COLOR -> group.addConfigurator(new ColorConfigurator(label,
-                    () -> argb(effective(param).floats()),
-                    value -> set(param, MaterialValue.color(rgba(value))),
-                    argb(param.defaultValue().floats()), false).setTips(tip(param)));
+            // the HDR picker: a colour parameter is Unreal's FLinearColor, and an emission past 1 is what makes it glow
+            case COLOR -> group.addConfigurator(new HDRColorConfigurator(label,
+                    () -> hdr(effective(param).floats()),
+                    value -> {
+                        Vector4f rgba = value.toVector4f();
+                        set(param, MaterialValue.color(new float[]{rgba.x, rgba.y, rgba.z, rgba.w}));
+                    },
+                    hdr(param.defaultValue().floats()), false, true).setTips(tip(param)));
             case FLOAT -> {
                 NumberConfigurator row = new NumberConfigurator(label,
                         () -> effective(param).asFloat(),
@@ -529,21 +534,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return I18n.exists(key) ? key : "";
     }
 
-    static int argb(float[] rgba) {
-        float a = rgba.length > 3 ? rgba[3] : 1f;
-        int r = Mth.clamp(Math.round(rgba[0] * 255), 0, 255);
-        int g = Mth.clamp(Math.round(rgba[1] * 255), 0, 255);
-        int b = Mth.clamp(Math.round(rgba[2] * 255), 0, 255);
-        int alpha = Mth.clamp(Math.round(a * 255), 0, 255);
-        return (alpha << 24) | (r << 16) | (g << 8) | b;
-    }
-
-    static float[] rgba(int argb) {
-        return new float[]{channel(argb, 16), channel(argb, 8), channel(argb, 0), channel(argb, 24)};
-    }
-
-    private static float channel(int argb, int shift) {
-        return ((argb >>> shift) & 0xFF) / 255f;
+    /** A colour parameter's four floats as the HDR picker edits them: past 1 is an intensity. */
+    private static HDRColor hdr(float[] rgba) {
+        return HDRColor.fromPremultiplied(rgba[0], rgba[1], rgba[2], rgba.length > 3 ? rgba[3] : 1f);
     }
 
     @Override

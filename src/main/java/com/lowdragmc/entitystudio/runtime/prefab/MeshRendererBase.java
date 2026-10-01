@@ -537,10 +537,11 @@ public abstract class MeshRendererBase extends ESComponent {
      * Unreal's {@code SetColorParameterValueOnMaterials}: every vector parameter of that name — a tint, say.
      *
      * @param parameterName  the parameter's name in the shader
-     * @param parameterValue the colour, 0..1 per channel
+     * @param parameterValue the colour, red green blue alpha in x y z w; past 1 brighter than white
      */
     @ScriptCallable(each = true, category = "es_material")
-    public void setColorParameterValueOnMaterials(String parameterName, Vector4f parameterValue) {
+    public void setColorParameterValueOnMaterials(String parameterName,
+                                                  @ScriptPin(kind = "color") Vector4f parameterValue) {
         setMaterialParameter(new MaterialParameterValue(parameterName, false,
                 new float[]{parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w}, null));
     }

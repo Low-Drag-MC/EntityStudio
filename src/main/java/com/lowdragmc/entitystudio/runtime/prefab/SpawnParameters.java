@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.script.CollisionFilterPins;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
@@ -11,8 +12,11 @@ import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
+import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
@@ -21,6 +25,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -228,6 +233,9 @@ public final class SpawnParameters {
     @Nullable
     private static TypeHandle pinTypeOf(Field field) {
         Class<?> type = field.getType();
+        if (isColor(field)) {
+            return TypeHandles.HDR_COLOR;   // a colour pin, whatever the field keeps it as (doc 49)
+        }
         if (type == float.class || type == double.class) {
             return TypeHandles.FLOAT;
         }
@@ -260,11 +268,22 @@ public final class SpawnParameters {
         return KGTypeHandles.handleFor(field.getGenericType());
     }
 
+    /** A colour field: an {@code HDRColor}, or an ARGB {@code int} or a {@code Vector4f} marked {@code @ConfigColor}. */
+    private static boolean isColor(Field field) {
+        Class<?> type = field.getType();
+        return type == HDRColor.class || (type == int.class || type == Vector4f.class)
+                && field.isAnnotationPresent(ConfigColor.class);
+    }
+
     /** A field's value as its pin holds it — a copy, for anything a pin's default must not share. */
     @Nullable
     private static Object read(ExposedField exposed, ESComponent component) {
         try {
             Object value = exposed.field().get(component);
+            if (value != null && isColor(exposed.field())) {
+                // an int colour field holds ARGB, which a number on a colour pin is not (that is a grey)
+                return value instanceof Integer argb ? new HDRColor(Colors.rgba(argb), 1f) : PinTypes.colorOf(value);
+            }
             return switch (value) {
                 case null -> null;
                 case Double number -> number.floatValue();
@@ -285,6 +304,17 @@ public final class SpawnParameters {
     private static boolean write(Field field, ESComponent component, @Nullable Object value) {
         Class<?> type = field.getType();
         try {
+            if (isColor(field) && value instanceof HDRColor color) {
+                // into the field's own form: an int rounds, four floats keep the intensity folded in
+                if (type == int.class) {
+                    field.setInt(component, Colors.argb(color.toVector4f()));
+                } else if (type == Vector4f.class) {
+                    field.set(component, color.toVector4f());
+                } else {
+                    field.set(component, new HDRColor(color));
+                }
+                return true;
+            }
             if (type == float.class && value instanceof Number number) {
                 field.setFloat(component, number.floatValue());
             } else if (type == double.class && value instanceof Number number) {

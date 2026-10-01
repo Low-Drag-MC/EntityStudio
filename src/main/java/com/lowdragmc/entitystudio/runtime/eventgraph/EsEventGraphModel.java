@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.eventgraph;
 
+import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
 
 /**
@@ -89,10 +91,17 @@ public class EsEventGraphModel extends KGGraphModel
     // variable out of the blackboard spawns a node that works, the same as dragging one out of the
     // ABP outliner always did.
 
-    // canAssignTo is inherited unchanged. The wide-to-wide rule EntityStudio used to add here now
-    // lives in KGGraphModel, because the vector types and the nodes that read them interchangeably
-    // do too. Keeping a copy would also have kept its bug: the ES version asked
-    // EsTypeHandles.varTypeOf, whose table is only populated as a side effect of typing a pin for a
-    // variable of that width — so a blueprint with no Vector3 variable refused VEC4 -> VEC3 until
-    // some unrelated graph in the same session happened to declare one.
+    // The wide-to-wide rule EntityStudio used to add here now lives in KGGraphModel, because the
+    // vector types and the nodes that read them interchangeably do too. Keeping a copy would also
+    // have kept its bug: the ES version asked EsTypeHandles.varTypeOf, whose table is only populated
+    // as a side effect of typing a pin for a variable of that width — so a blueprint with no Vector3
+    // variable refused VEC4 -> VEC3 until some unrelated graph in the same session happened to
+    // declare one.
+
+    /** KilaGraph's rules, and a colour wired with a vector or a number (doc 49) — {@link PinTypes#colorWire}. */
+    @Override
+    public boolean canAssignTo(PortModel destination, PortModel source) {
+        return PinTypes.colorWire(destination.getDataTypeHandle(), source.getDataTypeHandle())
+                || super.canAssignTo(destination, source);
+    }
 }

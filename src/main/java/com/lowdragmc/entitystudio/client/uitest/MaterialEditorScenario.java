@@ -15,7 +15,7 @@ import com.lowdragmc.entitystudio.runtime.material.AtlasSpriteSource;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -110,7 +110,7 @@ public class MaterialEditorScenario implements UIScenario {
                     .check("one row per lit parameter: two textures, two colours", ctx -> {
                         int sources = candidateSelectors(ctx, MaterialDocument.SourceChoice.class).size();
                         int names = rows(ctx, StringConfigurator.class).size();
-                        int colours = rows(ctx, ColorConfigurator.class).size();
+                        int colours = rows(ctx, HDRColorConfigurator.class).size();
                         ctx.log("texture sources " + sources + ", texture names " + names + ", colours " + colours);
                         return sources == 2 && names == 2 && colours == 2;
                     })
@@ -214,7 +214,7 @@ public class MaterialEditorScenario implements UIScenario {
                     .check("and it is an edit", ctx -> view(ctx).isDirty())
                     .check("the rows are the unlit shader's: one texture, one colour", ctx -> {
                         int sources = candidateSelectors(ctx, MaterialDocument.SourceChoice.class).size();
-                        int colours = rows(ctx, ColorConfigurator.class).size();
+                        int colours = rows(ctx, HDRColorConfigurator.class).size();
                         ctx.log("texture sources " + sources + ", colours " + colours);
                         return sources == 1 && colours == 1;
                     })
@@ -224,7 +224,7 @@ public class MaterialEditorScenario implements UIScenario {
                     .settleMs(500)
                     .check("the lit rows are back", ctx ->
                             candidateSelectors(ctx, MaterialDocument.SourceChoice.class).size() == 2
-                                    && rows(ctx, ColorConfigurator.class).size() == 2);
+                                    && rows(ctx, HDRColorConfigurator.class).size() == 2);
             g.step("close the tab, discarding", ctx -> view(ctx).removeSelf())
                     .settleMs(400)
                     .check("the tab is gone", ctx -> view(ctx) == null)

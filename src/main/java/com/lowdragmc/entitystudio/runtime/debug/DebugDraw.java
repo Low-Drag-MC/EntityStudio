@@ -45,6 +45,10 @@ public final class DebugDraw {
     public static final int RED = 0xFFFF0000;
     /** Unreal's {@code FLinearColor::Green}: a trace's colour past what blocked it. */
     public static final int GREEN = 0xFF00FF00;
+    /** {@link #RED} written as a pin's default — a query's Trace Color. */
+    public static final String RED_PIN = "0xFFFF0000";
+    /** {@link #GREEN} written as a pin's default — a query's Trace Hit Color. */
+    public static final String GREEN_PIN = "0xFF00FF00";
     /** Unreal's {@code KISMET_TRACE_DEBUG_IMPACTPOINT_SIZE}: an impact point, in pixels. */
     public static final float IMPACT_POINT_SIZE = 16f;
     /** Unreal's {@code DrawDebugDirectionalArrow} head in the scene-query drawing — 5 cm, in blocks. */

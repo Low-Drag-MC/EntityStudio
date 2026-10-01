@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
@@ -17,6 +18,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -32,7 +34,6 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -93,9 +94,9 @@ public class CollisionQueryPinsScenario implements UIScenario {
                     Object hitColor = constant(trace, "traceHitColor");
                     Object time = constant(trace, "drawTime");
                     ctx.log("defaults " + type + ", " + traceColor + ", " + hitColor + ", " + time);
-                    // a colour pin holds what its picker edits: red, green, blue, alpha, each 0..1
-                    return type == DrawDebugTrace.NONE && new Vector4f(1f, 0f, 0f, 1f).equals(traceColor)
-                            && new Vector4f(0f, 1f, 0f, 1f).equals(hitColor)
+                    // a colour pin holds the colour its picker edits (doc 49)
+                    return type == DrawDebugTrace.NONE && new HDRColor(1f, 0f, 0f, 1f, 1f).equals(traceColor)
+                            && new HDRColor(0f, 1f, 0f, 1f, 1f).equals(hitColor)
                             && Float.valueOf(CollisionQuery.DEFAULT_DRAW_TIME).equals(time);
                 })
                 .screenshot("99_query_debug_pins"));
@@ -175,12 +176,12 @@ public class CollisionQueryPinsScenario implements UIScenario {
             profileSearch(ctx).searchComponent.setSelected(CollisionProfiles.HURT_BOX, true);
             traceColourPicker(ctx).colorSelector.setColor(PICKED, true);
         });
-        s.waitUntil("each is written to its pin, the colour as the 0..1 vector a colour pin holds", ctx -> {
+        s.waitUntil("each is written to its pin, the colour as the colour a colour pin holds", ctx -> {
             Object profile = constant(node(ctx, OVERLAP), "profileName");
             Object colour = constant(node(ctx, TRACE), "traceColor");
             ctx.log("profile " + profile + ", trace colour " + colour);
-            return CollisionProfiles.HURT_BOX.equals(profile) && new Vector4f((PICKED >> 16 & 0xFF) / 255f,
-                    (PICKED >> 8 & 0xFF) / 255f, (PICKED & 0xFF) / 255f, (PICKED >>> 24) / 255f).equals(colour);
+            return CollisionProfiles.HURT_BOX.equals(profile)
+                    && new HDRColor(Colors.rgba(PICKED), 1f).equals(colour);
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));

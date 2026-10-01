@@ -15,6 +15,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.gametest.framework.GameTest;
@@ -24,7 +25,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-import org.joml.Vector4f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
@@ -217,9 +217,9 @@ public final class WorldUINodesGameTest {
         NodeModel arc = call(model, geometry, "setCylinderArcAngle", x);
         GraphAuthoring.setInputConstant(arc, "degrees", 120f);
         NodeModel background = set(model, arc, "backgroundColor", x);
-        GraphAuthoring.setInputConstant(background, "value", new Vector4f(1f, 0f, 0f, 0.5f));
+        GraphAuthoring.setInputConstant(background, "value", new HDRColor(1f, 0f, 0f, 0.5f, 1f));
         NodeModel tint = set(model, background, "tintColorAndOpacity", x);
-        GraphAuthoring.setInputConstant(tint, "value", new Vector4f(0f, 1f, 0f, 1f));
+        GraphAuthoring.setInputConstant(tint, "value", new HDRColor(0f, 1f, 0f, 1f, 1f));
         NodeModel tickMode = set(model, tint, "tickMode", x);
         GraphAuthoring.setInputConstant(tickMode, "value", WorldUITickMode.DISABLED);
 
@@ -308,8 +308,10 @@ public final class WorldUINodesGameTest {
                 ui.geometry().id());
         // ⚠️ After Set Geometry Mode, on the cylinder it made: the angle is the cylinder's own setting
         assertEq(helper, "Set Cylinder Arc Angle", 120f, ((WorldUIGeometry.Cylinder) ui.geometry()).arcAngle());
-        assertEq(helper, "Set Background Color — half-transparent red, packed", 0x80FF0000, ui.backgroundColor());
-        assertEq(helper, "Set Tint Color And Opacity — opaque green, packed", 0xFF00FF00, ui.tintColorAndOpacity());
+        assertEq(helper, "Set Background Color — half-transparent red", new HDRColor(1f, 0f, 0f, 0.5f, 1f),
+                ui.backgroundColor());
+        assertEq(helper, "Set Tint Color And Opacity — opaque green", new HDRColor(0f, 1f, 0f, 1f, 1f),
+                ui.tintColorAndOpacity());
         assertEq(helper, "Set Tick Mode", WorldUITickMode.DISABLED, ui.tickMode());
 
         assertEq(helper, "Get Draw Width", 120, runner.variable("drawWidth"));
@@ -322,8 +324,8 @@ public final class WorldUINodesGameTest {
         assertEq(helper, "Get Draw At Desired Size", true, runner.variable("desired"));
         assertEq(helper, "Get Geometry Mode", WorldUIGeometry.Cylinder.ID, runner.variable("geometry"));
         assertEq(helper, "Get Cylinder Arc Angle", 120f, runner.variable("arc"));
-        assertTrue(helper, "Get Tint Color And Opacity reads the packed colour back as 0..1: " + runner.variable("tint"),
-                runner.variable("tint") instanceof Vector4f v && v.x < 0.01f && v.y > 0.99f && v.w > 0.99f);
+        assertEq(helper, "Get Tint Color And Opacity reads the colour back", new HDRColor(0f, 1f, 0f, 1f, 1f),
+                runner.variable("tint"));
         helper.succeed();
     }
 

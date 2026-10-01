@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
@@ -24,7 +25,6 @@ import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
@@ -109,7 +109,8 @@ public class MaterialResource extends Resource<Material> {
         if (!(asset instanceof MaterialData material)) {
             return Icons.MATERIAL;
         }
-        int tint = colorARGB(material.tint());
+        float[] rgba = material.tint();
+        int tint = Colors.argb(rgba[0], rgba[1], rgba[2], rgba[3]);
         if (material.baseColor().isEmpty()) {
             return new ColorRectTexture(tint);
         }
@@ -128,13 +129,5 @@ public class MaterialResource extends Resource<Material> {
                     Math.round((texture.v1() - texture.v0()) * size.height));
         }
         return tile;
-    }
-
-    private static int colorARGB(float[] rgba) {
-        int r = Mth.clamp((int) (rgba[0] * 255), 0, 255);
-        int g = Mth.clamp((int) (rgba[1] * 255), 0, 255);
-        int b = Mth.clamp((int) (rgba[2] * 255), 0, 255);
-        int a = Mth.clamp((int) (rgba[3] * 255), 0, 255);
-        return (a << 24) | (r << 16) | (g << 8) | b;
     }
 }

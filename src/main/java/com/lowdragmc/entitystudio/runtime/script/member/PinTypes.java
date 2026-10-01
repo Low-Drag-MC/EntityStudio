@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -18,6 +19,7 @@ import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
@@ -150,6 +152,11 @@ public final class PinTypes {
                         : vectorOf(Vector3f.class, value) instanceof Vector3f v ? new Vector3d(v) : null,
                 value -> ((Vector3dc) value).get(new Vector3f())));
         registerZero(Vector3d.class, Vector3d::new);
+        // a colour is Unreal's FLinearColor pin (doc 49), copied both ways as a struct is: an HDRColor can be changed.
+        // Unwired and with no default it is FLinearColor's zero, transparent black
+        register(HDRColor.class, new PinType(TypeHandles.HDR_COLOR, PinTypes::colorOf,
+                value -> value == null ? null : new HDRColor((HDRColor) value)));
+        registerZero(HDRColor.class, () -> new HDRColor(0f, 0f, 0f, 0f, 1f));
         register(ESObject.class, objectPin(ESObject.class));
         register(ESComponent.class, identity(EsScriptTypeHandles.COMPONENT, ESComponent.class));
         register(ESTarget.class, identity(EsScriptTypeHandles.TARGET, ESTarget.class));
@@ -311,38 +318,69 @@ public final class PinTypes {
         return new PinType(handle, Object::toString, value -> value);
     }
 
-    /** An ARGB {@code int} — {@code @ConfigColor} — as a 0..1 colour, the way Unreal's {@code FLinearColor} pins are. */
+    /**
+     * A colour, whatever the Java side keeps it as — Unreal's {@code FLinearColor} pin (doc 49): an {@code HDRColor}
+     * as it is; a {@code Vector4f}, red green blue alpha in x y z w; an ARGB {@code int} ({@code @ConfigColor}),
+     * picked with the plain picker, since an int holds nothing past 1 and nothing between two of its steps.
+     */
     private static PinType color(Class<?> type, String argument) {
-        if (type != int.class && type != Integer.class) {
-            throw new IllegalArgumentException("a colour is an ARGB int, not a " + type.getSimpleName());
+        if (type == HDRColor.class) {
+            return resolve(HDRColor.class, "");
         }
-        return new PinType(KGTypeHandles.VEC4, PinTypes::argb, value -> linear(((Number) value).intValue()))
-                .withEditor(COLOR_PICKER);
+        if (concreteVector(type) == Vector4f.class) {
+            return new PinType(TypeHandles.HDR_COLOR, value -> colorOf(value).toVector4f(),
+                    value -> HDRColor.fromPremultiplied(new Vector4f((Vector4fc) value)));
+        }
+        if (type != int.class && type != Integer.class) {
+            throw new IllegalArgumentException("a colour is an HDRColor, a Vector4f or an ARGB int, not a "
+                    + type.getSimpleName());
+        }
+        return new PinType(TypeHandles.HDR_COLOR, value -> Colors.argb(colorOf(value).toVector4f()),
+                value -> new HDRColor(Colors.rgba(((Number) value).intValue()), 1f)).withEditor(LDR_PICKER);
     }
 
-    /** A colour pin's constant picked with the colour picker, as Unreal's {@code FLinearColor} pin is — not four numbers. */
-    private static final ITypeConfigurable COLOR_PICKER = (value, type) -> IConfigurable.create(group ->
+    /**
+     * What arrives on a colour pin as a colour: the colour; a vector wired in, its x y z as red green blue (a fourth
+     * as alpha, else 1) — Unreal's {@code To LinearColor (Vector)}; a number, a grey that bright — {@code To
+     * LinearColor (Float)}; the text a default is written in. White for anything else, as the pin's own editor shows.
+     */
+    public static HDRColor colorOf(@Nullable Object value) {
+        return switch (value) {
+            case HDRColor color -> new HDRColor(color);
+            case Vector4fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), v.z(), v.w());
+            case Vector3fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), v.z(), 1f);
+            case Vector2fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), 0f, 1f);
+            case Number grey -> HDRColor.fromPremultiplied(grey.floatValue(), grey.floatValue(), grey.floatValue(), 1f);
+            case String text -> Colors.parse(text) instanceof Vector4f rgba ? HDRColor.fromPremultiplied(rgba)
+                    : HDRColor.white();
+            case null, default -> HDRColor.white();
+        };
+    }
+
+    /**
+     * The wires a colour makes with what is not one, read on arrival rather than through a node between: a vector or
+     * a number into a colour ({@link #colorOf}), a colour into a vector (its red green blue, {@code vectorOf}) —
+     * Unreal's three colour autocasts, as KilaGraph already reads a number into any number and a vector into any
+     * width. What the script and ABP graph models add to KilaGraph's rules.
+     */
+    public static boolean colorWire(TypeHandle destination, TypeHandle source) {
+        if (TypeHandles.HDR_COLOR.equals(destination)) {
+            return isVector(source) || TypeHandles.FLOAT.equals(source) || TypeHandles.DOUBLE.equals(source);
+        }
+        return TypeHandles.HDR_COLOR.equals(source) && isVector(destination);
+    }
+
+    private static boolean isVector(TypeHandle handle) {
+        return KGTypeHandles.VECTOR.equals(handle) || KGTypeHandles.VEC2.equals(handle)
+                || KGTypeHandles.VEC3.equals(handle) || KGTypeHandles.VEC4.equals(handle);
+    }
+
+    /** An int colour pin's constant, picked with the plain colour picker — the HDR one would offer what an int drops. */
+    private static final ITypeConfigurable LDR_PICKER = (value, type) -> IConfigurable.create(group ->
             // unlabelled, as every inline editor here is: the pin draws its own name beside it
-            group.addConfigurator(new ColorConfigurator("", () -> argbOrWhite(value.getValue()),
-                    argb -> value.setValue(linear(argb)), argbOrWhite(value.getDefaultValue()), value.forceUpdate())));
-
-    private static int argbOrWhite(@Nullable Object value) {
-        return value == null ? 0xFFFFFFFF : (Integer) argb(value);
-    }
-
-    private static Vector4f linear(int argb) {
-        return new Vector4f((argb >> 16 & 0xFF) / 255f, (argb >> 8 & 0xFF) / 255f, (argb & 0xFF) / 255f,
-                (argb >>> 24) / 255f);
-    }
-
-    private static Object argb(Object value) {
-        Vector4f color = vectorOf(Vector4f.class, value) instanceof Vector4f v ? v : new Vector4f(1f, 1f, 1f, 1f);
-        return channel(color.w) << 24 | channel(color.x) << 16 | channel(color.y) << 8 | channel(color.z);
-    }
-
-    private static int channel(float value) {
-        return Math.round(Math.max(0f, Math.min(1f, value)) * 255f);
-    }
+            group.addConfigurator(new ColorConfigurator("", () -> Colors.argb(colorOf(value.getValue()).toVector4f()),
+                    argb -> value.setValue(new HDRColor(Colors.rgba(argb), 1f)),
+                    Colors.argb(colorOf(value.getDefaultValue()).toVector4f()), value.forceUpdate())));
 
     /** A reference into an asset library — {@code @ESAssetRef}: the library's picker, a path on the wire. */
     private static PinType asset(Class<?> type, String kindId) {
@@ -516,6 +554,11 @@ public final class PinTypes {
             case Vector3f v -> new float[]{v.x, v.y, v.z, 1f};
             case Vector4f v -> new float[]{v.x, v.y, v.z, v.w};
             case Quaternionf q -> new float[]{q.x, q.y, q.z, q.w};
+            // a colour wired into a vector: its red green blue, as Unreal's To Vector (LinearColor)
+            case HDRColor color -> {
+                Vector4f rgba = color.toVector4f();
+                yield new float[]{rgba.x, rgba.y, rgba.z, 1f};
+            }
             case String text -> components(text);
             default -> null;
         };

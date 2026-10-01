@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
+import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.kilagraph.blueprint.BlueprintGraph;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.EntryNode;
 import com.lowdragmc.kilagraph.graph.type.KGGraphModel;
@@ -13,6 +14,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -135,6 +137,8 @@ public class EsScriptGraph extends BlueprintGraph {
                 for (TypeHandle tag : EsTagTypeHandles.all()) {
                     addOnce(types, tag);
                 }
+                // a colour, Unreal's LinearColor variable (doc 49)
+                addOnce(types, TypeHandles.HDR_COLOR);
                 return types;
             }
 
@@ -171,6 +175,10 @@ public class EsScriptGraph extends BlueprintGraph {
              */
             @Override
             public boolean canAssignTo(PortModel destination, PortModel source) {
+                // a colour wired with a vector or a number, read on arrival (doc 49)
+                if (PinTypes.colorWire(destination.getDataTypeHandle(), source.getDataTypeHandle())) {
+                    return true;
+                }
                 if (destination.getNodeModel() instanceof ICustomNodeModel custom
                         && custom.getNode() instanceof MemberNodes.MemberNode<?>
                         && destination.getPortDataType() instanceof Class<?> to

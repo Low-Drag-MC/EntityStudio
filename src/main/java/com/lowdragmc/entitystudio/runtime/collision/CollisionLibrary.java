@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -49,8 +50,8 @@ import java.util.List;
 public final class CollisionLibrary {
 
     /** Unreal's Trace Color and Trace Hit Color, as pin defaults. */
-    private static final String RED = "0xFFFF0000";
-    private static final String GREEN = "0xFF00FF00";
+    private static final String RED = DebugDraw.RED_PIN;
+    private static final String GREEN = DebugDraw.GREEN_PIN;
 
     private CollisionLibrary() {
     }

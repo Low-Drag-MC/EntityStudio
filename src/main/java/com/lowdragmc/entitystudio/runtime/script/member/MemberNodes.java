@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.script.NodeResume;
@@ -20,6 +21,7 @@ import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.kilagraph.graph.util.NodeTooltipHelper;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.IInputPortBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.PortConnectorUI;
@@ -38,6 +40,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefi
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector4f;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -715,8 +718,8 @@ public final class MemberNodes {
 
     /**
      * What an argument's pin starts with: its {@code @ScriptPin(defaultValue)} — Unreal's C++ default argument —
-     * read as the parameter's type and then carried through its pin's conversion, so a colour's ARGB text lands as
-     * the vector its pin holds. Without one, an enum starts on its first entry, as Unreal's enum pins do
+     * read as the parameter's type and then carried through its pin's conversion; a colour's is read as a colour
+     * whatever its parameter keeps it as ({@code Colors#parse}). Without one, an enum starts on its first entry, as Unreal's enum pins do
      * ({@code EdGraphSchema_K2.cpp:5227-5235}); anything else on its type's own default. Null for that, or for a
      * value that cannot be read.
      */
@@ -730,6 +733,16 @@ public final class MemberNodes {
                     ? PinTypes.zero(param.type()) : null;
         }
         Class<?> type = PinTypes.box(param.type());
+        if (TypeHandles.HDR_COLOR.equals(param.pin().handle())) {
+            // a colour is written one way whatever the Java side keeps it as: 0xAARRGGBB, or r, g, b[, a]
+            Vector4f rgba = Colors.parse(text);
+            if (rgba == null) {
+                WarnOnce.warn("member-default:" + param.name() + ":" + text,
+                        "'{}' is not a colour (0xAARRGGBB, or r, g, b, a) — {}'s pin starts empty", text, param.name());
+                return null;
+            }
+            return HDRColor.fromPremultiplied(rgba);
+        }
         Object value;
         try {
             if (type == Boolean.class) {

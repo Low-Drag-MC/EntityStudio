@@ -556,8 +556,9 @@ public final class ComponentSerializationGameTest {
         ui.setManuallyRedraw(true);
         ui.setBlendMode(WorldUIBlendMode.MASKED);
         ui.setGeometry(new WorldUIGeometry.Cylinder(90f));
-        ui.setTintColorAndOpacity(0x80FF8800);
-        ui.setBackgroundColor(0x40102030);
+        // floats a byte cannot hold, and an intensity: the colour is kept as written, not quantised (doc 49)
+        ui.setTintColorAndOpacity(new com.lowdragmc.lowdraglib2.math.HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f));
+        ui.setBackgroundColor(new com.lowdragmc.lowdraglib2.math.HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f));
 
         WorldUIComponent reloaded = (WorldUIComponent) roundTrip(helper, ui);
         assertEq(helper, "template", "file(Plate.ui)", reloaded.template().ref());
@@ -577,8 +578,10 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "blend mode", WorldUIBlendMode.MASKED, reloaded.blendMode());
         assertTrue(helper, "geometry", reloaded.geometry() instanceof WorldUIGeometry.Cylinder);
         assertEq(helper, "cylinder arc", 90f, ((WorldUIGeometry.Cylinder) reloaded.geometry()).arcAngle(), 1e-6f);
-        assertEq(helper, "tint", 0x80FF8800, reloaded.tintColorAndOpacity());
-        assertEq(helper, "background", 0x40102030, reloaded.backgroundColor());
+        assertEq(helper, "tint", new com.lowdragmc.lowdraglib2.math.HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f),
+                reloaded.tintColorAndOpacity());
+        assertEq(helper, "background", new com.lowdragmc.lowdraglib2.math.HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f),
+                reloaded.backgroundColor());
         helper.succeed();
     }
 

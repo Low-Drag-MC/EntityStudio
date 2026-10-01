@@ -725,8 +725,11 @@ public class ColliderComponent extends ESComponent {
     public OverlapResults componentOverlapActors(
             @ScriptPin(kind = "collision_object_types") String objectTypes,
             @Nullable List<Entity> actorsToIgnore, @ScriptPin(defaultValue = "true") boolean ignoreSelf,
-            DrawDebugTrace drawDebugType, @ScriptPin(kind = "color", defaultValue = "0xFFFF0000") int traceColor,
-            @ScriptPin(kind = "color", defaultValue = "0xFF00FF00") int traceHitColor,
+            DrawDebugTrace drawDebugType,
+            @ScriptPin(kind = "color", defaultValue = com.lowdragmc.entitystudio.runtime.debug.DebugDraw.RED_PIN)
+            int traceColor,
+            @ScriptPin(kind = "color", defaultValue = com.lowdragmc.entitystudio.runtime.debug.DebugDraw.GREEN_PIN)
+            int traceHitColor,
             @ScriptPin(defaultValue = "5") float drawTime) {
         OverlapQuery query = Collision.overlapVolume(this).world(false);
         if (objectTypes != null && !objectTypes.isBlank()) {

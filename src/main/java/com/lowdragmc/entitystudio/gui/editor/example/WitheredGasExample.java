@@ -59,6 +59,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -680,13 +681,13 @@ public final class WitheredGasExample {
         NodeModel green = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
                 new Vector2f(600, 200));
         setInputConstant(green, "parameterName", TINT_PARAMETER);
-        setInputConstant(green, "parameterValue", new Vector4f(VALID_TINT));
+        setInputConstant(green, "parameterValue", HDRColor.fromPremultiplied(new Vector4f(VALID_TINT)));
         wire(model, ringObject, MemberNodes.RESULT, green, "target");
         wire(model, which, "trueExec", green, "trigger");
         NodeModel red = addFunction(model, MeshRendererBase.class, "setColorParameterValueOnMaterials",
                 new Vector2f(600, 420));
         setInputConstant(red, "parameterName", TINT_PARAMETER);
-        setInputConstant(red, "parameterValue", new Vector4f(INVALID_TINT));
+        setInputConstant(red, "parameterValue", HDRColor.fromPremultiplied(new Vector4f(INVALID_TINT)));
         wire(model, ringObject, MemberNodes.RESULT, red, "target");
         wire(model, which, "falseExec", red, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());

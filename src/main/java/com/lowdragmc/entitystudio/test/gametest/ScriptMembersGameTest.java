@@ -78,7 +78,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
-import org.joml.Vector4f;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -686,7 +685,11 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class,
             com.lowdragmc.entitystudio.runtime.animation.AnimationLibrary.class,
             com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun.class,
-            com.lowdragmc.entitystudio.runtime.script.MathLibrary.class, Fixture.class, Parcel.class);
+            com.lowdragmc.entitystudio.runtime.script.MathLibrary.class,
+            com.lowdragmc.entitystudio.runtime.script.ColorLibrary.class,
+            com.lowdragmc.entitystudio.runtime.script.ColorLibrary.ColorChannels.class,
+            com.lowdragmc.entitystudio.runtime.script.ColorLibrary.HsvChannels.class,
+            com.lowdragmc.entitystudio.runtime.script.ColorLibrary.ColorFromString.class, Fixture.class, Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc
@@ -918,8 +921,8 @@ public final class ScriptMembersGameTest {
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         NodeModel startsAt = GraphAuthoring.addFunction(model, Fixture.class, "startsAt", new Vector2f());
         assertEq(helper, "a vector, from its text", new Vector3f(1f, 2f, 3f), constant(startsAt, "scale"));
-        assertEq(helper, "a colour, from its hex, as the 0..1 vector its pin carries", new Vector4f(1f, 0f, 0f, 1f),
-                constant(startsAt, "tint"));
+        assertEq(helper, "a colour, from its hex, as the colour its pin carries",
+                new com.lowdragmc.lowdraglib2.math.HDRColor(1f, 0f, 0f, 1f, 1f), constant(startsAt, "tint"));
         assertEq(helper, "an enum given nothing, on its first entry", ScriptSide.BOTH, constant(startsAt, "side"));
         NodeModel rate = GraphAuthoring.addFunction(model, FxHandle.class, "setFXPlayRate", new Vector2f());
         assertEq(helper, "Set FX Play Rate starts at 1, as Niagara's time dilation does — 0 would freeze the FX", 1f,
@@ -1393,7 +1396,7 @@ public final class ScriptMembersGameTest {
             NodeModel counter = chain.then(GraphAuthoring.addSetter(chain.model, Fixture.class, "counter", chain.next()));
             GraphAuthoring.setInputConstant(counter, "value", 9);
             NodeModel tint = chain.then(GraphAuthoring.addSetter(chain.model, Fixture.class, "tint", chain.next()));
-            GraphAuthoring.setInputConstant(tint, "value", new Vector4f(0f, 1f, 0f, 0.5f));
+            GraphAuthoring.setInputConstant(tint, "value", new com.lowdragmc.lowdraglib2.math.HDRColor(0f, 1f, 0f, 0.5f, 1f));
             chain.keep("tint", GraphAuthoring.addGetter(chain.model, Fixture.class, "tint", new Vector2f(0, 600)), "value");
             chain.keep("fixed", GraphAuthoring.addGetter(chain.model, Fixture.class, "fixed", new Vector2f(0, 800)), "value");
         });
@@ -1405,8 +1408,9 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "Get Label read it through the getter", "named", run.read("label"));
         assertEq(helper, "Set Counter wrote the field", 9, own.counter);
         assertEq(helper, "the colour landed packed: half-transparent green", 0x8000FF00, own.tint);
-        assertTrue(helper, "and read back as a vector: " + run.read("tint"),
-                run.read("tint") instanceof Vector4f v && v.y > 0.99f && v.x < 0.01f && Math.abs(v.w - 0.5f) < 0.01f);
+        // back through the byte the int keeps: 0.5 alpha is 128, which reads as 128/255
+        assertEq(helper, "and read back as a colour", new com.lowdragmc.lowdraglib2.math.HDRColor(0f, 1f, 0f,
+                128f / 255f, 1f), run.read("tint"));
         assertEq(helper, "a read-only property reads", 7, run.read("fixed"));
         helper.succeed();
     }

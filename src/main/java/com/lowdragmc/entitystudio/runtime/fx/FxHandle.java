@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.fx;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 
 /**
  * <b>One playing FX, as both sides may speak of it.</b>
@@ -68,6 +69,23 @@ public interface FxHandle {
     @ScriptCallable(name = "setFXFloat")
     default boolean setFloat(String object, String path, float value) {
         return object != null && path != null && set(object, path, value);
+    }
+
+    /**
+     * Writes a colour into one of the FX's colour slots — Unreal's {@code Set Color Parameter}
+     * ({@code UFXSystemComponent::SetColorParameter}, Niagara's {@code Set Variable (LinearColor)}); false when there
+     * is no such object or colour slot. Past 1 goes in as an HDR colour's intensity.
+     *
+     * @param object an object's name in the FX editor
+     * @param path   the colour slot's key, the dotted one the FX timeline uses
+     * @param value  the colour
+     * @return false when there is no such object or colour slot
+     */
+    @ScriptCallable(name = "setFXColor")
+    default boolean setColor(String object, String path, HDRColor value) {
+        // as a property drive with the intensity as a fifth channel — the one door a colour slot is written through
+        return object != null && path != null && value != null && drive(object, "config." + path,
+                new float[]{value.getR(), value.getG(), value.getB(), value.getA(), value.getIntensity()}, 5);
     }
 
     /**

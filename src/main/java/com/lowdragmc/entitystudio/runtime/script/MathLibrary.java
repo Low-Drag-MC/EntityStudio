@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.ik.IkMath;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 import org.joml.Vector3f;
@@ -124,7 +125,7 @@ public final class MathLibrary {
         return folded < 0f ? folded + 360f : folded;
     }
 
-    // ---- Interp To: KismetMathLibrary.h:4074-4110, :1161-1174, :1748-1761 over FMath, UnrealMath.cpp:2562-2698
+    // ---- Interp To: KismetMathLibrary.h:4074-4110, :1161-1174, :1748-1761, :3174 over FMath, UnrealMath.cpp:2562-2722
 
     /**
      * One step of a number toward a target, a part of the way that is left — Unreal's {@code FInterp To}: it starts
@@ -301,6 +302,33 @@ public final class MathLibrary {
         Vector3f delta = shortWay(current, targetValue);
         return folded(new Vector3f(current.x() + ueClamp(delta.x, -step, step),
                 current.y() + ueClamp(delta.y, -step, step), current.z() + ueClamp(delta.z, -step, step)));
+    }
+
+    /**
+     * One step of a colour toward a target, a part of the way that is left — Unreal's {@code Interpolate
+     * (LinearColor)}, alpha included. A speed at or below zero jumps to the target.
+     *
+     * @implNote {@code FMath::CInterpTo}, {@code UnrealMath.cpp:2701-2722}.
+     *
+     * @param current     the colour now
+     * @param targetValue the colour it is heading for
+     * @param deltaTime   seconds since the last step — a Tick's Delta Seconds
+     * @param interpSpeed how fast; at or below zero, at once
+     * @return the colour after this step
+     */
+    @ScriptCallable(pure = true, displayName = "Interpolate (LinearColor)",
+            keywords = {"cinterp", "interp", "ease", "smooth", "color", "colour", "fade"})
+    public static HDRColor cInterpTo(HDRColor current, @ScriptPin(name = "Target") HDRColor targetValue,
+                                     float deltaTime, float interpSpeed) {
+        float[] from = ColorLibrary.channels(current);
+        float[] to = ColorLibrary.channels(targetValue);
+        // FLinearColor::Dist (Color.h:377-380): all four channels
+        float dr = to[0] - from[0], dg = to[1] - from[1], db = to[2] - from[2], da = to[3] - from[3];
+        if (interpSpeed <= 0f || Math.sqrt(dr * dr + dg * dg + db * db + da * da) < IkMath.KINDA_SMALL) {
+            return new HDRColor(targetValue);
+        }
+        float alpha = clamp01(deltaTime * interpSpeed);
+        return ColorLibrary.make(from[0] + dr * alpha, from[1] + dg * alpha, from[2] + db * alpha, from[3] + da * alpha);
     }
 
     /** Unreal's {@code FMath::Clamp} as written — {@code X < Min ? Min : X < Max ? X : Max} — a negative speed and all. */
