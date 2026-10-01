@@ -33,7 +33,7 @@ public class EntityStudio {
                     // and the parameter types drawn as more than one pin — see PinExpansions
                     com.lowdragmc.entitystudio.runtime.prefab.PrefabClass.register();
                     com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass.register();
-                    com.lowdragmc.entitystudio.runtime.script.ModifierKinds.register();
+                    com.lowdragmc.entitystudio.runtime.movement.MoverKinds.register();
                     // ⚠️ Both dists, before a packet can arrive. A layered move travels as an index
                     // into the registered list, so the two ends have to have registered the same
                     // list — and registration by class-load does not give that: a client that has

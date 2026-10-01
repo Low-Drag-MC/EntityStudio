@@ -205,14 +205,20 @@ final class MemberCall implements ScriptCall {
     }
 
     /**
-     * One expanding argument: what its expansion makes of the node's choice — read live, as every option is — and the
-     * pins it expanded into, each read off the call bound now.
+     * One expanding argument: what its expansion makes of the node's choice and the pins it expanded into, each read
+     * off the call bound now. The choice is read once — it decides the node's pins, so a new one is a new definition,
+     * and this goes with the old one ({@link #forget}).
      */
     private final class Expanded implements PinExpansion.Values {
         private final PinExpansion<?> expansion;
         private final String param;
         /** Each pin's id by its own name, made once rather than on every read. */
         private final Map<String, String> ids = new HashMap<>();
+        @Nullable
+        private Object choice;
+        private boolean choiceKnown;
+        @Nullable
+        private Object memo;
 
         Expanded(PinExpansion<?> expansion, String param) {
             this.expansion = expansion;
@@ -221,8 +227,11 @@ final class MemberCall implements ScriptCall {
 
         @Nullable
         Object assemble() {
-            Object choice = exec != null ? exec.getOption(param, Object.class, null)
-                    : eval.getOption(param, Object.class, null);
+            if (!choiceKnown) {
+                choice = exec != null ? exec.getOption(param, Object.class, null)
+                        : eval.getOption(param, Object.class, null);
+                choiceKnown = true;
+            }
             return expansion.assemble(choice, this);
         }
 
@@ -239,8 +248,44 @@ final class MemberCall implements ScriptCall {
         }
 
         @Override
+        public float getFloat(String name) {
+            return exec != null ? exec.getFloat(id(name), 0f) : eval.getFloat(id(name), 0f);
+        }
+
+        @Override
+        public double getDouble(String name) {
+            return exec != null ? exec.getDouble(id(name), 0d) : eval.getDouble(id(name), 0d);
+        }
+
+        @Override
+        public int getInt(String name) {
+            return exec != null ? exec.getInt(id(name), 0) : eval.getInt(id(name), 0);
+        }
+
+        @Override
+        public long getLong(String name) {
+            return exec != null ? exec.getLong(id(name), 0L) : eval.getLong(id(name), 0L);
+        }
+
+        @Override
+        public boolean getBoolean(String name) {
+            return exec != null ? exec.getBool(id(name), false) : eval.getBool(id(name), false);
+        }
+
+        @Override
         public boolean isWired(String name) {
             return ScriptTargets.wired(node(exec, eval), id(name));
+        }
+
+        @Override
+        @Nullable
+        public Object memo() {
+            return memo;
+        }
+
+        @Override
+        public void memo(@Nullable Object memo) {
+            this.memo = memo;
         }
 
         @Override

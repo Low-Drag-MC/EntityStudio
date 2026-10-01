@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -12,7 +13,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
+import com.lowdragmc.entitystudio.runtime.script.KindExpansion;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
@@ -177,7 +178,7 @@ public final class MovementModifierNodesGameTest {
      * something to fill in.
      *
      * <p>This is what makes the node one node rather than one per kind. The list is read off the
-     * kind's own {@code @Configurable} fields, so the check that matters is that a kind nobody wrote
+     * kind's own {@code @ScriptProperty} fields, so the check that matters is that a kind nobody wrote
      * a pin for still has pins.
      */
     @GameTest(template = "empty")
@@ -185,7 +186,7 @@ public final class MovementModifierNodesGameTest {
     public static void pickingAKindGrowsItsOwnPins(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel queue = queueNode(model, ModifierKinds.NONE, new Vector2f(0, 0));
+        NodeModel queue = queueNode(model, KindExpansion.NONE, new Vector2f(0, 0));
         assertTrue(helper, "with no kind picked there is nothing to fill in, got "
                         + queue.getInputsById().keySet(),
                 !queue.getInputsById().containsKey(pin("speedScale")));
@@ -203,13 +204,31 @@ public final class MovementModifierNodesGameTest {
                         && !queue.getInputsById().containsKey(pin("speedScale")));
 
         // and no shipped kind is unreachable: a kind with no pins is a kind nothing can configure
-        for (String kind : ModifierKinds.choices()) {
-            if (kind.equals(ModifierKinds.NONE)) {
-                continue;
-            }
-            assertTrue(helper, kind + " must declare at least its tags",
-                    !ModifierKinds.parameters(kind).isEmpty());
+        var expansion = PinExpansions.of(MovementModifier.class);
+        for (String kind : MovementModifiers.ids()) {
+            var pins = expansion.pins(kind);
+            assertTrue(helper, kind + " must declare at least its tags, got " + pins,
+                    pins != null && pins.stream().anyMatch(p -> p.name().equals("gameplayTags")));
         }
+        assertTrue(helper, "a kind nothing here registered keeps the pins it was saved with",
+                expansion.pins("nosuchmod:whatever") == null);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A kind's settings are described, not placed</b>: its properties are the queue node's pins and nothing else —
+     * no Get or Set of a speed scale in the menu, since no wire ever carries a modifier to read one off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKindsSettingsAreNotNodesOfTheirOwn(GameTestHelper helper) {
+        java.util.List<Member> offered = new java.util.ArrayList<>();
+        ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
+        java.util.List<Member> leaked = offered.stream()
+                .filter(member -> MovementModifier.class.isAssignableFrom(member.owner())).toList();
+        assertTrue(helper, "none of a modifier's own: " + leaked, leaked.isEmpty());
+        assertTrue(helper, "though a modifier's settings are members", !ScriptMembers.of(ScaledSpeedModifier.class)
+                .properties().isEmpty());
         helper.succeed();
     }
 

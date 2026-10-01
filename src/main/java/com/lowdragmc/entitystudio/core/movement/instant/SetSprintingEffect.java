@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
@@ -22,6 +23,8 @@ public final class SetSprintingEffect extends InstantMoveEffect {
     public static final InstantMoveEffectType<SetSprintingEffect> TYPE =
             InstantMoveEffects.register("es:set_sprinting", SetSprintingEffect::new);
 
+    /** Start the sprint; off stops it. A start is not held against the rules: with nothing pushing forward it stops. */
+    @ScriptProperty
     public boolean sprinting;
 
     public SetSprintingEffect() {

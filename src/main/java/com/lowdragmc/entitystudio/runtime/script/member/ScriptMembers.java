@@ -918,7 +918,8 @@ public final class ScriptMembers {
      * What a graph of {@code graphType} can place, grouped by folder — for its menu. A struct's properties are read
      * through its Break rather than a Get each, as Unreal's are; a member whose target only another kind of graph's
      * run has is left out ({@link MemberTargets.Rule#availableIn}), as Unreal's menu offers a function of the
-     * Blueprint's own class only to that class's Blueprints. Static functions have no target and are everywhere.
+     * Blueprint's own class only to that class's Blueprints. Static functions have no target and are everywhere. A kind
+     * of a type drawn as more than one pin has its properties drawn there and nowhere else ({@link PinExpansions#expands}).
      */
     public static Map<String, List<Member>> byCategory(Class<?> graphType) {
         Map<String, List<Member>> out = new LinkedHashMap<>();
@@ -929,6 +930,9 @@ public final class ScriptMembers {
                         && (!returnsTask(function) || holdsTasks(graphType)) && problemOf(function) == null) {
                     out.computeIfAbsent(function.category(), key -> new ArrayList<>()).add(function);
                 }
+            }
+            if (PinExpansions.expands(members.owner())) {
+                continue;   // its properties are the pins of the node that takes it — nothing hands one to a wire
             }
             if (members.struct() != null) {
                 out.computeIfAbsent(members.struct().category(), key -> new ArrayList<>()).add(members.struct());

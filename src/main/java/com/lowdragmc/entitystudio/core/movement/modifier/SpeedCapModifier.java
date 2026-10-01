@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>A ceiling on how fast a body may walk.</b> Wading, deep snow, carrying something heavy, a
@@ -34,13 +33,11 @@ public final class SpeedCapModifier extends MovementModifier {
             MovementModifiers.register("es:speed_cap", SpeedCapModifier::new);
 
     /**
-     * Blocks per second the body may not exceed. Vanilla's walk is 4.317.
-     *
-     * <p>⚠️ A cap <b>above</b> the body's own top speed does nothing — this only ever lowers.
-     * Raising a speed is {@link ScaledSpeedModifier}.
+     * Blocks per second the body may not exceed while this runs. Vanilla's walk is 4.317. A cap above the body's own
+     * top speed does nothing — this only ever lowers. Two caps give the lower of the two; two Scaled Speed modifiers
+     * would multiply instead.
      */
-    @Configurable(name = "es.movement.modifier.max_speed", tips = "es.movement.modifier.max_speed.tips")
-    @ConfigNumber(range = {0, 64}, wheel = 0.1)
+    @ScriptProperty
     public float maxSpeed = 4.317f;
 
     public SpeedCapModifier() {

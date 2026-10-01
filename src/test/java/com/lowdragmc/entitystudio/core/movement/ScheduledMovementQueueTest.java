@@ -265,7 +265,7 @@ class ScheduledMovementQueueTest {
 
         assertEquals(2, effects.size());
         assertEquals(1, moves.size());
-        assertEquals(1.0, ((TeleportEffect) effects.get(0)).x, 1e-9);
-        assertEquals(2.0, ((TeleportEffect) effects.get(1)).x, 1e-9);
+        assertEquals(1.0, ((TeleportEffect) effects.get(0)).targetLocation.x, 1e-9);
+        assertEquals(2.0, ((TeleportEffect) effects.get(1)).targetLocation.x, 1e-9);
     }
 }

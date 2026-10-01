@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
@@ -38,16 +39,17 @@ public final class ChangeModeEffect extends InstantMoveEffect {
     public static final String UNREGISTERED_MODE = "movement-mode-unregistered";
 
     /** The mode to enter. Blank does nothing. */
+    @ScriptProperty(name = "desiredModeName", kind = "movement_mode")
     public String modeId = "";
 
     /**
-     * Whether entering a mode the body is <b>already</b> in still counts — Unreal's
-     * {@code bShouldReenter}.
+     * Enter it again even when the body is in it, running its enter again — how a mode that remembers something about
+     * the world is told to look again. Unreal's {@code bShouldReenter}.
      *
-     * <p>⚠️ Not cosmetic: re-entering is how a mode is made to run its {@code onEnter} again, which
-     * is how a mode that caches something about the world is told to look again. Off by default,
+     * @implNote ⚠️ Not cosmetic: re-entering is how a mode is made to run its {@code onEnter} again. Off by default,
      * because the ordinary meaning of "put me in walking" is "if I am not already".
      */
+    @ScriptProperty(name = "shouldReenter")
     public boolean reenter;
 
     public ChangeModeEffect() {

@@ -3,10 +3,9 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>Slows or stops the body turning, without stopping it moving.</b> A stun that leaves you
@@ -40,20 +39,15 @@ public final class ScaledTurnModifier extends MovementModifier {
             MovementModifiers.register("es:scaled_turn", ScaledTurnModifier::new);
 
     /**
-     * Multiplies {@code turningRate}. 0.5 turns half as fast; 0 stops it turning at all.
+     * Multiplies the mover's Turn Rate. 0.5 turns half as fast, 0 stops it turning. It does not reach a mode whose
+     * turn rate is negative — snapping is not a speed, so it has no half — nor a mode with a Turn Generator, which
+     * replaces the rate outright. To hold the facing, ask for none: Set Movement Input's Orientation Intent with a zero
+     * direction (a leashed turn generator still keeps the body within its leash of the camera).
      *
-     * <p>⚠️⚠️ Two cases it does <b>not</b> reach, both because it scales that one setting and that
-     * setting is not always what turns the body:
-     * <ul>
-     *   <li>a mode whose turn rate is negative — <i>snap</i>, which is not a speed and so has no
-     *       half;</li>
-     *   <li>a mode with a {@code TurnGenerator}, which replaces the rate outright rather than being
-     *       bounded by it ({@code CharacterMovementSettings.turningRate} says why).</li>
-     * </ul>
+     * @implNote ⚠️⚠️ Both cases it does not reach are because it scales that one setting, and that setting is not
+     * always what turns the body ({@code CharacterMovementSettings.turningRate} says why).
      */
-    @Configurable(name = "es.movement.modifier.turn_rate_scale",
-            tips = "es.movement.modifier.turn_rate_scale.tips")
-    @ConfigNumber(range = {0, 16}, wheel = 0.05)
+    @ScriptProperty
     public float turnRateScale = 1f;
 
     public ScaledTurnModifier() {

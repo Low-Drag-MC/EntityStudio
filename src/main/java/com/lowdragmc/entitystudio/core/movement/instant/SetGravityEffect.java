@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
@@ -23,11 +24,16 @@ public final class SetGravityEffect extends InstantMoveEffect {
     public static final InstantMoveEffectType<SetGravityEffect> TYPE =
             InstantMoveEffects.register("es:set_gravity", SetGravityEffect::new);
 
-    /** False goes back to the world's gravity. */
+    /** Override the body's gravity; off goes back to the world's. */
+    @ScriptProperty(name = "overrideGravity")
     public boolean override;
 
-    /** Blocks per second squared, world space. Zero with {@link #override} is "no gravity". */
-    public final Vector3f gravity = new Vector3f();
+    /**
+     * Blocks per second squared, in the level, the way the body falls. Zero with the override on is no gravity. Up
+     * turns away from it, unless an up override says otherwise.
+     */
+    @ScriptProperty(name = "gravityAcceleration")
+    public Vector3f gravity = new Vector3f();
 
     public SetGravityEffect() {
     }

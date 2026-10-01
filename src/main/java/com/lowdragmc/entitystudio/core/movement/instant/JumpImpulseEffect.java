@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 
@@ -39,15 +40,22 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
     public static final InstantMoveEffectType<JumpImpulseEffect> TYPE =
             InstantMoveEffects.register("es:jump_impulse", JumpImpulseEffect::new);
 
-    /** Blocks per second, up. */
+    /**
+     * Blocks per second along the body's up. It replaces the speed the body had that way rather than adding to it, so
+     * a body already falling gets the same jump as one standing still; for "add to what it is doing", Apply Velocity
+     * with Additive Velocity.
+     */
+    @ScriptProperty
     public float upwardsSpeed;
 
     /**
-     * Which mode a jumping body belongs in, or blank for the mover's own — Unreal's: it reads
-     * {@code AirMovementModeName} off the shared settings, so a mover whose air mode is not the stock
-     * one (a glider, a swimmer surfacing) jumps into its own. Named here only to send one body
-     * somewhere other than its settings say.
+     * Which mode the jumping body goes into; blank, the mover's own air mode — so a mover whose air mode is not the
+     * stock one (a glider, a swimmer surfacing) jumps into its own. Named only to send one body somewhere else.
+     *
+     * @implNote Unreal's has no such setting: it reads {@code AirMovementModeName} off the shared settings, which is
+     * what blank does.
      */
+    @ScriptProperty(kind = "movement_mode")
     public String airMode = "";
 
     public JumpImpulseEffect() {

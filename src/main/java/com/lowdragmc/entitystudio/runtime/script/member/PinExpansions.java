@@ -28,6 +28,20 @@ public final class PinExpansions {
     }
 
     /**
+     * Whether {@code type} is, or extends, a type drawn as more than one pin — a kind of modifier, of instant effect.
+     * Its properties are the pins of the node that takes it; nothing hands a value of it to a wire, so it has no Get,
+     * Set or Break of its own ({@link ScriptMembers#byCategory}).
+     */
+    public static boolean expands(Class<?> type) {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            if (EXPANSIONS.containsKey(c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * What one of {@code param}'s pins is saved under — so two expanded parameters never share a pin. ⚠️ Not a dot:
      * LDLib2 names a sub-port {@code parent.child}.
      */

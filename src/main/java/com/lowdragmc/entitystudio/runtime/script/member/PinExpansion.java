@@ -57,12 +57,55 @@ public interface PinExpansion<T> {
         /** Whether the node has the pin — it may not, for what the choice gained since the node was drawn. */
         boolean has(String name);
 
-        /** The value on the pin, as it arrived — null for a pin this node has not got. */
+        /** The value on the pin, as it arrived. ⚠️ Only for a pin the node {@link #has}. */
         @Nullable
         Object get(String name);
 
+        /**
+         * The value on a number or boolean pin as the graph's unboxed lane holds it — a primitive's pin
+         * ({@link PinType#unboxed}) read without a box made for it, as a call's own arguments are. ⚠️ Only for a pin the
+         * node {@link #has}.
+         */
+        default float getFloat(String name) {
+            return get(name) instanceof Number number ? number.floatValue() : 0f;
+        }
+
+        /** {@link #getFloat}, for a {@code double} pin. */
+        default double getDouble(String name) {
+            return get(name) instanceof Number number ? number.doubleValue() : 0d;
+        }
+
+        /** {@link #getFloat}, for an {@code int} pin. */
+        default int getInt(String name) {
+            return get(name) instanceof Number number ? number.intValue() : 0;
+        }
+
+        /** {@link #getFloat}, for a {@code long} pin. */
+        default long getLong(String name) {
+            return get(name) instanceof Number number ? number.longValue() : 0L;
+        }
+
+        /** {@link #getFloat}, for a {@code boolean} pin. */
+        default boolean getBoolean(String name) {
+            return get(name) instanceof Boolean flag && flag;
+        }
+
         /** Whether a wire brings it. */
         boolean isWired(String name);
+
+        /**
+         * What the expansion keeps for this one node between its calls — what it worked the choice out to, a scratch
+         * argument — or null before it keeps anything. Kept with the node's call, never shared with another node or
+         * thread, and let go when the node is defined again.
+         */
+        @Nullable
+        default Object memo() {
+            return null;
+        }
+
+        /** Keeps {@code memo} for {@link #memo}; where nothing can be kept, nothing is. */
+        default void memo(@Nullable Object memo) {
+        }
 
         /** The run the argument is made for — which side's library to read, say; null where nothing runs. */
         @Nullable

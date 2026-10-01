@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import org.joml.Vector3f;
 
 /**
@@ -36,27 +36,22 @@ public final class PlaneConstraintModifier extends MovementModifier {
             MovementModifiers.register("es:plane_constraint", PlaneConstraintModifier::new);
 
     /**
-     * Which way is "off the plane". Need not be unit length.
-     *
-     * <p>⚠️ A zero names no plane, and a modifier carrying one does nothing rather than freezing
-     * the body — which is what an unwired pin would otherwise produce.
+     * Which way is "off the plane". Need not be unit length; a zero names no plane and does nothing at all rather than
+     * freezing the body.
      */
-    @Configurable(name = "es.movement.modifier.plane_normal",
-            tips = "es.movement.modifier.plane_normal.tips")
+    @ScriptProperty(name = "planeNormal")
     public Vector3f normal = new Vector3f(0f, 0f, 1f);
 
     /**
-     * Where the plane sits along that normal — see {@link PlanarConstraintSettings#planeConstraintOffset} for
-     * why this is a distance and not a point.
+     * Where the plane sits along its normal — with a Z normal, simply the world Z to hold the body at. A graph's numbers
+     * are floats: at the distances anybody plays at that is accurate to under a millimetre, and out past ten million
+     * blocks to about a block.
      *
-     * <p>⚠️ A graph's pin for it is a <b>float</b>, because that is what a graph's numbers are. At
-     * the distances anybody plays at the difference is under a millimetre; out past ten million
-     * blocks a script-set plane is only accurate to a block, and one set from Java or from the
-     * Inspector is exact. {@link com.lowdragmc.entitystudio.core.movement.MovementUtils#planeOffset}
-     * is how a caller works the number out from a position it already has.
+     * @implNote See {@link PlanarConstraintSettings#planeConstraintOffset} for why this is a distance and not a point;
+     * {@link com.lowdragmc.entitystudio.core.movement.MovementUtils#planeOffset} is how a caller works the number out
+     * from a position it already has. One set from Java is exact.
      */
-    @Configurable(name = "es.movement.modifier.plane_offset",
-            tips = "es.movement.modifier.plane_offset.tips")
+    @ScriptProperty(name = "planeOffset")
     public double offset = 0;
 
     public PlaneConstraintModifier() {

@@ -11,11 +11,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
-import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
-import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
-import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MovePredictor;
@@ -1779,8 +1776,8 @@ public abstract class MovementComponent extends ESComponent
      * gates the numbers the movement mode is about to use, for as long as it lasts. A slow written as a layered move
      * fights the mode instead of scaling it; one written as an instant effect lasts a tick.
      *
-     * <p>The kind is picked on the node, and its own settings are the pins — read off its {@code @Configurable} fields
-     * ({@code ModifierKinds}), so a kind somebody registers is reachable with no function written for it.
+     * <p>The kind is picked on the node, searched, and its own settings are the pins — its {@code @ScriptProperty} fields
+     * ({@code KindExpansion}), so a kind somebody registers is reachable with no function written for it.
      *
      * <p>⚠️ The server's call, which is stricter than Unreal's (any end may queue one there): it decides who is slowed,
      * and a client's own would be removed by the next correction. A client's run skips it; a body on a client — one a
@@ -1998,68 +1995,67 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * <b>Puts this body somewhere, this tick</b> — Unreal's {@code FTeleportEffect}, queued as an instant effect. No
-     * sweep: nothing traces the way, so it passes through a wall to get there — but it does not end inside one: a solid
-     * spot is lifted clear, or the teleport refused, as Unreal's {@code TeleportTo} finds a spot. A move that stops at
-     * what is in the way is Queue Layered Move. On whichever end runs it, as {@code Queue Next Mode} is.
+     * <b>Writes this body's state once, on its next tick</b> — Unreal's {@code Queue Instant Movement Effect}
+     * ({@code MoverComponent.h:376-377}), the second of Mover's channels: a teleport, a jump impulse, a velocity — the
+     * answer to "where is Add Impulse", which Mover has none of either, since an impulse has to ride a channel that
+     * replays or the owner predicting it and the server are corrected every time — a mode, gravity, up, a sprint, or a
+     * kind another mod registers. The kind is picked on the node, searched, and its settings are the pins.
      *
-     * <p>⚠️ The facing is a yaw: Unreal's {@code TargetRotation} is a whole rotator, and a body here turns about up only.
+     * <p>On whichever end runs it, as {@code Queue Next Mode} is: the server's is the server's, the predicting owner's
+     * its prediction, and a copy that does not simulate its body answers no. Not in answer to a hit this end does not
+     * decide, which would apply it twice.
      *
-     * @param run              the run
-     * @param targetLocation   where to, in the level
-     * @param useActorRotation keep the facing the body has; off turns it to Target Yaw
-     * @param targetYaw        which way to face afterwards, degrees
-     * @return whether it was queued
+     * @param run                   the run
+     * @param instantMovementEffect the kind and its settings
+     * @return whether it was queued — false with no kind picked, or one nothing here registered
      */
-    @ScriptCallable(keywords = {"teleport effect", "set location"})
-    public boolean teleportBody(ScriptContext run, Vector3fc targetLocation,
-                                @ScriptPin(defaultValue = "true") boolean useActorRotation, float targetYaw) {
-        if (targetLocation == null || run.answersAHitDecidedElsewhere()) {
-            return false;
-        }
-        TeleportEffect effect = TeleportEffect.to(targetLocation.x(), targetLocation.y(), targetLocation.z());
-        if (!useActorRotation) {
-            effect.facing(targetYaw);
-        }
-        return queueInstantEffect(effect);
+    @ScriptCallable(keywords = {"teleport", "jump impulse", "apply velocity", "add impulse", "launch character",
+            "instant effect"})
+    public boolean queueInstantMovementEffect(ScriptContext run, @Nullable InstantMoveEffect instantMovementEffect) {
+        return pickedEffect(instantMovementEffect, "Queue Instant Movement Effect") && !run.answersAHitDecidedElsewhere()
+                && queueInstantEffect(instantMovementEffect);
     }
 
     /**
-     * <b>A kick straight up, once</b> — Unreal's {@code FJumpImpulseEffect}. ⚠️ It replaces the vertical speed rather
-     * than adding to it, so a body already falling gets the same jump as one standing still — Unreal's; for "add to
-     * what it is doing", Apply Velocity with Additive Velocity. On whichever end runs it, as {@code Queue Next Mode} is.
+     * <b>Writes this body's state once, a few frames from now</b> — Unreal's {@code Schedule Instant Movement Effect}
+     * ({@code MoverComponent.h:386-387}): far enough ahead (Event Scheduling Min Delay) that two ends whose own scripts
+     * schedule the same effect run it on the same frame. On this copy only, as Queue Instant Movement Effect is.
      *
-     * @param run          the run
-     * @param upwardsSpeed blocks per second, up
-     * @return whether it was queued
+     * @param run                   the run
+     * @param instantMovementEffect the kind and its settings
+     * @return whether it was scheduled — false with no kind picked, for a copy that does not simulate, and when the
+     *         queue is full
      */
-    @ScriptCallable(keywords = "jump impulse effect")
-    public boolean jumpImpulse(ScriptContext run, @ScriptPin(defaultValue = "8") float upwardsSpeed) {
-        return !run.answersAHitDecidedElsewhere() && queueInstantEffect(JumpImpulseEffect.of(upwardsSpeed));
+    @ScriptCallable(keywords = {"teleport", "jump impulse", "apply velocity", "instant effect", "same frame"})
+    public boolean scheduleInstantMovementEffect(ScriptContext run, @Nullable InstantMoveEffect instantMovementEffect) {
+        return pickedEffect(instantMovementEffect, "Schedule Instant Movement Effect")
+                && !run.answersAHitDecidedElsewhere() && scheduleInstantEffect(instantMovementEffect);
     }
 
     /**
-     * <b>An impulse, optionally after forcing a mode</b> — Unreal's {@code FApplyVelocityEffect}, and the answer to
-     * "where is Add Impulse": Mover has none either, since an impulse has to ride a channel that replays or the owner
-     * predicting it and the server are corrected every time. The mode is forced first, and that is what it is for: an
-     * impulse on a body still walking is eaten by ground friction the same tick — naming falling makes a launch a
-     * launch. On whichever end runs it, as {@code Queue Next Mode} is.
+     * <b>Writes this body's state once, on the same frame on the server and on the client driving it</b> — Unreal's
+     * {@code Schedule Instant Movement Effect (Authority)} ({@code ChaosMoverBlueprintLibrary.h:102-114}): a knockback,
+     * a launch pad, a teleport the server decided on, without correcting the client predicting the body. The cost is
+     * the delay, which an anticipation animation hides.
      *
-     * @param run               the run
-     * @param velocityToApply   blocks per second, in the level
-     * @param additiveVelocity  add to what the body has; off replaces it
-     * @param forceMovementMode a mode to switch to first; blank leaves the mode alone
-     * @return whether it was queued
+     * @param instantMovementEffect the kind and its settings
+     * @return whether it was scheduled — false with no kind picked and when the queue is full
      */
-    @ScriptCallable(keywords = {"apply velocity effect", "add impulse", "launch character"})
-    public boolean applyVelocity(ScriptContext run, Vector3fc velocityToApply, boolean additiveVelocity,
-                                 @ScriptPin(kind = "movement_mode") String forceMovementMode) {
-        if (velocityToApply == null || run.answersAHitDecidedElsewhere()) {
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"knockback", "launch pad", "teleport",
+            "instant effect", "same frame"})
+    public boolean scheduleInstantMovementEffectAsAuthority(@Nullable InstantMoveEffect instantMovementEffect) {
+        return pickedEffect(instantMovementEffect, "Schedule Instant Movement Effect (Authority)")
+                && scheduleInstantEffectAsAuthority(instantMovementEffect);
+    }
+
+    /** Whether the node picked a kind this side has — said once when it did not. */
+    private static boolean pickedEffect(@Nullable InstantMoveEffect effect, String what) {
+        if (effect == null) {
+            WarnOnce.warn("instant-effect-kind:" + what, "[es] {} has no kind picked, or names one nothing here "
+                    + "registered, so it did nothing.", what);
             return false;
         }
-        return queueInstantEffect(ApplyVelocityEffect.of(velocityToApply.x(), velocityToApply.y(), velocityToApply.z())
-                .additive(additiveVelocity)
-                .forcing(forceMovementMode == null ? "" : forceMovementMode));
+        return true;
     }
 
     /**

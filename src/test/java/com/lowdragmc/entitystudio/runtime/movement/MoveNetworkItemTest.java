@@ -27,7 +27,7 @@ class MoveNetworkItemTest {
 
         ESStateBytes in = ESStateBytes.reading(bytes.toByteArray());
         TeleportEffect teleport = assertInstanceOf(TeleportEffect.class, MoveNetwork.readItem(in));
-        assertEquals(2.0, teleport.y, 1e-9);
+        assertEquals(2.0, teleport.targetLocation.y, 1e-9);
         LinearVelocityMove move = assertInstanceOf(LinearVelocityMove.class, MoveNetwork.readItem(in));
         assertEquals(0.5f, move.duration, 1e-6f);
     }

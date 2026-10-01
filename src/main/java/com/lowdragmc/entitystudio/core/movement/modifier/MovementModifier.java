@@ -2,11 +2,11 @@ package com.lowdragmc.entitystudio.core.movement.modifier;
 
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>Something that changes how a body moves without moving it</b> — Unreal's
@@ -78,21 +78,18 @@ public abstract class MovementModifier {
     public float elapsed;
 
     /**
-     * <b>The tags this modifier gives a body while it runs</b> — what
-     * {@code MovementComponent.cancelFeaturesWithTag} matches, what a reader asking the body for a tag
-     * finds, and what tells two of a kind apart. Empty to be cancellable only by handle.
+     * The tags this modifier gives the body while it runs: what Cancel Features With Tag matches, what Has Gameplay Tag
+     * finds, in a script or an animation blueprint alike, and what tells two of a kind apart. Two slows with different
+     * tags both apply; two with the same tags do not stack, and the second is dropped. Leave it empty to be cancellable
+     * only by the handle the queue node handed back.
      *
-     * <p>⚠️ Authored on each modifier, where Unreal's come from the kind: its
+     * @implNote ⚠️ Authored on each modifier, where Unreal's come from the kind: its
      * {@code FMovementModifierBase::HasGameplayTag} answers false unless a C++ subclass overrides it
-     * ({@code MovementModifier.h:195-201}), so a modifier a designer queues can never be cancelled by
-     * a tag. A kind that always means something may still add its own ({@link #kindGameplayTags}).
-     *
-     * <p>⭐ It also decides {@link #matches}, so "two different slows from two different sources both
-     * apply, but two copies of the same slow do not stack" is the behaviour a kind gets for free. It
-     * travels in the group's header rather than in each kind's payload, so a kind cannot forget to
-     * write it.
+     * ({@code MovementModifier.h:195-201}), so a modifier a designer queues can never be cancelled by a tag. A kind that
+     * always means something may still add its own ({@link #kindGameplayTags}). ⭐ It also decides {@link #matches}, and
+     * travels in the group's header rather than in each kind's payload, so a kind cannot forget to write it.
      */
-    @Configurable(name = "es.movement.modifier.gameplay_tags", tips = "es.movement.modifier.gameplay_tags.tips")
+    @ScriptProperty
     public GameplayTagContainer gameplayTags = new GameplayTagContainer();
 
     /**

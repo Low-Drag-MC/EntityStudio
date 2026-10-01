@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.movement.instant;
 
 import com.lowdragmc.entitystudio.core.movement.MoveState;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.joml.Vector3f;
@@ -18,11 +19,13 @@ public final class SetUpDirectionEffect extends InstantMoveEffect {
     public static final InstantMoveEffectType<SetUpDirectionEffect> TYPE =
             InstantMoveEffects.register("es:set_up_direction", SetUpDirectionEffect::new);
 
-    /** False goes back to the up gravity implies. */
+    /** Override which way is up for the body; off goes back to the up its gravity implies. */
+    @ScriptProperty(name = "overrideUpDirection")
     public boolean override;
 
-    /** Any length; normalised when it lands. */
-    public final Vector3f up = new Vector3f(0f, 1f, 0f);
+    /** Which way is up, in the level — any length; a zero has no direction and turns the override off. */
+    @ScriptProperty(name = "upDirection")
+    public Vector3f up = new Vector3f(0f, 1f, 0f);
 
     public SetUpDirectionEffect() {
     }

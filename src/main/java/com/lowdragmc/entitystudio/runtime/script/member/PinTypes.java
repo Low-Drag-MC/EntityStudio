@@ -23,6 +23,8 @@ import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.joml.Vector4f;
@@ -129,6 +131,13 @@ public final class PinTypes {
         // requirements nobody wired ask nothing, as Unreal's default struct does
         registerZero(com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,
                 com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements::new);
+        // a position kept in doubles — a teleport's target — rides the graph's vector, which is floats: as accurate as
+        // anything a graph worked out, and copied both ways as every vector is
+        register(Vector3d.class, new PinType(KGTypeHandles.handleFor(Vector3f.class),
+                value -> value instanceof Vector3dc exact ? new Vector3d(exact)
+                        : vectorOf(Vector3f.class, value) instanceof Vector3f v ? new Vector3d(v) : null,
+                value -> ((Vector3dc) value).get(new Vector3f())));
+        registerZero(Vector3d.class, Vector3d::new);
         register(ESObject.class, objectPin(ESObject.class));
         register(ESComponent.class, identity(EsScriptTypeHandles.COMPONENT, ESComponent.class));
         register(ESTarget.class, identity(EsScriptTypeHandles.TARGET, ESTarget.class));

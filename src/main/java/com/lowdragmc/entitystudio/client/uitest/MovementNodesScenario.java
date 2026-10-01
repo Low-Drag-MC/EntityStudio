@@ -5,20 +5,22 @@ import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.movement.modifier.PlaneConstraintModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.SpeedCapModifier;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
+import com.lowdragmc.entitystudio.runtime.script.KindExpansion;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
@@ -46,15 +48,14 @@ import java.util.List;
  * mover; not one of its assertions touches a control. What only a drawn editor can show:
  *
  * <ul>
- *   <li>that the kind dropdown <b>exists on the node</b> and offers the shipped kinds — the
- *       GameTest cannot reach this;</li>
- *   <li>that the kinds are shown by <b>name</b> and not by id. The label key is built from the id
- *       ({@code es:scaled_speed} → {@code es.movement.modifier.es_scaled_speed}), so
- *       {@code ModifierKindsTest} can only check that the key is in the language file — whether the
- *       widget translates it or draws the key is a different question, and it is this one;</li>
- *   <li>that a pick <b>sticks</b>. ⚠️⚠️⚠️ This dropdown is built with {@code forceUpdate}, which is
+ *   <li>that the kind picker <b>exists on the node</b>, offers the shipped kinds and <b>finds them
+ *       by a word</b> — a kind is whatever any mod registers, so it is searched, not scrolled to;</li>
+ *   <li>that the kinds are shown by <b>name</b> and not by id — their class's name, which a language
+ *       file translates; whether the widget draws that or the id is a question only a drawn picker
+ *       answers;</li>
+ *   <li>that a pick <b>sticks</b>. ⚠️⚠️⚠️ This picker is built with {@code forceUpdate}, which is
  *       exactly the shape that produced the reported bug where the montage filter could not be
- *       moved off its first value: the pick happened, the option was written, and the selector
+ *       moved off its first value: the pick happened, the option was written, and the picker
  *       re-read a stale supplier on the next frame and put it back. Asked on the same frame as the
  *       pick, the assertion passes against the broken build;</li>
  *   <li>that a pin an author has not touched shows the kind's own default. A pin reads back as its
@@ -99,24 +100,30 @@ public class MovementNodesScenario implements UIScenario {
         }).settleMs(500);
 
         s.group("before a kind is picked", g -> g
-                .check("the kind dropdown is drawn on the node", ctx -> {
+                .check("the kind picker is drawn on the node", ctx -> {
                     var row = kindRow(ctx);
-                    ctx.log("kind row = " + (row == null ? "none" : row.selector.getCandidates()));
+                    ctx.log("kind row = " + (row == null ? "none" : search(row, "")));
                     return row != null;
                 })
                 .check("it offers the blank and every shipped kind", ctx -> {
-                    List<?> candidates = kindRow(ctx).selector.getCandidates();
+                    List<String> candidates = search(kindRow(ctx), "");
                     ctx.log("candidates = " + candidates);
-                    return candidates.contains(ModifierKinds.NONE)
+                    return candidates.contains(KindExpansion.NONE)
                             && candidates.containsAll(MovementModifiers.bootstrapped());
                 })
-                // ⭐⭐⭐ By NAME. The key is concatenated from the id, so nothing that scans literals
-                // can see it and nothing outside a drawn widget can say whether it was translated.
+                // ⭐⭐⭐ Searched: a word narrows the list to the kinds whose name or id has it
+                .check("a word finds the kinds that have it, and only those", ctx -> {
+                    List<String> found = search(kindRow(ctx), "speed");
+                    ctx.log("'speed' finds " + found);
+                    return found.contains(ScaledSpeedModifier.TYPE.id()) && found.contains(SpeedCapModifier.TYPE.id())
+                            && !found.contains(PlaneConstraintModifier.TYPE.id());
+                })
+                // ⭐⭐⭐ By NAME, as the widget draws each result
                 .check("and shows them by name rather than by id", ctx -> {
                     List<String> drawn = drawnKindLabels(ctx);
                     ctx.log("drawn labels = " + drawn);
-                    return drawn.contains("Scaled Speed") && drawn.contains("Speed Cap")
-                            && drawn.stream().noneMatch(label -> label.startsWith("es."));
+                    return drawn.contains("Scaled Speed Modifier") && drawn.contains("Speed Cap Modifier")
+                            && drawn.stream().noneMatch(label -> label.startsWith("es.") || label.contains(":"));
                 })
                 .check("and the node has no kind-specific pins yet", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
@@ -140,14 +147,14 @@ public class MovementNodesScenario implements UIScenario {
                     return inputs.containsAll(List.of(pin("speedScale"), pin("accelerationScale"),
                             pin("jumpScale"), pin("gameplayTags")));
                 })
-                // ⭐ The pin is labelled with the field's @Configurable name, so the node and an
-                // Inspector row would say the same thing. A raw Java field name on a pin is what an
-                // author sees if the label is taken from the reflection rather than the annotation.
+                // ⭐ The pin is labelled with the property's name, as its language file has it — a raw Java
+                // field name on a pin is what an author sees if the label skipped the translation
                 .check("labelled with the kind's own names, not its Java field names", ctx -> {
                     String drawn = pinLabel(ctx, pin("speedScale"));
                     ctx.log("the speedScale pin is labelled '" + drawn + "'");
-                    return Component.translatable("es.movement.modifier.speed_scale").getString()
-                            .equals(drawn) && !"speedScale".equals(drawn);
+                    var property = ScriptMembers.of(ScaledSpeedModifier.class).properties().stream()
+                            .filter(p -> p.name().equals("speedScale")).findFirst().orElseThrow();
+                    return MemberDocs.name(property).getString().equals(drawn) && !"speedScale".equals(drawn);
                 })
                 // ⭐⭐⭐ An untouched pin reads back as its type's zero, and a speed scale of zero
                 // stops the body dead. The box has to open on the kind's own 1.
@@ -172,11 +179,11 @@ public class MovementNodesScenario implements UIScenario {
                     return inputs.contains(pin("turnRateScale")) && !inputs.contains(pin("speedScale"));
                 })
                 // the tags are declared on the base class, so they survive the swap — which is the
-                // whole reason the reflection walks superclasses
+                // whole reason the expansion walks superclasses
                 .check("and the tags pin, which every kind inherits, is still there", ctx ->
                         queueModel(ctx).getInputsById().containsKey(pin("gameplayTags"))));
 
-        // ⚠️ A kind whose fields are not all scalars. The pin types come from a reflection table
+        // ⚠️ A kind whose fields are not all scalars. The pin types once came from a reflection table
         // that had float, int, boolean and String in it and nothing else — a vector field warned and
         // drew no pin at all, which is a kind an author can see in the list and cannot configure.
         s.step("pick Plane Constraint, whose fields are not all numbers", ctx ->
@@ -189,29 +196,29 @@ public class MovementNodesScenario implements UIScenario {
                 .check("both of its fields are pins", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
-                    return inputs.contains(pin("normal")) && inputs.contains(pin("offset"));
+                    return inputs.contains(pin("planeNormal")) && inputs.contains(pin("planeOffset"));
                 })
                 // ⭐ The normal is a VECTOR pin, not three numbers and not a text box: it has to be
                 // the same handle a Make Vector node produces, or nothing can be wired into it.
                 .check("the normal is a vector pin, wire-compatible with the graph's own vectors", ctx -> {
-                    var port = queueModel(ctx).getInputsById().get(pin("normal"));
+                    var port = queueModel(ctx).getInputsById().get(pin("planeNormal"));
                     ctx.log("normal pin type = " + (port == null ? "-" : port.getDataTypeHandle()));
                     return port != null && EsTypeHandles.VECTOR.equals(port.getDataTypeHandle());
                 })
                 // ⚠️⚠️ And it opens on (0,0,1), not on (0,0,0) — a zero normal names no plane, so a
                 // pin that defaulted to zero would be a constraint that silently does nothing.
                 .check("and opens on the kind's own normal rather than on a zero", ctx -> {
-                    Object value = constant(ctx, pin("normal"));
+                    Object value = constant(ctx, pin("planeNormal"));
                     ctx.log("normal box = " + value);
                     return value instanceof org.joml.Vector3f vector
                             && vector.equals(new org.joml.Vector3f(0f, 0f, 1f));
                 })
-                // the offset field is a double — a precision the graph's floats do not have — and
-                // the pin is the float the graph can carry, which is a documented narrowing
+                // the offset field is a double, and its pin is the number pin a double rides on
                 .check("the offset is a plain number pin", ctx -> {
-                    var port = queueModel(ctx).getInputsById().get(pin("offset"));
-                    return port != null && com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
-                            .TypeHandles.FLOAT.equals(port.getDataTypeHandle());
+                    var port = queueModel(ctx).getInputsById().get(pin("planeOffset"));
+                    ctx.log("offset pin type = " + (port == null ? "-" : port.getDataTypeHandle()));
+                    return port != null && (TypeHandles.FLOAT.equals(port.getDataTypeHandle())
+                            || TypeHandles.DOUBLE.equals(port.getDataTypeHandle()));
                 }))
                 .screenshot("82_plane_constraint_kind");
 
@@ -482,47 +489,50 @@ public class MovementNodesScenario implements UIScenario {
     }
 
     /**
-     * The kind dropdown, found by what it offers rather than by a label.
+     * The kind picker, found by what it finds rather than by a label.
      *
-     * <p>⚠️ Several selectors are drawn at once — the node's body and the floating Inspector each
-     * carry a copy — so this takes the first whose candidates are modifier ids, and every assertion
-     * is about that same one.
+     * <p>⚠️ Several pickers are drawn at once — the node's body and the floating Inspector each
+     * carry a copy, and a movement mode pin has one of its own — so this takes the first whose
+     * results are modifier ids, and every assertion is about that same one.
      */
     @SuppressWarnings("unchecked")
     @Nullable
-    private static SelectorConfigurator<String> kindRow(TestContext ctx) {
-        List<SelectorConfigurator<?>> found = new ArrayList<>();
-        collect(scriptView(ctx), SelectorConfigurator.class, found);
-        for (SelectorConfigurator<?> row : found) {
-            if (row.selector.getCandidates().contains(ScaledSpeedModifier.TYPE.id())) {
-                return (SelectorConfigurator<String>) row;
+    private static SearchComponentConfigurator<String> kindRow(TestContext ctx) {
+        List<SearchComponentConfigurator<?>> found = new ArrayList<>();
+        collect(scriptView(ctx), SearchComponentConfigurator.class, found);
+        for (SearchComponentConfigurator<?> row : found) {
+            if (search((SearchComponentConfigurator<String>) row, "").contains(ScaledSpeedModifier.TYPE.id())) {
+                return (SearchComponentConfigurator<String>) row;
             }
         }
         return null;
     }
 
-    /** Picks a kind the way the dropdown's own click path does. */
+    /** What the picker's search answers for a word — run here, on this thread, rather than on its worker. */
+    @SuppressWarnings("unchecked")
+    private static List<String> search(SearchComponentConfigurator<String> row, String word) {
+        List<String> hits = new ArrayList<>();
+        row.search(word, hit -> hits.add(String.valueOf(hit)));
+        return hits;
+    }
+
+    /** Picks a kind the way choosing a result does. */
     private static void pickKind(TestContext ctx, String kind) {
-        SelectorConfigurator<String> row = kindRow(ctx);
-        ctx.require("the kind dropdown is drawn", row != null);
-        ctx.require("it offers " + kind + ", not " + row.selector.getCandidates(),
-                row.selector.getCandidates().contains(kind));
-        row.selector.setSelected(kind);
+        SearchComponentConfigurator<String> row = kindRow(ctx);
+        ctx.require("the kind picker is drawn", row != null);
+        ctx.require("it finds " + kind + ", not " + search(row, ""), search(row, "").contains(kind));
+        row.searchComponent.setSelected(kind);
     }
 
     /**
-     * What the dropdown would draw for each kind — the mapping the selector was built with, run
-     * through the same translation the widget does.
-     *
-     * <p>⚠️ Read off {@link ModifierKinds#label} rather than scraped out of the open menu: the menu
-     * is only built while it is open, and opening it is a gesture this scenario has no need of. What
-     * would go wrong — a key drawn instead of a name — shows up either way, because the widget's own
-     * label path is {@code Component.translatable} on exactly this string.
+     * What the picker draws for each kind — the text it was built with, which is what the box shows once one is
+     * picked, read without opening the result list.
      */
     private static List<String> drawnKindLabels(TestContext ctx) {
+        SearchComponentConfigurator<String> row = kindRow(ctx);
         List<String> drawn = new ArrayList<>();
-        for (Object candidate : kindRow(ctx).selector.getCandidates()) {
-            drawn.add(Component.translatable(ModifierKinds.label((String) candidate)).getString());
+        for (String candidate : search(row, "")) {
+            drawn.add(row.resultText(candidate));
         }
         return drawn;
     }

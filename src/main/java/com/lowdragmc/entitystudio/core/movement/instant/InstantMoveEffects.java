@@ -93,6 +93,15 @@ public final class InstantMoveEffects {
         return sorted;
     }
 
+    /** Every registered kind's id, in the order they travel — what a kind picker offers. */
+    public static synchronized List<String> ids() {
+        List<String> out = new ArrayList<>(sorted.size());
+        for (InstantMoveEffectType<?> type : sorted) {
+            out.add(type.id());
+        }
+        return List.copyOf(out);
+    }
+
     static synchronized int indexOf(InstantMoveEffectType<?> type) {
         return sorted.indexOf(type);
     }

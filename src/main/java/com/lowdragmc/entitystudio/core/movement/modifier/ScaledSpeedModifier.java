@@ -5,10 +5,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FlightSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * <b>Scales how fast a body moves</b> — the "changing groups of settings" Unreal names as the
@@ -31,19 +30,16 @@ public final class ScaledSpeedModifier extends MovementModifier {
     public static final MovementModifierType<ScaledSpeedModifier> TYPE =
             MovementModifiers.register("es:scaled_speed", ScaledSpeedModifier::new);
 
-    /** Multiplies {@code maxWalkSpeed}. 0.5 is half speed; 2 is double. */
-    @Configurable(name = "es.movement.modifier.speed_scale")
-    @ConfigNumber(range = {0, 16}, wheel = 0.05)
+    /** Multiplies the body's top speed — walking, swimming and flying. 0.5 is half speed; 2 is double. */
+    @ScriptProperty
     public float speedScale = 1f;
 
-    /** Multiplies {@code acceleration} and {@code braking} — see the class note. */
-    @Configurable(name = "es.movement.modifier.acceleration_scale")
-    @ConfigNumber(range = {0, 16}, wheel = 0.05)
+    /** Multiplies how fast the body gets up to speed and stops again. */
+    @ScriptProperty
     public float accelerationScale = 1f;
 
-    /** Multiplies {@code jumpVelocity}. */
-    @Configurable(name = "es.movement.modifier.jump_scale")
-    @ConfigNumber(range = {0, 16}, wheel = 0.05)
+    /** Multiplies how high the body jumps. */
+    @ScriptProperty
     public float jumpScale = 1f;
 
     public ScaledSpeedModifier() {
