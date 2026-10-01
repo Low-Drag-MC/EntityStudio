@@ -23,11 +23,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.Rotations;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.armortrim.ArmorTrim;
@@ -58,6 +61,10 @@ import java.util.function.IntPredicate;
  *       the same.</li>
  * </ul>
  *
+ * <p>The breastplate is vanilla's chestplate geometry, every face mapped onto the armor sheet
+ * ({@link EsFixtures#breastplateMesh()}). The last three pictures put it beside the same chestplate on an
+ * armor stand — vanilla drawing it — with the glint moving, for a person to compare; nothing asserts them.
+ *
  * The editor has no wearer, so the local player stands in (doc 38's rule); the armor is put on them.
  * In the world the wearer is a living studio body — armor slots, alive in a peaceful world, and drawn
  * through the instanced batch.
@@ -73,6 +80,18 @@ public class ArmorMaterialScenario implements UIScenario {
     private static final String GLINT_ON = "es.armor_material.glint_on";
     private static final String GLINT_SPEED = "es.armor_material.glint_speed";
     private static final String GLINT_OFF = "es.armor_material.glint_off";
+    private static final String REFERENCE_TAG = "es_armor_material_reference";
+    /** How far right of the camera the wearer stands, and the armor stand left. */
+    private static final double SIDE = 1.2;
+    /**
+     * How far each is turned from facing the camera's way — the wearer one way and the armor stand the
+     * other, so the two are mirror images, each seen front and side.
+     *
+     * <p>⚠️ Turned, the front faces of vanilla's body and arm boxes — coplanar where the grown boxes
+     * overlap, beside the neck — fight for depth in stripes, in vanilla's own drawing as much as in ours;
+     * facing the camera square they tie, and the arm drawn second wins.
+     */
+    private static final float TURN = 30f;
 
     private static final ResourceLocation LEATHER = vanilla("textures/models/armor/leather_layer_1.png");
     private static final ResourceLocation LEATHER_OVERLAY = vanilla("textures/models/armor/leather_layer_1_overlay.png");
@@ -110,10 +129,10 @@ public class ArmorMaterialScenario implements UIScenario {
                 ctx.mc().options.glintSpeed().set(speed);
             }
         });
-        s.teardownServer("remove the living studio body", sc -> {
+        s.teardownServer("remove the living studio body and the armor stand", sc -> {
             for (var entity : sc.level().getEntities().getAll()) {
-                if (entity instanceof StudioLivingEntity wearer) {
-                    wearer.discard();
+                if (entity instanceof StudioLivingEntity || entity.getTags().contains(REFERENCE_TAG)) {
+                    entity.discard();
                 }
             }
         });
@@ -138,7 +157,7 @@ public class ArmorMaterialScenario implements UIScenario {
                     ctx.require("the project has a root", root != null);
                     ctx.require("the player is wearing it on this side",
                             ctx.mc().player.getItemBySlot(EquipmentSlot.CHEST).is(Items.LEATHER_CHESTPLATE));
-                    ctx.put(CHEST, addQuad(root, "Chest", mesh, 0f, RuntimeMaterials.ARMOR.get(ArmorSlot.CHEST)));
+                    ctx.put(CHEST, addMesh(root, "Chest", mesh, 0f, RuntimeMaterials.ARMOR.get(ArmorSlot.CHEST)));
                     MeshDrawing.recordTextures(true);
                 })
                 .settleMs(1200)
@@ -185,7 +204,7 @@ public class ArmorMaterialScenario implements UIScenario {
 
         s.step("a cloak in the player's skin with the glint as the renderer's overlay", ctx -> {
                     ESObject root = EsUiTest.editor(ctx).prefabRoot();
-                    ESObject cloak = addQuad(root, "Cloak", ctx.get(MESH_PATH), 2.5f, MaterialData.PLAYER);
+                    ESObject cloak = addMesh(root, "Cloak", ctx.get(MESH_PATH), 2.5f, MaterialData.PLAYER);
                     cloak.getComponent(MeshRendererComponent.class)
                             .setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0);
                     ctx.put(CLOAK, cloak);
@@ -232,14 +251,19 @@ public class ArmorMaterialScenario implements UIScenario {
         // ⚠️ A studio LIVING entity, not an armour stand. Both are living and wear armor, but a mount on a
         // vanilla mob is drawn from RenderLivingEvent, which draws one subject at a time — and the
         // instanced batch, whose flush order the glint depends on, is only reached by a studio body.
-        s.server("a living studio body three blocks ahead, in the leather chestplate, wearing the prefab", sc -> {
+        s.server("a living studio body ahead and to the right, in the leather chestplate, wearing the prefab", sc -> {
                     var player = sc.player();
                     StudioLivingEntity wearer = ESEntities.STUDIO_LIVING.get().create(sc.level());
                     if (wearer == null) {
                         throw new IllegalStateException("could not create a studio_living");
                     }
-                    // the quad's middle (1.75 up the body) at eye height, facing the camera
-                    wearer.moveTo(player.getX(), player.getEyeY() - 1.75, player.getZ() - 3.0, 0f, 0f);
+                    // its chest (1.125 up the body) at eye height, facing the camera turned a little, so
+                    // its front and a side are both in view
+                    wearer.moveTo(player.getX() + SIDE, player.getEyeY() - 1.125, player.getZ() - 2.4, -TURN, 0f);
+                    // ⚠️ before it is sent: a client's body yaw is the spawn packet's head yaw, and nothing
+                    // after it turns the body of one that stands still
+                    wearer.setYHeadRot(-TURN);
+                    wearer.setYBodyRot(-TURN);
                     wearer.setNoGravity(true);
                     wearer.setInvulnerable(true);
                     wearer.setSilent(true);
@@ -282,8 +306,9 @@ public class ArmorMaterialScenario implements UIScenario {
                 // in daylight the glint over dyed leather is faint, so a per-pixel colour threshold
                 // reads zero either way. Same camera, same pixels, one variable — and a second frame
                 // without it as the control, for how much a still scene moves on its own. Measured,
-                // held still: mean 2.1 of blue over 57% of the pixels, against exactly 0 for the
-                // control. A glint under the armor is painted over and reads the control's 0.
+                // held still: mean 1.4 of blue over 52% of the pixels, against exactly 0 for the
+                // control. A glint under the armor is painted over and reads the control's 0, so the
+                // bar sits well under the measurement and well over the control.
                 .check("the glint was on top of the armor, not under it", ctx -> {
                     int[] without = ctx.get(GLINT_OFF);
                     double[] glint = blueAdded(ctx.get(GLINT_ON), without);
@@ -291,8 +316,44 @@ public class ArmorMaterialScenario implements UIScenario {
                     ctx.log("red pixels " + (int) glint[0] + "; blue added with the glint: mean " + glint[1]
                             + ", share of pixels " + glint[2] + "; without, a frame later: mean " + still[1]
                             + ", share " + still[2]);
-                    return glint[0] > 200 && still[2] < 0.01 && glint[1] > 1 && glint[2] > 0.25;
-                });
+                    return glint[0] > 200 && still[2] < 0.01 && glint[1] > 0.5 && glint[2] > 0.15;
+                })
+                // Pictures only, for a person to compare by eye: the same chestplate on vanilla's own armor
+                // model to the left, and the glint moving again on both
+                .step("let the glint move again, on the wearer's chestplate too", ctx -> {
+                    Double speed = ctx.get(GLINT_SPEED);
+                    ctx.mc().options.glintSpeed().set(speed != null ? speed : 0.5);
+                    Entity wearer = stand(ctx);
+                    ctx.require("the wearer is on this side", wearer instanceof StudioLivingEntity);
+                    ((StudioLivingEntity) wearer).getItemBySlot(EquipmentSlot.CHEST)
+                            .set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
+                })
+                .server("vanilla's armor to the left: an invisible armor stand in the same chestplate", sc -> {
+                    var player = sc.player();
+                    ArmorStand reference = EntityType.ARMOR_STAND.create(sc.level());
+                    if (reference == null) {
+                        throw new IllegalStateException("could not create an armor stand");
+                    }
+                    reference.moveTo(player.getX() - SIDE, player.getEyeY() - 1.125, player.getZ() - 2.4, TURN, 0f);
+                    reference.setInvisible(true);
+                    reference.setNoBasePlate(true);
+                    reference.setNoGravity(true);
+                    // arms straight down, as the breastplate's are: a stand's default pose holds them out
+                    reference.setLeftArmPose(new Rotations(0f, 0f, 0f));
+                    reference.setRightArmPose(new Rotations(0f, 0f, 0f));
+                    reference.setItemSlot(EquipmentSlot.CHEST, leatherChestplate(sc.level().registryAccess()));
+                    reference.addTag(REFERENCE_TAG);
+                    sc.level().addFreshEntity(reference);
+                })
+                .settleMs(1000)
+                .step("let it draw", ctx -> {})
+                .screenshot("armor_material_vs_vanilla_1")
+                .settleMs(500)
+                .step("let the glint move", ctx -> {})
+                .screenshot("armor_material_vs_vanilla_2")
+                .settleMs(500)
+                .step("let the glint move", ctx -> {})
+                .screenshot("armor_material_vs_vanilla_3");
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE);
     }
@@ -349,7 +410,7 @@ public class ArmorMaterialScenario implements UIScenario {
         return null;
     }
 
-    private static ESObject addQuad(ESObject root, String name, IResourcePath mesh, float x, String material) {
+    private static ESObject addMesh(ESObject root, String name, IResourcePath mesh, float x, String material) {
         ESObject object = new ESObject(name);
         object.transform().localPosition().set(x, 0f, 0f);
         MeshRendererComponent renderer = new MeshRendererComponent();
@@ -364,7 +425,7 @@ public class ArmorMaterialScenario implements UIScenario {
         return ResourceLocation.withDefaultNamespace(path);
     }
 
-    /** Pixels of the editor's preview that match — by hue, so the light on the quad cannot hide them. */
+    /** Pixels of the editor's preview that match — by hue, so the light on the faces cannot hide them. */
     private static int previewPixels(TestContext ctx, IntPredicate match) {
         int count = 0;
         for (int[] row : EsUiTest.pixelRows(EsUiTest.editor(ctx).sceneView)) {

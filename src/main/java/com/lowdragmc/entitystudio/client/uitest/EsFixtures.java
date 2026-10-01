@@ -1723,23 +1723,87 @@ public final class EsFixtures {
     }
 
     /**
-     * A 1 × 1.5 block quad standing at y 1, both sides, mapped onto the front of vanilla's armor body:
-     * box UV {@code texOffs(16, 16)}, an 8 × 12 × 4 box, so the front face is pixels 20–28 × 20–32 of
-     * the 64 × 32 {@code layer_1} sheet.
+     * <b>Vanilla's chestplate</b>, as {@code HumanoidArmorModel} builds it for {@code layer_1}: the body box
+     * at {@code texOffs(16, 16)} and the two arms at {@code texOffs(40, 16)}, the left one mirrored
+     * ({@code HumanoidModel.createMesh}), each grown by the outer armor's pixel
+     * ({@code LayerDefinitions.OUTER_ARMOR_DEFORMATION}). Every face is mapped onto the 64 × 32 sheet the
+     * way {@code ModelPart.Cube} maps it, so whatever armor texture is drawn lands where vanilla puts it.
+     * Facing -z, where {@code LivingEntityRenderer} puts a wearer's chest: 0.69 to 1.56 up the body.
      */
     public static com.lowdragmc.entitystudio.core.mesh.Mesh breastplateMesh() {
-        float u0 = 20f / 64f, u1 = 28f / 64f, v0 = 20f / 32f, v1 = 1f;
-        float[] positions = {
-                -0.5f, 1f, 0f, 0.5f, 1f, 0f, 0.5f, 2.5f, 0f, -0.5f, 2.5f, 0f,
-                -0.5f, 1f, 0f, 0.5f, 1f, 0f, 0.5f, 2.5f, 0f, -0.5f, 2.5f, 0f};
-        float[] normals = {
-                0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f,
-                0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f};
-        float[] uv = {u0, v1, u1, v1, u1, v0, u0, v0, u0, v1, u1, v1, u1, v0, u0, v0};
-        int[] indices = {0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6};
-        var quad = new com.lowdragmc.entitystudio.core.mesh.SubMesh(0, positions, normals, uv, null, null, null, indices);
+        float[] positions = new float[3 * 24 * 3];
+        float[] normals = new float[positions.length];
+        float[] uv = new float[3 * 24 * 2];
+        int[] indices = new int[3 * 6 * 6];
+        int[] faces = {0};
+        armorBox(16, 16, -4f, 0f, -2f, 8f, 12f, 4f, false, positions, normals, uv, indices, faces);
+        // the arms' boxes are (-3, -2, -2) about (-5, 2, 0) and (-1, -2, -2) about (5, 2, 0)
+        armorBox(40, 16, -8f, 0f, -2f, 4f, 12f, 4f, false, positions, normals, uv, indices, faces);
+        armorBox(40, 16, 4f, 0f, -2f, 4f, 12f, 4f, true, positions, normals, uv, indices, faces);
+        var part = new com.lowdragmc.entitystudio.core.mesh.SubMesh(0, positions, normals, uv, null, null, null, indices);
         return new com.lowdragmc.entitystudio.core.mesh.Mesh("Breastplate", new String[0],
-                new org.joml.Matrix4f[0], new com.lowdragmc.entitystudio.core.mesh.SubMesh[]{quad});
+                new org.joml.Matrix4f[0], new com.lowdragmc.entitystudio.core.mesh.SubMesh[]{part});
+    }
+
+    /**
+     * One box of a vanilla model, face for face as {@code ModelPart.Cube} builds it (1.21.1): its corners,
+     * the six faces' corner order and texture rectangles, and the mirror reversing the corners. Given in
+     * model pixels — y down, the front at -z — and written into mesh space with
+     * {@code LivingEntityRenderer}'s {@code scale(-1, -1, 1)} and its 1.5 block lift:
+     * {@code (-x, 1.5 - y, z) / 16}. A prefab's mesh faces -z as vanilla's models do — the half turn
+     * after the body's yaw is {@code PrefabInstance.MODEL_HALF_TURN}.
+     */
+    private static void armorBox(int u, int v, float x, float y, float z, float dx, float dy, float dz,
+                                 boolean mirror, float[] positions, float[] normals, float[] uv, int[] indices,
+                                 int[] faces) {
+        final float grow = 1f;
+        float x0 = x - grow;
+        float x1 = x + dx + grow;
+        if (mirror) {
+            float swap = x0;
+            x0 = x1;
+            x1 = swap;
+        }
+        float y0 = y - grow, y1 = y + dy + grow, z0 = z - grow, z1 = z + dz + grow;
+        // ModelPart.Cube's vertex7, vertex, vertex1, vertex2, then vertex3, vertex4, vertex5, vertex6
+        float[][] corners = {
+                {x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
+                {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
+        float f4 = u, f5 = u + dz, f6 = f5 + dx, f7 = f6 + dx, f8 = f6 + dz, f9 = f8 + dx;
+        float f10 = v, f11 = v + dz, f12 = f11 + dy;
+        // DOWN, UP, WEST, NORTH, EAST, SOUTH
+        int[][] order = {{5, 4, 0, 1}, {2, 3, 7, 6}, {0, 4, 7, 3}, {1, 0, 3, 2}, {5, 1, 2, 6}, {4, 5, 6, 7}};
+        float[][] rects = {{f5, f10, f6, f11}, {f6, f11, f7, f10}, {f4, f11, f5, f12}, {f5, f11, f6, f12},
+                {f6, f11, f8, f12}, {f8, f11, f9, f12}};
+        float[][] steps = {{0, -1, 0}, {0, 1, 0}, {-1, 0, 0}, {0, 0, -1}, {1, 0, 0}, {0, 0, 1}};
+        for (int face = 0; face < 6; face++) {
+            float[] r = rects[face];
+            // ModelPart.Polygon: corners 0..3 take (u2, v1), (u1, v1), (u1, v2), (u2, v2)
+            float[][] faceUv = {{r[2], r[1]}, {r[0], r[1]}, {r[0], r[3]}, {r[2], r[3]}};
+            int base = faces[0] * 4;
+            for (int k = 0; k < 4; k++) {
+                // a mirrored polygon reverses its corners after they took their uvs
+                int from = mirror ? 3 - k : k;
+                float[] p = corners[order[face][from]];
+                int at = base + k;
+                positions[at * 3] = -p[0] / 16f;
+                positions[at * 3 + 1] = 1.5f - p[1] / 16f;
+                positions[at * 3 + 2] = p[2] / 16f;
+                normals[at * 3] = mirror ? steps[face][0] : -steps[face][0];
+                normals[at * 3 + 1] = -steps[face][1];
+                normals[at * 3 + 2] = steps[face][2];
+                uv[at * 2] = faceUv[from][0] / 64f;
+                uv[at * 2 + 1] = faceUv[from][1] / 32f;
+            }
+            int i = faces[0] * 6;
+            indices[i] = base;
+            indices[i + 1] = base + 1;
+            indices[i + 2] = base + 2;
+            indices[i + 3] = base;
+            indices[i + 4] = base + 2;
+            indices[i + 5] = base + 3;
+            faces[0]++;
+        }
     }
 
     /** Where the scenario stashes the see-through prop it wrote. */
