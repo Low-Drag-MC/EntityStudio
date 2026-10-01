@@ -51,6 +51,7 @@ public final class WaitOverlapTask implements AbilityTask {
     private final ColliderComponent volume;
     @Nullable
     private Subscription subscription;
+    private boolean answered;
 
     private WaitOverlapTask(AbilityActivation run, @Nullable ColliderComponent volume) {
         this.run = run;
@@ -81,6 +82,10 @@ public final class WaitOverlapTask implements AbilityTask {
     }
 
     private void began(Overlap overlap) {
+        if (answered) {
+            return;   // once: a chain that starts another overlap inside the broadcast is too late for this one
+        }
+        answered = true;
         ColliderComponent mine = overlap.volume();
         Entity avatar = run.system().hostEntity();
         Vec3 from = mine != null ? mine.worldPositionAbsolute() : avatar != null ? avatar.position() : Vec3.ZERO;

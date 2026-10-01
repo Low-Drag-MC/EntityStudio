@@ -22,4 +22,23 @@ public interface ScriptTask {
      * holds when the run ends, and a task that ended itself a moment earlier is still in nobody's way.
      */
     void cancel();
+
+    /**
+     * The name its host finds it by — Unreal's {@code UGameplayTask::InstanceName}, which a factory such as
+     * {@code WaitTargetData} takes ({@code Confirm Task By Instance Name}). Empty for none.
+     */
+    default String instanceName() {
+        return "";
+    }
+
+    /**
+     * Confirmed from outside, by name — Unreal's {@code ExternalConfirm}: what that means is the task's, and by default
+     * nothing; ending it, when asked, is the host's.
+     */
+    default void externalConfirm() {
+    }
+
+    /** Cancelled from outside, by name — Unreal's {@code ExternalCancel}, before its host ends it: by default nothing. */
+    default void externalCancel() {
+    }
 }

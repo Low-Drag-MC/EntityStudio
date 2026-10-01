@@ -97,7 +97,9 @@ public final class WaitTargetDataTask implements AbilityTask {
     private final AbilityActivation run;
     private final String instanceName;
     private final ConfirmationType confirmationType;
-    /** The class {@code Wait Target Data} spawns, and what to set on it; null for {@code Wait Target Data Using Actor}. */
+    /** Whether it puts up an actor of a class — {@code Wait Target Data} — rather than one handed to it. */
+    private final boolean spawns;
+    /** The class {@code Wait Target Data} spawns, and what to set on it; null for none picked. */
     @Nullable
     private final PrefabClass<GameplayAbilityTargetActor> targetClass;
     @Nullable
@@ -107,12 +109,13 @@ public final class WaitTargetDataTask implements AbilityTask {
     private boolean ended;
 
     private WaitTargetDataTask(AbilityActivation run, @Nullable String instanceName,
-                               @Nullable ConfirmationType confirmationType,
+                               @Nullable ConfirmationType confirmationType, boolean spawns,
                                @Nullable PrefabClass<GameplayAbilityTargetActor> targetClass,
                                @Nullable GameplayAbilityTargetActor actor) {
         this.run = run;
         this.instanceName = instanceName == null ? "" : instanceName;
         this.confirmationType = confirmationType == null ? ConfirmationType.INSTANT : confirmationType;
+        this.spawns = spawns;
         this.targetClass = targetClass;
         this.targetActor = actor;
     }
@@ -132,7 +135,7 @@ public final class WaitTargetDataTask implements AbilityTask {
                                                     String taskInstanceName, ConfirmationType confirmationType,
                                                     @ScriptPin(name = "Class")
                                                     PrefabClass<GameplayAbilityTargetActor> targetClass) {
-        return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, targetClass, null);
+        return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, true, targetClass, null);
     }
 
     /**
@@ -150,7 +153,7 @@ public final class WaitTargetDataTask implements AbilityTask {
                                                               String taskInstanceName,
                                                               ConfirmationType confirmationType,
                                                               @Nullable GameplayAbilityTargetActor targetActor) {
-        return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, null, targetActor);
+        return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, false, null, targetActor);
     }
 
     @Override
@@ -165,6 +168,13 @@ public final class WaitTargetDataTask implements AbilityTask {
 
     @Override
     public void activate() {
+        if (spawns && targetClass == null) {
+            // Unreal ends the task quietly; an author who forgot the class hears it here
+            WarnOnce.warn("wait-target-data-no-class", "[es] Wait Target Data has no class picked, so it waits on "
+                    + "nothing");
+            endTask();
+            return;
+        }
         if (targetClass != null) {
             // Unreal's BeginSpawningActor → (the pins) → FinishSpawningActor. Whether to spawn, and whether to wait
             // on the player, are the class's to say — Unreal reads its CDO — so they are asked before any is made.

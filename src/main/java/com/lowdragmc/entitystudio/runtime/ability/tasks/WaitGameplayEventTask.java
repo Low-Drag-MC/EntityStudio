@@ -51,6 +51,7 @@ public final class WaitGameplayEventTask implements AbilityTask {
     private final boolean onlyMatchExact;
     @Nullable
     private AbilitySystemComponent.EventRegistration registration;
+    private boolean answered;
 
     private WaitGameplayEventTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external,
                                   boolean onlyTriggerOnce, boolean onlyMatchExact) {
@@ -91,7 +92,15 @@ public final class WaitGameplayEventTask implements AbilityTask {
         }
     }
 
+    /**
+     * Unreal's {@code GameplayEventContainerCallback}: broadcast, then {@code EndTask} when only once — and once is
+     * once: a chain that sends the same event inside the broadcast reaches a task already answered.
+     */
     private void received(GameplayEventData event) {
+        if (answered && onlyTriggerOnce) {
+            return;
+        }
+        answered = true;
         if (run.shouldBroadcastTaskDelegates()) {
             eventReceived.broadcast(new Received(event));
         }

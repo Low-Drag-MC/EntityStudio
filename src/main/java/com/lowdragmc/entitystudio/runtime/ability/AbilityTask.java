@@ -39,28 +39,6 @@ public interface AbilityTask extends com.lowdragmc.entitystudio.runtime.script.S
     }
 
     /**
-     * The name the ability finds it by — Unreal's {@code InstanceName}, which a factory such as
-     * {@code WaitTargetData} takes ({@link AbilityActivation#confirmTaskByInstanceName}). Empty for none.
-     */
-    default String instanceName() {
-        return "";
-    }
-
-    /**
-     * The ability confirmed it by name — Unreal's {@code ExternalConfirm}: what that means is the task's, and by
-     * default nothing; ending it, when asked, is the activation's.
-     */
-    default void externalConfirm() {
-    }
-
-    /**
-     * The ability cancelled it by name — Unreal's {@code ExternalCancel}, before the activation ends it: by default
-     * nothing more.
-     */
-    default void externalCancel() {
-    }
-
-    /**
      * Whether this task is waiting on something the player's client has to send — Unreal's
      * {@code IsWaitingOnRemotePlayerdata} (the {@code WaitingOnUser} bit). An ability whose client run
      * ends while one of its tasks says so is cancelled, because nothing is coming

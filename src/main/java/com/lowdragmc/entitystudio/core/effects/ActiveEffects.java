@@ -1199,8 +1199,9 @@ public final class ActiveEffects {
      * the attribute it is writing. Null while no execution writes — a duration effect's modifier coming or going, a
      * clamp, a write from code — as Unreal's is.
      *
-     * <p>⚠️ Only for the attribute it names: a listener told about another attribute moving meanwhile (one clamped to
-     * the written one) is not told about this execution, as Unreal hands its data to the first update only.
+     * <p>⚠️ Only for the attribute it names. Unreal's is consumed by the attribute update that follows the write —
+     * the written attribute's — but cleared only after that update's broadcast ({@code :3983}), so a listener's own
+     * write to another attribute inside the broadcast still sees it there; here it does not.
      */
     @Nullable
     public ModCallback currentModCallback(String attribute) {

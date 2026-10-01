@@ -31,6 +31,7 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
     private final boolean onlyTriggerOnce;
     @Nullable
     private AbilitySystemComponent.TagRegistration registration;
+    private boolean answered;
 
     /** {@code external} is Unreal's {@code SetExternalTarget}: another body's, which may have no ability system. */
     WaitGameplayTagTask(AbilityActivation run, @Nullable GameplayTag tag, @Nullable Entity external,
@@ -56,7 +57,9 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
         }
         if (watched != null && watched.hasTag(tag) == waitsForPresent()) {
             answer();
-            if (onlyTriggerOnce) {
+            // ⚠️ the answer's chain ran there and then, and may have ended the ability — and this with it, before there
+            // was a listener to take back: one added now would outlive the run (Unreal's weak binding goes quiet)
+            if (onlyTriggerOnce || !run.hasTask(this)) {
                 return;
             }
         }
@@ -69,7 +72,15 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
         }
     }
 
+    /**
+     * Unreal's broadcast, then {@code EndTask} when only once — and once is once: a chain that puts the tag back on
+     * inside the broadcast reaches a task already answered, where Unreal's would answer again.
+     */
     private void answer() {
+        if (answered && onlyTriggerOnce) {
+            return;
+        }
+        answered = true;
         if (run.shouldBroadcastTaskDelegates()) {
             broadcast();
         }

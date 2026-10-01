@@ -523,10 +523,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * <b>Holds a task and starts it</b> — Unreal's {@code ReadyForActivation}, which adds it to the ability's
      * {@code ActiveTasks}.
      *
-     * <p>⚠️ Refused, and the task cancelled on the spot, once the ability has ended — otherwise a
-     * node reached from inside {@code On End Ability} could install a listener onto an activation
-     * that is never going to clear it. Unreal's tasks are equally unable to start after
-     * {@code EndAbility}.
+     * <p>Inside {@code On End} too, as Unreal's: {@code K2_OnEndAbility} runs while the ability is still active
+     * ({@code GameplayAbility.cpp:819}, {@code bIsActive = false} at {@code :847}), so a task it starts activates —
+     * one answered at once answers — and the sweep right after ({@code :852-860}) takes it with the rest.
+     * ⚠️ Refused, and cancelled on the spot, once the end is through: nothing would ever take it back.
      *
      * @return false when the activation had already ended, so nothing is waiting
      */
@@ -535,7 +535,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (task == null) {
             return false;
         }
-        if (ended) {
+        if (!isRunnable()) {
             task.cancel();
             return false;
         }
@@ -889,7 +889,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void confirmTaskByInstanceName(String instanceName, boolean endTask) {
-        for (AbilityTask task : named(instanceName)) {
+        for (ScriptTask task : named(instanceName)) {
             if (hasTask(task)) {
                 task.externalConfirm();
                 if (endTask) {
@@ -907,11 +907,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void endTaskByInstanceName(String instanceName) {
-        nextTick(() -> {
-            for (AbilityTask task : named(instanceName)) {
-                endTask(task);
-            }
-        });
+        addUnique(endTaskInstanceNames, instanceName);
+        endOrCancelNextTick();
     }
 
     /**
@@ -923,35 +920,68 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public void cancelTaskByInstanceName(String instanceName) {
-        nextTick(() -> {
-            for (AbilityTask task : named(instanceName)) {
+        addUnique(cancelTaskInstanceNames, instanceName);
+        endOrCancelNextTick();
+    }
+
+    /** The names to end, and to cancel, on the next tick — Unreal's {@code EndTaskInstanceNames} / {@code CancelTaskInstanceNames}. */
+    private final List<String> endTaskInstanceNames = new ArrayList<>(0);
+    private final List<String> cancelTaskInstanceNames = new ArrayList<>(0);
+
+    private static void addUnique(List<String> names, @Nullable String name) {
+        String named = name == null ? "" : name;
+        for (String held : names) {
+            if (held.equalsIgnoreCase(named)) {
+                return;
+            }
+        }
+        names.add(named);
+    }
+
+    private void endOrCancelNextTick() {
+        ESTimers timers = timers();
+        if (timers != null && !ended) {
+            timers.setForNextTick(this, this::endOrCancelTasksByInstanceName);
+        }
+    }
+
+    /**
+     * Unreal's {@code EndOrCancelTasksByInstanceName} ({@code GameplayAbility.cpp:1613-1672}): every name to end first,
+     * then every name to cancel — so a task both ended and cancelled in one tick is ended, and says nothing.
+     */
+    private void endOrCancelTasksByInstanceName() {
+        for (String name : List.copyOf(endTaskInstanceNames)) {
+            for (ScriptTask task : named(name)) {
+                endTask(task);
+            }
+        }
+        endTaskInstanceNames.clear();
+        for (String name : List.copyOf(cancelTaskInstanceNames)) {
+            for (ScriptTask task : named(name)) {
                 if (hasTask(task)) {
                     task.externalCancel();
                     endTask(task);
                 }
             }
-        });
+        }
+        cancelTaskInstanceNames.clear();
     }
 
-    /** This run's tasks named {@code instanceName}, last first, as Unreal walks them — a copy, since each may end others. */
-    private List<AbilityTask> named(String instanceName) {
-        List<AbilityTask> found = new ArrayList<>(2);
-        if (instanceName == null || instanceName.isEmpty()) {
-            return found;
-        }
+    /**
+     * This run's tasks named {@code instanceName}, last first, as Unreal walks them — a copy, since each may end others.
+     * Compared as Unreal compares an {@code FName}, case aside; an empty name is the name of every task given none, as
+     * {@code NAME_None} is.
+     */
+    private List<ScriptTask> named(@Nullable String instanceName) {
+        String wanted = instanceName == null ? "" : instanceName;
+        List<ScriptTask> found = new ArrayList<>(2);
         for (int i = tasks.size() - 1; i >= 0; i--) {
-            if (tasks.get(i) instanceof AbilityTask task && instanceName.equals(task.instanceName())) {
+            ScriptTask task = tasks.get(i);
+            if (wanted.equalsIgnoreCase(task.instanceName())) {
                 found.add(task);
             }
         }
         return found;
-    }
-
-    private void nextTick(Runnable action) {
-        ESTimers timers = timers();
-        if (timers != null && !ended) {
-            timers.setForNextTick(this, action);
-        }
     }
 
     /**

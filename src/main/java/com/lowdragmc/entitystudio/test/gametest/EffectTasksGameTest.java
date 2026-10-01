@@ -548,6 +548,73 @@ public class EffectTasksGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ A wait whose chain sets it off again runs inside itself — and is stopped at Unreal's script recursion limit
+     * (120) and said, rather than taking the server down with a stack overflow.
+     *
+     * <pre>
+     *   [Activate] → Wait Gameplay Event(ping) →Event Received→ Apply(heard) → Send Gameplay Event(ping)
+     * </pre>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitThatSetsItselfOffIsStoppedAtTheRecursionLimit(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel wait = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.class,
+                "waitGameplayEvent", new Vector2f(300, 0));
+        setInputConstant(wait, "eventTag", "test.tasks.ping");
+        wire(model, activate, "next", wait, "trigger");
+        NodeModel heard = apply(model, HEARD_REF, 600, 0);
+        wire(model, wait, "eventReceived", heard, "trigger");
+        NodeModel send = addFunction(model, AbilityActivation.class, "sendGameplayEvent", new Vector2f(900, 0));
+        setInputConstant(send, "eventTag", "test.tasks.ping");
+        wire(model, heard, "next", send, "trigger");
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        f.system.handleGameplayEvent(com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(
+                GameplayTag.of("test.tasks.ping")));
+        assertEq(helper, "⭐ heard as deep as the limit, and no deeper", (float) MemberNodes.CallTask.RECURSE_LIMIT,
+                f.marks(HEARD), EPS);
+        assertTrue(helper, "and said so", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("member-task-recursion:"));
+        f.system.endAbility(f.ability, true);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ A task started from On End runs, as Unreal's does — On End runs while the ability is still active — and the
+     * sweep right after takes it: one answered at once answers.
+     *
+     * <pre>
+     *   [On End] → Wait Gameplay Tag Removed(absent) →Removed→ Apply(heard)
+     * </pre>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTaskStartedFromOnEndRuns(GameTestHelper helper) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 300));
+        NodeModel wait = addFunction(model,
+                com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask.class,
+                "waitGameplayTagRemove", new Vector2f(300, 300));
+        setInputConstant(wait, "tag", "test.tasks.absent");
+        wire(model, ended, "next", wait, "trigger");
+        wire(model, wait, "removed", apply(model, HEARD_REF, 600, 300), "trigger");
+        Fixture f = fixture(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(f.ability));
+        int listeners = f.system.tagListenerCount();
+        f.system.endAbility(f.ability, false);
+        assertEq(helper, "⭐ the wait On End started answered at once", 1f, f.marks(HEARD), EPS);
+        assertEq(helper, "and the sweep after it took its listener", listeners, f.system.tagListenerCount());
+        helper.succeed();
+    }
+
     // ---- Wait For Gameplay Effect Stack Change ----
 
     /**

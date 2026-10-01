@@ -933,12 +933,39 @@ public final class MemberNodes {
                 // delegate, before the task is activated
                 for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
-                    delegate.binder().bind(task,
-                            handed -> tasks.fireTask(node, new TaskResume(node, pin, handed)));
+                    delegate.binder().bind(task, handed -> fire(tasks, node, pin, handed));
                 }
-                tasks.beginTask(task);
+                if (!tasks.beginTask(task)) {
+                    WarnOnce.warn("member-task-after-end:" + memberRef(), "{} was reached after its run ended — the "
+                            + "task was not started", MemberDocs.words(function.name()));
+                }
             }
             ctx.flow(NEXT);
+        }
+
+        /** How deep delegate chains run inside one another — Unreal's {@code GScriptRecurseLimit} ({@code ScriptCore.cpp:79}). */
+        public static final int RECURSE_LIMIT = 120;
+        private static final ThreadLocal<int[]> DEPTH = ThreadLocal.withInitial(() -> new int[1]);
+
+        /**
+         * Runs a delegate's chain — unless chains are already {@link #RECURSE_LIMIT} deep in one another on this thread:
+         * a chain that re-triggers its own wait inside the broadcast ({@code Wait Gameplay Event(X) → Send Gameplay
+         * Event(X)}) runs on the stack, and Unreal stops one like it at its script recursion limit rather than let it
+         * take the game down. Said once.
+         */
+        private static void fire(ScriptTaskHost tasks, NodeModel node, String pin, @Nullable Object handed) {
+            int[] depth = DEPTH.get();
+            if (depth[0] >= RECURSE_LIMIT) {
+                WarnOnce.warn("member-task-recursion:" + node.getUid(), "a task's '{}' ran its chain inside itself {} "
+                        + "deep — its wait is set off by what the chain does; stopped there", pin, RECURSE_LIMIT);
+                return;
+            }
+            depth[0]++;
+            try {
+                tasks.fireTask(node, new TaskResume(node, pin, handed));
+            } finally {
+                depth[0]--;
+            }
         }
     }
 

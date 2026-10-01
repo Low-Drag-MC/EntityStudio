@@ -180,6 +180,97 @@ public final class AbilityTasksGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ A tag wait answered at once whose answer ends the ability leaves no listener behind — the answer runs before the
+     * wait would start listening, and the ability ending took the task with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTagWaitWhoseFirstAnswerEndsItsAbilityLeavesNoListener(GameTestHelper helper) {
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        AbilitySystemComponent system = body(helper, pig);
+        AbilityActivation run = running(helper, system);
+        int before = system.tagListenerCount();
+        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask
+                .waitGameplayTagRemove(run, WAITED, null, false);
+        AtomicInteger heard = new AtomicInteger();
+        wait.removed.add(removed -> {
+            heard.incrementAndGet();
+            run.end(true);
+        });
+        run.beginTask(wait);
+        assertEq(helper, "answered at once — the tag is not there", 1, heard.get());
+        assertEq(helper, "⭐ and no listener outlives the ability", before, system.tagListenerCount());
+        pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ Once is once: a wait whose answer sets it off again inside the broadcast — an event wait that sends its own event —
+     * answers the first time only.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitThatAnswersOnceAnswersOnceWhenItsAnswerSetsItOffAgain(GameTestHelper helper) {
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        AbilitySystemComponent system = body(helper, pig);
+        AbilityActivation run = running(helper, system);
+        var wait = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask
+                .waitGameplayEvent(run, WAITED, null, true, true);
+        AtomicInteger heard = new AtomicInteger();
+        wait.eventReceived.add(received -> {
+            heard.incrementAndGet();
+            system.handleGameplayEvent(com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(WAITED));
+        });
+        run.beginTask(wait);
+        system.handleGameplayEvent(com.lowdragmc.entitystudio.core.ability.GameplayEventData.of(WAITED));
+        assertEq(helper, "⭐ heard once", 1, heard.get());
+        assertTrue(helper, "and over", !run.hasTask(wait));
+        run.end(true);
+        pig.discard();
+        helper.succeed();
+    }
+
+    /** An attribute wait handed a body with no ability system watches its own, as Unreal's {@code GetFocusedASC}. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAttributeWaitOnABodyWithoutAnAbilitySystemWatchesItsOwn(GameTestHelper helper) {
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        Entity plain = pig(helper, new BlockPos(3, 2, 1));
+        AbilitySystemComponent system = body(helper, pig);
+        AbilityActivation run = running(helper, system);
+        var wait = WaitAttributeChangeTask.waitForAttributeChange(run, AttributeRef.of(POWER), GameplayTag.NONE,
+                GameplayTag.NONE, true, plain);
+        AtomicInteger heard = new AtomicInteger();
+        wait.onChange.add(changed -> heard.incrementAndGet());
+        run.beginTask(wait);
+        power(system, 1f, null);
+        assertEq(helper, "its own attribute moving is heard", 1, heard.get());
+        run.end(true);
+        pig.discard();
+        plain.discard();
+        helper.succeed();
+    }
+
+    /** Wait Target Data with no class picked waits on nothing, and says so in its own words. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void waitTargetDataWithNoClassSaysSo(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.util.WarnOnce.forget();
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        AbilitySystemComponent system = body(helper, pig);
+        AbilityActivation run = running(helper, system);
+        WaitTargetDataTask wait = WaitTargetDataTask.waitTargetData(run, "", WaitTargetDataTask.ConfirmationType.INSTANT,
+                null);
+        run.beginTask(wait);
+        assertTrue(helper, "it said there was no class",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.said("wait-target-data-no-class"));
+        assertTrue(helper, "and is over", !run.hasTask(wait));
+        run.end(true);
+        pig.discard();
+        helper.succeed();
+    }
+
     /** A task with a name, which counts what the ability does to it. */
     private static final class Named implements AbilityTask {
         private final String name;
@@ -245,6 +336,20 @@ public final class AbilityTasksGameTest {
         run.timers().tick(0.05f);
         assertTrue(helper, "⭐ a cancel by name is told, then ended", !run.hasTask(other)
                 && other.externallyCancelled == 1 && other.cancelled >= 1);
+
+        Named both = new Named("aim");
+        run.beginTask(both);
+        run.cancelTaskByInstanceName("AIM");
+        run.endTaskByInstanceName("aim");
+        run.timers().tick(0.05f);
+        assertTrue(helper, "⭐ cancelled and ended in one tick: ended first, as Unreal's, so it is never told it was "
+                + "cancelled — and the name is matched case aside", !run.hasTask(both) && both.externallyCancelled == 0);
+
+        Named unnamed = new Named("");
+        run.beginTask(unnamed);
+        run.endTaskByInstanceName("");
+        run.timers().tick(0.05f);
+        assertTrue(helper, "no name is the name of every unnamed task, as NAME_None", !run.hasTask(unnamed));
         run.end(true);
         pig.discard();
         helper.succeed();

@@ -26,6 +26,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>The two tags are asked of the effect whose execution moved it ({@code :53-75}) — the applier's tags it captured,
  * and its own. A change no execution made (a duration effect coming or going, a clamp) passes a {@code Without} tag and
  * fails a {@code With} one, as Unreal's does.
+ *
+ * <p>Unreal's {@code OnChange} hands nothing over, and nor does this: read the attribute behind it for its value.
+ * ⚠️ Once is once: a chain that moves the attribute again inside the broadcast reaches a task already answered, where
+ * Unreal's would answer again until its script recursion limit.
  */
 @ScriptClass(category = "es_ability_task")
 public final class WaitAttributeChangeTask implements AbilityTask {
@@ -79,6 +83,7 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     private final AbilitySystemComponent watched;
     @Nullable
     private AttributeContainer.Listener listener;
+    private boolean answered;
 
     private WaitAttributeChangeTask(AbilityActivation run, @Nullable AttributeRef attribute, @Nullable GameplayTag withTag,
                                     @Nullable GameplayTag withoutTag, @Nullable Comparison comparison,
@@ -90,7 +95,9 @@ public final class WaitAttributeChangeTask implements AbilityTask {
         this.comparison = comparison == null ? Comparison.NONE : comparison;
         this.comparisonValue = comparisonValue;
         this.triggerOnce = triggerOnce;
-        this.watched = externalOwner != null ? AbilitySystems.of(externalOwner) : run.system();
+        // an owner with no ability system is no owner: Unreal's GetFocusedASC falls back to the ability's own (:26, :116)
+        AbilitySystemComponent external = externalOwner == null ? null : AbilitySystems.of(externalOwner);
+        this.watched = external != null ? external : run.system();
     }
 
     /**
@@ -168,9 +175,10 @@ public final class WaitAttributeChangeTask implements AbilityTask {
                 return;
             }
         }
-        if (!comparison.passes(newValue, comparisonValue)) {
+        if (!comparison.passes(newValue, comparisonValue) || answered && triggerOnce) {
             return;
         }
+        answered = true;
         if (run.shouldBroadcastTaskDelegates()) {
             onChange.broadcast(null);
         }
