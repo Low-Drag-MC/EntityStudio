@@ -43,9 +43,15 @@ uniform vec4 VertexColor;
 
 out float vertexDistance;
 out vec4 vertexColor;
+// the same colour unlit — what an unlit shader draws with (doc 48 §5.3)
+out vec4 vertexTint;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
+
+// ⚠️ The same depth in every program built on this stage: a glint is drawn over the base pass with
+// depth test EQUAL, by another program, and GLSL only promises two programs agree when this says so
+invariant gl_Position;
 
 void main() {
     // camera-relative, which is the space vanilla's fog and lighting helpers expect
@@ -56,8 +62,8 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
 
     vertexDistance = fog_distance(position, FogShape);
-    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal,
-                                      VertexColor * Color);
+    vertexTint = VertexColor * Color;
+    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, vertexTint);
     lightMapColor = texelFetch(Sampler2, LightCoord / 16, 0);
     overlayColor = texelFetch(Sampler1, OverlayCoord, 0);
     texCoord0 = UV0;

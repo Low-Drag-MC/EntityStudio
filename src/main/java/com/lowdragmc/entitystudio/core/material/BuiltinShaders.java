@@ -1,25 +1,20 @@
 package com.lowdragmc.entitystudio.core.material;
 
-import org.jetbrains.annotations.Nullable;
-
 import java.util.List;
-import java.util.Map;
 
 /**
- * The shaders every installation has — what a material means when it names no other, and what
- * every material written before shaders existed is migrated onto.
+ * The shaders every installation has — what a material means when it names no other. Registered
+ * with {@link Shaders} like an add-on's; nothing in the renderer names them (design doc 48 §5.3).
  *
- * <p>Two in P0, both drawn by the client's fixed skinned programs: they differ in contract, not
- * yet in pixels. {@link #LIT} is Minecraft's entity look — the texture, tinted, under the world's
- * light, the lightmap and the fog; {@link #UNLIT} skips the light. The parameter names are the
- * ones an author would type in Unity ({@code BaseColor}, {@code Tint}, {@code Emission}) and they
- * are what P1's surface functions will read as uniforms, so a material authored now keeps its
- * meaning when the programs become generated.
+ * <p>{@link #LIT} is Minecraft's entity look — the texture, tinted, under the world's light, the
+ * lightmap and the fog, with {@code Emission} added on top unlit. {@link #UNLIT} skips the light and
+ * the lightmap and keeps the fog. {@link #LIT_DECAL} is lit drawn only where geometry already is at
+ * the same depth — what a decal armor trim is. The parameter names are the ones an author would type
+ * in Unity ({@code BaseColor}, {@code Tint}, {@code Emission}); a shader's GLSL reads them as uniforms
+ * of the same names.
  *
- * <p>The render-state defaults say what the fixed programs actually do today: alpha under the
- * cutoff is discarded and the back faces are drawn, so {@link BlendMode#CUTOUT} and two-sided
- * <i>off</i> are the truthful defaults — the second is a statement about the contract, honoured
- * from P1; the fixed programs draw both faces regardless.
+ * <p>The render-state defaults are an entity's: alpha under the cutoff is discarded and the back
+ * faces are culled, so {@link BlendMode#CUTOUT} and two-sided <i>off</i>.
  */
 public final class BuiltinShaders {
 
@@ -28,48 +23,42 @@ public final class BuiltinShaders {
 
     public static final String LIT_ID = "es:lit";
     public static final String UNLIT_ID = "es:unlit";
+    public static final String LIT_DECAL_ID = "es:lit_decal";
+    /**
+     * Minecraft's enchantment glint, drawn over a mesh as an overlay. Registered by
+     * {@code runtime/material} rather than here, because its default texture is a resource-pack
+     * texture — a kind of source {@code core} does not know.
+     */
+    public static final String GLINT_ID = "es:glint";
 
     /** The base color texture — the one every material has. */
     public static final String BASE_COLOR = "BaseColor";
     /** Multiplied into the base color, alpha included. */
     public static final String TINT = "Tint";
-    /** Added on top, unlit; empty for none. */
+    /** Added on top, unlit; white while unbound, so the colour below alone is a glow. */
     public static final String EMISSION = "Emission";
     /** Multiplied into the emission texture, or the glow's colour when there is no texture. */
     public static final String EMISSION_COLOR = "EmissionColor";
 
     private static final RenderState ENTITY_DEFAULTS = new RenderState(BlendMode.CUTOUT, false, 0.5f);
 
-    public static final ShaderDescription LIT = new ShaderDescription(LIT_ID, List.of(
+    private static final List<MaterialParam> LIT_PARAMS = List.of(
             MaterialParam.texture(BASE_COLOR),
             MaterialParam.color(TINT, 1f, 1f, 1f, 1f),
-            MaterialParam.texture(EMISSION),
-            MaterialParam.color(EMISSION_COLOR, 0f, 0f, 0f, 1f)), ENTITY_DEFAULTS);
+            MaterialParam.texture(EMISSION, MaterialParam.UnboundTexture.WHITE),
+            MaterialParam.color(EMISSION_COLOR, 0f, 0f, 0f, 1f));
 
-    public static final ShaderDescription UNLIT = new ShaderDescription(UNLIT_ID, List.of(
+    public static final ShaderDescription LIT = Shaders.register(
+            new ShaderDescription(LIT_ID, LIT_PARAMS, ENTITY_DEFAULTS));
+
+    public static final ShaderDescription UNLIT = Shaders.register(new ShaderDescription(UNLIT_ID, List.of(
             MaterialParam.texture(BASE_COLOR),
-            MaterialParam.color(TINT, 1f, 1f, 1f, 1f)), ENTITY_DEFAULTS);
+            MaterialParam.color(TINT, 1f, 1f, 1f, 1f)), ENTITY_DEFAULTS));
 
-    private static final Map<String, ShaderDescription> BY_ID = Map.of(LIT_ID, LIT, UNLIT_ID, UNLIT);
+    public static final ShaderDescription LIT_DECAL = Shaders.register(new ShaderDescription(LIT_DECAL_ID,
+            LIT_PARAMS, ENTITY_DEFAULTS, ShaderDescription.DepthTest.EQUAL, true, TINT));
 
-    /** Every built-in, in the order an editor offers them. */
-    public static List<ShaderDescription> all() {
-        return List.of(LIT, UNLIT);
-    }
-
-    @Nullable
-    public static ShaderDescription byId(String id) {
-        return id == null ? null : BY_ID.get(id);
-    }
-
-    /**
-     * The shader a material's reference means, <b>never null</b>: a reference to nothing — an
-     * empty one from an old file, a shader that is not installed — reads as {@link #LIT}, so the
-     * material still draws as an entity rather than not at all. What was named is kept on the
-     * material; only the resolution falls back.
-     */
-    public static ShaderDescription resolve(String id) {
-        ShaderDescription shader = byId(id);
-        return shader == null ? LIT : shader;
+    /** Touches this class, so the built-ins are registered before the first lookup. */
+    public static void bootstrap() {
     }
 }

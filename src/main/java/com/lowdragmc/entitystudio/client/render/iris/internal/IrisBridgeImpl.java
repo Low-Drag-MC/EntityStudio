@@ -7,10 +7,14 @@ import net.irisshaders.iris.gl.blending.DepthColorStorage;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
+import it.unimi.dsi.fastutil.objects.Object2IntFunction;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
+import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
+import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.properties.PackShadowDirectives;
 import net.irisshaders.iris.shadows.ShadowRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -92,6 +96,24 @@ public final class IrisBridgeImpl implements IrisBridge {
         ShaderKey key = ShadowRenderer.ACTIVE ? ShaderKey.SHADOW_ENTITIES_CUTOUT
                 : translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
         return shaderPipeline.getShaderMap().getShader(key);
+    }
+
+    /** The key Iris's own {@code iris$overrideGlintShader} returns for every vanilla glint render type. */
+    @Override
+    @Nullable
+    public ShaderInstance glintShader() {
+        if (ShadowRenderer.ACTIVE
+                || !(Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline shaderPipeline)) {
+            return null;
+        }
+        return shaderPipeline.getShaderMap().getShader(ShaderKey.GLINT);
+    }
+
+    /** {@code MixinHumanoidArmorLayer#changeId}: the pack's {@code item.properties} number for the item. */
+    @Override
+    public int itemId(ResourceLocation item) {
+        Object2IntFunction<NamespacedId> ids = WorldRenderingSettings.INSTANCE.getItemIds();
+        return ids == null ? 0 : ids.applyAsInt(new NamespacedId(item.getNamespace(), item.getPath()));
     }
 
     @Override

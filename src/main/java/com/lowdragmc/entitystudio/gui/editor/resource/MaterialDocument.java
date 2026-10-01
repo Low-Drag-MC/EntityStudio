@@ -2,12 +2,21 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialType;
+import com.lowdragmc.entitystudio.core.material.MaterialTypes;
+import net.minecraft.nbt.CompoundTag;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.RenderState;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
+import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.core.material.TextureSource;
+import com.lowdragmc.entitystudio.core.material.TextureSourceType;
+import com.lowdragmc.entitystudio.core.material.TextureSourceTypes;
 import com.lowdragmc.entitystudio.gui.editor.input.StructureChanging;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -21,6 +30,7 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -44,42 +54,55 @@ import java.util.Map;
  */
 public final class MaterialDocument implements IConfigurable, StructureChanging {
 
-    /** Where a texture parameter's pixels come from. */
-    public enum TextureSource {
-        FILE(null),
-        PLAYER_SKIN(TextureBinding.PLAYER_SKIN),
-        WORLD_UI(TextureBinding.WORLD_UI),
-        WHITE(TextureBinding.WHITE);
+    /**
+     * Where a texture parameter's pixels come from, as its Source row offers it: a texture file by
+     * name ({@link #FILE}), or a registered kind of {@link TextureSource} by id — every kind in
+     * {@link TextureSourceTypes}, an add-on's included (design doc 48 §5.1).
+     */
+    public record SourceChoice(String typeId) {
+        public static final SourceChoice FILE = new SourceChoice("");
 
-        /** The engine source this means, or null for a file. */
-        @Nullable
-        private final TextureBinding engine;
-
-        TextureSource(@Nullable TextureBinding engine) {
-            this.engine = engine;
-        }
-
-        static TextureSource of(TextureBinding binding) {
-            for (TextureSource source : values()) {
-                if (source.engine != null && source.engine.equals(binding)) {
-                    return source;
-                }
-            }
-            return FILE;
+        public boolean isFile() {
+            return typeId.isEmpty();
         }
     }
 
+    /** Which kind of material this is, as the Type row offers it — every kind in {@link MaterialTypes} (doc 48 §5.2). */
+    public record KindChoice(String typeId) {
+    }
+
     private final String name;
-    private String shaderRef;
+    /** The kind; {@code es:shader} for a {@link MaterialData}, whose rows are the rest of this class. */
+    private String typeId = MaterialTypes.SHADER.id();
+    /**
+     * The settings of any other kind, as its own rows edit them — a copy, never the library's, and always
+     * an {@link IConfigurable}: a kind that draws no rows of its own is not offered.
+     */
+    @Nullable
+    private Material configured;
+    /** A material of a kind this build lacks, or cannot edit: shown, never edited, saved back as it was read. */
+    @Nullable
+    private Material unknown;
+    /** A kind's settings switched away from, so switching back restores them. */
+    private final Map<String, Material> rememberedKinds = new HashMap<>();
+    private String shaderRef = BuiltinShaders.LIT_ID;
     private final Map<String, MaterialValue> params = new LinkedHashMap<>();
+    /**
+     * The source a texture parameter is bound to, <b>as the rows edit it</b> — a copy the source's own
+     * rows write into, turned back into a binding by {@link #toData}. Keyed by parameter name; a
+     * parameter bound to a file or to nothing is not here.
+     */
+    private final Map<String, TextureSource> editingSources = new HashMap<>();
     @Nullable
     private BlendMode blend;
     @Nullable
     private Boolean twoSided;
     @Nullable
     private Float cutoff;
-    /** A texture name typed while the source was the player skin, so switching back restores it. */
+    /** A texture name typed while the source was something else, so switching back restores it. */
     private final Map<String, String> rememberedFiles = new HashMap<>();
+    /** A source set up and then switched away from, by parameter and kind, so switching back restores it. */
+    private final Map<String, TextureSource> rememberedSources = new HashMap<>();
     @Nullable
     private Runnable onStructureChanged;
 
@@ -87,17 +110,57 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         this.name = name;
     }
 
+    /** A document over any kind of material. */
+    public static MaterialDocument of(Material material) {
+        if (material instanceof MaterialData data) {
+            return of(data);
+        }
+        MaterialDocument document = new MaterialDocument(material.name());
+        document.typeId = material.materialType().id();
+        // the copy through the kind's own codec: whatever the kind is, the library's object stays untouched
+        MaterialType<?> type = MaterialTypes.byId(document.typeId);
+        Material copy = type == null ? null : type.read(material.name(), MaterialTypes.write(material));
+        if (copy instanceof IConfigurable) {
+            document.configured = copy;
+        } else {
+            document.unknown = material;
+        }
+        return document;
+    }
+
     public static MaterialDocument of(MaterialData data) {
         MaterialDocument document = new MaterialDocument(data.name());
         document.shaderRef = data.shaderRef();
         document.params.putAll(data.params());
+        data.params().forEach((parameter, value) -> {
+            TextureSource source = value.type() == MaterialParamType.TEXTURE ? value.asTexture().source() : null;
+            if (source != null) {
+                document.editingSources.put(parameter, source.copy());
+            }
+        });
         document.blend = data.state().blend();
         document.twoSided = data.state().twoSided();
         document.cutoff = data.state().cutoff();
         return document;
     }
 
-    /** The material this describes: only what differs from the shader is carried. */
+    /** The material this describes, of whichever kind it is. */
+    public Material toMaterial() {
+        if (configured != null && !typeId.equals(MaterialTypes.SHADER.id())) {
+            return configured.withName(name);
+        }
+        if (unknown != null) {
+            return unknown;
+        }
+        return toData();
+    }
+
+    /** The kind's id — {@code es:shader} for a shader material. */
+    public String typeId() {
+        return typeId;
+    }
+
+    /** The shader part this describes: only what differs from the shader is carried. */
     public MaterialData toData() {
         MaterialData material = MaterialData.defaultMaterial(name).withShader(shaderRef);
         for (Map.Entry<String, MaterialValue> entry : params.entrySet()) {
@@ -105,7 +168,15 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             if (declared != null && declared.type() != entry.getValue().type()) {
                 continue;   // an override recorded under a shader that typed the name differently
             }
-            material = material.withParam(entry.getKey(), entry.getValue());
+            material = material.withParam(entry.getKey(), current(entry.getKey(), entry.getValue()));
+        }
+        // a source the shader binds by default and the rows have been editing: an override when it
+        // now differs, agreement (and so nothing stored) when it does not
+        for (Map.Entry<String, TextureSource> entry : editingSources.entrySet()) {
+            MaterialParam declared = material.shader().param(entry.getKey());
+            if (!params.containsKey(entry.getKey()) && declared != null && declared.type() == MaterialParamType.TEXTURE) {
+                material = material.withParam(entry.getKey(), MaterialValue.texture(TextureBinding.of(entry.getValue())));
+            }
         }
         return material.withBlend(blend).withTwoSided(twoSided).withCutoff(cutoff);
     }
@@ -119,13 +190,21 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     }
 
     public ShaderDescription shader() {
-        return BuiltinShaders.resolve(shaderRef);
+        return Shaders.resolve(shaderRef);
     }
 
     /** A parameter as the material draws it: the override, else the shader's default. */
     public MaterialValue effective(MaterialParam param) {
         MaterialValue own = params.get(param.name());
-        return own != null && own.type() == param.type() ? own : param.defaultValue();
+        return current(param.name(), own != null && own.type() == param.type() ? own : param.defaultValue());
+    }
+
+    /** A recorded value with a source's rows' edits folded in — the binding as it stands now. */
+    private MaterialValue current(String parameter, MaterialValue recorded) {
+        TextureSource editing = editingSources.get(parameter);
+        return editing != null && recorded.type() == MaterialParamType.TEXTURE
+                ? MaterialValue.texture(TextureBinding.of(editing))
+                : recorded;
     }
 
     public RenderState renderState() {
@@ -141,7 +220,20 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        List<String> shaders = BuiltinShaders.all().stream().map(ShaderDescription::id).toList();
+        List<KindChoice> kinds = editableKinds();
+        if (!kinds.contains(new KindChoice(typeId))) {
+            kinds.add(new KindChoice(typeId));   // a kind this build lacks or cannot edit: shown, not offered
+        }
+        father.addConfigurator(new SelectorConfigurator<>("es.material.type", () -> new KindChoice(typeId),
+                this::chooseKind, new KindChoice(MaterialTypes.SHADER.id()), false, kinds, MaterialDocument::kindName)
+                .setTips("es.material.type.tip"));
+        if (!typeId.equals(MaterialTypes.SHADER.id())) {
+            if (configured instanceof IConfigurable rows) {
+                rows.buildConfigurator(father);
+            }
+            return;
+        }
+        List<String> shaders = Shaders.all().stream().map(ShaderDescription::id).toList();
         father.addConfigurator(new SelectorConfigurator<>("es.material.shader",
                 () -> shaderRef,
                 id -> {
@@ -152,7 +244,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                         }
                     }
                 },
-                BuiltinShaders.LIT_ID, false, shaders, id -> id).setTips("es.material.shader.tip"));
+                BuiltinShaders.LIT_ID, false, shaders, MaterialDocument::shaderName).setTips("es.material.shader.tip"));
 
         ConfiguratorGroup parameters = new ConfiguratorGroup("es.material.parameters");
         parameters.setCollapse(false);
@@ -186,34 +278,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     private void addRows(ConfiguratorGroup group, MaterialParam param) {
         String label = label(param);
         switch (param.type()) {
-            case TEXTURE -> {
-                group.addConfigurator(new SelectorConfigurator<>(label,
-                        () -> TextureSource.of(effective(param).asTexture()),
-                        source -> {
-                            TextureBinding current = effective(param).asTexture();
-                            if (source.engine != null) {
-                                if (!current.isEngineSource()) {
-                                    rememberedFiles.put(param.name(), current.ref());
-                                }
-                                set(param, MaterialValue.texture(source.engine));
-                            } else {
-                                set(param, MaterialValue.texture(TextureBinding.of(rememberedFiles.getOrDefault(param.name(), ""))));
-                            }
-                        },
-                        TextureSource.FILE, false, List.of(TextureSource.values()),
-                        source -> I18n.get("es.material.texture_source." + source.name().toLowerCase()))
-                        .setTips("es.material.texture_source.tip"));
-                group.addConfigurator(new StringConfigurator("es.material.texture",
-                        () -> fileName(param),
-                        typed -> {
-                            String value = typed == null ? "" : typed.trim();
-                            rememberedFiles.put(param.name(), value);
-                            if (!effective(param).asTexture().isEngineSource()) {
-                                set(param, MaterialValue.texture(TextureBinding.of(value)));
-                            }
-                        },
-                        "", false).setTips("es.material.texture.tip"));
-            }
+            case TEXTURE -> addTextureRows(group, label, param);
             case COLOR -> group.addConfigurator(new ColorConfigurator(label,
                     () -> argb(effective(param).floats()),
                     value -> set(param, MaterialValue.color(rgba(value))),
@@ -262,10 +327,152 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         }
     }
 
-    /** The texture name a FILE source shows: the binding when it is a name, else what was last typed. */
-    private String fileName(MaterialParam param) {
-        TextureBinding binding = effective(param).asTexture();
-        return binding.isEngineSource() ? rememberedFiles.getOrDefault(param.name(), "") : binding.ref();
+    /**
+     * A texture parameter's rows: the Source — a file by name, or any registered kind — and then
+     * either the name, or the chosen source's own rows (its {@code @Configurable} fields, drawn by the
+     * source itself). Picking another kind changes which rows exist, so it rebuilds them.
+     */
+    private void addTextureRows(ConfiguratorGroup group, String label, MaterialParam param) {
+        // a shader may bind a source by default (the glint's texture): show that source, and edit a copy
+        // of it — toData stores it only once it differs
+        TextureSource byDefault = param.defaultValue().asTexture().source();
+        if (byDefault != null && !params.containsKey(param.name()) && !editingSources.containsKey(param.name())) {
+            editingSources.put(param.name(), byDefault.copy());
+        }
+        List<SourceChoice> choices = new ArrayList<>();
+        choices.add(SourceChoice.FILE);
+        for (TextureSourceType<?> type : TextureSourceTypes.all()) {
+            choices.add(new SourceChoice(type.id()));
+        }
+        SourceChoice chosen = choiceOf(param);
+        if (!choices.contains(chosen)) {
+            choices.add(chosen);   // a kind this build has not registered: shown, kept, not offered
+        }
+        group.addConfigurator(new SelectorConfigurator<>(label, () -> choiceOf(param), choice -> choose(param, choice),
+                SourceChoice.FILE, false, choices, MaterialDocument::choiceName)
+                .setTips("es.material.texture_source.tip"));
+        if (chosen.isFile()) {
+            group.addConfigurator(new StringConfigurator("es.material.texture",
+                    () -> effective(param).asTexture().ref(),
+                    typed -> {
+                        String value = typed == null ? "" : typed.trim();
+                        rememberedFiles.put(param.name(), value);
+                        set(param, MaterialValue.texture(TextureBinding.named(value)));
+                    },
+                    "", false).setTips("es.material.texture.tip"));
+            return;
+        }
+        TextureSource editing = editingSources.get(param.name());
+        if (editing instanceof IConfigurable configurable) {
+            configurable.buildConfigurator(group);
+        }
+    }
+
+    private SourceChoice choiceOf(MaterialParam param) {
+        TextureSource editing = editingSources.get(param.name());
+        return editing == null ? SourceChoice.FILE : new SourceChoice(editing.type().id());
+    }
+
+    /** Binds a parameter to a file by name or to a fresh — or remembered — source of a kind. */
+    private void choose(MaterialParam param, SourceChoice choice) {
+        if (choice == null || choice.equals(choiceOf(param))) {
+            return;
+        }
+        TextureSource previous = editingSources.remove(param.name());
+        if (previous != null) {
+            rememberedSources.put(param.name() + "|" + previous.type().id(), previous);
+        } else {
+            rememberedFiles.put(param.name(), effective(param).asTexture().ref());
+        }
+        if (choice.isFile()) {
+            set(param, MaterialValue.texture(TextureBinding.named(rememberedFiles.getOrDefault(param.name(), ""))));
+        } else {
+            TextureSource source = rememberedSources.remove(param.name() + "|" + choice.typeId());
+            if (source == null) {
+                TextureSourceType<?> type = TextureSourceTypes.byId(choice.typeId());
+                if (type == null) {
+                    return;
+                }
+                source = type.create();
+            }
+            editingSources.put(param.name(), source);
+            params.put(param.name(), MaterialValue.texture(TextureBinding.of(source)));
+        }
+        if (onStructureChanged != null) {
+            onStructureChanged.run();
+        }
+    }
+
+    /**
+     * Makes this material another kind. The shader part is kept as it is and comes back on switching
+     * back; another kind's settings start from that kind's defaults, or from where they were left.
+     */
+    private void chooseKind(KindChoice choice) {
+        if (choice == null || choice.typeId().equals(typeId)) {
+            return;
+        }
+        Material next = null;
+        if (!choice.typeId().equals(MaterialTypes.SHADER.id())) {
+            Material remembered = rememberedKinds.get(choice.typeId());
+            next = remembered != null ? remembered : freshOf(choice.typeId());
+            if (!(next instanceof IConfigurable)) {
+                return;   // a kind with no rows to edit it with — not offered, see editableKinds
+            }
+        }
+        if (configured != null) {
+            rememberedKinds.put(typeId, configured);
+        }
+        rememberedKinds.remove(choice.typeId());
+        configured = next;
+        typeId = choice.typeId();
+        unknown = null;
+        if (onStructureChanged != null) {
+            onStructureChanged.run();
+        }
+    }
+
+    /** A kind's material at its defaults, or null for a kind this build lacks. */
+    @Nullable
+    private Material freshOf(String typeId) {
+        MaterialType<?> type = MaterialTypes.byId(typeId);
+        return type == null ? null : type.read(name, new CompoundTag());
+    }
+
+    /**
+     * The kinds the Type row offers: the shader kind, and every registered kind whose material draws its
+     * own rows ({@link IConfigurable} — {@code ConfiguredMaterial} is the ready-made base). A kind that
+     * does not can be registered and drawn, and is authored in code.
+     */
+    private List<KindChoice> editableKinds() {
+        List<KindChoice> kinds = new ArrayList<>();
+        for (MaterialType<?> type : MaterialTypes.all()) {
+            if (type == MaterialTypes.SHADER || freshOf(type.id()) instanceof IConfigurable) {
+                kinds.add(new KindChoice(type.id()));
+            }
+        }
+        return kinds;
+    }
+
+    /** A shader's display name: {@code es.shader.<namespace>.<path>} when there is one, else its id. */
+    private static String shaderName(String id) {
+        String key = "es.shader." + id.replace(':', '.');
+        return I18n.exists(key) ? I18n.get(key) : id;
+    }
+
+    private static String kindName(KindChoice choice) {
+        MaterialType<?> type = MaterialTypes.byId(choice.typeId());
+        String key = type == null ? "" : type.langKey();
+        return I18n.exists(key) ? I18n.get(key) : choice.typeId();
+    }
+
+    /** A kind's display name — its lang key when there is one, else its id; the file choice is "Texture". */
+    private static String choiceName(SourceChoice choice) {
+        if (choice.isFile()) {
+            return I18n.get("es.material.texture_source.file");
+        }
+        TextureSourceType<?> type = TextureSourceTypes.byId(choice.typeId());
+        String key = type == null ? "" : type.langKey();
+        return I18n.exists(key) ? I18n.get(key) : choice.typeId();
     }
 
     /** A lang key when one exists for the parameter, else the name as the shader wrote it. */

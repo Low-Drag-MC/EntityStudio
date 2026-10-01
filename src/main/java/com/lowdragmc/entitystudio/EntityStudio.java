@@ -85,6 +85,9 @@ public class EntityStudio {
                     // type that is not registered when a clip is read loads as an unknown notify
                     // that never fires. The client adds its sound and effect types on its own side.
                     com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes.bootstrap();
+                    // The kinds of texture source and of material, for the same reason: a material
+                    // read before its kind is registered keeps the binding but cannot draw it
+                    com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.bootstrap();
                     // The tag vocabulary: the framework's own roots, then every table in the
                     // library. Both sides, so an asset read on either names tags that exist; the
                     // wire's index table is built separately, by the server, when it starts

@@ -152,9 +152,11 @@ public final class IrisMeshData implements AutoCloseable {
      * @param packedLight    vanilla's packed light, and {@code packedOverlay} its overlay — both per
      *                       subject, so both are constant attributes rather than vertex data
      * @param indexOverride  a depth-sorted index buffer, or -1 for the mesh's own
+     * @param itemId         what the pack reads as the item being drawn ({@code currentRenderedItemId}) —
+     *                       an armor piece's, as Iris sets around vanilla's; 0 for none
      */
     public boolean draw(MeshSection section, int program, int geometrySource, int geometryVertex,
-                        int packedLight, int packedOverlay, int indexOverride) {
+                        int packedLight, int packedOverlay, int indexOverride, int itemId) {
         if (closed || section.indexCount() == 0) {
             return true;
         }
@@ -177,7 +179,8 @@ public final class IrisMeshData implements AutoCloseable {
                 indexOverride >= 0 ? indexOverride : data.indexBuffer());
         constant(locations.uv1, packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF, 0);
         constant(locations.uv2, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF, 0);
-        constant(locations.entityId, ENTITY_ID_NONE, 0, 0);
+        // (entityId, blockEntityId, currentRenderedItemId) — Iris's EntityPatcher reads the three
+        constant(locations.entityId, ENTITY_ID_NONE, 0, itemId);
         GL32.glDrawElementsBaseVertex(GL15.GL_TRIANGLES, section.indexCount(),
                 GL15.GL_UNSIGNED_INT, section.indexByteOffset(), section.baseVertex());
         GlStateManager._glBindVertexArray(0);

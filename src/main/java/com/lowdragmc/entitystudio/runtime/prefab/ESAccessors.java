@@ -89,6 +89,15 @@ public final class ESAccessors {
                 .copyMark(com.lowdragmc.entitystudio.core.collision.ChannelRule::copy)
                 .build(), 100);
 
+        // One material slot's overlays (doc 48 §5.5) — registered for the element for the same reason
+        // ChannelRule is: a renderer holds List<SlotOverlays>, and a bare JUnit run has no accessor
+        // for a nested persisted class. Immutable, so no copy mark.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(MeshRendererBase.SlotOverlays.class)
+                .codec(MeshRendererBase.SlotOverlays.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()).map(
+                        MeshRendererBase.SlotOverlays::new, MeshRendererBase.SlotOverlays::materials))
+                .build(), 100);
+
         // A movement mode's turn generator. Registered for the BASE type, so a field declared as
         // TurnGenerator persists whichever kind was chosen — the id leads the string and
         // TurnGenerators.parse resolves it, which is how one accessor covers a type nobody has

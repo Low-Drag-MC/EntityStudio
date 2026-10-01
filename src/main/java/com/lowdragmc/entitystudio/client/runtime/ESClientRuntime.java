@@ -101,6 +101,13 @@ public final class ESClientRuntime {
                 // and the notify types only this side has — a sound, an effect. Not in the common
                 // bootstrap on purpose: a dedicated server must never learn their ids (doc 27 §6-5)
                 com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes.bootstrap();
+                // and how each kind of texture source becomes pixels — the client half of the kinds
+                // the common bootstrap registered; an add-on registers its own beside them
+                com.lowdragmc.entitystudio.client.material.TextureSourceResolvers.registerBuiltins();
+                // and what each kind of material draws — the built-in armor kind beside any an add-on adds
+                com.lowdragmc.entitystudio.client.material.MaterialPassProviders.register(
+                        com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial.TYPE,
+                        com.lowdragmc.entitystudio.client.material.ArmorPasses.INSTANCE);
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.install(

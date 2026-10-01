@@ -94,6 +94,16 @@ public final class IrisCompat {
         return BRIDGE.entityShader(translucent);
     }
 
+    @Nullable
+    public static ShaderInstance glintShader() {
+        return BRIDGE.glintShader();
+    }
+
+    /** See {@link IrisBridge#itemId}; 0 for null. */
+    public static int itemId(@Nullable net.minecraft.resources.ResourceLocation item) {
+        return item == null ? 0 : BRIDGE.itemId(item);
+    }
+
     public static boolean isDepthColorLocked() {
         return BRIDGE.isDepthColorLocked();
     }

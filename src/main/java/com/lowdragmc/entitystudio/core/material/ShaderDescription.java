@@ -7,15 +7,21 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What a shader is to a material: an identity, the parameters it takes with their defaults, and
- * the render state it runs with unless the material says otherwise. Unreal's {@code UMaterial} as
- * seen from a {@code UMaterialInstance}; Unity's {@code Shader} as seen from a {@code Material}.
+ * What a shader is to a material: an identity, the parameters it takes with their defaults, the
+ * render state it runs with unless the material says otherwise, and the part of the pipeline only it
+ * may decide. Unreal's {@code UMaterial} as seen from a {@code UMaterialInstance}; Unity's
+ * {@code Shader} as seen from a {@code Material}.
  *
- * <p>This is the <b>contract</b>, not the program. The GLSL — hand-written in P1, generated from a
- * graph in P2 (design doc 26 §C) — hangs off the same id on the client; nothing in {@code core}
- * needs it, and a server holding a prefab tree resolves materials without ever seeing a line of
- * shader. In P0 the two built-ins ({@link BuiltinShaders}) are described here and drawn by the
- * fixed programs the client already had.
+ * <p>This is the <b>contract</b>, not the program. The GLSL hangs off the same id on the client
+ * ({@code client/material/ShaderPrograms}); nothing in {@code core} needs it, and a server holding a
+ * prefab tree resolves materials without ever seeing a line of shader. Registered with
+ * {@link Shaders} — the built-ins ({@link BuiltinShaders}) and an add-on's alike.
+ *
+ * <p><b>Two kinds of state, on purpose</b> (design doc 26 §C.6 ruling ④, doc 48 §5.3). Blend,
+ * two-sidedness and the cutoff are {@link #defaults()}: a material may override them, as Unreal's
+ * {@code FMaterialInstanceBasePropertyOverrides} lets an instance. The depth test and depth write
+ * belong to the shader alone — a material that could turn off depth testing would be a material that
+ * draws a character through a wall — and so does which parameter is the per-draw tint.
  */
 public final class ShaderDescription {
 
@@ -23,8 +29,23 @@ public final class ShaderDescription {
     private final List<MaterialParam> params;
     private final Map<String, MaterialParam> byName;
     private final RenderState defaults;
+    private final DepthTest depthTest;
+    private final boolean depthWrite;
+    @Nullable
+    private final String tintParam;
 
+    /** A shader with the entity pass's depth state — less-or-equal, written — whose tint is {@code Tint} if it declares one. */
     public ShaderDescription(String id, List<MaterialParam> params, RenderState defaults) {
+        this(id, params, defaults, DepthTest.LEQUAL, true, BuiltinShaders.TINT);
+    }
+
+    /**
+     * @param tintParam the COLOR parameter that is the per-draw colour — multiplied into the vertex
+     *                  colour and carried per instance in a batch, so a crowd tinted one by one is still
+     *                  one draw; null, or a name it does not declare as a colour, for none
+     */
+    public ShaderDescription(String id, List<MaterialParam> params, RenderState defaults,
+                             DepthTest depthTest, boolean depthWrite, @Nullable String tintParam) {
         this.id = id;
         this.params = List.copyOf(params);
         Map<String, MaterialParam> map = new LinkedHashMap<>();
@@ -35,6 +56,10 @@ public final class ShaderDescription {
         }
         this.byName = Map.copyOf(map);
         this.defaults = defaults;
+        this.depthTest = depthTest == null ? DepthTest.LEQUAL : depthTest;
+        this.depthWrite = depthWrite;
+        MaterialParam tint = tintParam == null ? null : map.get(tintParam);
+        this.tintParam = tint != null && tint.type() == MaterialParamType.COLOR ? tintParam : null;
     }
 
     /** Namespaced and stable — {@code "es:lit"}; what a material stores. */
@@ -67,8 +92,33 @@ public final class ShaderDescription {
         return defaults;
     }
 
+    public DepthTest depthTest() {
+        return depthTest;
+    }
+
+    /** Whether a draw writes depth. Off for a pass that only adds light on top — a glint. */
+    public boolean depthWrite() {
+        return depthWrite;
+    }
+
+    /** The parameter that is the per-draw colour, or null — see the constructor. */
+    @Nullable
+    public String tintParam() {
+        return tintParam;
+    }
+
     @Override
     public String toString() {
         return "ShaderDescription(" + id + ")";
+    }
+
+    /** Which fragments survive the depth comparison. */
+    public enum DepthTest {
+        /** Nearer or at the same depth — every entity pass, and Unreal's translucent pass. */
+        LEQUAL,
+        /** Exactly at the depth already there — a decal on geometry drawn first. */
+        EQUAL,
+        /** Always — never for the world; offered because a shader is the place that may say it. */
+        ALWAYS
     }
 }

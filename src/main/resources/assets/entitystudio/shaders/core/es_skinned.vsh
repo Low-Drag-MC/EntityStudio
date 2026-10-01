@@ -52,9 +52,13 @@ uniform vec4 Palette[MAX_BONES * 3];
 
 out float vertexDistance;
 out vec4 vertexColor;
+out vec4 vertexTint;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
+
+// the same depth in every program built on this stage — see es_mesh.vsh
+invariant gl_Position;
 
 void main() {
     vec4 w = vec4(Weights) * (1.0 / 255.0);
@@ -79,7 +83,8 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
 
     vertexDistance = fog_distance(position, FogShape);
-    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, VertexColor * Color);
+    vertexTint = VertexColor * Color;
+    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, vertexTint);
     lightMapColor = texelFetch(Sampler2, LightCoord / 16, 0);
     overlayColor = texelFetch(Sampler1, OverlayCoord, 0);
     texCoord0 = UV0;

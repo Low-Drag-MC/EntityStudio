@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
@@ -87,8 +87,9 @@ public final class ESAssetKinds {
 
     public static final ESAssetKind<Mesh> MESH =
             register(ESAssetKind.builder(MESH_ID, Mesh.class).clientOnly().build());
-    public static final ESAssetKind<MaterialData> MATERIAL =
-            register(ESAssetKind.builder(MATERIAL_ID, MaterialData.class).clientOnly().build());
+    /** Any kind of material — a shader material, or a registered kind such as {@code es:equipped_armor} (doc 48 §5.2). */
+    public static final ESAssetKind<Material> MATERIAL =
+            register(ESAssetKind.builder(MATERIAL_ID, Material.class).clientOnly().build());
     /** Read by a server for a montage's root motion and notifies (doc 24 §4.6). */
     public static final ESAssetKind<Clip> CLIP =
             register(ESAssetKind.builder(CLIP_ID, Clip.class).file("es_animation", ClipCodec::read).build());

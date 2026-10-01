@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.client.render.TextureSources;
+import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
+import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
@@ -187,9 +189,10 @@ public final class EditorAssetBridge {
 
     private static IGuiTexture materialPreview(String materialName) {
         if (materialName != null && !materialName.isEmpty()) {
-            MaterialData material = AssetLookup.findByRef(MaterialResource.INSTANCE, materialName);
-            if (material != null && !material.baseColor().isEmpty()) {
-                return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null, null));
+            if (AssetLookup.findByRef(MaterialResource.INSTANCE, materialName) instanceof MaterialData material
+                    && !material.baseColor().isEmpty()) {
+                return SpriteTexture.of(TextureSourceResolvers.resolve(material.baseColor(),
+                        MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE).texture());
             }
         }
         return Icons.MATERIAL;

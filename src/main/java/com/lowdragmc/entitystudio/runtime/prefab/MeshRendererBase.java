@@ -1,24 +1,38 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.core.material.TextureSource;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.mojang.serialization.Codec;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * What the two renderer components share: a mesh reference and an explicit per-slot material
@@ -53,6 +67,44 @@ public abstract class MeshRendererBase extends ESComponent {
     private String[] materials = new String[0];
 
     /**
+     * Materials drawn <b>over</b> every section, after its own — Unreal's {@code OverlayMaterial}
+     * ({@code MeshComponent.h:41}): the same geometry again, casting no shadow (design doc 48 §5.5).
+     * ⚠️ A list where Unreal has one: an enchantment glint and a hit flash can both be on (doc 48 §4
+     * ruling ②). Rows built by {@link #buildConfigurator}, below the slots.
+     */
+    @Persisted
+    private List<String> overlayMaterials = new ArrayList<>();
+
+    /**
+     * Overlays for one slot, which replace {@link #overlayMaterials} for that slot's sections when
+     * there are any — Unreal's {@code MaterialSlotsOverlayMaterial} ({@code MeshComponent.h:65-72}).
+     * Tracks the mesh's slot count as {@link #materials} does.
+     */
+    @Persisted
+    private List<SlotOverlays> slotOverlays = new ArrayList<>();
+
+    /**
+     * How far from the camera overlays are still drawn; 0 for always — Unreal's
+     * {@code OverlayMaterialMaxDrawDistance} ({@code MeshComponent.h:47}).
+     */
+    @Persisted
+    private float overlayMaxDrawDistance;
+
+    /**
+     * One slot's overlays — material references, in drawing order. Immutable, and persisted through its
+     * own accessor ({@code ESAccessors}): LDLib2 composes a {@code List<X>} out of X's accessor, which a
+     * plain class only has where the mod scan ran.
+     */
+    public record SlotOverlays(List<String> materials) {
+
+        public static final Codec<SlotOverlays> CODEC = Codec.STRING.listOf().xmap(SlotOverlays::new, SlotOverlays::materials);
+
+        public SlotOverlays {
+            materials = materials == null ? List.of() : List.copyOf(materials);
+        }
+    }
+
+    /**
      * Morph target weights by name — doc 31 §3.3. Empty for every renderer that has no shapes or
      * drives none of them, which is what keeps the whole feature free for them.
      *
@@ -81,7 +133,9 @@ public abstract class MeshRendererBase extends ESComponent {
 
     @Nullable
     private Mesh resolvedMesh;
-    private MaterialData[] resolvedMaterials = new MaterialData[0];
+    private Material[] resolvedMaterials = new Material[0];
+    private List<Material> resolvedOverlays = List.of();
+    private List<List<Material>> resolvedSlotOverlays = List.of();
     @Nullable
     private String resolvedFor;
     /** False while an assigned material slot has not resolved yet — keeps the retry alive. */
@@ -369,33 +423,88 @@ public abstract class MeshRendererBase extends ESComponent {
     // did not already do, and it put a frame-shaped method on a class the server loads.
 
     /**
-     * The material for one submesh slot, or null when the slot is unassigned or unresolved — with what
-     * {@link #setScalarParameterValueOnMaterials} and its two siblings set on top.
+     * The material assigned to one submesh slot, as the asset says it — any kind of material
+     * (doc 48 §5.2) — or null when the slot is unassigned or unresolved. What it draws, and what this
+     * renderer's parameter values do to that, is the drawer's question: see {@link #withParameterValues}.
      *
      * <p>Public because the drawer is a separate object in another package — which is the point:
      * the component holds what a material assignment <i>is</i>, and drawing reads it.
      */
     @Nullable
-    public MaterialData materialForSlot(int slot) {
-        MaterialData shared = slot >= 0 && slot < resolvedMaterials.length ? resolvedMaterials[slot] : null;
-        return shared == null || materialParameters.isEmpty() ? shared : dynamicMaterial(slot, shared);
+    public Material materialForSlot(int slot) {
+        resolve();
+        return slot >= 0 && slot < resolvedMaterials.length ? resolvedMaterials[slot] : null;
+    }
+
+    /**
+     * What is drawn over a slot's sections after its own material: the slot's own overlays when it has
+     * any, else this renderer's — Unreal's resolution order ({@code MeshComponent.cpp:342-356}).
+     * Never null; unresolved references are left out.
+     */
+    public List<Material> overlaysForSlot(int slot) {
+        resolve();
+        List<Material> own = slot >= 0 && slot < resolvedSlotOverlays.size() ? resolvedSlotOverlays.get(slot) : List.of();
+        return own.isEmpty() ? resolvedOverlays : own;
     }
 
     // ------------------------------------------------------------------ material parameters
 
-    /** One value set on the materials: a scalar, or Unreal's four-channel vector. */
-    private record MaterialParameterValue(boolean scalar, float[] values) {
+    /** One value set on the materials: a scalar, Unreal's four-channel vector, or a texture. */
+    private record MaterialParameterValue(String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+
+        /** Which of the three it is — a name holds one value of each, as a dynamic material instance keeps three lists. */
+        int kind() {
+            return texture != null ? 2 : scalar ? 0 : 1;
+        }
     }
 
     /**
-     * What this renderer sets on its materials, by parameter name — Unreal's dynamic material instance values,
-     * which belong to the component and to no material asset: not saved, not sent, gone with the component.
+     * What this renderer sets on its materials, by parameter name and kind — Unreal's dynamic material instance
+     * values, which belong to the component and to no material asset: not saved, not sent, gone with the
+     * component. ⚠️ By kind as well as name, as Unreal's {@code ScalarParameterValues} / {@code VectorParameterValues}
+     * / {@code TextureParameterValues} are three lists: a scalar set under a name must not erase a texture set
+     * under the same name — two materials may well use the name for different things.
      */
     private final transient Map<String, MaterialParameterValue> materialParameters = new LinkedHashMap<>();
     private transient int materialParameterVersion;
-    private transient MaterialData[] dynamicShared = new MaterialData[0];
-    private transient MaterialData[] dynamicMaterials = new MaterialData[0];
-    private transient int[] dynamicVersions = new int[0];
+    /** Each pass material with this renderer's values on it, by the material's identity, for the current version. */
+    private final transient Map<MaterialData, MaterialData> dynamicMaterials = new IdentityHashMap<>();
+    private transient int dynamicVersion = -1;
+
+    /**
+     * A pass's material with what {@link #setScalarParameterValueOnMaterials} and its siblings set on
+     * top — made again only when the values changed. A pass that is the slot's own material, an
+     * overlay's, or one an {@code es:equipped_armor} material made for this draw all get the same
+     * values, as Unreal's {@code SetScalarParameterValueOnMaterials} reaches every material the component
+     * draws with, its overlays included.
+     */
+    public MaterialData withParameterValues(MaterialData pass) {
+        if (materialParameters.isEmpty()) {
+            return pass;
+        }
+        if (dynamicVersion != materialParameterVersion) {
+            dynamicMaterials.clear();
+            dynamicVersion = materialParameterVersion;
+        }
+        MaterialData known = dynamicMaterials.get(pass);
+        if (known != null) {
+            return known;
+        }
+        MaterialData dynamic = pass;
+        for (MaterialParameterValue set : materialParameters.values()) {
+            var declared = pass.shader().param(set.name());
+            var value = declared == null ? null : valueFor(declared.type(), set);
+            if (value != null) {
+                dynamic = dynamic.withParam(set.name(), value);
+            }
+        }
+        // a provider makes few distinct materials (one per armor layer it meets), but bound it anyway
+        if (dynamicMaterials.size() > 256) {
+            dynamicMaterials.clear();
+        }
+        dynamicMaterials.put(pass, dynamic);
+        return dynamic;
+    }
 
     /**
      * <b>Every scalar parameter of that name, on every material this renderer draws with</b> — Unreal's
@@ -408,7 +517,7 @@ public abstract class MeshRendererBase extends ESComponent {
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
-        setMaterialParameter(parameterName, new MaterialParameterValue(true, new float[]{parameterValue}));
+        setMaterialParameter(new MaterialParameterValue(parameterName, true, new float[]{parameterValue}, null));
     }
 
     /**
@@ -420,8 +529,8 @@ public abstract class MeshRendererBase extends ESComponent {
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setVectorParameterValueOnMaterials(String parameterName, Vector3f parameterValue) {
-        setMaterialParameter(parameterName, new MaterialParameterValue(false,
-                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, 1f}));
+        setMaterialParameter(new MaterialParameterValue(parameterName, false,
+                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, 1f}, null));
     }
 
     /**
@@ -432,46 +541,63 @@ public abstract class MeshRendererBase extends ESComponent {
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setColorParameterValueOnMaterials(String parameterName, Vector4f parameterValue) {
-        setMaterialParameter(parameterName, new MaterialParameterValue(false,
-                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w}));
+        setMaterialParameter(new MaterialParameterValue(parameterName, false,
+                new float[]{parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w}, null));
     }
 
-    private void setMaterialParameter(String name, MaterialParameterValue value) {
-        if (name == null || name.isEmpty()) {
+    /**
+     * Every texture parameter of that name, on every material this renderer draws with — this renderer's
+     * alone. ⚠️ Unreal's mesh component has no texture variant: a texture is set on a dynamic material
+     * instance ({@code UMaterialInstanceDynamic::SetTextureParameterValue}). We have no instance object to
+     * hand out, so this is that call reaching every material, as its scalar and vector siblings do (doc 48 §7).
+     *
+     * @param parameterName the parameter's name in the shader
+     * @param texture       what it samples — a texture file by name, or any {@link TextureSource}
+     */
+    public void setTextureParameterValueOnMaterials(String parameterName, TextureBinding texture) {
+        setMaterialParameter(new MaterialParameterValue(parameterName, false, new float[0],
+                texture == null ? TextureBinding.NONE : texture));
+    }
+
+    /**
+     * Every texture parameter of that name, on every material this renderer draws with — the texture
+     * named the way an author can type it: {@code namespace:path.png} for a texture a resource pack
+     * supplies, or the name of a texture an import wrote. The script face of
+     * {@link #setTextureParameterValueOnMaterials(String, TextureBinding)}.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @param texture       {@code minecraft:textures/block/stone.png}, or an imported texture's name
+     */
+    @ScriptCallable(name = "setTextureParameterValueOnMaterials", each = true, category = "es_material")
+    public void setTextureParameterValueOnMaterials(String parameterName, String texture) {
+        setTextureParameterValueOnMaterials(parameterName, textureFromText(texture));
+    }
+
+    /** A resource-pack texture for {@code namespace:path.png}, otherwise an imported texture by name. */
+    static TextureBinding textureFromText(@Nullable String texture) {
+        if (texture == null || texture.isBlank()) {
+            return TextureBinding.NONE;
+        }
+        String text = texture.trim();
+        ResourceLocation location = text.endsWith(".png") && text.indexOf(':') > 0 && !text.contains("(")
+                ? ResourceLocation.tryParse(text) : null;
+        return location != null ? TextureBinding.of(new GameTextureSource(location)) : TextureBinding.named(text);
+    }
+
+    private void setMaterialParameter(MaterialParameterValue value) {
+        if (value.name() == null || value.name().isEmpty()) {
             return;
         }
-        materialParameters.put(name, value);
+        materialParameters.put(value.kind() + ":" + value.name(), value);
         materialParameterVersion++;
     }
 
-    /** One slot's material with this renderer's values on it, made again only when either changed. */
-    private MaterialData dynamicMaterial(int slot, MaterialData shared) {
-        if (dynamicMaterials.length != resolvedMaterials.length) {
-            dynamicShared = new MaterialData[resolvedMaterials.length];
-            dynamicMaterials = new MaterialData[resolvedMaterials.length];
-            dynamicVersions = new int[resolvedMaterials.length];
-        }
-        if (dynamicShared[slot] == shared && dynamicVersions[slot] == materialParameterVersion
-                && dynamicMaterials[slot] != null) {
-            return dynamicMaterials[slot];
-        }
-        MaterialData dynamic = shared;
-        for (var entry : materialParameters.entrySet()) {
-            var declared = shared.shader().param(entry.getKey());
-            var value = declared == null ? null : valueFor(declared.type(), entry.getValue());
-            if (value != null) {
-                dynamic = dynamic.withParam(entry.getKey(), value);
-            }
-        }
-        dynamicShared[slot] = shared;
-        dynamicMaterials[slot] = dynamic;
-        dynamicVersions[slot] = materialParameterVersion;
-        return dynamic;
-    }
-
-    /** The value as the shader's parameter holds it; null where a scalar meets a vector or the other way round. */
+    /** The value as the shader's parameter holds it; null where the kinds do not meet. */
     @Nullable
     private static MaterialValue valueFor(MaterialParamType type, MaterialParameterValue value) {
+        if (value.texture() != null) {
+            return type == MaterialParamType.TEXTURE ? MaterialValue.texture(value.texture()) : null;
+        }
         float[] v = value.values();
         return switch (type) {
             case FLOAT -> value.scalar() ? MaterialValue.scalar(v[0]) : null;
@@ -480,6 +606,106 @@ public abstract class MeshRendererBase extends ESComponent {
             case COLOR -> value.scalar() ? null : MaterialValue.color(v[0], v[1], v[2], v[3]);
             default -> null;
         };
+    }
+
+    // ------------------------------------------------------------------ overlays (doc 48 §5.5)
+
+    /**
+     * The first overlay — Unreal's {@code GetOverlayMaterial} ({@code MeshComponent.h:52}), for a list.
+     *
+     * @param getMaterialSlot read the slot's own overlays rather than this renderer's
+     * @param slotIndex       which slot, when {@code getMaterialSlot}
+     * @return the material's reference, or empty for none
+     */
+    @ScriptCallable(pure = true, category = "es_material")
+    public String getOverlayMaterial(boolean getMaterialSlot, int slotIndex) {
+        for (String ref : overlayRefs(getMaterialSlot, slotIndex)) {
+            if (!ref.isEmpty()) {
+                return ref;
+            }
+        }
+        return "";
+    }
+
+    /**
+     * The overlays — this renderer's, or one slot's.
+     *
+     * @param getMaterialSlot read the slot's own overlays rather than this renderer's
+     * @param slotIndex       which slot, when {@code getMaterialSlot}
+     */
+    @ScriptCallable(pure = true, category = "es_material")
+    public List<String> getOverlayMaterials(boolean getMaterialSlot, int slotIndex) {
+        return List.copyOf(overlayRefs(getMaterialSlot, slotIndex));
+    }
+
+    /**
+     * Sets the overlay to that one material, or clears the overlays for an empty one — Unreal's
+     * {@code SetOverlayMaterial} ({@code MeshComponent.h:56}). Like Unreal's at runtime, a change on this
+     * renderer only: not sent to the other side.
+     *
+     * @param newOverlayMaterial the material, or empty for none
+     * @param setMaterialSlot    set one slot's overlays rather than this renderer's
+     * @param slotIndex          which slot, when {@code setMaterialSlot}
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setOverlayMaterial(@ScriptPin(kind = "asset:" + ESAssetKinds.MATERIAL_ID) String newOverlayMaterial,
+                                   boolean setMaterialSlot, int slotIndex) {
+        setOverlayMaterials(newOverlayMaterial == null || newOverlayMaterial.isEmpty()
+                ? List.of() : List.of(newOverlayMaterial), setMaterialSlot, slotIndex);
+    }
+
+    /**
+     * Sets the whole list of overlays, drawn in order over the sections' own materials. An empty entry is
+     * kept and draws nothing — it is the row an author has added and not filled in yet.
+     *
+     * <p>A slot this renderer's mesh does not have is ignored, as Unreal grows its per-slot list only up to
+     * the mesh's material count ({@code MeshComponent.cpp:359-397}).
+     *
+     * @param newOverlayMaterials the materials, in the order they are drawn
+     * @param setMaterialSlot     set one slot's overlays rather than this renderer's
+     * @param slotIndex           which slot, when {@code setMaterialSlot}
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setOverlayMaterials(List<String> newOverlayMaterials, boolean setMaterialSlot, int slotIndex) {
+        List<String> next = new ArrayList<>();
+        for (String ref : newOverlayMaterials == null ? List.<String>of() : newOverlayMaterials) {
+            next.add(ref == null ? "" : ref);
+        }
+        if (!setMaterialSlot) {
+            overlayMaterials = next;
+        } else if (slotIndex >= 0 && slotIndex < materials.length) {
+            while (slotOverlays.size() <= slotIndex) {
+                slotOverlays.add(new SlotOverlays(List.of()));
+            }
+            slotOverlays.set(slotIndex, new SlotOverlays(next));
+        } else {
+            return;
+        }
+        invalidate();
+    }
+
+    /** How far from the camera overlays are still drawn; 0 for always — Unreal's {@code GetOverlayMaterialMaxDrawDistance}. */
+    @ScriptCallable(pure = true, category = "es_material")
+    public float getOverlayMaterialMaxDrawDistance() {
+        return overlayMaxDrawDistance;
+    }
+
+    /**
+     * Sets how far from the camera overlays are still drawn — Unreal's
+     * {@code SetOverlayMaterialMaxDrawDistance} ({@code MeshComponent.h:64}).
+     *
+     * @param maxDrawDistance blocks from the camera, 0 for always
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setOverlayMaterialMaxDrawDistance(float maxDrawDistance) {
+        overlayMaxDrawDistance = Math.max(0f, maxDrawDistance);
+    }
+
+    private List<String> overlayRefs(boolean slot, int slotIndex) {
+        if (!slot) {
+            return overlayMaterials;
+        }
+        return slotIndex >= 0 && slotIndex < slotOverlays.size() ? slotOverlays.get(slotIndex).materials() : List.of();
     }
 
     /**
@@ -531,7 +757,9 @@ public abstract class MeshRendererBase extends ESComponent {
         resolvedMesh = assets().get(ESAssetKinds.MESH, mesh.ref());
         if (resolvedMesh == null) {
             retry.failed();
-            resolvedMaterials = new MaterialData[0];
+            resolvedMaterials = new Material[0];
+            resolvedOverlays = List.of();
+            resolvedSlotOverlays = List.of();
             return;
         }
         // the materials array tracks the mesh's slot count (padding with unassigned, keeping edits)
@@ -540,8 +768,12 @@ public abstract class MeshRendererBase extends ESComponent {
             Arrays.fill(resized, "");
             System.arraycopy(materials, 0, resized, 0, Math.min(materials.length, resized.length));
             materials = resized;
+            // and the per-slot overlays with them: a slot the new mesh does not have keeps nothing
+            while (slotOverlays.size() > materials.length) {
+                slotOverlays.removeLast();
+            }
         }
-        resolvedMaterials = new MaterialData[materials.length];
+        resolvedMaterials = new Material[materials.length];
         materialsResolved = true;
         for (int slot = 0; slot < materials.length; slot++) {
             if (materials[slot] != null && !materials[slot].isEmpty()) {
@@ -551,11 +783,37 @@ public abstract class MeshRendererBase extends ESComponent {
                 }
             }
         }
+        resolvedOverlays = resolveAll(overlayMaterials);
+        List<List<Material>> perSlot = new ArrayList<>();
+        for (int slot = 0; slot < materials.length; slot++) {
+            perSlot.add(slot < slotOverlays.size() ? resolveAll(slotOverlays.get(slot).materials()) : List.of());
+        }
+        resolvedSlotOverlays = perSlot;
         if (materialsResolved) {
             retry.resolved();
         } else {
             retry.failed();
         }
+    }
+
+    /** Each reference resolved, in order; one that does not resolve yet keeps the retry alive. */
+    private List<Material> resolveAll(List<String> refs) {
+        if (refs.isEmpty()) {
+            return List.of();
+        }
+        List<Material> out = new ArrayList<>(refs.size());
+        for (String ref : refs) {
+            if (ref == null || ref.isEmpty()) {
+                continue;
+            }
+            Material material = assets().get(ESAssetKinds.MATERIAL, ref);
+            if (material == null) {
+                materialsResolved = false;
+            } else {
+                out.add(material);
+            }
+        }
+        return List.copyOf(out);
     }
 
 
@@ -578,8 +836,28 @@ public abstract class MeshRendererBase extends ESComponent {
                             invalidate();
                         }
                     }));
+            father.addConfigurator(overlayRows("entitystudio.renderer.slot_overlays",
+                    () -> s < slotOverlays.size() ? slotOverlays.get(s).materials() : List.of(),
+                    list -> setOverlayMaterials(list, true, s)));
         }
+        father.addConfigurator(overlayRows("entitystudio.renderer.overlay_materials",
+                () -> overlayMaterials, list -> setOverlayMaterials(list, false, 0)));
+        NumberConfigurator distance = new NumberConfigurator("entitystudio.renderer.overlay_max_draw_distance",
+                () -> overlayMaxDrawDistance, value -> setOverlayMaterialMaxDrawDistance(value.floatValue()), 0f, true);
+        distance.setRange(0f, 1024f);
+        father.addConfigurator(distance.setTips("entitystudio.renderer.overlay_max_draw_distance.tips"));
         addMorphRows(father);
+    }
+
+    /** A list of material references with add / remove / reorder — the order is the order they are drawn in. */
+    private static Configurator overlayRows(String name, Supplier<List<String>> getter, Consumer<List<String>> setter) {
+        ArrayConfiguratorGroup<String> rows = new ArrayConfiguratorGroup<>(name, true,
+                () -> new ArrayList<>(getter.get()),
+                (get, set) -> InspectorFields.assetRef("", ESAssetKinds.MATERIAL, get, set), true);
+        rows.setAddDefault(() -> "");
+        rows.setOnUpdate(setter::accept);
+        rows.setTips(name + ".tips");
+        return rows;
     }
 
     /**

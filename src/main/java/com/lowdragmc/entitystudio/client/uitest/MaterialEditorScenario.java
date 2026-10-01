@@ -1,12 +1,18 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
+import com.lowdragmc.entitystudio.runtime.material.AtlasSpriteSource;
+import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
+import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -25,6 +31,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -40,7 +47,7 @@ import java.util.List;
  *       declares and the three render-state rows a material may override;</li>
  *   <li>the rows show the asset's values — the base color name in its field;</li>
  *   <li>choosing Player Skin as a texture's source is an edit: the tab is dirty, the library is
- *       not, and Save moves it into the library and the file as a version-2 material;</li>
+ *       not, and Save moves it into the library and the file in the current shape;</li>
  *   <li>a texture name is <b>typed</b>, character by character, and lands on Enter;</li>
  *   <li>switching the shader rebuilds the rows from the new schema;</li>
  *   <li>the built-in {@code es_player} opens read-only, with its source already Player Skin.</li>
@@ -54,6 +61,13 @@ public class MaterialEditorScenario implements UIScenario {
     private static final String PATH = "es.material.path";
     private static final String TEXTURE = "hf_murasama";
     private static final String TYPED = "sword";
+    /** The Source choice that binds the wearer's skin — a registered kind like any other. */
+    private static final MaterialDocument.SourceChoice PLAYER_SKIN =
+            new MaterialDocument.SourceChoice(BuiltinTextureSources.PLAYER_SKIN.id());
+    private static final MaterialDocument.SourceChoice GAME_TEXTURE =
+            new MaterialDocument.SourceChoice(GameTextureSource.TYPE.id());
+    private static final ResourceLocation IRON_LAYER =
+            ResourceLocation.withDefaultNamespace("textures/models/armor/iron_layer_1.png");
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -65,7 +79,7 @@ public class MaterialEditorScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
 
         s.settleMs(400).step("write a textured material into the project", ctx -> {
-            IResourceProvider<MaterialData> materials = EsUiTest.fileProvider(MaterialResource.INSTANCE);
+            IResourceProvider<Material> materials = EsUiTest.fileProvider(MaterialResource.INSTANCE);
             ctx.require("the project has a writable material library", materials != null);
             IResourcePath path = materials.createSubPath(NAME);
             materials.addResource(path, MaterialData.defaultMaterial(NAME)
@@ -91,7 +105,7 @@ public class MaterialEditorScenario implements UIScenario {
                     // ⚠️ Counted by kind, against the lit shader's declaration — not "some rows exist".
                     // Two textures (source + name each), two colours, and the three state rows.
                     .check("one row per lit parameter: two textures, two colours", ctx -> {
-                        int sources = candidateSelectors(ctx, MaterialDocument.TextureSource.class).size();
+                        int sources = candidateSelectors(ctx, MaterialDocument.SourceChoice.class).size();
                         int names = rows(ctx, StringConfigurator.class).size();
                         int colours = rows(ctx, ColorConfigurator.class).size();
                         ctx.log("texture sources " + sources + ", texture names " + names + ", colours " + colours);
@@ -113,8 +127,8 @@ public class MaterialEditorScenario implements UIScenario {
         // ---- 2. an edit is dirty, Save is what moves it ----
         s.group("choosing Player Skin is an edit, and Save is what moves it", g -> {
             g.step("choose Player Skin for the base color", ctx ->
-                            candidateSelectors(ctx, MaterialDocument.TextureSource.class).get(0).selector
-                                    .setValue(MaterialDocument.TextureSource.PLAYER_SKIN, true))
+                            candidateSelectors(ctx, MaterialDocument.SourceChoice.class).get(0).selector
+                                    .setValue(PLAYER_SKIN, true))
                     .settleMs(400)
                     .check("the tab says it has unsaved changes", ctx -> view(ctx).isDirty())
                     .check("the document now binds the wearer's skin", ctx -> document(ctx).toData().usesPlayerSkin())
@@ -133,12 +147,13 @@ public class MaterialEditorScenario implements UIScenario {
                                 && saved.state().blend() == BlendMode.TRANSLUCENT;
                     })
                     // ⚠️ and the file, in the current shape: a version, a shader, only the overrides
-                    .check("and so does the file on disk, as a version-2 material", ctx -> {
+                    .check("and so does the file on disk, in the current shape", ctx -> {
                         CompoundTag data = payloadOnDisk(ctx);
                         ctx.log("on disk: " + data);
                         return data != null && data.getInt("version") == MaterialCodec.VERSION
-                                && BuiltinShaders.LIT_ID.equals(data.getString("shader"))
-                                && MaterialCodec.read(data).usesPlayerSkin()
+                                && "es:shader".equals(data.getString("type"))
+                                && BuiltinShaders.LIT_ID.equals(data.getCompound("settings").getString("shader"))
+                                && MaterialCodec.readData(data).usesPlayerSkin()
                                 && !data.contains("baseColorTex");
                     });
         });
@@ -146,8 +161,8 @@ public class MaterialEditorScenario implements UIScenario {
         // ---- 3. a texture name is typed ----
         s.group("a texture name is typed, character by character, and lands on Enter", g -> {
             g.step("back to a texture source", ctx ->
-                            candidateSelectors(ctx, MaterialDocument.TextureSource.class).get(0).selector
-                                    .setValue(MaterialDocument.TextureSource.FILE, true))
+                            candidateSelectors(ctx, MaterialDocument.SourceChoice.class).get(0).selector
+                                    .setValue(MaterialDocument.SourceChoice.FILE, true))
                     .settleMs(300)
                     .check("the name it had is back in the field", ctx -> TEXTURE.equals(baseColorField(ctx).textField.getText()));
             g.step("click into the field and clear it", ctx -> {
@@ -195,7 +210,7 @@ public class MaterialEditorScenario implements UIScenario {
                     .check("the document is on it", ctx -> BuiltinShaders.UNLIT_ID.equals(document(ctx).shaderRef()))
                     .check("and it is an edit", ctx -> view(ctx).isDirty())
                     .check("the rows are the unlit shader's: one texture, one colour", ctx -> {
-                        int sources = candidateSelectors(ctx, MaterialDocument.TextureSource.class).size();
+                        int sources = candidateSelectors(ctx, MaterialDocument.SourceChoice.class).size();
                         int colours = rows(ctx, ColorConfigurator.class).size();
                         ctx.log("texture sources " + sources + ", colours " + colours);
                         return sources == 1 && colours == 1;
@@ -205,7 +220,7 @@ public class MaterialEditorScenario implements UIScenario {
                             candidateSelectors(ctx, String.class).get(0).selector.setValue(BuiltinShaders.LIT_ID, true))
                     .settleMs(500)
                     .check("the lit rows are back", ctx ->
-                            candidateSelectors(ctx, MaterialDocument.TextureSource.class).size() == 2
+                            candidateSelectors(ctx, MaterialDocument.SourceChoice.class).size() == 2
                                     && rows(ctx, ColorConfigurator.class).size() == 2);
             g.step("close the tab, discarding", ctx -> view(ctx).removeSelf())
                     .settleMs(400)
@@ -226,11 +241,78 @@ public class MaterialEditorScenario implements UIScenario {
                     .check("it opened", ctx -> view(ctx) != null)
                     .check("and says it cannot be written", ctx -> !view(ctx).isWritable())
                     .check("with the base color's source already Player Skin", ctx ->
-                            candidateSelectors(ctx, MaterialDocument.TextureSource.class).get(0).selector.getValue()
-                                    == MaterialDocument.TextureSource.PLAYER_SKIN)
+                            PLAYER_SKIN.equals(candidateSelectors(ctx, MaterialDocument.SourceChoice.class).get(0).selector.getValue()))
                     .check("and the way out is Create Editable Copy", ctx -> ctx.count("#es_input_make_copy") > 0)
                     .screenshot("98_material_builtin_player")
                     .step("close it", ctx -> view(ctx).removeSelf());
+        });
+
+        // ---- 6. a source of a registered kind draws its own rows (doc 48 §5.1) ----
+        s.group("a Game Texture source shows its own rows, and its setting reaches the library", g -> {
+            g.step("show the materials", ctx -> EsUiTest.openResourceType(ctx, MaterialResource.INSTANCE))
+                    .settleMs(500)
+                    .waitUntil("the material is in the grid", ctx -> EsAssetGrid.hasCell(ctx, MaterialResource.INSTANCE, NAME));
+            EsAssetGrid.doubleClickCell(g, "double-click the material", MaterialResource.INSTANCE, NAME);
+            g.settleMs(600)
+                    .check("it opened", ctx -> view(ctx) != null)
+                    .check("the Source row offers every registered kind, not a fixed list", ctx -> {
+                        List<?> sources = candidatesOf(ctx, MaterialDocument.SourceChoice.class);
+                        ctx.log("sources offered: " + sources);
+                        return sources.contains(MaterialDocument.SourceChoice.FILE) && sources.contains(PLAYER_SKIN)
+                                && sources.contains(GAME_TEXTURE)
+                                && sources.contains(new MaterialDocument.SourceChoice(AtlasSpriteSource.TYPE.id()));
+                    })
+                    .step("choose Game Texture for the base color", ctx ->
+                            candidateSelectors(ctx, MaterialDocument.SourceChoice.class).get(0).selector.setValue(GAME_TEXTURE, true))
+                    .settleMs(400)
+                    .check("the base color's next row is the source's own Location, at its default", ctx -> {
+                        String shown = baseColorField(ctx).textField.getText();
+                        ctx.log("first text row: " + shown);
+                        return "minecraft:textures/block/stone.png".equals(shown);
+                    })
+                    .step("point it at the iron armor's texture", ctx ->
+                            baseColorField(ctx).textField.setText(IRON_LAYER.toString(), true))
+                    .settleMs(300)
+                    .check("the document binds that texture", ctx ->
+                            document(ctx).toData().baseColor().source() instanceof GameTextureSource source
+                                    && IRON_LAYER.equals(source.location()));
+            EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
+            g.settleMs(500)
+                    .check("the library has the source with its setting", ctx -> {
+                        MaterialData saved = stored(ctx);
+                        ctx.log("library: " + saved);
+                        return saved != null && saved.baseColor().source() instanceof GameTextureSource source
+                                && IRON_LAYER.equals(source.location());
+                    });
+        });
+
+        // ---- 7. another kind of material (doc 48 §5.2) ----
+        s.group("the Type row makes it an Equipped Armor material, with that kind's rows", g -> {
+            g.step("choose Equipped Armor", ctx -> candidateSelectors(ctx, MaterialDocument.KindChoice.class).get(0)
+                            .selector.setValue(new MaterialDocument.KindChoice(EquippedArmorMaterial.TYPE.id()), true))
+                    .settleMs(500)
+                    .check("the rows are the armor kind's: a slot of the four", ctx ->
+                            candidatesOf(ctx, ArmorSlot.class).size() == ArmorSlot.values().length)
+                    .check("and the shader's rows are gone", ctx -> candidatesOf(ctx, String.class).isEmpty()
+                            && candidateSelectors(ctx, MaterialDocument.SourceChoice.class).isEmpty())
+                    .screenshot("99_material_armor_kind")
+                    .step("the leggings", ctx ->
+                            candidateSelectors(ctx, ArmorSlot.class).get(0).selector.setValue(ArmorSlot.LEGS, true))
+                    .settleMs(300);
+            EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
+            g.settleMs(500)
+                    .check("the library has an armor material for the leggings", ctx -> {
+                        Material saved = storedMaterial(ctx);
+                        ctx.log("library: " + saved);
+                        return saved instanceof EquippedArmorMaterial armor && armor.slot() == ArmorSlot.LEGS;
+                    })
+                    .step("back to a shader material", ctx -> candidateSelectors(ctx, MaterialDocument.KindChoice.class)
+                            .get(0).selector.setValue(new MaterialDocument.KindChoice("es:shader"), true))
+                    .settleMs(500)
+                    .check("its shader part is where it was left", ctx ->
+                            document(ctx).toData().baseColor().source() instanceof GameTextureSource source
+                                    && IRON_LAYER.equals(source.location()))
+                    .step("close it, discarding", ctx -> view(ctx).removeSelf());
         });
     }
 
@@ -246,6 +328,10 @@ public class MaterialEditorScenario implements UIScenario {
     }
 
     private static MaterialData stored(TestContext ctx) {
+        return storedMaterial(ctx) instanceof MaterialData data ? data : null;
+    }
+
+    private static Material storedMaterial(TestContext ctx) {
         return EsUiTest.fileProvider(MaterialResource.INSTANCE).getResource(ctx.<IResourcePath>get(PATH));
     }
 

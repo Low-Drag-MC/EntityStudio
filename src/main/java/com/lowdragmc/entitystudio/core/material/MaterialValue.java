@@ -69,7 +69,7 @@ public final class MaterialValue {
     }
 
     public static MaterialValue texture(String ref) {
-        return texture(TextureBinding.of(ref));
+        return texture(TextureBinding.named(ref));
     }
 
     /** A numeric value of the given type from raw floats — what a codec reads back. */
@@ -132,7 +132,7 @@ public final class MaterialValue {
     @Override
     public String toString() {
         return switch (type) {
-            case TEXTURE -> "texture(" + texture.ref() + ")";
+            case TEXTURE -> "texture(" + texture + ")";
             case INT -> "int(" + integer + ")";
             case BOOL -> "bool(" + flag + ")";
             default -> type.name().toLowerCase() + Arrays.toString(floats);

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
@@ -30,12 +31,12 @@ import java.util.UUID;
  * in the tab, one open editor per asset, and a read-only asset (an import's) opens to be read and
  * offers <i>Create Editable Copy</i>.
  */
-public class MaterialAssetContainer extends ResourceProviderContainer<MaterialData> {
+public class MaterialAssetContainer extends ResourceProviderContainer<Material> {
 
     private static final Map<UUID, Tuple<IResourcePath, InputAssetEditorView<?>>> OPEN_VIEWS =
             Maps.newHashMap();
 
-    public MaterialAssetContainer(IResourceProvider<MaterialData> provider) {
+    public MaterialAssetContainer(IResourceProvider<Material> provider) {
         super(provider);
         setAddDefault(() -> MaterialData.defaultMaterial("material"));
         // drag a material tile onto a renderer's material slot (AssetRefConfigurator) to assign it
@@ -61,7 +62,7 @@ public class MaterialAssetContainer extends ResourceProviderContainer<MaterialDa
         if (bringOpenToFront(path)) {
             return;
         }
-        MaterialData asset = resourceProvider.getResource(path);
+        Material asset = resourceProvider.getResource(path);
         Editor editor = getEditor();
         if (asset == null || editor == null) {
             if (editor != null) {
@@ -87,7 +88,7 @@ public class MaterialAssetContainer extends ResourceProviderContainer<MaterialDa
         if (!resourceProvider.hasResource(path) || !resourceProvider.canEdit(path)) {
             return false;
         }
-        if (!resourceProvider.addResource(path, edited.toData())) {
+        if (!resourceProvider.addResource(path, edited.toMaterial())) {
             return false;
         }
         reloadSpecificResource(path);

@@ -2,7 +2,13 @@
 
 #moj_import <fog.glsl>
 
-uniform sampler2D Sampler0;
+// es:lit — the fragment stage of the built-in lit shader (doc 48 §5.3). Its uniforms are its
+// parameters by name: the program around it is put together from the shader's parameter list.
+uniform sampler2D BaseColor;
+uniform vec4 BaseColorRect;
+uniform sampler2D Emission;
+uniform vec4 EmissionRect;
+uniform vec4 EmissionColor;
 
 uniform vec4 ColorModulator;
 uniform float FogStart;
@@ -21,19 +27,17 @@ in vec2 texCoord0;
 
 out vec4 fragColor;
 
-// Identical to rendertype_entity_cutout_no_cull: the point is that our meshes sit in the same light
-// as every vanilla entity, so this must not be a bespoke lighting model.
-//
-// One fragment shader for all four of our programs — rigid and skinned, single and instanced. They
-// differ only in where a vertex position comes from, which is a vertex-stage question; there was
-// never a second version of this file that said anything different, only a second copy of it.
+// rendertype_entity_cutout_no_cull, with the emission added after the light: our meshes sit in the
+// same light as every vanilla entity, so this must not be a bespoke lighting model.
 void main() {
-    vec4 color = texture(Sampler0, texCoord0);
+    vec4 color = texture(BaseColor, mix(BaseColorRect.xy, BaseColorRect.zw, texCoord0));
     if (color.a < AlphaCutoff) {
         discard;
     }
     color *= vertexColor * ColorModulator;
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color *= lightMapColor;
+    // unlit by the world: a glow is as bright in a cave as at noon
+    color.rgb += texture(Emission, mix(EmissionRect.xy, EmissionRect.zw, texCoord0)).rgb * EmissionColor.rgb;
     fragColor = linear_fog(color, vertexDistance, FogStart, FogEnd, FogColor);
 }

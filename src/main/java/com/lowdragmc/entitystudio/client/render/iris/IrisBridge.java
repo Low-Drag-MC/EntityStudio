@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -91,6 +92,27 @@ public interface IrisBridge {
     @Nullable
     default ShaderInstance entityShader(boolean translucent) {
         return null;
+    }
+
+    /**
+     * The pack's program for the enchantment glint — {@code ShaderKey.GLINT}, {@code gbuffers_armor_glint},
+     * the one Iris swaps in for every vanilla glint render type. None in the shadow pass: vanilla's glint
+     * never casts a shadow, and Iris has no key for one.
+     *
+     * @return null when there is no pack, the shadow pass is running, or the pack has no such program
+     */
+    @Nullable
+    default ShaderInstance glintShader() {
+        return null;
+    }
+
+    /**
+     * What a pack reads as "which item is being drawn" ({@code currentRenderedItemId}) for that item:
+     * the pack's own number for it from its {@code item.properties}, as Iris sets around an armor piece
+     * ({@code MixinHumanoidArmorLayer}). 0 without a pack, or for an item the pack does not list.
+     */
+    default int itemId(ResourceLocation item) {
+        return 0;
     }
 
     /**

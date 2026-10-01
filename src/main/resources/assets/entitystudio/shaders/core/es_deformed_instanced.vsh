@@ -41,9 +41,13 @@ uniform int InstanceStride;
 
 out float vertexDistance;
 out vec4 vertexColor;
+out vec4 vertexTint;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
+
+// the same depth in every program built on this stage — see es_mesh.vsh
+invariant gl_Position;
 
 void main() {
     int base = gl_InstanceID * InstanceStride;
@@ -68,7 +72,8 @@ void main() {
     gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
 
     vertexDistance = fog_distance(position, FogShape);
-    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, tint * Color);
+    vertexTint = tint * Color;
+    vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, vertexTint);
     lightMapColor = texelFetch(Sampler2, ivec2(lightOverlay.xy) / 16, 0);
     overlayColor = texelFetch(Sampler1, ivec2(lightOverlay.zw), 0);
     texCoord0 = UV0;

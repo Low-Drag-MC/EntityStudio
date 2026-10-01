@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Writes a submesh into a vanilla {@link VertexConsumer} — the CPU path, taken when the GPU
@@ -31,18 +32,31 @@ public final class MeshDrawHelper {
     public static void drawSubMesh(VertexConsumer consumer, PoseStack.Pose pose, SubMesh submesh,
                                    float[] positions, float[] normals,
                                    float tintR, float tintG, float tintB, float tintA, int packedLight) {
+        drawSubMesh(consumer, pose, submesh, positions, normals, tintR, tintG, tintB, tintA, packedLight, null);
+    }
+
+    /**
+     * @param uvRect {@code u0, v0, u1, v1}: the part of the texture the mesh's 0..1 UVs are mapped onto — an
+     *               atlas sprite's, as vanilla's {@code SpriteCoordinateExpander} maps a model drawn with
+     *               one; null for the whole texture
+     */
+    public static void drawSubMesh(VertexConsumer consumer, PoseStack.Pose pose, SubMesh submesh,
+                                   float[] positions, float[] normals,
+                                   float tintR, float tintG, float tintB, float tintA, int packedLight,
+                                   @Nullable float[] uvRect) {
         int[] indices = submesh.indices();
         for (int i = 0; i < indices.length; i += 3) {
-            emit(consumer, pose, submesh, positions, normals, indices[i], tintR, tintG, tintB, tintA, packedLight);
-            emit(consumer, pose, submesh, positions, normals, indices[i + 1], tintR, tintG, tintB, tintA, packedLight);
-            emit(consumer, pose, submesh, positions, normals, indices[i + 2], tintR, tintG, tintB, tintA, packedLight);
-            emit(consumer, pose, submesh, positions, normals, indices[i + 2], tintR, tintG, tintB, tintA, packedLight);
+            emit(consumer, pose, submesh, positions, normals, indices[i], tintR, tintG, tintB, tintA, packedLight, uvRect);
+            emit(consumer, pose, submesh, positions, normals, indices[i + 1], tintR, tintG, tintB, tintA, packedLight, uvRect);
+            emit(consumer, pose, submesh, positions, normals, indices[i + 2], tintR, tintG, tintB, tintA, packedLight, uvRect);
+            emit(consumer, pose, submesh, positions, normals, indices[i + 2], tintR, tintG, tintB, tintA, packedLight, uvRect);
         }
     }
 
     private static void emit(VertexConsumer consumer, PoseStack.Pose pose, SubMesh submesh,
                              float[] positions, float[] normals, int index,
-                             float tintR, float tintG, float tintB, float tintA, int packedLight) {
+                             float tintR, float tintG, float tintB, float tintA, int packedLight,
+                             @Nullable float[] uvRect) {
         float[] uv0 = submesh.uv0();
         byte[] colors = submesh.colors();
         int p = index * 3;
@@ -55,9 +69,15 @@ public final class MeshDrawHelper {
             b *= (colors[c + 2] & 0xFF) / 255f;
             a *= (colors[c + 3] & 0xFF) / 255f;
         }
+        float u = uv0[t];
+        float v = uv0[t + 1];
+        if (uvRect != null) {
+            u = uvRect[0] + (uvRect[2] - uvRect[0]) * u;
+            v = uvRect[1] + (uvRect[3] - uvRect[1]) * v;
+        }
         consumer.addVertex(pose, positions[p], positions[p + 1], positions[p + 2])
                 .setColor(r, g, b, a)
-                .setUv(uv0[t], uv0[t + 1])
+                .setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
                 .setNormal(pose, normals[p], normals[p + 1], normals[p + 2]);

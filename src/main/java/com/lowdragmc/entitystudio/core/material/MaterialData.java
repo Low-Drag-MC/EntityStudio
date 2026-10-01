@@ -7,9 +7,9 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A material: <b>a shader, the parameters this material sets on it, and the render state it
- * overrides</b> — Unreal's material instance over its parent, Unity's material over its shader
- * (design doc 26 §C).
+ * The {@code es:shader} kind of {@link Material}: <b>a shader, the parameters this material sets on it,
+ * and the render state it overrides</b> — Unreal's material instance over its parent, Unity's material
+ * over its shader (design doc 26 §C, doc 48 §5.2).
  *
  * <p>Sparse on purpose. {@link #params} holds only what this material said; everything it did not
  * say is read from the shader's declaration at the moment of asking, so a shader whose author
@@ -33,7 +33,7 @@ import java.util.Map;
  * @param state     the render state this material overrides
  */
 public record MaterialData(String name, String shaderRef, Map<String, MaterialValue> params,
-                           RenderStateOverrides state) {
+                           RenderStateOverrides state) implements Material {
 
     /**
      * The built-in material that dresses a body in <b>the wearer's own skin</b>: a player's own
@@ -46,7 +46,7 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
     /**
      * The built-in material that shows <b>the World UI on the renderer's own object</b> — a screen,
      * a page, any mesh as the interface's surface. On the unlit shader, as Unreal's widget material
-     * is; ⚠️ the renderer does not honour a material's shader yet, so it is shaded like any other.
+     * is — so the interface is drawn at its own brightness, not lit by the world.
      */
     public static final String WORLD_UI = "es_world_ui";
 
@@ -74,11 +74,16 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
                 .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WORLD_UI));
     }
 
+    @Override
+    public MaterialType<?> materialType() {
+        return MaterialTypes.SHADER;
+    }
+
     // ---- reading, resolved against the shader
 
     /** The shader this material runs on — never null, see {@link BuiltinShaders#resolve}. */
     public ShaderDescription shader() {
-        return BuiltinShaders.resolve(shaderRef);
+        return Shaders.resolve(shaderRef);
     }
 
     /**
@@ -157,7 +162,7 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
 
     /** Whether the base color is the wearer's own skin — see {@link #PLAYER}. */
     public boolean usesPlayerSkin() {
-        return baseColor().isPlayerSkin();
+        return baseColor().isSourceOf(BuiltinTextureSources.PLAYER_SKIN);
     }
 
     // ---- writing: every change is a new value

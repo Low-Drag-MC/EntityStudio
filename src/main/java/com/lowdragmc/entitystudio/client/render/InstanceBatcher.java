@@ -1,7 +1,8 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
@@ -13,7 +14,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
@@ -55,8 +55,12 @@ public final class InstanceBatcher {
     /** Texels of per-instance data before the palette: 3 model rows + tint + light/overlay. */
     private static final int HEADER_TEXELS = 5;
     private static final int FLOATS_PER_TEXEL = 4;
-    /** Texture unit for the instance buffer; vanilla owns 0, 1 and 2. */
-    private static final int INSTANCE_TEXTURE_UNIT = 3;
+    /**
+     * Texture unit for the instance buffer. ⚠️ Not 3 any more: a program binds its samplers to units
+     * 0, 1, 2… in the order its description lists them, and a shader with two texture parameters
+     * already reaches unit 3 (doc 48 §5.3). GL guarantees sixteen.
+     */
+    private static final int INSTANCE_TEXTURE_UNIT = 15;
     /** Storage buffer binding for the deformation pool, matching es_deformed_instanced.vsh. */
     private static final int POOL_BINDING = 4;
 
@@ -67,18 +71,17 @@ public final class InstanceBatcher {
      * draws a private copy of the same section — same geometry by value, different buffers — and
      * merging those two would draw the crowd with one entity's face.
      *
-     * <p>⚠️ And the material's <b>state</b> is in the key, not only its texture. Blending, culling
-     * and the alpha cutoff are set once per call, so two instances that disagree about any of them
-     * cannot share one — batching them would silently give the whole group the first one's answer.
+     * <p>⚠️ And the whole material is in the key, not only its texture — its shader, every texture as
+     * resolved, every parameter but the tint, its state and its place among the section's passes
+     * ({@link DrawMaterial#batchKey()}). They are set once per call, so two instances that disagree
+     * about any of them cannot share one — batching them would silently give the whole group the first
+     * one's answer.
      */
-    private record GroupKey(MeshRenderData mesh, int section, ResourceLocation texture,
-                            BlendMode blend, boolean twoSided, float cutoff,
-                            MeshRenderData.Binding binding) {
+    private record GroupKey(MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding) {
 
         static GroupKey of(MeshRenderData mesh, MeshSection section, DrawMaterial material,
                            MeshRenderData.Binding binding) {
-            return new GroupKey(mesh, section.index(), material.texture(), material.blend(),
-                    material.twoSided(), material.cutoff(), binding);
+            return new GroupKey(mesh, section.index(), material.batchKey(), binding);
         }
     }
 
@@ -91,6 +94,8 @@ public final class InstanceBatcher {
         private float[] data = new float[0];
         private int floats;
         private int paletteTexels = -1;
+        /** The first instance's material: everything but its tint is the whole group's, by the key. */
+        private DrawMaterial material;
 
         /** ⚠️ {@link #paletteTexels} is only meaningful once something has been written. */
         int instanceCount() {
@@ -145,6 +150,9 @@ public final class InstanceBatcher {
                 : palette != null ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
         Group group = GROUPS.computeIfAbsent(GroupKey.of(mesh, section, material, binding),
                 key -> takeGroup());
+        if (group.material == null) {
+            group.material = material;
+        }
         float r = material.r();
         float g = material.g();
         float b = material.b();
@@ -201,6 +209,7 @@ public final class InstanceBatcher {
         Group group = GROUP_POOL.get(groupsUsed++);
         group.floats = 0;
         group.paletteTexels = -1;
+        group.material = null;
         return group;
     }
 
@@ -224,20 +233,33 @@ public final class InstanceBatcher {
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
-        RenderSystem.disableCull();
 
-        for (var entry : GROUPS.entrySet()) {
-            // the program follows the group, not the frame: a batch of static props and a batch of
-            // characters are queued side by side and go out one after the other
-            ShaderInstance shader = switch (entry.getKey().binding()) {
-                case SKINNED -> ESShaders.instanced();
-                case DEFORMED -> ESShaders.deformedInstanced();
-                case RIGID -> ESShaders.meshInstanced();
-            };
-            if (shader != null) {
-                drawGroup(shader, entry.getKey(), entry.getValue(), minecraft);
+        // ⚠️⚠️ By pass, then by queueing. Groups are keyed in the order they were first queued, and a
+        // subject's overlay can join a group that an earlier subject opened before this subject's own
+        // base group was — drawn in that order, the glint lands before the armor under it and is
+        // painted over. Every first pass of the frame goes out before any second one (doc 48 §5.4).
+        int lastOrder = 0;
+        for (Group group : GROUPS.values()) {
+            lastOrder = Math.max(lastOrder, group.material.order());
+        }
+        for (int order = 0; order <= lastOrder; order++) {
+            for (var entry : GROUPS.entrySet()) {
+                Group group = entry.getValue();
+                if (group.material.order() != order) {
+                    continue;
+                }
+                // the program follows the group, not the frame: a batch of static props and a batch
+                // of characters are queued side by side and go out one after the other
+                ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(entry.getKey().binding(), true);
+                DrawMaterial material = group.material;
+                ShaderInstance shader = ShaderPrograms.get(material.shader(), variant);
+                if (shader == null) {
+                    material = material.asLit(MaterialDrawContext.NONE);
+                    shader = ShaderPrograms.get(material.shader(), variant);
+                }
+                if (shader != null) {
+                    drawGroup(shader, entry.getKey(), group, material, minecraft);
+                }
             }
         }
 
@@ -280,7 +302,8 @@ public final class InstanceBatcher {
         invalidateProgramCache();
     }
 
-    private static void drawGroup(ShaderInstance shader, GroupKey key, Group group, Minecraft minecraft) {
+    private static void drawGroup(ShaderInstance shader, GroupKey key, Group group, DrawMaterial material,
+                                  Minecraft minecraft) {
         MeshRenderData mesh = key.mesh();
         if (group.floats == 0) {
             return;
@@ -304,22 +327,16 @@ public final class InstanceBatcher {
         GL15.glBufferData(GL31.GL_TEXTURE_BUFFER, (long) floats * Float.BYTES, GL15.GL_STREAM_DRAW);
         GL15.glBufferSubData(GL31.GL_TEXTURE_BUFFER, 0, uploadBuffer);
 
-        // the group's state, from the material every instance in it shares — the key made sure of
-        // that, because this is set once and applies to all of them
-        new DrawMaterial(key.texture(), 1f, 1f, 1f, 1f, key.blend(), key.twoSided(), key.cutoff())
-                .applyState();
+        // the group's state and values, from the material every instance in it shares — the key made
+        // sure of that, because this is set once and applies to all of them; the tint is per instance
+        material.applyState();
 
-        RenderSystem.setShaderTexture(0, key.texture());
         RenderSystem.setShader(() -> shader);
         shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES,
                 RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(),
                 minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
-        shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(key.texture()).getId());
-        var alphaCutoff = shader.getUniform("AlphaCutoff");
-        if (alphaCutoff != null) {
-            alphaCutoff.set(key.cutoff());
-        }
+        material.upload(shader);
         shader.apply();
 
         bindInstanceData(shader, strideTexels);
@@ -335,6 +352,7 @@ public final class InstanceBatcher {
         // happened by comparing this against the submeshes that queued (RenderPaths.count)
         RenderPaths.countDrawCall();
         shader.clear();
+        material.clearState();
     }
 
     private static void ensureBuffers() {

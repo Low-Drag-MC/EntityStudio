@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
+import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
+import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
@@ -11,7 +14,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
@@ -33,6 +35,8 @@ import org.joml.Matrix4f;
 public final class IrisDrawCall {
 
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
+    /** The shaders already reported as drawn by the pack's entity program — said once, not built per draw. */
+    private static final java.util.Set<String> DEGRADED_SHADERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /**
      * Draws that went out while Iris was building the shadow map, this frame and last.
@@ -46,6 +50,9 @@ public final class IrisDrawCall {
     /** Times this method was ENTERED during the shadow pass, whether or not a draw came out of it. */
     private static int shadowEntries;
     private static int shadowEntriesLastFrame;
+    /** Passes drawn with the pack's glint program — an enchantment glint over a mesh (doc 48 §5.7). */
+    private static int glintDraws;
+    private static int glintDrawsLastFrame;
 
     private IrisDrawCall() {
     }
@@ -67,12 +74,19 @@ public final class IrisDrawCall {
         return shadowEntriesLastFrame;
     }
 
+    /** How many passes went out through the pack's glint program last frame. */
+    public static int glintDrawsLastFrame() {
+        return glintDrawsLastFrame;
+    }
+
     /** Rolls the counters, from the same place {@code RenderPaths} rolls its own. */
     public static void endFrame() {
         shadowDrawsLastFrame = shadowDraws;
         shadowEntriesLastFrame = shadowEntries;
+        glintDrawsLastFrame = glintDraws;
         shadowDraws = 0;
         shadowEntries = 0;
+        glintDraws = 0;
     }
 
     /**
@@ -101,23 +115,47 @@ public final class IrisDrawCall {
                     + "rendering.deformPoolBudgetMiB in entitystudio-client.toml");
             return false;
         }
-        ShaderInstance shader = IrisCompat.entityShader(material.blends());
+        // ⚠️ The pack's program, not the material's: a pack takes over every program it draws with,
+        // vanilla's own included, so what our shader declares here is only which of the pack's
+        // programs it means and which of its textures and colours that program gets (doc 48 §5.3)
+        boolean glint = material.program().pack() == ShaderProgram.PackProgram.GLINT;
+        if (glint && shadowPass) {
+            // a glint lights a surface; it casts nothing — vanilla's never reaches the shadow map, and Iris
+            // has no shadow key for one. Drawn, as far as the caller is concerned: there is nothing to draw.
+            return true;
+        }
+        ShaderInstance shader = glint ? IrisCompat.glintShader() : IrisCompat.entityShader(material.blends());
         if (shader == null) {
             return false;
+        }
+        if (!glint && material.shader() != BuiltinShaders.LIT && material.shader() != BuiltinShaders.LIT_DECAL
+                && DEGRADED_SHADERS.add(material.shader().id())) {
+            IrisCompat.degrade("shader_" + material.shader().id(), "the shader '" + material.shader().id()
+                    + "' is drawn by the pack's entity program — its own GLSL does not run under a pack, only "
+                    + "its main texture and tint reach the screen");
         }
         // ⚠️ Iris masks colour and depth while a shader it does not manage is applied. If that lock
         // is still held, every draw below writes nothing at all — silently, and only under a pack.
         IrisCompat.unlockDepthColorIfLocked();
 
         Minecraft minecraft = Minecraft.getInstance();
-        ResourceLocation texture = material.texture();
+        ResolvedTexture texture = material.packTexture();
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
         material.applyState();
-        RenderSystem.setShaderTexture(0, texture);
+        // ⚠️ A pack samples the mesh's own UVs, with no rectangle to map them into — so an atlas
+        // sprite (an armor trim) reaches it as a texture matrix, which is what a pack's
+        // `gl_TextureMatrix[0] * gl_MultiTexCoord0` reads (Iris fills it from this). A pack that
+        // samples the bare UVs shows the whole atlas there; vanilla's own trims avoid it by writing
+        // remapped UVs into the vertices, which a shared vertex buffer cannot.
+        boolean spriteMatrix = !glint && !texture.isWhole();
+        if (spriteMatrix) {
+            RenderSystem.setTextureMatrix(new Matrix4f()
+                    .translation(texture.u0(), texture.v0(), 0f)
+                    .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
+        }
+        RenderSystem.setShaderTexture(0, texture.texture());
         RenderSystem.setShader(() -> shader);
 
         // ⚠️⚠️⚠️ The subject's transform is folded into ModelViewMat here, which is the OPPOSITE of
@@ -136,7 +174,7 @@ public final class IrisDrawCall {
         shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES, MODEL_VIEW,
                 RenderSystem.getProjectionMatrix(), minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
-        shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(texture).getId());
+        shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(texture.texture()).getId());
 
         var colorModulator = shader.getUniform("ColorModulator");
         if (colorModulator != null) {
@@ -150,16 +188,21 @@ public final class IrisDrawCall {
         int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
         int geometryVertex = slot != null ? slot.offset() : 0;
         boolean drawn = IrisMeshCache.get(mesh, data).draw(section, shader.getId(), geometrySource,
-                geometryVertex, packedLight, packedOverlay, sortedIndices);
+                geometryVertex, packedLight, packedOverlay, sortedIndices, IrisCompat.itemId(material.packItem()));
         if (drawn && shadowPass) {
             shadowDraws++;
         }
+        if (drawn && glint) {
+            glintDraws++;
+        }
 
         shader.clear();
+        if (spriteMatrix) {
+            RenderSystem.resetTextureMatrix();
+        }
         minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
         minecraft.gameRenderer.lightTexture().turnOffLightLayer();
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+        material.clearState();
         return drawn;
     }
 }

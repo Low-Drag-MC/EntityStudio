@@ -1,18 +1,19 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import net.minecraft.client.renderer.ShaderInstance;
-import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterShadersEvent;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.function.Consumer;
-
 /**
- * Registration and availability of the skinning shader (design doc 08 §2.3, §5).
+ * Availability of the GPU drawing path (design doc 08 §2.3, §5): whether the built-in lit shader's
+ * programs exist on this client, for each way a vertex reaches the screen. The programs themselves —
+ * this one and every other registered shader's — are {@link ShaderPrograms}' (doc 48 §5.3).
  *
  * <p>Availability is a first-class question here, not an afterthought. A client running Iris or a
  * shader pack replaces the core shaders wholesale, and Sodium can take over parts of entity
@@ -23,20 +24,6 @@ import java.util.function.Consumer;
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class ESShaders {
-
-    @Nullable
-    private static ShaderInstance skinned;
-    @Nullable
-    private static ShaderInstance instanced;
-    @Nullable
-    private static ShaderInstance mesh;
-    @Nullable
-    private static ShaderInstance meshInstanced;
-    @Nullable
-    private static ShaderInstance deformed;
-    @Nullable
-    private static ShaderInstance deformedInstanced;
-    private static boolean attempted;
 
     private ESShaders() {
     }
@@ -54,91 +41,53 @@ public final class ESShaders {
         // client lands in is otherwise invisible: every one of them draws the same picture, and the
         // only symptom of landing a tier low is a frame time nobody compares against anything.
         GlCaps.description();
-        attempted = true;
-        // Four programs, two axes: is the geometry deformed as it is drawn, and is this one subject
-        // or a crowd. They share one fragment shader, because what differs is entirely a question of
-        // where a vertex position comes from.
-        register(event, "es_mesh", ESVertexFormats.MESH, shader -> mesh = shader);
-        register(event, "es_mesh_instanced", ESVertexFormats.MESH, shader -> meshInstanced = shader);
-        register(event, "es_skinned", ESVertexFormats.SKINNED, shader -> skinned = shader);
-        register(event, "es_skinned_instanced", ESVertexFormats.SKINNED, shader -> instanced = shader);
-        // ⚠️ These two are GLSL 4.30 — they read the deformation pool as a storage buffer — so on a
-        // client without compute they simply fail to link and stay null, which is the same answer
-        // GlCaps gives and reaches the same fallback.
-        if (GlCaps.canDeformOnGpu()) {
-            register(event, "es_deformed", ESVertexFormats.DEFORMED, shader -> deformed = shader);
-            register(event, "es_deformed_instanced", ESVertexFormats.DEFORMED,
-                    shader -> deformedInstanced = shader);
-        }
+        // every shader's programs are thrown away (the GLSL may have changed), and the lit ones are
+        // built again now, with this reload's resources, so a broken GPU path is reported at load
+        ShaderPrograms.rebuild(event.getResourceProvider());
     }
 
-    /**
-     * Registers one shader, reporting availability honestly.
-     *
-     * <p>{@code ShaderInstance} hands back an instance whose program the driver refused to LINK, and
-     * every draw with it then fails silently with {@code GL_INVALID_OPERATION}. Asking GL for the
-     * link status is what makes the fallback actually trigger.
-     */
-    private static void register(RegisterShadersEvent event, String name,
-                                 com.mojang.blaze3d.vertex.VertexFormat format,
-                                 Consumer<ShaderInstance> sink) {
-        try {
-            event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, name),
-                            format),
-                    instance -> {
-                        int linked = org.lwjgl.opengl.GL20.glGetProgrami(instance.getId(),
-                                org.lwjgl.opengl.GL20.GL_LINK_STATUS);
-                        if (linked == org.lwjgl.opengl.GL11.GL_TRUE) {
-                            sink.accept(instance);
-                            EntityStudio.LOGGER.info("[studio] shader '{}' ready", name);
-                        } else {
-                            EntityStudio.LOGGER.warn("[studio] shader '{}' did not link: {}", name,
-                                    org.lwjgl.opengl.GL20.glGetProgramInfoLog(instance.getId()));
-                        }
-                    });
-        } catch (Exception e) {
-            EntityStudio.LOGGER.warn("[studio] shader '{}' unavailable", name, e);
-        }
+    @Nullable
+    private static ShaderInstance lit(ShaderPrograms.Variant variant) {
+        return ShaderPrograms.get(BuiltinShaders.LIT, variant);
     }
 
     @Nullable
     public static ShaderInstance instanced() {
-        return instanced;
+        return lit(ShaderPrograms.Variant.SKINNED_INSTANCED);
     }
 
     @Nullable
     public static ShaderInstance skinned() {
-        return skinned;
+        return lit(ShaderPrograms.Variant.SKINNED);
     }
 
     /** Rigid geometry, one subject per draw. */
     @Nullable
     public static ShaderInstance mesh() {
-        return mesh;
+        return lit(ShaderPrograms.Variant.RIGID);
     }
 
     /** Rigid geometry, a crowd per draw. */
     @Nullable
     public static ShaderInstance meshInstanced() {
-        return meshInstanced;
+        return lit(ShaderPrograms.Variant.RIGID_INSTANCED);
     }
 
     /** Already-deformed geometry from the pool, one subject per draw. */
     @Nullable
     public static ShaderInstance deformed() {
-        return deformed;
+        return lit(ShaderPrograms.Variant.DEFORMED);
     }
 
     /** Already-deformed geometry from the pool, a crowd per draw. */
     @Nullable
     public static ShaderInstance deformedInstanced() {
-        return deformedInstanced;
+        return lit(ShaderPrograms.Variant.DEFORMED_INSTANCED);
     }
 
     /** Whether a draw can consume the deformation pool at all — both halves, or neither. */
     public static boolean canDrawDeformed() {
-        return deformed != null && deformedInstanced != null;
+        return deformed() != null && deformedInstanced() != null;
     }
 
     /**
@@ -149,7 +98,6 @@ public final class ESShaders {
      * even though the character around it is skinned, and half a model is worse than a slow one.
      */
     public static boolean isAvailable() {
-        return skinned != null && mesh != null;
+        return skinned() != null && mesh() != null;
     }
-
 }

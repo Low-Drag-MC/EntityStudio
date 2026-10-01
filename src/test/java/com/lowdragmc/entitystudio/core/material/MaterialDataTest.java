@@ -87,7 +87,7 @@ class MaterialDataTest {
         MaterialData player = MaterialData.player();
         assertEquals(MaterialData.PLAYER, player.name());
         assertTrue(player.usesPlayerSkin());
-        assertTrue(player.baseColor().isEngineSource());
+        assertTrue(player.baseColor().isSource());
         assertEquals(BlendMode.CUTOUT, player.blend(), "the skin's transparent layer is cut, not blended");
         assertFalse(player.twoSided());
     }
@@ -110,6 +110,6 @@ class MaterialDataTest {
         assertEquals(MaterialValue.texture(""), MaterialValue.texture(TextureBinding.NONE));
         assertThrows(IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.VEC3, new float[]{1f}));
         assertThrows(IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.TEXTURE, new float[0]));
-        assertNull(BuiltinShaders.byId("nope"));
+        assertNull(Shaders.byId("nope"));
     }
 }

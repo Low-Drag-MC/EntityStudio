@@ -489,7 +489,8 @@ public class WitheredGasScenario implements UIScenario {
         var reticle = reticle(ctx);
         var ring = reticle == null || reticle.owner() == null ? null : reticle.owner().root()
                 .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
-        var material = ring == null ? null : ring.materialForSlot(0);
+        var material = ring == null || !(ring.materialForSlot(0) instanceof com.lowdragmc.entitystudio.core.material
+                .MaterialData data) ? null : ring.withParameterValues(data);
         float[] tint = material == null ? null : material.tint();
         ctx.log("tint " + (tint == null ? null : java.util.Arrays.toString(tint)));
         return tint != null && Math.abs(tint[0] - expected.x) < 1e-3f && Math.abs(tint[1] - expected.y) < 1e-3f

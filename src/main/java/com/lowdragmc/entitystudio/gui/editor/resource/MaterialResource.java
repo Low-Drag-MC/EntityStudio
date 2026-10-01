@@ -1,11 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
+import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.client.render.TextureSources;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -23,8 +28,8 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 
-/** Project container for {@link MaterialData} assets (.esmat payloads). */
-public class MaterialResource extends Resource<MaterialData> {
+/** Project container for {@link Material} assets — every kind of material (design doc 48 §5.2). */
+public class MaterialResource extends Resource<Material> {
     public static final MaterialResource INSTANCE = new MaterialResource();
 
     @Override
@@ -38,24 +43,29 @@ public class MaterialResource extends Resource<MaterialData> {
     }
 
     /**
-     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin, and
-     * {@link MaterialData#WORLD_UI}, the object's World UI. Built-ins for the reason the built-in
-     * inputs are: they exist whether or not any code has run, cannot be deleted out from under a
-     * prefab that names them, and resolve on a client that never opened the editor.
+     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin;
+     * {@link MaterialData#WORLD_UI}, the object's World UI; one {@code es:equipped_armor} material per
+     * armor slot; and the enchantment glint. Built-ins for the reason the built-in inputs are: they
+     * exist whether or not any code has run, cannot be deleted out from under a prefab that names them,
+     * and resolve on a client that never opened the editor.
      */
     @Override
-    public void buildBuiltin(BuiltinResourceProvider<MaterialData> provider) {
+    public void buildBuiltin(BuiltinResourceProvider<Material> provider) {
         provider.addResource(MaterialData.PLAYER, MaterialData.player());
         provider.addResource(MaterialData.WORLD_UI, MaterialData.worldUi());
+        for (ArmorSlot slot : ArmorSlot.values()) {
+            provider.addResource(RuntimeMaterials.ARMOR.get(slot), RuntimeMaterials.armor(slot));
+        }
+        provider.addResource(RuntimeMaterials.ENCHANT_GLINT, RuntimeMaterials.enchantGlint());
     }
 
     @Override
-    public Tag serializeResource(MaterialData material, HolderLookup.Provider provider) {
+    public Tag serializeResource(Material material, HolderLookup.Provider provider) {
         return MaterialCodec.write(material);
     }
 
     @Override
-    public MaterialData deserializeResource(Tag tag, HolderLookup.Provider provider) {
+    public Material deserializeResource(Tag tag, HolderLookup.Provider provider) {
         if (tag instanceof CompoundTag compound) {
             return MaterialCodec.read(compound);
         }
@@ -67,7 +77,7 @@ public class MaterialResource extends Resource<MaterialData> {
      * {@code +} creates a material and a double-click edits one — see {@link MaterialAssetContainer}.
      */
     @Override
-    public ResourceProviderContainer<MaterialData> createResourceProviderContainer(IResourceProvider<MaterialData> provider) {
+    public ResourceProviderContainer<Material> createResourceProviderContainer(IResourceProvider<Material> provider) {
         return new MaterialAssetContainer(provider);
     }
 
@@ -81,7 +91,7 @@ public class MaterialResource extends Resource<MaterialData> {
     }
 
     @Override
-    public void importFile(ResourceImportContext<MaterialData> context) {
+    public void importFile(ResourceImportContext<Material> context) {
         if (ModelImport.canImport(context.getFile())) {
             ModelImportDialog.importInto(context, ImportedKind.MATERIAL);
         } else {
@@ -89,17 +99,22 @@ public class MaterialResource extends Resource<MaterialData> {
         }
     }
 
-    /** The stale-texture case self-heals: a reimport rewrites the cache files and the tile is rebuilt. */
-    static IGuiTexture previewTexture(@Nullable MaterialData material) {
-        if (material == null) {
+    /**
+     * A shader material's tile is its base colour; any other kind draws what the game decides at the
+     * draw, so its tile is the kind's icon. The stale-texture case self-heals: a reimport rewrites the
+     * cache files and the tile is rebuilt.
+     */
+    static IGuiTexture previewTexture(@Nullable Material asset) {
+        if (!(asset instanceof MaterialData material)) {
             return Icons.MATERIAL;
         }
         int tint = colorARGB(material.tint());
         if (material.baseColor().isEmpty()) {
             return new ColorRectTexture(tint);
         }
-        // a tile has no wearer: an engine source answers for the person looking, as the preview does
-        return SpriteTexture.of(TextureSources.resolve(material.baseColor(), null, null)).setColor(tint);
+        // a tile has no wearer: a source answers for the person looking, as the preview does
+        return SpriteTexture.of(TextureSourceResolvers.resolve(material.baseColor(),
+                MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE).texture()).setColor(tint);
     }
 
     private static int colorARGB(float[] rgba) {

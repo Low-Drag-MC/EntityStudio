@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
@@ -111,7 +111,7 @@ public enum ImportedKind {
         return switch (this) {
             case SKELETON -> SkeletonCodec.write((Skeleton) asset);
             case MESH -> MeshCodec.write((Mesh) asset);
-            case MATERIAL -> MaterialCodec.write((MaterialData) asset);
+            case MATERIAL -> MaterialCodec.write((Material) asset);
             case ANIMATION -> ClipCodec.write((Clip) asset);
         };
     }

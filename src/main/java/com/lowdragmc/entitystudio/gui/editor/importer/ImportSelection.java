@@ -155,7 +155,7 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
                     continue;
                 }
                 TextureBinding binding = value.asTexture();
-                if (!binding.isEmpty() && !binding.isEngineSource()) {
+                if (binding.isNamed()) {
                     used.add(binding.ref());
                 }
             }

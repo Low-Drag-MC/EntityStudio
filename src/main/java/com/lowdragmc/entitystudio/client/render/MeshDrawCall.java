@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -10,7 +12,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL20;
@@ -80,14 +81,19 @@ public final class MeshDrawCall {
         // the same picture; only the second and third differ in what they are for.
         boolean fromPool = slot != null;
         boolean deformInShader = !fromPool && palette != null;
-        ShaderInstance shader = fromPool ? ESShaders.deformed()
-                : deformInShader ? ESShaders.skinned() : ESShaders.mesh();
-        if (shader == null) {
-            return false;
-        }
         MeshRenderData.Binding binding = fromPool ? MeshRenderData.Binding.DEFORMED
                 : deformInShader ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
-        ResourceLocation texture = material.texture();
+        ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(binding, false);
+        // the pass's own shader; one whose program could not be built is drawn plain rather than lost
+        ShaderInstance own = ShaderPrograms.get(material.shader(), variant);
+        if (own == null) {
+            material = material.asLit(MaterialDrawContext.NONE);
+            own = ShaderPrograms.get(material.shader(), variant);
+        }
+        if (own == null) {
+            return false;
+        }
+        ShaderInstance shader = own;
         Minecraft minecraft = Minecraft.getInstance();
         // The light map and overlay have to be switched ON, not merely read: they are textures
         // vanilla binds around a render pass, and outside that pass unit 2 holds whatever was
@@ -97,13 +103,10 @@ public final class MeshDrawCall {
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
 
         // Set explicitly because we are not going through a RenderType — which is also what lets
-        // the material's own blend mode and two-sidedness be honoured at all: a RenderType is a
-        // fixed bundle, and those two are exactly what it fixes.
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
+        // the material's own blend mode and two-sidedness, and its shader's depth state, be honoured
+        // at all: a RenderType is a fixed bundle, and those are exactly what it fixes.
         material.applyState();
 
-        RenderSystem.setShaderTexture(0, texture);
         RenderSystem.setShader(() -> shader);
 
         // Let vanilla populate the uniforms it owns — samplers, matrices, fog, colour modulator —
@@ -115,7 +118,8 @@ public final class MeshDrawCall {
                 minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
 
-        shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(texture).getId());
+        // the pass's textures and parameter values, every one of them — the program is shared
+        material.upload(shader);
         // ⚠️ The subject's transform goes in its OWN uniform rather than being multiplied into
         // ModelViewMat. Folded in, the draw lands in the right place but the shader's `Position` is
         // still in the model's own space — and that is what the fog distance is computed from, so a
@@ -128,10 +132,6 @@ public final class MeshDrawCall {
         var vertexColor = shader.getUniform("VertexColor");
         if (vertexColor != null) {
             vertexColor.set(material.r(), material.g(), material.b(), material.a());
-        }
-        var alphaCutoff = shader.getUniform("AlphaCutoff");
-        if (alphaCutoff != null) {
-            alphaCutoff.set(material.cutoff());
         }
         var lightCoord = shader.getUniform("LightCoord");
         if (lightCoord != null) {
@@ -164,8 +164,7 @@ public final class MeshDrawCall {
         // symmetric teardown: leaving these on is what corrupted the terrain behind the entities
         minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
         minecraft.gameRenderer.lightTexture().turnOffLightLayer();
-        RenderSystem.enableCull();
-        RenderSystem.disableBlend();
+        material.clearState();
         return true;
     }
 
