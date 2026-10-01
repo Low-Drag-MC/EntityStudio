@@ -79,6 +79,16 @@ public final class GraphAuthoring {
     }
 
     /**
+     * A {@code Create Event} naming this graph's {@code Custom Script Event} {@code event} — what a timer's Event pin
+     * takes; its {@code event} output is the value, its {@code p0}, {@code p1}… the event's parameters.
+     */
+    public static NodeModel addCreateEvent(CustomGraphModelImpl model, String event, Vector2f position) {
+        NodeModel node = addNode(model, EsLatentNodes.CreateEvent.class, position);
+        setOption(node, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, event);
+        return node;
+    }
+
+    /**
      * A {@code Set Movement Input} writing {@code fields} — placed the way the editor places one: the node, its
      * input block, then the fields ticked, which is what gives it its pins (each named as
      * {@link EsInputNodes.SetMovementInput#pinId} says).

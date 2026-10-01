@@ -176,9 +176,10 @@ public final class EventEntriesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsScriptNodes.BeginPlay.class,
                 new Vector2f(0, 0));
-        NodeModel timer = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(300, 0));
-        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "pulse");
+        NodeModel timer = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class, "setTimerByEvent", new Vector2f(300, 0));
+        GraphAuthoring.wire(model, GraphAuthoring.addCreateEvent(model, "pulse", new Vector2f(100, 150)), "event",
+                timer, "event");
         GraphAuthoring.setInputConstant(timer, "time", 1f);
         GraphAuthoring.setInputConstant(timer, "looping", true);
         GraphAuthoring.wire(model, begin, "next", timer, "trigger");

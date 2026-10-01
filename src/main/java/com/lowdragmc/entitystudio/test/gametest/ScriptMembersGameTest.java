@@ -600,6 +600,7 @@ public final class ScriptMembersGameTest {
     private static final List<Class<?>> OURS = List.of(ColliderComponent.class, Body.class, CollisionLease.class,
             WorldUIComponent.class, MeshRendererBase.class, FxPlayer.class, FxHandle.class, ESTimers.class,
             com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary.class,
+            com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class,
             ScriptContext.class, ESObject.class, ESTransform.class, ESComponent.class, BoundEvents.class,
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
             WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,

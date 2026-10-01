@@ -13,8 +13,8 @@ import java.util.Objects;
  * <b>The timers of one prefab tree — Unreal's {@code FTimerManager}, one per tree as Unreal keeps
  * one per world</b> (design doc 24 §14.3).
  *
- * <p>This is the Java API; the {@code Delay} and {@code Set Timer by Event} script nodes are thin
- * shells over it and its steering and asking methods are script functions themselves, so a component
+ * <p>This is the Java API; the {@code Delay} functions and {@code TimerLibrary}'s {@code Set Timer by Event} are
+ * thin shells over it and its steering and asking methods are script functions themselves, so a component
  * written in Java schedules exactly what a blueprint does, in one line:
  * <pre>{@code
  * timers().set(this, 1.5f, this::explode);                 // once, in a second and a half
@@ -60,20 +60,27 @@ public final class ESTimers {
     private static final class Timer {
         final int id;
         final Object owner;
+        /** What the owner set it for — another timer set for the same replaces it; null for none. */
+        @Nullable
+        final Object key;
         final Runnable callback;
         final float rate;
         final boolean looping;
+        final boolean maxOncePerTick;
         float remaining;
         float elapsed;
         boolean paused;
         boolean cleared;
 
-        Timer(int id, Object owner, Runnable callback, float rate, boolean looping, float firstDelay) {
+        Timer(int id, Object owner, @Nullable Object key, Runnable callback, float rate, boolean looping,
+              boolean maxOncePerTick, float firstDelay) {
             this.id = id;
             this.owner = owner;
+            this.key = key;
             this.callback = callback;
             this.rate = rate;
             this.looping = looping;
+            this.maxOncePerTick = maxOncePerTick;
             this.remaining = firstDelay;
         }
     }
@@ -102,12 +109,40 @@ public final class ESTimers {
      *         {@link #setForNextTick}
      */
     public Handle set(Object owner, float rate, boolean looping, float firstDelay, Runnable callback) {
+        return set(owner, null, rate, looping, false, firstDelay, callback);
+    }
+
+    /**
+     * The same, with Unreal's other two timer parameters ({@code FTimerManagerTimerParameters}):
+     * <ul>
+     *   <li>{@code key}: what the owner sets it for — a timer the owner already set for an equal key is cleared
+     *       first, as Unreal's {@code Set Timer by Event} resets the timer already set for the same delegate
+     *       ({@code KismetSystemLibrary.cpp:752-753}, {@code K2_FindDynamicTimerHandle}). Null for none: every call is
+     *       a timer of its own. A rate that is not above zero still clears the old one, and sets nothing.</li>
+     *   <li>{@code maxOncePerTick}: a looping timer whose rate is shorter than a tick fires once in a tick that it
+     *       came due in several times — Unreal's {@code bMaxOncePerFrame}; without it, it fires as many times as it
+     *       came due, as Unreal's does ({@code TimerManager.cpp:1235-1237}). Its next firing is set from all of them
+     *       either way, so it does not fall behind.</li>
+     * </ul>
+     */
+    public Handle set(Object owner, @Nullable Object key, float rate, boolean looping, boolean maxOncePerTick,
+                      float firstDelay, Runnable callback) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(callback, "callback");
+        if (key != null) {
+            for (int i = timers.size() - 1; i >= 0; i--) {
+                Timer old = timers.get(i);
+                if (old.owner == owner && key.equals(old.key)) {
+                    old.cleared = true;
+                    timers.remove(i);
+                }
+            }
+        }
         if (!(rate > 0f)) {
             return Handle.NONE;
         }
-        Timer timer = new Timer(nextId++, owner, callback, rate, looping, firstDelay >= 0f ? firstDelay : rate);
+        Timer timer = new Timer(nextId++, owner, key, callback, rate, looping, maxOncePerTick,
+                firstDelay >= 0f ? firstDelay : rate);
         timers.add(timer);
         return new Handle(timer.id);
     }
@@ -124,7 +159,7 @@ public final class ESTimers {
     public Handle setForNextTick(Object owner, Runnable callback) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(callback, "callback");
-        Timer timer = new Timer(nextId++, owner, callback, 0f, false, 0f);
+        Timer timer = new Timer(nextId++, owner, null, callback, 0f, false, false, 0f);
         timers.add(timer);
         return new Handle(timer.id);
     }
@@ -320,21 +355,34 @@ public final class ESTimers {
             if (timer.cleared) {
                 continue;   // a callback earlier in this pass cleared it
             }
+            int calls = 1;
             if (timer.looping) {
-                timer.remaining += timer.rate;
+                // as many times as it came due — a rate shorter than the tick — and re-armed from all of them, as
+                // Unreal's CallCount (TimerManager.cpp:1235-1237, 1348)
+                calls = Math.max(1, (int) ((DUE_EPSILON - timer.remaining) / timer.rate) + 1);
+                timer.remaining += calls * timer.rate;
                 timer.elapsed = 0f;
+                if (timer.maxOncePerTick) {
+                    calls = 1;
+                }
             } else {
                 timer.cleared = true;
                 timers.remove(timer);
             }
-            try {
-                timer.callback.run();
-            } catch (RuntimeException e) {
-                WarnOnce.warn("timer-threw:" + timer.owner.getClass().getName(),
-                        "a timer of {} threw and was cleared: {}", timer.owner, e.toString());
-                if (!timer.cleared) {
-                    timer.cleared = true;
-                    timers.remove(timer);
+            for (int call = 0; call < calls; call++) {
+                try {
+                    timer.callback.run();
+                } catch (RuntimeException e) {
+                    WarnOnce.warn("timer-threw:" + timer.owner.getClass().getName(),
+                            "a timer of {} threw and was cleared: {}", timer.owner, e.toString());
+                    if (!timer.cleared) {
+                        timer.cleared = true;
+                        timers.remove(timer);
+                    }
+                }
+                // cleared, paused or set again by its own callback: Unreal stops calling it too
+                if (timer.cleared || timer.paused) {
+                    break;
                 }
             }
         }

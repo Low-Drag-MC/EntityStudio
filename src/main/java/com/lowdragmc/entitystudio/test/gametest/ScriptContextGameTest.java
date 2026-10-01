@@ -749,12 +749,13 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(call, "p0", 3f);
         GraphAuthoring.setInputConstant(call, "p1", "x");
         GraphAuthoring.wire(model, begin, "next", call, "trigger");
-        NodeModel timer = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(400, 0));
-        GraphAuthoring.setOption(timer, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "hit");
+        NodeModel timer = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class, "setTimerByEvent", new Vector2f(400, 0));
+        NodeModel later = GraphAuthoring.addCreateEvent(model, "hit", new Vector2f(400, 150));
+        GraphAuthoring.wire(model, later, "event", timer, "event");
         GraphAuthoring.setInputConstant(timer, "time", 0.1f);
-        GraphAuthoring.setInputConstant(timer, "p0", 7f);
-        GraphAuthoring.setInputConstant(timer, "p1", "t");
+        GraphAuthoring.setInputConstant(later, "p0", 7f);
+        GraphAuthoring.setInputConstant(later, "p1", "t");
         GraphAuthoring.wire(model, call, "next", timer, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -955,11 +956,11 @@ public final class ScriptContextGameTest {
     public static void aCallerSavedBeforeItsEventKeepsItsPinsWiresAndConstantsThroughALoad(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        // the caller first, then the timer, then the event they name
+        // the caller first, then a Create Event, then the event they name
         NodeModel call = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(0, 0));
         NodeModel timer = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(0, 200));
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CreateEvent.class, new Vector2f(0, 200));
         NodeModel hit = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
         GraphAuthoring.setOption(hit, "name", "hit");
@@ -983,7 +984,7 @@ public final class ScriptContextGameTest {
             if (node instanceof ICustomNodeModel custom && node instanceof NodeModel nodeModel) {
                 if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent) {
                     callAgain = nodeModel;
-                } else if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent) {
+                } else if (custom.getNode() instanceof com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CreateEvent) {
                     timerAgain = nodeModel;
                 }
             }
@@ -1435,13 +1436,14 @@ public final class ScriptContextGameTest {
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
 
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel setTimer = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.SetTimerByEvent.class, new Vector2f(200, 0));
-        GraphAuthoring.setOption(setTimer, "event", "pulse");
+        NodeModel setTimer = GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class, "setTimerByEvent", new Vector2f(200, 0));
+        GraphAuthoring.wire(model, GraphAuthoring.addCreateEvent(model, "pulse", new Vector2f(0, 150)), "event",
+                setTimer, "event");
         GraphAuthoring.setInputConstant(setTimer, "time", 0.1f);
         GraphAuthoring.setInputConstant(setTimer, "looping", true);
         GraphAuthoring.wire(model, begin, "next", setTimer, "trigger");
-        NodeModel keepHandle = setFrom(model, "handle", setTimer, "handle", 400, 0);
+        NodeModel keepHandle = setFrom(model, "handle", setTimer, MemberNodes.RESULT, 400, 0);
         GraphAuthoring.wire(model, setTimer, "next", keepHandle, "trigger");
         NodeModel greet = GraphAuthoring.addNode(model,
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(600, 0));

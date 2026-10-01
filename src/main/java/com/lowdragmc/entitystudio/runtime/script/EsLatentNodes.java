@@ -1,14 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
-import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -320,39 +319,38 @@ public final class EsLatentNodes {
         return args;
     }
 
-    // ---- timers by handle (Unreal's Set Timer by Event and the handle nodes) ----
+    /** The same, read where a pure node is worked out. */
+    static Map<String, Object> readParameterInputs(EvalContext ctx, List<EventParams.Param> params) {
+        Map<String, Object> args = new LinkedHashMap<>();
+        for (int i = 0; i < params.size(); i++) {
+            args.put(params.get(i).name(), ctx.getInputRaw(EventParams.portId(i)));
+        }
+        return args;
+    }
+
+    // ---- an event as a value (Unreal's Create Event) ----
 
     /**
-     * Sets a timer on the tree that runs the script's {@code Custom Script Event} named {@code event}
-     * when it fires — Unreal's {@code Set Timer by Event}. {@code handle} is what the other timer
-     * nodes take; a time that is not above zero sets nothing and answers no handle.
+     * <b>Create Event</b> — one of this script's {@code Custom Script Event}s as a value, for a function that runs it
+     * later: Unreal's {@code Create Event} ({@code K2Node_CreateDelegate}), whose red pin feeds {@code Set Timer by
+     * Event}'s. Graph language, as Unreal's is: what it names is declared in this graph.
      *
-     * <p>⚠️ The event is picked, not wired as Unreal's red pin is: the parameter pins here are the picked
-     * event's, captured when the timer is set, and pins cannot follow a wire. Unreal's timer delegate
-     * takes no parameters at all.
+     * <p>Ours: the picked event's parameter pins, read when the value is made — when the function it is wired into
+     * runs — and handed to the event every time it is run, what Unreal's C++ binds as a payload. Unreal's timer
+     * delegate takes no parameters.
      */
-    @NodeAttribute(name = "es_set_timer_by_event", group = GROUP, graphTypes = EsScriptGraph.class)
-    public static class SetTimerByEvent extends AnnotatedNode implements CustomScriptEventCaller {
+    @NodeAttribute(name = "es_create_event", group = GROUP, graphTypes = EsScriptGraph.class)
+    public static class CreateEvent extends AnnotatedNode implements CustomScriptEventCaller {
 
-        @ExecInputPort
-        public ExecutionFlow trigger;
-        @InputPort
-        public float time = 1f;
-        @InputPort
-        public boolean looping = false;
-        @InputPort
-        public float firstDelay = -1f;
-        @ExecOutputPort
-        public ExecutionFlow next;
         @OutputPort
-        public ESTimers.Handle handle;
+        public ScriptEventRef event;
 
         @Override
         public String eventName() {
             return optionValue(CallCustomScriptEvent.EVENT_OPTION, String.class, "");
         }
 
-        /** Always this script's own. */
+        /** Always this script's own — Unreal's binds a function of the blueprint it is in. */
         @Override
         public String scriptRef() {
             return "";
@@ -363,7 +361,6 @@ public final class EsLatentNodes {
             return optionValue(CallCustomScriptEvent.MIRROR_OPTION, String.class, "");
         }
 
-        /** This script's events only — Unreal's takes a delegate of the blueprint it is in. */
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             defineEventOptions(ctx, null, () -> graphOf(this));
@@ -375,24 +372,17 @@ public final class EsLatentNodes {
         }
 
         @Override
-        public void execute(ExecContext ctx) {
+        public void evaluate(EvalContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
             LatentHost host = context == null ? null : context.latent();
-            ESTimers timers = host == null ? null : host.timers();
-            ESTimers.Handle set = ESTimers.Handle.NONE;
             String name = ctx.getOption(CallCustomScriptEvent.EVENT_OPTION, String.class, "");
-            if (timers == null) {
-                WarnOnce.warn("latent-no-host:Set Timer by Event:" + (context == null ? "?" : context.owner()),
-                        "Set Timer by Event needs a script component to run on; it does nothing here");
-            } else if (!name.isEmpty()) {
-                // read now, handed over on every firing: what the pins said when the timer was set
-                Map<String, Object> captured = readParameterInputs(ctx,
-                        paramsFor("", graphOf(this), name, ctx.getOption(CallCustomScriptEvent.MIRROR_OPTION, String.class, "")));
-                set = timers.set(host.timerOwner(), ctx.getFloat("time", 1f), ctx.getBool("looping", false),
-                        ctx.getFloat("firstDelay", -1f), () -> host.callCustomScriptEvent(name, captured));
+            if (host == null || name == null || name.isEmpty()) {
+                ctx.setOutput("event", ScriptEventRef.NONE);
+                return;
             }
-            ctx.setOutput("handle", set);
-            ctx.flow("next");
+            Map<String, Object> args = readParameterInputs(ctx, paramsFor("", graphOf(this), name,
+                    ctx.getOption(CallCustomScriptEvent.MIRROR_OPTION, String.class, "")));
+            ctx.setOutput("event", new ScriptEventRef(host, name, args));
         }
     }
 

@@ -46,6 +46,11 @@ public final class EsScriptTypeHandles {
     public static final TypeHandle TARGET = TypeHandleHelpers.fromType(ESTarget.class, "ES Target");
     /** A timer on the tree, by handle — what {@code Set Timer by Event} returns and {@code Clear Timer} takes. */
     public static final TypeHandle TIMER = TypeHandleHelpers.fromType(ESTimers.Handle.class, "Timer Handle");
+    /**
+     * One of a script's events, to run later — Unreal's delegate pin: what {@code Create Event} makes and
+     * {@code Set Timer by Event} takes. Wired only, as Unreal's red pin is.
+     */
+    public static final TypeHandle EVENT_REF = TypeHandleHelpers.fromType(ScriptEventRef.class, "Event");
     /** One thing a trace or a sweep met — Unreal's {@code FHitResult} (doc 41 §5.2). */
     public static final TypeHandle HIT_RESULT = TypeHandleHelpers.fromType(
             com.lowdragmc.entitystudio.runtime.collision.HitResult.class, "Hit Result");
@@ -146,6 +151,8 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(TARGET, 0xFF7FC2BE);
         TypeHandleHelpers.setCustomConfigurable(TARGET, OWN_TARGET);
         TypeHandleHelpers.setCustomColor(TIMER, 0xFFD9B36F);
+        // Unreal's delegate red
+        TypeHandleHelpers.setCustomColor(EVENT_REF, 0xFFFF3838);
         TypeHandleHelpers.setCustomColor(HIT_RESULT, 0xFF6FD1C8);
         TypeHandleHelpers.setCustomColor(OVERLAP_RESULT, 0xFF6FC0D1);
         TypeHandleHelpers.setCustomColor(COLLISION_LEASE, 0xFF8FD16F);

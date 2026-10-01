@@ -98,6 +98,9 @@ public class ScriptEventParamsScenario implements UIScenario {
             // Stop All Montages…), and a node that wide at its saved place covered the + a click is aimed at
             nodeOf(ctx, com.lowdragmc.entitystudio.runtime.script.member.MemberNodes.CallTask.class).setPosition(
                     container.worldToLocalLayoutOffset(new Vector2f(view.getPositionX() + 60f, view.getPositionY() + 520f)));
+            // and the Create Event below everything a click is aimed at: nothing here clicks it, its pins are read
+            createEventModel(ctx).setPosition(container.worldToLocalLayoutOffset(new Vector2f(
+                    view.getPositionX() + 420f, view.getPositionY() + 1000f)));
             view.clearAllSelected();
             view.addSelected(eventModel(ctx));
         }).settleMs(500)
@@ -236,6 +239,13 @@ public class ScriptEventParamsScenario implements UIScenario {
                     ctx.log("event candidates = " + names);
                     return names.contains(EVENT);
                 })
+                .check("and so does the Create Event's", ctx -> {
+                    int dropdowns = eventDropdownsOnBodies(ctx);
+                    ctx.log("event dropdowns on bodies = " + dropdowns);
+                    return dropdowns == 2;
+                })
+                .check("which names the event", ctx -> EVENT.equals(((EsLatentNodes.CreateEvent)
+                        ((ICustomNodeModel) createEventModel(ctx)).getNode()).eventName()))
                 // ⚠️ On the node's BODY. The same controls are drawn a second time in the graph's
                 // floating Inspector while the node is selected, so "exactly one" is asked of the
                 // body's copies, and every gesture below is aimed at those.
@@ -254,6 +264,7 @@ public class ScriptEventParamsScenario implements UIScenario {
                         // unless the list does it: this is the path an author's edit takes.
                         .check("the event has an output p0", ctx -> eventModel(ctx).getOutputsById().containsKey("p0"))
                         .check("and the caller across the graph an input p0", ctx -> callModel(ctx).getInputsById().containsKey("p0"))
+                        .check("and the Create Event one as well", ctx -> createEventModel(ctx).getInputsById().containsKey("p0"))
                         .check("and a row to type in", ctx -> bodyCount(ctx, "#es_param_name") == 1));
 
         s.step("wire the event's pin to the caller's, to see it survive a rename", ctx -> {
@@ -286,6 +297,8 @@ public class ScriptEventParamsScenario implements UIScenario {
                                 "damage".equals(eventModel(ctx).getOutputsById().get("p0").getDisplayName().getString()))
                         .check("the caller's pin too", ctx ->
                                 "damage".equals(callModel(ctx).getInputsById().get("p0").getDisplayName().getString()))
+                        .check("and the Create Event's", ctx -> "damage".equals(
+                                createEventModel(ctx).getInputsById().get("p0").getDisplayName().getString()))
                         // the wire itself, by its ends — the list keeps a hole where a deleted wire was
                         .check("and the wire between them is still there", ctx -> {
                             var from = eventModel(ctx).getOutputsById().get("p0");
@@ -309,7 +322,8 @@ public class ScriptEventParamsScenario implements UIScenario {
                 .group("the parameter is gone from the declaration and from both nodes", g -> g
                         .check("the event declares nothing again", ctx -> event(ctx).params().isEmpty())
                         .check("its pin went", ctx -> !eventModel(ctx).getOutputsById().containsKey("p0"))
-                        .check("and the caller's with it", ctx -> !callModel(ctx).getInputsById().containsKey("p0")));
+                        .check("and the caller's with it", ctx -> !callModel(ctx).getInputsById().containsKey("p0"))
+                        .check("and the Create Event's", ctx -> !createEventModel(ctx).getInputsById().containsKey("p0")));
 
         // ⚠️ Reported from a real session as "still a text box": the montage pin's control has to be
         // USED, not merely identified — clicked on the node body, and a selector dialog has to come up.
@@ -576,6 +590,8 @@ public class ScriptEventParamsScenario implements UIScenario {
         ESGameTestHelpers.setOption(call, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, EVENT);
         ESGameTestHelpers.wire(model, event, "next", call, "trigger");
         call.setPosition(new Vector2f(700, 0));
+        // a Create Event naming it too: the other node that carries the event's parameters as its own pins
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addCreateEvent(model, EVENT, new Vector2f(700, 300));
         // a Play Montage, for the montage pin's control — see the group that selects it
         NodeModel play = ESGameTestHelpers.playMontage(model, 0, 500);
         // ⚠️ With a montage chosen, as every saved node in the field has: a constant that has been
@@ -656,6 +672,23 @@ public class ScriptEventParamsScenario implements UIScenario {
 
     private static NodeModel callModel(TestContext ctx) {
         return nodeOf(ctx, EsLatentNodes.CallCustomScriptEvent.class);
+    }
+
+    private static NodeModel createEventModel(TestContext ctx) {
+        return nodeOf(ctx, EsLatentNodes.CreateEvent.class);
+    }
+
+    /** How many event dropdowns on the nodes' bodies offer the fixture's event — the caller's, and the Create Event's. */
+    private static int eventDropdownsOnBodies(TestContext ctx) {
+        List<SelectorConfigurator<?>> found = new ArrayList<>();
+        collect(scriptView(ctx), SelectorConfigurator.class, found);
+        int body = 0;
+        for (SelectorConfigurator<?> selector : found) {
+            if (selector.selector.getCandidates().contains(EVENT) && !inInspector(ctx, selector)) {
+                body++;
+            }
+        }
+        return body;
     }
 
     /** The fixture's one {@code Event} entry — the notify one, until a group picks another event on it. */

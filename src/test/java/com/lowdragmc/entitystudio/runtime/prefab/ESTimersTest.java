@@ -167,4 +167,58 @@ class ESTimersTest {
         assertTrue(fired.isEmpty());
         assertEquals(0, timers.size());
     }
+
+    /**
+     * ⭐ A loop shorter than a tick fires every time it came due in that tick, as Unreal's {@code CallCount} does — and
+     * once with {@code maxOncePerTick} ({@code bMaxOncePerFrame}), its next firing set from all of them either way, so
+     * the capped one does not fall behind and fire on every tick after.
+     */
+    @Test
+    void aLoopShorterThanATickFiresEveryTimeItCameDueUnlessCappedToOnce() {
+        timers.set(owner, null, 0.01f, true, false, -1f, () -> fired.add("all"));
+        ticks(1);   // due at 0.01 … 0.05
+        assertEquals(5, fired.size(), "fired " + fired);
+        fired.clear();
+        timers.clear();
+        ESTimers.Handle capped = timers.set(owner, null, 0.01f, true, true, -1f, () -> fired.add("once"));
+        ticks(1);
+        assertEquals(List.of("once"), fired, "once in the tick, however often it came due");
+        assertEquals(0.01f, timers.remaining(capped), EPS, "and set from all five, not behind by four");
+        ticks(3);
+        assertEquals(4, fired.size(), "once a tick after that too");
+    }
+
+    /** A callback that clears its own loop mid-catch-up is not called again in that tick — Unreal stops calling it too. */
+    @Test
+    void aLoopThatClearsItselfStopsCatchingUp() {
+        ESTimers.Handle[] self = new ESTimers.Handle[1];
+        self[0] = timers.set(owner, null, 0.01f, true, false, -1f, () -> {
+            fired.add("x");
+            timers.clear(self[0]);
+        });
+        ticks(1);
+        assertEquals(List.of("x"), fired);
+    }
+
+    /**
+     * ⭐ Setting a timer for a key the owner already set one for replaces it — Unreal's Set Timer by Event resetting
+     * the timer already set for the same delegate — and a rate that is not above zero clears it; another owner's, and
+     * the same owner's other keys, are left alone.
+     */
+    @Test
+    void aTimerForTheSameKeyReplacesTheOldOne() {
+        Object other = new Object();
+        ESTimers.Handle first = timers.set(owner, "pulse", 0.05f, true, false, -1f, () -> fired.add("first"));
+        timers.set(owner, "other", 0.05f, true, false, -1f, () -> fired.add("other"));
+        timers.set(other, "pulse", 0.05f, true, false, -1f, () -> fired.add("elsewhere"));
+        ESTimers.Handle second = timers.set(owner, "pulse", 0.10f, true, false, -1f, () -> fired.add("second"));
+        assertFalse(timers.exists(first), "the old one is gone");
+        assertTrue(timers.exists(second));
+        ticks(2);
+        assertEquals(List.of("other", "elsewhere", "other", "elsewhere", "second"), fired);
+        fired.clear();
+        assertEquals(ESTimers.Handle.NONE, timers.set(owner, "pulse", 0f, true, false, -1f, () -> fired.add("never")),
+                "a rate of nothing sets nothing");
+        assertFalse(timers.exists(second), "and clears the old one");
+    }
 }
