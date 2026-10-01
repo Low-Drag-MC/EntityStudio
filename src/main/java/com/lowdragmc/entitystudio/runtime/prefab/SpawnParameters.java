@@ -59,8 +59,11 @@ public final class SpawnParameters {
      * @param classDefault what the class holds — the pin's default, and a value an unwired pin need not write
      * @param label        the key its pin is named by — the field's {@code @Configurable} name, or a script
      *                     variable's own name, which is not a key and shows as itself
+     * @param tips         the keys its pin's tooltip is made of — the field's {@code @Configurable} tips, as its Details
+     *                     row's; empty for none
      */
-    public record Parameter(String name, TypeHandle type, @Nullable Object classDefault, String label) {
+    public record Parameter(String name, TypeHandle type, @Nullable Object classDefault, String label,
+                            List<String> tips) {
 
         /** The pin declaration a node draws — see {@link EventParams}. */
         public EventParams.Param toParam() {
@@ -69,7 +72,7 @@ public final class SpawnParameters {
     }
 
     /** One {@link ExposeOnSpawn} field of a component class. */
-    private record ExposedField(Field field, TypeHandle type, String label) {
+    private record ExposedField(Field field, TypeHandle type, String label, List<String> tips) {
     }
 
     private static final Map<Class<?>, List<ExposedField>> FIELDS = new ConcurrentHashMap<>();
@@ -107,7 +110,7 @@ public final class SpawnParameters {
             }
             for (ExposedField exposed : fieldsOf(component.getClass())) {
                 add(byName, new Parameter(exposed.field().getName(), exposed.type(),
-                        read(exposed, component), exposed.label()), component);
+                        read(exposed, component), exposed.label(), exposed.tips()), component);
             }
         }
         for (ESComponent component : template.components()) {
@@ -115,7 +118,8 @@ public final class SpawnParameters {
                 for (Parameter variable : scriptVariables(script, assets)) {
                     Object instanceValue = instanceValue(script, variable);
                     add(byName, instanceValue == null ? variable
-                            : new Parameter(variable.name(), variable.type(), instanceValue, variable.label()), script);
+                            : new Parameter(variable.name(), variable.type(), instanceValue, variable.label(),
+                            variable.tips()), script);
                 }
             }
         }
@@ -191,7 +195,7 @@ public final class SpawnParameters {
                     continue;
                 }
                 field.setAccessible(true);
-                own.add(new ExposedField(field, handle, labelOf(field)));
+                own.add(new ExposedField(field, handle, labelOf(field), tipsOf(field)));
             }
             levels.add(own);
         }
@@ -211,6 +215,12 @@ public final class SpawnParameters {
         }
         Configurable configurable = field.getAnnotation(Configurable.class);
         return configurable == null || configurable.name().isEmpty() ? field.getName() : configurable.name();
+    }
+
+    /** The pin's tooltip keys: the Details row's. */
+    private static List<String> tipsOf(Field field) {
+        Configurable configurable = field.getAnnotation(Configurable.class);
+        return configurable == null ? List.of() : List.of(configurable.tips());
     }
 
     /** The pin a field's type becomes; null for one no pin can carry. */
@@ -344,7 +354,7 @@ public final class SpawnParameters {
                 // a reference is to an object of the tree it was saved in, and no pin carries one of those
                 Object value = kind.isReference() ? null : ScriptVariableKinds.declaredDefault(declaration);
                 found.add(new Parameter(declaration.getName(), declaration.getDataTypeHandle(), value,
-                        declaration.getName()));
+                        declaration.getName(), List.of()));
             }
         }
         List<Parameter> described = List.copyOf(found);

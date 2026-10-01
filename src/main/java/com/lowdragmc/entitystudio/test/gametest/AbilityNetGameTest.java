@@ -31,7 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -113,7 +112,7 @@ public final class AbilityNetGameTest {
         @Override
         public void onActivate(AbilityActivation run) {
             super.onActivate(run);
-            run.beginTask(UUID.randomUUID(), new WaitingOnPlayer());
+            run.beginTask(new WaitingOnPlayer());
             run.notifyTaskWaitingOnPlayerData();
         }
     }
@@ -433,7 +432,7 @@ public final class AbilityNetGameTest {
             AbilityActivation stubborn = f.run(STUBBORN);
             f.system().serverEndAbility(f.handle(STUBBORN), clientKey(931), PredictionKey.NONE);
             assertTrue(helper, "still running", f.running(STUBBORN));
-            stubborn.beginTask(UUID.randomUUID(), new WaitingOnPlayer());
+            stubborn.beginTask(new WaitingOnPlayer());
             stubborn.notifyTaskWaitingOnPlayerData();
             assertTrue(helper, "until it waits on a player who has already stopped", !f.running(STUBBORN));
         } finally {

@@ -64,13 +64,13 @@ public class MpAbilityNetScenario implements MPScenario {
     private static final class Confirmer implements GameplayAbility {
         @Override
         public void onActivate(AbilityActivation run) {
-            run.beginTask(java.util.UUID.randomUUID(),
-                    new com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask(run,
-                            () -> {
-                                CONFIRMS.incrementAndGet();
-                                run.end(false);
-                            },
-                            () -> run.end(true)));
+            var task = com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask.waitConfirmCancel(run);
+            task.onConfirm.add(confirmed -> {
+                CONFIRMS.incrementAndGet();
+                run.end(false);
+            });
+            task.onCancel.add(cancelled -> run.end(true));
+            run.beginTask(task);
         }
     }
 

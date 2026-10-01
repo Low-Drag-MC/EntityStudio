@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -26,20 +31,38 @@ import java.util.List;
  * <p>Two endings, and the first one ends it: {@code onConfirm} or {@code onCancel}. Register it with
  * {@link AbilityActivation#beginTask}, which starts it.
  */
+@ScriptClass(category = "es_ability_task")
 public final class WaitConfirmCancelTask implements AbilityTask {
 
+    /** The player confirmed. */
+    @ScriptDelegate
+    public final MulticastDelegate<Void> onConfirm = new MulticastDelegate<>();
+
+    /** The player cancelled. */
+    @ScriptDelegate
+    public final MulticastDelegate<Void> onCancel = new MulticastDelegate<>();
+
     private final AbilityActivation run;
-    private final Runnable onConfirm;
-    private final Runnable onCancel;
     private final List<Runnable> unbind = new ArrayList<>(2);
     private boolean waitingOnPlayer;
     private boolean localBound;
     private boolean done;
 
-    public WaitConfirmCancelTask(AbilityActivation run, Runnable onConfirm, Runnable onCancel) {
+    private WaitConfirmCancelTask(AbilityActivation run) {
         this.run = run;
-        this.onConfirm = onConfirm;
-        this.onCancel = onCancel;
+    }
+
+    /**
+     * Waits for the player to confirm or cancel — Unreal's {@code WaitConfirmCancel}: {@code Input Confirm} or
+     * {@code Input Cancel} on the copy the player steers, what that copy tells the server on the server's. The first
+     * ends it.
+     *
+     * @param owningAbility the ability it waits in
+     * @return the task
+     */
+    @ScriptCallable
+    public static WaitConfirmCancelTask waitConfirmCancel(@ScriptPin(hidden = true) AbilityActivation owningAbility) {
+        return new WaitConfirmCancelTask(owningAbility);
     }
 
     @Override
@@ -84,13 +107,15 @@ public final class WaitConfirmCancelTask implements AbilityTask {
      * it again), told, and the task ends — {@code EndTask}, whose {@code OnDestroy} lets go of the player's
      * buttons and the server's waits even when nobody took the task away.
      */
-    private void finish(GenericReplicatedEvent type, Runnable ending) {
+    private void finish(GenericReplicatedEvent type, MulticastDelegate<Void> ending) {
         if (done) {
             return;
         }
         done = true;
         run.system().consumeGenericReplicatedEvent(type, run.spec().handle(), run.activationKey());
-        ending.run();
+        if (run.shouldBroadcastTaskDelegates()) {
+            ending.broadcast(null);
+        }
         run.endTask(this);
     }
 

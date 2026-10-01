@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import net.minecraft.core.BlockPos;
@@ -44,7 +45,6 @@ import org.joml.Quaternionf;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -67,7 +67,7 @@ public final class TargetActorGameTest {
     private static final String MOCK_PLAYER = "esMockPlayer";
     private static final String NET = "ability_net";
     private static final String AIMER = "estest:target_aimer";
-    private static final UUID TASK_ID = UUID.fromString("5f0c9a52-4f7e-4a1d-9e84-7a43c50e9b11");
+    private static final String TASK_NAME = "aim";
 
     // the test's own classes, each a Blueprint subclass of a shipped one as far as the wait can tell
     private static final ResourceLocation GATE = ResourceLocation.fromNamespaceAndPath("estest", "gate_target_actor");
@@ -102,11 +102,13 @@ public final class TargetActorGameTest {
 
         @Override
         public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
+            PrefabClass<GameplayAbilityTargetActor> spawned = new PrefabClass<>(targetClass, values);
             task = given != null
-                    ? WaitTargetDataTask.usingActor(run, confirmation, given, VALID::add, CANCELLED::add)
-                    : WaitTargetDataTask.waitTargetData(run, confirmation, targetClass, values, VALID::add,
-                    CANCELLED::add);
-            run.beginTask(TASK_ID, task);
+                    ? WaitTargetDataTask.waitTargetDataUsingActor(run, TASK_NAME, confirmation, given)
+                    : WaitTargetDataTask.waitTargetData(run, TASK_NAME, confirmation, spawned);
+            task.validData.add(answer -> VALID.add(answer.data()));
+            task.cancelled.add(answer -> CANCELLED.add(answer.data()));
+            run.beginTask(task);
             return true;
         }
 
@@ -303,7 +305,7 @@ public final class TargetActorGameTest {
             assertTrue(helper, "not a cancel", CANCELLED.isEmpty());
             assertTrue(helper, "the aim's own key was acknowledged", f.system().isAcknowledged(2_101));
             assertTrue(helper, "and used up", !f.system().replicatedData(f.handle(), key).targetConfirmed());
-            assertTrue(helper, "⭐ the wait ended itself and left the run's list", !f.run().hasTask(TASK_ID)
+            assertTrue(helper, "⭐ the wait ended itself and left the run's list", !f.run().hasTask(task)
                     && !task.isWaitingOnRemotePlayerData());
         } finally {
             cleanUp(helper, f);
@@ -328,7 +330,7 @@ public final class TargetActorGameTest {
             f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_201));
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "the wait heard it at once", List.of(data), VALID);
-            assertTrue(helper, "and waits on nobody", !task.isWaitingOnRemotePlayerData() && !f.run().hasTask(TASK_ID));
+            assertTrue(helper, "and waits on nobody", !task.isWaitingOnRemotePlayerData() && !f.run().hasTask(task));
         } finally {
             cleanUp(helper, f);
         }
@@ -352,7 +354,7 @@ public final class TargetActorGameTest {
             f.system().serverSetReplicatedTargetDataCancelled(f.handle(), clientKey(2_300), clientKey(2_301));
             assertEq(helper, "a cancel", 1, CANCELLED.size());
             assertTrue(helper, "handing back nothing", CANCELLED.get(0).isEmpty() && VALID.isEmpty());
-            assertTrue(helper, "and the wait is over", !f.run().hasTask(TASK_ID));
+            assertTrue(helper, "and the wait is over", !f.run().hasTask(task));
             f.system().endAbility(f.handle(), false);
 
             f.system().serverTryActivateAbility(f.handle(), false, clientKey(2_310), null);
@@ -539,7 +541,7 @@ public final class TargetActorGameTest {
             assertTrue(helper, "too near to fit is refused", !actor.lastTraceWasGood()
                     && !actor.isConfirmTargetingAllowed());
             // Unreal's ExternalConfirm hands back what the actor has without asking whether it may
-            task.externalConfirm(false);
+            f.run().confirmTaskByInstanceName(TASK_NAME, false);
             HitResult refused = VALID.get(VALID.size() - 1).hitResult(0);
             assertTrue(helper, "⚠️ set down, not left floating by the shape's height (§17.10.4 #2): "
                     + refused.location(), Math.abs(refused.location().y - floor) < 0.05);
@@ -679,22 +681,23 @@ public final class TargetActorGameTest {
             confirmation = ConfirmationType.CUSTOM_MULTI;
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
             f.run().callCustomScriptEvent("aim", null);
-            task.externalConfirm(false);
-            task.externalConfirm(false);
+            f.run().confirmTaskByInstanceName(TASK_NAME, false);
+            f.run().confirmTaskByInstanceName(TASK_NAME, false);
             assertEq(helper, "two confirms, two answers", 2, VALID.size());
-            assertTrue(helper, "still waiting", f.run().hasTask(TASK_ID) && !task.targetActor().isDestroyed());
-            task.externalCancel();
+            assertTrue(helper, "still waiting", f.run().hasTask(task) && !task.targetActor().isDestroyed());
+            f.run().cancelTaskByInstanceName(TASK_NAME);
+            assertEq(helper, "a cancel by name waits for the next tick, as Unreal's", 0, CANCELLED.size());
+            f.run().timers().tick(0.05f);
             assertEq(helper, "the cancel", 1, CANCELLED.size());
-            assertTrue(helper, "⭐ ended, and off the run's list", !f.run().hasTask(TASK_ID)
+            assertTrue(helper, "⭐ ended, and off the run's list", !f.run().hasTask(task)
                     && task.targetActor().isDestroyed());
 
             // and the same for a wait that ends itself on its answer
-            UUID confirmId = UUID.randomUUID();
-            f.run().beginTask(confirmId, new WaitConfirmCancelTask(f.run(), () -> {
-            }, () -> {
-            }));
+            WaitConfirmCancelTask confirming = WaitConfirmCancelTask.waitConfirmCancel(f.run());
+            f.run().beginTask(confirming);
             f.system().inputConfirm();
-            assertTrue(helper, "⭐ a confirm wait that answered is off the run's list too", !f.run().hasTask(confirmId));
+            assertTrue(helper, "⭐ a confirm wait that answered is off the run's list too",
+                    !f.run().hasTask(confirming));
         } finally {
             cleanUp(helper, f);
         }

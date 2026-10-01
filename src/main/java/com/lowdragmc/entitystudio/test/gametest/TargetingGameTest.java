@@ -16,7 +16,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
@@ -485,8 +485,9 @@ public class TargetingGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel search = addNode(model, EsAbilityTaskNodes.PerformTargeting.class, new Vector2f(200, 0));
-        setInputConstant(search, "preset", PRESET_REF);
+        NodeModel search = addFunction(model, PerformTargetingTask.class, "performTargetingRequest",
+                new Vector2f(200, 0));
+        setInputConstant(search, "inTargetingPreset", PRESET_REF);
         setInputConstant(search, "allowAsync", async);
         wire(model, activate, "next", search, "trigger");
         NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.class,

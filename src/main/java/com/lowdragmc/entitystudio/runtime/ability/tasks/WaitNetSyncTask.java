@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -21,7 +26,12 @@ import java.util.List;
  * window — so what it does next is predicted, and the server does the same under the same key when the signal
  * arrives.
  */
+@ScriptClass(category = "es_ability_task")
 public final class WaitNetSyncTask implements AbilityTask {
+
+    /** Both runs reached the point — or there was nobody to wait for. */
+    @ScriptDelegate
+    public final MulticastDelegate<Void> onSync = new MulticastDelegate<>();
 
     /** Who waits for whom — Unreal's {@code EAbilityTaskNetSyncType}. */
     public enum SyncType implements StringRepresentable {
@@ -46,17 +56,29 @@ public final class WaitNetSyncTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final SyncType type;
-    private final Runnable onSync;
     private final List<Runnable> unbind = new ArrayList<>(1);
     @Nullable
     private GenericReplicatedEvent listening;
     private boolean waitingOnPlayer;
     private boolean done;
 
-    public WaitNetSyncTask(AbilityActivation run, SyncType type, Runnable onSync) {
+    private WaitNetSyncTask(AbilityActivation run, @Nullable SyncType type) {
         this.run = run;
         this.type = type == null ? SyncType.BOTH_WAIT : type;
-        this.onSync = onSync;
+    }
+
+    /**
+     * Goes on once the client's run and the server's have both reached this point — Unreal's {@code WaitNetSync}. At
+     * once where there is nobody on the other side to wait for.
+     *
+     * @param owningAbility the ability it waits in
+     * @param syncType      who waits for whom
+     * @return the task
+     */
+    @ScriptCallable
+    public static WaitNetSyncTask waitNetSync(@ScriptPin(hidden = true) AbilityActivation owningAbility,
+                                              SyncType syncType) {
+        return new WaitNetSyncTask(owningAbility, syncType);
     }
 
     @Override
@@ -111,7 +133,9 @@ public final class WaitNetSyncTask implements AbilityTask {
         }
         done = true;
         cancel();
-        onSync.run();
+        if (run.shouldBroadcastTaskDelegates()) {
+            onSync.broadcast(null);
+        }
         run.endTask(this);
     }
 

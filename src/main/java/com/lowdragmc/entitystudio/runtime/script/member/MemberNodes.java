@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script.member;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityTasks;
+import com.lowdragmc.entitystudio.runtime.script.NodeResume;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
@@ -377,9 +377,10 @@ public final class MemberNodes {
                 for (MemberParam param : function.params()) {
                     PinExpansion<?> expansion = param.runContext() ? null : PinExpansions.of(param.type());
                     if (expansion != null) {
+                        Component label = MemberDocs.label(function, param);
                         var option = ctx.addOption(param.name(), expansion.optionType())
-                                .withDisplayName(MemberDocs.label(function, param));
-                        expansion.defineOption(option, param);
+                                .withDisplayName(label);
+                        expansion.defineOption(option, param, label);
                         option.build();
                     }
                 }
@@ -461,6 +462,9 @@ public final class MemberNodes {
                 for (PinExpansion.Pin pin : pins) {
                     IInputPortBuilder<?> port = ctx.addInputPort(PinExpansions.pinId(param.name(), pin.name()), pin.type())
                             .withDisplayName(pin.label());
+                    if (pin.tooltip() != null) {
+                        port.withTooltips(Tooltips.of(pin.tooltip()));
+                    }
                     if (!hasEditor(pin.type())) {
                         port.withoutConfigurator();
                     } else if (pin.defaultValue() != null) {
@@ -790,11 +794,27 @@ public final class MemberNodes {
      * answered at once — runs before {@code Then}, and one broadcast while the ability's graph is running is done
      * before that run goes on, not queued behind it (where it used to run after the {@code End Ability} that followed).
      *
-     * <p>⚠️ One task per node: reached again while its task still waits, the node cancels that one and starts another —
-     * Unreal's would leave the first running beside the second, which a node keyed wait cannot hold.
+     * <p>Reached again while its task still waits, the node starts another beside it, as Unreal's calls its factory on
+     * every execution; both come back through this node.
      */
     @NodeAttribute(name = "es_call_task", group = GROUP, graphTypes = {EsScriptGraph.class})
     public static class CallTask extends MemberNode<MemberFunction> {
+
+        /**
+         * The run's extra when a task's delegate comes back into its node: which delegate's output to fire, and what it
+         * handed over. Taken once ({@link NodeResume}), so a chain that reaches the node again starts a task.
+         */
+        private static final class TaskResume extends NodeResume {
+            private final String pin;
+            @Nullable
+            private final Object value;
+
+            TaskResume(NodeModel node, String pin, @Nullable Object value) {
+                super(node);
+                this.pin = pin;
+                this.value = value;
+            }
+        }
 
         /** The struct every delegate of {@code function}'s task hands over — the first that hands anything's — or null. */
         @Nullable
@@ -883,14 +903,14 @@ public final class MemberNodes {
         public void execute(ExecContext ctx) {
             MemberFunction function = member();
             ScriptContext run = EsScriptEnv.contextOf(ctx);
-            EsAbilityTasks.TaskResume resume = run == null ? null : run.extra(EsAbilityTasks.TaskResume.class);
+            TaskResume resume = run == null ? null : run.extra(TaskResume.class);
             if (resume != null && resume.take(ctx.getNode())) {
                 // the task came back: what its delegate handed over onto the outputs, and on by the delegate's own
                 MemberStruct payload = function == null ? null : payloadOf(function);
                 if (payload != null) {
-                    callFor(ctx.getExecutor()).handOver(payload, resume.value(), ctx);
+                    callFor(ctx.getExecutor()).handOver(payload, resume.value, ctx);
                 }
-                ctx.flow(resume.pin());
+                ctx.flow(resume.pin);
                 return;
             }
             if (function == null) {
@@ -914,9 +934,9 @@ public final class MemberNodes {
                 for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
                     delegate.binder().bind(task,
-                            handed -> tasks.fireTask(node, new EsAbilityTasks.TaskResume(node, pin, handed)));
+                            handed -> tasks.fireTask(node, new TaskResume(node, pin, handed)));
                 }
-                tasks.beginTask(node.getUid(), task);
+                tasks.beginTask(task);
             }
             ctx.flow(NEXT);
         }

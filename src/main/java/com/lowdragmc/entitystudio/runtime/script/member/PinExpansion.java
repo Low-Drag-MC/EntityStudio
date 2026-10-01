@@ -25,10 +25,10 @@ public interface PinExpansion<T> {
     TypeHandle optionType();
 
     /**
-     * The choice's default and editor, on the option the node made for {@code param} — labelled with the parameter's
-     * name already. The node builds it.
+     * The choice's default and editor, on the option the node made for {@code param} — titled {@code label}, the
+     * parameter's, already. The node builds it.
      */
-    void defineOption(IOptionBuilder<?> option, MemberParam param);
+    void defineOption(IOptionBuilder<?> option, MemberParam param, Component label);
 
     /**
      * The pins {@code choice} expands into, in order, by their own names — or null when the choice cannot be read on this
@@ -44,13 +44,18 @@ public interface PinExpansion<T> {
     /**
      * One pin a choice expands into.
      *
+     * @param tooltip      what it says on hover, or null for nothing
      * @param defaultValue its value while nothing is wired or written, or null for its type's
      */
-    record Pin(String name, TypeHandle type, Component label, @Nullable Object defaultValue) {
+    record Pin(String name, TypeHandle type, Component label, @Nullable Component tooltip,
+               @Nullable Object defaultValue) {
     }
 
     /** What is on one parameter's pins, by their own names. */
     interface Values {
+        /** Whether the node has the pin — it may not, for what the choice gained since the node was drawn. */
+        boolean has(String name);
+
         /** The value on the pin, as it arrived — null for a pin this node has not got. */
         @Nullable
         Object get(String name);

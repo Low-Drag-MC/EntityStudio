@@ -28,9 +28,9 @@ class MemberDocsTest {
     private static final MemberFunction SET_LIT = new MemberFunction(MemberDocsTest.class, "setLit", "es_lamps",
             List.of("light"), List.of(), "Switches it. A second sentence.\n\nA second paragraph.",
             false, false, false, ScriptSide.BOTH,
-            List.of(new MemberParam("on", boolean.class, "", "whether to light it", "", null, "", false, false),
+            List.of(new MemberParam("on", boolean.class, "", "whether to light it", "", null, "", false, false, null),
                     new MemberParam("tags", List.class, "List<String>", "which to light", "Gameplay Tags", null, "",
-                            false, false)),
+                            false, false, null)),
             new MemberResult(float.class, "", "what it was before", "", null), null, false);
 
     private static final String KEY = "es.member." + MemberDocsTest.class.getName() + ".setLit";
@@ -88,7 +88,7 @@ class MemberDocsTest {
 
     @Test
     void aPinTheJavadocSaysNothingAboutHasNoLine() {
-        MemberParam bare = new MemberParam("x", int.class, "", "", "", null, "", false, false);
+        MemberParam bare = new MemberParam("x", int.class, "", "", "", null, "", false, false, null);
         assertNull(MemberDocs.doc(SET_LIT, bare));
     }
 

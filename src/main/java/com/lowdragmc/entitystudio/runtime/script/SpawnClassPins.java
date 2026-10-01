@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -70,21 +71,12 @@ public final class SpawnClassPins {
     /** The class, when the node names one. */
     @Nullable
     public static ResourceLocation classOf(String ref) {
-        return ref == null || ref.isEmpty() ? null : ResourceLocation.tryParse(ref);
+        return PrefabClass.classOf(ref);
     }
 
-    /** Whichever library has the class — the client's, else the server's — as the move graph's pins are read. */
     @Nullable
     private static ESAssets libraryWith(@Nullable ResourceLocation prefabClass) {
-        if (prefabClass == null) {
-            return null;
-        }
-        for (ESAssets assets : List.of(ESAssets.client(), ESAssets.server())) {
-            if (SpawnParameters.classTemplate(prefabClass, assets) != null) {
-                return assets;
-            }
-        }
-        return null;
+        return PrefabClass.libraryWith(prefabClass);
     }
 
     /** The class's parameters: read off it where it resolves, else the node's copy — named, typed, no defaults. */
@@ -96,7 +88,7 @@ public final class SpawnClassPins {
         }
         List<SpawnParameters.Parameter> copied = new ArrayList<>();
         for (EventParams.Param param : EventParams.parse(mirror)) {
-            copied.add(new SpawnParameters.Parameter(param.name(), param.type(), null, param.name()));
+            copied.add(new SpawnParameters.Parameter(param.name(), param.type(), null, param.name(), List.of()));
         }
         return copied;
     }

@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -8,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.DoubleConsumer;
 
 /**
  * <b>Waits for the grant's input to be released</b> — Unreal's {@code UAbilityTask_WaitInputRelease}
@@ -17,25 +23,47 @@ import java.util.function.DoubleConsumer;
  * <p>⚠️ What it reports is the time since the wait <b>began</b>, not since the press — Unreal's {@code TimeHeld}
  * is the same, and a charge that starts with the ability starts its wait there.
  */
+@ScriptClass(category = "es_ability_task")
 public final class WaitInputReleaseTask implements AbilityTask {
+
+    /**
+     * What {@link #onRelease} hands over — Unreal's {@code FInputReleaseDelegate}.
+     *
+     * @param timeHeld seconds since the wait began, by this side's own clock
+     */
+    @ScriptStruct
+    @ScriptClass(category = "es_ability_task")
+    public record Released(@ScriptProperty float timeHeld) {
+    }
+
+    /** The input came up. */
+    @ScriptDelegate
+    public final MulticastDelegate<Released> onRelease = new MulticastDelegate<>();
 
     private final AbilityActivation run;
     private final boolean testAlreadyReleased;
-    private final DoubleConsumer onRelease;
     private final List<Runnable> unbind = new ArrayList<>(1);
     private double startTime;
     private boolean waitingOnPlayer;
     private boolean done;
 
-    /**
-     * @param testAlreadyReleased fire at once if the input is not held when the wait starts — Unreal's
-     *                            {@code bTestAlreadyReleased}, asked only where the input is held
-     * @param onRelease           told the seconds since the wait began
-     */
-    public WaitInputReleaseTask(AbilityActivation run, boolean testAlreadyReleased, DoubleConsumer onRelease) {
+    private WaitInputReleaseTask(AbilityActivation run, boolean testAlreadyReleased) {
         this.run = run;
         this.testAlreadyReleased = testAlreadyReleased;
-        this.onRelease = onRelease;
+    }
+
+    /**
+     * Waits for the input this grant answers to to come up — Unreal's {@code WaitInputRelease}, what a
+     * charge-and-release attack waits on.
+     *
+     * @param owningAbility       the ability it waits in
+     * @param testAlreadyReleased go on at once if the input is not held — asked only where the input is held
+     * @return the task
+     */
+    @ScriptCallable
+    public static WaitInputReleaseTask waitInputRelease(@ScriptPin(hidden = true) AbilityActivation owningAbility,
+                                                        boolean testAlreadyReleased) {
+        return new WaitInputReleaseTask(owningAbility, testAlreadyReleased);
     }
 
     @Override
@@ -72,7 +100,9 @@ public final class WaitInputReleaseTask implements AbilityTask {
                 system.consumeGenericReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, run.spec().handle(),
                         run.activationKey());
             }
-            onRelease.accept(held);
+            if (run.shouldBroadcastTaskDelegates()) {
+                onRelease.broadcast(new Released((float) held));
+            }
             run.endTask(this);
         }
     }

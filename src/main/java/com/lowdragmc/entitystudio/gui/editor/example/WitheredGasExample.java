@@ -56,8 +56,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
-import com.lowdragmc.entitystudio.runtime.script.SpawnClassPins;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -470,6 +470,14 @@ public final class WitheredGasExample {
      * effect lands. The radius is worked out on both — Unreal's radius does its work on the server — so the
      * player's copy only predicts it.
      */
+    /** Wait Target Data's class — its {@code Class} parameter, which the node picks. */
+    private static final String TARGET_CLASS = "targetClass";
+
+    /** One of the picked target actor class's spawn parameters, as Wait Target Data draws it. */
+    private static String spawned(String parameter) {
+        return PinExpansions.pinId(TARGET_CLASS, parameter);
+    }
+
     private static CompoundTag blastGraph(String effectRef, String montageRef, ResourceLocation reticle,
                                           String targetingRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
@@ -487,15 +495,15 @@ public final class WitheredGasExample {
         setInputConstant(start, "locationType", TargetingLocation.Kind.OBJECT);
         wire(model, aimFrom, MemberNodes.RESULT, start, "sourceObject");
 
-        NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(780, 0));
-        setOption(aim, SpawnClassPins.CLASS_OPTION, TargetActorClasses.GROUND_TRACE.toString());
+        NodeModel aim = addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f(780, 0));
+        setOption(aim, TARGET_CLASS, TargetActorClasses.GROUND_TRACE.toString());
         setInputConstant(aim, "confirmationType", WaitTargetDataTask.ConfirmationType.USER_CONFIRMED);
-        setInputConstant(aim, "maxRange", BLAST_RANGE);
-        setInputConstant(aim, "collisionRadius", BLAST_FOOTPRINT);
-        setInputConstant(aim, "reticleClass", reticle.toString());
-        setInputConstant(aim, "reticleAoeScale", new Vector3f(BLAST_RADIUS, BLAST_RADIUS, BLAST_RADIUS));
+        setInputConstant(aim, spawned("maxRange"), BLAST_RANGE);
+        setInputConstant(aim, spawned("collisionRadius"), BLAST_FOOTPRINT);
+        setInputConstant(aim, spawned("reticleClass"), reticle.toString());
+        setInputConstant(aim, spawned("reticleAoeScale"), new Vector3f(BLAST_RADIUS, BLAST_RADIUS, BLAST_RADIUS));
         wire(model, keysOn, "next", aim, "trigger");
-        wire(model, start, MemberNodes.RESULT, aim, "startLocation");
+        wire(model, start, MemberNodes.RESULT, aim, spawned("startLocation"));
 
         // put down: the blast is paid for
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(1360, -200));
@@ -516,13 +524,13 @@ public final class WitheredGasExample {
         // everyone but the one casting it — Unreal's radius counts its caster unless told not to
         NodeModel notSelf = addFunction(model, AbilitySystemLibrary.class, "makeFilterHandle", new Vector2f(2140, 480));
         setInputConstant(notSelf, "selfFilter", TargetDataFilter.Self.NO_SELF);
-        NodeModel around = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(2400, -200));
-        setOption(around, SpawnClassPins.CLASS_OPTION, TargetActorClasses.RADIUS.toString());
+        NodeModel around = addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f(2400, -200));
+        setOption(around, TARGET_CLASS, TargetActorClasses.RADIUS.toString());
         setInputConstant(around, "confirmationType", WaitTargetDataTask.ConfirmationType.INSTANT);
-        setInputConstant(around, "radius", BLAST_RADIUS);
+        setInputConstant(around, spawned("radius"), BLAST_RADIUS);
         wire(model, play, "onBlendedIn", around, "trigger");
-        wire(model, centre, MemberNodes.RESULT, around, "startLocation");
-        wire(model, notSelf, MemberNodes.RESULT, around, "filter");
+        wire(model, centre, MemberNodes.RESULT, around, spawned("startLocation"));
+        wire(model, notSelf, MemberNodes.RESULT, around, spawned("filter"));
 
         NodeModel apply = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",
                 new Vector2f(2720, -200));

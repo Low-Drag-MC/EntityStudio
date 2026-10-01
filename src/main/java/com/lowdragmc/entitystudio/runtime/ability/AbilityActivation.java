@@ -73,14 +73,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private final Map<UUID, ESTimers.Handle> latentTimers = new HashMap<>();
 
     /**
-     * The {@link AbilityTask} each waiting node has running, by node — Unreal's task list on
-     * {@code UGameplayAbility}.
+     * The tasks running under this run — Unreal's {@code ActiveTasks} on {@code UGameplayAbility}: as many as were
+     * started, a node reached twice holding two.
      *
      * <p>⚠️ Separate from {@link #latentTimers} because the two are given back differently: a timer
-     * is cleared by owner in one sweep, a subscription has to be handed its own listener back. Both
-     * are keyed by node for the same reason — one node waits on one thing at a time.
+     * is cleared by owner in one sweep, a subscription has to be handed its own listener back.
      */
-    private final Map<UUID, ScriptTask> tasks = new HashMap<>();
+    private final List<ScriptTask> tasks = new ArrayList<>();
 
     /**
      * The event that started this, when a trigger did — Unreal's {@code CurrentEventData}
@@ -339,7 +338,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     void setRemoteInstanceHasEnded() {
         remoteInstanceEnded = true;
-        for (ScriptTask task : List.copyOf(tasks.values())) {
+        for (ScriptTask task : List.copyOf(tasks)) {
             if (task instanceof AbilityTask waiting && waiting.isWaitingOnRemotePlayerData()) {
                 system.forceCancelAbilityDueToReplication(this);
                 break;
@@ -452,7 +451,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
         // a ConcurrentModificationException inside `end` would leave the ability half-ended.
         if (!tasks.isEmpty()) {
-            List<ScriptTask> running = new ArrayList<>(tasks.values());
+            List<ScriptTask> running = new ArrayList<>(tasks);
             tasks.clear();
             for (ScriptTask task : running) {
                 task.cancel();
@@ -521,7 +520,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     // ---- ability tasks: the waits that are subscriptions rather than timers ----
 
     /**
-     * <b>Starts a task under {@code node}</b>, cancelling whatever that node was waiting on.
+     * <b>Holds a task and starts it</b> — Unreal's {@code ReadyForActivation}, which adds it to the ability's
+     * {@code ActiveTasks}.
      *
      * <p>⚠️ Refused, and the task cancelled on the spot, once the ability has ended — otherwise a
      * node reached from inside {@code On End Ability} could install a listener onto an activation
@@ -531,7 +531,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @return false when the activation had already ended, so nothing is waiting
      */
     @Override
-    public boolean beginTask(UUID node, ScriptTask task) {
+    public boolean beginTask(ScriptTask task) {
         if (task == null) {
             return false;
         }
@@ -539,10 +539,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             task.cancel();
             return false;
         }
-        ScriptTask previous = tasks.put(node, task);
-        if (previous != null) {
-            previous.cancel();
-        }
+        tasks.add(task);
         task.activate();
         return true;
     }
@@ -576,22 +573,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
     }
 
-    /** Ends the task {@code node} started, if it is still running. What a task calls when it fires. */
-    @Override
-    public void endTask(UUID node) {
-        ScriptTask task = tasks.remove(node);
-        if (task != null) {
-            task.cancel();
-        }
-    }
-
-    /**
-     * A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well: a node
-     * whose wait ended this way may start it again.
-     */
+    /** A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well. */
     @Override
     public void endTask(ScriptTask task) {
-        tasks.values().removeIf(running -> running == task);
+        tasks.removeIf(running -> running == task);
         task.cancel();
     }
 
@@ -614,10 +599,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
     }
 
-    /** Whether {@code node} is waiting on a task right now — what tells a re-trigger apart. */
     @Override
-    public boolean hasTask(UUID node) {
-        return tasks.containsKey(node);
+    public boolean hasTask(ScriptTask task) {
+        for (ScriptTask running : tasks) {
+            if (running == task) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -886,6 +875,83 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable
     public void invalidateClientPredictionKey() {
         system.invalidateClientPredictionKey();
+    }
+
+    // ---- tasks by name ----
+
+    /**
+     * Confirms every task of this run named {@code instanceName} — Unreal's {@code ConfirmTaskByInstanceName}
+     * ({@code GameplayAbility.cpp:1591-1611}). What that means is the task's: a {@code Wait Target Data} hands back its
+     * data. Now, not next tick.
+     *
+     * @param instanceName the name its factory was given
+     * @param endTask      end it as well
+     */
+    @ScriptCallable
+    public void confirmTaskByInstanceName(String instanceName, boolean endTask) {
+        for (AbilityTask task : named(instanceName)) {
+            if (hasTask(task)) {
+                task.externalConfirm();
+                if (endTask) {
+                    endTask(task);
+                }
+            }
+        }
+    }
+
+    /**
+     * Ends every task of this run named {@code instanceName} — not cancels — on the next tick: Unreal's
+     * {@code EndTaskByInstanceName}, delayed "to avoid race condition" ({@code GameplayAbility.cpp:1674-1679}).
+     *
+     * @param instanceName the name its factory was given
+     */
+    @ScriptCallable
+    public void endTaskByInstanceName(String instanceName) {
+        nextTick(() -> {
+            for (AbilityTask task : named(instanceName)) {
+                endTask(task);
+            }
+        });
+    }
+
+    /**
+     * Cancels every task of this run named {@code instanceName} on the next tick — Unreal's
+     * {@code CancelTaskByInstanceName} ({@code GameplayAbility.cpp:1681-1686}): a {@code Wait Target Data} says
+     * {@code Cancelled}.
+     *
+     * @param instanceName the name its factory was given
+     */
+    @ScriptCallable
+    public void cancelTaskByInstanceName(String instanceName) {
+        nextTick(() -> {
+            for (AbilityTask task : named(instanceName)) {
+                if (hasTask(task)) {
+                    task.externalCancel();
+                    endTask(task);
+                }
+            }
+        });
+    }
+
+    /** This run's tasks named {@code instanceName}, last first, as Unreal walks them — a copy, since each may end others. */
+    private List<AbilityTask> named(String instanceName) {
+        List<AbilityTask> found = new ArrayList<>(2);
+        if (instanceName == null || instanceName.isEmpty()) {
+            return found;
+        }
+        for (int i = tasks.size() - 1; i >= 0; i--) {
+            if (tasks.get(i) instanceof AbilityTask task && instanceName.equals(task.instanceName())) {
+                found.add(task);
+            }
+        }
+        return found;
+    }
+
+    private void nextTick(Runnable action) {
+        ESTimers timers = timers();
+        if (timers != null && !ended) {
+            timers.setForNextTick(this, action);
+        }
     }
 
     /**

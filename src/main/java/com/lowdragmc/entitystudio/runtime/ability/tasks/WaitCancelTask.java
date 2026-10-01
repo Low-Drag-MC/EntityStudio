@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -14,17 +19,32 @@ import java.util.List;
  * ({@code AbilityTask_WaitCancel.cpp}): {@link WaitConfirmCancelTask}'s cancel half alone, and like
  * Unreal's without the "waiting for confirm input" notice.
  */
+@ScriptClass(category = "es_ability_task")
 public final class WaitCancelTask implements AbilityTask {
 
+    /** The player cancelled. */
+    @ScriptDelegate
+    public final MulticastDelegate<Void> onCancel = new MulticastDelegate<>();
+
     private final AbilityActivation run;
-    private final Runnable onCancel;
     private final List<Runnable> unbind = new ArrayList<>(1);
     private boolean waitingOnPlayer;
     private boolean done;
 
-    public WaitCancelTask(AbilityActivation run, Runnable onCancel) {
+    private WaitCancelTask(AbilityActivation run) {
         this.run = run;
-        this.onCancel = onCancel;
+    }
+
+    /**
+     * Waits for the player to cancel — Unreal's {@code WaitCancel}: {@code Input Cancel} on the copy the player steers,
+     * what that copy tells the server on the server's.
+     *
+     * @param owningAbility the ability it waits in
+     * @return the task
+     */
+    @ScriptCallable
+    public static WaitCancelTask waitCancel(@ScriptPin(hidden = true) AbilityActivation owningAbility) {
+        return new WaitCancelTask(owningAbility);
     }
 
     @Override
@@ -50,7 +70,9 @@ public final class WaitCancelTask implements AbilityTask {
         done = true;
         run.system().consumeGenericReplicatedEvent(GenericReplicatedEvent.GENERIC_CANCEL, run.spec().handle(),
                 run.activationKey());
-        onCancel.run();
+        if (run.shouldBroadcastTaskDelegates()) {
+            onCancel.broadcast(null);
+        }
         run.endTask(this);   // Unreal's EndTask
     }
 

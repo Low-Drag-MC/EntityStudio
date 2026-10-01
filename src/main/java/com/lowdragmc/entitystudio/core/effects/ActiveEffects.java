@@ -1136,7 +1136,7 @@ public final class ActiveEffects {
             // has no attacker, should not flash red, should not interrupt a meal and should not put
             // anyone in the aggro table. Damage is the meta-attribute path, and the whole reason
             // that path exists is that these are two different things (doc 33 §17.4).
-            target.writeBase(id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude));
+            writeBase(spec, id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude), true);
         }
         boolean saidShove = mentionsKnockback(spec.def()) | runExecutions(spec, stacks);
         // ⚠️ After both, and once: the modifiers and the executions may each have written a meta
@@ -1172,6 +1172,48 @@ public final class ActiveEffects {
             target.finishMetaPass();
         }
     }
+
+    /**
+     * One execution's write to a base value, with the spec it came from the current mod callback while it happens —
+     * Unreal's {@code ApplyModToAttribute} setting {@code CurrentModcallbackData} ({@code GameplayEffect.cpp:4155-4168}).
+     * A modifier's goes through the target ({@code throughTarget}), an execution's straight into the container, as
+     * they did before.
+     */
+    private void writeBase(EffectSpec spec, String id, float value, boolean throughTarget) {
+        ModCallback outer = modCallback;
+        modCallback = new ModCallback(spec, id);
+        try {
+            if (throughTarget) {
+                target.writeBase(id, value);
+            } else {
+                target.attributes().setBase(id, value);
+            }
+        } finally {
+            modCallback = outer;
+        }
+    }
+
+    /**
+     * <b>The execution writing an attribute right now</b> — Unreal's {@code FGameplayEffectModCallbackData}, handed to an
+     * attribute's change delegate as {@code GEModData} ({@code GameplayEffect.cpp:3962}, {@code :3979}): the spec, and
+     * the attribute it is writing. Null while no execution writes — a duration effect's modifier coming or going, a
+     * clamp, a write from code — as Unreal's is.
+     *
+     * <p>⚠️ Only for the attribute it names: a listener told about another attribute moving meanwhile (one clamped to
+     * the written one) is not told about this execution, as Unreal hands its data to the first update only.
+     */
+    @Nullable
+    public ModCallback currentModCallback(String attribute) {
+        ModCallback now = modCallback;
+        return now != null && now.attribute().equals(attribute) ? now : null;
+    }
+
+    /** See {@link #currentModCallback}. */
+    public record ModCallback(EffectSpec spec, String attribute) {
+    }
+
+    @Nullable
+    private ModCallback modCallback;
 
     /**
      * Whether this effect says anything at all about knockback.
@@ -1229,8 +1271,8 @@ public final class ActiveEffects {
                     saidShove |= AttributeSets.KNOCKBACK.equals(id);
                     float magnitude = scale ? stacked(emitted.magnitude(), emitted.op(), stacks)
                             : emitted.magnitude();
-                    attributes.setBase(id,
-                            EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude));
+                    writeBase(spec, id, EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude),
+                            false);
                 }
             }
             if (triggerConditional) {

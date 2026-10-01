@@ -225,6 +225,12 @@ final class MemberCall implements ScriptCall {
         }
 
         @Override
+        public boolean has(String name) {
+            NodeModel node = node(exec, eval);
+            return node != null && node.getInputsById().containsKey(id(name));
+        }
+
+        @Override
         @Nullable
         public Object get(String name) {
             return raw(id(name));

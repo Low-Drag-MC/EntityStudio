@@ -22,11 +22,14 @@ public record MemberFunction(Class<?> owner, String name, String category, List<
     /**
      * One parameter, in order.
      *
-     * @param generic its type as written when that says more than the class — {@code List<Entity>} — for the
-     *                description, since a list pin's own type does not say what is in it; else empty
+     * @param generic      its type as written when that says more than the class — {@code List<Entity>} — for the
+     *                     description, since a list pin's own type does not say what is in it; else empty
+     * @param typeArgument its type's one type argument when it is not a collection — what a
+     *                     {@code PrefabClass<T>} may be ({@link PinExpansion}); else null
      */
     public record MemberParam(String name, Class<?> type, String generic, String doc, String label, PinType pin,
-                              String defaultValue, boolean defaultToSelf, boolean hidden) {
+                              String defaultValue, boolean defaultToSelf, boolean hidden,
+                              @Nullable Class<?> typeArgument) {
 
         /**
          * A parameter the run hands over and no pin is drawn for: a {@code ScriptContext} — the run itself, Unreal's

@@ -67,7 +67,7 @@ public final class PinExpansionGameTest {
         }
 
         @Override
-        public void defineOption(IOptionBuilder<?> option, MemberParam param) {
+        public void defineOption(IOptionBuilder<?> option, MemberParam param, Component label) {
             option.withDefaultValue("box");
         }
 
@@ -78,7 +78,7 @@ public final class PinExpansionGameTest {
                 return null;
             }
             return namesOf(choice).stream()
-                    .map(name -> new Pin(name, TypeHandles.FLOAT, Component.literal(name.toUpperCase()), 1f))
+                    .map(name -> new Pin(name, TypeHandles.FLOAT, Component.literal(name.toUpperCase()), null, 1f))
                     .toList();
         }
 

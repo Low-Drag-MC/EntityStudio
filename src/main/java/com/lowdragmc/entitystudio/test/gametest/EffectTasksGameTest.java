@@ -509,12 +509,13 @@ public class EffectTasksGameTest {
     }
 
     /**
-     * One task per node: reached again while its task waits, the node cancels that one and starts another (doc 33
-     * §26.5), and a task that ends itself through its host leaves the node free to start one again.
+     * ⭐ A task node reached again starts another task beside the one still waiting, as each execution of Unreal's
+     * async node calls its factory anew (doc 47 §13.3) — both come back through the node — and a task that ends itself
+     * leaves the run's list.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aTaskNodeReachedAgainWaitsOnTheNewTask(GameTestHelper helper) {
+    public static void aTaskNodeReachedAgainStartsAnotherBesideIt(GameTestHelper helper) {
         Ping.WAITING.clear();
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -533,15 +534,17 @@ public class EffectTasksGameTest {
         run.callCustomScriptEvent("again", null);
         Ping first = Ping.WAITING.getFirst();
         run.callCustomScriptEvent("again", null);
-        assertEq(helper, "reached twice, one task waits", 1, Ping.WAITING.size());
-        assertTrue(helper, "the new one", Ping.WAITING.getFirst() != first);
+        assertEq(helper, "reached twice, two tasks wait", 2, Ping.WAITING.size());
+        Ping second = Ping.WAITING.get(1);
+        assertTrue(helper, "the first still among them", Ping.WAITING.getFirst() == first && second != first);
         Ping.pingAll();
-        assertEq(helper, "and the one ping is heard once", 1f, f.marks(HEARD), EPS);
-        assertEq(helper, "the task ended itself through its host", 0, Ping.WAITING.size());
-        assertTrue(helper, "and the node holds nothing", !run.hasTask(ping.getUid()));
+        assertEq(helper, "one ping is heard by each, through the one node", 2f, f.marks(HEARD), EPS);
+        assertEq(helper, "each ended itself through its host", 0, Ping.WAITING.size());
+        assertTrue(helper, "and left the run's list", !run.hasTask(first) && !run.hasTask(second));
         run.callCustomScriptEvent("again", null);
-        assertEq(helper, "so it may start one again", 1, Ping.WAITING.size());
+        assertEq(helper, "reached again, it starts one more", 1, Ping.WAITING.size());
         f.system.endAbility(f.ability, true);
+        assertEq(helper, "which the ability ending takes away", 0, Ping.WAITING.size());
         helper.succeed();
     }
 

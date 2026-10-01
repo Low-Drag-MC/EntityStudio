@@ -9,10 +9,9 @@ package com.lowdragmc.entitystudio.runtime.ability;
  * same for a listener, so every task that waits on an event rather than on the clock needed this
  * before it could be written at all.
  *
- * <p>⚠️ Registered against the <b>node</b> that started it ({@link AbilityActivation#beginTask}):
- * one node waits on one thing at a time, and starting a second wait on a node that is already
- * waiting cancels the first rather than leaking it. That is the same rule
- * {@code LatentHost.rememberLatent} applies to timers.
+ * <p>Held by the activation ({@link AbilityActivation#beginTask}) until it ends itself
+ * ({@link AbilityActivation#endTask}) or the ability ends — as many as were started, as Unreal's
+ * {@code ActiveTasks}.
  *
  * @see AbilityActivation#beginTask
  */
@@ -37,6 +36,28 @@ public interface AbilityTask extends com.lowdragmc.entitystudio.runtime.script.S
      */
     @Override
     default void activate() {
+    }
+
+    /**
+     * The name the ability finds it by — Unreal's {@code InstanceName}, which a factory such as
+     * {@code WaitTargetData} takes ({@link AbilityActivation#confirmTaskByInstanceName}). Empty for none.
+     */
+    default String instanceName() {
+        return "";
+    }
+
+    /**
+     * The ability confirmed it by name — Unreal's {@code ExternalConfirm}: what that means is the task's, and by
+     * default nothing; ending it, when asked, is the activation's.
+     */
+    default void externalConfirm() {
+    }
+
+    /**
+     * The ability cancelled it by name — Unreal's {@code ExternalCancel}, before the activation ends it: by default
+     * nothing more.
+     */
+    default void externalCancel() {
     }
 
     /**

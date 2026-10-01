@@ -78,6 +78,12 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
@@ -118,6 +124,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.ctx.UIContextNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -1631,8 +1638,8 @@ public final class AresWitherQueenExample {
         }
 
         // Its window opening is what the starting tag was holding the place of
-        NodeModel opened = addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(480, 600));
-        setInputConstant(opened, EsAbilityTaskNodes.WaitTagAdded.TAG_PIN, window);
+        NodeModel opened = addFunction(model, WaitGameplayTagAddedTask.class, "waitGameplayTagAdd", new Vector2f(480, 600));
+        setInputConstant(opened, "tag", window);
         setInputConstant(opened, "onlyTriggerOnce", true);
         wire(model, fork, PortIds.out(2), opened, "trigger");
         NodeModel handed = looseTag(model, false, turn.starting(), 720, 600);
@@ -1644,17 +1651,18 @@ public final class AresWitherQueenExample {
         // not committed" instead is true for the one frame between the play and its first step, when
         // the window has not opened yet — and a dodge is pressed with a direction held, so it ended
         // itself on that frame, every time
-        NodeModel spent = addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(1200, 600));
-        setInputConstant(spent, EsAbilityTaskNodes.WaitTagRemoved.TAG_PIN, window);
+        NodeModel spent = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
+                new Vector2f(1200, 600));
+        setInputConstant(spent, "tag", window);
         setInputConstant(spent, "onlyTriggerOnce", true);
         wire(model, unmark, "next", spent, "trigger");
-        NodeModel asked = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(1440, 600));
-        setInputConstant(asked, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, AresMoves.MOVE);
+        NodeModel asked = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(1440, 600));
+        setInputConstant(asked, "eventTag", AresMoves.MOVE);
         setInputConstant(asked, "onlyTriggerOnce", true);
         wire(model, spent, "removed", asked, "trigger");
         NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montageRef, 1440, 780);
         NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(1680, 600));
-        wire(model, asked, "received", walkOut, "in");
+        wire(model, asked, "eventReceived", walkOut, "in");
         wire(model, playing, MemberNodes.RESULT, walkOut, "cond");
         wire(model, walkOut, "trueExec", endAbility(model,
                 new Vector2f(1920, 600)), "trigger");
@@ -1698,6 +1706,14 @@ public final class AresWitherQueenExample {
      * keys go back and the point becomes the warp target, and the point over it by her clip's rise the other. Taken
      * away, the ability is cancelled, having done nothing.
      */
+    /** Wait Target Data's class — its {@code Class} parameter, which the node picks. */
+    private static final String TARGET_CLASS = "targetClass";
+
+    /** One of the picked target actor class's spawn parameters, as Wait Target Data draws it. */
+    private static String spawned(String parameter) {
+        return PinExpansions.pinId(TARGET_CLASS, parameter);
+    }
+
     private static AimNodes aim(CustomGraphModelImpl model, NodeModel activate, Aiming aiming) {
         NodeModel keysOn = addFunction(model, ScriptContext.class, "addMappingContext", new Vector2f(0, -1400));
         setInputConstant(keysOn, "mappingContext", aiming.targetingRef());
@@ -1711,17 +1727,15 @@ public final class AresWitherQueenExample {
         wire(model, aimFrom, MemberNodes.RESULT, from, "sourceObject");
 
         float radius = aiming.aimed().radius();
-        NodeModel circle = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(720, -1400));
-        setOption(circle, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION,
-                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.GROUND_TRACE.toString());
-        setInputConstant(circle, "confirmationType",
-                com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.USER_CONFIRMED);
-        setInputConstant(circle, "maxRange", aiming.aimed().range());
-        setInputConstant(circle, "collisionRadius", AIM_FOOTPRINT);
-        setInputConstant(circle, "reticleClass", aiming.reticle().toString());
-        setInputConstant(circle, "reticleAoeScale", new Vector3f(radius, radius, radius));
+        NodeModel circle = addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f(720, -1400));
+        setOption(circle, TARGET_CLASS, TargetActorClasses.GROUND_TRACE.toString());
+        setInputConstant(circle, "confirmationType", WaitTargetDataTask.ConfirmationType.USER_CONFIRMED);
+        setInputConstant(circle, spawned("maxRange"), aiming.aimed().range());
+        setInputConstant(circle, spawned("collisionRadius"), AIM_FOOTPRINT);
+        setInputConstant(circle, spawned("reticleClass"), aiming.reticle().toString());
+        setInputConstant(circle, spawned("reticleAoeScale"), new Vector3f(radius, radius, radius));
         wire(model, held, "next", circle, "trigger");
-        wire(model, from, MemberNodes.RESULT, circle, "startLocation");
+        wire(model, from, MemberNodes.RESULT, circle, spawned("startLocation"));
 
         // put down: the keys go back, and the point is where she is carried
         NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(1080, -1500));
@@ -1914,7 +1928,7 @@ public final class AresWitherQueenExample {
         wire(model, play, "onInterrupted", endAbility(model,
                 new Vector2f(3680, 120)), "trigger");
 
-        NodeModel released = addNode(model, EsAbilityTaskNodes.WaitInputRelease.class, new Vector2f(480, 600));
+        NodeModel released = addFunction(model, WaitInputReleaseTask.class, "waitInputRelease", new Vector2f(480, 600));
         setInputConstant(released, "testAlreadyReleased", true);
         wire(model, fork, PortIds.out(2), released, "trigger");
         NodeModel up = InputExample.montageFunction(model, "montageIsPlaying", montageRef, 480, 780);
@@ -2006,8 +2020,9 @@ public final class AresWitherQueenExample {
         NodeModel hold = looseTag(model, true, turn.marker(), x, y);
         wire(model, from, fromPin, hold, "trigger");
         NodeModel mark = setFlag(model, hold, QUEUED_VAR, true, x + 240, y);
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(x + 480, y));
-        setInputConstant(wait, EsAbilityTaskNodes.WaitTagRemoved.TAG_PIN, turn.behind());
+        NodeModel wait = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
+                new Vector2f(x + 480, y));
+        setInputConstant(wait, "tag", turn.behind());
         wire(model, mark, "next", wait, "trigger");
         NodeModel waiting = addNode(model, BranchNode.class, new Vector2f(x + 720, y));
         wire(model, wait, "removed", waiting, "in");

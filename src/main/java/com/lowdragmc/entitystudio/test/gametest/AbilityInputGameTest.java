@@ -28,7 +28,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
@@ -247,11 +246,11 @@ public class AbilityInputGameTest {
         AbilityActivation run = body.activation(handle);
         AtomicInteger heard = new AtomicInteger();
 
-        run.beginTask(UUID.randomUUID(), new WaitInputReleaseTask(run, true, held -> heard.addAndGet(1)));
+        releaseWait(run, true, heard, 1);
         assertEq(helper, "held, a release test does not fire", 0, heard.get());
-        run.beginTask(UUID.randomUUID(), new WaitInputPressTask(run, true, waited -> heard.addAndGet(10)));
+        pressWait(run, true, heard, 10);
         assertEq(helper, "held, a press test fires at once", 10, heard.get());
-        run.beginTask(UUID.randomUUID(), new WaitInputPressTask(run, false, waited -> heard.addAndGet(100)));
+        pressWait(run, false, heard, 100);
         assertEq(helper, "without the test it waits", 10, heard.get());
 
         body.abilityLocalInputReleased(2);
@@ -292,32 +291,26 @@ public class AbilityInputGameTest {
 
             AtomicInteger heard = new AtomicInteger();
             system.serverSetReplicatedEvent(GenericReplicatedEvent.INPUT_RELEASED, handle, key, PredictionKey.NONE);
-            WaitInputReleaseTask early = new WaitInputReleaseTask(run, false, held -> heard.addAndGet(1));
-            run.beginTask(UUID.randomUUID(), early);
+            releaseWait(run, false, heard, 1);
             assertEq(helper, "a release that came before the wait is waiting for it", 1, heard.get());
 
-            WaitInputPressTask late = new WaitInputPressTask(run, false, waited -> heard.addAndGet(10));
-            run.beginTask(UUID.randomUUID(), late);
+            WaitInputPressTask late = pressWait(run, false, heard, 10);
             assertTrue(helper, "a press not yet come is waited on the player for", late.isWaitingOnRemotePlayerData());
             system.serverSetReplicatedEvent(GenericReplicatedEvent.INPUT_PRESSED, handle, key, PredictionKey.NONE);
             assertEq(helper, "and resumes it when it comes", 11, heard.get());
             assertTrue(helper, "no longer waiting", !late.isWaitingOnRemotePlayerData());
 
             // ---- Wait Net Sync, on the same run: the server waits for the client's signal ----
-            WaitNetSyncTask both = new WaitNetSyncTask(run, WaitNetSyncTask.SyncType.BOTH_WAIT,
-                    () -> heard.addAndGet(100));
-            run.beginTask(UUID.randomUUID(), both);
+            WaitNetSyncTask both = syncWait(run, WaitNetSyncTask.SyncType.BOTH_WAIT, heard, 100);
             assertTrue(helper, "both waiting, the server waits on the player", both.isWaitingOnRemotePlayerData());
             system.serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key,
                     PredictionKey.NONE);
             assertEq(helper, "and goes on at the client's signal", 111, heard.get());
-            run.beginTask(UUID.randomUUID(), new WaitNetSyncTask(run, WaitNetSyncTask.SyncType.ONLY_CLIENT_WAIT,
-                    () -> heard.addAndGet(1000)));
+            syncWait(run, WaitNetSyncTask.SyncType.ONLY_CLIENT_WAIT, heard, 1000);
             assertEq(helper, "when only the client waits, the server goes on at once", 1111, heard.get());
             system.serverSetReplicatedEvent(GenericReplicatedEvent.GENERIC_SIGNAL_FROM_CLIENT, handle, key,
                     PredictionKey.NONE);
-            run.beginTask(UUID.randomUUID(), new WaitNetSyncTask(run, WaitNetSyncTask.SyncType.ONLY_SERVER_WAIT,
-                    () -> heard.addAndGet(10000)));
+            syncWait(run, WaitNetSyncTask.SyncType.ONLY_SERVER_WAIT, heard, 10000);
             assertEq(helper, "a signal that came first is waiting for the wait", 11111, heard.get());
         } finally {
             PredictionKeyDelegates.clear();
@@ -338,9 +331,34 @@ public class AbilityInputGameTest {
         AbilityActivation run = body.activation(handle);
         AtomicInteger synced = new AtomicInteger();
         for (WaitNetSyncTask.SyncType type : WaitNetSyncTask.SyncType.values()) {
-            run.beginTask(UUID.randomUUID(), new WaitNetSyncTask(run, type, synced::incrementAndGet));
+            syncWait(run, type, synced, 1);
         }
         assertEq(helper, "every kind went on at once", 3, synced.get());
         helper.succeed();
+    }
+
+    // ---- the tasks as Java starts them: the factory, a listener on the delegate, the run ----
+
+    private static WaitInputReleaseTask releaseWait(AbilityActivation run, boolean test, AtomicInteger heard,
+                                                    int amount) {
+        WaitInputReleaseTask task = WaitInputReleaseTask.waitInputRelease(run, test);
+        task.onRelease.add(released -> heard.addAndGet(amount));
+        run.beginTask(task);
+        return task;
+    }
+
+    private static WaitInputPressTask pressWait(AbilityActivation run, boolean test, AtomicInteger heard, int amount) {
+        WaitInputPressTask task = WaitInputPressTask.waitInputPress(run, test);
+        task.onPress.add(pressed -> heard.addAndGet(amount));
+        run.beginTask(task);
+        return task;
+    }
+
+    private static WaitNetSyncTask syncWait(AbilityActivation run, WaitNetSyncTask.SyncType type, AtomicInteger heard,
+                                            int amount) {
+        WaitNetSyncTask task = WaitNetSyncTask.waitNetSync(run, type);
+        task.onSync.add(synced -> heard.addAndGet(amount));
+        run.beginTask(task);
+        return task;
     }
 }

@@ -28,7 +28,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsAbilityTaskNodes;
+import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitOverlapTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -254,15 +258,15 @@ public class AbilityTargetGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, HIT_EVENT);
+        NodeModel wait = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(200, 0));
+        setInputConstant(wait, "eventTag", HIT_EVENT);
         wire(model, activate, "next", wait, "trigger");
         NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, MemberNodes.STRUCT);
         NodeModel strike = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",
                 new Vector2f(400, 0));
         setInputConstant(strike, EFFECT_CLASS_PIN, DAMAGE);
-        wire(model, wait, "received", strike, "trigger");
+        wire(model, wait, "eventReceived", strike, "trigger");
         wire(model, payload, "targetData", strike, "targetData");
         NodeModel once = addNode(model, DoOnceNode.class, new Vector2f(600, 0));
         wire(model, strike, "next", once, "in");
@@ -309,8 +313,8 @@ public class AbilityTargetGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, HIT_EVENT);
+        NodeModel wait = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(200, 0));
+        setInputConstant(wait, "eventTag", HIT_EVENT);
         wire(model, activate, "next", wait, "trigger");
         NodeModel payload = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(200, 200));
         wire(model, wait, "payload", payload, MemberNodes.STRUCT);
@@ -319,7 +323,7 @@ public class AbilityTargetGameTest {
         wire(model, payload, "contextHandle", context, "effectContext");
         NodeModel branch = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode.class, new Vector2f(600, 0));
-        wire(model, wait, "received", branch, "in");
+        wire(model, wait, "eventReceived", branch, "in");
         wire(model, context, MemberNodes.RESULT, branch, "cond");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(800, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
@@ -365,14 +369,14 @@ public class AbilityTargetGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setInputConstant(wait, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, PING);
+        NodeModel wait = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(200, 0));
+        setInputConstant(wait, "eventTag", PING);
         setInputConstant(wait, "onlyTriggerOnce", once);
         setInputConstant(wait, "onlyMatchExact", exact);
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
-        wire(model, wait, "received", mark, "trigger");
+        wire(model, wait, "eventReceived", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -481,7 +485,7 @@ public class AbilityTargetGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitOverlap.class, new Vector2f(200, 0));
+        NodeModel wait = addFunction(model, WaitOverlapTask.class, "waitForOverlap", new Vector2f(200, 0));
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
@@ -519,9 +523,9 @@ public class AbilityTargetGameTest {
 
     /**
      * ⭐⭐ <b>A wait whose Cancelled leads back into itself starts again</b>: a Custom Multi wait ends only on a
-     * cancel, and the node is free to start anew from its own pin — the resume is taken once, so the second
-     * arrival is a new start rather than the same answer again (which went round for ever), and the ended wait
-     * is off the run's list before the node runs on (which kept the node "still waiting").
+     * cancel, and the node reached again from its own pin starts a new task — the delegate's resume is taken once,
+     * so the second arrival is a new start rather than the same answer again (which went round for ever) — while
+     * the cancelled one ends right after, taking its actor down, as Unreal's broadcasts and then ends.
      */
     @GameTest(template = "empty", batch = "ability_net")
     @PrefixGameTestTemplate(false)
@@ -577,6 +581,14 @@ public class AbilityTargetGameTest {
         helper.succeed();
     }
 
+    /** Wait Target Data's class parameter, which the node picks. */
+    private static final String TARGET_CLASS = "targetClass";
+
+    /** One of the picked class's spawn parameters, as Wait Target Data draws it. */
+    private static String spawned(String parameter) {
+        return PinExpansions.pinId(TARGET_CLASS, parameter);
+    }
+
     /**
      * {@code Activate → Wait Target Data(Radius, Custom) → Valid Data → Wait Gameplay Event(ping) → Apply Effect To
      * Target(mark, the FIRST wait's data)}.
@@ -585,22 +597,20 @@ public class AbilityTargetGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel aim = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(200, 0));
-        setOption(aim, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION,
-                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.RADIUS.toString());
-        setInputConstant(aim, "confirmationType",
-                com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType.CUSTOM);
-        setInputConstant(aim, "radius", 3f);
+        NodeModel aim = addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f(200, 0));
+        setOption(aim, TARGET_CLASS, TargetActorClasses.RADIUS.toString());
+        setInputConstant(aim, "confirmationType", WaitTargetDataTask.ConfirmationType.CUSTOM);
+        setInputConstant(aim, spawned("radius"), 3f);
         wire(model, activate, "next", aim, "trigger");
         NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
-        wire(model, where, MemberNodes.RESULT, aim, "startLocation");
-        NodeModel later = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(400, 0));
-        setInputConstant(later, EsAbilityTaskNodes.WaitGameplayEvent.TAG_PIN, PING);
+        wire(model, where, MemberNodes.RESULT, aim, spawned("startLocation"));
+        NodeModel later = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, 0));
+        setInputConstant(later, "eventTag", PING);
         wire(model, aim, "validData", later, "trigger");
         NodeModel mark = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",new Vector2f(600, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
-        wire(model, later, "received", mark, "trigger");
+        wire(model, later, "eventReceived", mark, "trigger");
         wire(model, aim, "data", mark, "targetData");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
@@ -613,18 +623,16 @@ public class AbilityTargetGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitTargetData.class, new Vector2f(200, 0));
-        setOption(wait, com.lowdragmc.entitystudio.runtime.script.SpawnClassPins.CLASS_OPTION,
-                com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses.RADIUS.toString());
+        NodeModel wait = addFunction(model, WaitTargetDataTask.class, "waitTargetData", new Vector2f(200, 0));
+        setOption(wait, TARGET_CLASS, TargetActorClasses.RADIUS.toString());
         setInputConstant(wait, "confirmationType",
-                net.minecraft.util.StringRepresentable.fromEnum(
-                        com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType::values)
+                net.minecraft.util.StringRepresentable.fromEnum(WaitTargetDataTask.ConfirmationType::values)
                         .byName(confirmation));
-        setInputConstant(wait, "radius", 3f);
+        setInputConstant(wait, spawned("radius"), 3f);
         wire(model, activate, "next", wait, "trigger");
         NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
         setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
-        wire(model, where, MemberNodes.RESULT, wait, "startLocation");
+        wire(model, where, MemberNodes.RESULT, wait, spawned("startLocation"));
         NodeModel mark = addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget",new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
         wire(model, wait, "validData", mark, "trigger");

@@ -62,6 +62,12 @@ public interface ScriptMemberSink {
         /** A collection's element type — {@code GameplayTag} for a {@code List<GameplayTag>}: each element is read as one. */
         Function paramElement(Class<?> type);
 
+        /**
+         * The one type argument of a parameter's type that is not a collection — {@code GameplayAbilityTargetActor} for a
+         * {@code PrefabClass<GameplayAbilityTargetActor>}, Unreal's {@code TSubclassOf}: what its node may offer.
+         */
+        Function paramTypeArgument(Class<?> type);
+
         Function paramDoc(String doc);
 
         Function paramName(String displayName);

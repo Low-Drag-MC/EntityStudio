@@ -13,6 +13,10 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
@@ -1401,12 +1405,12 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitGameplayEvent.class, new Vector2f(200, 0));
-        setInputConstant(wait, "tag", EVENT_TAG);
+        NodeModel wait = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(200, 0));
+        setInputConstant(wait, "eventTag", EVENT_TAG);
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
-        wire(model, wait, "received", mark, "trigger");
+        wire(model, wait, "eventReceived", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -1697,8 +1701,8 @@ public class AbilityGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel wait = added
-                ? addNode(model, EsAbilityTaskNodes.WaitTagAdded.class, new Vector2f(200, 0))
-                : addNode(model, EsAbilityTaskNodes.WaitTagRemoved.class, new Vector2f(200, 0));
+                ? addFunction(model, WaitGameplayTagAddedTask.class, "waitGameplayTagAdd", new Vector2f(200, 0))
+                : addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove", new Vector2f(200, 0));
         setInputConstant(wait, "tag", WAITED_TAG);
         if (onlyOnce) {
             setInputConstant(wait, "onlyTriggerOnce", true);
@@ -1715,7 +1719,8 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsAbilityTaskNodes.WaitAttributeChange.class, new Vector2f(200, 0));
+        NodeModel wait = addFunction(model, WaitAttributeChangeTask.class, "waitForAttributeChange",
+                new Vector2f(200, 0));
         // ⚠️⚠️ Stamina, and NOT armour, which is what this was written with first: armour on this
         // body has base 0 and a floor of 0 (AttributeSets.COMBAT), so the effect that was supposed to
         // move it was clamped back to where it started and the value never changed at all. The task
@@ -1724,7 +1729,7 @@ public class AbilityGameTest {
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));
         setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
-        wire(model, wait, "changed", mark, "trigger");
+        wire(model, wait, "onChange", mark, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

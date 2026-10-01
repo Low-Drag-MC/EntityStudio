@@ -27,7 +27,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -71,15 +70,16 @@ public final class AbilityConfirmGameTest {
 
         @Override
         public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
-            run.beginTask(UUID.randomUUID(), new WaitConfirmCancelTask(run,
-                    () -> {
-                        CONFIRMS.incrementAndGet();
-                        run.end(false);
-                    },
-                    () -> {
-                        CANCELS.incrementAndGet();
-                        run.end(true);
-                    }));
+            WaitConfirmCancelTask task = WaitConfirmCancelTask.waitConfirmCancel(run);
+            task.onConfirm.add(confirmed -> {
+                CONFIRMS.incrementAndGet();
+                run.end(false);
+            });
+            task.onCancel.add(cancelled -> {
+                CANCELS.incrementAndGet();
+                run.end(true);
+            });
+            run.beginTask(task);
             return true;
         }
 
@@ -105,7 +105,9 @@ public final class AbilityConfirmGameTest {
     private static final class ConfirmWaiter implements GameplayAbility {
         @Override
         public void onActivate(AbilityActivation run) {
-            run.beginTask(UUID.randomUUID(), new WaitConfirmTask(run, CONFIRMED_BY_SERVER::incrementAndGet));
+            WaitConfirmTask task = WaitConfirmTask.waitConfirm(run);
+            task.onConfirm.add(confirmed -> CONFIRMED_BY_SERVER.incrementAndGet());
+            run.beginTask(task);
         }
     }
 
@@ -117,8 +119,10 @@ public final class AbilityConfirmGameTest {
 
         @Override
         public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {
-            run.beginTask(UUID.randomUUID(), new WaitConfirmCancelTask(run, CONFIRMS::incrementAndGet,
-                    CANCELS::incrementAndGet));
+            WaitConfirmCancelTask task = WaitConfirmCancelTask.waitConfirmCancel(run);
+            task.onConfirm.add(confirmed -> CONFIRMS.incrementAndGet());
+            task.onCancel.add(cancelled -> CANCELS.incrementAndGet());
+            run.beginTask(task);
             return true;
         }
     }

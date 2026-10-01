@@ -391,6 +391,29 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 call.append("\n                .paramGeneric(").append(literal(pretty(type))).append(")");
             }
             appendElement(call, "paramElement", type);
+            if (typeArgumentOf(type) instanceof DeclaredType argument
+                    && nameable((TypeElement) argument.asElement())) {
+                call.append("\n                .paramTypeArgument(").append(erasure(argument)).append(".class)");
+            }
+        }
+
+        /**
+         * The one type argument of a type that holds no elements — {@code T} of a {@code PrefabClass<T>}, its bound for a
+         * wildcard; null for none, for more than one, or for {@code Object}, and for a collection or an {@code Iterable},
+         * whose argument is its element ({@link #elementOf}).
+         */
+        private TypeMirror typeArgumentOf(TypeMirror type) {
+            if (!(type instanceof DeclaredType declared) || declared.getTypeArguments().size() != 1
+                    || isCollection(type) || isIterable(type)) {
+                return null;
+            }
+            TypeMirror argument = declared.getTypeArguments().getFirst();
+            if (argument instanceof WildcardType wildcard) {
+                argument = wildcard.getExtendsBound();
+            }
+            return argument instanceof DeclaredType held
+                    && !((TypeElement) held.asElement()).getQualifiedName().contentEquals("java.lang.Object")
+                    ? held : null;
         }
 
         /** A method on a supertype that this one overrides and that is a script member already — has {@code annotation}. */
@@ -1121,6 +1144,13 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         private boolean takeable(TypeMirror type) {
             return !(type instanceof DeclaredType declared) || !isCollection(type)
                     || TAKEN_COLLECTIONS.contains(((TypeElement) declared.asElement()).getQualifiedName().toString());
+        }
+
+        /** Whether {@code type} is {@code java.lang.Iterable} itself — a list pin too, as {@link #elementOf} reads it. */
+        private boolean isIterable(TypeMirror type) {
+            var types = processingEnv.getTypeUtils();
+            TypeElement iterable = processingEnv.getElementUtils().getTypeElement("java.lang.Iterable");
+            return iterable != null && types.isSameType(types.erasure(type), types.erasure(iterable.asType()));
         }
 
         /** Whether {@code type} is a {@code java.util.Collection} — what the runtime treats as a list. */

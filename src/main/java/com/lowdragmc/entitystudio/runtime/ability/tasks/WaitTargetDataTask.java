@@ -1,6 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -13,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -23,8 +31,6 @@ import org.joml.Quaternionf;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.function.Consumer;
 
 /**
  * <b>Waits for the player to pick a target</b> — Unreal's {@code UAbilityTask_WaitTargetData}
@@ -44,6 +50,7 @@ import java.util.function.Consumer;
  * <p>How it is confirmed ({@link ConfirmationType}) is Unreal's four: at once, by the player, by the
  * ability, or by the ability again and again.
  */
+@ScriptClass(category = "es_ability_task")
 public final class WaitTargetDataTask implements AbilityTask {
 
     /** Unreal's {@code EGameplayTargetingConfirmation}. */
@@ -69,52 +76,86 @@ public final class WaitTargetDataTask implements AbilityTask {
         }
     }
 
+    /**
+     * What both delegates hand over — Unreal's {@code FWaitTargetDataDelegate}.
+     *
+     * @param data who and where the player picked; empty for a cancel nobody aimed
+     */
+    @ScriptStruct
+    @ScriptClass(category = "es_ability_task")
+    public record TargetData(@ScriptProperty TargetDataHandle data) {
+    }
+
+    /** The target was confirmed — under {@code Custom Multi}, each time it is. */
+    @ScriptDelegate
+    public final MulticastDelegate<TargetData> validData = new MulticastDelegate<>();
+
+    /** The targeting was cancelled — or, under {@code Custom Multi}, a pick was refused, which does not end it. */
+    @ScriptDelegate
+    public final MulticastDelegate<TargetData> cancelled = new MulticastDelegate<>();
+
     private final AbilityActivation run;
+    private final String instanceName;
     private final ConfirmationType confirmationType;
-    /** The class {@code Wait Target Data} spawns; null for {@code Wait Target Data Using Actor}. */
+    /** The class {@code Wait Target Data} spawns, and what to set on it; null for {@code Wait Target Data Using Actor}. */
     @Nullable
-    private final ResourceLocation targetClass;
-    /** What the spawn sets on it — the {@code ExposeOnSpawn} pins ({@link SpawnParameters}). */
-    private final Map<String, ?> spawnValues;
+    private final PrefabClass<GameplayAbilityTargetActor> targetClass;
     @Nullable
     private GameplayAbilityTargetActor targetActor;
-    private final Consumer<TargetDataHandle> validData;
-    private final Consumer<TargetDataHandle> cancelled;
     private final List<Runnable> unbind = new ArrayList<>(4);
     private boolean waitingOnPlayer;
-    private boolean lastAnswer;
     private boolean ended;
 
-    private WaitTargetDataTask(AbilityActivation run, ConfirmationType confirmationType,
-                               @Nullable ResourceLocation targetClass, Map<String, ?> spawnValues,
-                               @Nullable GameplayAbilityTargetActor actor,
-                               Consumer<TargetDataHandle> validData, Consumer<TargetDataHandle> cancelled) {
+    private WaitTargetDataTask(AbilityActivation run, @Nullable String instanceName,
+                               @Nullable ConfirmationType confirmationType,
+                               @Nullable PrefabClass<GameplayAbilityTargetActor> targetClass,
+                               @Nullable GameplayAbilityTargetActor actor) {
         this.run = run;
+        this.instanceName = instanceName == null ? "" : instanceName;
         this.confirmationType = confirmationType == null ? ConfirmationType.INSTANT : confirmationType;
         this.targetClass = targetClass;
-        this.spawnValues = spawnValues == null ? Map.of() : spawnValues;
         this.targetActor = actor;
-        this.validData = validData;
-        this.cancelled = cancelled;
     }
 
     /**
-     * Unreal's {@code WaitTargetData}: spawns a target actor of {@code targetClass} — a prefab with one at its
-     * root — on every copy that should have one, with {@code spawnValues} set on it before it is in play.
+     * Puts up a target actor of a class and waits for what it hands back — Unreal's {@code WaitTargetData}: a prefab
+     * with one at its root, on every copy that should have one, its spawn parameters set before it is in play.
+     *
+     * @param owningAbility    the ability it waits in
+     * @param taskInstanceName a name to confirm, end or cancel it by — Confirm Task By Instance Name
+     * @param confirmationType who confirms it
+     * @param targetClass      the target actor class, and what to set on it
+     * @return the task
      */
-    public static WaitTargetDataTask waitTargetData(AbilityActivation run, ConfirmationType confirmationType,
-                                                    ResourceLocation targetClass, Map<String, ?> spawnValues,
-                                                    Consumer<TargetDataHandle> validData,
-                                                    Consumer<TargetDataHandle> cancelled) {
-        return new WaitTargetDataTask(run, confirmationType, targetClass, spawnValues, null, validData, cancelled);
+    @ScriptCallable
+    public static WaitTargetDataTask waitTargetData(@ScriptPin(hidden = true) AbilityActivation owningAbility,
+                                                    String taskInstanceName, ConfirmationType confirmationType,
+                                                    @ScriptPin(name = "Class")
+                                                    PrefabClass<GameplayAbilityTargetActor> targetClass) {
+        return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, targetClass, null);
     }
 
-    /** Unreal's {@code WaitTargetDataUsingActor}: an actor already spawned — taken away again where it should not be up. */
-    public static WaitTargetDataTask usingActor(AbilityActivation run, ConfirmationType confirmationType,
-                                                GameplayAbilityTargetActor actor,
-                                                Consumer<TargetDataHandle> validData,
-                                                Consumer<TargetDataHandle> cancelled) {
-        return new WaitTargetDataTask(run, confirmationType, null, Map.of(), actor, validData, cancelled);
+    /**
+     * The same wait with an actor spawned beforehand — Unreal's {@code WaitTargetDataUsingActor}: taken down again on a
+     * copy that should not have one up.
+     *
+     * @param owningAbility    the ability it waits in
+     * @param taskInstanceName a name to confirm, end or cancel it by — Confirm Task By Instance Name
+     * @param confirmationType who confirms it
+     * @param targetActor      the actor, or the object it is on
+     * @return the task
+     */
+    @ScriptCallable
+    public static WaitTargetDataTask waitTargetDataUsingActor(@ScriptPin(hidden = true) AbilityActivation owningAbility,
+                                                              String taskInstanceName,
+                                                              ConfirmationType confirmationType,
+                                                              @Nullable GameplayAbilityTargetActor targetActor) {
+        return new WaitTargetDataTask(owningAbility, taskInstanceName, confirmationType, null, targetActor);
+    }
+
+    @Override
+    public String instanceName() {
+        return instanceName;
     }
 
     @Nullable
@@ -127,11 +168,11 @@ public final class WaitTargetDataTask implements AbilityTask {
         if (targetClass != null) {
             // Unreal's BeginSpawningActor → (the pins) → FinishSpawningActor. Whether to spawn, and whether to wait
             // on the player, are the class's to say — Unreal reads its CDO — so they are asked before any is made.
-            GameplayAbilityTargetActor classDefaults = classDefaults(targetClass);
+            GameplayAbilityTargetActor classDefaults = classDefaults(targetClass.prefab());
             if (classDefaults == null) {
-                WarnOnce.warn("wait-target-data-class:" + targetClass,
+                WarnOnce.warn("wait-target-data-class:" + targetClass.prefab(),
                         "[es] Wait Target Data's class '{}' is no target actor class here — no prefab of that id "
-                                + "with a target actor at its root — so it waits on nothing", targetClass);
+                                + "with a target actor at its root — so it waits on nothing", targetClass.prefab());
                 endTask();
                 return;
             }
@@ -148,6 +189,8 @@ public final class WaitTargetDataTask implements AbilityTask {
         }
         GameplayAbilityTargetActor given = targetActor;
         if (given == null) {
+            WarnOnce.warn("wait-target-data-no-actor", "[es] Wait Target Data Using Actor was handed no target actor, "
+                    + "so it waits on nothing");
             endTask();
             return;
         }
@@ -178,14 +221,14 @@ public final class WaitTargetDataTask implements AbilityTask {
      * Unreal's {@code BeginSpawningActor} and {@code FinishSpawning}: the prefab put up at the ability system's
      * owner, its spawn values set and {@link #initializeTargetActor} done before it is in play.
      */
-    private void beginSpawningActor(ResourceLocation prefabClass) {
+    private void beginSpawningActor(PrefabClass<GameplayAbilityTargetActor> prefabClass) {
         Entity avatar = run.system().hostEntity();
         if (avatar == null) {
             return;
         }
         Quaternionf facing = new Quaternionf().rotationY(-avatar.getYRot() * Mth.DEG_TO_RAD);
-        LocalPrefabs.spawn(avatar.level(), prefabClass, avatar.position(), facing, tree -> {
-            SpawnParameters.apply(tree, spawnValues);
+        LocalPrefabs.spawn(avatar.level(), prefabClass.prefab(), avatar.position(), facing, tree -> {
+            SpawnParameters.apply(tree, prefabClass.parameters());
             GameplayAbilityTargetActor actor = tree.root().getComponent(GameplayAbilityTargetActor.class);
             if (actor != null) {
                 targetActor = actor;
@@ -258,7 +301,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         GameplayAbilityTargetActor actor = targetActor;
         boolean last = confirmationType != ConfirmationType.CUSTOM_MULTI;
         // ⚠️ refused under CustomMulti, it is a cancel that does not end the wait — Unreal's
-        handOn(actor != null && !actor.onReplicatedTargetDataReceived(data) ? cancelled : validData, data, last);
+        handOn(actor != null && !actor.onReplicatedTargetDataReceived(data) ? cancelled : validData, data);
         if (last) {
             endTask();
         }
@@ -269,7 +312,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         if (ended) {
             return;
         }
-        handOn(cancelled, TargetDataHandle.EMPTY, true);
+        handOn(cancelled, TargetDataHandle.EMPTY);
         endTask();
     }
 
@@ -296,7 +339,7 @@ public final class WaitTargetDataTask implements AbilityTask {
                 }
             }
             boolean last = confirmationType != ConfirmationType.CUSTOM_MULTI;
-            handOn(validData, data, last);
+            handOn(validData, data);
             if (last) {
                 endTask();
             }
@@ -320,44 +363,35 @@ public final class WaitTargetDataTask implements AbilityTask {
                             run.activationKey(), system.scopedPredictionKey());
                 }
             }
-            handOn(cancelled, data, true);
+            handOn(cancelled, data);
             endTask();
         }
     }
 
     /**
-     * Unreal's {@code ExternalConfirm}: the ability confirms it ({@code Confirm Task By Instance Name}) — the
-     * actor hands back its data without being asked whether it may.
+     * Unreal's {@code ExternalConfirm} ({@code AbilityTask_WaitTargetData.cpp}): the ability confirms it
+     * ({@code Confirm Task By Instance Name}) — the actor hands back its data without being asked whether it may.
      */
-    public void externalConfirm(boolean endTask) {
+    @Override
+    public void externalConfirm() {
         GameplayAbilityTargetActor actor = targetActor;
         if (actor != null && actor.shouldProduceTargetData()) {
             actor.confirmTargetingAndContinue();
         }
-        if (endTask) {
-            endTask();
-        }
     }
 
     /** Unreal's {@code ExternalCancel}: cancelled from outside, with nothing handed back. */
+    @Override
     public void externalCancel() {
         if (!ended) {
-            handOn(cancelled, TargetDataHandle.EMPTY, true);
+            handOn(cancelled, TargetDataHandle.EMPTY);
         }
-        endTask();
     }
 
-    private void handOn(Consumer<TargetDataHandle> pin, TargetDataHandle data, boolean last) {
-        lastAnswer = last;
-        pin.accept(data);
-    }
-
-    /**
-     * Whether the answer being handed on is the wait's last — the task ends right after it. What a node reads
-     * to take its wait off before it runs on (under {@code CustomMulti} only a cancel is, and not every one).
-     */
-    public boolean isLastAnswer() {
-        return lastAnswer;
+    private void handOn(MulticastDelegate<TargetData> pin, TargetDataHandle data) {
+        if (run.shouldBroadcastTaskDelegates()) {
+            pin.broadcast(new TargetData(data));
+        }
     }
 
     /** Unreal's {@code ShouldReplicateDataToServer}: a client with an actor that does not work on the server. */

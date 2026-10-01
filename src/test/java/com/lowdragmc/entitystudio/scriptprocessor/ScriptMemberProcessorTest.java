@@ -419,6 +419,36 @@ class ScriptMemberProcessorTest {
                 "a collection class holds what the Iterable it is holds, not its own K:\n" + table);
         assertEquals(4, table.split("Element\\(").length - 1,
                 "no element for ?, Object, a raw collection or a map:\n" + table);
+        assertTrue(!table.contains("paramTypeArgument"), "a collection's argument is its element, nothing more:\n" + table);
+    }
+
+    /**
+     * ⭐ A parameter of a one-argument type that is not a collection says its argument — what a {@code PrefabClass<T>}
+     * may be, Unreal's {@code TSubclassOf<T>} — its bound for a wildcard; none for {@code ?}, {@code Object} or two
+     * arguments.
+     */
+    @Test
+    void aParameterSaysItsTypesArgument() throws IOException {
+        Compiled compiled = compileMembers("""
+                public static class Of<T> {
+                }
+
+                public static class Pair<A, B> {
+                }
+
+                @ScriptCallable
+                public void take(Of<java.util.UUID> exact, Of<? extends Number> bounded, Of<?> anything,
+                        Of<Object> objects, Pair<String, String> two) {
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Case_ScriptMembers.java");
+        assertNotNull(table, compiled.generated().keySet().toString());
+        assertTrue(table.contains(".param(\"exact\", demo.Case.Of.class)\n                .paramGeneric(\"Of<UUID>\")"
+                + "\n                .paramTypeArgument(java.util.UUID.class)"), "its argument:\n" + table);
+        assertTrue(table.contains(".paramTypeArgument(java.lang.Number.class)"), "a wildcard's bound:\n" + table);
+        assertEquals(2, table.split("paramTypeArgument\\(").length - 1,
+                "none for ?, Object or two arguments:\n" + table);
     }
 
     /**

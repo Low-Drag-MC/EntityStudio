@@ -646,6 +646,12 @@ public final class ScriptMembers {
         }
 
         @Override
+        public Function paramTypeArgument(Class<?> type) {
+            last().typeArgument = type;
+            return this;
+        }
+
+        @Override
         public Function paramDoc(String doc) {
             last().doc = doc;
             return this;
@@ -732,7 +738,7 @@ public final class ScriptMembers {
                     }
                     built.add(new MemberParam(param.name, param.type, param.generic, param.doc, param.label,
                             pinOf(param.type, param.kind, param.element, "parameter " + param.name),
-                            param.defaultValue, param.defaultToSelf, param.hidden));
+                            param.defaultValue, param.defaultToSelf, param.hidden, param.typeArgument));
                 }
                 MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
                         returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"));
@@ -750,6 +756,8 @@ public final class ScriptMembers {
         String generic = "";
         @Nullable
         Class<?> element;
+        @Nullable
+        Class<?> typeArgument;
         String doc = "";
         String label = "";
         String kind = "";
@@ -871,7 +879,7 @@ public final class ScriptMembers {
                 }
                 PinType pin = pinOf(type, kind, element, "its value");
                 List<MemberParam> argument = List.of(new MemberParam(MemberNodes.VALUE, type, generic, doc, "", pin,
-                        "", false, false));
+                        "", false, false, null));
                 sink.properties.add(new MemberProperty(sink.owner, name, sink.categoryOf(category), keywords, former,
                         doc, type, generic, pin, getter, readOnly ? null : setter, directWrite, argument, threadSafe));
             } catch (IllegalArgumentException e) {

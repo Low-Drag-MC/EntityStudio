@@ -2,30 +2,28 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 
-import java.util.UUID;
-
 /**
- * <b>A run that can hold tasks</b> — Unreal's {@code IGameplayTaskOwnerInterface}: what a latent node registers the
- * task it started with, under the node, so the run gives it back when it ends. An ability's activation is one.
+ * <b>A run that can hold tasks</b> — Unreal's {@code IGameplayTaskOwnerInterface}: what a latent node hands the task it
+ * started, so the run gives it back when it ends. An ability's activation is one.
+ *
+ * <p>The run holds tasks, not nodes: a node reached again starts another task beside the one still waiting, as each
+ * execution of Unreal's async node calls its factory anew ({@code K2Node_BaseAsyncTask.cpp}) — the first ends when it
+ * ends itself or the run does.
  */
 public interface ScriptTaskHost {
 
     /**
-     * Starts {@code task} under {@code node} and activates it; a task the node started before and is still waiting on
-     * is cancelled first.
+     * Holds {@code task} and activates it — Unreal's {@code ReadyForActivation}.
      *
      * @return false when the host no longer runs anything — the task was cancelled instead
      */
-    boolean beginTask(UUID node, ScriptTask task);
+    boolean beginTask(ScriptTask task);
 
-    /** Ends the task {@code node} started, if it is still running. */
-    void endTask(UUID node);
-
-    /** A task ending itself — Unreal's {@code EndTask}: the node that started it may start another. */
+    /** A task ending itself — Unreal's {@code EndTask}: let go of and cancelled, if it is still held. */
     void endTask(ScriptTask task);
 
-    /** Whether {@code node} is waiting on a task right now. */
-    boolean hasTask(UUID node);
+    /** Whether {@code task} is still held — started and not yet ended. */
+    boolean hasTask(ScriptTask task);
 
     /**
      * Runs the chain from {@code node} for a delegate its task broadcast, <b>before returning</b> — Unreal's VM runs
