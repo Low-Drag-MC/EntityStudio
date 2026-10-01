@@ -190,6 +190,40 @@ public class IrisScenario implements UIScenario {
         s.group("and the prop was actually on screen", g -> g
                 .check("the frame changed where it was", IrisScenario::visiblePixels));
 
+        // ----------------------------------------------------------------- an overlay glint
+        //
+        // A glint is a second program, not a second texture: under a pack it goes through the pack's
+        // own glint program (ShaderKey.GLINT, gbuffers_armor_glint), as vanilla's armor glint does —
+        // doc 48 §5.7. Counted rather than seen: 23 packs draw a glint 23 ways, and a faint purple
+        // shimmer is not a pixel threshold anybody should have to tune per pack.
+        s.server("spawn the prop again", sc -> {
+                    var source = sc.player().createCommandSourceStack()
+                            .withPermission(4).withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source,
+                            "es spawn " + sc.get(EsFixtures.PROP_PREFAB));
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                .server("back off so it is in shot", sc -> {
+                    var player = sc.player();
+                    var facing = player.getLookAngle();
+                    player.connection.teleport(player.getX() - facing.x * 6, player.getY() + 1,
+                            player.getZ() - facing.z * 6, player.getYRot(), player.getXRot());
+                })
+                .waitUntil("its tree is up", ctx -> propRenderer(ctx) != null)
+                .step("give its renderer the enchantment glint as an overlay", ctx -> propRenderer(ctx)
+                        .setOverlayMaterial(com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.ENCHANT_GLINT,
+                                false, 0))
+                .settleMs(900);
+        s.group("the glint goes through the pack's glint program", g -> g
+                .check("the pack has one", ctx -> IrisCompat.glintShader() != null)
+                .check("and the overlay was drawn with it", ctx -> {
+                    ctx.log("glint draws last frame = " + IrisDrawCall.glintDrawsLastFrame());
+                    return IrisDrawCall.glintDrawsLastFrame() > 0;
+                })
+                .check("over a base the pack drew", ctx -> RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0))
+                .screenshot("15_glint_under_pack");
+
         // ----------------------------------------------------------------- a skinned character
         //
         // ⚠️⚠️ The interesting half. A pack's vertex shader has no palette and no joints, so a
@@ -383,6 +417,16 @@ public class IrisScenario implements UIScenario {
      * part that matters — two grabs are two different frames: the clouds have moved between them,
      * so two checks that each took their own would be judging slightly different pictures.
      */
+    /** The spawned prop's renderer on this client, or null while its tree has not arrived. */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase propRenderer(TestContext ctx) {
+        var entity = EsUiTest.studioEntity(ctx);
+        var tree = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
+                .instance(entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        return tree == null ? null : tree.root()
+                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+    }
+
     private static void captureWithout(TestContext ctx) {
         ctx.put(WITHOUT_SUBJECT, EsUiTest.screenSnapshot());
     }

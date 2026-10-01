@@ -1706,6 +1706,42 @@ public final class EsFixtures {
         return writePrefab("Prop", root);
     }
 
+    /**
+     * <b>A breastplate in the built-in chest armor material</b> — a quad mapped onto the front of
+     * vanilla's armor body, worn by whoever carries the prefab (doc 48 §5.6).
+     */
+    public static ResourceLocation createArmorPrefab() {
+        ESObject root = new ESObject("Breastplate");
+        var renderer = root.addComponent(
+                new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent());
+        renderer.setMeshName(com.lowdragmc.entitystudio.gui.editor.example.CharacterExample
+                .writeAsset(com.lowdragmc.entitystudio.gui.editor.resource.MeshResource.INSTANCE,
+                        "Breastplate", breastplateMesh()));
+        renderer.setMaterials(new String[]{com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.ARMOR
+                .get(com.lowdragmc.entitystudio.runtime.material.ArmorSlot.CHEST)});
+        return writePrefab("Breastplate", root);
+    }
+
+    /**
+     * A 1 × 1.5 block quad standing at y 1, both sides, mapped onto the front of vanilla's armor body:
+     * box UV {@code texOffs(16, 16)}, an 8 × 12 × 4 box, so the front face is pixels 20–28 × 20–32 of
+     * the 64 × 32 {@code layer_1} sheet.
+     */
+    public static com.lowdragmc.entitystudio.core.mesh.Mesh breastplateMesh() {
+        float u0 = 20f / 64f, u1 = 28f / 64f, v0 = 20f / 32f, v1 = 1f;
+        float[] positions = {
+                -0.5f, 1f, 0f, 0.5f, 1f, 0f, 0.5f, 2.5f, 0f, -0.5f, 2.5f, 0f,
+                -0.5f, 1f, 0f, 0.5f, 1f, 0f, 0.5f, 2.5f, 0f, -0.5f, 2.5f, 0f};
+        float[] normals = {
+                0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f,
+                0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f, 0f, 0f, -1f};
+        float[] uv = {u0, v1, u1, v1, u1, v0, u0, v0, u0, v1, u1, v1, u1, v0, u0, v0};
+        int[] indices = {0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6};
+        var quad = new com.lowdragmc.entitystudio.core.mesh.SubMesh(0, positions, normals, uv, null, null, null, indices);
+        return new com.lowdragmc.entitystudio.core.mesh.Mesh("Breastplate", new String[0],
+                new org.joml.Matrix4f[0], new com.lowdragmc.entitystudio.core.mesh.SubMesh[]{quad});
+    }
+
     /** Where the scenario stashes the see-through prop it wrote. */
     public static final String GLASS_PROP_PREFAB = "es.glass_prop_prefab";
 
