@@ -143,7 +143,13 @@ public class MpOverlapScenario implements MPScenario {
         });
     }
 
-    /** The blade on a body as this process has it, or null. */
+    /**
+     * The blade on a body as this process has it, or null.
+     *
+     * <p>⚠️ The attack volume, not the first collider: a scenario before this one may have left its own prefab on
+     * the same mount, and in the tick before the mount is rebuilt that prefab's collider is the body's only one —
+     * taken for the blade, the pig went to its place eight blocks up and every reading came back empty.
+     */
     private static ColliderComponent bladeOn(Entity body) {
         ESEntityRuntime runtime = ESEntityRuntime.of(body);
         if (runtime == null) {
@@ -153,7 +159,12 @@ public class MpOverlapScenario implements MPScenario {
         for (PrefabInstance tree : runtime.all()) {
             tree.root().getComponentsInChildren(ColliderComponent.class, found);
         }
-        return found.isEmpty() ? null : found.get(0);
+        for (ColliderComponent collider : found) {
+            if (CollisionChannels.ATTACK_ID.equals(collider.objectType())) {
+                return collider;
+            }
+        }
+        return null;
     }
 
     private static Pig pigNear(Entity driver) {

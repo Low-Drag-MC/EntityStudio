@@ -193,6 +193,9 @@ public class MpColliderHitScenario implements MPScenario {
             }
             EsMpStage.stand(sc, 0, -4, 0f);
         });
+        // ⚠️ And take the prefab off, as every sibling does: left on the mount, its high volume was the next
+        // scenario's body's only collider for the tick before that scenario's own prefab replaced it
+        s.server("tidy up", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
     }
 
     /** The one collider on a server player's trees, or null. */

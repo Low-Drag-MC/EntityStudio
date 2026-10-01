@@ -122,6 +122,8 @@ public class MpMontageTravelScenario implements MPScenario {
         // travel itself and the driver claims none: nothing to bear out, and nothing may be refused
         s.server("the server refused none of the travel the driver asked for", sc ->
                 EsMpStage.checkMontageClaims(sc, 0));
+        // take the prefab off, so the next scenario's body carries only what it mounts itself
+        s.server("tidy up", sc -> EsMpStage.unmount(sc, EsMpFixtures.MOUNT));
     }
 
     /** Where this frame draws the body — what the renderer uses, not the tick position. */
