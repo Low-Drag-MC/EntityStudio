@@ -94,7 +94,6 @@ public class EsScriptGraph extends BlueprintGraph {
         EsLatentNodes.init();
         EsCollisionQueryNodes.init();
         EsMovementNodes.init();
-        EsTargetDataNodes.init();
         EsDelegateNodes.init();
         MemberNodes.init();
         EsScriptTypeHandles.init();

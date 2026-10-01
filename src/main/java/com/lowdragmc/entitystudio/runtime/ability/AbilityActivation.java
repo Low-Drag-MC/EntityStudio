@@ -469,14 +469,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 task.cancel();
             }
         }
-        // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run —
-        // and what its nodes wait on outside it: there is no graph left to call back into
+        // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run:
+        // there is no graph left to call back into
         boundEvents.close();
-        if (!externalWaits.isEmpty()) {
-            List<Runnable> cancels = List.copyOf(externalWaits);
-            externalWaits.clear();
-            cancels.forEach(Runnable::run);
-        }
         if (!cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, false);
         }
@@ -637,21 +632,6 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @Override
     public BoundEvents boundEvents() {
         return boundEvents;
-    }
-
-    /** What this run's nodes wait on outside the graph, each by what takes it back. */
-    private final List<Runnable> externalWaits = new ArrayList<>(0);
-
-    /** Held until the run ends, which keeps every output anyway; taken back then. Refused once ended. */
-    @Override
-    public Runnable holdExternalWait(Runnable cancel) {
-        if (ended) {
-            cancel.run();
-            return () -> {
-            };
-        }
-        externalWaits.add(cancel);
-        return () -> externalWaits.remove(cancel);
     }
 
     /**

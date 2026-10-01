@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
+import com.lowdragmc.entitystudio.runtime.targeting.PerformTargetingAction;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
@@ -331,6 +332,7 @@ public class TargetingGameTest {
     // ---- through an ability ---------------------------------------------------------------------
 
     private static final String PRESET_REF = "estest:lock_on";
+    private static final String FILTER_REF = "estest:alive_only";
     private static final String ABILITY_REF = "estest:targeting_ability";
     private static final String MARK = "estest:targeting_mark";
     private static final String MARK_SET = "estest:targeting_marks";
@@ -397,6 +399,8 @@ public class TargetingGameTest {
 
     /**
      * {@code Custom Script Event(search / search_async) → Perform Targeting → Targeted → Apply Effect To Targets(mark)};
+     * {@code Custom Script Event(filter) → Perform Targeting → Targeted → Perform Filtering(alive only, its targets)
+     * → Targeted → Apply Effect To Targets(mark)};
      * {@code Custom Script Event(send) → Make Gameplay Event Data(ping, 3) → Send Gameplay Event(payload)}.
      */
     private static CompoundTag searchScript() {
@@ -408,9 +412,9 @@ public class TargetingGameTest {
             NodeModel event = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                     new Vector2f(0, row));
             setOption(event, "name", async ? "search_async" : "search");
-            NodeModel search = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsTargetDataNodes.PerformTargeting.class,
+            NodeModel search = addFunction(model, PerformTargetingAction.class, "performTargetingAsyncAction",
                     new Vector2f(200, row));
-            setInputConstant(search, "preset", PRESET_REF);
+            setInputConstant(search, "targetingPreset", PRESET_REF);
             setInputConstant(search, "useAsyncTargeting", async);
             wire(model, event, "next", search, "trigger");
             NodeModel strike = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
@@ -420,6 +424,25 @@ public class TargetingGameTest {
             wire(model, search, "targets", strike, "targets");
             row += 300;
         }
+        // filter: what the search found, handed to a preset with no selection of its own
+        NodeModel filter = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+                new Vector2f(0, row));
+        setOption(filter, "name", "filter");
+        NodeModel found = addFunction(model, PerformTargetingAction.class, "performTargetingAsyncAction",
+                new Vector2f(200, row));
+        setInputConstant(found, "targetingPreset", PRESET_REF);
+        wire(model, filter, "next", found, "trigger");
+        NodeModel kept = addFunction(model, PerformTargetingAction.class, "performFilteringAsyncAction",
+                new Vector2f(400, row));
+        setInputConstant(kept, "targetingPreset", FILTER_REF);
+        wire(model, found, "targeted", kept, "trigger");
+        wire(model, found, "targets", kept, "inTargets");
+        NodeModel strikeKept = addFunction(model, com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
+                "applyGameplayEffectToTargets", new Vector2f(600, row));
+        setInputConstant(strikeKept, EFFECT_CLASS_PIN, MARK);
+        wire(model, kept, "targeted", strikeKept, "trigger");
+        wire(model, kept, "targets", strikeKept, "targets");
+        row += 300;
         NodeModel send = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
                 new Vector2f(0, row));
         setOption(send, "name", "send");
@@ -436,8 +459,9 @@ public class TargetingGameTest {
 
     /**
      * ⭐⭐ <b>A character's script locks on too</b> — {@code Perform Targeting} now, and with
-     * {@code Use Async Targeting} resumed from the tick that finishes the search (Unreal's async action);
-     * and {@code Send Gameplay Event} sends a payload made by {@code Make Gameplay Event Data} under its tag.
+     * {@code Use Async Targeting} resumed from the tick that finishes the search (Unreal's async action), unless the
+     * script stops first; {@code Perform Filtering} over what a search found; and {@code Send Gameplay Event} sends a
+     * payload made by {@code Make Gameplay Event Data} under its tag.
      */
     @GameTest(template = "empty", batch = "c5_script")
     @PrefixGameTestTemplate(false)
@@ -449,7 +473,8 @@ public class TargetingGameTest {
                         ref -> SCRIPT_REF.equals(ref) ? searchScript() : null),
                         ref -> MARK.equals(ref) ? EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f))
                                 : null),
-                ref -> PRESET_REF.equals(ref) ? lockOn(4f) : null);
+                ref -> PRESET_REF.equals(ref) ? lockOn(4f)
+                        : FILTER_REF.equals(ref) ? TargetingPreset.of(new AliveFilter()) : null);
         var component = giveBlueprintUnresolved(caster, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setAttributeSets(List.of(AttributeSets.VITALS, MARK_SET));
@@ -471,12 +496,22 @@ public class TargetingGameTest {
         Targeting.tick();
         assertEq(helper, "⭐ and the tick that finished it resumed the script", 2f, struck.attribute(MARKS), EPS);
 
+        assertTrue(helper, "the filtering ran", script.callCustomScriptEvent("filter"));
+        assertEq(helper, "⭐ Perform Filtering kept what it was handed, with no selection of its own", 3f,
+                struck.attribute(MARKS), EPS);
+
         List<com.lowdragmc.entitystudio.core.ability.GameplayEventData> heard = new ArrayList<>();
         var listening = own.addEventListener(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(PING), true, heard::add);
         assertTrue(helper, "the send ran", script.callCustomScriptEvent("send"));
         own.removeEventListener(listening);
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
         assertEq(helper, "carrying its magnitude", 3f, heard.getFirst().magnitude(), EPS);
+
+        assertTrue(helper, "another async search started", script.callCustomScriptEvent("search_async"));
+        script.setEnabled(false);
+        Targeting.tick();
+        assertEq(helper, "⭐ the script switched off took its search out of the queue", 3f, struck.attribute(MARKS),
+                EPS);
         gone(caster, foe);
         helper.succeed();
     }

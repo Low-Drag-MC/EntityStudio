@@ -4,19 +4,16 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
-import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
-import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
-import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingResults;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -38,26 +35,9 @@ import java.util.List;
 @ScriptClass(category = "es_ability_task")
 public final class PerformTargetingTask implements AbilityTask {
 
-    /**
-     * What {@link #onTargetReady} hands over: what the search found.
-     *
-     * @param targets    the bodies, in the preset's order
-     * @param hitResults where each was found
-     * @param targetData the same as target data, for an effect or a wait
-     */
-    @ScriptStruct
-    @ScriptClass(category = "es_ability_task")
-    public record TargetReady(@ScriptProperty List<Entity> targets, @ScriptProperty List<HitResult> hitResults,
-                              @ScriptProperty TargetDataHandle targetData) {
-
-        static TargetReady of(TargetingRequest request) {
-            return new TargetReady(request.actors(), request.hitResults(), request.toTargetData());
-        }
-    }
-
     /** The search finished. */
     @ScriptDelegate
-    public final MulticastDelegate<TargetReady> onTargetReady = new MulticastDelegate<>();
+    public final MulticastDelegate<TargetingResults> onTargetReady = new MulticastDelegate<>();
 
     private final AbilityActivation run;
     private final TargetingPreset preset;
@@ -133,9 +113,9 @@ public final class PerformTargetingTask implements AbilityTask {
         TargetingSourceContext searching = TargetingSourceContext.of(avatar).withInstigator(avatar);
         if (allowAsync) {
             request = Targeting.startAsync(preset, searching, initialTargets,
-                    done -> onTargetReady.broadcast(TargetReady.of(done)));
+                    done -> onTargetReady.broadcast(TargetingResults.of(done)));
         } else {
-            onTargetReady.broadcast(TargetReady.of(Targeting.execute(preset, searching, initialTargets)));
+            onTargetReady.broadcast(TargetingResults.of(Targeting.execute(preset, searching, initialTargets)));
             run.endTask(this);
         }
     }

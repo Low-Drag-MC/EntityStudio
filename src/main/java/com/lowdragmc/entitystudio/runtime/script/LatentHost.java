@@ -52,13 +52,4 @@ public interface LatentHost {
 
     /** What the graph bound with {@code Bind Event}, whose firings come back through {@link #resume} — let go with the graph. */
     BoundEvents boundEvents();
-
-    /**
-     * A wait a node started on something outside the graph — an async search — that comes back through
-     * {@link #resume}: held until then, so what the chain before the node published stays readable, and let go
-     * with the graph, which runs {@code cancel}.
-     *
-     * @return what the wait runs once it has come back, before it resumes the node
-     */
-    Runnable holdExternalWait(Runnable cancel);
 }

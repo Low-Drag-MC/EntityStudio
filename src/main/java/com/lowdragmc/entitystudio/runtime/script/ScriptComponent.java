@@ -520,7 +520,6 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private void retireRunner() {
         forgetTasks();
         forgetLatentTimers();
-        forgetExternalWaits();
         // closed before End Play runs: what it binds would fire into a graph that has gone
         boundEvents.close();
         if (begun) {
@@ -686,22 +685,6 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (active != null && isActive() && runsHere() && node.getGraphModel() == active.graph().graphModel) {
             active.execute(context(ScriptContext.timeOf(extra), extra), List.of(node));
         }
-    }
-
-    /** What the graph's nodes wait on outside it — an async search — each by what takes it back. */
-    private final List<Runnable> externalWaits = new ArrayList<>(0);
-
-    @Override
-    public Runnable holdExternalWait(Runnable cancel) {
-        externalWaits.add(cancel);
-        return () -> externalWaits.remove(cancel);
-    }
-
-    /** The graph is going: what its nodes wait on outside it is taken back. */
-    private void forgetExternalWaits() {
-        List<Runnable> cancels = List.copyOf(externalWaits);
-        externalWaits.clear();
-        cancels.forEach(Runnable::run);
     }
 
     @Override
@@ -965,10 +948,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             runnerEpoch++;
             index(runner);
             if (runner != null) {
-                // the chains a Delay, a task, a bound event or an async search will resume read their
-                // entry's outputs
+                // the chains a Delay, a task or a bound event will resume read their entry's outputs
                 runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !tasks.isEmpty()
-                        || !boundEvents.isEmpty() || !externalWaits.isEmpty());
+                        || !boundEvents.isEmpty());
                 boundEvents.open();
                 applyOverrides(runner);
                 if (!pendingVariables.isEmpty()) {
