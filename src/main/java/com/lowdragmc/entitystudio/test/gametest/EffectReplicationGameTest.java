@@ -132,6 +132,9 @@ public class EffectReplicationGameTest {
         helper.succeed();
     }
 
+    private static final com.lowdragmc.entitystudio.core.tags.GameplayTag AMOUNT =
+            com.lowdragmc.entitystudio.core.tags.GameplayTag.of("data.estest.amount");
+
     /**
      * <b>A copy keeps the authority's numbers and clock</b> — Unreal's {@code EvaluatedMagnitude} and
      * {@code StartServerWorldTime}: a client has no set-by-caller values to work a number out from, and counts
@@ -143,14 +146,14 @@ public class EffectReplicationGameTest {
     public static void aCopyKeepsTheServersNumbersAndClock(GameTestHelper helper) {
         EffectDef boon = GameplayEffects.define(EffectDef.builder("estest:rep_boon").lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller("amount")))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
                 .build());
         long[] now = {100L};
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy copy = loaded(new Copy(false));
         server.effects().setClock(() -> now[0]);
         copy.effects().setClock(() -> now[0]);
-        server.applyEffect(EffectSpec.of(boon).setByCaller("amount", 7f), 0);
+        server.applyEffect(EffectSpec.of(boon).setByCaller(AMOUNT, 7f), 0);
         tell(server, copy);
         assertEq(helper, "the copy installs the number the server worked out", 7f,
                 copy.attribute(AttributeSets.ARMOR), EPS);
@@ -166,7 +169,7 @@ public class EffectReplicationGameTest {
         assertEq(helper, "which is what the server has left", 7f,
                 server.effects().timeRemaining(server.active().getFirst()), EPS);
 
-        server.applyEffect(EffectSpec.of(boon).setByCaller("amount", 7f), 0);
+        server.applyEffect(EffectSpec.of(boon).setByCaller(AMOUNT, 7f), 0);
         tell(server, copy);
         assertEq(helper, "a stack that starts the clock over reaches the copy", 10f,
                 copy.effects().timeRemaining(held), EPS);

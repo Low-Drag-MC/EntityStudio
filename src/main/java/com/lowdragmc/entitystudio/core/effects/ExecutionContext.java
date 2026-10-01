@@ -225,15 +225,21 @@ public final class ExecutionContext {
      * A number the ability that applied this effect worked out itself, or {@code fallback} — Unreal's
      * {@code GetSetByCallerMagnitude}. With a fallback, as "the caller said nothing" is ordinary rather than an error:
      * the shipped damage formula falls back to the attacker's attack power, and an incoming vanilla hit arrives under
-     * the name {@code damage}.
+     * the tag {@code damage}.
      *
-     * @param name     what the caller set it under — a tag's name, or a plain name
-     * @param fallback what an unset one reads
+     * @param dataTag           what the caller set it under
+     * @param defaultIfNotFound what an unset one reads
      */
     @ScriptCallable(name = "getSetByCallerMagnitude", pure = true)
-    public float setByCaller(String name, float fallback) {
-        Float value = name == null ? null : spec.callerMagnitudes().get(name);
-        return value == null ? fallback : value;
+    public float setByCaller(GameplayTag dataTag, float defaultIfNotFound) {
+        Float value = spec.callerMagnitudes().get(dataTag);
+        return value == null ? defaultIfNotFound : value;
+    }
+
+    /** The same under a plain name — Unreal's {@code GetSetByCallerMagnitude(FName)}, for a caller that set one by name. */
+    public float setByCallerName(String dataName, float defaultIfNotFound) {
+        Float value = spec.callerMagnitudes().getByName(dataName);
+        return value == null ? defaultIfNotFound : value;
     }
 
     // ---- what a calculation graph reads (doc 47) ----

@@ -84,7 +84,7 @@ public final class DamageGameTest {
     private static final String BATCH = "damage";
     private static final String SCRIPT_REF = "estest:headshot";
     private static final String STRIKE = "estest:damage_strike";
-    private static final GameplayTag DAMAGE = GameplayTag.of(DamageExecution.DAMAGE_CALLER);
+    private static final GameplayTag DAMAGE = DamageExecution.DAMAGE_CALLER;
     private static final float EPS = 1e-3f;
     /** Well above a pig's box (0.9 tall), so nothing but the volume can be met there. */
     private static final float HEAD_HEIGHT = 1.6f;

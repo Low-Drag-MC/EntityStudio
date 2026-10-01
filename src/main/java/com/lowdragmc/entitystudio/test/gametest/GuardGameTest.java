@@ -112,7 +112,8 @@ public final class GuardGameTest {
     /** Stamina, by as much as the caller says — the only number in it is the one the graph fills in. */
     private static EffectDef cost() {
         return EffectDef.instant(COST_REF,
-                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(COST)));
+                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE,
+                        EffectMagnitude.setByCaller(com.lowdragmc.entitystudio.core.tags.GameplayTag.of(COST))));
     }
 
     private record Guard(Pig pig, ScriptComponent script, AbilitySystemComponent system) {

@@ -180,7 +180,7 @@ public final class CharacterExample {
      * §7.5): the number lives on the montage, beside the animation it belongs to, and the shipped
      * damage formula reads it under the same name. One name, written once, read once.
      */
-    public static final GameplayTag DAMAGE_TAG = GameplayTag.of(DamageExecution.DAMAGE_CALLER);
+    public static final GameplayTag DAMAGE_TAG = DamageExecution.DAMAGE_CALLER;
     /**
      * <b>How high that window's hit throws what it hits</b>, in blocks — 0 for a swing that does not.
      *

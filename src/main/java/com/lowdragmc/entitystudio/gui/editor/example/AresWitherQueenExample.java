@@ -2215,7 +2215,7 @@ public final class AresWitherQueenExample {
         row.attribute = AttributeRef.of(AttributeSets.HEALING);
         row.op = ModOp.ADD_BASE;
         row.magnitudeType = MagnitudeType.SET_BY_CALLER;
-        row.name = AresMoves.HEAL_AMOUNT;
+        row.dataTag = GameplayTag.of(AresMoves.HEAL_AMOUNT);
         document.rows().add(row);
         return document;
     }
@@ -2271,7 +2271,7 @@ public final class AresWitherQueenExample {
         row.attribute = AttributeRef.of(AttributeSets.STAMINA);
         row.op = ModOp.ADD_BASE;
         row.magnitudeType = MagnitudeType.SET_BY_CALLER;
-        row.name = AresMoves.GUARD_COST;
+        row.dataTag = GameplayTag.of(AresMoves.GUARD_COST);
         document.rows().add(row);
         return document;
     }

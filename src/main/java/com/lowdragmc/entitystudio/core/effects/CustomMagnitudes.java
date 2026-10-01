@@ -31,10 +31,10 @@ public final class CustomMagnitudes {
          * @param level  the spec's level
          * @param source the applier's attributes, or null when there is no applier
          * @param target the receiver's attributes
-         * @param caller what the caller set by name, or null
+         * @param caller what the caller set, or null
          */
         float compute(int level, @Nullable AttributeContainer source, @Nullable AttributeContainer target,
-                      @Nullable Map<String, Float> caller);
+                      @Nullable SetByCallerMagnitudes caller);
     }
 
     private static final Map<String, Calculation> REGISTERED = new ConcurrentHashMap<>();
@@ -68,7 +68,7 @@ public final class CustomMagnitudes {
      * world down — and a zero is visible in a way an exception in a tick is not.
      */
     public static float compute(String id, int level, @Nullable AttributeContainer source,
-                                @Nullable AttributeContainer target, @Nullable Map<String, Float> caller) {
+                                @Nullable AttributeContainer target, @Nullable SetByCallerMagnitudes caller) {
         Calculation calculation = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
         if (calculation == null) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("custom-magnitude-" + id,

@@ -214,14 +214,14 @@ class ExecutionsTest {
     }
 
     @Test
-    void theCalculationReadsWhatTheAbilitySetByName() {
+    void theCalculationReadsWhatTheAbilitySetByTag() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
         Executions.define("test:read_caller",
-                (context, output) -> seen.add(context.setByCaller("damage", -1f)));
+                (context, output) -> seen.add(context.setByCaller(DamageExecution.DAMAGE_CALLER, -1f)));
 
-        EffectSpec spec = EffectSpec.of(
-                EffectDef.builder("es:strike").execution("test:read_caller").build()).setByCaller("damage", 7f);
+        EffectSpec spec = EffectSpec.of(EffectDef.builder("es:strike").execution("test:read_caller").build())
+                .setByCaller(DamageExecution.DAMAGE_CALLER, 7f);
         body.effects.apply(spec, 0);
 
         assertEquals(7f, seen.getFirst(), EPS);

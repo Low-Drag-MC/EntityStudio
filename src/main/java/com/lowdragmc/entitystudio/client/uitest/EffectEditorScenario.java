@@ -136,6 +136,24 @@ public class EffectEditorScenario implements UIScenario {
         });
         s.screenshot("20_row_added");
 
+        // ---- ⭐ Set By Caller is a tag, picked — Unreal's FSetByCallerFloat.DataTag — not a name typed into a box ----
+        s.step("make the modifier Set By Caller", ctx -> {
+            firstRow(ctx).magnitudeType = com.lowdragmc.entitystudio.core.effects.MagnitudeType.SET_BY_CALLER;
+            EsUiTest.scrollToShow(setByCallerPicker(ctx));
+        }).settleMs(300);
+        EsUiTest.clickPoint(s, "open its Set By Caller tag picker", ctx -> visiblePoint(ctx, "the tag field",
+                EsUiTest.descendantsWithIdPrefix(setByCallerPicker(ctx), "es_tag_field").getFirst()));
+        s.settleMs(300).awaitElement("#es_tag_picker_search")
+                .typeInto("#es_tag_picker_search", CALLER_TAG)
+                .settleMs(300);
+        EsUiTest.doubleClick(s, "choose it", EsUiTest.at("#es_tag_found_" + CALLER_TAG.replace('.', '_')));
+        s.settleMs(300).check("the modifier reads its number under that tag", ctx -> {
+            var tag = com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CALLER_TAG);
+            var magnitude = document(ctx).toDef("estest:scenario").modifiers().getFirst().magnitude();
+            ctx.log("row tag: " + firstRow(ctx).dataTag + ", built: " + magnitude.type() + " " + magnitude.dataTag());
+            return firstRow(ctx).dataTag == tag && magnitude.dataTag() == tag;
+        });
+
         // ---- ⚠️ an attribute set dropped on the field ----
         s.check("the modifier starts on health", ctx -> firstRow(ctx).attribute.id().equals(AttributeSets.HEALTH));
 
@@ -443,6 +461,24 @@ public class EffectEditorScenario implements UIScenario {
                 return row;
             }
         }
+        return null;
+    }
+
+    /** What the modifier's Set By Caller row is given — nobody declared it, so the picker offers it as typed. */
+    private static final String CALLER_TAG = "data.scenario.amount";
+
+    /** The first modifier's Set By Caller tag row. */
+    private static com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator setByCallerPicker(
+            TestContext ctx) {
+        String label = net.minecraft.network.chat.Component.translatable("es.effect.set_by_caller_tag").getString();
+        List<com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator> found = new ArrayList<>();
+        collect(view(ctx), com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator.class, found);
+        for (var picker : found) {
+            if (picker.label.getText().getString().equals(label)) {
+                return picker;
+            }
+        }
+        ctx.require("the modifier has a Set By Caller tag row", false);
         return null;
     }
 

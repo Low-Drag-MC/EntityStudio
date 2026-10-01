@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 
 /**
  * <b>The heal is worth what Minecraft said it was worth</b> — {@link IncomingDamageExecution}'s twin,
@@ -14,8 +15,8 @@ public final class IncomingHealingExecution implements Executions.Execution {
 
     public static final String ID = "es:incoming_healing_execution";
 
-    /** What the caller — Minecraft, through the bridge — calls the amount. */
-    public static final String HEALING_CALLER = "healing";
+    /** The Set By Caller tag the caller — Minecraft, through the bridge — passes the amount under. */
+    public static final GameplayTag HEALING_CALLER = GameplayTag.of("healing");
 
     @Override
     public void run(ExecutionContext context, ExecutionOutput output) {

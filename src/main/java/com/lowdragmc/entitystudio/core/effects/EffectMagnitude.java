@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -24,11 +25,15 @@ import org.jetbrains.annotations.Nullable;
  * @param capture     {@link MagnitudeType#ATTRIBUTE_BASED} only: whose attribute, read how and when
  * @param preAdd      {@link MagnitudeType#ATTRIBUTE_BASED} only: added <b>before</b> the coefficient
  * @param postAdd     {@link MagnitudeType#ATTRIBUTE_BASED} only: added after it
- * @param name        {@link MagnitudeType#SET_BY_CALLER}: the name the caller passes it under.
- *                    {@link MagnitudeType#CUSTOM}: which registered calculation
+ * @param dataTag     {@link MagnitudeType#SET_BY_CALLER}: the tag the caller passes the number under — Unreal's
+ *                    {@code FSetByCallerFloat.DataTag}, and the one an author picks
+ * @param dataName    {@link MagnitudeType#SET_BY_CALLER}, read only when there is no tag: a plain name — Unreal's
+ *                    {@code DataName}, which its editor shows and does not let anyone set; here only Java sets it
+ * @param calculation {@link MagnitudeType#CUSTOM}: which registered calculation
  */
 public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCurve curve,
-                              AttributeCapture capture, float preAdd, float postAdd, String name) {
+                              AttributeCapture capture, float preAdd, float postAdd, GameplayTag dataTag,
+                              String dataName, String calculation) {
 
     /** A magnitude of nothing — what an unfilled row means. */
     public static final EffectMagnitude ZERO = constant(0f);
@@ -56,31 +61,44 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
                 ? new AttributeCapture(com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY,
                         AttributeCapture.Side.TARGET, AttributeCapture.Calculation.MAGNITUDE, true)
                 : capture;
-        name = name == null ? "" : name;
+        dataTag = dataTag == null ? GameplayTag.NONE : dataTag;
+        dataName = dataName == null ? "" : dataName;
+        calculation = calculation == null ? "" : calculation;
     }
 
     public static EffectMagnitude constant(float value) {
-        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, null, null, 0f, 0f, "");
+        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, null, null, 0f, 0f, null, null, null);
     }
 
     /** {@code value × curve(level)} — the flat number that scales with how strong the caster is. */
     public static EffectMagnitude scalable(float value, @Nullable ClipCurve curve) {
-        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, curve, null, 0f, 0f, "");
+        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, curve, null, 0f, 0f, null, null, null);
     }
 
     /** {@code coefficient × (preAdd + captured) + postAdd}. */
     public static EffectMagnitude fromAttribute(float coefficient, AttributeCapture capture,
                                                 float preAdd, float postAdd) {
         return new EffectMagnitude(MagnitudeType.ATTRIBUTE_BASED, coefficient, null,
-                capture, preAdd, postAdd, "");
+                capture, preAdd, postAdd, null, null, null);
     }
 
-    public static EffectMagnitude setByCaller(String name) {
-        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, name);
+    /** The number the caller passes under {@code dataTag} — Unreal's Set By Caller with a {@code DataTag}. */
+    public static EffectMagnitude setByCaller(GameplayTag dataTag) {
+        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, dataTag, null, null);
+    }
+
+    /** The same under a plain name — Unreal's {@code DataName}, which "the tag version should normally be used" over. */
+    public static EffectMagnitude setByCallerName(String dataName) {
+        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, null, dataName, null);
     }
 
     public static EffectMagnitude custom(String calculationId) {
-        return new EffectMagnitude(MagnitudeType.CUSTOM, 0f, null, null, 0f, 0f, calculationId);
+        return new EffectMagnitude(MagnitudeType.CUSTOM, 0f, null, null, 0f, 0f, null, null, calculationId);
+    }
+
+    /** This magnitude worth {@code newValue} instead, everything else as it is. */
+    public EffectMagnitude withValue(float newValue) {
+        return new EffectMagnitude(type, newValue, curve, capture, preAdd, postAdd, dataTag, dataName, calculation);
     }
 
     /**
@@ -98,13 +116,13 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
      * @param level   the spec's level, for a scalable float's curve
      * @param source  the applier's attributes, or null
      * @param target  the receiver's attributes, or null
-     * @param caller  what the caller set by name, or null
+     * @param caller  what the caller set, or null
      * @return the computed magnitude; 0 for anything that cannot be worked out, said once by the caller
      */
     public float compute(int level,
                          @Nullable com.lowdragmc.entitystudio.core.attributes.AttributeContainer source,
                          @Nullable com.lowdragmc.entitystudio.core.attributes.AttributeContainer target,
-                         @Nullable java.util.Map<String, Float> caller) {
+                         @Nullable SetByCallerMagnitudes caller) {
         return switch (type) {
             case SCALABLE_FLOAT -> curve == null ? value : value * curve.valueAt(level);
             case ATTRIBUTE_BASED -> {
@@ -112,18 +130,21 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
                 yield value * (preAdd + capture.read(from)) + postAdd;
             }
             case SET_BY_CALLER -> {
-                Float set = caller == null ? null : caller.get(name);
+                // the tag when there is one, the name otherwise — Unreal's order (GameplayEffect.cpp:1242-1250)
+                String key = dataTag.isValid() ? dataTag.name() : dataName;
+                Float set = caller == null ? null
+                        : dataTag.isValid() ? caller.get(dataTag) : caller.getByName(dataName);
                 // ⚠️ Missing reads as 0 and says so once. Unreal logs an error and uses 0 too; the
-                // alternative — refusing the whole effect — turns one unfilled name into "the
+                // alternative — refusing the whole effect — turns one unfilled tag into "the
                 // ability silently does nothing", which is harder to find than a zero.
                 if (set == null) {
-                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("set-by-caller-" + name,
-                            "[es] nothing set the magnitude '%s' this effect asked for; using 0", name);
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.warn("set-by-caller-" + key,
+                            "nothing set the magnitude '{}' this effect asked for; using 0", key);
                     yield 0f;
                 }
                 yield set;
             }
-            case CUSTOM -> CustomMagnitudes.compute(name, level, source, target, caller);
+            case CUSTOM -> CustomMagnitudes.compute(calculation, level, source, target, caller);
         };
     }
 }

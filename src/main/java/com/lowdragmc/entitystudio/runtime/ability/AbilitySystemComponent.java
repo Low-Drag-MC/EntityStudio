@@ -1145,9 +1145,7 @@ public class AbilitySystemComponent extends ESComponent
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(ownedTags());
         for (var row : hit.actions().setByCaller) {
-            if (row.tag.isValid()) {
-                spec.setByCaller(row.tag.name(), row.value);
-            }
+            spec.setByCaller(row.tag, row.value);
         }
         spec.addDynamicAssetTags(hit.actions().attackTags);
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
@@ -3373,7 +3371,7 @@ public class AbilitySystemComponent extends ESComponent
      *               subtracted, so an incoming-damage effect that also heals nets out, which is
      *               what a lifesteal-on-block effect means
      */
-    private float runIncoming(String ref, EffectDef builtIn, String meta, String caller,
+    private float runIncoming(String ref, EffectDef builtIn, String meta, GameplayTag caller,
                               @Nullable Entity attacker, float raw, boolean damage) {
         EffectDef def = ref.isBlank() ? builtIn : resolveEffect(ref);
         if (def == null) {

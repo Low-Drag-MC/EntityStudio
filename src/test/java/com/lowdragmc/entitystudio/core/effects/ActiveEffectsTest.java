@@ -554,13 +554,13 @@ class ActiveEffectsTest {
     @Test
     void aPeriodTheCallerNeverSetDoesNotSpin() {
         EffectDef dot = EffectDef.builder("es:dot").lasting(10f)
-                .every(EffectMagnitude.setByCaller("tick_rate"), false)
+                .every(EffectMagnitude.setByCaller(GameplayTag.of("data.tick_rate")), false)
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
                 .build();
         assertTrue(dot.isPeriodic(), "it declared a period, so it is periodic");
 
         Body body = new Body();
-        body.effects.apply(EffectSpec.of(dot), 0);   // ⚠️ nobody sets "tick_rate"
+        body.effects.apply(EffectSpec.of(dot), 0);   // ⚠️ nobody sets data.tick_rate
         float before = body.attributes.current(AttributeSets.HEALTH);
 
         body.effects.tick(1f);
@@ -871,14 +871,38 @@ class ActiveEffectsTest {
     @Test
     void setByCallerIsWhatMakesOneDamageEffectServeEveryAttack() {
         Body body = new Body();
+        GameplayTag amount = GameplayTag.of("data.amount");
         EffectDef damage = EffectDef.builder("es:damage")
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
-                        EffectMagnitude.setByCaller("amount"))).build();
+                        EffectMagnitude.setByCaller(amount))).build();
 
-        body.effects.apply(EffectSpec.of(damage).setByCaller("amount", -3f), 0);
+        body.effects.apply(EffectSpec.of(damage).setByCaller(amount, -3f), 0);
         assertEquals(17f, body.health(), EPS);
-        body.effects.apply(EffectSpec.of(damage).setByCaller("amount", -10f), 0);
+        body.effects.apply(EffectSpec.of(damage).setByCaller(amount, -10f), 0);
         assertEquals(7f, body.health(), EPS, "the same asset, a different number");
+    }
+
+    /**
+     * ⚠️ <b>A tag and a name spelled alike are two numbers</b> — Unreal's two tables
+     * ({@code SetByCallerTagMagnitudes} / {@code SetByCallerNameMagnitudes}): a magnitude asking by tag does not read
+     * what was set by name, and one asking by name, Unreal's {@code DataName}, reads only that.
+     */
+    @Test
+    void setByCallerByTagAndByNameAreTwoTables() {
+        Body body = new Body();
+        EffectDef byTag = EffectDef.builder("es:by_tag")
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
+                        EffectMagnitude.setByCaller(GameplayTag.of("amount")))).build();
+        EffectDef byName = EffectDef.builder("es:by_name")
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE,
+                        EffectMagnitude.setByCallerName("amount"))).build();
+
+        body.effects.apply(EffectSpec.of(byTag).setByCallerName("amount", -3f), 0);
+        assertEquals(20f, body.health(), EPS, "set by name, a magnitude asking by tag reads nothing");
+        body.effects.apply(EffectSpec.of(byName).setByCallerName("amount", -3f), 0);
+        assertEquals(17f, body.health(), EPS, "and one asking by name reads it");
+        body.effects.apply(EffectSpec.of(byTag).setByCaller(GameplayTag.of("amount"), -5f), 0);
+        assertEquals(12f, body.health(), EPS, "set by tag, the tag reads it");
     }
 
     @Test

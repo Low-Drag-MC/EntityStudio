@@ -287,9 +287,7 @@ public class EffectComponentRow {
         row.addConfigurators(new NumberConfigurator("es.effect.grant_level",
                 () -> get.get().level.value(),
                 value -> {
-                    EffectMagnitude was = get.get().level;
-                    get.get().level = new EffectMagnitude(was.type(), value.floatValue(), was.curve(), was.capture(),
-                            was.preAdd(), was.postAdd(), was.name());
+                    get.get().level = get.get().level.withValue(value.floatValue());
                     set.accept(get.get());
                 }, 1f, true).setTips("es.effect.grant_level.tips"));
         row.addConfigurators(new NumberConfigurator("es.effect.grant_input_id",

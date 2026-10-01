@@ -1,10 +1,9 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.function.Function;
 
 /**
@@ -29,7 +28,7 @@ public final class EffectSpec {
     private final EffectDef def;
     private final int level;
     private final EffectContext context;
-    private final Map<String, Float> setByCaller = new HashMap<>(0);
+    private final SetByCallerMagnitudes setByCaller = new SetByCallerMagnitudes();
     /**
      * What the source's attributes <b>were</b> when this was made — a frozen copy.
      *
@@ -297,20 +296,24 @@ public final class EffectSpec {
     }
 
     /**
-     * Fills in a magnitude the effect asked for by name — Unreal's {@code SetSetByCallerMagnitude}.
+     * Fills in a magnitude the effect asks for under {@code tag} — Unreal's {@code SetSetByCallerMagnitude(FGameplayTag)}.
      *
      * <p>This is what lets one {@code Damage} asset be every attack: the ability works out how much
      * and says so, and the effect carries the rules about armour, tags and stacking that are the
      * same whichever attack it was.
      */
-    public EffectSpec setByCaller(String name, float magnitude) {
-        if (name != null && !name.isEmpty()) {
-            setByCaller.put(name, magnitude);
-        }
+    public EffectSpec setByCaller(GameplayTag tag, float magnitude) {
+        setByCaller.set(tag, magnitude);
         return this;
     }
 
-    public Map<String, Float> callerMagnitudes() {
+    /** The same under a plain name — Unreal's {@code SetSetByCallerMagnitude(FName)}; only a magnitude asking by name reads it. */
+    public EffectSpec setByCallerName(String name, float magnitude) {
+        setByCaller.setByName(name, magnitude);
+        return this;
+    }
+
+    public SetByCallerMagnitudes callerMagnitudes() {
         return setByCaller;
     }
 

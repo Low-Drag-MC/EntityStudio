@@ -117,7 +117,7 @@ public final class AbilitySystemLibrary {
     public static EffectSpec assignTagSetByCallerMagnitude(@Nullable EffectSpec specHandle, GameplayTag dataTag,
                                                            float magnitude) {
         if (specHandle != null && dataTag.isValid()) {
-            specHandle.setByCaller(dataTag.name(), magnitude);
+            specHandle.setByCaller(dataTag, magnitude);
         } else if (specHandle != null) {
             ESRpc.warnOnce("assign-set-by-caller-no-tag",
                     "Assign Tag Set By Caller Magnitude has no tag, so the number it was given goes nowhere");
@@ -722,7 +722,9 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The same under a name rather than a tag — Unreal's {@code AssignSetByCallerMagnitude}.
+     * The same under a plain name rather than a tag — Unreal's {@code AssignSetByCallerMagnitude}, which "the tag version
+     * should normally be used" over: an effect made in the editor asks by tag, so only a magnitude built in Java by name
+     * ({@code EffectMagnitude.setByCallerName}) or a formula asking by name reads this.
      *
      * @param specHandle the spec, as Make Outgoing Spec made it
      * @param dataName   the name the effect reads it under
@@ -734,7 +736,7 @@ public final class AbilitySystemLibrary {
     public static EffectSpec assignSetByCallerMagnitude(@Nullable EffectSpec specHandle, String dataName,
                                                         float magnitude) {
         if (specHandle != null && dataName != null && !dataName.isEmpty()) {
-            specHandle.setByCaller(dataName, magnitude);
+            specHandle.setByCallerName(dataName, magnitude);
         }
         return specHandle;
     }

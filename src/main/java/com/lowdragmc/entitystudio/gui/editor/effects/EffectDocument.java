@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -22,7 +24,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -57,8 +58,15 @@ public class EffectDocument implements IConfigurable {
         public boolean snapshot = true;
         public float preAdd;
         public float postAdd;
-        /** Set-by-caller's name, or the custom calculation's id. */
-        public String name = "";
+        /** Set By Caller: the tag the caller passes the number under — the one an author picks. */
+        public GameplayTag dataTag = GameplayTag.NONE;
+        /**
+         * Set By Caller under a plain name — Unreal's {@code DataName}: carried through so a Java-made effect opened here keeps
+         * it, and not editable, as Unreal's is not.
+         */
+        public String dataName = "";
+        /** Custom: which registered calculation. */
+        public String calculation = "";
         /**
          * The two tag filters — <b>containers</b>, edited in place by their rows.
          *
@@ -84,7 +92,9 @@ public class EffectDocument implements IConfigurable {
             this.snapshot = magnitude.capture().snapshot();
             this.preAdd = magnitude.preAdd();
             this.postAdd = magnitude.postAdd();
-            this.name = magnitude.name();
+            this.dataTag = magnitude.dataTag();
+            this.dataName = magnitude.dataName();
+            this.calculation = magnitude.calculation();
             this.sourceTags.set(modifier.sourceTags());
             this.targetTags.set(modifier.targetTags());
         }
@@ -95,8 +105,9 @@ public class EffectDocument implements IConfigurable {
                 case ATTRIBUTE_BASED -> EffectMagnitude.fromAttribute(value,
                         new AttributeCapture(AttributeRef.of(captureAttribute), captureSide,
                                 captureCalculation, snapshot), preAdd, postAdd);
-                case SET_BY_CALLER -> EffectMagnitude.setByCaller(name);
-                case CUSTOM -> EffectMagnitude.custom(name);
+                case SET_BY_CALLER -> dataTag.isValid() || dataName.isEmpty() ? EffectMagnitude.setByCaller(dataTag)
+                        : EffectMagnitude.setByCallerName(dataName);
+                case CUSTOM -> EffectMagnitude.custom(calculation);
             };
             // ⚠️ Copied, then made immutable: the modifier is shared with the runtime and this row
             // goes on being edited, so handing it these very containers would let a built effect
@@ -447,14 +458,32 @@ public class EffectDocument implements IConfigurable {
                 }, 0f, true).setTips("es.effect.post_add.tips"));
         row.addConfigurators(capture);
 
+        // Unreal's Set By Caller is a tag picker (FSetByCallerFloat.DataTag); the name beside it there is read-only
+        row.addConfigurators(new GameplayTagConfigurator("es.effect.set_by_caller_tag",
+                () -> get.get().dataTag.name(),
+                name -> {
+                    GameplayTag tag = GameplayTag.tryOf(name);
+                    if (tag != null) {
+                        get.get().dataTag = tag;
+                        set.accept(get.get());
+                    }
+                }, true).setTips("es.effect.set_by_caller_tag.tips"));
+        // the registered calculations, and the one this row already names even when nothing registers it now
         List<String> customs = new ArrayList<>(CustomMagnitudes.all());
-        row.addConfigurators(new StringConfigurator("es.effect.magnitude_name",
-                () -> get.get().name,
-                text -> {
-                    get.get().name = text == null ? "" : text;
+        String named = get.get().calculation;
+        if (!customs.contains(named)) {
+            customs.addFirst(named);
+        }
+        if (!named.isEmpty() && !customs.contains("")) {
+            customs.addFirst("");
+        }
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.custom_calculation",
+                () -> get.get().calculation,
+                id -> {
+                    get.get().calculation = id == null ? "" : id;
                     set.accept(get.get());
-                }, customs.isEmpty() ? "" : customs.getFirst(), true)
-                .setTips("es.effect.magnitude_name.tips"));
+                }, "", true, customs, id -> id.isEmpty() ? "es.asset_ref.none" : id)
+                .setTips("es.effect.custom_calculation.tips"));
 
         // ⚠️ Containers, through the row's container form — a modifier's filters are two sets of
         // tags, and an editor row holding them as packed text was the adapter pointing the wrong way.

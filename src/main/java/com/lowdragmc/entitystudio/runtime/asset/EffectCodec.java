@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
@@ -275,8 +276,14 @@ public final class EffectCodec {
         if (magnitude.postAdd() != 0f) {
             tag.putFloat("postAdd", magnitude.postAdd());
         }
-        if (!magnitude.name().isEmpty()) {
-            tag.putString("name", magnitude.name());
+        if (magnitude.dataTag().isValid()) {
+            tag.putString("dataTag", magnitude.dataTag().name());
+        }
+        if (!magnitude.dataName().isEmpty()) {
+            tag.putString("dataName", magnitude.dataName());
+        }
+        if (!magnitude.calculation().isEmpty()) {
+            tag.putString("calculation", magnitude.calculation());
         }
         return tag;
     }
@@ -288,9 +295,12 @@ public final class EffectCodec {
                 ? readCapture(tag.getCompound("capture"))
                 : new AttributeCapture(AttributeRef.EMPTY, AttributeCapture.Side.TARGET,
                         AttributeCapture.Calculation.MAGNITUDE, true);
+        // a tag a file names that is not well formed is read as none, and the magnitude says so when it is asked
+        GameplayTag dataTag = GameplayTag.tryOf(tag.getString("dataTag"));
         return new EffectMagnitude(type, tag.getFloat("value"),
                 tag.contains("curve") ? ClipCodec.readCurve(tag.getCompound("curve")) : null,
-                capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), tag.getString("name"));
+                capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), dataTag,
+                tag.getString("dataName"), tag.getString("calculation"));
     }
 
     /**

@@ -61,7 +61,7 @@ class EffectCodecTest {
         assertEquals("es:smite", smite.ability());
         assertEquals(4, smite.inputId());
         assertEquals(EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END, smite.removalPolicy());
-        assertEquals(6f, smite.level().compute(5, null, null, java.util.Map.of()), EPS, "its level curve came back");
+        assertEquals(6f, smite.level().compute(5, null, null, null), EPS, "its level curve came back");
         assertEquals(EffectComponents.GrantAbilities.AbilityGrant.of("es:guard"), grants.get(1));
         assertEquals(EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY,
                 grants.get(1).removalPolicy(), "a grant that says nothing is Unreal's default");

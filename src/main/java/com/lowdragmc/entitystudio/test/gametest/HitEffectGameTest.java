@@ -71,7 +71,7 @@ public class HitEffectGameTest {
     private static final String HEAVY_ONLY = "estest:hit_heavy_only";
 
     /** The tag the shipped formula reads its damage under. */
-    private static final GameplayTag DAMAGE = GameplayTag.of(DamageExecution.DAMAGE_CALLER);
+    private static final GameplayTag DAMAGE = DamageExecution.DAMAGE_CALLER;
     private static final GameplayTag SHOVE_BY = GameplayTag.of("shove");
     private static final GameplayTag HEAVY = GameplayTag.of("attack.heavy");
     private static final GameplayTag HIT_LANDED = GameplayTag.of("event.hit.landed");
@@ -97,7 +97,7 @@ public class HitEffectGameTest {
                 .execution(DamageExecution.ID)
                 .modifier(EffectModifier.of(AttributeSets.KNOCKBACK,
                         com.lowdragmc.entitystudio.core.attributes.ModOp.ADD_BASE,
-                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller(SHOVE_BY.name())))
+                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.setByCaller(SHOVE_BY)))
                 .build();
     }
 

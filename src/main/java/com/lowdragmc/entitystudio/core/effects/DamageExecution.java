@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 
 /**
  * <b>The damage formula that ships</b> — the one execution a project gets without writing one.
@@ -39,8 +40,8 @@ public final class DamageExecution implements Executions.Execution {
 
     public static final String ID = "es:damage_execution";
 
-    /** What an ability calls the number when it works the damage out itself. */
-    public static final String DAMAGE_CALLER = "damage";
+    /** The Set By Caller tag an ability passes the number under when it works the damage out itself. */
+    public static final GameplayTag DAMAGE_CALLER = GameplayTag.of("damage");
     /** The transient a part multiplier, crit or finisher sets. */
     public static final String MULTIPLIER = "multiplier";
 
