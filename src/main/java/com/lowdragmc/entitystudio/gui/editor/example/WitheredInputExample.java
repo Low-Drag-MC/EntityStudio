@@ -19,7 +19,7 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -525,8 +525,8 @@ public final class WitheredInputExample {
         for (String montage : List.of(heavyMontage, skillsMontage)) {
             NodeModel started = addEvent(model, MontageEvents.STARTED, new Vector2f(0, row));
             setFilter(started, "filter", montage);
-            NodeModel fly = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(300, row));
-            setInputConstant(fly, "mode", MovementModes.FLYING);
+            NodeModel fly = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(300, row));
+            setInputConstant(fly, "desiredModeName", MovementModes.FLYING);
             wire(model, started, "next", fly, "trigger");
 
             NodeModel ended = addEvent(model, MontageEvents.ENDED, new Vector2f(0, row + 200));
@@ -539,8 +539,8 @@ public final class WitheredInputExample {
             wire(model, heavyPlaying, MemberNodes.RESULT, either, "in1");
             wire(model, skillsPlaying, MemberNodes.RESULT, either, "in2");
             NodeModel stillFlying = branch(model, ended, "next", either, "out", 560, row + 200);
-            NodeModel land = addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(820, row + 200));
-            setInputConstant(land, "mode", MovementModes.FALLING);
+            NodeModel land = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(820, row + 200));
+            setInputConstant(land, "desiredModeName", MovementModes.FALLING);
             wire(model, stillFlying, "falseExec", land, "trigger");
             row += 700;
         }

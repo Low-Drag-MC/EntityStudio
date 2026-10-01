@@ -11,11 +11,12 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.movement.MoverClasses;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -333,7 +334,7 @@ public class MovementInputScenario implements UIScenario {
 
         s.group("a movement-mode pin is a pick of the modes the movers have", g -> g
                 .check("Queue Next Mode's mode pin is typed as a movement mode", ctx ->
-                        EsMovementTypeHandles.MOVEMENT_MODE.equals(portType(queueModel(ctx), "mode")))
+                        EsMovementTypeHandles.MOVEMENT_MODE.equals(portType(queueModel(ctx), "desiredModeName")))
                 .check("its unwired editor is a list that finds flying by name", ctx -> {
                     List<String> hits = searchModes(ctx, "fly");
                     ctx.log("modes for 'fly': " + hits);
@@ -381,7 +382,7 @@ public class MovementInputScenario implements UIScenario {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         GraphAuthoring.addNode(model, EsInputNodes.SetMovementInput.class, new Vector2f(0, 0));
-        GraphAuthoring.addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(0, 400));
+        GraphAuthoring.addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(0, 400));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -449,8 +450,9 @@ public class MovementInputScenario implements UIScenario {
         return nodeOf(ctx, EsInputNodes.SetMovementInput.class);
     }
 
+    /** The fixture's one member node, Queue Next Mode. */
     private static NodeModel queueModel(TestContext ctx) {
-        return nodeOf(ctx, EsMovementNodes.QueueNextMode.class);
+        return nodeOf(ctx, MemberNodes.CallFunction.class);
     }
 
     private static String title(TestContext ctx) {

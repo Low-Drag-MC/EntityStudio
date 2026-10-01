@@ -7,12 +7,16 @@ import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledTurnModifier;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
-import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ModifierKinds;
-import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -117,7 +121,7 @@ public class MovementNodesScenario implements UIScenario {
                 .check("and the node has no kind-specific pins yet", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
-                    return !inputs.contains("speedScale") && inputs.contains("duration");
+                    return !inputs.contains(pin("speedScale")) && inputs.contains("duration");
                 }));
 
         s.step("pick Scaled Speed", ctx -> pickKind(ctx, ScaledSpeedModifier.TYPE.id()))
@@ -133,14 +137,14 @@ public class MovementNodesScenario implements UIScenario {
                 .check("the kind's three scales and the base tags arrived as pins", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
-                    return inputs.containsAll(List.of("speedScale", "accelerationScale",
-                            "jumpScale", "gameplayTags"));
+                    return inputs.containsAll(List.of(pin("speedScale"), pin("accelerationScale"),
+                            pin("jumpScale"), pin("gameplayTags")));
                 })
                 // ⭐ The pin is labelled with the field's @Configurable name, so the node and an
                 // Inspector row would say the same thing. A raw Java field name on a pin is what an
                 // author sees if the label is taken from the reflection rather than the annotation.
                 .check("labelled with the kind's own names, not its Java field names", ctx -> {
-                    String drawn = pinLabel(ctx, "speedScale");
+                    String drawn = pinLabel(ctx, pin("speedScale"));
                     ctx.log("the speedScale pin is labelled '" + drawn + "'");
                     return Component.translatable("es.movement.modifier.speed_scale").getString()
                             .equals(drawn) && !"speedScale".equals(drawn);
@@ -148,8 +152,8 @@ public class MovementNodesScenario implements UIScenario {
                 // ⭐⭐⭐ An untouched pin reads back as its type's zero, and a speed scale of zero
                 // stops the body dead. The box has to open on the kind's own 1.
                 .check("and the boxes open on the kind's own defaults, not on zero", ctx -> {
-                    Object scale = constant(ctx, "speedScale");
-                    Object jump = constant(ctx, "jumpScale");
+                    Object scale = constant(ctx, pin("speedScale"));
+                    Object jump = constant(ctx, pin("jumpScale"));
                     ctx.log("speedScale box = " + scale + ", jumpScale box = " + jump);
                     return scale instanceof Number n && n.floatValue() == 1f
                             && jump instanceof Number j && j.floatValue() == 1f;
@@ -165,12 +169,12 @@ public class MovementNodesScenario implements UIScenario {
                 .check("the turn dials arrived and the speed scales went", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
-                    return inputs.contains("turnRateScale") && !inputs.contains("speedScale");
+                    return inputs.contains(pin("turnRateScale")) && !inputs.contains(pin("speedScale"));
                 })
                 // the tags are declared on the base class, so they survive the swap — which is the
                 // whole reason the reflection walks superclasses
                 .check("and the tags pin, which every kind inherits, is still there", ctx ->
-                        queueModel(ctx).getInputsById().containsKey("gameplayTags")));
+                        queueModel(ctx).getInputsById().containsKey(pin("gameplayTags"))));
 
         // ⚠️ A kind whose fields are not all scalars. The pin types come from a reflection table
         // that had float, int, boolean and String in it and nothing else — a vector field warned and
@@ -185,19 +189,19 @@ public class MovementNodesScenario implements UIScenario {
                 .check("both of its fields are pins", ctx -> {
                     var inputs = queueModel(ctx).getInputsById().keySet();
                     ctx.log("inputs = " + inputs);
-                    return inputs.contains("normal") && inputs.contains("offset");
+                    return inputs.contains(pin("normal")) && inputs.contains(pin("offset"));
                 })
                 // ⭐ The normal is a VECTOR pin, not three numbers and not a text box: it has to be
                 // the same handle a Make Vector node produces, or nothing can be wired into it.
                 .check("the normal is a vector pin, wire-compatible with the graph's own vectors", ctx -> {
-                    var port = queueModel(ctx).getInputsById().get("normal");
+                    var port = queueModel(ctx).getInputsById().get(pin("normal"));
                     ctx.log("normal pin type = " + (port == null ? "-" : port.getDataTypeHandle()));
                     return port != null && EsTypeHandles.VECTOR.equals(port.getDataTypeHandle());
                 })
                 // ⚠️⚠️ And it opens on (0,0,1), not on (0,0,0) — a zero normal names no plane, so a
                 // pin that defaulted to zero would be a constraint that silently does nothing.
                 .check("and opens on the kind's own normal rather than on a zero", ctx -> {
-                    Object value = constant(ctx, "normal");
+                    Object value = constant(ctx, pin("normal"));
                     ctx.log("normal box = " + value);
                     return value instanceof org.joml.Vector3f vector
                             && vector.equals(new org.joml.Vector3f(0f, 0f, 1f));
@@ -205,7 +209,7 @@ public class MovementNodesScenario implements UIScenario {
                 // the offset field is a double — a precision the graph's floats do not have — and
                 // the pin is the float the graph can carry, which is a documented narrowing
                 .check("the offset is a plain number pin", ctx -> {
-                    var port = queueModel(ctx).getInputsById().get("offset");
+                    var port = queueModel(ctx).getInputsById().get(pin("offset"));
                     return port != null && com.lowdragmc.lowdraglib2.nodegraphtookit.api.type
                             .TypeHandles.FLOAT.equals(port.getDataTypeHandle());
                 }))
@@ -239,16 +243,15 @@ public class MovementNodesScenario implements UIScenario {
                 }))
                 .screenshot("81_on_movement_impact");
 
-        // ⚠️ A node's documentation is assembled from its `kg.node.<name>.*` keys and exists ONLY in
-        // the editor — nothing outside a drawn panel ever reads it, so a node with a name the keys
-        // do not match ships a blank panel and every other test in the project passes.
+        // ⚠️ A node's documentation exists ONLY in the editor — nothing outside a drawn panel ever reads it, so a
+        // node whose panel is assembled from the wrong keys ships a blank panel and every other test passes.
         s.group("an author can read what these nodes do", g -> g
                 .check("the Queue node's panel carries its summary", ctx -> described(ctx, queueModel(ctx))
-                        .contains(Component.translatable(
-                                "kg.node.es_queue_movement_modifier.tooltip").getString()))
+                        .contains(MemberDocs.desc(queueFunction()).split("\n\n")[0]))
                 .check("and explains the pins that are not a kind's own", ctx -> described(ctx, queueModel(ctx))
-                        .contains(Component.translatable(
-                                "kg.node.es_queue_movement_modifier.out.handle").getString()))
+                        .contains(MemberDocs.doc(queueFunction(), queueFunction().params().stream()
+                                .filter(param -> param.name().equals("duration")).findFirst().orElseThrow())
+                                .getString()))
                 .check("and the impact event carries its own", ctx -> described(ctx, impactModel(ctx))
                         .contains(Component.translatable(
                                 "kg.node.es_on_movement_impact.tooltip").getString()))
@@ -319,7 +322,7 @@ public class MovementNodesScenario implements UIScenario {
                     return labels.contains("Launch Velocity") && labels.contains("Force Movement Mode");
                 })
                 .check("the velocity is a vector pin, wire-compatible with the graph's vectors", ctx -> {
-                    var port = layeredModel(ctx).getInputsById().get(EventParams.portId(0));
+                    var port = layeredModel(ctx).getInputsById().get(PinExpansions.pinId(MOVE, "Launch Velocity"));
                     return port != null && EsTypeHandles.VECTOR.equals(port.getDataTypeHandle());
                 })
                 // what every layered move has, after Launch's own — and the mix mode drawn as the
@@ -362,14 +365,26 @@ public class MovementNodesScenario implements UIScenario {
     private static CompoundTag fixture() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel queue = ESGameTestHelpers.addNode(model, EsMovementNodes.QueueMovementModifier.class);
-        queue.setPosition(new Vector2f(0, 0));
-        NodeModel impact = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addEvent(model,
-                com.lowdragmc.entitystudio.runtime.movement.MovementComponent.ON_MOVEMENT_IMPACT);
+        GraphAuthoring.addFunction(model, MovementComponent.class, QUEUE_MODIFIER, new Vector2f(0, 0));
+        NodeModel impact = GraphAuthoring.addEvent(model, MovementComponent.ON_MOVEMENT_IMPACT);
         impact.setPosition(new Vector2f(0, 520));
-        NodeModel layered = ESGameTestHelpers.addNode(model, EsMovementNodes.QueueLayeredMove.class);
-        layered.setPosition(new Vector2f(0, 1000));
+        GraphAuthoring.addFunction(model, MovementComponent.class, QUEUE_LAYERED_MOVE, new Vector2f(0, 1000));
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    private static final String QUEUE_MODIFIER = "queueMovementModifier";
+    private static final String QUEUE_LAYERED_MOVE = "queueLayeredMove";
+    /** The two expanded parameters — each its node's option, and what its pins' ids begin with. */
+    private static final String MODIFIER = "movementModifier";
+    private static final String MOVE = "move";
+
+    /** The pin of one of the modifier kind's settings. */
+    private static String pin(String setting) {
+        return PinExpansions.pinId(MODIFIER, setting);
+    }
+
+    private static MemberFunction queueFunction() {
+        return ScriptMembers.of(MovementComponent.class).function(QUEUE_MODIFIER);
     }
 
     // ---- the live graph ----
@@ -384,15 +399,16 @@ public class MovementNodesScenario implements UIScenario {
         return null;
     }
 
+    /** The mover's script function called {@code name}, on the canvas. */
     @Nullable
-    private static NodeModel nodeOf(TestContext ctx, Class<?> type) {
+    private static NodeModel functionNode(TestContext ctx, String name) {
         GraphEditorView view = scriptView(ctx);
         if (view == null) {
             return null;
         }
         for (var node : view.getCurrentView().getGraph().graphModel.getNodeModels()) {
-            if (node instanceof ICustomNodeModel custom && type.isInstance(custom.getNode())
-                    && node instanceof NodeModel model) {
+            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof MemberNodes.CallFunction call
+                    && call.member() != null && name.equals(call.member().name()) && node instanceof NodeModel model) {
                 return model;
             }
         }
@@ -400,7 +416,7 @@ public class MovementNodesScenario implements UIScenario {
     }
 
     private static NodeModel queueModel(TestContext ctx) {
-        return nodeOf(ctx, EsMovementNodes.QueueMovementModifier.class);
+        return functionNode(ctx, QUEUE_MODIFIER);
     }
 
     private static NodeModel impactModel(TestContext ctx) {
@@ -412,14 +428,14 @@ public class MovementNodesScenario implements UIScenario {
     }
 
     private static NodeModel layeredModel(TestContext ctx) {
-        return nodeOf(ctx, EsMovementNodes.QueueLayeredMove.class);
+        return functionNode(ctx, QUEUE_LAYERED_MOVE);
     }
 
     /** What Queue Layered Move names, off the node's own option. */
     private static String layeredOption(TestContext ctx) {
         NodeModel model = layeredModel(ctx);
         for (var option : model.getNodeOptions()) {
-            if (EsMovementNodes.QueueLayeredMove.GRAPH_OPTION.equals(option.id)) {
+            if (MOVE.equals(option.id)) {
                 var constant = model.getInputConstantsById().get(option.portModel.getUniqueName());
                 return constant != null && constant.getValue() instanceof String ref ? ref : "";
             }

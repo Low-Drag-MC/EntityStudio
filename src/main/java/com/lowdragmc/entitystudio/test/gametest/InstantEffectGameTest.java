@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -302,8 +301,9 @@ public final class InstantEffectGameTest {
     private static CompoundTag queueNextModeScript(String mode) {
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(queue, "mode", mode);
+        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueNextMode",
+                new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(queue, "desiredModeName", mode);
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }

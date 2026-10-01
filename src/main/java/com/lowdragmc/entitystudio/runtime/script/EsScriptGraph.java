@@ -93,7 +93,6 @@ public class EsScriptGraph extends BlueprintGraph {
         EsAnimVariableNodes.init();
         EsLatentNodes.init();
         EsCollisionQueryNodes.init();
-        EsMovementNodes.init();
         EsDelegateNodes.init();
         MemberNodes.init();
         EsScriptTypeHandles.init();
@@ -158,7 +157,6 @@ public class EsScriptGraph extends BlueprintGraph {
             public CompoundTag serializeNBT(HolderLookup.Provider provider) {
                 EventParams.mirrorCallers(this);
                 EsScriptNodes.mirrorRpcCallers(this);
-                EsMovementNodes.mirrorMoveGraphCallers(this);
                 MemberNodes.mirror(this);
                 return super.serializeNBT(provider);
             }

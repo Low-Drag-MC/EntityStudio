@@ -6,13 +6,19 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.lowdraglib2.Platform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
@@ -35,15 +41,40 @@ public final class MovePredictionGameTest {
     private static final float DT = 1f / 20f;
 
     /**
-     * ⭐⭐⭐ The node is in the list the menu is built from — behaviour and reachability are two
-     * properties and only the registry answers the second.
+     * ⭐⭐⭐ <b>A script asks where the fall ends</b> — Predict Movement, the mover's script function: the answer Java
+     * gets from the same state, read at the end of the look ahead, and a mode that is not on the ground.
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
-    public static void thePredictNodeCanActuallyBePlaced(GameTestHelper helper) {
-        assertTrue(helper, "Predict Movement is in the script graph's menu",
-                EsScriptGraph.NODE_REGISTRY.getNodeClasses()
-                        .contains(EsMovementNodes.PredictMovement.class));
+    public static void aScriptAsksWhereTheFallEnds(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 14, 1));
+        MovementComponent mover = MoverPrefabs.give(entity);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(entity);
+        }
+        var model = new EsScriptGraph().graphModel;
+        var begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        var predict = GraphAuthoring.addFunction(model, MovementComponent.class, "predictMovement",
+                new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(predict, "seconds", 0.3f);
+        GraphAuthoring.setInputConstant(predict, "samples", 6);
+        GraphAuthoring.wire(model, begin, "next", predict, "trigger");
+        GraphAuthoring.wire(model, predict, "next",
+                ESGameTestHelpers.setFrom(model, "predicted", predict, MemberNodes.RESULT, 600, 0), "trigger");
+        EsScriptRunner runner = EsScriptRunner.of(model.serializeNBT(Platform.getFrozenRegistry()));
+        runner.execute(ScriptContext.of(mover.owner(), null, 0.05f, null),
+                runner.graph().entriesOf(EsScriptNodes.BeginPlay.class));
+
+        if (!(runner.variable("predicted") instanceof MovementComponent.PredictedMovement predicted)) {
+            helper.fail("the script read no prediction: " + runner.variable("predicted"));
+            return;
+        }
+        Vector3f expected = mover.predictTrajectory(0.05f, 6).offsetAt(0.3f, new Vector3f());
+        assertEq(helper, "⭐ where Java's prediction from the same state ends", expected, predicted.offset());
+        assertTrue(helper, "a fall, going down", predicted.offset().y < 0f && predicted.velocity().y < 0f);
+        assertEq(helper, "in the air mode", MovementModes.FALLING, predicted.mode());
+        assertTrue(helper, "which is not on the ground", !predicted.grounded());
         helper.succeed();
     }
 

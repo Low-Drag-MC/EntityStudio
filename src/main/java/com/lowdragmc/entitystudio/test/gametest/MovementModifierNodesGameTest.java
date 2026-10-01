@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -18,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.Member;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -82,20 +82,33 @@ public final class MovementModifierNodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class,
                 new Vector2f(0, 0));
-        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueMovementModifier.class,
-                new Vector2f(300, 0));
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION, kind);
+        NodeModel queue = queueNode(model, kind, new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(queue, "duration", duration);
-        GraphAuthoring.setInputConstant(queue, "gameplayTags", tags);
+        GraphAuthoring.setInputConstant(queue, pin("gameplayTags"), tags);
         if (param != null) {
-            GraphAuthoring.setInputConstant(queue, param, value);
+            GraphAuthoring.setInputConstant(queue, pin(param), value);
         }
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
+    /** Queue Movement Modifier's modifier — the parameter, the kind's option, and what its pins' ids begin with. */
+    private static final String MODIFIER = "movementModifier";
+
+    /** {@code Queue Movement Modifier}, of {@code kind}. */
+    private static NodeModel queueNode(CustomGraphModelImpl model, String kind, Vector2f at) {
+        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueMovementModifier", at);
+        GraphAuthoring.setOption(queue, MODIFIER, kind);
+        return queue;
+    }
+
+    /** The pin of one of the kind's settings. */
+    private static String pin(String setting) {
+        return PinExpansions.pinId(MODIFIER, setting);
+    }
+
     /**
-     * ⭐⭐⭐ <b>The node and the three functions are in the menu a script graph offers.</b>
+     * ⭐⭐⭐ <b>Queue Movement Modifier and the three functions are in the menu a script graph offers.</b>
      *
      * <p>The assertion this project learned to write the expensive way: {@code Is Finished} compiled,
      * was documented, had a passing test — and no author could place it, because its
@@ -104,15 +117,11 @@ public final class MovementModifierNodesGameTest {
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theModifierNodeAndFunctionsCanActuallyBePlaced(GameTestHelper helper) {
-        var placeable = EsScriptGraph.NODE_REGISTRY.getNodeClasses();
-        assertTrue(helper, "Queue Movement Modifier is in the script graph's menu, got "
-                        + placeable.size() + " node kinds",
-                placeable.contains(EsMovementNodes.QueueMovementModifier.class));
+    public static void theModifierFunctionsCanActuallyBePlaced(GameTestHelper helper) {
         java.util.List<Member> offered = new java.util.ArrayList<>();
         ScriptMembers.byCategory(EsScriptGraph.class).values().forEach(offered::addAll);
-        for (String name : java.util.List.of("cancelModifierFromHandle", "isModifierActiveOrQueued",
-                "cancelFeaturesWithTag")) {
+        for (String name : java.util.List.of("queueMovementModifier", "cancelModifierFromHandle",
+                "isModifierActiveOrQueued", "cancelFeaturesWithTag")) {
             MemberFunction function = ScriptMembers.of(MovementComponent.class).function(name);
             assertTrue(helper, "and " + name, function != null && offered.contains(function));
         }
@@ -131,26 +140,23 @@ public final class MovementModifierNodesGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueMovementModifier.class,
-                new Vector2f(300, 0));
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION,
-                ScaledSpeedModifier.TYPE.id());
+        NodeModel queue = queueNode(model, ScaledSpeedModifier.TYPE.id(), new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(queue, "duration", -1f);
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
         NodeModel activeBefore = GraphAuthoring.addFunction(model, MovementComponent.class, "isModifierActiveOrQueued",
                 new Vector2f(500, 200));
-        GraphAuthoring.wire(model, queue, "handle", activeBefore, "modifierHandle");
+        GraphAuthoring.wire(model, queue, MemberNodes.RESULT, activeBefore, "modifierHandle");
         NodeModel keepBefore = ESGameTestHelpers.setFrom(model, "before", activeBefore, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, queue, "next", keepBefore, "trigger");
         NodeModel cancel = GraphAuthoring.addFunction(model, MovementComponent.class, "cancelModifierFromHandle",
                 new Vector2f(800, 0));
-        GraphAuthoring.wire(model, queue, "handle", cancel, "modifierHandle");
+        GraphAuthoring.wire(model, queue, MemberNodes.RESULT,cancel, "modifierHandle");
         GraphAuthoring.wire(model, keepBefore, "next", cancel, "trigger");
         NodeModel keepCancelled = ESGameTestHelpers.setFrom(model, "cancelled", cancel, MemberNodes.RESULT, 1000, 0);
         GraphAuthoring.wire(model, cancel, "next", keepCancelled, "trigger");
         NodeModel activeAfter = GraphAuthoring.addFunction(model, MovementComponent.class, "isModifierActiveOrQueued",
                 new Vector2f(1100, 200));
-        GraphAuthoring.wire(model, queue, "handle", activeAfter, "modifierHandle");
+        GraphAuthoring.wire(model, queue, MemberNodes.RESULT,activeAfter, "modifierHandle");
         GraphAuthoring.wire(model, keepCancelled, "next",
                 ESGameTestHelpers.setFrom(model, "after", activeAfter, MemberNodes.RESULT, 1200, 0), "trigger");
         EsScriptRunner runner = EsScriptRunner.of(model.serializeNBT(Platform.getFrozenRegistry()));
@@ -179,25 +185,22 @@ public final class MovementModifierNodesGameTest {
     public static void pickingAKindGrowsItsOwnPins(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueMovementModifier.class,
-                new Vector2f(0, 0));
+        NodeModel queue = queueNode(model, ModifierKinds.NONE, new Vector2f(0, 0));
         assertTrue(helper, "with no kind picked there is nothing to fill in, got "
                         + queue.getInputsById().keySet(),
-                !queue.getInputsById().containsKey("speedScale"));
+                !queue.getInputsById().containsKey(pin("speedScale")));
 
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION,
-                ScaledSpeedModifier.TYPE.id());
+        GraphAuthoring.setOption(queue, MODIFIER, ScaledSpeedModifier.TYPE.id());
         assertTrue(helper, "a scaled speed offers its three scales and the base tags, got "
                         + queue.getInputsById().keySet(),
                 queue.getInputsById().keySet().containsAll(java.util.List.of(
-                        "speedScale", "accelerationScale", "jumpScale", "gameplayTags")));
+                        pin("speedScale"), pin("accelerationScale"), pin("jumpScale"), pin("gameplayTags"))));
 
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueMovementModifier.KIND_OPTION,
-                ScaledTurnModifier.TYPE.id());
+        GraphAuthoring.setOption(queue, MODIFIER, ScaledTurnModifier.TYPE.id());
         assertTrue(helper, "changing the kind changes the pins with it, got "
                         + queue.getInputsById().keySet(),
-                queue.getInputsById().containsKey("turnRateScale")
-                        && !queue.getInputsById().containsKey("speedScale"));
+                queue.getInputsById().containsKey(pin("turnRateScale"))
+                        && !queue.getInputsById().containsKey(pin("speedScale")));
 
         // and no shipped kind is unreachable: a kind with no pins is a kind nothing can configure
         for (String kind : ModifierKinds.choices()) {

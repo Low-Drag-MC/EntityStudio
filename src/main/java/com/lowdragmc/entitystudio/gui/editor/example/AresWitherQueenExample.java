@@ -1592,9 +1592,8 @@ public final class AresWitherQueenExample {
             if (flies) {
                 NodeModel lift = looseTag(model, true, AresMoves.FLYING, 480, -240);
                 wire(model, fork, PortIds.out(1), lift, "trigger");
-                NodeModel fly = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
-                        new Vector2f(960, -240));
-                setInputConstant(fly, "mode", MovementModes.FLYING);
+                NodeModel fly = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(960, -240));
+                setInputConstant(fly, "desiredModeName", MovementModes.FLYING);
                 wire(model, setFlag(model, lift, FLYING_VAR, true, 720, -240), "next", fly, "trigger");
                 ready = waitBehind(model, fly, "next", turn, flags, 480, 0);
             } else {
@@ -1685,9 +1684,8 @@ public final class AresWitherQueenExample {
             NodeModel last = addNode(model, BranchNode.class, new Vector2f(1200, 1680));
             wire(model, down, "next", last, "in");
             wire(model, stillUp, MemberNodes.RESULT, last, "cond");
-            NodeModel land = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsMovementNodes.QueueNextMode.class,
-                    new Vector2f(1440, 1680));
-            setInputConstant(land, "mode", MovementModes.FALLING);
+            NodeModel land = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(1440, 1680));
+            setInputConstant(land, "desiredModeName", MovementModes.FALLING);
             wire(model, last, "falseExec", land, "trigger");
         }
         return model.serializeNBT(Platform.getFrozenRegistry());

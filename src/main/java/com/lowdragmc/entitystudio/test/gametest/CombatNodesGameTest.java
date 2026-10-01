@@ -682,7 +682,13 @@ public final class CombatNodesGameTest {
         }
         // ⚠️ By membership, as the lunge below: a sphere of two blocks reaches the next scene's bodies
         // whenever the batch's layout puts one that near (2026-09-25, after tests joined other batches)
-        assertTrue(helper, "and reaches the near pig, not the far one or itself: " + runner.variable("smashEntities"),
+        // ⚠️ With where everything was: this has failed once in many runs (2026-10-01, a scene six million blocks
+        // out), and not again in eight runs after — the next failure says what the world looked like
+        var world = CollisionWorld.of(fight.attacker().level());
+        String where = " (collision origin " + world.originX() + ", " + world.originY() + ", " + world.originZ()
+                + "; " + world.volumeCount() + " volumes; attacker at " + fight.attacker().position() + ", near pig at "
+                + fight.victim().position() + ")";
+        assertTrue(helper, "and reaches the near pig, not the far one or itself: " + runner.variable("smashEntities") + where,
                 runner.variable("smashEntities") instanceof java.util.List<?> met && met.contains(fight.victim())
                         && !met.contains(fight.far()) && !met.contains(fight.attacker()));
         assertEq(helper, "the far pig is beyond the volume, so it is untouched",

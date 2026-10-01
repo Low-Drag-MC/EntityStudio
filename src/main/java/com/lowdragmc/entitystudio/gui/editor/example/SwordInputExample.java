@@ -18,13 +18,14 @@ import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsAnimVariableNodes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
@@ -935,32 +936,30 @@ public final class SwordInputExample {
         // (SwordCharacterExample.FINISHER_LAUNCH), exactly as its damage is, rather than a shape in
         // this graph that has to be found and understood before it can be changed.
         //
-        // ⚠️ Behind an authority branch. A layered move a client started on its own is one the next
-        // correction removes, so the victim would twitch and drop.
+        // ⚠️ The server's alone, with no branch for it: Queue Layered Move is authority-only (Unreal's
+        // BlueprintAuthorityOnly), since a layered move a client started on its own is one the next correction
+        // removes — a client hearing its own copy of the hit skips it, and the victim does not twitch and drop.
         NodeModel hit = addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_HIT, new Vector2f(0, y + 800));
         setFilter(hit, "window", DAMAGE_WINDOW);
-        NodeModel side = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(320, y + 800));
-        wire(model, hit, "next", side, "trigger");
-        NodeModel throwUp = addNode(model, EsMovementNodes.QueueLayeredMove.class,
-                new Vector2f(1000, y + 800));
-        // ⚠️ The asset first: naming it is what gives this node its height pin.
-        setOption(throwUp, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, knockUp);
         NodeModel height = addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude",
-                new Vector2f(660, y + 1000));
+                new Vector2f(320, y + 1000));
         setInputConstant(height, "dataTag", CharacterExample.LAUNCH_TAG.name());
-        wire(model, side, "authority", throwUp, "trigger");
-        wire(model, hit, "target", throwUp, "target");
-        wire(model, height, MemberNodes.RESULT, throwUp, EventParams.portId(0));
         // ⚠️⚠️ And nothing is queued at all on a stage that carries no height. Letting the move run
         // and stay silent is NOT the same: a queued move drives the body for its duration, so every
         // mob a light swing touched would be taken away from vanilla — no knockback, no AI — for a
         // second, with nothing on screen to say why.
         NodeModel launches = addNode(model,
                 com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
-                new Vector2f(830, y + 1000));
+                new Vector2f(500, y + 1000));
         wire(model, height, MemberNodes.RESULT, launches, "a");
         setInputConstant(launches, "b", 0f);
-        wire(model, launches, "out", throwUp, "condition");
+        NodeModel lifts = branch(model, hit, "next", launches, "out", 700, y + 800);
+        NodeModel throwUp = addFunction(model, MovementComponent.class, "queueLayeredMove", new Vector2f(1000, y + 800));
+        // ⚠️ The move first: naming it is what gives this node its height pin.
+        setOption(throwUp, "move", knockUp);
+        wire(model, lifts, "trueExec", throwUp, "trigger");
+        wire(model, hit, "target", throwUp, "body");
+        wire(model, height, MemberNodes.RESULT, throwUp, PinExpansions.pinId("move", KnockUpExample.HEIGHT));
     }
 
     // ---- pieces ----

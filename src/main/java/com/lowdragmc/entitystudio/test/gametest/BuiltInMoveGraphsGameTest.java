@@ -16,7 +16,6 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -24,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -90,30 +90,25 @@ public final class BuiltInMoveGraphsGameTest {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueLayeredMove.class,
+        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove",
                 new Vector2f(300, 0));
         // the option first: the pins do not exist until something names the move
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, id.toString());
-        pins.forEach((name, value) -> GraphAuthoring.setInputConstant(queue, portNamed(queue, name), value));
+        GraphAuthoring.setOption(queue, MOVE, id.toString());
+        pins.forEach((name, value) -> GraphAuthoring.setInputConstant(queue, PinExpansions.pinId(MOVE, name), value));
         GraphAuthoring.wire(model, begin, "next", queue, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** The id of the input pin drawn with this name. */
-    private static String portNamed(NodeModel node, String name) {
-        for (var port : node.getInputsById().entrySet()) {
-            if (port.getValue().getDisplayName().getString().equals(name)) {
-                return port.getKey();
-            }
-        }
-        throw new IllegalArgumentException("no pin named " + name + " on " + node.getName());
-    }
+    /** Queue Layered Move's move — the parameter, its option, and what its pins' ids begin with. */
+    private static final String MOVE = "move";
 
-    /** The pins drawn on a node after its fixed ones, in order. */
+    /** The labels of the pins the move drew on a node, in order. */
     private static List<String> parameterPins(NodeModel node) {
         List<String> labels = new ArrayList<>();
-        for (int i = 0; node.getInputsById().containsKey(EventParams.portId(i)); i++) {
-            labels.add(node.getInputsById().get(EventParams.portId(i)).getDisplayName().getString());
+        for (var port : node.getInputsByDisplayOrder()) {
+            if (port.getPortId().startsWith(MOVE + "/")) {
+                labels.add(port.getDisplayName().getString());
+            }
         }
         return labels;
     }
@@ -162,17 +157,6 @@ public final class BuiltInMoveGraphsGameTest {
 
     private static LayeredMove create(ResourceLocation id, Map<String, Object> pins, @Nullable Entity body) {
         return BuiltInMoveGraphs.get(id.toString()).create(new Given(pins, body));
-    }
-
-    /** The value a node option holds, read the way the node reads it. */
-    private static String optionOf(NodeModel node, String optionId) {
-        for (var option : node.getNodeOptions()) {
-            if (option.id.equals(optionId)) {
-                var constant = node.getInputConstantsById().get(option.portModel.getUniqueName());
-                return constant != null && constant.getValue() instanceof String value ? value : "";
-            }
-        }
-        return "";
     }
 
     /**
@@ -338,29 +322,27 @@ public final class BuiltInMoveGraphsGameTest {
     }
 
     /**
-     * ⭐⭐ <b>Picking one grows the pins its class declares</b>, named as Unreal's struct names them —
-     * and a save writes them down, so a script naming a built-in some add-on registered keeps its
-     * pins and their wires on a machine without that add-on.
+     * ⭐⭐ <b>Picking one grows the pins its class declares</b>, named as Unreal's struct names them. That a save keeps
+     * them on a machine that cannot resolve the move — an add-on's built-in, without the add-on — is every expanded
+     * parameter's, and {@code PinExpansionGameTest} holds it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void pickingOneGrowsItsOwnPinsAndTheSaveKeepsThem(GameTestHelper helper) {
+    public static void pickingOneGrowsItsOwnPins(GameTestHelper helper) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        NodeModel queue = GraphAuthoring.addNode(model, EsMovementNodes.QueueLayeredMove.class,
+        NodeModel queue = GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove",
                 new Vector2f(0, 0));
-        assertTrue(helper, "naming nothing, there is nothing to fill in",
-                !queue.getInputsById().containsKey(EventParams.portId(0)));
+        assertEq(helper, "naming nothing, there is nothing to fill in", List.of(), parameterPins(queue));
 
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION,
-                BuiltInMoveGraphs.LAUNCH.toString());
-        var velocity = queue.getInputsById().get(EventParams.portId(0));
-        assertTrue(helper, "Launch's first pin is its velocity",
+        GraphAuthoring.setOption(queue, MOVE, BuiltInMoveGraphs.LAUNCH.toString());
+        var velocity = queue.getInputsById().get(PinExpansions.pinId(MOVE, "Launch Velocity"));
+        assertTrue(helper, "Launch's velocity is a pin",
                 velocity != null && "Launch Velocity".equals(velocity.getDisplayName().getString()));
         assertEq(helper, "a vector pin, wire-compatible with the graph's vectors", KGTypeHandles.VEC3,
                 velocity.getDataTypeHandle());
-        var mode = queue.getInputsById().get(EventParams.portId(1));
-        assertTrue(helper, "then the mode it forces",
+        var mode = queue.getInputsById().get(PinExpansions.pinId(MOVE, "Force Movement Mode"));
+        assertTrue(helper, "and the mode it forces",
                 mode != null && "Force Movement Mode".equals(mode.getDisplayName().getString()));
         assertEq(helper, "named by id", TypeHandles.STRING, mode.getDataTypeHandle());
         assertEq(helper, "and then what every layered move has, Duration included since Launch has none",
@@ -370,25 +352,16 @@ public final class BuiltInMoveGraphsGameTest {
                         BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY),
                 parameterPins(queue));
         assertEq(helper, "the mix mode a dropdown of Unreal's four", MoveMixMode.class,
-                queue.getInputsById().get(portNamed(queue, BuiltInMoveGraphs.MIX_MODE)).getDataTypeHandle().resolve());
+                queue.getInputsById().get(PinExpansions.pinId(MOVE, BuiltInMoveGraphs.MIX_MODE)).getDataTypeHandle()
+                        .resolve());
 
-        GraphAuthoring.setOption(queue, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION,
-                BuiltInMoveGraphs.JUMP_TO.toString());
-        List<String> labels = parameterPins(queue);
+        GraphAuthoring.setOption(queue, MOVE, BuiltInMoveGraphs.JUMP_TO.toString());
         assertEq(helper, "picking another changes the pins with it, and a Duration of its own is not repeated",
                 List.of("Jump Distance", "Jump Height", "Duration", "Use Actor Rotation", "Jump Rotation",
                         BuiltInMoveGraphs.MIX_MODE, BuiltInMoveGraphs.PRIORITY,
                         BuiltInMoveGraphs.FINISH_VELOCITY_MODE, BuiltInMoveGraphs.FINISH_SET_VELOCITY,
                         BuiltInMoveGraphs.FINISH_CLAMP_VELOCITY),
-                labels);
-
-        EsMovementNodes.mirrorMoveGraphCallers(model);
-        List<String> mirrored = new ArrayList<>();
-        for (EventParams.Param param : EventParams.parse(
-                optionOf(queue, EsMovementNodes.QueueLayeredMove.MIRROR_OPTION))) {
-            mirrored.add(param.name());
-        }
-        assertEq(helper, "and a save writes them down", labels, mirrored);
+                parameterPins(queue));
         helper.succeed();
     }
 

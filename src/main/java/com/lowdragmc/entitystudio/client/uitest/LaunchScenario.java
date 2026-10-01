@@ -4,20 +4,20 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
-import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -463,12 +463,12 @@ public class LaunchScenario implements UIScenario {
         String graphRef = CharacterExample.writeAsset(MoveGraphResource.INSTANCE, name + "Arc",
                 MoveGraphResource.INSTANCE.serializeGraphResource(drawing.graph()));
 
-        NodeModel launch = GraphAuthoring.addNode(model, EsMovementNodes.QueueLayeredMove.class,
+        NodeModel launch = GraphAuthoring.addFunction(model, MovementComponent.class, "queueLayeredMove",
                 new Vector2f(780, 0));
         // ⚠️ The option first: setting it redefines the node, and the height pin below does not
         // exist until the graph it mirrors has been named
-        GraphAuthoring.setOption(launch, EsMovementNodes.QueueLayeredMove.GRAPH_OPTION, graphRef);
-        GraphAuthoring.setInputConstant(launch, EventParams.portId(0), HEIGHT);
+        GraphAuthoring.setOption(launch, "move", graphRef);
+        GraphAuthoring.setInputConstant(launch, PinExpansions.pinId("move", KnockUpExample.HEIGHT), HEIGHT);
         GraphAuthoring.wire(model, delay, "completed", launch, "trigger");
 
         String scriptRef = CharacterExample.writeAsset(ScriptResource.INSTANCE, name,

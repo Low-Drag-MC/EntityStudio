@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.script.EsMovementNodes;
+import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
@@ -96,11 +96,11 @@ public class ZhCnScenario implements UIScenario {
         }).check("and so is a hand-written node", ctx -> {
             String title = handWritten(ctx).getTitle().getString();
             ctx.log("hand-written title: " + title);
-            return chinese(title) && title.equals(translated("es_queue_next_mode"));
+            return chinese(title) && title.equals(translated("es_switch_view_perspective"));
         }).check("whose annotated pins are labelled from KilaGraph's kg.pin.<id> keys", ctx -> {
-            String label = handWritten(ctx).getInputsById().get("reenter").getDisplayName().getString();
-            ctx.log("reenter pin: " + label);
-            return chinese(label) && label.equals(translated("kg.pin.reenter"));
+            String label = handWritten(ctx).getInputsById().get("perspective").getDisplayName().getString();
+            ctx.log("perspective pin: " + label);
+            return chinese(label) && label.equals(translated("kg.pin.perspective"));
         }).check("the member's pin is labelled from the shared es.pin key", ctx -> {
             String label = responsePin(ctx).getDisplayName().getString();
             ctx.log("pin label: " + label);
@@ -166,12 +166,15 @@ public class ZhCnScenario implements UIScenario {
         });
     }
 
-    /** Set Collision Response To All Channels — a member with an enum parameter — and Queue Next Mode. */
+    /**
+     * Set Collision Response To All Channels — a member with an enum parameter — and Switch On View Perspective, a
+     * hand-written node with an annotated input.
+     */
     private static CompoundTag fixture() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         GraphAuthoring.addFunction(model, ColliderComponent.class, RESPONSE_TO_ALL, new Vector2f(0, 0));
-        GraphAuthoring.addNode(model, EsMovementNodes.QueueNextMode.class, new Vector2f(0, 300));
+        GraphAuthoring.addNode(model, EsInputNodes.SwitchOnViewPerspective.class, new Vector2f(0, 300));
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -205,12 +208,13 @@ public class ZhCnScenario implements UIScenario {
 
     private static NodeModel handWritten(TestContext ctx) {
         for (var node : ScriptMembersScenario.scriptView(ctx).getCurrentView().getGraph().graphModel.getNodeModels()) {
-            if (node instanceof ICustomNodeModel custom && custom.getNode() instanceof EsMovementNodes.QueueNextMode
+            if (node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsInputNodes.SwitchOnViewPerspective
                     && node instanceof NodeModel model) {
                 return model;
             }
         }
-        ctx.require("the Queue Next Mode is in the graph", false);
+        ctx.require("the Switch On View Perspective is in the graph", false);
         throw new IllegalStateException();
     }
 

@@ -6,9 +6,16 @@ import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansion;
+import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.IOptionBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -38,12 +45,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * without one has no pin. {@link MovementModifier#duration} deliberately has none — it is on every
  * kind, so the node spells it out rather than drawing it once per kind.
  *
- * <h2>⚠️ Why the declaration needs no mirror</h2>
- *
- * <p>{@code Queue Layered Move} carries a packed copy of the parameters it was drawn against,
- * because its parameters come from an <b>asset</b> that a dedicated server or an unloaded library
- * may not have. A modifier kind is a compiled-in Java class: every machine that can load the script
- * can name its fields, so there is nothing to lose and nothing to carry.
+ * <p>{@code Queue Movement Modifier} takes the modifier as a parameter this class expands ({@link #register}): the
+ * kind picked on the node, its fields the pins. A kind no machine reading the script registered — a mod not loaded —
+ * keeps the pins the node was saved with, as every expanded parameter does.
  */
 public final class ModifierKinds {
 
@@ -147,6 +151,69 @@ public final class ModifierKinds {
             return true;
         } catch (IllegalAccessException refused) {
             return false;
+        }
+    }
+
+    /** What a node's script function takes a {@code MovementModifier} as — from common setup, both sides. */
+    public static void register() {
+        PinExpansions.register(MovementModifier.class, new Expansion());
+    }
+
+    /**
+     * The kind as the node's choice, picked among the registered kinds; its settings as the pins, at what a fresh one of
+     * the kind holds. A kind nothing here registered — a mod not loaded — keeps the pins the node was saved with.
+     */
+    private static final class Expansion implements PinExpansion<MovementModifier> {
+
+        @Override
+        public TypeHandle optionType() {
+            return TypeHandles.STRING;
+        }
+
+        @Override
+        public void defineOption(IOptionBuilder<?> option, MemberParam param, Component label) {
+            String name = label.getString();
+            option.withDisplayName(Component.empty())
+                    .withDefaultValue(NONE)
+                    .withConfigurable((value, type) -> IConfigurable.create(group ->
+                            group.addConfigurator(new SelectorConfigurator<>(name,
+                                    () -> value.getValue() instanceof String id ? id : NONE,
+                                    value::setValue, NONE, true, choices(), ModifierKinds::label))));
+        }
+
+        @Override
+        @Nullable
+        public List<Pin> pins(@Nullable Object choice) {
+            String kind = choice instanceof String id ? id : NONE;
+            if (kind.isEmpty()) {
+                return List.of();
+            }
+            if (MovementModifiers.byId(kind) == null) {
+                return null;
+            }
+            List<Pin> pins = new ArrayList<>();
+            for (EventParams.Param param : parameters(kind)) {
+                pins.add(new Pin(param.name(), param.type(), Component.translatable(paramLabel(kind, param.name())),
+                        null, param.declaredDefault()));
+            }
+            return pins;
+        }
+
+        /** A fresh modifier of the kind, every pin written onto it — null for no kind, or one nothing registered. */
+        @Override
+        @Nullable
+        public MovementModifier assemble(@Nullable Object choice, Values values) {
+            String kind = choice instanceof String id ? id : NONE;
+            MovementModifier modifier = create(kind);
+            if (modifier == null) {
+                return null;
+            }
+            for (EventParams.Param param : parameters(kind)) {
+                if (values.has(param.name())) {
+                    set(modifier, param.name(), values.get(param.name()));
+                }
+            }
+            return modifier;
         }
     }
 

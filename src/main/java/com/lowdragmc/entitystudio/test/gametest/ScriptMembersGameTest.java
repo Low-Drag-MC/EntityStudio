@@ -507,6 +507,7 @@ public final class ScriptMembersGameTest {
             ESEntityRuntime.class, GameplayTagLibrary.class,
             com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+            com.lowdragmc.entitystudio.runtime.movement.MovementComponent.PredictedMovement.class,
             com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings.class,
             com.lowdragmc.entitystudio.core.movement.settings.StanceSettings.class,
             com.lowdragmc.entitystudio.core.movement.settings.FlightSettings.class,

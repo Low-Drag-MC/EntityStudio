@@ -130,6 +130,29 @@ public final class SpawnPrefabGameTest {
     }
 
     /**
+     * ⭐⭐ <b>Picking a class whose script has to be read keeps the pins after the class's</b> — the script's exposed
+     * variables are read by loading its graph, from inside the Spawn Prefab node's own definition, and the nodes that
+     * load defined themselves through the context the outer node was still defining in: Location, Rotation, Server
+     * Only and Instigator went to the last of them, and the Wither Queen's example could not wire her vortex
+     * (2026-10-01, fixed in LDLib2 {@code 2.2.41.21}). A fresh script, so nothing has been read of it before.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void pickingAClassWhoseScriptIsReadKeepsThePinsAfterIt(GameTestHelper helper) {
+        ESAssets.installServer(ESAssets.of(new Library(null, thingScript())));
+        var model = new EsScriptGraph().graphModel;
+        NodeModel spawn = GraphAuthoring.addFunction(model, ESObject.class, "spawnPrefab", new Vector2f(0, 0));
+        GraphAuthoring.setOption(spawn, "prefabClass", THING.toString());
+        List<String> pins = new java.util.ArrayList<>();
+        for (var port : spawn.getInputsByDisplayOrder()) {
+            pins.add(port.getPortId());
+        }
+        assertEq(helper, "the class's pin in the class's place, and every pin after it", List.of("trigger",
+                PinExpansions.pinId("prefabClass", "size"), "location", "rotation", "serverOnly", "instigator"), pins);
+        helper.succeed();
+    }
+
+    /**
      * ⭐⭐ <b>A pin on Spawn Prefab sets the spawned script's variable before its Begin Play</b> — and only an
      * exposed variable is a pin: the script's own stay its own.
      */

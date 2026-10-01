@@ -11,8 +11,11 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
+import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.ChangeModeEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
+import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MovePredictor;
@@ -37,6 +40,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
@@ -45,12 +49,15 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
@@ -1767,6 +1774,65 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * <b>Changes the terms this body moves under, for a while</b> — Unreal's {@code QueueMovementModifier}, the third of
+     * Mover's channels. A layered move proposes motion and an instant effect writes state once; this scales, caps or
+     * gates the numbers the movement mode is about to use, for as long as it lasts. A slow written as a layered move
+     * fights the mode instead of scaling it; one written as an instant effect lasts a tick.
+     *
+     * <p>The kind is picked on the node, and its own settings are the pins — read off its {@code @Configurable} fields
+     * ({@code ModifierKinds}), so a kind somebody registers is reachable with no function written for it. The server's
+     * call: it decides who is slowed, and a client's own would be removed by the next correction.
+     *
+     * @param movementModifier the kind and its settings
+     * @param duration         seconds; negative lasts until something cancels it, zero applies for exactly one tick
+     * @return the handle to cancel it with; none when no kind was picked
+     */
+    @ScriptCallable(name = "queueMovementModifier", side = ScriptSide.AUTHORITY_ONLY)
+    public int queueMovementModifierFrom(@Nullable MovementModifier movementModifier,
+                                         @ScriptPin(defaultValue = "-1") float duration) {
+        if (movementModifier == null) {
+            WarnOnce.warn("queue-modifier-kind", "[es] Queue Movement Modifier has no kind picked, or names one nothing "
+                    + "here registered, so it did nothing.");
+            return MovementModifier.NO_HANDLE;
+        }
+        movementModifier.duration = duration;
+        return queueModifier(movementModifier);
+    }
+
+    /**
+     * <b>Runs a layered move on a body</b> — Unreal's {@code Queue Layered Move}: a movement graph somebody drew, carrying
+     * its own mix mode, priority, duration and finish velocity, or one of Unreal's shipped moves; the parameters it
+     * declares are the pins.
+     *
+     * <p>⚠️ On a body with no mover of its own too: a vanilla pig is lent one for the length of the move and has it taken
+     * away afterwards ({@link TemporaryMovers}). That is what lets a knock-up hang on anything — vanilla's {@code aiStep}
+     * subtracts gravity every tick with no seam to suspend it.
+     *
+     * <p>⚠️ The server's: a move a predicting client started on its own is a guess the server never made, and the next
+     * correction is right to remove it. Queueing a move that will do nothing is not free either — the body is ours for
+     * its duration, its AI and vanilla's knockback suspended — so branch before it rather than queue a silent one.
+     *
+     * @param run  the run
+     * @param body who to move; unwired, the body the hit this run answers struck, else the script's own
+     * @param move the move, and what its parameters carry
+     * @return whether it started: false on a body nothing can drive, or for a move this side cannot make
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"knock up", "launch", "dash", "root motion"})
+    public static boolean queueLayeredMove(ScriptContext run, @Nullable Entity body, @Nullable LayeredMoveClass move) {
+        Entity moved = body != null ? body : ScriptTargets.bodyOf(run);
+        LayeredMove made = moved == null || move == null ? null : move.create(moved);
+        if (made == null) {
+            return false;
+        }
+        boolean started = TemporaryMovers.start(moved, made);
+        if (!started) {
+            WarnOnce.warn("movement-node-no-mover:Queue Layered Move", "[es] Queue Layered Move did nothing to {}: it "
+                    + "has no EntityStudio mover and cannot be lent one.", moved.getType().getDescriptionId());
+        }
+        return started;
+    }
+
+    /**
      * Ends the modifier with this handle — Unreal's {@code CancelModifierFromHandle}. The server's call, as queueing
      * one is: it decides who is slowed, and a client's own cancel would be undone by the next correction.
      *
@@ -1878,6 +1944,91 @@ public abstract class MovementComponent extends ESComponent
 
     public boolean queueNextMode(String modeId) {
         return queueNextMode(modeId, false);
+    }
+
+    /**
+     * <b>Puts this body in a movement mode on its next tick</b> — Unreal's {@code QueueNextMode}
+     * ({@code MoverComponent.h:413-414}). What a montage that rises is played in, as in Unreal: flying before it
+     * starts, falling after it ends. A mode entered this way is the game's decision, so flight entered by it stays
+     * without creative permission until something asks for another.
+     *
+     * <p>A request, not a lock: the mode's rules still run afterwards — a body sent to falling while standing on the
+     * ground is back in walking a tick later. On whichever end runs it, as Unreal's: the server's is the server's, the
+     * predicting owner's its prediction, and a copy that does not simulate its body answers no. Not in answer to a hit
+     * this end does not decide, which would change the mode twice.
+     *
+     * @param run             the run
+     * @param desiredModeName the mode
+     * @param shouldReenter   enter it again even when the body is in it, running its enter again
+     * @return whether it was queued
+     */
+    @ScriptCallable(name = "queueNextMode", keywords = "queue next movement mode")
+    public boolean queueNextModeFrom(ScriptContext run, @ScriptPin(kind = "movement_mode") String desiredModeName,
+                                     boolean shouldReenter) {
+        return desiredModeName != null && !desiredModeName.isEmpty() && !run.answersAHitDecidedElsewhere()
+                && queueNextMode(desiredModeName, shouldReenter);
+    }
+
+    /**
+     * <b>Puts this body somewhere, this tick</b> — Unreal's {@code FTeleportEffect}, queued as an instant effect. No
+     * sweep and no collision: it will place a body inside a wall if that is what it was given; a move that stops at
+     * what is in the way is Queue Layered Move. On whichever end runs it, as {@code Queue Next Mode} is.
+     *
+     * @param run              the run
+     * @param targetLocation   where to, in the level
+     * @param useActorRotation keep the facing the body has; off turns it to Target Yaw
+     * @param targetYaw        which way to face afterwards, degrees
+     * @return whether it was queued
+     */
+    @ScriptCallable(keywords = {"teleport effect", "set location"})
+    public boolean teleportBody(ScriptContext run, Vector3f targetLocation,
+                                @ScriptPin(defaultValue = "true") boolean useActorRotation, float targetYaw) {
+        if (targetLocation == null || run.answersAHitDecidedElsewhere()) {
+            return false;
+        }
+        TeleportEffect effect = TeleportEffect.to(targetLocation.x, targetLocation.y, targetLocation.z);
+        if (!useActorRotation) {
+            effect.facing(targetYaw);
+        }
+        return queueInstantEffect(effect);
+    }
+
+    /**
+     * <b>A kick straight up, once</b> — Unreal's {@code FJumpImpulseEffect}. ⚠️ It replaces the vertical speed rather
+     * than adding to it, so a body already falling gets the same jump as one standing still — Unreal's; for "add to
+     * what it is doing", Apply Velocity with Additive Velocity. On whichever end runs it, as {@code Queue Next Mode} is.
+     *
+     * @param run          the run
+     * @param upwardsSpeed blocks per second, up
+     * @return whether it was queued
+     */
+    @ScriptCallable(keywords = "jump impulse effect")
+    public boolean jumpImpulse(ScriptContext run, @ScriptPin(defaultValue = "8") float upwardsSpeed) {
+        return !run.answersAHitDecidedElsewhere() && queueInstantEffect(JumpImpulseEffect.of(upwardsSpeed));
+    }
+
+    /**
+     * <b>An impulse, optionally after forcing a mode</b> — Unreal's {@code FApplyVelocityEffect}, and the answer to
+     * "where is Add Impulse": Mover has none either, since an impulse has to ride a channel that replays or the owner
+     * predicting it and the server are corrected every time. The mode is forced first, and that is what it is for: an
+     * impulse on a body still walking is eaten by ground friction the same tick — naming falling makes a launch a
+     * launch. On whichever end runs it, as {@code Queue Next Mode} is.
+     *
+     * @param run               the run
+     * @param velocityToApply   blocks per second, in the level
+     * @param additiveVelocity  add to what the body has; off replaces it
+     * @param forceMovementMode a mode to switch to first; blank leaves the mode alone
+     * @return whether it was queued
+     */
+    @ScriptCallable(keywords = {"apply velocity effect", "add impulse", "launch character"})
+    public boolean applyVelocity(ScriptContext run, Vector3f velocityToApply, boolean additiveVelocity,
+                                 @ScriptPin(kind = "movement_mode") String forceMovementMode) {
+        if (velocityToApply == null || run.answersAHitDecidedElsewhere()) {
+            return false;
+        }
+        return queueInstantEffect(ApplyVelocityEffect.of(velocityToApply.x, velocityToApply.y, velocityToApply.z)
+                .additive(additiveVelocity)
+                .forcing(forceMovementMode == null ? "" : forceMovementMode));
     }
 
     /**
@@ -5116,6 +5267,56 @@ public abstract class MovementComponent extends ESComponent
         MovePredictor.predict(state, pending, env, settings, modes(), dt, wanted, predictScratch,
                 trajectory);
         return trajectory;
+    }
+
+    /**
+     * Where a prediction leaves the body — what {@link #predictMovement} hands over.
+     *
+     * @param offset   where the body will be, relative to where it is now — add the body's location for a point
+     * @param velocity how fast it will be going, in the level
+     * @param mode     the movement mode it will be in — a walking body may be falling by then
+     * @param grounded whether that mode is one where the body is on the ground
+     */
+    @ScriptStruct
+    @ScriptClass(category = "es_movement")
+    public record PredictedMovement(@ScriptProperty Vector3f offset, @ScriptProperty Vector3f velocity,
+                                    @ScriptProperty String mode, @ScriptProperty boolean grounded) {
+    }
+
+    /**
+     * <b>Where this body is heading, if nothing changes</b> — Unreal's {@code GetPredictedTrajectory}, read at its end:
+     * the real movement run forward on a copy, every mode, layered move, transition rule and modifier honoured because
+     * they are the same objects. An AI asking whether it is about to walk off a ledge, a camera leading the body, an
+     * animation starting a stop before the body stops.
+     *
+     * <p>⚠️ An offset, not a place: a world position is the number a float is worst at. ⚠️⚠️ A prediction cannot see
+     * walls, cannot see the world change, and assumes the same input is held the whole way — read the mode rather than
+     * assume a walking body is still walking at the end of it.
+     *
+     * @param seconds how far ahead, in seconds
+     * @param samples how many steps to get there — fewer is not just cheaper but different, since acceleration and
+     *                mode changes are decided per step; one a tick, twenty a second, is what the real run does
+     * @return where it ends up; nothing moved when it looks no time ahead
+     */
+    @ScriptCallable(keywords = {"predicted trajectory", "future trajectory"})
+    public PredictedMovement predictMovement(@ScriptPin(defaultValue = "0.5") float seconds,
+                                             @ScriptPin(defaultValue = "10") int samples) {
+        float ahead = Math.max(0f, seconds);
+        int steps = Math.max(1, samples);
+        Vector3f offset = new Vector3f();
+        Vector3f velocity = new Vector3f();
+        if (ahead <= 0f) {
+            return new PredictedMovement(offset, velocity, "", false);
+        }
+        MoveTrajectory trajectory = predictTrajectory(ahead / steps, steps);
+        trajectory.offsetAt(ahead, offset);
+        if (trajectory.count() == 0) {
+            return new PredictedMovement(offset, velocity, "", false);
+        }
+        int last = trajectory.count() - 1;
+        velocity.set(trajectory.velocityAt(last));
+        String mode = trajectory.modeAt(last);
+        return new PredictedMovement(offset, velocity, mode, isGroundedMode(mode));
     }
 
     /** Whether a mode id this mover knows is one where the body is on the ground — it carries the tag. */

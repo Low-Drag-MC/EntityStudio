@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -275,8 +276,12 @@ public final class GraphAuthoring {
                 return candidate;
             }
         }
-        throw new IllegalArgumentException("No " + (input ? "input" : "output") + " port '"
-                + portId + "' on " + node.getName());
+        List<String> has = new ArrayList<>();
+        for (PortModel candidate : input ? node.getInputsByDisplayOrder() : node.getOutputsByDisplayOrder()) {
+            has.add(candidate.getPortId());
+        }
+        throw new IllegalArgumentException("No " + (input ? "input" : "output") + " port '" + portId + "' on '"
+                + node.getTitle().getString() + "', which has " + has);
     }
 
     /** Wires node A's output to node B's input, through the graph model. */
