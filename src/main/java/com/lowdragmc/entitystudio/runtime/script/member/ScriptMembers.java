@@ -281,7 +281,9 @@ public final class ScriptMembers {
                 return false;
             }
         }
-        return true;
+        // a latent call waits under the run's host, which only a graph that holds tasks has — Unreal offers no latent
+        // node in a function graph either
+        return !function.latent() || holdsTasks(graphType);
     }
 
     // ---- tasks: what a latent node starts ----
@@ -331,7 +333,9 @@ public final class ScriptMembers {
      *   <li>a task whose delegates hand over different things — its node has one set of outputs, the first
      *       delegate's, as Unreal's async node does ({@code UK2Node_BaseAsyncTask});</li>
      *   <li>two of a task node's outputs with one name — {@code Then}, {@code Async Task}, a delegate, a property of
-     *       what they hand over.</li>
+     *       what they hand over;</li>
+     *   <li>a latent function ({@link MemberFunction#latent}) declared pure, or returning something — its node goes on
+     *       by {@code Completed}, later, with nothing to hand a value to.</li>
      * </ul>
      */
     @Nullable
@@ -363,6 +367,15 @@ public final class ScriptMembers {
                 return "its parameter '" + param.name() + "' expands by an option of its own name, which its node keeps "
                         + "for itself — rename the parameter";
             }
+        }
+        if (function.latent()) {
+            if (function.pure()) {
+                return "it is latent, which a pure function cannot be: its node goes on by Completed";
+            }
+            if (function.result() != null) {
+                return "it is latent and returns something — its node goes on later, when nothing is left to hand it to";
+            }
+            return null;
         }
         if (!returnsTask(function)) {
             return null;
@@ -405,7 +418,10 @@ public final class ScriptMembers {
         return null;
     }
 
-    /** Whether a graph of {@code graphType} holds tasks — whether its runs are {@link ScriptTaskHost}s. */
+    /**
+     * Whether a graph of {@code graphType} holds tasks — whether its runs are {@link ScriptTaskHost}s, which are the
+     * hosts a latent call waits under too.
+     */
     public static boolean holdsTasks(Class<?> graphType) {
         return MemberTargets.ruleFor(ScriptTaskHost.class).availableIn(graphType);
     }

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -113,7 +114,37 @@ public final class ScriptMembersBenchGameTest {
                     load.label(), (load.nsPerRun() - empty.nsPerRun()) / LOAD_NODES / 1000.0,
                     (load.bytesPerRun() - empty.bytesPerRun()) / LOAD_NODES / 1024.0));
         }
+
+        // last, since a wait left pending keeps the run's outputs for as long as it is (KilaGraph CONVENTIONS §10)
+        Result[] latent = measureLatent(run.script());
+        EntityStudio.LOGGER.info("[es bench] ===== a latent call reached while it waits, one Noop's cost taken off =====");
+        for (int i = 1; i < latent.length; i++) {
+            EntityStudio.LOGGER.info("[es bench] {}", String.format("%-18s %7.1f ns/call  %7.1f B/call",
+                    latent[i].label(), latent[i].nsPerRun() - latent[0].nsPerRun(),
+                    latent[i].bytesPerRun() - latent[0].bytesPerRun()));
+        }
+        assertTrue(helper, "both waits are still the ones the first calls started",
+                run.root().tree().timers().size() >= 2);
+        assertTrue(helper, "a Delay reached while it waits — one fed from Tick — allocates nothing beyond a Noop: "
+                        + (latent[1].bytesPerRun() - latent[0].bytesPerRun()) + " B",
+                latent[1].bytesPerRun() - latent[0].bytesPerRun() <= 0.5);
         helper.succeed();
+    }
+
+    /**
+     * A {@code Delay} and a {@code Retriggerable Delay} each reached while they wait — what one fed from {@code Tick}
+     * costs every tick — against one {@code Noop}. The Delay lets its wait run on; the Retriggerable one sets its
+     * timer again, which is a timer's worth of allocation, as it was as a node of its own.
+     */
+    private static Result[] measureLatent(ScriptComponent script) {
+        String[] events = {"noopOnce", "delayPending", "retriggerPending"};
+        Runnable[] bodies = new Runnable[events.length];
+        for (int i = 0; i < events.length; i++) {
+            String event = events[i];
+            script.callCustomScriptEvent(event, (Map<String, Object>) null);
+            bodies[i] = () -> script.callCustomScriptEvent(event, (Map<String, Object>) null);
+        }
+        return inTurns(events, bodies, WARMUP_RUNS, TIMED_RUNS, ALLOC_RUNS);
     }
 
     /** What the last Set Var of a pulled chain wrote, after running it. */
@@ -267,7 +298,20 @@ public final class ScriptMembersBenchGameTest {
         pulled(model, "timeSinceCreation", y,
                 m -> GraphAuthoring.addFunction(m, ESTimers.class, "getTimeSinceCreation", new Vector2f()),
                 MemberNodes.RESULT);
+        once(model, "noopOnce", y, GraphAuthoring.addNode(model, NoopNode.class, new Vector2f()), "in");
+        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f());
+        GraphAuthoring.setInputConstant(delay, "duration", 1000f);
+        once(model, "delayPending", y, delay, MemberNodes.TRIGGER);
+        NodeModel retrigger = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "retriggerableDelay",
+                new Vector2f());
+        GraphAuthoring.setInputConstant(retrigger, "duration", 1000f);
+        once(model, "retriggerPending", y, retrigger, MemberNodes.TRIGGER);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** A custom event running the one node. */
+    private static void once(CustomGraphModelImpl model, String event, float[] y, NodeModel node, String in) {
+        GraphAuthoring.wire(model, event(model, event, y), "next", node, in);
     }
 
     /** A custom event running {@value #CHAIN} exec nodes made by {@code make}, one after another. */

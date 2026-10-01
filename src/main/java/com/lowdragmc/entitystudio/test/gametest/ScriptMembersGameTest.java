@@ -41,6 +41,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.LatentAction;
+import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
@@ -222,6 +224,26 @@ public final class ScriptMembersGameTest {
         }
 
         /**
+         * Waits for the test to {@link Signal#fire} it — a latent function of another mod's: its own action, no
+         * timer. Reached again while it waits, it keeps that wait and takes the newer tag, as this function decides.
+         *
+         * @param tag what the wait was last reached with
+         */
+        @ScriptCallable
+        public void waitForSignal(LatentInfo latent, int tag) {
+            Signal pending = latent.existing(Signal.class);
+            if (pending != null) {
+                pending.tag = tag;
+                return;
+            }
+            Signal signal = new Signal(this, latent, tag);
+            signals.add(signal);
+            latent.start(signal);
+        }
+
+        final List<Signal> signals = new ArrayList<>();
+
+        /**
          * Adds two numbers.
          *
          * @param a one
@@ -372,6 +394,31 @@ public final class ScriptMembersGameTest {
         }
     }
 
+    /** What {@link Fixture#waitForSignal} waits on: finished when the test fires it, let go when the graph goes. */
+    static final class Signal implements LatentAction {
+        final Fixture fixture;
+        final LatentInfo latent;
+        int tag;
+        boolean cancelled;
+
+        Signal(Fixture fixture, LatentInfo latent, int tag) {
+            this.fixture = fixture;
+            this.latent = latent;
+            this.tag = tag;
+        }
+
+        void fire() {
+            fixture.signals.remove(this);
+            latent.finish(this);
+        }
+
+        @Override
+        public void cancel() {
+            cancelled = true;
+            fixture.signals.remove(this);
+        }
+    }
+
     /** A class whose members only an ability's graph has a target for. */
     @ScriptClass(category = "es_test")
     public static final class AbilityOnly {
@@ -393,8 +440,11 @@ public final class ScriptMembersGameTest {
 
     private static final String SCRIPT_REF = "estest:script_members";
 
-    /** A root carrying a fixture and the script, with a child {@code arm} carrying another fixture. */
-    record Run(ESObject root, Fixture own, Fixture arm, ScriptComponent script) {
+    /**
+     * A root carrying a fixture and the script, with a child {@code arm} carrying another fixture, on {@code body} —
+     * whose {@code frameThenTick} advances the tree's clock.
+     */
+    record Run(ESObject root, Fixture own, Fixture arm, ScriptComponent script, Pig body) {
         EsScriptRunner runner() {
             return script.runner();
         }
@@ -428,7 +478,7 @@ public final class ScriptMembersGameTest {
         }
         ScriptComponent scripted = root.getComponent(ScriptComponent.class);
         assertTrue(helper, "the script ran", scripted != null && scripted.runner() != null);
-        return new Run(root, own, arm, scripted);
+        return new Run(root, own, arm, scripted, pig);
     }
 
     /** A graph whose Begin Play runs the nodes {@code build} chains, each after the one before. */
@@ -440,7 +490,7 @@ public final class ScriptMembersGameTest {
     }
 
     /** A graph whose custom event {@code event} runs the nodes {@code build} chains — run when the test calls it. */
-    private static CompoundTag onEvent(String event, Consumer<Chain> build) {
+    static CompoundTag onEvent(String event, Consumer<Chain> build) {
         EsScriptGraph graph = new EsScriptGraph();
         NodeModel entry = GraphAuthoring.addNode(graph.graphModel, EsLatentNodes.CustomScriptEvent.class, new Vector2f());
         GraphAuthoring.setOption(entry, "name", event);
@@ -500,6 +550,7 @@ public final class ScriptMembersGameTest {
     /** What this mod annotated, class by class — every table the runtime must be able to read. */
     private static final List<Class<?>> OURS = List.of(ColliderComponent.class, Body.class, CollisionLease.class,
             WorldUIComponent.class, MeshRendererBase.class, FxPlayer.class, FxHandle.class, ESTimers.class,
+            com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary.class,
             ScriptContext.class, ESObject.class, ESTransform.class, ESComponent.class, BoundEvents.class,
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
             WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,

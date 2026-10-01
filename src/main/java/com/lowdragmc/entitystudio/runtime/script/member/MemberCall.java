@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptEnv;
+import com.lowdragmc.entitystudio.runtime.script.LatentHost;
+import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
@@ -533,6 +535,26 @@ final class MemberCall implements ScriptCall {
         this.args = args;
     }
 
+    /** The latent call's node on the run's host — made once per host, a node's executor keeping to one. */
+    @Nullable
+    private LatentInfo latent;
+
+    /** Which node a latent function was called from, on which host; null where the run has none to wait under. */
+    @Nullable
+    private LatentInfo latentInfo() {
+        LatentHost host = context == null ? null : context.latent();
+        if (host == null) {
+            return null;
+        }
+        NodeModel node = node(exec, eval);
+        LatentInfo made = latent;
+        if (made == null || made.host() != host || made.node() != node) {
+            made = new LatentInfo(node, host);
+            latent = made;
+        }
+        return made;
+    }
+
     @Nullable
     private Object raw(String pin) {
         return exec != null ? exec.getInputRaw(pin) : eval.getInputRaw(pin);
@@ -551,6 +573,9 @@ final class MemberCall implements ScriptCall {
         if (param.runContext()) {
             if (param.type() == ScriptContext.class) {
                 return context != null ? context : ScriptContext.STANDALONE;
+            }
+            if (param.type() == LatentInfo.class) {
+                return latentInfo();
             }
             // a hidden parameter is what its class's target rule gives from the run, as this kind of graph aims it —
             // the activation, in an ability's; ScriptMembers.problemOf refuses one whose rule would want a pin

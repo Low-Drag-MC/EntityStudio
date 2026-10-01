@@ -12,8 +12,8 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -451,7 +451,7 @@ public class LaunchScenario implements UIScenario {
                 new Vector2f(260, 0));
         GraphAuthoring.wire(model, begin, "next", authority, "trigger");
 
-        NodeModel delay = GraphAuthoring.addNode(model, EsLatentNodes.Delay.class,
+        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
                 new Vector2f(520, 0));
         GraphAuthoring.setInputConstant(delay, "duration", DELAY);
         GraphAuthoring.wire(model, authority, "authority", delay, "trigger");

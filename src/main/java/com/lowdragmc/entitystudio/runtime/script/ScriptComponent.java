@@ -519,7 +519,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      */
     private void retireRunner() {
         forgetTasks();
-        forgetLatentTimers();
+        forgetLatentActions();
         // closed before End Play runs: what it binds would fire into a graph that has gone
         boundEvents.close();
         if (begun) {
@@ -660,10 +660,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
     }
 
-    // ---- the latent nodes' host (doc 24 §14): Delay and the timer nodes wait on the tree's timers ----
+    // ---- the latent calls' host (doc 24 §14): Delay and the timer nodes wait on the tree's timers ----
 
-    /** The timer each latent node has pending, by node — what tells a re-trigger apart. */
-    private final Map<UUID, ESTimers.Handle> latentTimers = new HashMap<>();
+    /** The action each latent node waits on, by node — Unreal's FLatentActionManager, for this graph. */
+    private final Map<UUID, LatentAction> latentActions = new HashMap<>();
 
     @Override
     public Object timerOwner() {
@@ -689,16 +689,16 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     @Override
     @Nullable
-    public ESTimers.Handle latentHandle(UUID node) {
-        return latentTimers.get(node);
+    public LatentAction latentAction(UUID node) {
+        return latentActions.get(node);
     }
 
     @Override
-    public void rememberLatent(UUID node, ESTimers.Handle handle) {
-        if (handle == null || !handle.isSet()) {
-            latentTimers.remove(node);
+    public void putLatentAction(UUID node, @Nullable LatentAction action) {
+        if (action == null) {
+            latentActions.remove(node);
         } else {
-            latentTimers.put(node, handle);
+            latentActions.put(node, action);
         }
     }
 
@@ -791,14 +791,13 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /** The graph is going: whatever its latent nodes were waiting for is off. */
-    private void forgetLatentTimers() {
-        ESTimers timers = timers();
-        if (timers != null) {
-            for (ESTimers.Handle handle : latentTimers.values()) {
-                timers.clear(handle);
-            }
+    private void forgetLatentActions() {
+        if (latentActions.isEmpty()) {
+            return;
         }
-        latentTimers.clear();
+        List<LatentAction> pending = List.copyOf(latentActions.values());
+        latentActions.clear();
+        pending.forEach(LatentAction::cancel);
     }
 
     /** Only from {@link #beginNow}, whose callers have already asked {@link #runsHere}. */
@@ -949,7 +948,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             index(runner);
             if (runner != null) {
                 // the chains a Delay, a task or a bound event will resume read their entry's outputs
-                runner.retainExecOutputsWhile(() -> !latentTimers.isEmpty() || !tasks.isEmpty()
+                runner.retainExecOutputsWhile(() -> !latentActions.isEmpty() || !tasks.isEmpty()
                         || !boundEvents.isEmpty());
                 boundEvents.open();
                 applyOverrides(runner);

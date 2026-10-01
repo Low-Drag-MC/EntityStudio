@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.NetRole;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -536,8 +537,7 @@ public final class ScriptContextGameTest {
         var loops = (VariableDeclarationModelBase) model.createVariable("loops", float.class, 0f,
                 com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind.LOCAL);
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel delay = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
-                new Vector2f(200, 0));
+        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
         GraphAuthoring.setInputConstant(delay, "duration", 0.1f);
         GraphAuthoring.wire(model, begin, "next", delay, "trigger");
         var readLoops = model.createVariableNode(loops, new Vector2f(300, 150), null, null);
@@ -569,15 +569,14 @@ public final class ScriptContextGameTest {
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel begun = setConstant(model, "begun", "yes", 200, 0);
         GraphAuthoring.wire(model, begin, "next", begun, "trigger");
-        NodeModel delay = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
-                new Vector2f(400, 0));
+        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(400, 0));
         GraphAuthoring.setInputConstant(delay, "duration", 0.3f);
         GraphAuthoring.wire(model, begun, "next", delay, "trigger");
         GraphAuthoring.wire(model, delay, "completed", setConstant(model, "delayed", "yes", 600, 0), "trigger");
 
         NodeModel beginAgain = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 150));
-        NodeModel nextTick = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.DelayUntilNextTick.class, new Vector2f(200, 150));
+        NodeModel nextTick = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delayUntilNextTick",
+                new Vector2f(200, 150));
         GraphAuthoring.wire(model, beginAgain, "next", nextTick, "trigger");
         var readTicksThen = model.createVariableNode(ticks, new Vector2f(400, 250), null, null);
         NodeModel setNextTickAt = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(400, 150));
@@ -592,8 +591,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.setInputConstant(addTick, PortIds.in(2), 1f);
         NodeModel setTicks = setFrom(model, "ticks", addTick, "out", 300, 400);
         GraphAuthoring.wire(model, tick, "next", setTicks, "trigger");
-        NodeModel tickDelay = GraphAuthoring.addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
-                new Vector2f(500, 400));
+        NodeModel tickDelay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(500, 400));
         GraphAuthoring.setInputConstant(tickDelay, "duration", 0.2f);
         GraphAuthoring.wire(model, setTicks, "next", tickDelay, "trigger");
         var readCount = model.createVariableNode(delayCount, new Vector2f(600, 500), null, null);
@@ -604,8 +602,8 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, tickDelay, "completed", setCount, "trigger");
 
         NodeModel tickAgain = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 700));
-        NodeModel retrig = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.RetriggerableDelay.class, new Vector2f(200, 700));
+        NodeModel retrig = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "retriggerableDelay",
+                new Vector2f(200, 700));
         GraphAuthoring.setInputConstant(retrig, "duration", 0.2f);
         GraphAuthoring.wire(model, tickAgain, "next", retrig, "trigger");
         GraphAuthoring.wire(model, retrig, "completed", setConstant(model, "retriggered", "yes", 400, 700), "trigger");
@@ -662,8 +660,7 @@ public final class ScriptContextGameTest {
                 com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(ping, "name", "ping");
         ESGameTestHelpers.declareIntParam(ping);
-        NodeModel delay = GraphAuthoring.addNode(model,
-                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class, new Vector2f(200, 0));
+        NodeModel delay = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
         GraphAuthoring.setInputConstant(delay, "duration", 0.3f);
         GraphAuthoring.wire(model, ping, "next", delay, "trigger");
         GraphAuthoring.wire(model, delay, "completed", setFrom(model, "seen", ping, "p0", 400, 0), "trigger");

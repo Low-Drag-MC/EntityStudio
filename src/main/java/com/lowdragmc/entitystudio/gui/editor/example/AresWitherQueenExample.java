@@ -116,6 +116,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -1843,8 +1844,7 @@ public final class AresWitherQueenExample {
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(240, 0));
         wire(model, begin, "next", server, "trigger");
-        NodeModel ripen = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
-                new Vector2f(480, 0));
+        NodeModel ripen = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(480, 0));
         setInputConstant(ripen, "duration", vortex.blastAfter());
         wire(model, server, "authority", ripen, "trigger");
 
@@ -1871,8 +1871,7 @@ public final class AresWitherQueenExample {
         setInputConstant(still, "enabled", false);
         wire(model, pull, MemberNodes.RESULT, still, ScriptTargets.PORT);
         wire(model, shove, "next", still, "trigger");
-        NodeModel fade = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.Delay.class,
-                new Vector2f(1680, 0));
+        NodeModel fade = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(1680, 0));
         setInputConstant(fade, "duration", vortex.lifetime() - vortex.blastAfter());
         wire(model, still, "next", fade, "trigger");
         NodeModel gone = addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(1920, 0));
@@ -2566,8 +2565,7 @@ public final class AresWitherQueenExample {
 
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(520, 0));
         wire(model, place, "next", server, "trigger");
-        NodeModel linger = addNode(model, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.RetriggerableDelay.class,
-                new Vector2f(780, 0));
+        NodeModel linger = addFunction(model, FlowControlLibrary.class, "retriggerableDelay", new Vector2f(780, 0));
         setInputConstant(linger, "duration", TARGET_HEALTH_SECONDS);
         wire(model, server, "authority", linger, "trigger");
         NodeModel struck = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, new Vector2f(520, -300));

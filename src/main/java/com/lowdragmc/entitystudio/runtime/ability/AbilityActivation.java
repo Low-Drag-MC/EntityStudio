@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.LatentAction;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
@@ -70,15 +71,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     private final AbilityBody body;
 
-    /** The timer each waiting node has pending, by node — what tells a re-trigger apart. */
-    private final Map<UUID, ESTimers.Handle> latentTimers = new HashMap<>();
+    /** The action each waiting node has pending, by node — Unreal's FLatentActionManager, for this run. */
+    private final Map<UUID, LatentAction> latentActions = new HashMap<>();
 
     /**
      * The tasks running under this run — Unreal's {@code ActiveTasks} on {@code UGameplayAbility}: as many as were
-     * started, a node reached twice holding two.
-     *
-     * <p>⚠️ Separate from {@link #latentTimers} because the two are given back differently: a timer
-     * is cleared by owner in one sweep, a subscription has to be handed its own listener back.
+     * started, a node reached twice holding two. Separate from {@link #latentActions}: a latent node waits on one
+     * action at a time, a task node starts another on every run through it.
      */
     private final List<ScriptTask> tasks = new ArrayList<>();
 
@@ -367,7 +366,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * whose wait is simply not up yet, and from outside the two look the same.
      */
     public boolean isWaiting() {
-        return !latentTimers.isEmpty();
+        return !latentActions.isEmpty();
     }
 
     /** Runs the body. Called once, by the ability system. */
@@ -458,7 +457,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (timers != null) {
             timers.clearAll(this);
         }
-        latentTimers.clear();
+        if (!latentActions.isEmpty()) {
+            List<LatentAction> pending = List.copyOf(latentActions.values());
+            latentActions.clear();
+            pending.forEach(LatentAction::cancel);
+        }
         // ⚠️⚠️ The subscriptions, which the timer sweep above cannot reach. Copied first: a task's
         // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
         // a ConcurrentModificationException inside `end` would leave the ability half-ended.
@@ -511,16 +514,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     @Override
     @Nullable
-    public ESTimers.Handle latentHandle(UUID node) {
-        return latentTimers.get(node);
+    public LatentAction latentAction(UUID node) {
+        return latentActions.get(node);
     }
 
     @Override
-    public void rememberLatent(UUID node, ESTimers.Handle handle) {
-        if (handle == null || !handle.isSet()) {
-            latentTimers.remove(node);
+    public void putLatentAction(UUID node, @Nullable LatentAction action) {
+        if (action == null) {
+            latentActions.remove(node);
         } else {
-            latentTimers.put(node, handle);
+            latentActions.put(node, action);
         }
     }
 

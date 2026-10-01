@@ -41,9 +41,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
@@ -647,7 +647,7 @@ public final class GasExample {
         NodeModel applyAfter = paid;
         String applyPin = "trueExec";
         if (castSeconds > 0f) {
-            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(1020, 0));
+            NodeModel wait = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(1020, 0));
             setInputConstant(wait, "duration", castSeconds);
             wire(model, paid, "trueExec", wait, "trigger");
             applyAfter = wait;

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
+import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
@@ -45,7 +46,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>The four nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
+ * <b>The nodes every script member is placed as</b> — Unreal's {@code UK2Node_CallFunction},
  * {@code UK2Node_VariableGet}, {@code UK2Node_VariableSet} and {@code UK2Node_BreakStruct}: one class each, whatever
  * the member, which store the member's name ({@code FMemberReference}, {@code K2Node_CallFunction.h:69-71}) and
  * build their pins from it every time they are defined. The node menu offers one entry per member
@@ -70,6 +71,8 @@ public final class MemberNodes {
     public static final String MIRROR_OPTION = "mirror";
     public static final String TRIGGER = "trigger";
     public static final String NEXT = "next";
+    /** A latent call's one way on, in place of {@link #NEXT} — taken when what it started finishes. */
+    public static final String COMPLETED = "completed";
     public static final String RESULT = "returnValue";
     /** A property's value — the Get node's output, and the Set node's input. */
     public static final String VALUE = "value";
@@ -89,16 +92,24 @@ public final class MemberNodes {
     public static void init() {
     }
 
-    /** The five classes — which a graph keeps out of its menu, since its members are there instead. */
+    /** The six classes — which a graph keeps out of its menu, since its members are there instead. */
     public static final List<Class<?>> CLASSES = List.of(CallFunction.class, GetProperty.class, SetProperty.class,
-            BreakStruct.class, CallTask.class);
+            BreakStruct.class, CallTask.class, CallLatent.class);
 
     // ---- placing one ----
+
+    /** The node class that calls {@code function}: a task's, a latent function's, or a plain call. */
+    public static Class<? extends MemberNode<MemberFunction>> nodeFor(MemberFunction function) {
+        if (ScriptMembers.isTask(function)) {
+            return CallTask.class;
+        }
+        return function.latent() ? CallLatent.class : CallFunction.class;
+    }
 
     /** A node for {@code member}, the way the menu places one: the node, then its member, which gives it its pins. */
     public static GraphElementModel create(GraphNodeCreationData data, Member member, boolean set) {
         Class<? extends MemberNode<?>> type = switch (member) {
-            case MemberFunction function -> ScriptMembers.isTask(function) ? CallTask.class : CallFunction.class;
+            case MemberFunction function -> nodeFor(function);
             case MemberProperty property -> set ? SetProperty.class : GetProperty.class;
             case MemberStruct struct -> BreakStruct.class;
         };
@@ -139,21 +150,27 @@ public final class MemberNodes {
      * A node's pins by id and type — what {@link #mirror} writes and a node whose member is gone draws — and the options
      * its parameters expand by ({@link PinExpansion}), so their choices are kept too. One line per pin, tab between the
      * fields, so no type id can be mistaken for a separator.
+     *
+     * @param exec   {@code Trigger} in, {@code Then} out
+     * @param latent {@code Trigger} in, {@code Completed} out — a latent call's ({@link CallLatent})
      */
-    record Shape(boolean exec, @Nullable TypeHandle target, List<Pin> options, List<Pin> inputs, List<Pin> outputs,
-                 List<String> flows) {
+    record Shape(boolean exec, boolean latent, @Nullable TypeHandle target, List<Pin> options, List<Pin> inputs,
+                 List<Pin> outputs, List<String> flows) {
 
         record Pin(String id, TypeHandle type) {
         }
 
         Shape(boolean exec, @Nullable TypeHandle target, List<Pin> inputs, List<Pin> outputs) {
-            this(exec, target, List.of(), inputs, outputs, List.of());
+            this(exec, false, target, List.of(), inputs, outputs, List.of());
         }
 
         String write() {
             StringBuilder out = new StringBuilder();
             if (exec) {
                 out.append("exec\n");
+            }
+            if (latent) {
+                out.append("latent\n");
             }
             for (String flow : flows) {
                 out.append("flow\t").append(flow).append('\n');
@@ -176,6 +193,7 @@ public final class MemberNodes {
 
         static Shape parse(String text) {
             boolean exec = false;
+            boolean latent = false;
             TypeHandle target = null;
             List<Pin> options = new ArrayList<>();
             List<Pin> inputs = new ArrayList<>();
@@ -197,6 +215,7 @@ public final class MemberNodes {
                 }
                 switch (fields[0]) {
                     case "exec" -> exec = true;
+                    case "latent" -> latent = true;
                     case "flow" -> {
                         if (fields.length > 1) {
                             flows.add(fields[1]);
@@ -207,7 +226,7 @@ public final class MemberNodes {
                     }
                 }
             }
-            return new Shape(exec, target, options, inputs, outputs, flows);
+            return new Shape(exec, latent, target, options, inputs, outputs, flows);
         }
 
         /** The pins {@code param} expanded into, as saved. */
@@ -267,8 +286,8 @@ public final class MemberNodes {
                         }
                     }
                 }
-                yield new Shape(!function.pure(), targetPin(function.owner(), function.isStatic(), graphType), options,
-                        inputs, outputs, flows);
+                yield new Shape(!function.pure() && !function.latent(), function.latent(),
+                        targetPin(function.owner(), function.isStatic(), graphType), options, inputs, outputs, flows);
             }
             case MemberProperty property -> {
                 Shape.Pin value = new Shape.Pin(VALUE, property.pin().handle());
@@ -414,6 +433,8 @@ public final class MemberNodes {
         private void defineMirrored(IPortDefinitionContext ctx, Shape shape) {
             if (shape.exec()) {
                 execPins(ctx);
+            } else if (shape.latent()) {
+                latentPins(ctx);
             }
             for (String flow : shape.flows()) {
                 ctx.addOutputPort(flow, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
@@ -582,6 +603,11 @@ public final class MemberNodes {
         ctx.addOutputPort(NEXT, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
     }
 
+    private static void latentPins(IPortDefinitionContext ctx) {
+        ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
+        ctx.addOutputPort(COMPLETED, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
+    }
+
     /**
      * The target pin, when the member has one. Left unwired it means the script's own — the label says so,
      * as every target pin here does — unless the class has no "own" (a plain value), where it says nothing.
@@ -718,9 +744,10 @@ public final class MemberNodes {
         protected MemberFunction lookUp(String ref) {
             MemberFunction function = ScriptMembers.function(ref);
             // ⚠️ Not one that hands back a task: called as a plain function it would start the task and drop it, with
-            // nothing waiting and nothing said — a node saved before the function's class had delegates is a missing one
-            return function == null || ScriptMembers.returnsTask(function) || ScriptMembers.problemOf(function) != null
-                    ? null : function;
+            // nothing waiting and nothing said — a node saved before the function's class had delegates is a missing one.
+            // Nor a latent one, which would start its wait and go on at once, then again when the wait was over
+            return function == null || ScriptMembers.returnsTask(function) || function.latent()
+                    || ScriptMembers.problemOf(function) != null ? null : function;
         }
 
         @Override
@@ -981,6 +1008,77 @@ public final class MemberNodes {
             } finally {
                 depth[0]--;
             }
+        }
+    }
+
+    /**
+     * <b>A latent function's node</b> — Unreal's {@code UK2Node_CallFunction} for a {@code meta=(Latent)} function
+     * ({@code Delay}, {@code Move Component To}): one {@code @ScriptCallable} taking a {@link LatentInfo}. Its parameters
+     * are pins as a call's are, and its one way on is {@code Completed}: the call starts what it waits on and the run
+     * stops here; when that finishes ({@link LatentInfo#finish}) the run's host runs this node again, which goes on from
+     * {@code Completed} — Unreal's {@code FinishAndTriggerIf} ({@code LatentActions.h:58}), which re-enters the
+     * blueprint at the node's output link.
+     *
+     * <p>Reached again while it waits, it calls the function again, which decides: {@code Delay} lets its wait run on,
+     * {@code Retriggerable Delay} starts it over. A run with no host to wait under — a notify script — says so once
+     * and stops, as Unreal refuses a latent node in a function graph.
+     */
+    @NodeAttribute(name = "es_call_latent", group = GROUP, graphTypes = {EsScriptGraph.class})
+    public static class CallLatent extends MemberNode<MemberFunction> {
+
+        @Override
+        @Nullable
+        protected MemberFunction lookUp(String ref) {
+            MemberFunction function = ScriptMembers.function(ref);
+            return function != null && function.latent() && ScriptMembers.problemOf(function) == null ? function : null;
+        }
+
+        @Override
+        protected boolean isStatic(MemberFunction member) {
+            return member.isStatic();
+        }
+
+        @Override
+        protected Component title(MemberFunction member) {
+            return MemberDocs.title(member);
+        }
+
+        @Override
+        protected void definePins(IPortDefinitionContext ctx, MemberFunction function) {
+            latentPins(ctx);
+            targetPin(ctx, function.owner(), function.isStatic(), graphType());
+            parameterPins(ctx, function);
+        }
+
+        @Override
+        @Nullable
+        protected Shape liveShape() {
+            MemberFunction function = member();
+            return function == null ? null : shapeOf(function, false, graphType(), this);
+        }
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext run = EsScriptEnv.contextOf(ctx);
+            LatentInfo.Resume resume = run == null ? null : run.extra(LatentInfo.Resume.class);
+            if (resume != null && resume.take(ctx.getNode())) {
+                ctx.flow(COMPLETED);
+                return;
+            }
+            MemberFunction function = member();
+            if (function == null) {
+                warnMissing();
+                ctx.flow(COMPLETED);
+                return;
+            }
+            if (run == null || run.latent() == null) {
+                // nothing here would ever run the node again — said once rather than left as a pin that never fires
+                WarnOnce.warn("member-latent-no-host:" + memberRef(), "{} waits, which only a run that can hold a "
+                        + "wait — an ability's, a character script's — can; it does nothing here",
+                        MemberDocs.words(function.name()));
+                return;
+            }
+            callFor(ctx.getExecutor()).execute(function, ctx);
         }
     }
 

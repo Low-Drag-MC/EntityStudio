@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -181,7 +182,7 @@ public class AbilityGameTest {
         NodeModel from = paid;
         String pin = "trueExec";
         if (castSeconds > 0f) {
-            NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(600, 0));
+            NodeModel wait = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(600, 0));
             setInputConstant(wait, "duration", castSeconds);
             wire(model, paid, "trueExec", wait, "trigger");
             from = wait;
@@ -430,8 +431,8 @@ public class AbilityGameTest {
                 runner.graph().graphModel.getNodeModels().size());
         assertEq(helper, "including its entry", 1,
                 runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class).size());
-        assertEq(helper, "and the wait, which is a script node in an ability graph", 1,
-                runner.graph().entriesOf(EsLatentNodes.Delay.class).size());
+        assertEq(helper, "and the wait, which is a script function in an ability graph", 1,
+                runner.graph().entriesOf(MemberNodes.CallLatent.class).size());
         helper.succeed();
     }
 
@@ -789,7 +790,7 @@ public class AbilityGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(200, 0));
+        NodeModel wait = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
         setInputConstant(wait, "duration", 0.5f);
         wire(model, activate, "next", wait, "trigger");
         NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility",new Vector2f(400, 0));

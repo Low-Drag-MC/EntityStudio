@@ -71,6 +71,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     static final String LANG_DIR = "META-INF/es-script-members/";
     /** A parameter the node never draws: the run itself ({@code MemberParam.runContext}). */
     private static final String CONTEXT = "com.lowdragmc.entitystudio.runtime.script.ScriptContext";
+    /** Another: the node a latent function is called from — taking one is what makes it latent. */
+    private static final String LATENT = "com.lowdragmc.entitystudio.runtime.script.LatentInfo";
+    /** A latent function's node's way on, which no parameter can be called. */
+    private static final String COMPLETED = "completed";
 
     /** Read for a property's kind when {@code @ScriptProperty} names none. */
     private static final String CONFIG_COLOR = "com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor";
@@ -265,6 +269,25 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (each && (isStatic || !isVoid)) {
                 error(method, "each = true is for an instance method returning nothing: it runs once per "
                         + "component and there would be several answers");
+            }
+            long latentInfos = method.getParameters().stream().filter(p -> isType(p.asType(), LATENT)).count();
+            if (latentInfos > 0) {
+                if (latentInfos > 1) {
+                    error(method, "a latent function takes one LatentInfo: it is the node the call is made from");
+                }
+                if (!isVoid) {
+                    error(method, "a latent function returns nothing: its node goes on by Completed when what it "
+                            + "started finishes, with nothing left to hand a value to");
+                }
+                if (each) {
+                    error(method, "a latent function's node waits on one thing — it cannot run once per component");
+                }
+                for (VariableElement parameter : method.getParameters()) {
+                    if (parameter.getSimpleName().contentEquals(COMPLETED)) {
+                        error(parameter, "a latent function's parameter cannot be called '" + COMPLETED + "': that is "
+                                + "its node's way on — rename it");
+                    }
+                }
             }
             ExecutableElement overridden = overridden(method, CALLABLE);
             if (overridden != null) {
@@ -1483,9 +1506,14 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
         return out.toString().strip().replaceAll(" +", " ");
     }
 
+    /** Whether a parameter of {@code type} is one the run hands over, with no pin — and so nothing to label. */
     private static boolean isContext(TypeMirror type) {
+        return isType(type, CONTEXT) || isType(type, LATENT);
+    }
+
+    private static boolean isType(TypeMirror type, String qualifiedName) {
         return type instanceof DeclaredType declared
-                && ((TypeElement) declared.asElement()).getQualifiedName().contentEquals(CONTEXT);
+                && ((TypeElement) declared.asElement()).getQualifiedName().contentEquals(qualifiedName);
     }
 
     // ---- literals ----

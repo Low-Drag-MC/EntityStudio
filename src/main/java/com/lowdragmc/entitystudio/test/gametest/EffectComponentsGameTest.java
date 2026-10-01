@@ -27,7 +27,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
-import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -102,7 +102,7 @@ public class EffectComponentsGameTest {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel wait = addNode(model, EsLatentNodes.Delay.class, new Vector2f(200, 0));
+        NodeModel wait = addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
         setInputConstant(wait, "duration", 0.5f);
         wire(model, activate, "next", wait, "trigger");
         NodeModel mark = addApplyEffectToSelf(model, new Vector2f(400, 0));

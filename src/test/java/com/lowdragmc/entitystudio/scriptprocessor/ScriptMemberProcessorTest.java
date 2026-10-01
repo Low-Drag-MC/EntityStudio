@@ -879,8 +879,19 @@ class ScriptMemberProcessorTest {
                 Arguments.of("@ScriptCallable @ScriptPin(hidden = true) public int a() { return 0; }",
                         "only a parameter can be hidden"),
                 Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(hidden = true) int x) {}",
-                        "it cannot be hidden"));
+                        "it cannot be hidden"),
+                // a latent function goes on by Completed, later, from the one node it was called from
+                Arguments.of("@ScriptCallable public int a(" + LATENT + " latent) { return 0; }",
+                        "a latent function returns nothing"),
+                Arguments.of("@ScriptCallable public void a(" + LATENT + " one, " + LATENT + " two) {}",
+                        "takes one LatentInfo"),
+                Arguments.of("@ScriptCallable(each = true) public void a(" + LATENT + " latent) {}",
+                        "cannot run once per component"),
+                Arguments.of("@ScriptCallable public void a(" + LATENT + " latent, int completed) {}",
+                        "cannot be called 'completed'"));
     }
+
+    private static final String LATENT = "com.lowdragmc.entitystudio.runtime.script.LatentInfo";
 
     private static final String DELEGATE = "@com.lowdragmc.entitystudio.core.script.ScriptDelegate ";
     private static final String MULTICAST = "com.lowdragmc.entitystudio.core.util.MulticastDelegate";
@@ -1325,6 +1336,10 @@ class ScriptMemberProcessorTest {
                         return 1;
                     }
 
+                    @ScriptCallable
+                    public void fadeOut(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
+                    }
+
                     /** How bright. */
                     @ScriptProperty(category = "es_lamps")
                     public float level;
@@ -1351,6 +1366,8 @@ class ScriptMemberProcessorTest {
         }
         assertTrue(!manifest.contains("es.pin.tags"), "a parameter that names its label is not under the shared one");
         assertTrue(!manifest.contains("context"), "the run parameter is never drawn, so has no text");
+        assertTrue(manifest.contains("\"" + key + "fadeOut\": \"Fade Out\"") && !manifest.contains("latent"),
+                "nor is a latent function's node — but the function is: " + manifest);
     }
 
     /** A member's name is its lang key, so a function and a property of one name would be one title and one description. */

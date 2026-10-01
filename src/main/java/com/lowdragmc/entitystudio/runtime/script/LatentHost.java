@@ -8,18 +8,19 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * What a <b>latent</b> node needs from whoever started the run — {@code Delay}, {@code Set Timer
- * by Event}: a clock to wait on, an owner to set timers under, and a way back into the graph
- * once the wait is over (design doc 24 §14.3).
+ * What a <b>latent</b> call needs from whoever started the run — {@code Delay}, {@code Set Timer
+ * by Event}: a clock to wait on, an owner to set timers under, the action each node waits on —
+ * Unreal's {@code FLatentActionManager} — and a way back into the graph once the wait is over
+ * (design doc 24 §14.3).
  *
  * <p>The way back is Unreal's: the node that started the wait is executed again with a
- * {@link EsLatentNodes.LatentResume} as the run's extra, sees it is being resumed rather than
- * asked to wait, and fires its {@code completed} pin — the same road the {@code Play Montage}
- * callbacks travel. KilaGraph has no "continue from this pin" and does not need one for that.
+ * {@link LatentInfo.Resume} as the run's extra, sees it is being resumed rather than asked to
+ * wait, and fires its {@code Completed} pin — the same road a task's delegates travel. KilaGraph
+ * has no "continue from this pin" and does not need one for that.
  *
- * <p>Implemented by {@link ScriptComponent}. A context with no latent host — a notify script, a
- * test's stub — makes every latent node say so once and do nothing, as Unreal refuses a latent
- * node in a function graph.
+ * <p>Implemented by {@link ScriptComponent} and an ability's run. A context with no latent host —
+ * a notify script, a test's stub — makes every latent call say so once and do nothing, as Unreal
+ * refuses a latent node in a function graph.
  */
 public interface LatentHost {
 
@@ -36,12 +37,15 @@ public interface LatentHost {
      */
     void resume(NodeModel node, Object extra);
 
-    /** The timer a latent node last set, by the node, or null — what tells a re-trigger apart. */
+    /** The action a latent node waits on, by the node, or null — what tells a second call apart. */
     @Nullable
-    ESTimers.Handle latentHandle(UUID node);
+    LatentAction latentAction(UUID node);
 
-    /** Remembers (or, with {@link ESTimers.Handle#NONE}, forgets) the timer a latent node set. */
-    void rememberLatent(UUID node, ESTimers.Handle handle);
+    /**
+     * Keeps {@code action} as what the node waits on — or, null, forgets it. Kept until it finishes or the graph goes,
+     * which cancels it.
+     */
+    void putLatentAction(UUID node, @Nullable LatentAction action);
 
     /**
      * Runs the graph's {@code Custom Script Event} entries named {@code name} with {@code args} — the
