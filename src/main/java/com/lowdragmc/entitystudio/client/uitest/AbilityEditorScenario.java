@@ -240,6 +240,37 @@ public class AbilityEditorScenario implements UIScenario {
             return sidesAsWritten(settings);
         });
 
+        // ---- ⚠️⚠️ Additional Costs: a row + adds stays, and what is put in it reaches the document ----
+        // Neither did: nothing wrote the list back, and it re-reads its source every frame
+        s.step("bring the additional costs on screen", ctx -> {
+            var list = listWithAdd(ctx, "es_ability_additional_cost_add");
+            ctx.require("the additional costs list is there", list != null);
+            EsUiTest.scrollToShow(list.addButton);
+        }).settleMs(300);
+        s.click("#es_ability_additional_cost_add").settleMs(500);
+        s.check("+ adds an additional cost, and it stays", ctx -> {
+            var extras = view(ctx).document().toSettings().additionalCosts();
+            ctx.log("additional costs: " + extras);
+            return extras.size() == 1;
+        });
+        s.step("copy a reference to paste into it", ctx ->
+                com.lowdragmc.lowdraglib2.editor.ClipboardManager.INSTANCE.copy(() -> EXTRA_COST));
+        EsUiTest.rightClickPoint(s, "right-click the new row", ctx -> {
+            var list = listWithAdd(ctx, "es_ability_additional_cost_add");
+            ctx.require("the additional costs list is there", list != null);
+            var picker = first(list, com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator.class);
+            ctx.require("with a reference row in it", picker != null);
+            return EsUiTest.clickPointInside(ctx, "the row's box",
+                    EsUiTest.descendantsWithIdPrefix(picker, "es_asset_pick").getFirst(), inspectorOf(view(ctx)));
+        });
+        s.settleMs(200);
+        EsUiTest.clickMenuLeaf(s, "paste it", "Paste");
+        s.settleMs(300).check("which reached the document", ctx -> {
+            var extras = view(ctx).document().toSettings().additionalCosts();
+            ctx.log("additional costs: " + extras);
+            return extras.equals(List.of(EXTRA_COST));
+        });
+
         // ---- ⚠️ the field is the value; the tooltip explains it ----
         // The picker once put the tag's comment in the FIELD — "state.stunned  — cannot act" — which
         // is not a tag. The comment is the tooltip's and the picker's description's.
@@ -550,6 +581,25 @@ public class AbilityEditorScenario implements UIScenario {
             var found = firstTagRow(child);
             if (found != null) {
                 return found;
+            }
+        }
+        return null;
+    }
+
+    /** What the additional cost row is given — a reference as text; whether it resolves is not this row's question. */
+    private static final String EXTRA_COST = "es:incoming_healing";
+
+    /** The list whose + carries {@code addId}. */
+    @Nullable
+    private static ArrayConfiguratorGroup<?> listWithAdd(TestContext ctx, String addId) {
+        Inspector inspector = inspectorOf(view(ctx));
+        java.util.List<ArrayConfiguratorGroup> lists = new java.util.ArrayList<>();
+        if (inspector != null) {
+            collect(inspector, ArrayConfiguratorGroup.class, lists);
+        }
+        for (ArrayConfiguratorGroup<?> list : lists) {
+            if (addId.equals(list.addButton.getId())) {
+                return list;
             }
         }
         return null;

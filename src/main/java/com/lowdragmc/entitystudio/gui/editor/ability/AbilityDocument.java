@@ -312,12 +312,19 @@ public class AbilityDocument implements IConfigurable {
         // effect, so each is checked and spent by the same two loops.
         ArrayConfiguratorGroup<String> extra = new ArrayConfiguratorGroup<>(
                 "es.ability.additional_costs", false, () -> additionalCosts,
-                (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, changed(setter)),
+                (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
                 true);
         extra.setTips("es.ability.additional_costs.tips");
         extra.setAddDefault(() -> "");
         extra.setCanAdd(true);
         extra.setCanRemove(true);
+        // ⚠️ Written back: the list re-reads its source every frame, so a row it added, or a pick in one, that never
+        // reached this list was taken off again the frame after — Add did nothing
+        extra.setOnUpdate(changed(list -> {
+            additionalCosts.clear();
+            additionalCosts.addAll(list);
+        }));
+        extra.addButton.setId("es_ability_additional_cost_add");
         costs.addConfigurators(extra);
         father.addConfigurators(costs);
 

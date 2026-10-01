@@ -153,6 +153,12 @@ public class CalculationDocument implements IConfigurable {
                 AttributeCapture.Side.TARGET, true));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
+        // ⚠️ Written back, as every list here must be: the rows are re-derived from {@code into} every frame
+        rows.setOnUpdate(changed(list -> {
+            into.clear();
+            into.addAll(list);
+        }));
+        rows.addButton.setId(name.replace('.', '_') + "_add");
         return rows;
     }
 
