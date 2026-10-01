@@ -45,6 +45,7 @@ uniform vec4 VertexColor;
 out float vertexDistance;
 out vec4 vertexColor;
 out vec4 vertexTint;
+out vec4 materialTint;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
@@ -67,6 +68,7 @@ void main() {
 
     vertexDistance = fog_distance(position, FogShape);
     vertexTint = VertexColor * Color;
+    materialTint = VertexColor;
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, normal, vertexTint);
     lightMapColor = texelFetch(Sampler2, LightCoord / 16, 0);
     overlayColor = texelFetch(Sampler1, OverlayCoord, 0);

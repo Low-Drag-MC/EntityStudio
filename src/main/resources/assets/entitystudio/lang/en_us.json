@@ -3437,6 +3437,8 @@
   "es.texture_source.es.atlas_sprite": "Atlas Sprite",
   "es.texture_source.location": "Location",
   "es.texture_source.location.tip": "A texture a resource pack supplies, as namespace:path — minecraft:textures/block/stone.png.",
+  "es.texture_source.blur": "Smooth",
+  "es.texture_source.blur.tip": "Sample it smoothly (linear filtering), as Minecraft does for the enchantment glint. Off keeps the crisp pixels it uses for entity textures.",
   "es.texture_source.atlas": "Atlas",
   "es.texture_source.atlas.tip": "The atlas's texture — minecraft:textures/atlas/blocks.png, minecraft:textures/atlas/armor_trims.png.",
   "es.texture_source.sprite": "Sprite",

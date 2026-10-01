@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -20,6 +21,8 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceProvider;
+import net.minecraft.FileUtil;
+import net.neoforged.neoforge.client.ClientHooks;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
@@ -45,31 +48,30 @@ import java.util.concurrent.ConcurrentHashMap;
  * parameter once and its GLSL reads a uniform of that name. Vanilla's {@code ShaderInstance} reads a
  * description from a resource, so it is handed one from memory.
  *
- * <p>Built on <b>first use</b> and kept until the resources reload. A program that does not compile or
- * does not link is remembered as missing and said once; the drawer then draws that material with
- * {@code es:lit} rather than not at all.
+ * <p>Built on <b>first use</b> and kept until the resources reload, or until the shader's GLSL is
+ * registered again. A program that does not compile or does not link is remembered as missing — a log
+ * line for each way it was asked to draw — and the drawer then draws that material with {@code es:lit}
+ * rather than not at all.
  */
 public final class ShaderPrograms {
 
     /** Where a vertex comes from, and whether the draw is one subject or a crowd — one program each. */
     public enum Variant {
-        RIGID("es_mesh", ESVertexFormats.MESH, false, false),
-        SKINNED("es_skinned", ESVertexFormats.SKINNED, false, false),
-        DEFORMED("es_deformed", ESVertexFormats.DEFORMED, false, true),
-        RIGID_INSTANCED("es_mesh_instanced", ESVertexFormats.MESH, true, false),
-        SKINNED_INSTANCED("es_skinned_instanced", ESVertexFormats.SKINNED, true, false),
-        DEFORMED_INSTANCED("es_deformed_instanced", ESVertexFormats.DEFORMED, true, true);
+        RIGID("es_mesh", ESVertexFormats.MESH, false),
+        SKINNED("es_skinned", ESVertexFormats.SKINNED, false),
+        DEFORMED("es_deformed", ESVertexFormats.DEFORMED, true),
+        RIGID_INSTANCED("es_mesh_instanced", ESVertexFormats.MESH, false),
+        SKINNED_INSTANCED("es_skinned_instanced", ESVertexFormats.SKINNED, false),
+        DEFORMED_INSTANCED("es_deformed_instanced", ESVertexFormats.DEFORMED, true);
 
         final String vertex;
         final VertexFormat format;
-        final boolean instanced;
         /** GLSL 4.30 — reads the deformation pool as a storage buffer; absent without compute. */
         final boolean needsCompute;
 
-        Variant(String vertex, VertexFormat format, boolean instanced, boolean needsCompute) {
+        Variant(String vertex, VertexFormat format, boolean needsCompute) {
             this.vertex = vertex;
             this.format = format;
-            this.instanced = instanced;
             this.needsCompute = needsCompute;
         }
 
@@ -80,10 +82,6 @@ public final class ShaderPrograms {
                 case DEFORMED -> instanced ? DEFORMED_INSTANCED : DEFORMED;
             };
         }
-
-        public boolean instanced() {
-            return instanced;
-        }
     }
 
     private static final Map<String, ShaderProgram> PROGRAMS = new ConcurrentHashMap<>();
@@ -92,13 +90,20 @@ public final class ShaderPrograms {
      * tracks twelve ({@code GlStateManager.TEXTURES}); one past that throws mid-draw.
      */
     private static final int MAX_SAMPLERS = 12;
-    /** Built programs by shader id; a slot holds {@link #FAILED} once a build has failed. */
-    private static final Map<String, Object[]> BUILT = new HashMap<>();
+    /**
+     * Built programs by shader id, with the GLSL they were built from — a registration after the build
+     * is noticed by that, so an add-on that registers late is not drawn with what came before it. A slot
+     * holds {@link #FAILED} once a build has failed. Render thread only.
+     */
+    private static final Map<String, Built> BUILT = new HashMap<>();
     private static final Object FAILED = new Object();
+
+    private record Built(@Nullable ShaderProgram from, Object[] slots) {
+    }
 
     /** The uniforms every variant may declare, with vanilla's JSON type, count and default. */
     private static final Map<String, UniformSpec> BASE_UNIFORMS = new LinkedHashMap<>();
-    /** Vanilla uniforms a fragment may ask for by name ({@link ShaderProgram#vanillaUniforms()}). */
+    /** Vanilla's own uniforms a fragment may read, filled as vanilla fills them for its shaders. */
     private static final Map<String, UniformSpec> VANILLA_UNIFORMS = new LinkedHashMap<>();
 
     static {
@@ -125,13 +130,12 @@ public final class ShaderPrograms {
 
         // the built-ins, here rather than from client setup: the first resource load builds the lit
         // programs, and it can run before client setup does
-        register(BuiltinShaders.LIT_ID, ShaderProgram.builder(own("es_lit")).build());
-        register(BuiltinShaders.UNLIT_ID, ShaderProgram.builder(own("es_unlit")).build());
-        register(BuiltinShaders.LIT_DECAL_ID, ShaderProgram.builder(own("es_lit")).build());
+        register(BuiltinShaders.LIT, ShaderProgram.builder(own("es_lit")).wholeUnderPack().build());
+        register(BuiltinShaders.UNLIT, ShaderProgram.builder(own("es_unlit")).build());
+        register(BuiltinShaders.LIT_DECAL, ShaderProgram.builder(own("es_lit")).wholeUnderPack().build());
         // vanilla's armorEntityGlint, piece by piece: its texture matrix (ENTITY_GLINT_TEXTURING) and
         // its blend (GLINT_TRANSPARENCY). Depth is the shader's own declaration — see RuntimeMaterials
-        register(BuiltinShaders.GLINT_ID, ShaderProgram.builder(own("es_glint"))
-                .vanillaUniforms("TextureMat", "GlintAlpha")
+        register(RuntimeMaterials.GLINT, ShaderProgram.builder(own("es_glint"))
                 .setup(() -> {
                     RenderStateShard.setupGlintTexturing(0.16f);
                     RenderSystem.enableBlend();
@@ -160,20 +164,18 @@ public final class ShaderPrograms {
         BASE_UNIFORMS.put(name, spec);
     }
 
-    /** Registers a shader's GLSL against its id — from client setup, beside {@code Shaders.register}. */
-    public static void register(String shaderId, ShaderProgram program) {
-        PROGRAMS.put(shaderId, program);
+    /**
+     * Registers a shader's GLSL — from client setup, beside {@code Shaders.register}. Registering again
+     * replaces it; programs already built from the old GLSL are rebuilt at their next draw.
+     */
+    public static void register(ShaderDescription shader, ShaderProgram program) {
+        PROGRAMS.put(shader.id(), program);
     }
 
     /** The shader's GLSL, or {@code es:lit}'s for a shader whose GLSL this client does not have. */
     public static ShaderProgram program(ShaderDescription shader) {
         ShaderProgram program = PROGRAMS.get(shader.id());
         return program != null ? program : PROGRAMS.get(BuiltinShaders.LIT_ID);
-    }
-
-    /** Whether this client has GLSL for that shader. */
-    public static boolean hasProgram(String shaderId) {
-        return PROGRAMS.containsKey(shaderId);
     }
 
     /**
@@ -183,12 +185,20 @@ public final class ShaderPrograms {
     @Nullable
     public static ShaderInstance get(ShaderDescription shader, Variant variant) {
         RenderSystem.assertOnRenderThread();
-        Object[] built = BUILT.computeIfAbsent(shader.id(), id -> new Object[Variant.values().length]);
-        Object slot = built[variant.ordinal()];
+        ShaderProgram current = PROGRAMS.get(shader.id());
+        Built built = BUILT.get(shader.id());
+        if (built == null || built.from() != current) {
+            if (built != null) {
+                close(built);
+            }
+            built = new Built(current, new Object[Variant.values().length]);
+            BUILT.put(shader.id(), built);
+        }
+        Object slot = built.slots()[variant.ordinal()];
         if (slot == null) {
             ShaderInstance made = build(shader, variant, Minecraft.getInstance().getResourceManager());
             slot = made == null ? FAILED : made;
-            built[variant.ordinal()] = slot;
+            built.slots()[variant.ordinal()] = slot;
         }
         return slot == FAILED ? null : (ShaderInstance) slot;
     }
@@ -200,30 +210,25 @@ public final class ShaderPrograms {
      */
     public static void rebuild(ResourceProvider provider) {
         RenderSystem.assertOnRenderThread();
-        releaseAll();
+        // every built program freed first. Not from ESRenderCaches: a program is not a session's data,
+        // and vanilla keeps its own across a logout for the same reason
+        BUILT.values().forEach(ShaderPrograms::close);
+        BUILT.clear();
         ShaderDescription lit = BuiltinShaders.LIT;
-        Object[] built = new Object[Variant.values().length];
+        Object[] slots = new Object[Variant.values().length];
         for (Variant variant : Variant.values()) {
             ShaderInstance made = build(lit, variant, provider);
-            built[variant.ordinal()] = made == null ? FAILED : made;
+            slots[variant.ordinal()] = made == null ? FAILED : made;
         }
-        BUILT.put(lit.id(), built);
+        BUILT.put(lit.id(), new Built(PROGRAMS.get(lit.id()), slots));
     }
 
-    /**
-     * Frees every built program — before a rebuild. Not from {@code ESRenderCaches}: a program is not a
-     * session's data, and vanilla keeps its own across a logout for the same reason.
-     */
-    public static void releaseAll() {
-        RenderSystem.assertOnRenderThread();
-        for (Object[] built : BUILT.values()) {
-            for (Object slot : built) {
-                if (slot instanceof ShaderInstance instance) {
-                    instance.close();
-                }
+    private static void close(Built built) {
+        for (Object slot : built.slots()) {
+            if (slot instanceof ShaderInstance instance) {
+                instance.close();
             }
         }
-        BUILT.clear();
     }
 
     @Nullable
@@ -242,10 +247,10 @@ public final class ShaderPrograms {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "generated/" + name);
             ResourceLocation jsonLocation = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID,
                     "shaders/core/generated/" + name + ".json");
-            String sources = withImports(resources, read(resources, ResourceLocation.fromNamespaceAndPath(
-                    EntityStudio.MODID, "shaders/core/" + variant.vertex + ".vsh")))
-                    + withImports(resources, read(resources, ResourceLocation.fromNamespaceAndPath(
-                    program.fragment().getNamespace(), "shaders/core/" + program.fragment().getPath() + ".fsh")));
+            String sources = withImports(resources, ResourceLocation.fromNamespaceAndPath(
+                    EntityStudio.MODID, "shaders/core/" + variant.vertex + ".vsh"))
+                    + withImports(resources, ResourceLocation.fromNamespaceAndPath(
+                    program.fragment().getNamespace(), "shaders/core/" + program.fragment().getPath() + ".fsh"));
             JsonObject description = describe(shader, program, variant, sources);
             if (description.getAsJsonArray("samplers").size() > MAX_SAMPLERS) {
                 EntityStudio.LOGGER.warn("[studio] shader '{}' samples {} textures; a program here can bind {}",
@@ -303,12 +308,11 @@ public final class ShaderPrograms {
                 uniforms.add(spec.json(name));
             }
         });
-        for (String name : program.vanillaUniforms()) {
-            UniformSpec spec = VANILLA_UNIFORMS.get(name);
-            if (spec != null && mentions(sources, name) && declared.add(name)) {
+        VANILLA_UNIFORMS.forEach((name, spec) -> {
+            if (mentions(sources, name) && declared.add(name)) {
                 uniforms.add(spec.json(name));
             }
-        }
+        });
         for (MaterialParam param : shader.params()) {
             String name = param.name();
             if (name.equals(shader.tintParam()) || !mentions(sources, name)) {
@@ -345,28 +349,43 @@ public final class ShaderPrograms {
     }
 
     /**
-     * The source with the text of what it imports appended — {@code #moj_import <file.glsl>} and
-     * {@code <namespace:file.glsl>} from {@code shaders/include/}, as vanilla resolves them — so a parameter
-     * used only inside a mod's own include is still declared. One level deep, which is what the scan needs.
+     * A shader file with the text of everything it imports appended, nested imports included, resolved
+     * the way the program's own compile resolves them ({@code ShaderInstance} through NeoForge's
+     * {@code ClientHooks.getShaderImportLocation}): {@code <file.glsl>} from {@code shaders/include/},
+     * {@code "file.glsl"} beside the shader — so a parameter used only inside an include is still declared.
      */
-    private static String withImports(ResourceProvider resources, String source) {
-        StringBuilder all = new StringBuilder(source);
+    private static String withImports(ResourceProvider resources, ResourceLocation file) throws IOException {
+        StringBuilder all = new StringBuilder();
+        appendWithImports(resources, read(resources, file), FileUtil.getFullResourcePath(file.getPath()),
+                new java.util.HashSet<>(), all);
+        return all.toString();
+    }
+
+    private static void appendWithImports(ResourceProvider resources, String source, String basePath,
+                                          Set<ResourceLocation> seen, StringBuilder all) {
+        all.append(source).append('\n');
         java.util.regex.Matcher imports = IMPORT.matcher(source);
         while (imports.find()) {
-            ResourceLocation file = ResourceLocation.tryParse(imports.group(1));
-            if (file == null) {
+            boolean relative = imports.group(2) != null;
+            ResourceLocation file;
+            try {
+                file = ClientHooks.getShaderImportLocation(basePath, relative, relative ? imports.group(2) : imports.group(1));
+            } catch (RuntimeException unparsable) {
+                continue;   // the compiler will say so, with the line
+            }
+            if (!seen.add(file)) {
                 continue;
             }
             try {
-                all.append('\n').append(read(resources, file.withPrefix("shaders/include/")));
+                appendWithImports(resources, read(resources, file), basePath, seen, all);
             } catch (IOException missing) {
                 // the compiler will say so, with the line; the scan only loses the names in it
             }
         }
-        return all.toString();
     }
 
-    private static final java.util.regex.Pattern IMPORT = java.util.regex.Pattern.compile("#moj_import\\s*[<\"]([^>\"]+)[>\"]");
+    private static final java.util.regex.Pattern IMPORT =
+            java.util.regex.Pattern.compile("#moj_import\\s*(?:<([^>]+)>|\"([^\"]+)\")");
 
     private static String read(ResourceProvider resources, ResourceLocation location) throws IOException {
         try (InputStream in = resources.getResourceOrThrow(location).open()) {

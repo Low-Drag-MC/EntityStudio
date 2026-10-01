@@ -92,6 +92,11 @@ public final class MaterialValue {
         return floats.clone();
     }
 
+    /** One float of a numeric value, without the copy {@link #floats()} makes; 0 past its end. */
+    public float component(int index) {
+        return index < floats.length ? floats[index] : 0f;
+    }
+
     /** The first float — the whole of a {@link MaterialParamType#FLOAT}. */
     public float asFloat() {
         return floats.length > 0 ? floats[0] : 0f;

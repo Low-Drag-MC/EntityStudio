@@ -74,4 +74,16 @@ public final class EquippedArmorMaterial extends ConfiguredMaterial {
         copy.previewItem = stack == null ? ItemStack.EMPTY : stack.copy();
         return copy;
     }
+
+    public EquippedArmorMaterial withShowTrim(boolean show) {
+        EquippedArmorMaterial copy = (EquippedArmorMaterial) copy();
+        copy.showTrim = show;
+        return copy;
+    }
+
+    public EquippedArmorMaterial withShowGlint(boolean show) {
+        EquippedArmorMaterial copy = (EquippedArmorMaterial) copy();
+        copy.showGlint = show;
+        return copy;
+    }
 }

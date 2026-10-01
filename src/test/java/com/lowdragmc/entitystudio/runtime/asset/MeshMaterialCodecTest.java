@@ -71,7 +71,7 @@ class MeshMaterialCodecTest {
                 .withParam(BuiltinShaders.EMISSION, MaterialValue.texture("glow"))
                 .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.1f, 0.2f, 0.3f, 1f))
                 .withBlend(BlendMode.TRANSLUCENT).withCutoff(0.42f).withTwoSided(true);
-        MaterialData back = MaterialCodec.readData(MaterialCodec.write(material));
+        MaterialData back = (MaterialData) MaterialCodec.read(MaterialCodec.write(material));
         assertEquals(material, back, "field for field, overrides and state included");
         assertEquals("skin", back.name());
         assertEquals(true, back.usesPlayerSkin());

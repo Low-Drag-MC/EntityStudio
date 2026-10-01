@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysAngularConstraintType;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysBodyDefinition;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysTwistAxis;
-import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -76,7 +75,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * everything there has to be read as a fraction of a bone; here a threshold can be written in blocks.
  *
  * <p>⚠️ <b>The checkerboard is not a bug.</b> A mesh built from code has no image, and an empty base
- * colour resolves to Minecraft's missing texture ({@code TextureSources.resolve}). It is left that way
+ * colour resolves to Minecraft's missing texture ({@code TextureSourceResolvers.resolve}). It is left that way
  * on purpose: the pattern is what makes a twist or a fold legible on a flat strip, and nobody will
  * mistake this for art.
  *

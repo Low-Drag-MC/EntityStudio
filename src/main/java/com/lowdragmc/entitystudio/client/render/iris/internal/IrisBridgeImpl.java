@@ -8,6 +8,7 @@ import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import it.unimi.dsi.fastutil.objects.Object2IntFunction;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
@@ -109,11 +110,35 @@ public final class IrisBridgeImpl implements IrisBridge {
         return shaderPipeline.getShaderMap().getShader(ShaderKey.GLINT);
     }
 
+    /**
+     * The numbers already looked up, for the table they came from — a pack reload makes a new table.
+     * Render thread only, as the draws asking are.
+     */
+    private final Object2IntOpenHashMap<ResourceLocation> itemIds = new Object2IntOpenHashMap<>();
+    @Nullable
+    private Object2IntFunction<NamespacedId> itemIdsFrom;
+
+    {
+        itemIds.defaultReturnValue(Integer.MIN_VALUE);
+    }
+
     /** {@code MixinHumanoidArmorLayer#changeId}: the pack's {@code item.properties} number for the item. */
     @Override
     public int itemId(ResourceLocation item) {
         Object2IntFunction<NamespacedId> ids = WorldRenderingSettings.INSTANCE.getItemIds();
-        return ids == null ? 0 : ids.applyAsInt(new NamespacedId(item.getNamespace(), item.getPath()));
+        if (ids == null) {
+            return 0;
+        }
+        if (ids != itemIdsFrom) {
+            itemIds.clear();
+            itemIdsFrom = ids;
+        }
+        int known = itemIds.getInt(item);
+        if (known == Integer.MIN_VALUE) {
+            known = ids.applyAsInt(new NamespacedId(item.getNamespace(), item.getPath()));
+            itemIds.put(item, known);
+        }
+        return known;
     }
 
     @Override

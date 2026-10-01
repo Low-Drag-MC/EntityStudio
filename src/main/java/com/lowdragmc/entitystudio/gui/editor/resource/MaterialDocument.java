@@ -11,12 +11,14 @@ import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.RenderState;
+import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.material.TextureSource;
 import com.lowdragmc.entitystudio.core.material.TextureSourceType;
 import com.lowdragmc.entitystudio.core.material.TextureSourceTypes;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.input.StructureChanging;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -155,13 +157,14 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return toData();
     }
 
-    /** The kind's id — {@code es:shader} for a shader material. */
-    public String typeId() {
-        return typeId;
-    }
-
     /** The shader part this describes: only what differs from the shader is carried. */
     public MaterialData toData() {
+        if (Shaders.byId(shaderRef) == null) {
+            // a shader this build lacks: its defaults are unknown, so every override is kept as it was
+            Map<String, MaterialValue> kept = new LinkedHashMap<>();
+            params.forEach((parameter, value) -> kept.put(parameter, current(parameter, value)));
+            return new MaterialData(name, shaderRef, kept, new RenderStateOverrides(blend, twoSided, cutoff));
+        }
         MaterialData material = MaterialData.defaultMaterial(name).withShader(shaderRef);
         for (Map.Entry<String, MaterialValue> entry : params.entrySet()) {
             MaterialParam declared = material.shader().param(entry.getKey());
@@ -174,7 +177,8 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         // now differs, agreement (and so nothing stored) when it does not
         for (Map.Entry<String, TextureSource> entry : editingSources.entrySet()) {
             MaterialParam declared = material.shader().param(entry.getKey());
-            if (!params.containsKey(entry.getKey()) && declared != null && declared.type() == MaterialParamType.TEXTURE) {
+            if (!params.containsKey(entry.getKey()) && declared != null && declared.type() == MaterialParamType.TEXTURE
+                    && declared.defaultValue().asTexture().isSource()) {
                 material = material.withParam(entry.getKey(), MaterialValue.texture(TextureBinding.of(entry.getValue())));
             }
         }
@@ -221,8 +225,15 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         List<KindChoice> kinds = editableKinds();
+        // a kind this build lacks or cannot edit — this one, or one switched away from — is shown so it can
+        // be switched back to, but never offered fresh
+        for (String kept : rememberedKinds.keySet()) {
+            if (!kinds.contains(new KindChoice(kept))) {
+                kinds.add(new KindChoice(kept));
+            }
+        }
         if (!kinds.contains(new KindChoice(typeId))) {
-            kinds.add(new KindChoice(typeId));   // a kind this build lacks or cannot edit: shown, not offered
+            kinds.add(new KindChoice(typeId));
         }
         father.addConfigurator(new SelectorConfigurator<>("es.material.type", () -> new KindChoice(typeId),
                 this::chooseKind, new KindChoice(MaterialTypes.SHADER.id()), false, kinds, MaterialDocument::kindName)
@@ -233,18 +244,27 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             }
             return;
         }
-        List<String> shaders = Shaders.all().stream().map(ShaderDescription::id).toList();
+        List<String> shaders = new ArrayList<>(Shaders.all().stream().map(ShaderDescription::id).toList());
+        boolean installed = shaders.contains(shaderRef);
+        if (!installed) {
+            shaders.add(shaderRef);
+        }
         father.addConfigurator(new SelectorConfigurator<>("es.material.shader",
                 () -> shaderRef,
                 id -> {
                     if (id != null && !id.equals(shaderRef)) {
                         shaderRef = id;
+                        // a copy of the old shader's default source is not an override under the new one
+                        editingSources.keySet().removeIf(parameter -> !params.containsKey(parameter));
                         if (onStructureChanged != null) {
                             onStructureChanged.run();
                         }
                     }
                 },
                 BuiltinShaders.LIT_ID, false, shaders, MaterialDocument::shaderName).setTips("es.material.shader.tip"));
+        if (!installed) {
+            return;   // its parameters and defaults are unknown here; toData keeps the overrides as they are
+        }
 
         ConfiguratorGroup parameters = new ConfiguratorGroup("es.material.parameters");
         parameters.setCollapse(false);
@@ -344,9 +364,18 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         for (TextureSourceType<?> type : TextureSourceTypes.all()) {
             choices.add(new SourceChoice(type.id()));
         }
+        // a kind this build has not registered — the current one, or one switched away from — is shown so it
+        // can be switched back to, but never offered fresh
+        String rememberedPrefix = param.name() + "|";
+        for (String kept : rememberedSources.keySet()) {
+            SourceChoice remembered = new SourceChoice(kept.substring(rememberedPrefix.length()));
+            if (kept.startsWith(rememberedPrefix) && !choices.contains(remembered)) {
+                choices.add(remembered);
+            }
+        }
         SourceChoice chosen = choiceOf(param);
         if (!choices.contains(chosen)) {
-            choices.add(chosen);   // a kind this build has not registered: shown, kept, not offered
+            choices.add(chosen);
         }
         group.addConfigurator(new SelectorConfigurator<>(label, () -> choiceOf(param), choice -> choose(param, choice),
                 SourceChoice.FILE, false, choices, MaterialDocument::choiceName)
@@ -414,28 +443,41 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         Material next = null;
         if (!choice.typeId().equals(MaterialTypes.SHADER.id())) {
             Material remembered = rememberedKinds.get(choice.typeId());
+            // a remembered material of a kind with no rows comes back as it was read, uneditable
             next = remembered != null ? remembered : freshOf(choice.typeId());
-            if (!(next instanceof IConfigurable)) {
+            if (remembered == null && !(next instanceof IConfigurable)) {
                 return;   // a kind with no rows to edit it with — not offered, see editableKinds
             }
         }
         if (configured != null) {
             rememberedKinds.put(typeId, configured);
+        } else if (unknown != null) {
+            rememberedKinds.put(typeId, unknown);
         }
         rememberedKinds.remove(choice.typeId());
-        configured = next;
+        configured = next instanceof IConfigurable ? next : null;
+        unknown = next instanceof IConfigurable ? null : next;
         typeId = choice.typeId();
-        unknown = null;
         if (onStructureChanged != null) {
             onStructureChanged.run();
         }
     }
 
-    /** A kind's material at its defaults, or null for a kind this build lacks. */
+    /** A kind's material at its defaults, or null for a kind this build lacks or cannot make from nothing. */
     @Nullable
     private Material freshOf(String typeId) {
         MaterialType<?> type = MaterialTypes.byId(typeId);
-        return type == null ? null : type.read(name, new CompoundTag());
+        if (type == null) {
+            return null;
+        }
+        try {
+            return type.read(name, new CompoundTag());
+        } catch (RuntimeException e) {
+            // an add-on's reader is only promised what its writer wrote, and empty settings may not be that
+            WarnOnce.warn("material-kind-fresh:" + typeId,
+                    "material kind '{}' cannot be made from empty settings, so it is not offered: {}", typeId, e.toString());
+            return null;
+        }
     }
 
     /**
@@ -453,9 +495,10 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return kinds;
     }
 
-    /** A shader's display name: {@code es.shader.<namespace>.<path>} when there is one, else its id. */
+    /** A shader's display name — its lang key when there is one, else its id. */
     private static String shaderName(String id) {
-        String key = "es.shader." + id.replace(':', '.');
+        ShaderDescription shader = Shaders.byId(id);
+        String key = shader == null ? "" : shader.langKey();
         return I18n.exists(key) ? I18n.get(key) : id;
     }
 

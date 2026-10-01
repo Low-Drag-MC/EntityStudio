@@ -81,6 +81,8 @@ public final class MeshDrawing {
     private static final Map<Integer, List<List<ResourceLocation>>> passesByEntity = new LinkedHashMap<>();
     /** By the slot's material name, the passes it was last drawn with — a preview has no wearer to key on. */
     private static final Map<String, List<ResourceLocation>> passesByMaterial = new LinkedHashMap<>();
+    /** By the slot's material name, the tint its first pass was last drawn with — what went to the GPU, a script's values on it. */
+    private static final Map<String, float[]> tintsByMaterial = new LinkedHashMap<>();
 
     /** What the drawer bound for one entity's materials since recording started; empty for an entity it never drew. */
     public static Map<String, ResourceLocation> recordedTexturesForEntity(int entityId) {
@@ -109,12 +111,24 @@ public final class MeshDrawing {
         return drawn == null ? null : List.copyOf(drawn);
     }
 
+    /**
+     * The RGBA tint a slot holding that material was last drawn with — after the renderer's own parameter
+     * values ({@link MeshRendererBase#withParameterValues}), so what a script set as it reached the draw.
+     * Null when nothing drew it.
+     */
+    @Nullable
+    public static float[] recordedTintForMaterial(String materialName) {
+        float[] drawn = tintsByMaterial.get(materialName);
+        return drawn == null ? null : drawn.clone();
+    }
+
     /** Starts recording afresh, or stops. Off outside a scenario: it is a map write per submesh per frame. */
     public static void recordTextures(boolean on) {
         recording = on ? new LinkedHashMap<>() : null;
         recordingByEntity.clear();
         passesByEntity.clear();
         passesByMaterial.clear();
+        tintsByMaterial.clear();
     }
 
     /** Every texture drawn with since {@link #recordTextures} switched recording on, in first-use order; empty when off. */
@@ -190,7 +204,9 @@ public final class MeshDrawing {
                 }
                 passesByMaterial.put(key, textures);
                 if (!passes.isEmpty()) {
-                    recording.put(key, passes.get(0).texture());
+                    DrawMaterial first = passes.get(0);
+                    recording.put(key, first.texture());
+                    tintsByMaterial.put(key, new float[]{first.r(), first.g(), first.b(), first.a()});
                 }
                 if (host != null && !passes.isEmpty()) {
                     recordingByEntity.computeIfAbsent(host.getId(), id -> new LinkedHashMap<>())
@@ -302,7 +318,7 @@ public final class MeshDrawing {
             // into the type, not settable — so this path cannot be made to agree with the two above.
             // That is one more reason it is a fallback and one more thing the counter exists to say.
             // Each pass goes through the render type its shader names for this (a glint through
-            // vanilla's armorEntityGlint), which the buffer source draws after the entity batches.
+            // vanilla's entityGlintDirect), which the buffer source draws after the entity batches.
             // the two halves are separated because they are fixed by different work: skinning moves
             // to the vertex shader, re-submission is fixed by uploading the mesh once
             if (skinned) {
@@ -316,13 +332,10 @@ public final class MeshDrawing {
             StudioProfiler.beginSubmit();
             for (DrawMaterial pass : passes) {
                 VertexConsumer consumer = context.bufferSource().getBuffer(pass.cpuRenderType());
-                var texture = pass.packTexture();
-                float[] uvRect = texture.isWhole() ? null
-                        : new float[]{texture.u0(), texture.v0(), texture.u1(), texture.v1()};
                 MeshDrawHelper.drawSubMesh(consumer, pose, submesh,
                         skinned ? SKINNER.positions() : submesh.positions(),
                         skinned ? SKINNER.normals() : submesh.normals(),
-                        pass.r(), pass.g(), pass.b(), pass.a(), context.packedLight(), uvRect);
+                        pass.r(), pass.g(), pass.b(), pass.a(), context.packedLight(), pass.packTexture());
                 RenderPaths.countDrawCall();
             }
             StudioProfiler.endSubmit();
@@ -346,30 +359,45 @@ public final class MeshDrawing {
      */
     private static List<DrawMaterial> passes(MeshRendererBase renderer, @Nullable Material slotMaterial, int slot,
                                              MaterialDrawContext context, boolean withOverlays) {
-        // ⚠️ A list per call, not a shared scratch: a resolver may draw (a camera's picture), and a draw
-        // that came back in here would clear the list the outer one is walking
-        List<MaterialPass> collected = new ArrayList<>(2);
-        List<DrawMaterial> out = new ArrayList<>(2);
-        if (slotMaterial == null || !MaterialPassProviders.collect(slotMaterial, context, false, collected)) {
-            out.add(DrawMaterial.ofUnassigned(context));
-        } else if (collected.isEmpty()) {
+        // ⚠️ A pair of lists per depth, not one shared scratch: a resolver may draw (a camera's picture),
+        // and a draw that came back in here would clear the lists the outer one is filling. The section
+        // is drawn before the next one asks at the same depth, so a depth's lists are free by then.
+        int depth = passesDepth++;
+        try {
+            while (COLLECTED.size() <= depth) {
+                COLLECTED.add(new ArrayList<>(4));
+                PASSES.add(new ArrayList<>(4));
+            }
+            List<MaterialPass> collected = COLLECTED.get(depth);
+            List<DrawMaterial> out = PASSES.get(depth);
+            collected.clear();
+            out.clear();
+            if (slotMaterial == null || !MaterialPassProviders.collect(slotMaterial, context, false, collected)) {
+                out.add(DrawMaterial.ofUnassigned(context));
+            } else if (collected.isEmpty()) {
+                return out;
+            }
+            if (withOverlays) {
+                for (Material overlay : renderer.overlaysForSlot(slot)) {
+                    MaterialPassProviders.collect(overlay, context, true, collected);
+                }
+            }
+            for (MaterialPass pass : collected) {
+                // an overlay a material kind made for itself (an armor piece's glint) keeps the overlay rules
+                // too: out of reach, or in a shadow pass, it is not drawn
+                if (pass.overlay() && !withOverlays) {
+                    continue;
+                }
+                out.add(DrawMaterial.of(renderer.withParameterValues(pass.material()), pass.overlay(),
+                        pass.packItem(), context, out.size()));
+            }
             return out;
+        } finally {
+            passesDepth--;
         }
-        if (withOverlays) {
-            for (Material overlay : renderer.overlaysForSlot(slot)) {
-                MaterialPassProviders.collect(overlay, context, true, collected);
-            }
-        }
-        for (MaterialPass pass : collected) {
-            // an overlay a material kind made for itself (an armor piece's glint) keeps the overlay rules
-            // too: out of reach, or in a shadow pass, it is not drawn
-            if (pass.overlay() && !withOverlays) {
-                continue;
-            }
-            MaterialPass own = new MaterialPass(renderer.withParameterValues(pass.material()), pass.overlay(),
-                    pass.packItem());
-            out.add(DrawMaterial.of(own, context, out.size()));
-        }
-        return out;
     }
+
+    private static final List<List<MaterialPass>> COLLECTED = new ArrayList<>();
+    private static final List<List<DrawMaterial>> PASSES = new ArrayList<>();
+    private static int passesDepth;
 }

@@ -67,6 +67,11 @@ public final class ShaderDescription {
         return id;
     }
 
+    /** The lang key of the shader's display name: {@code es.shader.<namespace>.<path>}. */
+    public String langKey() {
+        return "es.shader." + id.replace(':', '.');
+    }
+
     /** In declaration order, which is the order an editor shows them. */
     public List<MaterialParam> params() {
         return params;

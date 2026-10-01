@@ -165,10 +165,11 @@ public final class SourceCache {
     }
 
     /**
-     * How this class lays a cache out, for the stamp below: 2 = materials bind their textures by path. A change
-     * here re-parses every cache written the old way, whichever importer wrote it.
+     * How this class lays a cache out, for the stamp below: 2 = materials bind their textures by path, 3 = materials
+     * are written in the typed envelope (doc 48), the only one {@code MaterialCodec} reads. A change here re-parses
+     * every cache written the old way, whichever importer wrote it.
      */
-    private static final int LAYOUT = 2;
+    private static final int LAYOUT = 3;
 
     /** What a cache is stamped with besides its file: the settings, which importer wrote it, and how it is laid out. */
     private static int settingsHash(SourceModel source, ModelImporter importer) {

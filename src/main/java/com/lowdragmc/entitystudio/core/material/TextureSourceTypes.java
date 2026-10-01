@@ -15,8 +15,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * bound to, the built-in ones included (design doc 48 §5.1). An add-on registers its own from common
  * setup and a resolver for it on the client; nothing in the material system names a kind.
  *
- * <p>Registration is idempotent by id, so a type's own static initialiser and a bootstrap may both
- * register it in either order. The ordered list is what the editor's dropdown shows.
+ * <p>Registering the same type twice is a no-op, so a type's own static initialiser and a bootstrap may
+ * both register it in either order. The ordered list is what the editor's dropdown shows.
  */
 public final class TextureSourceTypes {
 
@@ -27,9 +27,10 @@ public final class TextureSourceTypes {
     }
 
     /**
-     * Registers a type; returns the one already registered under that id if there is one.
+     * Registers a type. Registering the same one again is a no-op.
      *
      * @throws IllegalArgumentException for an unknown stand-in, which is never registered
+     * @throws IllegalStateException for another type under an id already taken
      */
     public static <S extends TextureSource> TextureSourceType<S> register(TextureSourceType<S> type) {
         if (type.isUnknown()) {
@@ -40,11 +41,10 @@ public final class TextureSourceTypes {
         TextureSourceType<?> existing = BY_ID.putIfAbsent(type.id(), type);
         if (existing == null) {
             ORDERED.add(type);
-            return type;
+        } else if (existing != type) {
+            throw new IllegalStateException("texture source type '" + type.id() + "' is already registered");
         }
-        @SuppressWarnings("unchecked")
-        TextureSourceType<S> same = (TextureSourceType<S>) existing;
-        return same;
+        return type;
     }
 
     @Nullable

@@ -1707,8 +1707,8 @@ public final class EsFixtures {
     }
 
     /**
-     * <b>A breastplate in the built-in chest armor material</b> — a quad mapped onto the front of
-     * vanilla's armor body, worn by whoever carries the prefab (doc 48 §5.6).
+     * <b>A breastplate in the built-in chest armor material</b> — vanilla's chestplate geometry
+     * ({@link #breastplateMesh()}), worn by whoever carries the prefab (doc 48 §5.6).
      */
     public static ResourceLocation createArmorPrefab() {
         ESObject root = new ESObject("Breastplate");

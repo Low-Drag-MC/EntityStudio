@@ -15,8 +15,8 @@ uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
 
-// The alpha a pixel has to reach to survive — the material's, not a constant. A mode that does not
-// mask sends zero, which is why this stage never learns what a blend mode is.
+// The alpha a pixel has to reach to survive — the material's, not a constant: its cutoff, 0.1 for a
+// blending mode (vanilla's floor), zero for opaque. Which is why this stage never learns what a blend mode is.
 uniform float AlphaCutoff;
 
 in float vertexDistance;

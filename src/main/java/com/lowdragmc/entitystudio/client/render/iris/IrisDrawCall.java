@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.render.iris;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
-import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
@@ -35,6 +34,7 @@ import org.joml.Matrix4f;
 public final class IrisDrawCall {
 
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
+    private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
     /** The shaders already reported as drawn by the pack's entity program — said once, not built per draw. */
     private static final java.util.Set<String> DEGRADED_SHADERS = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
@@ -128,8 +128,7 @@ public final class IrisDrawCall {
         if (shader == null) {
             return false;
         }
-        if (!glint && material.shader() != BuiltinShaders.LIT && material.shader() != BuiltinShaders.LIT_DECAL
-                && DEGRADED_SHADERS.add(material.shader().id())) {
+        if (!glint && !material.program().wholeUnderPack() && DEGRADED_SHADERS.add(material.shader().id())) {
             IrisCompat.degrade("shader_" + material.shader().id(), "the shader '" + material.shader().id()
                     + "' is drawn by the pack's entity program — its own GLSL does not run under a pack, only "
                     + "its main texture and tint reach the screen");
@@ -151,11 +150,12 @@ public final class IrisDrawCall {
         // remapped UVs into the vertices, which a shared vertex buffer cannot.
         boolean spriteMatrix = !glint && !texture.isWhole();
         if (spriteMatrix) {
-            RenderSystem.setTextureMatrix(new Matrix4f()
+            RenderSystem.setTextureMatrix(SPRITE_MATRIX
                     .translation(texture.u0(), texture.v0(), 0f)
                     .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
         }
-        RenderSystem.setShaderTexture(0, texture.texture());
+        int textureId = texture.prepare(minecraft.getTextureManager()).getId();
+        RenderSystem.setShaderTexture(0, textureId);
         RenderSystem.setShader(() -> shader);
 
         // ⚠️⚠️⚠️ The subject's transform is folded into ModelViewMat here, which is the OPPOSITE of
@@ -174,7 +174,7 @@ public final class IrisDrawCall {
         shader.setDefaultUniforms(VertexFormat.Mode.TRIANGLES, MODEL_VIEW,
                 RenderSystem.getProjectionMatrix(), minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
-        shader.setSampler("Sampler0", minecraft.getTextureManager().getTexture(texture.texture()).getId());
+        shader.setSampler("Sampler0", textureId);
 
         var colorModulator = shader.getUniform("ColorModulator");
         if (colorModulator != null) {

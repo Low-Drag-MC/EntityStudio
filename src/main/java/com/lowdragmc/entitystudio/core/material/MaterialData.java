@@ -81,7 +81,7 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
 
     // ---- reading, resolved against the shader
 
-    /** The shader this material runs on — never null, see {@link BuiltinShaders#resolve}. */
+    /** The shader this material runs on — never null, see {@link Shaders#resolve}. */
     public ShaderDescription shader() {
         return Shaders.resolve(shaderRef);
     }

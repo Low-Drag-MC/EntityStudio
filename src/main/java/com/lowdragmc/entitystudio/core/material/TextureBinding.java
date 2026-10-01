@@ -55,7 +55,7 @@ public final class TextureBinding {
 
     /** A source, by value: its settings as they are now. */
     public static TextureBinding of(TextureSource source) {
-        CompoundTag saved = source.save();
+        CompoundTag saved = source.save().copy();
         TextureSource kept = source.copy();
         return new TextureBinding("", kept, source.type().id(), saved);
     }
@@ -67,7 +67,7 @@ public final class TextureBinding {
      */
     public static TextureBinding source(String typeId, @Nullable CompoundTag config) {
         TextureSource source = TextureSourceTypes.create(typeId, config == null ? new CompoundTag() : config);
-        return new TextureBinding("", source, typeId, source.save());
+        return new TextureBinding("", source, typeId, source.save().copy());
     }
 
     public boolean isEmpty() {

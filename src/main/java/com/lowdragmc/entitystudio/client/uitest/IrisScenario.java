@@ -404,6 +404,16 @@ public class IrisScenario implements UIScenario {
         EsUiTest.clearSubjects(s);
     }
 
+    /** The spawned prop's renderer on this client, or null while its tree has not arrived. */
+    @org.jetbrains.annotations.Nullable
+    private static com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase propRenderer(TestContext ctx) {
+        var entity = EsUiTest.studioEntity(ctx);
+        var tree = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
+                .instance(entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
+        return tree == null ? null : tree.root()
+                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
+    }
+
     /**
      * How many pixels the subject that was just taken away had been occupying.
      *
@@ -417,16 +427,6 @@ public class IrisScenario implements UIScenario {
      * part that matters — two grabs are two different frames: the clouds have moved between them,
      * so two checks that each took their own would be judging slightly different pictures.
      */
-    /** The spawned prop's renderer on this client, or null while its tree has not arrived. */
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase propRenderer(TestContext ctx) {
-        var entity = EsUiTest.studioEntity(ctx);
-        var tree = entity == null ? null : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime
-                .instance(entity, com.lowdragmc.entitystudio.runtime.entity.ESMount.BODY);
-        return tree == null ? null : tree.root()
-                .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
-    }
-
     private static void captureWithout(TestContext ctx) {
         ctx.put(WITHOUT_SUBJECT, EsUiTest.screenSnapshot());
     }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.WitheredSet;
@@ -85,6 +86,7 @@ public class WitheredGasScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        s.teardown("stop recording draws", ctx -> MeshDrawing.recordTextures(false));
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.settleMs(800).step("build the withered character with an ability layer on it", ctx -> {
@@ -274,6 +276,7 @@ public class WitheredGasScenario implements UIScenario {
         s.serverTicks(2);
         s.server("note what they have now", sc -> sc.put(BEFORE, healths(sc)));
         s.group("R puts a circle where the player looks: green where it can go, red where it cannot", g -> {
+            g.step("record what is drawn", ctx -> MeshDrawing.recordTextures(true));
             g.step("look where the circle should go", ctx -> lookAt(ctx, ctx.get(AIMED)));
             g.step("press R", ctx -> HeldKeys.raw(WitheredGasExample.BLAST_KEY));
             g.settleMs(150).step("let go", ctx -> HeldKeys.release(ctx.mc().player));
@@ -290,7 +293,8 @@ public class WitheredGasScenario implements UIScenario {
                         + reticle.isTargetValid()) + " expected near " + centre);
                 return reticle != null && reticle.isTargetValid() && horizontal(reticle.location(), centre) < 0.6;
             });
-            g.check("its script coloured it green", ctx -> tinted(ctx, WitheredGasExample.VALID_TINT));
+            g.timeoutMs(3_000).waitUntil("its script coloured it green, as drawn",
+                    ctx -> tinted(ctx, WitheredGasExample.VALID_TINT));
             g.check("and sized it to the blast, from the parameters it was handed", ctx -> {
                 var reticle = reticle(ctx);
                 org.joml.Vector3f scale = reticle == null || reticle.owner() == null ? new org.joml.Vector3f()
@@ -305,7 +309,8 @@ public class WitheredGasScenario implements UIScenario {
                 var reticle = reticle(ctx);
                 return reticle != null && !reticle.isTargetValid();
             });
-            g.check("its script coloured it red", ctx -> tinted(ctx, WitheredGasExample.INVALID_TINT));
+            g.timeoutMs(3_000).waitUntil("its script coloured it red, as drawn",
+                    ctx -> tinted(ctx, WitheredGasExample.INVALID_TINT));
             g.screenshot("31_circle_red");
             // ⚠️⚠️ Unreal's circle would be deaf from here on (§17.10.4 #3): its one-shot confirm is gone
             g.step("left click where it cannot go", ctx -> HeldKeys.raw(WitheredGasExample.CONFIRM_KEY));
@@ -484,15 +489,17 @@ public class WitheredGasScenario implements UIScenario {
         return null;
     }
 
-    /** Whether the ring draws in {@code expected} — the Tint its script set on its material, as the drawer reads it. */
+    /**
+     * Whether the ring was last drawn in {@code expected} — the Tint its script set, as it reached the draw
+     * ({@code MeshDrawing}'s recording), not as the renderer would answer if asked.
+     */
     private static boolean tinted(TestContext ctx, org.joml.Vector4f expected) {
         var reticle = reticle(ctx);
         var ring = reticle == null || reticle.owner() == null ? null : reticle.owner().root()
                 .getComponentInChildren(com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase.class);
-        var material = ring == null || !(ring.materialForSlot(0) instanceof com.lowdragmc.entitystudio.core.material
-                .MaterialData data) ? null : ring.withParameterValues(data);
-        float[] tint = material == null ? null : material.tint();
-        ctx.log("tint " + (tint == null ? null : java.util.Arrays.toString(tint)));
+        var material = ring == null ? null : ring.materialForSlot(0);
+        float[] tint = material == null ? null : MeshDrawing.recordedTintForMaterial(material.name());
+        ctx.log("drawn tint " + (tint == null ? null : java.util.Arrays.toString(tint)));
         return tint != null && Math.abs(tint[0] - expected.x) < 1e-3f && Math.abs(tint[1] - expected.y) < 1e-3f
                 && Math.abs(tint[2] - expected.z) < 1e-3f && Math.abs(tint[3] - expected.w) < 1e-3f;
     }

@@ -24,18 +24,21 @@ public final class Shaders {
     }
 
     /**
-     * Registers a shader; the one already registered under that id wins, so a description's own
-     * static initialiser and a bootstrap may both register it.
+     * Registers a shader. Registering the same one again is a no-op, so a description's own static
+     * initialiser and a bootstrap may both do it.
+     *
+     * @throws IllegalStateException for another shader under an id already taken
      */
     public static ShaderDescription register(ShaderDescription shader) {
         // the built-ins first, whoever registers first: the editor offers shaders in registration order,
         // and an add-on's class loading before ours must not put its shader at the top of the list
         BuiltinShaders.bootstrap();
         ShaderDescription existing = BY_ID.putIfAbsent(shader.id(), shader);
-        if (existing != null) {
-            return existing;
+        if (existing == null) {
+            ORDERED.add(shader);
+        } else if (existing != shader) {
+            throw new IllegalStateException("shader '" + shader.id() + "' is already registered");
         }
-        ORDERED.add(shader);
         return shader;
     }
 

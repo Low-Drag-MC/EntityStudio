@@ -837,10 +837,12 @@ public abstract class MeshRendererBase extends ESComponent {
                         }
                     }));
             father.addConfigurator(overlayRows("entitystudio.renderer.slot_overlays",
+                    "entitystudio.renderer.slot_overlays.tips",
                     () -> s < slotOverlays.size() ? slotOverlays.get(s).materials() : List.of(),
                     list -> setOverlayMaterials(list, true, s)));
         }
         father.addConfigurator(overlayRows("entitystudio.renderer.overlay_materials",
+                "entitystudio.renderer.overlay_materials.tips",
                 () -> overlayMaterials, list -> setOverlayMaterials(list, false, 0)));
         NumberConfigurator distance = new NumberConfigurator("entitystudio.renderer.overlay_max_draw_distance",
                 () -> overlayMaxDrawDistance, value -> setOverlayMaterialMaxDrawDistance(value.floatValue()), 0f, true);
@@ -850,13 +852,14 @@ public abstract class MeshRendererBase extends ESComponent {
     }
 
     /** A list of material references with add / remove / reorder — the order is the order they are drawn in. */
-    private static Configurator overlayRows(String name, Supplier<List<String>> getter, Consumer<List<String>> setter) {
+    private static Configurator overlayRows(String name, String tips, Supplier<List<String>> getter,
+                                            Consumer<List<String>> setter) {
         ArrayConfiguratorGroup<String> rows = new ArrayConfiguratorGroup<>(name, true,
                 () -> new ArrayList<>(getter.get()),
                 (get, set) -> InspectorFields.assetRef("", ESAssetKinds.MATERIAL, get, set), true);
         rows.setAddDefault(() -> "");
         rows.setOnUpdate(setter::accept);
-        rows.setTips(name + ".tips");
+        rows.setTips(tips);
         return rows;
     }
 

@@ -16,14 +16,15 @@ uniform float FogEnd;
 uniform float GlintAlpha;
 
 in float vertexDistance;
-in vec4 vertexTint;
+// the material's tint alone: vanilla's glint has no vertex colour, so a mesh's baked shading must not dim it
+in vec4 materialTint;
 in vec2 texCoord0;
 
 out vec4 fragColor;
 
 void main() {
     vec2 uv = (TextureMat * vec4(texCoord0, 0.0, 1.0)).xy;
-    vec4 color = texture(BaseColor, mix(BaseColorRect.xy, BaseColorRect.zw, uv)) * vertexTint * ColorModulator;
+    vec4 color = texture(BaseColor, mix(BaseColorRect.xy, BaseColorRect.zw, uv)) * materialTint * ColorModulator;
     if (color.a < 0.1) {
         discard;
     }

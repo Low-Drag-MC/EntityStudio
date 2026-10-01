@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialTypes;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
@@ -76,6 +77,8 @@ public class MaterialEditorScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // first, so every row below is built after it: what an add-on registers is offered like the built-ins
+        s.step("register an add-on's texture source and material kind", ctx -> EsTestMaterialKinds.register());
         EsUiTest.openEditorWithProject(s);
 
         s.settleMs(400).step("write a textured material into the project", ctx -> {
@@ -153,7 +156,7 @@ public class MaterialEditorScenario implements UIScenario {
                         return data != null && data.getInt("version") == MaterialCodec.VERSION
                                 && "es:shader".equals(data.getString("type"))
                                 && BuiltinShaders.LIT_ID.equals(data.getCompound("settings").getString("shader"))
-                                && MaterialCodec.readData(data).usesPlayerSkin()
+                                && MaterialCodec.read(data) instanceof MaterialData read && read.usesPlayerSkin()
                                 && !data.contains("baseColorTex");
                     });
         });
@@ -255,12 +258,14 @@ public class MaterialEditorScenario implements UIScenario {
             EsAssetGrid.doubleClickCell(g, "double-click the material", MaterialResource.INSTANCE, NAME);
             g.settleMs(600)
                     .check("it opened", ctx -> view(ctx) != null)
-                    .check("the Source row offers every registered kind, not a fixed list", ctx -> {
+                    .check("the Source row offers every registered kind, an add-on's too", ctx -> {
                         List<?> sources = candidatesOf(ctx, MaterialDocument.SourceChoice.class);
                         ctx.log("sources offered: " + sources);
                         return sources.contains(MaterialDocument.SourceChoice.FILE) && sources.contains(PLAYER_SKIN)
                                 && sources.contains(GAME_TEXTURE)
-                                && sources.contains(new MaterialDocument.SourceChoice(AtlasSpriteSource.TYPE.id()));
+                                && sources.contains(new MaterialDocument.SourceChoice(AtlasSpriteSource.TYPE.id()))
+                                && sources.contains(new MaterialDocument.SourceChoice(
+                                        EsTestMaterialKinds.DiamondBlockSource.TYPE.id()));
                     })
                     .step("choose Game Texture for the base color", ctx ->
                             candidateSelectors(ctx, MaterialDocument.SourceChoice.class).get(0).selector.setValue(GAME_TEXTURE, true))
@@ -288,7 +293,14 @@ public class MaterialEditorScenario implements UIScenario {
 
         // ---- 7. another kind of material (doc 48 §5.2) ----
         s.group("the Type row makes it an Equipped Armor material, with that kind's rows", g -> {
-            g.step("choose Equipped Armor", ctx -> candidateSelectors(ctx, MaterialDocument.KindChoice.class).get(0)
+            g.check("the Type row offers every registered kind with rows, an add-on's too", ctx -> {
+                        List<?> kinds = candidatesOf(ctx, MaterialDocument.KindChoice.class);
+                        ctx.log("kinds offered: " + kinds);
+                        return kinds.contains(new MaterialDocument.KindChoice(MaterialTypes.SHADER.id()))
+                                && kinds.contains(new MaterialDocument.KindChoice(EquippedArmorMaterial.TYPE.id()))
+                                && kinds.contains(new MaterialDocument.KindChoice(EsTestMaterialKinds.FlatMaterial.TYPE.id()));
+                    })
+                    .step("choose Equipped Armor", ctx -> candidateSelectors(ctx, MaterialDocument.KindChoice.class).get(0)
                             .selector.setValue(new MaterialDocument.KindChoice(EquippedArmorMaterial.TYPE.id()), true))
                     .settleMs(500)
                     .check("the rows are the armor kind's: a slot of the four", ctx ->
@@ -311,7 +323,19 @@ public class MaterialEditorScenario implements UIScenario {
                     .settleMs(500)
                     .check("its shader part is where it was left", ctx ->
                             document(ctx).toData().baseColor().source() instanceof GameTextureSource source
-                                    && IRON_LAYER.equals(source.location()))
+                                    && IRON_LAYER.equals(source.location()));
+
+            // an add-on's kind is chosen, saved and read back like any of ours
+            g.step("choose the add-on's kind", ctx -> candidateSelectors(ctx, MaterialDocument.KindChoice.class).get(0)
+                            .selector.setValue(new MaterialDocument.KindChoice(EsTestMaterialKinds.FlatMaterial.TYPE.id()), true))
+                    .settleMs(400);
+            EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
+            g.settleMs(500)
+                    .check("the library has the add-on's material", ctx -> {
+                        Material saved = storedMaterial(ctx);
+                        ctx.log("library: " + saved);
+                        return saved instanceof EsTestMaterialKinds.FlatMaterial;
+                    })
                     .step("close it, discarding", ctx -> view(ctx).removeSelf());
         });
     }

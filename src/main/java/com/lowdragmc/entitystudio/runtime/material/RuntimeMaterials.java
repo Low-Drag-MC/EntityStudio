@@ -20,9 +20,10 @@ import java.util.Map;
 
 /**
  * The built-in kinds of texture source and of material, the shaders that need them, and the built-in
- * material assets made of them — registered from common setup, before anything reads a material
- * asset, because a kind that is registered by its class loading would otherwise read back as unknown
- * the first time it was met (design doc 48).
+ * material assets made of them. The kinds are registered from common setup ({@link #bootstrap}), before
+ * anything reads a material asset, because a kind registered by its class loading would otherwise read
+ * back as unknown the first time it was met; the assets are listed by {@code MaterialResource} (design
+ * doc 48).
  */
 public final class RuntimeMaterials {
 
@@ -47,7 +48,8 @@ public final class RuntimeMaterials {
      */
     public static final ShaderDescription GLINT = Shaders.register(new ShaderDescription(BuiltinShaders.GLINT_ID,
             List.of(new MaterialParam(BuiltinShaders.BASE_COLOR, MaterialParamType.TEXTURE,
-                            MaterialValue.texture(TextureBinding.of(new GameTextureSource(ENCHANTED_GLINT_ENTITY))),
+                            // blurred, as every vanilla glint render type asks of it (TextureStateShard(..., true, false))
+                            MaterialValue.texture(TextureBinding.of(new GameTextureSource(ENCHANTED_GLINT_ENTITY, true))),
                             0f, 0f, MaterialParam.UnboundTexture.WHITE),
                     MaterialParam.color(BuiltinShaders.TINT, 1f, 1f, 1f, 1f)),
             new RenderState(BlendMode.ADDITIVE, true, 0.1f), ShaderDescription.DepthTest.EQUAL, false,

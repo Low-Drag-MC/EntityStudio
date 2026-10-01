@@ -27,16 +27,20 @@ public final class MaterialTypes {
     private MaterialTypes() {
     }
 
-    /** Registers a kind; the one already registered under that id wins. */
+    /**
+     * Registers a kind. Registering the same one again is a no-op, so a type's own static initialiser and
+     * a bootstrap may both do it.
+     *
+     * @throws IllegalStateException for another kind under an id already taken
+     */
     public static <M extends Material> MaterialType<M> register(MaterialType<M> type) {
         MaterialType<?> existing = BY_ID.putIfAbsent(type.id(), type);
         if (existing == null) {
             ORDERED.add(type);
-            return type;
+        } else if (existing != type) {
+            throw new IllegalStateException("material type '" + type.id() + "' is already registered");
         }
-        @SuppressWarnings("unchecked")
-        MaterialType<M> same = (MaterialType<M>) existing;
-        return same;
+        return type;
     }
 
     @Nullable

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
+import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -101,7 +102,7 @@ public class MaterialResource extends Resource<Material> {
 
     /**
      * A shader material's tile is its base colour; any other kind draws what the game decides at the
-     * draw, so its tile is the kind's icon. The stale-texture case self-heals: a reimport rewrites the
+     * draw, so its tile is the material icon. The stale-texture case self-heals: a reimport rewrites the
      * cache files and the tile is rebuilt.
      */
     static IGuiTexture previewTexture(@Nullable Material asset) {
@@ -113,8 +114,20 @@ public class MaterialResource extends Resource<Material> {
             return new ColorRectTexture(tint);
         }
         // a tile has no wearer: a source answers for the person looking, as the preview does
-        return SpriteTexture.of(TextureSourceResolvers.resolve(material.baseColor(),
-                MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE).texture()).setColor(tint);
+        return tileOf(TextureSourceResolvers.resolve(material.baseColor(),
+                MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE)).setColor(tint);
+    }
+
+    /** What the UVs cover, as a tile: the whole texture, or a sprite's part of its atlas. */
+    static SpriteTexture tileOf(ResolvedTexture texture) {
+        SpriteTexture tile = SpriteTexture.of(texture.texture());
+        if (!texture.isWhole()) {
+            var size = tile.getImageSize();
+            tile.setSprite(Math.round(texture.u0() * size.width), Math.round(texture.v0() * size.height),
+                    Math.round((texture.u1() - texture.u0()) * size.width),
+                    Math.round((texture.v1() - texture.v0()) * size.height));
+        }
+        return tile;
     }
 
     private static int colorARGB(float[] rgba) {

@@ -35,7 +35,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -191,8 +190,8 @@ public final class EditorAssetBridge {
         if (materialName != null && !materialName.isEmpty()) {
             if (AssetLookup.findByRef(MaterialResource.INSTANCE, materialName) instanceof MaterialData material
                     && !material.baseColor().isEmpty()) {
-                return SpriteTexture.of(TextureSourceResolvers.resolve(material.baseColor(),
-                        MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE).texture());
+                return MaterialResource.tileOf(TextureSourceResolvers.resolve(material.baseColor(),
+                        MaterialParam.UnboundTexture.MISSING, MaterialDrawContext.NONE));
             }
         }
         return Icons.MATERIAL;

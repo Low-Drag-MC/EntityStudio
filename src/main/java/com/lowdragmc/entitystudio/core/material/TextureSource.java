@@ -27,6 +27,7 @@ public abstract class TextureSource {
 
     public abstract TextureSourceType<?> type();
 
+    /** The settings; callers that keep the tag copy it, so a source may hand out one it holds. */
     public abstract CompoundTag save();
 
     public abstract void load(CompoundTag tag);
@@ -34,7 +35,7 @@ public abstract class TextureSource {
     /** An independent instance with the same settings. */
     public TextureSource copy() {
         TextureSource made = type().create();
-        made.load(save());
+        made.load(save().copy());
         return made;
     }
 

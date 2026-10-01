@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.joml.Matrix4f;
@@ -113,6 +114,8 @@ public final class InstanceBatcher {
      */
     private static final List<Group> GROUP_POOL = new ArrayList<>();
     private static int groupsUsed;
+    /** The pass order of each group the last flush drew, in drawing order — see {@link #drawnOrdersLastFlush()}. */
+    private static final IntArrayList DRAWN_ORDERS = new IntArrayList();
 
     private static FloatBuffer uploadBuffer;
     private static int instanceBuffer = -1;
@@ -230,6 +233,7 @@ public final class InstanceBatcher {
             releaseGroups();
             return;
         }
+        DRAWN_ORDERS.clear();
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
@@ -259,6 +263,7 @@ public final class InstanceBatcher {
                 }
                 if (shader != null) {
                     drawGroup(shader, entry.getKey(), group, material, minecraft);
+                    DRAWN_ORDERS.add(order);
                 }
             }
         }
@@ -269,6 +274,14 @@ public final class InstanceBatcher {
         RenderSystem.enableCull();
         RenderSystem.enableBlend();
         RenderSystem.activeTexture(GL15.GL_TEXTURE0);
+    }
+
+    /**
+     * The pass order of each group the last flush that drew anything drew, in the order it drew them — how a
+     * scenario sees that the batch drew at all, and that a frame's passes went out in phases.
+     */
+    public static int[] drawnOrdersLastFlush() {
+        return DRAWN_ORDERS.toIntArray();
     }
 
     /** Forgets this frame's grouping; the pooled arrays stay — see {@link #GROUP_POOL}. */

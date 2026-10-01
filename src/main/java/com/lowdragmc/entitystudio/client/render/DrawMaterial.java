@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
-import com.lowdragmc.entitystudio.client.material.MaterialPass;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
@@ -25,7 +24,10 @@ import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -54,17 +56,43 @@ public final class DrawMaterial {
      * seen — which means two-sided, because a slot that is wrong on one side and invisible on the
      * other is harder to notice than one that is simply wrong.
      */
-    public static MaterialData unassigned() {
-        return UNASSIGNED;
-    }
-
     private static final MaterialData UNASSIGNED = MaterialData.defaultMaterial("")
             .withTwoSided(true).withCutoff(BLEND_FLOOR);
+
+    private static final ResolvedTexture[] NO_TEXTURES = new ResolvedTexture[0];
+
+    /**
+     * What never changes for a shader — its texture parameters and their rectangle uniforms, and the
+     * parameters that go up as values — worked out once, so resolving a pass every frame is the textures
+     * and nothing else.
+     */
+    private record Layout(MaterialParam[] textures, String[] rects, MaterialParam[] values) {
+
+        static Layout of(ShaderDescription shader) {
+            List<MaterialParam> textures = new ArrayList<>();
+            List<MaterialParam> values = new ArrayList<>();
+            for (MaterialParam param : shader.params()) {
+                if (param.type() == MaterialParamType.TEXTURE) {
+                    textures.add(param);
+                } else if (!param.name().equals(shader.tintParam())) {
+                    values.add(param);   // the tint goes up per draw or per instance, not as a uniform here
+                }
+            }
+            String[] rects = new String[textures.size()];
+            for (int i = 0; i < rects.length; i++) {
+                rects[i] = textures.get(i).name() + "Rect";
+            }
+            return new Layout(textures.toArray(MaterialParam[]::new), rects, values.toArray(MaterialParam[]::new));
+        }
+    }
+
+    /** By shader identity: a description is registered once and lives as long as the game. */
+    private static final Map<ShaderDescription, Layout> LAYOUTS = Collections.synchronizedMap(new IdentityHashMap<>());
 
     private final ShaderDescription shader;
     private final ShaderProgram program;
     private final MaterialData material;
-    private final String[] textureParams;
+    private final Layout layout;
     private final ResolvedTexture[] textures;
     private final ResolvedTexture packTexture;
     private final float r;
@@ -89,28 +117,30 @@ public final class DrawMaterial {
         this.material = material;
         this.shader = shader;
         this.program = ShaderPrograms.program(shader);
-        List<String> names = new ArrayList<>();
-        List<ResolvedTexture> resolved = new ArrayList<>();
-        for (MaterialParam param : shader.params()) {
-            if (param.type() == MaterialParamType.TEXTURE) {
-                names.add(param.name());
-                // whatever its binding means — a file by name, or a source the game supplies for this
-                // draw, asked per draw and never cached by binding: the same one on two bodies is two
-                resolved.add(base != null && param.name().equals(BuiltinShaders.BASE_COLOR) ? base
-                        : TextureSourceResolvers.resolve(material.texture(param.name()), param.unbound(), context));
+        this.layout = LAYOUTS.computeIfAbsent(shader, Layout::of);
+        MaterialParam[] params = layout.textures();
+        this.textures = params.length == 0 ? NO_TEXTURES : new ResolvedTexture[params.length];
+        String packParam = program.packTexture() != null ? program.packTexture() : BuiltinShaders.BASE_COLOR;
+        int packIndex = -1;
+        for (int i = 0; i < params.length; i++) {
+            MaterialParam param = params[i];
+            // whatever its binding means — a file by name, or a source the game supplies for this draw,
+            // asked per draw and never cached by binding: the same one on two bodies is two
+            textures[i] = base != null && param.name().equals(BuiltinShaders.BASE_COLOR) ? base
+                    : TextureSourceResolvers.resolve(material.texture(param.name()), param.unbound(), context);
+            if (packIndex < 0 && param.name().equals(packParam)) {
+                packIndex = i;
             }
         }
-        this.textureParams = names.toArray(String[]::new);
-        this.textures = resolved.toArray(ResolvedTexture[]::new);
-        String packParam = program.packTexture() != null ? program.packTexture() : BuiltinShaders.BASE_COLOR;
-        int packIndex = names.indexOf(packParam);
         this.packTexture = packIndex >= 0 ? textures[packIndex]
-                : textures.length > 0 ? textures[0] : ResolvedTexture.of(TextureSourceResolvers.white());
-        float[] tint = shader.tintParam() == null ? new float[]{1f, 1f, 1f, 1f} : material.color(shader.tintParam());
-        this.r = tint[0];
-        this.g = tint[1];
-        this.b = tint[2];
-        this.a = tint[3];
+                : textures.length > 0 ? textures[0]
+                : TextureSourceResolvers.whole(TextureSourceResolvers.white(), ResolvedTexture.Filter.AS_IS);
+        MaterialValue tint = shader.tintParam() == null ? null : material.param(shader.tintParam());
+        boolean tinted = tint != null && tint.type() == MaterialParamType.COLOR;
+        this.r = tinted ? tint.component(0) : 1f;
+        this.g = tinted ? tint.component(1) : 1f;
+        this.b = tinted ? tint.component(2) : 1f;
+        this.a = tinted ? tint.component(3) : 1f;
         this.blend = material.blend();
         this.twoSided = material.twoSided();
         this.cutoff = discardBelow(blend, material.cutoff());
@@ -123,14 +153,16 @@ public final class DrawMaterial {
     /**
      * Resolves one pass for this draw.
      *
-     * @param order the pass's place among the section's passes — what a batch draws them in
+     * @param overlay  whether it is an overlay — what the overlay rules (no shadow, a draw distance) apply to
+     * @param packItem the item a shader pack is told this pass is, or null
+     * @param order    the pass's place among the section's passes — what a batch draws them in
      */
-    public static DrawMaterial of(MaterialPass pass, MaterialDrawContext context, int order) {
-        MaterialData material = pass.material();
-        return new DrawMaterial(material, material.shader(), context, pass.overlay(), pass.packItem(), order, null);
+    public static DrawMaterial of(MaterialData material, boolean overlay, @Nullable ResourceLocation packItem,
+                                  MaterialDrawContext context, int order) {
+        return new DrawMaterial(material, material.shader(), context, overlay, packItem, order, null);
     }
 
-    /** {@link #unassigned()} as a pass. */
+    /** An unassigned slot as a pass. */
     public static DrawMaterial ofUnassigned(MaterialDrawContext context) {
         return new DrawMaterial(UNASSIGNED, UNASSIGNED.shader(), context, false, null, 0, null);
     }
@@ -169,10 +201,6 @@ public final class DrawMaterial {
         return program;
     }
 
-    public MaterialData material() {
-        return material;
-    }
-
     public float r() {
         return r;
     }
@@ -200,10 +228,6 @@ public final class DrawMaterial {
     /** The alpha below which a pixel is discarded, already reduced by {@link #discardBelow}. */
     public float cutoff() {
         return cutoff;
-    }
-
-    public boolean overlay() {
-        return overlay;
     }
 
     @Nullable
@@ -310,33 +334,34 @@ public final class DrawMaterial {
      */
     public void upload(ShaderInstance instance) {
         var textureManager = Minecraft.getInstance().getTextureManager();
+        MaterialParam[] textureParams = layout.textures();
         for (int i = 0; i < textureParams.length; i++) {
             ResolvedTexture texture = textures[i];
-            instance.setSampler(textureParams[i], textureManager.getTexture(texture.texture()).getId());
-            Uniform rect = instance.getUniform(textureParams[i] + "Rect");
+            instance.setSampler(textureParams[i].name(), texture.prepare(textureManager).getId());
+            Uniform rect = instance.getUniform(layout.rects()[i]);
             if (rect != null) {
                 rect.set(texture.u0(), texture.v0(), texture.u1(), texture.v1());
             }
         }
-        for (MaterialParam param : shader.params()) {
-            if (param.type() == MaterialParamType.TEXTURE || param.name().equals(shader.tintParam())) {
-                continue;
-            }
+        for (MaterialParam param : layout.values()) {
             Uniform uniform = instance.getUniform(param.name());
             MaterialValue value = material.param(param.name());
             if (uniform == null || value == null) {
                 continue;
             }
             // ⚠️ An override kept from another shader (withShader keeps them) or written by an older
-            // version of this one can be of another type — and vanilla's Uniform.set(float[]) overflows
-            // its buffer on a longer array. What the shader declares is what goes up.
+            // version of this one can be of another type — and a uniform set with more components than it
+            // has overflows its buffer. What the shader declares is what goes up.
             if (value.type() != param.type()) {
                 value = param.defaultValue();
             }
             switch (param.type()) {
                 case INT -> uniform.set(value.asInt());
                 case BOOL -> uniform.set(value.asBool() ? 1 : 0);
-                default -> uniform.set(value.floats());
+                case FLOAT -> uniform.set(value.component(0));
+                case VEC2 -> uniform.set(value.component(0), value.component(1));
+                case VEC3 -> uniform.set(value.component(0), value.component(1), value.component(2));
+                default -> uniform.set(value.component(0), value.component(1), value.component(2), value.component(3));
             }
         }
         Uniform alphaCutoff = instance.getUniform("AlphaCutoff");
@@ -356,8 +381,15 @@ public final class DrawMaterial {
 
         BatchKey(DrawMaterial of) {
             this.of = of;
-            this.hash = Objects.hash(of.shader.id(), Arrays.hashCode(of.textures), of.blend, of.twoSided,
-                    of.cutoff, of.order, of.overlay);
+            // by hand rather than Objects.hash: a key is made per pass per frame, and varargs box
+            int h = of.shader.id().hashCode();
+            h = 31 * h + Arrays.hashCode(of.textures);
+            h = 31 * h + of.blend.hashCode();
+            h = 31 * h + Boolean.hashCode(of.twoSided);
+            h = 31 * h + Float.hashCode(of.cutoff);
+            h = 31 * h + of.order;
+            h = 31 * h + Boolean.hashCode(of.overlay);
+            this.hash = h;
         }
 
         @Override
@@ -380,14 +412,12 @@ public final class DrawMaterial {
             return hash;
         }
 
+        /** Textures are compared resolved, and the tint is per instance — so the values left. */
         private static boolean sameValuesButTint(DrawMaterial x, DrawMaterial y) {
             if (x.material == y.material) {
                 return true;
             }
-            for (MaterialParam param : x.shader.params()) {
-                if (param.type() == MaterialParamType.TEXTURE || param.name().equals(x.shader.tintParam())) {
-                    continue;   // textures are compared resolved, and the tint is per instance
-                }
+            for (MaterialParam param : x.layout.values()) {
                 if (!Objects.equals(x.material.param(param.name()), y.material.param(param.name()))) {
                     return false;
                 }

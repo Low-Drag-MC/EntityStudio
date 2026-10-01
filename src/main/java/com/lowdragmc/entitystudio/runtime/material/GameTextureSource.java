@@ -18,12 +18,20 @@ public final class GameTextureSource extends ConfiguredTextureSource {
 
     @Configurable(name = "es.texture_source.location", tips = "es.texture_source.location.tip")
     private ResourceLocation location = ResourceLocation.withDefaultNamespace("textures/block/stone.png");
+    /** Linear filtering — what vanilla's blurred render types ask of theirs (the enchantment glint); off is its entities' pixels. */
+    @Configurable(name = "es.texture_source.blur", tips = "es.texture_source.blur.tip")
+    private boolean blur;
 
     public GameTextureSource() {
     }
 
     public GameTextureSource(ResourceLocation location) {
         this.location = location;
+    }
+
+    public GameTextureSource(ResourceLocation location, boolean blur) {
+        this.location = location;
+        this.blur = blur;
     }
 
     @Override
@@ -33,5 +41,9 @@ public final class GameTextureSource extends ConfiguredTextureSource {
 
     public ResourceLocation location() {
         return location;
+    }
+
+    public boolean blur() {
+        return blur;
     }
 }

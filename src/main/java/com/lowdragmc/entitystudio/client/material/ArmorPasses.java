@@ -52,13 +52,18 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
     public static final ArmorPasses INSTANCE = new ArmorPasses();
 
     /**
-     * The shader material for each (texture, tint) and each trim sprite met — so a crowd in iron armor
-     * draws with one material, which is what lets it batch. Bounded: a world of hand-dyed leather would
-     * otherwise keep every colour it ever saw.
+     * The passes met so far — each layer's (texture, tint) and each trim sprite, with the item a pack is
+     * told it is — so drawing the same armor again makes nothing, and a crowd in iron armor draws one
+     * material, which is what lets it batch. Bounded: a world of hand-dyed leather would otherwise keep
+     * every colour it ever saw.
      */
-    private final Map<String, MaterialData> layers = new ConcurrentHashMap<>();
-    private final Map<String, MaterialData> trims = new ConcurrentHashMap<>();
+    private final Map<PassKey, MaterialPass> layers = new ConcurrentHashMap<>();
+    private final Map<PassKey, MaterialPass> trims = new ConcurrentHashMap<>();
+    private final Map<ResourceLocation, MaterialPass> glints = new ConcurrentHashMap<>();
+    /** The item a pack is told a trim is, by the trim material's asset name. */
+    private final Map<String, ResourceLocation> trimItems = new ConcurrentHashMap<>();
     private static final int CACHE_LIMIT = 512;
+    private static final ThreadLocal<PassKey> LOOKUP = ThreadLocal.withInitial(PassKey::new);
     private final MaterialData glint = RuntimeMaterials.enchantGlint();
 
     private ArmorPasses() {
@@ -86,19 +91,24 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
                 continue;
             }
             ResourceLocation texture = ClientHooks.getArmorTexture(wearer, stack, layer, inner, material.slot().equipment());
-            out.accept(new MaterialPass(layer(texture, tint), false, item));
+            out.accept(layerPass(texture, tint, item));
         }
         ArmorTrim trim = material.showTrim() ? stack.get(DataComponents.TRIM) : null;
         if (trim != null) {
             ResourceLocation sprite = inner ? trim.innerTexture(armorMaterial) : trim.outerTexture(armorMaterial);
-            boolean decal = trim.pattern().value().decal();
             // Iris's MixinHumanoidArmorLayer#changeTrimTemp names a trim this way for the pack
-            ResourceLocation trimItem = ResourceLocation.withDefaultNamespace("trim_" + trim.material().value().assetName());
-            out.accept(new MaterialPass(trim(sprite, decal), false, trimItem));
+            ResourceLocation trimItem = trimItems.computeIfAbsent(trim.material().value().assetName(),
+                    name -> ResourceLocation.withDefaultNamespace("trim_" + name));
+            out.accept(trimPass(sprite, trim.pattern().value().decal(), trimItem));
         }
         if (material.showGlint() && stack.hasFoil()) {
             // the armor's own item, as Iris keeps it set through vanilla's glint
-            out.accept(new MaterialPass(glint, true, item));
+            MaterialPass glintPass = glints.get(item);
+            if (glintPass == null) {
+                glintPass = new MaterialPass(glint, true, item);
+                glints.put(item, glintPass);
+            }
+            out.accept(glintPass);
         }
     }
 
@@ -121,27 +131,69 @@ public final class ArmorPasses implements MaterialPassProviders.Provider<Equippe
         return context.preview() ? Minecraft.getInstance().player : null;
     }
 
-    private MaterialData layer(ResourceLocation texture, int argb) {
-        if (layers.size() > CACHE_LIMIT) {
-            layers.clear();
+    private MaterialPass layerPass(ResourceLocation texture, int argb, ResourceLocation item) {
+        PassKey lookup = LOOKUP.get().set(texture, argb, item);
+        MaterialPass pass = layers.get(lookup);
+        if (pass == null) {
+            if (layers.size() >= CACHE_LIMIT) {
+                layers.clear();
+            }
+            pass = new MaterialPass(MaterialData.defaultMaterial("armor_layer")
+                    .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(new GameTextureSource(texture))))
+                    .withParam(BuiltinShaders.TINT, MaterialValue.color(((argb >>> 16) & 0xFF) / 255f,
+                            ((argb >>> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f, ((argb >>> 24) & 0xFF) / 255f))
+                    .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true), false, item);
+            layers.put(lookup.copy(), pass);
         }
-        return layers.computeIfAbsent(texture + "#" + Integer.toHexString(argb), key -> MaterialData
-                .defaultMaterial("armor_layer")
-                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(new GameTextureSource(texture))))
-                .withParam(BuiltinShaders.TINT, MaterialValue.color(((argb >>> 16) & 0xFF) / 255f, ((argb >>> 8) & 0xFF) / 255f,
-                        (argb & 0xFF) / 255f, ((argb >>> 24) & 0xFF) / 255f))
-                .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true));
+        return pass;
     }
 
-    private MaterialData trim(ResourceLocation sprite, boolean decal) {
-        if (trims.size() > CACHE_LIMIT) {
-            trims.clear();
+    private MaterialPass trimPass(ResourceLocation sprite, boolean decal, ResourceLocation item) {
+        PassKey lookup = LOOKUP.get().set(sprite, decal ? 1 : 0, item);
+        MaterialPass pass = trims.get(lookup);
+        if (pass == null) {
+            if (trims.size() >= CACHE_LIMIT) {
+                trims.clear();
+            }
+            pass = new MaterialPass(MaterialData.defaultMaterial("armor_trim")
+                    .withShader(decal ? BuiltinShaders.LIT_DECAL_ID : BuiltinShaders.LIT_ID)
+                    .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(
+                            new AtlasSpriteSource(Sheets.ARMOR_TRIMS_SHEET, sprite))))
+                    .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true), false, item);
+            trims.put(lookup.copy(), pass);
         }
-        return trims.computeIfAbsent(sprite + (decal ? "#decal" : ""), key -> MaterialData
-                .defaultMaterial("armor_trim")
-                .withShader(decal ? BuiltinShaders.LIT_DECAL_ID : BuiltinShaders.LIT_ID)
-                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(
-                        new AtlasSpriteSource(Sheets.ARMOR_TRIMS_SHEET, sprite))))
-                .withBlend(BlendMode.CUTOUT).withCutoff(0.1f).withTwoSided(true));
+        return pass;
+    }
+
+    /**
+     * A cache key: a texture, a number (a layer's tint, a trim's decal flag) and an item. Looked up with a
+     * reused instance per thread, so a hit makes nothing; only a stored key is a fresh copy.
+     */
+    private static final class PassKey {
+        private ResourceLocation texture;
+        private int value;
+        private ResourceLocation item;
+
+        PassKey set(ResourceLocation texture, int value, ResourceLocation item) {
+            this.texture = texture;
+            this.value = value;
+            this.item = item;
+            return this;
+        }
+
+        PassKey copy() {
+            return new PassKey().set(texture, value, item);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof PassKey other && value == other.value && texture.equals(other.texture)
+                    && item.equals(other.item);
+        }
+
+        @Override
+        public int hashCode() {
+            return (texture.hashCode() * 31 + value) * 31 + item.hashCode();
+        }
     }
 }
