@@ -94,6 +94,9 @@ public interface ScriptMemberSink {
 
         Function returnKind(String kind);
 
+        /** The result, a struct, is drawn as its properties' pins — {@code ScriptPin.split}. */
+        Function returnSplit();
+
         /** Finishes the declaration: how the method is called. */
         void invoker(ScriptInvoker invoker);
     }

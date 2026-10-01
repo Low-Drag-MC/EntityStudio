@@ -52,4 +52,12 @@ public @interface ScriptPin {
      * the graphs whose runs have one. A {@code ScriptContext} parameter is hidden without saying so.
      */
     boolean hidden() default false;
+
+    /**
+     * On a method returning a {@link ScriptStruct}: its node has the struct's properties as outputs of their own, in
+     * place of one {@code Return Value} — Unreal's out parameters, each its own pin ({@code LineTraceSingle}'s
+     * {@code OutHit} beside its {@code bool}), or its Split Struct Pin. What a caller would always take apart is handed
+     * over taken apart.
+     */
+    boolean split() default false;
 }

@@ -45,8 +45,12 @@ public record MemberFunction(Class<?> owner, String name, String category, List<
         }
     }
 
-    /** What it returns; {@code generic} as a parameter's. */
-    public record MemberResult(Class<?> type, String generic, String doc, String label, PinType pin) {
+    /**
+     * What it returns; {@code generic} as a parameter's.
+     *
+     * @param split a struct drawn as its properties' pins rather than one {@code Return Value} — {@code ScriptPin.split}
+     */
+    public record MemberResult(Class<?> type, String generic, String doc, String label, PinType pin, boolean split) {
     }
 
     /**

@@ -888,7 +888,18 @@ class ScriptMemberProcessorTest {
                 Arguments.of("@ScriptCallable(each = true) public void a(" + LATENT + " latent) {}",
                         "cannot run once per component"),
                 Arguments.of("@ScriptCallable public void a(" + LATENT + " latent, int completed) {}",
-                        "cannot be called 'completed'"));
+                        "cannot be called 'completed'"),
+                // a split result is a struct's properties, each saying its own name and kind
+                Arguments.of("@ScriptCallable @ScriptPin(split = true) public int a() { return 0; }",
+                        "split hands a result over as its properties' pins, so it is for a @ScriptStruct"),
+                // a struct of another class's, which has a table of its own whatever this one's is
+                Arguments.of("@ScriptCallable @ScriptPin(split = true, name = \"y\") public "
+                        + "com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo a() { return null; }",
+                        "a split result has no one pin for a name or a kind"),
+                Arguments.of("@ScriptCallable public void a(@ScriptPin(split = true) int x) {}",
+                        "split is for a method's result"),
+                Arguments.of(STRUCT + "public record S(@ScriptProperty @ScriptPin(split = true) int x) {}",
+                        "split is for a method's result — a component is one pin of its Make"));
     }
 
     private static final String LATENT = "com.lowdragmc.entitystudio.runtime.script.LatentInfo";
@@ -1230,6 +1241,41 @@ class ScriptMemberProcessorTest {
                 """);
         assertTrue(compiled.errors().stream().anyMatch(error -> error.contains("nothing to take apart")),
                 String.valueOf(compiled.errors()));
+    }
+
+    /**
+     * ⭐ A result split into its struct's properties — Unreal's out parameters: the table says so on the function, and
+     * the struct, its own table, says what the pins are.
+     */
+    @Test
+    void aSplitResultIsSaidOnItsFunction() throws IOException {
+        Compiled compiled = compile("demo.Traces", "package demo;\n\n" + IMPORTS + """
+                import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+
+                public class Traces {
+                    /**
+                     * What a trace met.
+                     *
+                     * @param hit  whether anything blocked
+                     * @param time how far along
+                     */
+                    @ScriptStruct
+                    public record Met(@ScriptProperty boolean hit, @ScriptProperty float time) {
+                    }
+
+                    /** Traces. */
+                    @ScriptCallable
+                    @ScriptPin(split = true)
+                    public static Met trace() {
+                        return new Met(true, 0.5f);
+                    }
+                }
+                """);
+        assertEquals(List.of(), compiled.errors(), "the class and its table compile");
+        String table = compiled.generated().get("demo/Traces_ScriptMembers.java");
+        assertNotNull(table, String.valueOf(compiled.generated().keySet()));
+        assertTrue(table.contains(".returns(demo.Traces.Met.class)\n                .returnSplit()"),
+                "the result is still the struct, said to be handed over split:\n" + table);
     }
 
     /**

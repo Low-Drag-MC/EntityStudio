@@ -331,6 +331,10 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                 appendParam(call, pinName, type);
                 appendIf(call, "paramDoc", doc.params().getOrDefault(pinName, ""));
                 AnnotationMirror pin = mirror(parameter, PIN);
+                if (pin != null && bool(pin, "split")) {
+                    error(parameter, "split is for a method's result, which a struct's properties can stand in for — "
+                            + "a parameter is one pin");
+                }
                 boolean hidden = pin != null && bool(pin, "hidden");
                 if (hidden) {
                     // no pin, so nothing about one to say — and no key a pin would be labelled by
@@ -378,6 +382,17 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     }
                     appendIf(call, "returnName", string(pin, "name"));
                     appendIf(call, "returnKind", string(pin, "kind"));
+                    if (bool(pin, "split")) {
+                        if (!(returned instanceof DeclaredType declared)
+                                || mirror(declared.asElement(), STRUCT) == null) {
+                            error(method, "split hands a result over as its properties' pins, so it is for a "
+                                    + "@ScriptStruct — " + returned + " is not one");
+                        } else if (!string(pin, "name").isEmpty() || !string(pin, "kind").isEmpty()) {
+                            error(method, "a split result has no one pin for a name or a kind to describe — its "
+                                    + "properties say their own");
+                        }
+                        call.append("\n                .returnSplit()");
+                    }
                 }
             } else if (isVoid && mirror(method, PIN) != null) {
                 error(method, "@ScriptPin on a method describes its return value, and this one returns nothing");
@@ -871,6 +886,9 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             if (bool(pin, "hidden")) {
                 error(where, "a component of a struct is a value its Make takes and its Break hands on — it cannot be "
                         + "hidden");
+            }
+            if (bool(pin, "split")) {
+                error(where, "split is for a method's result — a component is one pin of its Make");
             }
         }
 

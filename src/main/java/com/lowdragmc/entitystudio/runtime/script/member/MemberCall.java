@@ -106,6 +106,8 @@ final class MemberCall implements ScriptCall {
         wiredArgsKnown = false;
         releaseResult();
         releaseTask();
+        splitWhole = null;
+        splitStruct = null;
     }
 
     /** Which definition of its node this call's remembered answers are for — see {@link #follow}. */
@@ -314,9 +316,39 @@ final class MemberCall implements ScriptCall {
         if (sideAllows(function.side(), run)) {
             call(function, ctx, null, run);
         }
-        if (function.result() != null) {
-            publish(ctx, MemberNodes.RESULT, function.result().pin(), function.result().type());
+        MemberResult result = function.result();
+        if (result == null) {
+            return;
         }
+        MemberStruct split = splitOf(result);
+        if (split != null) {
+            // kept for a pull after the run, as a whole result is ({@link #republish})
+            splitWhole = lane == OBJECT ? value : null;
+            publishFields(split, splitWhole, ctx, null);
+        } else {
+            publish(ctx, MemberNodes.RESULT, result.pin(), result.type());
+        }
+    }
+
+    /** The last exec call's split result, for a pull after the run — null for none. */
+    @Nullable
+    private Object splitWhole;
+    /** The struct a split result is drawn as, once found — the node serves one function until it is forgotten. */
+    @Nullable
+    private MemberStruct splitStruct;
+
+    /** The struct {@code result} is split into, or null when it is handed over whole. */
+    @Nullable
+    private MemberStruct splitOf(MemberResult result) {
+        if (!result.split()) {
+            return null;
+        }
+        MemberStruct known = splitStruct;
+        if (known == null || known.owner() != result.type()) {
+            known = ScriptMembers.of(result.type()).struct();
+            splitStruct = known;
+        }
+        return known;
     }
 
     /** Calls a pure {@code function} for a pull, and publishes what it handed back — then holds none of it. */
@@ -328,13 +360,28 @@ final class MemberCall implements ScriptCall {
             call(function, null, ctx, run);
         }
         MemberResult result = function.result();
-        publish(ctx, MemberNodes.RESULT, result.pin(), result.type());
+        MemberStruct split = splitOf(result);
+        if (split != null) {
+            publishFields(split, lane == OBJECT ? value : null, null, ctx);
+        } else {
+            publish(ctx, MemberNodes.RESULT, result.pin(), result.type());
+        }
         releaseResult();
     }
 
     /** What the last exec call handed back, for a pull after the run — KilaGraph's {@code CONVENTIONS} §10. */
     void republish(EvalContext ctx, String port, PinType pin, Class<?> type) {
         publish(ctx, port, pin, type);
+    }
+
+    /** A function's last exec result, whole or split, for a pull after the run — as {@link #republish}. */
+    void republishResult(EvalContext ctx, MemberResult result) {
+        MemberStruct split = splitOf(result);
+        if (split != null) {
+            publishFields(split, splitWhole, null, ctx);
+        } else {
+            publish(ctx, MemberNodes.RESULT, result.pin(), result.type());
+        }
     }
 
     /** {@link #callBound}, putting back the binding of a call on this node it was made inside — or none. */
@@ -527,7 +574,16 @@ final class MemberCall implements ScriptCall {
     }
 
     private void publishPayload(MemberStruct struct, @Nullable ExecContext exec, @Nullable EvalContext eval) {
-        Object whole = payload == null || struct.owner().isInstance(payload) ? payload : null;
+        publishFields(struct, payload, exec, eval);
+    }
+
+    /**
+     * Each property of {@code struct} read off {@code whole} onto the output of its name — a task's payload, a split
+     * result; every property's zero for nothing. Then holds none of what it read.
+     */
+    private void publishFields(MemberStruct struct, @Nullable Object handed, @Nullable ExecContext exec,
+                               @Nullable EvalContext eval) {
+        Object whole = handed == null || struct.owner().isInstance(handed) ? handed : null;
         for (MemberProperty field : struct.fields()) {
             lane = NO_RESULT;
             value = null;

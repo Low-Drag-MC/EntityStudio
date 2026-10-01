@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
@@ -335,7 +336,9 @@ public final class ScriptMembers {
      *   <li>two of a task node's outputs with one name — {@code Then}, {@code Async Task}, a delegate, a property of
      *       what they hand over;</li>
      *   <li>a latent function ({@link MemberFunction#latent}) declared pure, or returning something — its node goes on
-     *       by {@code Completed}, later, with nothing to hand a value to.</li>
+     *       by {@code Completed}, later, with nothing to hand a value to;</li>
+     *   <li>a split result that is no struct, a task's, or one with a property called what its node's way on or one of
+     *       its inputs is.</li>
      * </ul>
      */
     @Nullable
@@ -366,6 +369,32 @@ public final class ScriptMembers {
                     && (param.name().equals(MemberNodes.MEMBER_OPTION) || param.name().equals(MemberNodes.MIRROR_OPTION))) {
                 return "its parameter '" + param.name() + "' expands by an option of its own name, which its node keeps "
                         + "for itself — rename the parameter";
+            }
+        }
+        MemberFunction.MemberResult result = function.result();
+        if (result != null && result.split()) {
+            MemberStruct struct = of(result.type()).struct();
+            if (struct == null) {
+                return "its result is split into its properties' pins, and " + result.type().getSimpleName()
+                        + " is no @ScriptStruct to have any";
+            }
+            if (returnsTask(function)) {
+                return "it starts a task, which its node hands over whole — a task's result is not split";
+            }
+            for (MemberProperty field : struct.fields()) {
+                if (field.name().equals(MemberNodes.NEXT)) {
+                    return "its split result has a property called '" + MemberNodes.NEXT + "', which is its node's "
+                            + "way on";
+                }
+                // a node's pins are one set of ids, in and out — pasting and wiring look a pin up by id alone
+                boolean taken = field.name().equals(MemberNodes.TRIGGER) || field.name().equals(ScriptTargets.PORT);
+                for (MemberParam param : function.params()) {
+                    taken |= !param.runContext() && field.name().equals(param.name());
+                }
+                if (taken) {
+                    return "its split result has a property called '" + field.name() + "', which is one of its "
+                            + "node's inputs too";
+                }
             }
         }
         if (function.latent()) {
@@ -576,6 +605,7 @@ public final class ScriptMembers {
         private String returnDoc = "";
         private String returnName = "";
         private String returnKind = "";
+        private boolean returnSplit;
 
         FunctionBuilder(Sink sink, String name) {
             this.sink = sink;
@@ -740,6 +770,12 @@ public final class ScriptMembers {
         }
 
         @Override
+        public Function returnSplit() {
+            returnSplit = true;
+            return this;
+        }
+
+        @Override
         public void invoker(ScriptInvoker invoker) {
             List<MemberParam> built = new ArrayList<>(params.size());
             try {
@@ -757,7 +793,7 @@ public final class ScriptMembers {
                             param.defaultValue, param.defaultToSelf, param.hidden, param.typeArgument));
                 }
                 MemberResult result = returnType == null ? null : new MemberResult(returnType, returnGeneric,
-                        returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"));
+                        returnDoc, returnName, pinOf(returnType, returnKind, returnElement, "its result"), returnSplit);
                 sink.functions.add(new MemberFunction(sink.owner, name, sink.categoryOf(category), keywords, former,
                         doc, isStatic, pure, each, side, List.copyOf(built), result, invoker, threadSafe));
             } catch (IllegalArgumentException e) {

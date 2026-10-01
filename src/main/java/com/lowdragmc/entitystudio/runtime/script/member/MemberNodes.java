@@ -271,7 +271,12 @@ public final class MemberNodes {
                     }
                 }
                 List<Shape.Pin> outputs = new ArrayList<>();
-                if (function.result() != null) {
+                MemberStruct split = splitOf(function);
+                if (split != null) {
+                    for (MemberProperty field : split.fields()) {
+                        outputs.add(new Shape.Pin(field.name(), field.pin().handle()));
+                    }
+                } else if (function.result() != null) {
                     outputs.add(new Shape.Pin(RESULT, function.result().pin().handle()));
                 }
                 List<String> flows = new ArrayList<>();
@@ -608,6 +613,26 @@ public final class MemberNodes {
         ctx.addOutputPort(NEXT, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
     }
 
+    /** The struct a function's result is split into ({@code ScriptPin.split}), or null when it is handed over whole. */
+    @Nullable
+    static MemberStruct splitOf(MemberFunction function) {
+        MemberFunction.MemberResult result = function.result();
+        return result == null || !result.split() ? null : ScriptMembers.of(result.type()).struct();
+    }
+
+    /** One output per property of {@code struct}, named and described as the property is. */
+    private static void fieldOutputs(IPortDefinitionContext ctx, MemberStruct struct) {
+        for (MemberProperty field : struct.fields()) {
+            var port = ctx.addOutputPort(field.name(), field.pin().handle())
+                    .withDisplayName(MemberDocs.name(field));
+            Component tooltip = MemberDocs.tooltip(field);
+            if (tooltip != null) {
+                port.withTooltips(Tooltips.of(tooltip));
+            }
+            port.build();
+        }
+    }
+
     private static void latentPins(IPortDefinitionContext ctx) {
         ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
         ctx.addOutputPort(COMPLETED, TypeHandles.EXECUTION_FLOW).withConnectorUI(PortConnectorUI.FLOW).build();
@@ -775,7 +800,10 @@ public final class MemberNodes {
             }
             targetPin(ctx, function.owner(), function.isStatic(), graphType());
             parameterPins(ctx, function);
-            if (function.result() != null) {
+            MemberStruct split = splitOf(function);
+            if (split != null) {
+                fieldOutputs(ctx, split);
+            } else if (function.result() != null) {
                 var port = ctx.addOutputPort(RESULT, function.result().pin().handle())
                         .withDisplayName(MemberDocs.label(function, function.result()));
                 Component doc = MemberDocs.doc(function, function.result());
@@ -808,7 +836,7 @@ public final class MemberNodes {
             } else {
                 // what the call handed back when it ran, served to a pull after the run's cache was cleared while
                 // something the run started is still pending (KilaGraph CONVENTIONS §10) — until its runner lets go
-                callFor(ctx.getExecutor()).republish(ctx, RESULT, function.result().pin(), function.result().type());
+                callFor(ctx.getExecutor()).republishResult(ctx, function.result());
             }
         }
 
@@ -918,15 +946,7 @@ public final class MemberNodes {
             }
             MemberStruct payload = payloadOf(function);
             if (payload != null) {
-                for (MemberProperty field : payload.fields()) {
-                    var port = ctx.addOutputPort(field.name(), field.pin().handle())
-                            .withDisplayName(MemberDocs.name(field));
-                    Component tooltip = MemberDocs.tooltip(field);
-                    if (tooltip != null) {
-                        port.withTooltips(Tooltips.of(tooltip));
-                    }
-                    port.build();
-                }
+                fieldOutputs(ctx, payload);
             }
         }
 
