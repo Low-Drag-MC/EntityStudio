@@ -2561,14 +2561,20 @@ public class AresWitherQueenScenario implements UIScenario {
         return fill == null || track.getSizeWidth() <= 0f ? -1f : fill.getSizeWidth() / track.getSizeWidth();
     }
 
-    /** How many of the bones her ghost trail streams from are streaming it, on this client. */
+    /**
+     * How many streaks of her ghost trail are streaming on this client: the FX its cue spawned, while the cue's loop is
+     * on her — 0 once the loop has come off, whatever is still draining in the air.
+     */
     private static int trailsPlaying(TestContext ctx) {
         PrefabInstance tree = clientTree(ctx);
+        AbilitySystemComponent system = tree == null ? null : AbilitySystems.of(ctx.mc().player);
+        if (system == null || com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager.runningOn(system) == 0) {
+            return 0;
+        }
         int playing = 0;
-        for (String bone : AresMoves.GHOST_TRAIL_BONES) {
-            ESObject at = tree == null ? null : tree.root().findByName(bone);
-            PhotonFxPlayerComponent fx = at == null ? null : at.getComponent(PhotonFxPlayerComponent.class);
-            if (fx != null && fx.isPlaying()) {
+        for (var streak : com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.ofTag(tree.root(),
+                AresMoves.GHOST_TRAIL_CUE)) {
+            if (streak.isAlive()) {
                 playing++;
             }
         }

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
@@ -108,6 +109,31 @@ public final class EffectCodec {
             }
             tag.put("stacking", stacking);
         }
+        if (!effect.cues().isEmpty()) {
+            ListTag cues = new ListTag();
+            for (EffectCue cue : effect.cues()) {
+                CompoundTag each = new CompoundTag();
+                each.put("tags", writeTags(cue.tags()));
+                if (!cue.magnitudeAttribute().isEmpty()) {
+                    each.putString("magnitudeAttribute", cue.magnitudeAttribute().id());
+                }
+                if (cue.minLevel() != 0f) {
+                    each.putFloat("minLevel", cue.minLevel());
+                }
+                if (cue.maxLevel() != 0f) {
+                    each.putFloat("maxLevel", cue.maxLevel());
+                }
+                cues.add(each);
+            }
+            tag.put("cues", cues);
+        }
+        // ⚠️ Written only when OFF, and read back defaulting to on, as factorInStackCount is
+        if (!effect.requireModifierSuccessToTriggerCues()) {
+            tag.putBoolean("requireModifierSuccessToTriggerCues", false);
+        }
+        if (effect.suppressStackingCues()) {
+            tag.putBoolean("suppressStackingCues", true);
+        }
         return tag;
     }
 
@@ -155,6 +181,16 @@ public final class EffectCodec {
             builder.factorInStackCount(!stacking.contains("factorInStackCount")
                     || stacking.getBoolean("factorInStackCount"));
         }
+
+        ListTag cuesTag = tag.getList("cues", Tag.TAG_COMPOUND);
+        for (int i = 0; i < cuesTag.size(); i++) {
+            CompoundTag each = cuesTag.getCompound(i);
+            builder.cue(new EffectCue(readTags(each, "tags"), AttributeRef.of(each.getString("magnitudeAttribute")),
+                    each.getFloat("minLevel"), each.getFloat("maxLevel")));
+        }
+        builder.requireModifierSuccessToTriggerCues(!tag.contains("requireModifierSuccessToTriggerCues")
+                || tag.getBoolean("requireModifierSuccessToTriggerCues"));
+        builder.suppressStackingCues(tag.getBoolean("suppressStackingCues"));
         return builder.build();
     }
 

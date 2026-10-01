@@ -152,6 +152,11 @@ public final class KeptHit {
         return new Vector3f(impactNormal);
     }
 
+    /** Unreal's {@code bBlockingHit}: it stopped against something, rather than only overlapping it. */
+    public boolean blocking() {
+        return blocking;
+    }
+
     /** Whether an attack of ours made it, rather than a trace. */
     public boolean isAttack() {
         return attack != null;

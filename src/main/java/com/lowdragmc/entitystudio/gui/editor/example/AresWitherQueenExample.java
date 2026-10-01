@@ -53,6 +53,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
@@ -64,6 +65,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.GameplayCueResource;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
@@ -111,7 +114,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
-import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -374,9 +376,9 @@ public final class AresWitherQueenExample {
 
     // ---- what she shows: her trail, a bar over what she strikes, her guard ----
 
-    /** The trail's effect, and the script that shows it while its tag holds ({@link #trailScript}), by asset suffix. */
+    /** The trail's effect, and the cue notify that shows it while the effect is on her ({@link #ghostTrailCue}). */
     public static final String GHOST_TRAIL_EFFECT = "GhostTrail";
-    public static final String TRAIL = "Trail";
+    public static final String GHOST_TRAIL_CUE = "GhostTrailCue";
     /** The script that hangs a bar over whatever she strikes ({@link #marksScript}), by asset suffix. */
     public static final String MARKS = "Marks";
     /** That bar: its prefab beside hers, its script's asset suffix, and the mount it is worn under by whoever she struck. */
@@ -496,11 +498,12 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * What she shows, by asset reference: the script that shows her ghost trail ({@link #trailScript}), the one that
-     * hangs a bar over whatever she strikes ({@link #marksScript}), and her guard's bar — its interface and the
-     * script that fills it ({@link #guardBarScript}).
+     * What she shows, by asset reference: the cue notify that streams her ghost trail ({@link #ghostTrailCue}), the
+     * script that hangs a bar over whatever she strikes ({@link #marksScript}), and her guard's bar — its interface and
+     * the script that fills it ({@link #guardBarScript}).
      */
-    public record Looks(String trailScriptRef, String marksScriptRef, String guardBarUiRef, String guardBarScriptRef) {
+    public record Looks(String ghostTrailCueRef, String marksScriptRef, String guardBarUiRef,
+                        String guardBarScriptRef) {
     }
 
     public static Installed install() {
@@ -637,11 +640,12 @@ public final class AresWitherQueenExample {
         String tagsRef = write(TagTableResource.INSTANCE, folder, prefix + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + prefabName);
 
-        // what she shows: the trail while its tag holds, a bar over whatever she strikes, her guard while she blocks
+        // what she shows: the trail while its effect is on her, a bar over whatever she strikes, her guard while she
+        // blocks
         ResourceLocation targetHealthRef = CharacterExample.writePrefab(prefabName + TARGET_HEALTH_SUFFIX,
                 targetHealth(write(ScriptResource.INSTANCE, folder, prefix + TARGET_HEALTH, targetHealthScript())));
         Looks looks = new Looks(
-                write(ScriptResource.INSTANCE, folder, prefix + TRAIL, trailScript()),
+                write(GameplayCueResource.INSTANCE, folder, prefix + GHOST_TRAIL_CUE, ghostTrailCue()),
                 write(ScriptResource.INSTANCE, folder, prefix + MARKS, marksScript(targetHealthRef)),
                 write(UIResource.INSTANCE, folder, prefix + GUARD_BAR, UITemplate.of(guardBarPanel())),
                 write(ScriptResource.INSTANCE, folder, prefix + GUARD_BAR, guardBarScript()));
@@ -1557,7 +1561,7 @@ public final class AresWitherQueenExample {
      * cut short leaves it to.
      *
      * <p><b>A wake</b> ({@code wakeRef}) — the ghost trail, as it is cast: {@code [server] Apply Gameplay Effect To Self(the trail)}. The
-     * effect's tag is what the trail shows by, on every client ({@link #trailScript}).
+     * effect's cue is what the trail shows by, on every client ({@link #ghostTrailCue}).
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, boolean flies, boolean dodge,
                                          RootMotionMix mix, @Nullable AresMoves.Heal heal, @Nullable String healRef,
@@ -2245,9 +2249,9 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * <b>The ghost trail's half minute</b>: {@link AresMoves#GHOST_TRAIL} for {@link AresMoves#GHOST_TRAIL_SECONDS}.
-     * One at a time on her, and cast again it starts its time over — Unreal's stacking by target to one, its duration
-     * refreshed on application.
+     * <b>The ghost trail's half minute</b>: {@link AresMoves#GHOST_TRAIL} for {@link AresMoves#GHOST_TRAIL_SECONDS},
+     * looking like {@link AresMoves#GHOST_TRAIL_CUE}. One at a time on her, and cast again it starts its time over —
+     * Unreal's stacking by target to one, its duration refreshed on application.
      */
     static EffectDocument ghostTrail() {
         EffectDocument document = new EffectDocument();
@@ -2258,6 +2262,28 @@ public final class AresWitherQueenExample {
         tag.kind = EffectComponents.GrantTagsToTarget.KIND;
         tag.tags.set(GameplayTagContainer.parse(AresMoves.GHOST_TRAIL));
         document.componentRows().add(tag);
+        EffectDocument.CueRow cue = new EffectDocument.CueRow();
+        cue.tags.set(GameplayTagContainer.parse(AresMoves.GHOST_TRAIL_CUE));
+        document.cueRows().add(cue);
+        return document;
+    }
+
+    /**
+     * <b>What her ghost trail looks like</b>: a looping notify answering {@link AresMoves#GHOST_TRAIL_CUE} — the trail
+     * FX on each of {@link AresMoves#GHOST_TRAIL_BONES}, following them, from the moment the effect is on her until it
+     * comes off. Every client plays its own, from the effect it is sent (doc 33 §28).
+     */
+    static GameplayCueDocument ghostTrailCue() {
+        GameplayCueDocument document = new GameplayCueDocument();
+        document.setTag(AresMoves.GHOST_TRAIL_CUE);
+        document.setStyle(GameplayCueNotifyDef.Style.LOOPING);
+        for (String bone : AresMoves.GHOST_TRAIL_BONES) {
+            GameplayCueDocument.ParticleRow streak = new GameplayCueDocument.ParticleRow();
+            streak.fx = AresMoves.GHOST_TRAIL_FX;
+            streak.bone = bone;
+            streak.attached = true;
+            document.looping().add(streak);
+        }
         return document;
     }
 
@@ -2448,48 +2474,6 @@ public final class AresWitherQueenExample {
     }
 
     // ---- what she shows ----
-
-    /**
-     * <b>Her ghost trail</b>, shown while {@link AresMoves#GHOST_TRAIL} is on her and put away when it goes — on every
-     * copy of her, as the tag is: the effect that grants it is sent to everyone who sees her, the way Unreal's
-     * GameplayCue rides the effect that carries it.
-     *
-     * <pre>
-     * On Tag Changed(ghost trail) ─► Branch(held)
-     *   ├ yes ─► Play FX(Bone091) ─► Play FX(Bone093)
-     *   └ no ──► Stop FX(Bone091) ─► Stop FX(Bone093)
-     * </pre>
-     */
-    static CompoundTag trailScript() {
-        EsScriptGraph graph = new EsScriptGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        NodeModel changed = GraphAuthoring.addEvent(model, AbilitySystemComponent.ON_TAG_CHANGED, new Vector2f(0, 0));
-        GraphAuthoring.setFilter(changed, "tag", AresMoves.GHOST_TRAIL);
-        NodeModel held = addNode(model, BranchNode.class, new Vector2f(260, 0));
-        wire(model, changed, "next", held, "in");
-        wire(model, changed, "held", held, "cond");
-        NodeModel shown = held;
-        NodeModel hidden = held;
-        String shownPin = "trueExec";
-        String hiddenPin = "falseExec";
-        float x = 520;
-        for (String bone : AresMoves.GHOST_TRAIL_BONES) {
-            NodeModel find = addFunction(model, ESObject.class, "findObject", new Vector2f(x, 400));
-            setInputConstant(find, "path", bone);
-            NodeModel play = addFunction(model, FxPlayer.class, "playFX", new Vector2f(x, -120));
-            wire(model, find, MemberNodes.RESULT, play, ScriptTargets.PORT);
-            wire(model, shown, shownPin, play, "trigger");
-            NodeModel stop = addFunction(model, FxPlayer.class, "stopFX", new Vector2f(x, 160));
-            wire(model, find, MemberNodes.RESULT, stop, ScriptTargets.PORT);
-            wire(model, hidden, hiddenPin, stop, "trigger");
-            shown = play;
-            hidden = stop;
-            shownPin = "next";
-            hiddenPin = "next";
-            x += 260;
-        }
-        return model.serializeNBT(Platform.getFrozenRegistry());
-    }
 
     /**
      * <b>A bar over whatever she strikes</b>, on the server, where damage is: each blow of hers that lands puts
@@ -2700,10 +2684,7 @@ public final class AresWitherQueenExample {
         ScriptComponent guard = new ScriptComponent();
         guard.setScriptRef(guardRef);
         root.addComponent(guard);
-        // what she shows: her trail while its tag holds, and a bar over whatever she strikes
-        ScriptComponent trail = new ScriptComponent();
-        trail.setScriptRef(looks.trailScriptRef());
-        root.addComponent(trail);
+        // what she shows: a bar over whatever she strikes (her trail is her effect's cue — nothing on her for it)
         ScriptComponent marks = new ScriptComponent();
         marks.setScriptRef(looks.marksScriptRef());
         root.addComponent(marks);
@@ -2716,16 +2697,11 @@ public final class AresWitherQueenExample {
         aimFrom.transform().localPosition(0f, 1.3f, 0f);
         root.addChild(aimFrom);
 
-        // the ghost trail, on the two bones it streams from: still until her trail script starts it
+        // the bones her ghost trail streams from — the cue finds them by name, so the model must have them
         for (String bone : AresMoves.GHOST_TRAIL_BONES) {
-            ESObject on = root.findByName(bone);
-            if (on == null) {
-                throw new IllegalStateException("the model has no " + bone + " to hang her ghost trail on");
+            if (root.findByName(bone) == null) {
+                throw new IllegalStateException("the model has no " + bone + " to stream her ghost trail from");
             }
-            var streak = new com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent();
-            streak.setFx(AresMoves.GHOST_TRAIL_FX);
-            streak.setPlayOnEnable(false);
-            on.addComponent(streak);
         }
 
         // her guard's bar over her head, off until she blocks — its script turns it on and fills it

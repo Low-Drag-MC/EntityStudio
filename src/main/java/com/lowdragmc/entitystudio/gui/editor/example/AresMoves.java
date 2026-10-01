@@ -759,7 +759,12 @@ public final class AresMoves {
     public static final String GHOST_TRAIL = "state.ares.ghost_trail";
     /** How long the trail shows after skill B — and again from the start, if she casts it again meanwhile. */
     public static final float GHOST_TRAIL_SECONDS = 30f;
-    /** Its look, as the author put it on her in the editor: an FX Player on each of these bones, the rest as it comes. */
+    /**
+     * The cue the trail's effect plays — Unreal's way of hanging a look on an effect: the effect names this tag, and
+     * the looping notify that answers it streams the trail while the effect is on her.
+     */
+    public static final String GHOST_TRAIL_CUE = "gameplaycue.ares.ghost_trail";
+    /** Its look, as the author put it on her in the editor: this FX on each of these bones. */
     public static final String GHOST_TRAIL_FX = "photon:ares_wither_queen/ghost_trail";
     public static final List<String> GHOST_TRAIL_BONES = List.of("Bone091", "Bone093");
 
@@ -839,6 +844,7 @@ public final class AresMoves {
         row.accept(PARRY, "The opening of the block, or a parry's swing: a blow landing now would be parried");
         row.accept(GUARD_SHAKEN, "Her block took a blow a moment ago: her guard does not recover yet");
         row.accept(GHOST_TRAIL, "Skill B's wake: the ghost trail shows behind her while this is held");
+        row.accept(GHOST_TRAIL_CUE, "Skill B's wake, as it looks: the trail streaming from her back bones");
         row.accept(HIT_COMMITTED, "A stagger, or its start");
         row.accept(HIT_STAGGER, "The hit reaction's committed window: the stagger");
         row.accept(startingTag(HIT_COMMITTED), "A hit reaction is played and its committed window has not opened yet");

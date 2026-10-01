@@ -22,6 +22,8 @@ import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MontageCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.script.ScriptFile;
@@ -78,6 +80,7 @@ public final class ESAssetKinds {
     public static final String ATTRIBUTE_SET_ID = "attribute_set";
     public static final String CALCULATION_ID = "calculation";
     public static final String TARGETING_PRESET_ID = "targeting_preset";
+    public static final String GAMEPLAY_CUE_ID = "gameplay_cue";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
 
@@ -157,6 +160,13 @@ public final class ESAssetKinds {
     public static final ESAssetKind<TargetingPreset> TARGETING_PRESET = register(ESAssetKind
             .builder(TARGETING_PRESET_ID, TargetingPreset.class)
             .file(TargetingPresetCodec.TYPE, TargetingPresetCodec::read).build());
+    /**
+     * A cue notify — what a cue tag looks like (Unreal's data-only GameplayCue notifies). Found by its tag, not by a
+     * reference ({@code GameplayCueManager}). Only played where something is drawn, so a server never loads one.
+     */
+    public static final ESAssetKind<GameplayCueNotifyDef> GAMEPLAY_CUE = register(ESAssetKind
+            .builder(GAMEPLAY_CUE_ID, GameplayCueNotifyDef.class).clientOnly()
+            .file(GameplayCueNotifyCodec.TYPE, GameplayCueNotifyCodec::read).build());
 
     // ---- loadable, but named by nothing an author picks ----
 

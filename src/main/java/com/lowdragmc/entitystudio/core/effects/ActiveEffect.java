@@ -78,6 +78,13 @@ public final class ActiveEffect {
     private boolean removalAsked;
     private boolean removalPremature;
     private boolean removalRejected;
+    /** A predicted instant effect held until its key resolves: it played its execution and plays nothing else. */
+    private boolean cueless;
+    /** A prediction whose cues the authority's copy took over when it arrived — its removal plays nothing. */
+    private boolean cuesHandedOver;
+    /** A copy's cues, waiting for the rest of the list it came in — Unreal's {@code bPendingRep…GC}. */
+    private boolean pendingOnActiveCue;
+    private boolean pendingWhileActiveCue;
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
@@ -284,6 +291,35 @@ public final class ActiveEffect {
 
     boolean removalRejected() {
         return removalRejected;
+    }
+
+    boolean isCueless() {
+        return cueless;
+    }
+
+    void setCueless(boolean cueless) {
+        this.cueless = cueless;
+    }
+
+    boolean cuesHandedOver() {
+        return cuesHandedOver;
+    }
+
+    void handOverCues() {
+        this.cuesHandedOver = true;
+    }
+
+    boolean pendingOnActiveCue() {
+        return pendingOnActiveCue;
+    }
+
+    boolean pendingWhileActiveCue() {
+        return pendingWhileActiveCue;
+    }
+
+    void setPendingCues(boolean onActive, boolean whileActive) {
+        this.pendingOnActiveCue = onActive;
+        this.pendingWhileActiveCue = whileActive;
     }
 
     /**

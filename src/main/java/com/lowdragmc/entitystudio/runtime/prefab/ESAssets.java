@@ -128,6 +128,25 @@ public final class ESAssets {
         return found != null || !kind.isDerived() ? found : derive(kind, ref);
     }
 
+    /**
+     * Every reference this side can load for {@code kind}, each once, from every source that can list what it holds
+     * ({@link AssetSource#refs}) — for an asset found by something other than its reference. Nothing for a kind this
+     * side does not load.
+     */
+    public List<String> refs(ESAssetKind<?> kind) {
+        if (stripsClientOnly && kind.isClientOnly()) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        for (AssetSource source : registered) {
+            all.addAll(source.refs(kind));
+        }
+        for (AssetSource source : sources) {
+            all.addAll(source.refs(kind));
+        }
+        return List.copyOf(all);
+    }
+
     @Nullable
     private static <T> T find(AssetSource[] sources, ESAssetKind<T> kind, String ref) {
         for (AssetSource source : sources) {
@@ -202,6 +221,12 @@ public final class ESAssets {
                     public <T> T find(ESAssetKind<T> kind, String ref) {
                         Map<String, Object> values = copy.get(kind);
                         return values == null ? null : kind.cast(values.get(ref));
+                    }
+
+                    @Override
+                    public List<String> refs(ESAssetKind<?> kind) {
+                        Map<String, Object> values = copy.get(kind);
+                        return values == null ? List.of() : List.copyOf(values.keySet());
                     }
                 });
             }

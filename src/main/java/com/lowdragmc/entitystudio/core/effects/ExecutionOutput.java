@@ -31,6 +31,7 @@ public final class ExecutionOutput {
     private final List<Modifier> modifiers = new ArrayList<>();
     private boolean triggerConditionalEffects = true;
     private boolean stackCountHandledManually;
+    private boolean gameplayCuesHandledManually;
 
     /** Asks for one change. */
     public ExecutionOutput addOutputModifier(String attributeId, ModOp op, float magnitude) {
@@ -81,6 +82,19 @@ public final class ExecutionOutput {
         return stackCountHandledManually;
     }
 
+    /**
+     * Says the calculation played the effect's cues itself, so the engine must not play them for this execution —
+     * Unreal's {@code MarkGameplayCuesHandledManually} ({@code GameplayEffect.cpp:3166-3170}).
+     */
+    public ExecutionOutput markGameplayCuesHandledManually() {
+        this.gameplayCuesHandledManually = true;
+        return this;
+    }
+
+    public boolean areGameplayCuesHandledManually() {
+        return gameplayCuesHandledManually;
+    }
+
     // ---- what a calculation graph writes (doc 47) ----
 
     /**
@@ -121,5 +135,14 @@ public final class ExecutionOutput {
     @ScriptCallable(name = "markStackCountHandledManually")
     public void markStackCountHandledManuallyFromScript() {
         markStackCountHandledManually();
+    }
+
+    /**
+     * Stops the engine playing the effect's cues for this execution — Unreal's {@code MarkGameplayCuesHandledManually}.
+     * For a formula that decides what the hit looks like itself.
+     */
+    @ScriptCallable(name = "markGameplayCuesHandledManually")
+    public void markGameplayCuesHandledManuallyFromScript() {
+        markGameplayCuesHandledManually();
     }
 }

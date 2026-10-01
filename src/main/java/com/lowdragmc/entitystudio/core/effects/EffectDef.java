@@ -67,6 +67,13 @@ import java.util.Locale;
  *                          stacks of a mark that a finisher consumes is one debuff counted five
  *                          times, not a debuff five times as strong. Executions are unaffected
  *                          either way — a formula that wants the count reads it itself.
+ * @param cues              what it looks like — Unreal's {@code GameplayCues}: tags a notify answers, played as it goes
+ *                          on, while it is on, each time it executes and as it comes off ({@link GameplayCueEvent})
+ * @param requireModifierSuccessToTriggerCues ⚠️ whether an execution plays its cues only when something it does
+ *                          landed — Unreal's {@code bRequireModifierSuccessToTriggerCues}, <b>on by default there and
+ *                          here</b>: a hit on a body with no health to take plays no blood
+ * @param suppressStackingCues whether a second application onto this one plays its cues again — Unreal's
+ *                          {@code bSuppressStackingCues}; off, so a stack lands with a flash
  */
 public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
                         EffectMagnitude period, boolean executeOnApplication,
@@ -77,7 +84,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
                         Stacking.DurationPolicy stackDuration, Stacking.PeriodPolicy stackPeriod,
                         Stacking.ExpirationPolicy stackExpiration,
                         List<String> overflowEffects, boolean denyOverflowApplication,
-                        boolean factorInStackCount) {
+                        boolean factorInStackCount, List<EffectCue> cues,
+                        boolean requireModifierSuccessToTriggerCues, boolean suppressStackingCues) {
 
     /**
      * <b>A reference, as an id</b> — case-folded, and the only correct way to compare a reference an
@@ -133,6 +141,15 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         executions = List.copyOf(runs);
         components = components == null ? List.of() : List.copyOf(components);
         overflowEffects = overflowEffects == null ? List.of() : List.copyOf(overflowEffects);
+        List<EffectCue> played = new ArrayList<>();
+        if (cues != null) {
+            for (EffectCue cue : cues) {
+                if (cue != null && !cue.isEmpty()) {
+                    played.add(cue);
+                }
+            }
+        }
+        cues = List.copyOf(played);
     }
 
     /** The commonest thing there is: a one-off change to some attributes. */
@@ -196,6 +213,10 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private boolean denyOverflowApplication;
         /** ⚠️ True, as Unreal's is — see the record component. */
         private boolean factorInStackCount = true;
+        private final List<EffectCue> cues = new ArrayList<>();
+        /** ⚠️ True, as Unreal's is ({@code GameplayEffect.cpp:194}). */
+        private boolean requireModifierSuccessToTriggerCues = true;
+        private boolean suppressStackingCues;
 
         private Builder(String id) {
             this.id = id;
@@ -315,11 +336,40 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             return this;
         }
 
+        /** Adds one cue it plays — see {@link EffectCue}. */
+        public Builder cue(EffectCue cue) {
+            if (cue != null) {
+                this.cues.add(cue);
+            }
+            return this;
+        }
+
+        public Builder cues(List<EffectCue> value) {
+            this.cues.clear();
+            if (value != null) {
+                this.cues.addAll(value);
+            }
+            return this;
+        }
+
+        /** Unreal's {@code bRequireModifierSuccessToTriggerCues}. */
+        public Builder requireModifierSuccessToTriggerCues(boolean value) {
+            this.requireModifierSuccessToTriggerCues = value;
+            return this;
+        }
+
+        /** Unreal's {@code bSuppressStackingCues}. */
+        public Builder suppressStackingCues(boolean value) {
+            this.suppressStackingCues = value;
+            return this;
+        }
+
         public EffectDef build() {
             return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
                     periodInhibitionPolicy, modifiers, executions, components, stacking, stackLimit,
                     stackDuration, stackPeriod,
-                    stackExpiration, overflowEffects, denyOverflowApplication, factorInStackCount);
+                    stackExpiration, overflowEffects, denyOverflowApplication, factorInStackCount, cues,
+                    requireModifierSuccessToTriggerCues, suppressStackingCues);
         }
     }
 }

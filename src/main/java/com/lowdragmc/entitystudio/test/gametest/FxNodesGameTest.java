@@ -331,6 +331,16 @@ public final class FxNodesGameTest {
             return handle;
         }
 
+        @Override
+        public FxHandle spawnAtLocation(PrefabInstance tree, String fx, net.minecraft.world.phys.Vec3 position,
+                                        Vector3f normal, Vector3f offset, Vector3f rotationDegrees, Vector3f scale,
+                                        String tag) {
+            spawned = "at:" + position + "|" + fx + "|" + tag;
+            placed = place(offset, rotationDegrees, scale);
+            this.tree = tree;
+            return handle;
+        }
+
         private static String place(Vector3f offset, Vector3f rotationDegrees, Vector3f scale) {
             return vec(offset) + " r" + vec(rotationDegrees) + " s" + vec(scale);
         }

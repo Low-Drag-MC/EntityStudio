@@ -107,6 +107,28 @@ public final class AssetFile {
             }
             return kind.cast(caches.computeIfAbsent(kind, k -> new Cache<>(k.fileType(), k::decode)).get(ref));
         }
+
+        /** Every {@code <name>.<type>.nbt} under the assets directory, at any depth. */
+        @Override
+        public java.util.List<String> refs(ESAssetKind<?> kind) {
+            File root = LDLib2.getAssetsDir();
+            if (kind.fileType() == null || !serves.test(kind) || !root.isDirectory()) {
+                return java.util.List.of();
+            }
+            String suffix = "." + kind.fileType() + ".nbt";
+            java.util.List<String> refs = new java.util.ArrayList<>();
+            try (var files = java.nio.file.Files.walk(root.toPath())) {
+                files.filter(path -> path.getFileName().toString().endsWith(suffix)).forEach(path -> {
+                    String ref = refFor(path.toFile());
+                    if (ref != null) {
+                        refs.add(ref);
+                    }
+                });
+            } catch (IOException | java.io.UncheckedIOException e) {
+                EntityStudio.LOGGER.warn("[es] could not list the {} assets", kind.fileType(), e);
+            }
+            return refs;
+        }
     }
 
     /**

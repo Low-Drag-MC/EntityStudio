@@ -177,6 +177,12 @@ public final class GasExample {
     public static final float CHANNEL_SECONDS = 1.5f;
     /** What the cooldown effect grants — being on cooldown is holding it. */
     public static final String ARCANE_COOLDOWN_TAG = "cooldown.arcane";
+    /**
+     * The bolt's two cues, for whatever notify a project answers them with: the spend as it is paid, and the cooldown
+     * for as long as it lasts.
+     */
+    public static final String ARCANE_CAST_CUE = "gameplaycue.arcane.cast";
+    public static final String ARCANE_COOLING_CUE = "gameplaycue.arcane.cooling";
     /** Held while the bolt winds up: an activation-owned tag, which other players are told of. */
     public static final String CHANNELING_TAG = "state.channeling";
     public static final String ARCANE_TAG = "ability.arcane";
@@ -411,7 +417,11 @@ public final class GasExample {
         return set;
     }
 
-    /** What one bolt costs. ⚠️ An additive row, which is the only kind a cost is checked by before it is paid. */
+    /**
+     * What one bolt costs. ⚠️ An additive row, which is the only kind a cost is checked by before it is paid. Its cue
+     * ({@value #ARCANE_CAST_CUE}) is the spend, executed: played by the caster as it predicts the cast, and by everyone
+     * else when the server's comes — once each (doc 33 §28).
+     */
     private static EffectDocument arcaneCost() {
         EffectDocument document = new EffectDocument();
         EffectDocument.Row row = new EffectDocument.Row();
@@ -419,10 +429,17 @@ public final class GasExample {
         row.op = ModOp.ADD_BASE;
         row.value = -MANA_PER_CAST;
         document.rows().add(row);
+        EffectDocument.CueRow cue = new EffectDocument.CueRow();
+        cue.tags.set(GameplayTagContainer.parse(ARCANE_CAST_CUE));
+        cue.magnitudeAttribute = MANA;
+        document.cueRows().add(cue);
         return document;
     }
 
-    /** The cooldown: an effect that lasts and grants {@value #ARCANE_COOLDOWN_TAG} — Unreal's shape exactly. */
+    /**
+     * The cooldown: an effect that lasts and grants {@value #ARCANE_COOLDOWN_TAG} — Unreal's shape exactly. Its cue
+     * ({@value #ARCANE_COOLING_CUE}) is on for as long as the bolt cools down.
+     */
     private static EffectDocument arcaneCooldown() {
         EffectDocument document = new EffectDocument();
         document.setDuration(EffectDuration.HAS_DURATION);
@@ -431,6 +448,9 @@ public final class GasExample {
         granted.kind = EffectComponents.GrantTagsToTarget.KIND;
         granted.tags.set(GameplayTagContainer.parse(ARCANE_COOLDOWN_TAG));
         document.componentRows().add(granted);
+        EffectDocument.CueRow cue = new EffectDocument.CueRow();
+        cue.tags.set(GameplayTagContainer.parse(ARCANE_COOLING_CUE));
+        document.cueRows().add(cue);
         return document;
     }
 

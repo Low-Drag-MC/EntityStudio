@@ -9,7 +9,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -72,6 +75,30 @@ public final class ClientFxPlayback implements FxPlayback {
         }
         return FxSpawns.spawn(level, fx, anchor, attached, offset, rotationDegrees, scale,
                 new PhotonFxSource.Script(tag == null ? "" : tag), tree);
+    }
+
+    @Override
+    @Nullable
+    public FxHandle spawnAtLocation(PrefabInstance tree, String fx, Vec3 position, Vector3f normal, Vector3f offset,
+                                    Vector3f rotationDegrees, Vector3f scale, String tag) {
+        // the FX's up turned out of the surface — Unreal's ImpactNormal.Rotation() turns its forward, which is ours up
+        Quaternionf facing = normal.lengthSquared() > 1.0e-8f
+                ? new Quaternionf().rotationTo(0f, 1f, 0f, normal.x, normal.y, normal.z) : new Quaternionf();
+        Matrix4f place = new Matrix4f().translation((float) position.x, (float) position.y, (float) position.z)
+                .rotate(facing);
+        FxAnchor anchor = new FxAnchor() {
+            @Override
+            public boolean world(Matrix4f dest, float partialTicks) {
+                dest.set(place);
+                return true;
+            }
+
+            @Override
+            public boolean alive() {
+                return true;
+            }
+        };
+        return spawn(tree, fx, anchor, false, offset, rotationDegrees, scale, tag);
     }
 
     @Override

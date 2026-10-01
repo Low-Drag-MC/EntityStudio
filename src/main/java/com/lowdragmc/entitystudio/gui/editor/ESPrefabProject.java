@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TargetingPresetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.GameplayCueResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
@@ -113,6 +114,7 @@ public class ESPrefabProject implements IProject {
                 AttributeSetResource.INSTANCE,
                 CalculationResource.INSTANCE,
                 TargetingPresetResource.INSTANCE,
+                GameplayCueResource.INSTANCE,
                 // ⚠️ LDLib2's own, like ColorsResource — not an EntityStudio asset type. A UITemplate is
                 // already browsable, serialisable and network-coded, and LDLib2 ships the designer that
                 // authors one. Doc 40 §2.

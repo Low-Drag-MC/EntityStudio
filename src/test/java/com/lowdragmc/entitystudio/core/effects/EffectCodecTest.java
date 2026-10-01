@@ -32,6 +32,28 @@ class EffectCodecTest {
         assertEquals(written, read);
     }
 
+    /** Its cues and their two switches (doc 33 §28) — and the switches' defaults leave nothing in the file. */
+    @Test
+    void theCuesSurviveTheRoundTrip() {
+        EffectDef written = EffectDef.builder("es:shiny").lasting(4f)
+                .cue(new EffectCue(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse(
+                        "gameplaycue.shiny,gameplaycue.sparkle"),
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH), 1f, 5f))
+                .cue(EffectCue.of(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("gameplaycue.hum")))
+                .requireModifierSuccessToTriggerCues(false).suppressStackingCues(true)
+                .build();
+        EffectDef read = EffectCodec.read("es:shiny", EffectCodec.write(written));
+        assertEquals(written, read);
+        assertEquals(0.5f, read.cues().getFirst().normalizeLevel(3f), EPS);
+
+        CompoundTag plain = EffectCodec.write(EffectDef.builder("es:plain").lasting(4f).build());
+        assertFalse(plain.contains("cues") || plain.contains("requireModifierSuccessToTriggerCues")
+                || plain.contains("suppressStackingCues"), plain.toString());
+        EffectDef defaults = EffectCodec.read("es:plain", plain);
+        assertTrue(defaults.requireModifierSuccessToTriggerCues(), "on unless the file says off, as Unreal's is");
+        assertFalse(defaults.suppressStackingCues());
+    }
+
     /**
      * The four components that act on the body (doc 33 §26) survive a save with every field set — a grant's level
      * curve, its input and its removal policy among them, which a list of ability names used to drop.

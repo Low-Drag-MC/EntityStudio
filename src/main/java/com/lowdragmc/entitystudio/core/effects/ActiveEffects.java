@@ -9,7 +9,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.LongSupplier;
 
 /**
@@ -159,6 +161,26 @@ public final class ActiveEffects {
          */
         default void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {
         }
+
+        /**
+         * One event for the effect's cues — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}
+         * ({@code AbilitySystemComponent.cpp:1442-1491}), told once per event: the listener plays each of
+         * {@link EffectDef#cues()} once. Only for an effect that has cues.
+         *
+         * <p>Where Unreal invokes it: going on and waking ({@link GameplayCueEvent#ON_ACTIVE} then
+         * {@link GameplayCueEvent#WHILE_ACTIVE}), coming off and going to sleep ({@link GameplayCueEvent#REMOVED}),
+         * an instant effect and each periodic tick ({@link GameplayCueEvent#EXECUTED}, when
+         * {@link EffectDef#requireModifierSuccessToTriggerCues()} lets it through), a stack landing on one already
+         * here (the first two again, unless {@link EffectDef#suppressStackingCues()}). A client's copy hears its own
+         * going on and coming off — when it arrived new, and after the rest of its list ({@link #flushMirrorCues}).
+         *
+         * @param modified what this application or execution did to each attribute, by id — a cue's raw magnitude
+         * @param sent     ⚠️ whether this is one the copies cannot see for themselves — an execution, a stack landing
+         *                 again — which Unreal's authority multicasts ({@code AbilitySystemComponent.cpp:1127-1143},
+         *                 {@code GameplayEffect.cpp:3349-3354}); the rest every copy derives from the effect list
+         */
+        default void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
+        }
     }
 
     private static final Listener NO_LISTENER = new Listener() {
@@ -296,7 +318,7 @@ public final class ActiveEffects {
             // ⚠️ The spec's count, not one: an instant effect applied at three stacks is three times
             // the modifier, which is what Unreal's execution does too — both of its execute paths
             // read GetModifierMagnitude(idx), and that factors the stack count in.
-            execute(spec, spec.stacks());
+            executeAndCue(spec, spec.stacks());
             for (EffectComponent component : def.components()) {
                 component.onExecuted(target, spec);
             }
@@ -311,6 +333,14 @@ public final class ActiveEffects {
             int handle = stackOnto(existing, spec);
             if (predicting != null && existing.stacks() > before) {
                 predicting.stacked(existing, existing.stacks() - before);
+            }
+            // the cues again, as the stack lands — Unreal's re-trigger (AbilitySystemComponent.cpp:1123-1143): the
+            // copies have no way to see it, so it is sent
+            if (handle >= 0 && !def.suppressStackingCues() && !existing.isInhibited() && !existing.isCueless()
+                    && existing.stacks() >= spec.stacks()) {
+                Map<String, Float> modified = modifiedBy(existing);
+                cue(existing.spec(), GameplayCueEvent.ON_ACTIVE, modified, true);
+                cue(existing.spec(), GameplayCueEvent.WHILE_ACTIVE, modified, true);
             }
             if (handle >= 0) {
                 // the effect's own spec, with the stacks it has now — Unreal's OurCopyOfSpec (AbilitySystemComponent.cpp:1087)
@@ -331,6 +361,10 @@ public final class ActiveEffects {
         // later application respects.
         effect.setStacks(capStacks(def, spec.stacks()));
         effect.setPredicted(predicting != null);
+        // ⚠️⚠️ A predicted instant effect plays its execution and nothing else: Unreal holds it with OnActive and
+        // WhileActive off (GameplayEffect.cpp:4555-4557) — and then plays Removed when the key takes it back, for a
+        // cue that never went on (:4852-4866). That last is not copied.
+        effect.setCueless(predicting != null && def.duration() == EffectDuration.INSTANT);
         active.add(effect);
         if (predicting != null) {
             predicting.added(effect);
@@ -343,7 +377,12 @@ public final class ActiveEffects {
             allowed &= component.onAdded(target, effect);
         }
         if (allowed) {
-            wake(effect);
+            wake(effect, true);
+            // the execution a predicted instant effect stands in for — Unreal's bTreatAsInfiniteDuration branch
+            // (AbilitySystemComponent.cpp:1148-1156), ungated: nothing executed to gate it on
+            if (effect.isCueless() && !effect.isRemoved()) {
+                cue(effect.spec(), GameplayCueEvent.EXECUTED, modifiedBy(effect), true);
+            }
             // ⚠️ Not for one that came off while it went on: Unreal's runs next tick, against a handle that by then
             // names nothing (GameplayEffect.cpp:4500-4503, :3376-3381) — a poison cured as it lands does not bite.
             // And a period's own execution, told as every later one is: Unreal's is ExecutePeriodicEffect
@@ -391,6 +430,106 @@ public final class ActiveEffects {
             } else {
                 target.removeTag(tag, 1);
             }
+        }
+    }
+
+    // ---- cues ----
+
+    /**
+     * Holds or lets go of the effect's cue tags while it is awake — Unreal's pseudo-{@code AddGameplayCue}
+     * ({@code UpdateTagMap(Cue.GameplayCueTags, ±1)}, {@code GameplayEffect.cpp:4724}, {@code :5038}): the body holds
+     * {@code GameplayCue.Poison} while the poison is on it, which is what lets a looping notify keep going when one of
+     * two effects that play it comes off.
+     */
+    private void grantCueTags(ActiveEffect effect, boolean grant) {
+        if (effect.isCueless()) {
+            return;
+        }
+        for (EffectCue cue : effect.def().cues()) {
+            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : cue.tags()) {
+                if (grant) {
+                    target.addTag(tag, 1);
+                } else {
+                    target.removeTag(tag, 1);
+                }
+            }
+        }
+    }
+
+    private void cue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
+        if (!spec.def().cues().isEmpty()) {
+            listener.gameplayCue(spec, event, modified, sent);
+        }
+    }
+
+    /**
+     * One of an active effect's own: what every copy sees for itself. Nothing for a predicted instant effect, or for a
+     * prediction the authority's copy has taken over — the cue goes on under that copy, and comes off with it (Unreal's
+     * {@code HasReceivedEffectWithPredictedKey}, {@code GameplayEffect.cpp:4852-4866}).
+     */
+    private void cue(ActiveEffect effect, GameplayCueEvent event, Map<String, Float> modified) {
+        if (!effect.isCueless() && !effect.cuesHandedOver()) {
+            cue(effect.spec(), event, modified, false);
+        }
+    }
+
+    private void cueCameOff(ActiveEffect effect) {
+        if (!effect.def().cues().isEmpty()) {
+            cue(effect, GameplayCueEvent.REMOVED, modifiedBy(effect));
+        }
+    }
+
+    /**
+     * What a lasting effect does to each attribute, for one stack — what Unreal builds its {@code ModifiedAttributes}
+     * from for a cue ({@code GameplayEffect.cpp:4390-4421}).
+     */
+    private static Map<String, Float> modifiedBy(ActiveEffect effect) {
+        List<EffectModifier> rows = effect.def().modifiers();
+        float[] single = effect.evaluatedMagnitudes();
+        if (rows.isEmpty() || single == null || effect.def().cues().isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Float> totals = new HashMap<>();
+        for (int i = 0; i < rows.size() && i < single.length; i++) {
+            if (!Float.isNaN(single[i])) {
+                totals.merge(rows.get(i).attribute().id(), single[i], Float::sum);
+            }
+        }
+        return totals;
+    }
+
+    /**
+     * One execution, and its cues — Unreal's gate ({@code GameplayEffect.cpp:3331-3357}): played when the effect has
+     * nothing to execute, or does not ask for success, or something it did landed; never when a calculation played them
+     * itself.
+     *
+     * <p>⚠️ After the effects its executions brought along, where Unreal plays them just before: those go on inside the
+     * execution here, ahead of the damage they belong with ({@link #runExecutions}).
+     */
+    private void executeAndCue(EffectSpec spec, int stacks) {
+        Executed done = execute(spec, stacks);
+        EffectDef def = spec.def();
+        if (def.cues().isEmpty() || done.cuesHandledManually) {
+            return;
+        }
+        boolean hasWork = !def.modifiers().isEmpty() || !def.executions().isEmpty();
+        if (!hasWork || !def.requireModifierSuccessToTriggerCues() || done.landed) {
+            cue(spec, GameplayCueEvent.EXECUTED, done.modified, true);
+        }
+    }
+
+    /**
+     * What one execution did, for its cues — Unreal's {@code ModifierSuccessfullyExecuted},
+     * {@code GameplayCuesWereManuallyHandled} and the spec's {@code ModifiedAttributes} for that execution.
+     */
+    private static final class Executed {
+        boolean landed;
+        boolean cuesHandledManually;
+        final Map<String, Float> modified = new HashMap<>(2);
+
+        void wrote(String attribute, float magnitude) {
+            landed = true;
+            modified.merge(attribute, magnitude, Float::sum);
         }
     }
 
@@ -690,7 +829,7 @@ public final class ActiveEffects {
         // what the receiver holds now, for this execution's requirements — Unreal captures them for each
         // (GameplayEffect.cpp:3226-3227)
         effect.spec().captureTargetTags(target.ownedTags());
-        execute(effect.spec(), effect.stacks());
+        executeAndCue(effect.spec(), effect.stacks());
         for (EffectComponent component : effect.def().components()) {
             component.onExecuted(target, effect.spec());
         }
@@ -780,12 +919,17 @@ public final class ActiveEffects {
             return false;
         }
         effect.markRemoved();
-        if (!effect.isInhibited()) {
+        boolean awake = !effect.isInhibited();
+        if (awake) {
             removeModifiers(effect);
             grantDynamicTags(effect, false);
+            grantCueTags(effect, false);
         }
         for (EffectComponent component : effect.def().components()) {
             component.onRemoved(target, effect);
+        }
+        if (awake) {
+            cueCameOff(effect);
         }
         tellRemoved(effect, EffectRemovalInfo.of(effect, premature, predictionRejected));
         // what a removal brings is the authority's to apply (AdditionalEffectsGameplayEffectComponent.cpp:15)
@@ -842,6 +986,11 @@ public final class ActiveEffects {
         effect.rememberReplicated(stacks, durationSeconds, startTick);
         effect.restartDuration(durationSeconds, startTick);
         effect.setEvaluatedMagnitudes(evaluated);
+        // its cues wait for the rest of the list (flushMirrorCues): OnActive only for one that is new, and neither for
+        // one this copy already plays as a prediction — Unreal's PostReplicatedAdd (GameplayEffect.cpp:2825-2862)
+        boolean predictedHere = handOverPrediction(spec.def());
+        boolean fresh = Math.abs(clock.getAsLong() - startTick) < FRESH_CUE_TICKS;
+        effect.setPendingCues(!predictedHere && fresh, !predictedHere);
         active.add(effect);
         boolean allowed = true;
         for (EffectComponent component : spec.def().components()) {
@@ -849,11 +998,62 @@ public final class ActiveEffects {
         }
         // Unreal's PostReplicatedAdd goes through the same add (GameplayEffect.cpp:2885)
         if (allowed) {
-            wake(effect);
+            wake(effect, false);
         } else {
             effect.setInhibited(true);
         }
         return effect;
+    }
+
+    /**
+     * How new a copy has to be for this copy to have seen it go on — Unreal's {@code MAX_DELTA_TIME} of three seconds
+     * ({@code GameplayEffect.cpp:2842}); older is a body that came into view with it on, and only hears it is on.
+     */
+    private static final long FRESH_CUE_TICKS = 60L;
+
+    /**
+     * Whether this copy holds a prediction of {@code def} whose cues the authority's copy now takes over — and if so,
+     * marks it, so that its going takes nothing off.
+     *
+     * <p>⚠️ Matched by the effect, where Unreal matches the prediction key ({@code HasPredictedEffectWithPredictedKey},
+     * {@code GameplayEffect.cpp:2826-2835}): a copy here does not carry the key it was predicted under.
+     */
+    private boolean handOverPrediction(EffectDef def) {
+        for (ActiveEffect held : active) {
+            if (held.isPredicted() && !held.isMirror() && !held.isRemoved() && !held.isCueless()
+                    && !held.cuesHandedOver() && held.def().id().equals(def.id())) {
+                held.handOverCues();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Plays the cues of the copies the last list brought, now that all of it is in and each knows whether it is
+     * inhibited — Unreal's {@code HandleDeferredGameplayCues} after {@code PostReplicatedReceive}
+     * ({@code GameplayEffect.cpp:5271-5309}). Whoever reads the list calls it after.
+     */
+    public void flushMirrorCues() {
+        for (ActiveEffect effect : List.copyOf(active)) {
+            if (!effect.isMirror() || effect.isRemoved()
+                    || !(effect.pendingOnActiveCue() || effect.pendingWhileActiveCue())) {
+                continue;
+            }
+            boolean onActive = effect.pendingOnActiveCue();
+            boolean whileActive = effect.pendingWhileActiveCue();
+            effect.setPendingCues(false, false);
+            if (effect.isInhibited()) {
+                continue;   // its waking plays them, when it wakes
+            }
+            Map<String, Float> modified = modifiedBy(effect);
+            if (onActive) {
+                cue(effect.spec(), GameplayCueEvent.ON_ACTIVE, modified, false);
+            }
+            if (whileActive) {
+                cue(effect.spec(), GameplayCueEvent.WHILE_ACTIVE, modified, false);
+            }
+        }
     }
 
     /**
@@ -905,12 +1105,21 @@ public final class ActiveEffects {
             return false;
         }
         effect.markRemoved();
-        if (!effect.isInhibited()) {
+        boolean awake = !effect.isInhibited();
+        if (awake) {
             removeModifiers(effect);
             grantDynamicTags(effect, false);
+            grantCueTags(effect, false);
         }
         for (EffectComponent component : effect.def().components()) {
             component.onRemoved(target, effect);
+        }
+        // Unreal's PreReplicatedRemove plays it for a copy that is awake (GameplayEffect.cpp:2799) — but not for one
+        // whose cues were still waiting: it never played them
+        boolean played = !(effect.pendingOnActiveCue() || effect.pendingWhileActiveCue());
+        effect.setPendingCues(false, false);
+        if (awake && played) {
+            cueCameOff(effect);
         }
         // ⚠️ Never premature: the copy comes off when the authority's does and never learns why — Unreal's client
         // copy only calls it premature with a duration timer, which a client never sets (GameplayEffect.cpp:2767-2802)
@@ -930,11 +1139,19 @@ public final class ActiveEffects {
             effect.setInhibited(true);
             removeModifiers(effect);
             grantDynamicTags(effect, false);
+            grantCueTags(effect, false);
             for (EffectComponent component : effect.def().components()) {
                 component.onInhibitionChanged(target, effect, true);
             }
+            // asleep, its cues come off as if it had (AbilitySystemComponent.cpp:381-384) — unless a copy's had not
+            // been played yet
+            boolean played = !(effect.pendingOnActiveCue() || effect.pendingWhileActiveCue());
+            effect.setPendingCues(false, false);
+            if (played) {
+                cueCameOff(effect);
+            }
         } else {
-            wake(effect);
+            wake(effect, true);
         }
         // not for one its waking took off — Unreal tells only an effect that is not pending removal
         // (AbilitySystemComponent.cpp:392)
@@ -960,17 +1177,24 @@ public final class ActiveEffects {
      * on and came off. Inside, the cure's own graph reads it as still on until the application gets back here, where
      * Unreal's reads it gone at once.
      */
-    private void wake(ActiveEffect effect) {
+    private void wake(ActiveEffect effect, boolean cues) {
         effect.setGoingOn(true);
         try {
             effect.setInhibited(false);
             addModifiers(effect);
             grantDynamicTags(effect, true);
+            grantCueTags(effect, true);
             for (EffectComponent component : effect.def().components()) {
                 component.onInhibitionChanged(target, effect, false);
             }
         } finally {
             effect.setGoingOn(false);
+        }
+        // its cues, before the body hears it was added — Unreal's order (GameplayEffect.cpp:4709-4740)
+        if (cues) {
+            Map<String, Float> modified = modifiedBy(effect);
+            cue(effect, GameplayCueEvent.ON_ACTIVE, modified);
+            cue(effect, GameplayCueEvent.WHILE_ACTIVE, modified);
         }
         listener.added(effect);
         if (effect.removalAsked()) {
@@ -1115,7 +1339,8 @@ public final class ActiveEffects {
      * instant application that happens to repeat, which is why a damage-over-time takes health
      * permanently rather than holding a modifier that would vanish when it expired.
      */
-    private void execute(EffectSpec spec, int stacks) {
+    private Executed execute(EffectSpec spec, int stacks) {
+        Executed done = new Executed();
         AttributeContainer attributes = target.attributes();
         for (EffectModifier modifier : spec.def().modifiers()) {
             String id = modifier.attribute().id();
@@ -1137,8 +1362,9 @@ public final class ActiveEffects {
             // anyone in the aggro table. Damage is the meta-attribute path, and the whole reason
             // that path exists is that these are two different things (doc 33 §17.4).
             writeBase(spec, id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude), true);
+            done.wrote(id, magnitude);
         }
-        boolean saidShove = mentionsKnockback(spec.def()) | runExecutions(spec, stacks);
+        boolean saidShove = mentionsKnockback(spec.def()) | runExecutions(spec, stacks, done);
         // ⚠️ After both, and once: the modifiers and the executions may each have written a meta
         // attribute, and what they add up to is the number that becomes a change to health.
         //
@@ -1171,6 +1397,7 @@ public final class ActiveEffects {
         } finally {
             target.finishMetaPass();
         }
+        return done;
     }
 
     /**
@@ -1240,7 +1467,7 @@ public final class ActiveEffects {
      * already moved. "Set armour to 0, then compute damage" is one effect because of it, and
      * running executions first would make that pair silently mean nothing.
      */
-    private boolean runExecutions(EffectSpec spec, int stacks) {
+    private boolean runExecutions(EffectSpec spec, int stacks, Executed done) {
         AttributeContainer attributes = target.attributes();
         GameplayTagContainer sourceTags = sourceTags(spec);
         // ⚠️ Whether any formula had an opinion about the shove — see mentionsKnockback for why a
@@ -1263,6 +1490,7 @@ public final class ActiveEffects {
                     continue;
                 }
                 triggerConditional = output.shouldTriggerConditionalEffects();
+                done.cuesHandledManually |= output.areGameplayCuesHandledManually();
                 boolean scale = !output.isStackCountHandledManually();
                 for (ExecutionOutput.Modifier emitted : output.modifiers()) {
                     String id = emitted.attribute().id();
@@ -1274,6 +1502,7 @@ public final class ActiveEffects {
                             : emitted.magnitude();
                     writeBase(spec, id, EffectApplication.applyToBase(attributes.base(id), emitted.op(), magnitude),
                             false);
+                    done.wrote(id, magnitude);
                 }
             }
             if (triggerConditional) {

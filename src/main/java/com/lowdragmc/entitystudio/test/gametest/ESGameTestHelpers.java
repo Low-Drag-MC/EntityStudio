@@ -777,6 +777,29 @@ public final class ESGameTestHelpers {
         return ESAssets.builder().source(AssetSource.of(kind, lookup)).source(asSource(inner)).build();
     }
 
+    /**
+     * Runs {@code body} once every chunk under the test's structure takes entities.
+     *
+     * <p>⚠️ A test placed far out in a big batch can start a tick before its chunks are entity-ticking, and a body
+     * spawned then is in no lookup and no scan: the collision tests' "scanned false … counted by the level false, its
+     * chunk entity-ticking false" (2026-10-01/02, seen only at eleven million blocks out, never alone).
+     */
+    public static void whenEntitiesTick(GameTestHelper helper, Runnable body) {
+        var level = helper.getLevel();
+        var bounds = helper.getBounds();
+        boolean ready = true;
+        for (int x = ((int) Math.floor(bounds.minX)) >> 4; x <= ((int) Math.floor(bounds.maxX)) >> 4 && ready; x++) {
+            for (int z = ((int) Math.floor(bounds.minZ)) >> 4; z <= ((int) Math.floor(bounds.maxZ)) >> 4 && ready; z++) {
+                ready = level.isPositionEntityTicking(new net.minecraft.core.BlockPos(x << 4, (int) bounds.minY, z << 4));
+            }
+        }
+        if (ready) {
+            body.run();
+        } else {
+            helper.runAfterDelay(1, () -> whenEntitiesTick(helper, body));
+        }
+    }
+
     /** A whole library as one source — for a test library composed in front of another. */
     public static AssetSource asSource(ESAssets library) {
         return new AssetSource() {
@@ -784,6 +807,11 @@ public final class ESGameTestHelpers {
             @Override
             public <T> T find(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<T> kind, String ref) {
                 return library.get(kind, ref);
+            }
+
+            @Override
+            public java.util.List<String> refs(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind<?> kind) {
+                return library.refs(kind);
             }
         };
     }

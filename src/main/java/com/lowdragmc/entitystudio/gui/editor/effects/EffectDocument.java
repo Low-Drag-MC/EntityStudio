@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
@@ -122,6 +123,29 @@ public class EffectDocument implements IConfigurable {
         }
     }
 
+    /** One cue line — see {@link EffectCue}. Mutable for the same reason a {@link Row} is. */
+    public static class CueRow {
+        public final GameplayTagContainer tags = new GameplayTagContainer();
+        public String magnitudeAttribute = "";
+        public float minLevel;
+        public float maxLevel;
+
+        public CueRow() {
+        }
+
+        public CueRow(EffectCue cue) {
+            this.tags.set(cue.tags());
+            this.magnitudeAttribute = cue.magnitudeAttribute().id();
+            this.minLevel = cue.minLevel();
+            this.maxLevel = cue.maxLevel();
+        }
+
+        public EffectCue toCue() {
+            return new EffectCue(GameplayTagContainer.of(tags.explicit()).immutable(),
+                    AttributeRef.of(magnitudeAttribute), minLevel, maxLevel);
+        }
+    }
+
     private EffectDuration duration = EffectDuration.INSTANT;
     private float durationSeconds = 5f;
     private float period;
@@ -142,6 +166,10 @@ public class EffectDocument implements IConfigurable {
     private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
     /** ⚠️ True, as Unreal's is — see {@link EffectDef#factorInStackCount()}. */
     private boolean factorInStackCount = true;
+    private final List<CueRow> cueRows = new ArrayList<>();
+    /** ⚠️ True, as Unreal's is — see {@link EffectDef#requireModifierSuccessToTriggerCues()}. */
+    private boolean requireModifierSuccessToTriggerCues = true;
+    private boolean suppressStackingCues;
 
     public EffectDocument() {
     }
@@ -168,6 +196,11 @@ public class EffectDocument implements IConfigurable {
         document.stackPeriod = def.stackPeriod();
         document.stackExpiration = def.stackExpiration();
         document.factorInStackCount = def.factorInStackCount();
+        for (EffectCue cue : def.cues()) {
+            document.cueRows.add(new CueRow(cue));
+        }
+        document.requireModifierSuccessToTriggerCues = def.requireModifierSuccessToTriggerCues();
+        document.suppressStackingCues = def.suppressStackingCues();
         return document;
     }
 
@@ -213,6 +246,10 @@ public class EffectDocument implements IConfigurable {
         return executionRows;
     }
 
+    public List<CueRow> cueRows() {
+        return cueRows;
+    }
+
     /** @param id the asset's name, which the file carries and the document does not */
     public EffectDef toDef(String id) {
         List<EffectModifier> modifiers = new ArrayList<>(rows.size());
@@ -242,6 +279,11 @@ public class EffectDocument implements IConfigurable {
             // which is what a row an author added and changed their mind about comes to.
             builder.execution(row.toDef());
         }
+        for (CueRow row : cueRows) {
+            builder.cue(row.toCue());   // one with no tags is dropped by the def, as an empty modifier is
+        }
+        builder.requireModifierSuccessToTriggerCues(requireModifierSuccessToTriggerCues)
+                .suppressStackingCues(suppressStackingCues);
         return builder.build();
     }
 
@@ -334,6 +376,31 @@ public class EffectDocument implements IConfigurable {
                         () -> factorInStackCount, value -> factorInStackCount = value, true, true)));
         father.addConfigurators(stack);
 
+        // what it looks like: Unreal's GameplayCues category — the list, and its two switches
+        ConfiguratorGroup looks = tipped("es.effect.cues_group.tips",
+                new ConfiguratorGroup("es.effect.cues_group", true));
+        ArrayConfiguratorGroup<CueRow> cues = tipped("es.effect.cues.tips",
+                new ArrayConfiguratorGroup<>("es.effect.cues", false, () -> cueRows, this::cueRow, true));
+        cues.setAddDefault(CueRow::new);
+        cues.setCanAdd(true);
+        cues.setCanRemove(true);
+        cues.setCanReorder(true);
+        cues.setOnUpdate(list -> {
+            cueRows.clear();
+            cueRows.addAll(list);
+        });
+        cues.addButton.setId("es_effect_cue_add");
+        cues.removeButton.setId("es_effect_cue_remove");
+        looks.addConfigurators(cues);
+        looks.addConfigurators(tipped("es.effect.require_modifier_success_to_trigger_cues.tips",
+                new BooleanConfigurator("es.effect.require_modifier_success_to_trigger_cues",
+                        () -> requireModifierSuccessToTriggerCues,
+                        value -> requireModifierSuccessToTriggerCues = value, true, true)));
+        looks.addConfigurators(tipped("es.effect.suppress_stacking_cues.tips",
+                new BooleanConfigurator("es.effect.suppress_stacking_cues",
+                        () -> suppressStackingCues, value -> suppressStackingCues = value, false, true)));
+        father.addConfigurators(looks);
+
         ArrayConfiguratorGroup<EffectComponentRow> parts = tipped("es.effect.components.tips",
                 new ArrayConfiguratorGroup<>(
                         "es.effect.components", true, () -> componentRows,
@@ -366,6 +433,33 @@ public class EffectDocument implements IConfigurable {
         executions.addButton.setId("es_effect_execution_add");
         executions.removeButton.setId("es_effect_execution_remove");
         father.addConfigurators(executions);
+    }
+
+    /** One cue's row: its tags, the attribute its raw magnitude reads, and the level range. */
+    private Configurator cueRow(Supplier<CueRow> get, Consumer<CueRow> set) {
+        ConfiguratorGroup row = new ConfiguratorGroup("", false);
+        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator
+                .of("es.effect.cue_tags", () -> get.get().tags, value -> set.accept(get.get()), true)
+                .setTips("es.effect.cue_tags.tips"));
+        row.addConfigurators(new AttributeConfigurator("es.effect.cue_magnitude_attribute",
+                () -> get.get().magnitudeAttribute,
+                id -> {
+                    get.get().magnitudeAttribute = id == null ? "" : id;
+                    set.accept(get.get());
+                }, true, true).setTips("es.effect.cue_magnitude_attribute.tips"));
+        row.addConfigurators(new NumberConfigurator("es.effect.cue_min_level",
+                () -> get.get().minLevel,
+                value -> {
+                    get.get().minLevel = value.floatValue();
+                    set.accept(get.get());
+                }, 0f, true).setTips("es.effect.cue_min_level.tips"));
+        row.addConfigurators(new NumberConfigurator("es.effect.cue_max_level",
+                () -> get.get().maxLevel,
+                value -> {
+                    get.get().maxLevel = value.floatValue();
+                    set.accept(get.get());
+                }, 0f, true).setTips("es.effect.cue_max_level.tips"));
+        return row;
     }
 
     /**

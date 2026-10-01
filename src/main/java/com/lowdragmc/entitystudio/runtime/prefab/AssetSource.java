@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.function.Function;
 
 /**
@@ -15,6 +16,14 @@ public interface AssetSource {
     /** The asset {@code ref} names, or null when this source has none of that kind. Never given a blank ref. */
     @Nullable
     <T> T find(ESAssetKind<T> kind, String ref);
+
+    /**
+     * Every reference this source answers for {@code kind} — for what is found by something other than its reference,
+     * as a cue notify is found by its tag. None for a source that cannot list what it holds.
+     */
+    default List<String> refs(ESAssetKind<?> kind) {
+        return List.of();
+    }
 
     /** A source of one kind. */
     static <T> AssetSource of(ESAssetKind<T> kind, Function<String, ? extends T> lookup) {

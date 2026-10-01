@@ -94,6 +94,20 @@ public final class EditorAssetBridge {
             SourceCache.init();
             return AssetPickers.find(kind, ref);
         }
+
+        @Override
+        public java.util.List<String> refs(ESAssetKind<?> kind) {
+            var resource = AssetPickers.resourceOf(kind);
+            if (resource == null) {
+                return java.util.List.of();
+            }
+            SourceCache.init();
+            java.util.List<String> refs = new java.util.ArrayList<>();
+            for (var entry : AssetLookup.listRefs(resource)) {
+                refs.add(entry.getKey());
+            }
+            return refs;
+        }
     }
 
     // ---- inspector rows ----
@@ -156,6 +170,9 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.INPUT_ACTION, InputActionResource.INSTANCE, ref -> Icons.LEFT_CLICK);
         AssetPickers.register(ESAssetKinds.INPUT_CONTEXT, InputContextResource.INSTANCE, ref -> Icons.WIDGET_SETTING);
         AssetPickers.register(ESAssetKinds.TARGETING_PRESET, TargetingPresetResource.INSTANCE, ref -> Icons.FILTER);
+        AssetPickers.register(ESAssetKinds.GAMEPLAY_CUE, GameplayCueResource.INSTANCE,
+                com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument.class,
+                (ref, document) -> document.toDef(), ref -> Icons.EYE);
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.MONTAGE, MontageResource.INSTANCE, ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> Icons.NODE);

@@ -34,6 +34,14 @@ public interface FxPlayback {
     FxHandle spawnAtBone(ESObject body, String bone, String fx, boolean attached, Vector3f offset,
                          Vector3f rotationDegrees, Vector3f scale, String tag);
 
+    /**
+     * Plays {@code fx} at a place in the tree's world, for the tree — Unreal's {@code SpawnSystemAtLocation}: it stays
+     * there. {@code normal} turns the FX's up out of a surface; zero leaves it upright. Null as above.
+     */
+    @Nullable
+    FxHandle spawnAtLocation(PrefabInstance tree, String fx, net.minecraft.world.phys.Vec3 position, Vector3f normal,
+                             Vector3f offset, Vector3f rotationDegrees, Vector3f scale, String tag);
+
     /** The effects a notify with this label started on the tree and still playing. */
     List<FxHandle> ofNotify(PrefabInstance tree, String label);
 

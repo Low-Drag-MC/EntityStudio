@@ -32,8 +32,10 @@ import com.lowdragmc.entitystudio.core.effects.ActiveEffects;
 import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
@@ -55,9 +57,12 @@ import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -1082,6 +1087,8 @@ public class AbilitySystemComponent extends ESComponent
         // the vanilla effects its effects hold go with the body that holds them — a body taken off a player must not
         // leave them glowing — and come back if it runs again
         vanillaMobEffects.withdraw();
+        // and what its cues keep playing — a trail left in the air by a body that has gone (Unreal's EndGameplayCuesFor)
+        GameplayCueManager.endCuesFor(this);
         super.onDisable();
     }
 
@@ -2844,6 +2851,104 @@ public class AbilitySystemComponent extends ESComponent
         public void immunityBlocked(EffectSpec blocked, ActiveEffect immunity) {
             AbilitySystemComponent.this.immunityBlocked.broadcast(new ImmunityBlocked(blocked, immunity));
         }
+
+        /**
+         * A server's copy plays nothing and sends what its clients cannot see for themselves; every other copy plays it
+         * — Unreal's {@code InvokeGameplayCueEvent} and its multicasts ({@code AbilitySystemComponent.cpp:1442-1491},
+         * {@code :1652-1658}).
+         */
+        @Override
+        public void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
+            if (!GameplayCueManager.playsOn(AbilitySystemComponent.this)) {
+                if (sent) {
+                    sendCue(spec, event, modified);
+                }
+                return;
+            }
+            if (sent && cuePredictionKey != 0) {
+                // what the server will send back for this prediction, which this copy has played already
+                predictedCues.add(new PredictedCue(spec.def().id(), cuePredictionKey, event, gameTick()));
+            }
+            playCue(spec.def(), spec.level(), spec.context(), event, modified);
+        }
+    }
+
+    // ---- cues (doc 33 §28) ----
+
+    /** The key the application in hand is made under, on the server — what its sent cues carry. */
+    private PredictionKey cueApplyingKey = PredictionKey.NONE;
+    /** The key the prediction in hand is made under, on a client — 0 outside one. */
+    private int cuePredictionKey;
+
+    /** A cue this client played in a prediction, which the server's copy of the same will not play again. */
+    private record PredictedCue(String effect, int key, GameplayCueEvent event, long tick) {
+    }
+
+    private final transient List<PredictedCue> predictedCues = new ArrayList<>(0);
+    /** How long a predicted cue waits for the server's: the round trip, with room. */
+    private static final long PREDICTED_CUE_TICKS = 100L;
+
+    /** Each of the effect's cues, once — Unreal's loop over {@code Spec.Def->GameplayCues}. */
+    private void playCue(EffectDef def, int level, EffectContext context, GameplayCueEvent event,
+                         Map<String, Float> modified) {
+        ESAssets library = assets();
+        for (EffectCue cue : def.cues()) {
+            GameplayCueManager.handle(this, library, cue.tags(), event,
+                    GameplayCueParameters.of(cue, level, context, modified));
+        }
+    }
+
+    /**
+     * To everyone who sees the body — Unreal's {@code NetMulticast_InvokeGameplayCueExecuted_FromSpec} and
+     * {@code …AddedAndWhileActive_FromSpec}: the effect by name, its level, its context and what it did, under the key
+     * it was applied with.
+     */
+    private void sendCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified) {
+        CompoundTag payload = new CompoundTag();
+        Entity host = hostEntity();
+        payload.put("context", GameplayEventWire.writeContext(spec.context(), host == null ? null : host.level()));
+        CompoundTag did = new CompoundTag();
+        modified.forEach(did::putFloat);
+        payload.put("modified", did);
+        PredictionKey key = cueApplyingKey;
+        rpc(MULTICAST_GAMEPLAY_CUE, spec.def().id(), spec.level(), event.ordinal(), payload, key.current(),
+                key.isServerInitiated());
+    }
+
+    private void multicastGameplayCue(String effect, int level, int event, CompoundTag payload, PredictionKey key) {
+        if (isAuthority() || event < 0 || event >= GameplayCueEvent.values().length) {
+            return;   // the server runs its own multicast too, and plays nothing
+        }
+        GameplayCueEvent what = GameplayCueEvent.values()[event];
+        if (key.current() != 0 && !key.isServerInitiated() && takePredictedCue(effect, key.current(), what)) {
+            return;   // played already, as it was predicted — Unreal's IsLocalClientKey check
+        }
+        EffectDef def = resolveEffect(effect);
+        if (def == null) {
+            return;
+        }
+        net.minecraft.world.level.Level world = level();
+        EffectContext context = world == null ? EffectContext.NONE
+                : GameplayEventWire.readContext(payload.getCompound("context"), world);
+        CompoundTag did = payload.getCompound("modified");
+        Map<String, Float> modified = new HashMap<>();
+        for (String attribute : did.getAllKeys()) {
+            modified.put(attribute, did.getFloat(attribute));
+        }
+        playCue(def, level, context, what, modified);
+    }
+
+    private boolean takePredictedCue(String effect, int key, GameplayCueEvent event) {
+        long now = gameTick();
+        predictedCues.removeIf(cue -> now - cue.tick() > PREDICTED_CUE_TICKS);
+        for (java.util.Iterator<PredictedCue> it = predictedCues.iterator(); it.hasNext(); ) {
+            PredictedCue cue = it.next();
+            if (cue.key() == key && cue.event() == event && cue.effect().equals(effect)) {
+                it.remove();
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -2905,7 +3010,14 @@ public class AbilitySystemComponent extends ESComponent
             return key.isValidForMorePrediction() && !isAcknowledged(key.current())
                     ? predictEffect(spec, sourceId, key.current()) : -1;
         }
-        int handle = effects.apply(spec, sourceId);
+        PredictionKey outerKey = cueApplyingKey;
+        cueApplyingKey = key == null ? PredictionKey.NONE : key;
+        int handle;
+        try {
+            handle = effects.apply(spec, sourceId);
+        } finally {
+            cueApplyingKey = outerKey;
+        }
         // ⚠️ Refused or not: a refusal can come after the components acted (another effect removed, an
         // overflow applied), and the list the clients hold is what that left
         markStateDirty();
@@ -2913,6 +3025,16 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private int predictEffect(EffectSpec spec, int sourceId, int key) {
+        int outerKey = cuePredictionKey;
+        cuePredictionKey = key;
+        try {
+            return predictEffectUnder(spec, sourceId, key);
+        } finally {
+            cuePredictionKey = outerKey;
+        }
+    }
+
+    private int predictEffectUnder(EffectSpec spec, int sourceId, int key) {
         return effects.applyPredicted(spec, sourceId, new ActiveEffects.PredictionSink() {
             @Override
             public void added(ActiveEffect effect) {
@@ -5048,8 +5170,14 @@ public class AbilitySystemComponent extends ESComponent
                                 self.clientSetReplicatedEvent(GenericReplicatedEvent.byOrdinal((Integer) args[0]),
                                         (Integer) args[1], key(args[2], args[3]));
                             }
-                        });
+                        })
+                .multicast(MULTICAST_GAMEPLAY_CUE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.INT,
+                                RpcArgTypes.NBT, RpcArgTypes.INT, RpcArgTypes.BOOL),
+                        (self, args, call) -> self.multicastGameplayCue((String) args[0], (Integer) args[1],
+                                (Integer) args[2], (CompoundTag) args[3], key(args[4], args[5])));
     }
+
+    static final String MULTICAST_GAMEPLAY_CUE = "multicast_gameplay_cue";
 
     private TargetDataHandle targetDataArg(Object tag) {
         net.minecraft.world.level.Level level = level();
@@ -5357,6 +5485,8 @@ public class AbilitySystemComponent extends ESComponent
         }
         copies.clear();
         copies.putAll(kept);
+        // the new copies' cues, now that the whole list is in (GameplayEffect.cpp:5271-5309)
+        effects.flushMirrorCues();
     }
 
     /** Unreal's {@code FGameplayEffectContext::NetSerialize}, as {@link GameplayEventWire} already writes it. */

@@ -63,6 +63,24 @@ class EffectDocumentTest {
         assertEquals(original.executions().size(), round.executions().size(), "executions");
     }
 
+    /** Its cues and their two switches (doc 33 §28), field by field — and a cue row with no tags is not saved. */
+    @Test
+    void theCuesSurviveBeingOpenedAndSaved() {
+        EffectDef original = EffectDef.builder("estest:cued").lasting(3f)
+                .cue(new com.lowdragmc.entitystudio.core.effects.EffectCue(
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("gameplaycue.cued"),
+                        com.lowdragmc.entitystudio.core.attributes.AttributeRef.of("es:health"), 2f, 4f))
+                .requireModifierSuccessToTriggerCues(false).suppressStackingCues(true).build();
+
+        EffectDocument document = EffectDocument.of(original);
+        document.cueRows().add(new EffectDocument.CueRow());
+        EffectDef round = document.toDef(original.id());
+
+        assertEquals(original.cues(), round.cues());
+        assertFalse(round.requireModifierSuccessToTriggerCues());
+        assertTrue(round.suppressStackingCues());
+    }
+
     /**
      * And the execution's own contents, field by field — the count matching is not enough, because
      * an empty row counts too.
