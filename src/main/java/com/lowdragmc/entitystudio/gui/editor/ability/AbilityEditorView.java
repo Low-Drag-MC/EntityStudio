@@ -50,11 +50,14 @@ public class AbilityEditorView extends View {
     private final Inspector inspector = new Inspector();
     /** Our own panes, so nothing from the surrounding editor can be docked in here and destroyed with it. */
     private final Set<View> panes = new HashSet<>();
+    @Nullable
+    private IResourcePath assetPath;
 
     public AbilityEditorView(AbilityDocument document, Consumer<CompoundTag> onSaved) {
         super(VIEW_NAME, Icons.NODE);
         this.document = document;
         this.graphEditor = new AbilityGraphEditorView(document);
+        setDynamicName(this::tabName);
 
         layout(l -> {
             l.widthPercent(100);
@@ -143,15 +146,19 @@ public class AbilityEditorView extends View {
                 }, Runnables.doNothing()).show(getModularUI());
     }
 
-    /** The tab's name carries the unsaved marker, as every other document editor's does. */
-    @Override
-    protected net.minecraft.network.chat.Component getViewName() {
-        String name = super.getViewName().getString();
-        return net.minecraft.network.chat.Component.literal(
-                graphEditor.isDirty() ? name + " *" : name);
+    /**
+     * The asset's name, as a montage's or a blueprint's tab says it — two abilities open at once were two tabs called
+     * Ability — with the unsaved marker.
+     */
+    private net.minecraft.network.chat.Component tabName() {
+        String name = assetPath == null ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath.getPathWithType());
+        return net.minecraft.network.chat.Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 
+    /** Where it was opened from — and, renamed, where it is now; the tab follows. */
     public void setAssetPath(@Nullable IResourcePath path) {
+        assetPath = path;
         graphEditor.setRootPath(path);
     }
 

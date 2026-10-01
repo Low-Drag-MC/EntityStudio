@@ -85,6 +85,12 @@ public class AbilityEditorScenario implements UIScenario {
         s.settleMs(400).screenshot("10_opened");
 
         s.check("the ability editor opened", ctx -> view(ctx) != null);
+        // ⚠️ every ability's tab used to say "Ability", so two open at once could not be told apart
+        s.check("its tab is named after the asset", ctx -> {
+            String tab = EsUiTest.tabText(ctx, view(ctx));
+            ctx.log("tab: '" + tab + "'");
+            return tab.equals(NAME);
+        });
         s.check("with its graph, holding the Activate entry it was created with", ctx -> {
             AbilityEditorView view = view(ctx);
             if (view == null) {
@@ -292,6 +298,11 @@ public class AbilityEditorScenario implements UIScenario {
         s.check("which dirties the document's Save", ctx -> {
             AbilityEditorView view = view(ctx);
             return view != null && view.graphEditor().isDirty();
+        });
+        s.check("and marks the tab", ctx -> {
+            String tab = EsUiTest.tabText(ctx, view(ctx));
+            ctx.log("tab: '" + tab + "'");
+            return tab.equals(NAME + " *");
         });
 
         placeATask(s);

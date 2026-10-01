@@ -42,6 +42,7 @@ import java.util.List;
 public class TagEditorScenario implements UIScenario {
 
     private static final String TABLE_NAME = "ScenarioTags";
+    private static final String TABLE_RENAMED = "ScenarioTagsRenamed";
     private static final String MONTAGE_NAME = "ScenarioTagged";
     private static final String TABLE_PATH = "es.tags.table_path";
     /** Declared by the table the scenario writes. */
@@ -103,7 +104,36 @@ public class TagEditorScenario implements UIScenario {
                     .check("and the library's read of it registered the tag", ctx -> DECLARED.isRegistered())
                     .check("whose comment the picker can show", ctx ->
                             "the scenario's window".equals(DECLARED.comment()))
+                    .check("and its tab is named after it", ctx -> {
+                        String tab = EsUiTest.tabText(ctx, view(ctx));
+                        ctx.log("tab: '" + tab + "'");
+                        return tab.equals(TABLE_NAME);
+                    })
                     .screenshot("99_tag_table_editor");
+        });
+
+        // ---- 1b. ⚠️ renamed while it is open, the tab goes with it — its title and where its Save writes ----
+        // It did neither: the tab kept the old name, and Save (group 3) found nothing there and stayed dirty
+        s.group("renaming the open table carries its tab along", g -> {
+            g.step("show the library's own tables in the resource panel", ctx ->
+                            ctx.require("the tag table panel opened on the file provider",
+                                    EsUiTest.openResourceType(ctx, TagTableResource.INSTANCE,
+                                            EsUiTest.fileProvider(TagTableResource.INSTANCE))))
+                    .settleMs(500)
+                    .step("rename it through the panel", ctx -> {
+                        var panel = EsUiTest.providerContainer(ctx, TagTableResource.INSTANCE,
+                                EsUiTest.fileProvider(TagTableResource.INSTANCE));
+                        ctx.require("the tag table panel is on screen", panel != null);
+                        IResourcePath renamed = panel.renameResourceTo(ctx.get(TABLE_PATH), TABLE_RENAMED);
+                        ctx.require("the rename went through", renamed != null);
+                        ctx.put(TABLE_PATH, renamed);
+                    })
+                    .settleMs(300)
+                    .check("the tab says the new name", ctx -> {
+                        String tab = EsUiTest.tabText(ctx, view(ctx));
+                        ctx.log("tab: '" + tab + "'");
+                        return tab.equals(TABLE_RENAMED);
+                    });
         });
 
         // ---- 2. the picker offers registered tags, their parents, and what is typed ----

@@ -1619,6 +1619,48 @@ public final class EsUiTest {
         return out.toString();
     }
 
+    /** What the editor's tab for {@code view} says, as drawn; empty when it has none. */
+    public static String tabText(TestContext ctx, @Nullable View view) {
+        ESEditor editor = editor(ctx);
+        if (view == null || editor == null) {
+            return "";
+        }
+        List<UIElement> found = new java.util.ArrayList<>();
+        collectContainers(editor.rootWindow, found);
+        for (UIElement element : found) {
+            var tab = ((com.lowdragmc.lowdraglib2.editor.ui.ViewContainer) element).tabView.getTabContents()
+                    .inverse().get(view);
+            if (tab != null) {
+                StringBuilder out = new StringBuilder();
+                collectTextOutsideButtons(tab, out);
+                return out.toString();
+            }
+        }
+        return "";
+    }
+
+    /** The tab's title: its text, not its close button's. */
+    private static void collectTextOutsideButtons(UIElement element, StringBuilder out) {
+        if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.Button) {
+            return;
+        }
+        if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement text) {
+            out.append(text.getText().getString());
+        }
+        for (UIElement child : element.getChildren()) {
+            collectTextOutsideButtons(child, out);
+        }
+    }
+
+    private static void collectContainers(UIElement element, List<UIElement> into) {
+        if (element instanceof com.lowdragmc.lowdraglib2.editor.ui.ViewContainer) {
+            into.add(element);
+        }
+        for (UIElement child : element.getChildren()) {
+            collectContainers(child, into);
+        }
+    }
+
     private static void collectText(UIElement element, StringBuilder out) {
         if (element instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement text) {
             out.append(text.getText().getString());

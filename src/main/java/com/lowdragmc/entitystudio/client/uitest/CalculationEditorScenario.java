@@ -41,6 +41,11 @@ public class CalculationEditorScenario implements UIScenario {
                         new CalculationDocument().toPayload())));
         s.settleMs(400)
                 .check("the calculation editor opened", ctx -> view(ctx) != null)
+                .check("its tab is named after the asset", ctx -> {
+                    String tab = EsUiTest.tabText(ctx, view(ctx));
+                    ctx.log("tab: '" + tab + "'");
+                    return tab.equals(NAME);
+                })
                 .check("capturing nothing yet", ctx -> view(ctx).document().toSettings().capture().isEmpty());
 
         s.click("#es_calculation_capture_add").settleMs(500);

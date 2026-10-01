@@ -82,6 +82,12 @@ public class ScriptMembersScenario implements UIScenario {
                 .step("create and open a script holding a Get Owner", ctx ->
                         EsUiTest.addAndOpen(ctx, ScriptResource.INSTANCE, ASSET, fixture()))
                 .waitUntil("the graph editor is open on it", ctx -> scriptView(ctx) != null && owner(ctx) != null)
+                // ⚠️ the asset's name as the resource panel says it; the tab used to carry the file's type suffix
+                .check("its tab is named after the asset", ctx -> {
+                    String tab = EsUiTest.tabText(ctx, scriptView(ctx));
+                    ctx.log("tab: '" + tab + "'");
+                    return tab.equals(ASSET);
+                })
                 .check("with the script canvas, which is what adds the members to its menu",
                         ctx -> scriptView(ctx).getCurrentView() instanceof ScriptGraphView)
                 // ⚠️ A task is held by the ability that runs it, so a character script's menu has none — the ability

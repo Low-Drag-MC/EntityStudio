@@ -48,11 +48,14 @@ public class CalculationEditorView extends View {
     private final Inspector inspector = new Inspector();
     /** Our own panes, so nothing from the surrounding editor can be docked in here. */
     private final Set<View> panes = new HashSet<>();
+    @Nullable
+    private IResourcePath assetPath;
 
     public CalculationEditorView(CalculationDocument document, Consumer<CompoundTag> onSaved) {
         super(VIEW_NAME, Icons.NODE);
         this.document = document;
         this.graphEditor = new CalculationGraphEditorView(document);
+        setDynamicName(this::tabName);
 
         layout(l -> {
             l.widthPercent(100);
@@ -122,14 +125,16 @@ public class CalculationEditorView extends View {
                 }, Runnables.doNothing()).show(getModularUI());
     }
 
-    @Override
-    protected net.minecraft.network.chat.Component getViewName() {
-        String name = super.getViewName().getString();
-        return net.minecraft.network.chat.Component.literal(
-                graphEditor.isDirty() ? name + " *" : name);
+    /** The asset's name, as the other document editors' tabs say it, with the unsaved marker. */
+    private net.minecraft.network.chat.Component tabName() {
+        String name = assetPath == null ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath.getPathWithType());
+        return net.minecraft.network.chat.Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 
+    /** Where it was opened from — and, renamed, where it is now; the tab follows. */
     public void setAssetPath(@Nullable IResourcePath path) {
+        assetPath = path;
         graphEditor.setRootPath(path);
     }
 

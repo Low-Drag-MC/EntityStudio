@@ -18,6 +18,7 @@ import net.minecraft.util.Tuple;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * <b>Materials are created and edited here</b>, the way input assets are: {@code +} in the panel
@@ -72,13 +73,20 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
         }
         boolean writable = resourceProvider.canEdit(path);
         UUID uuid = UUID.randomUUID();
+        // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
+        AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         InputAssetEditorView<MaterialDocument> view = new InputAssetEditorView<>(
                 MaterialDocument.of(asset), writable, Icons.MATERIAL,
-                edited -> save(path, edited),
-                () -> copyResource(path));
+                edited -> save(pathOf(uuid, pathCache), edited),
+                () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);
-        view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(path, view)));
-        view.addEventListener(UIEvents.REMOVED, e -> OPEN_VIEWS.remove(uuid));
+        view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
+        view.addEventListener(UIEvents.REMOVED, e -> {
+            var pair = OPEN_VIEWS.remove(uuid);
+            if (pair != null) {
+                pathCache.set(pair.getA());
+            }
+        });
         view.setCanRemove(true);
         editor.placeView(view, () -> editor.centerWindow.getLeftTop());
         bringToFront(view);
@@ -93,6 +101,24 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
         }
         reloadSpecificResource(path);
         return true;
+    }
+
+    /** A rename carries the open tab with it — its title and where its Save writes. */
+    @Override
+    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
+        super.onRename(oldPath, newPath);
+        for (var opened : OPEN_VIEWS.values()) {
+            if (opened.getA().equals(oldPath)) {
+                opened.setA(newPath);
+                opened.getB().setAssetPath(newPath);
+            }
+        }
+    }
+
+    /** Where the tab {@code uuid} edits now. */
+    private static IResourcePath pathOf(UUID uuid, AtomicReference<IResourcePath> pathCache) {
+        var opened = OPEN_VIEWS.get(uuid);
+        return opened == null ? pathCache.get() : opened.getA();
     }
 
     private static void bringToFront(InputAssetEditorView<?> view) {
