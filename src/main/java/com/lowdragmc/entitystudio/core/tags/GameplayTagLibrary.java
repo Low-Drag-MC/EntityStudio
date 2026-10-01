@@ -239,7 +239,7 @@ public final class GameplayTagLibrary {
      * @param tag          the tag to add
      * @return the container with it
      */
-    @ScriptCallable(pure = true)
+    @ScriptCallable(pure = true, displayName = "Add Gameplay Tag to Container")
     public static GameplayTagContainer addGameplayTag(GameplayTagContainer tagContainer, GameplayTag tag) {
         GameplayTagContainer out = tagContainer.copy();
         out.add(tag);
@@ -253,7 +253,7 @@ public final class GameplayTagLibrary {
      * @param tag          the tag to take out; only the tag itself, not the tags under it
      * @return the container without it
      */
-    @ScriptCallable(pure = true)
+    @ScriptCallable(pure = true, displayName = "Remove Gameplay Tag from Container")
     public static GameplayTagContainer removeGameplayTag(GameplayTagContainer tagContainer, GameplayTag tag) {
         GameplayTagContainer out = tagContainer.copy();
         out.remove(tag);
