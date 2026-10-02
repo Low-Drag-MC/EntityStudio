@@ -211,6 +211,11 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * with that left in the pose there was nothing to fight, and off only took the steering away (user report,
  * 2026-10-02: "light a或者放技能的时候不能够通过w + 鼠标移动 + turn 来调整montage播放时的朝向了"). Between moves the
  * body faces the camera as it walks, as hers does.
+ *
+ * <p>⚠️ <b>Except a move that is aimed</b> (user's ask, 2026-10-03 — {@code ComboGraphs.aim}): one that has locked onto
+ * a thing near where it would land, or been asked a way by a key held to the side or back, is turned by its warp
+ * windows alone and holds that facing until it is done ({@code ComboGraphs.aimedTurn}); one with nothing to aim at is
+ * steered as above.
  */
 public final class SnowSwordExample {
 
@@ -297,6 +302,10 @@ public final class SnowSwordExample {
             new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack")};
     /** And the one a move has when it readies the slash ({@link SnowSwordMoves.Move#readyWindow}). */
     public static final String READY_TRACK = "Ready";
+    /** The aim windows' tracks: a thing locked onto, carried to and faced; the way a key asked — see {@link #aimWindow}. */
+    public static final String AIM_TRACK = "Aim";
+    public static final String FACE_TRACK = "Face";
+    public static final String WAY_TRACK = "Way";
     /** A move handing back to locomotion: slow, because every one of them ends in the stance. */
     static final float MOVE_BLEND_OUT = 0.3f;
     static final float BLOCK_BLEND = 0.15f;
@@ -312,7 +321,8 @@ public final class SnowSwordExample {
     /**
      * How a move's root motion takes the body: over everything but its height — the height is left in the pose (see
      * the class javadoc), so gravity keeps the body, and a move begun in the air comes down as it swings. No clip of
-     * this file carries a turn; the mover's turn — the camera and the keys — composes ({@code allowTurnDuringRootMotion} on).
+     * this file carries a turn; the mover's turn — the camera and the keys — composes ({@code allowTurnDuringRootMotion} on),
+     * unless the play is aimed, which locks it (see the class javadoc).
      */
     static final RootMotionMix MOVE_MIX = new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
             RootMotionTurn.MOVER_SETTING);
@@ -424,7 +434,7 @@ public final class SnowSwordExample {
             montages.put(move.name(), montage);
             String ability = writeAbility(folder, prefix + move.name(),
                     moveGraph(montage, moveTurn(move), move.committedTag(), MOVE_MIX,
-                            move.heats() ? hotBloodRef : null, null),
+                            move.heats() ? hotBloodRef : null, null, aim(move, montage)),
                     moveSettings(move));
             abilities.put(move.name(), ability);
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
@@ -457,7 +467,7 @@ public final class SnowSwordExample {
         montages.put(PARRY, parryMontage);
         String parry = writeAbility(folder, prefix + PARRY,
                 moveGraph(parryMontage, PARRY_TURN, SnowSwordMoves.PARRY_SWING, REACTION_MIX, null,
-                        SnowSwordMoves.PARRY_SECTIONS),
+                        SnowSwordMoves.PARRY_SECTIONS, null),
                 reactionSettings(SnowSwordMoves.PARRY_ABILITY, SnowSwordMoves.PARRIED_EVENT, List.of(),
                         List.of(SnowSwordMoves.BLOCK_ABILITY), null, true));
         abilities.put(PARRY, parry);
@@ -468,7 +478,7 @@ public final class SnowSwordExample {
                 SnowSwordMoves.KNOCKED_SLIDE, SnowSwordMoves.KNOCKED_BACK);
         montages.put(KNOCKED, knockedMontage);
         String knocked = writeAbility(folder, prefix + KNOCKED,
-                moveGraph(knockedMontage, KNOCKED_TURN, SnowSwordMoves.KNOCKED_BACK, REACTION_MIX, null, null),
+                moveGraph(knockedMontage, KNOCKED_TURN, SnowSwordMoves.KNOCKED_BACK, REACTION_MIX, null, null, null),
                 reactionSettings(SnowSwordMoves.KNOCKED_ABILITY, SnowSwordMoves.KNOCKED_EVENT, List.of(),
                         List.of(SnowSwordMoves.BLOCK_ABILITY), null, true));
         abilities.put(KNOCKED, knocked);
@@ -900,6 +910,20 @@ public final class SnowSwordExample {
             notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, firstLength - SnowSwordMoves.CHAIN_OPEN,
                     move.readyWindow(), readyTrack));
         }
+        // bent toward what it is aimed at, through its last blow: a thing locked onto — carried to, and faced — or the
+        // way a key asked
+        float landsBy = Math.min(move.lastBlowEnd(), length);
+        int aimTrack = tracks.size();
+        tracks.add(new NotifyTrack(AIM_TRACK));
+        notifies.add(aimWindow(SnowSwordMoves.AIM_TARGET, true, null, landsBy, aimTrack));
+        int faceTrack = tracks.size();
+        tracks.add(new NotifyTrack(FACE_TRACK));
+        notifies.add(aimWindow(SnowSwordMoves.AIM_FACE, false,
+                com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING, landsBy, faceTrack));
+        int wayTrack = tracks.size();
+        tracks.add(new NotifyTrack(WAY_TRACK));
+        notifies.add(aimWindow(SnowSwordMoves.AIM_WAY, true,
+                com.lowdragmc.entitystudio.core.warp.WarpRotationType.DEFAULT, landsBy, wayTrack));
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
@@ -907,6 +931,37 @@ public final class SnowSwordExample {
                 new MontageBlend(MOVE_BLEND_OUT, AlphaBlendOption.CUBIC, ""),
                 -1f, true, "", 0, numbered(notifies), tracks.toArray(NotifyTrack[]::new));
         return write(MontageResource.INSTANCE, folder, prefix + move.name(), montage);
+    }
+
+    /**
+     * <b>A stretch bent toward what the move is aimed at</b> — a Motion Warping window (Unreal's skew warp) on one of
+     * the three targets {@code ComboGraphs.aim} sets, from the start through {@code landsBy}: when {@code carries}, carries
+     * the body there — stopped short by the target's own offset; when {@code turns} is a rotation type, turns it at
+     * {@value SnowSwordMoves#AIM_TURN_RATE}°/s ({@code ConstantRate}) — round early and held, so the first blow of a
+     * move with several already lands facing it, where a {@code Slerp} would turn evenly over the whole window and be
+     * there only by the last. {@link SnowSwordMoves#AIM_TARGET}'s carries only; {@link SnowSwordMoves#AIM_FACE}'s turns
+     * only, to face the thing ({@code FACING}); {@link SnowSwordMoves#AIM_WAY}'s does both, turning to the target's own
+     * facing ({@code DEFAULT}) — see each. Two windows open together both apply, the later one last. A window whose
+     * target is not set does nothing. No speed clamp, Unreal's default: a light swing that barely steps closes on a
+     * target three blocks off as a lunge.
+     *
+     * <p>⚠️ The window does not keep the camera from turning the body: with {@code allowTurnDuringRootMotion} on, the
+     * mover's turn composes with the warp's, as Unreal's {@code PhysicsRotation} does with warped root motion. An aimed
+     * play locks that itself ({@code ComboGraphs.aimedTurn}).
+     */
+    private static NotifyEvent aimWindow(String target, boolean carries,
+                                         @Nullable com.lowdragmc.entitystudio.core.warp.WarpRotationType turns,
+                                         float landsBy, int track) {
+        com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
+                new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(target);
+        window.setWarpTranslation(carries);
+        window.setWarpRotation(turns != null);
+        if (turns != null) {
+            window.setRotationType(turns);
+        }
+        window.setRotationMethod(com.lowdragmc.entitystudio.core.warp.WarpRotationMethod.CONSTANT_RATE);
+        window.setWarpMaxRotationRate(SnowSwordMoves.AIM_TURN_RATE);
+        return NotifyEvent.state(0, 0f, Math.max(0.05f, landsBy), track, window);
     }
 
     /**
@@ -1064,12 +1119,16 @@ public final class SnowSwordExample {
      *
      * @param heatRef  the effect it puts on as it plays, or null
      * @param sections the sections, in the order the triggering event's magnitude counts them — a parry's — or null
+     * @param aim      what it looks for to bend its travel toward as it plays ({@link ComboGraphs#aim}), or null for a
+     *                 reaction, which goes where the blow sends it
      */
     private static CompoundTag moveGraph(String montageRef, Turn turn, String window, RootMotionMix mix,
-                                         @Nullable String heatRef, @Nullable List<String> sections) {
+                                         @Nullable String heatRef, @Nullable List<String> sections,
+                                         @Nullable ComboGraphs.Aim aim) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, STARTING_VAR);
+        Map<String, VariableDeclarationModelBase> flags = aim == null ? flags(model, QUEUED_VAR, STARTING_VAR)
+                : flags(model, QUEUED_VAR, STARTING_VAR, ComboGraphs.AIMED_VAR);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
@@ -1078,7 +1137,10 @@ public final class SnowSwordExample {
         if (mix.mixMode() != RootMotionMix.DEFAULT.mixMode()) {
             setInputConstant(play, "rootMotionMixMode", mix.mixMode());
         }
-        if (mix.turn() != RootMotionTurn.MOVER_SETTING) {
+        if (aim != null) {
+            wire(model, ComboGraphs.aimedTurn(model, flags.get(ComboGraphs.AIMED_VAR), mix.turn(), 3360, 480), "out",
+                    play, "turnDuringRootMotion");
+        } else if (mix.turn() != RootMotionTurn.MOVER_SETTING) {
             setInputConstant(play, "turnDuringRootMotion", mix.turn());
         }
         if (sections != null) {
@@ -1095,6 +1157,11 @@ public final class SnowSwordExample {
             wire(model, fork, PortIds.out(1), bridge, "trigger");
             ahead = setFlag(model, bridge, STARTING_VAR, true, 720, 0);
             aheadPin = "next";
+        }
+        if (aim != null) {
+            // aimed as it plays, not as it was pressed: a move waiting its turn looks where the body is by then
+            ahead = ComboGraphs.aim(model, ahead, aheadPin, aim, 3000, -2400);
+            aheadPin = PortIds.out(3);
         }
         if (heatRef != null) {
             NodeModel cast = sequence(model, ahead, aheadPin, 2, 3120, 0);
@@ -1120,6 +1187,14 @@ public final class SnowSwordExample {
         }
         letGo(model, after, marked + 1, flags.get(STARTING_VAR), turn.starting(), 480, 1440);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** How a move aims: around where it would land by its last blow — see {@link SnowSwordMoves#AIM_RADIUS}. */
+    private static ComboGraphs.Aim aim(SnowSwordMoves.Move move, String montageRef) {
+        return new ComboGraphs.Aim(SnowSwordMoves.AIM_TARGET, SnowSwordMoves.AIM_FACE, SnowSwordMoves.AIM_WAY,
+                montageRef, move.lastBlowEnd(),
+                SnowSwordMoves.AIM_RADIUS, SnowSwordMoves.AIM_STOP_SHORT, SnowSwordMoves.AIM_GIVE_UP,
+                SnowSwordMoves.AIM_INPUT, SnowSwordMoves.AIM_AHEAD_CONE);
     }
 
     // ---- the effects ----
@@ -1323,12 +1398,14 @@ public final class SnowSwordExample {
         AbilitySystemComponent abilities = new AbilitySystemComponent();
         abilities.setAbilitySetRefs(List.of(setRef));
         root.addComponent(abilities);
+        // what each move is aimed at as it plays — the warp targets its windows bend toward (ComboGraphs.aim)
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent());
 
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().characterMovement().maxSpeed = WALK_SPEED;
         mover.settings().characterMovement().jumpUpwardsSpeed = JUMP_VELOCITY;
         // the camera and the keys steer a move as it carries the body, as hers do; a reaction is locked
-        // (REACTION_MIX) — see the class javadoc
+        // (REACTION_MIX), and so is an aimed move — see the class javadoc
         mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 

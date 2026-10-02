@@ -323,6 +323,18 @@ public final class SnowSwordMoves {
                     cuts, restarts, blendIn, damage, blows, true);
         }
 
+        /**
+         * Where its blade is done — the end of its last blow, montage seconds: the stretch its travel is bent over
+         * toward what it is aimed at ({@link #AIM_TARGET}), and how far it is read to for where it would land.
+         */
+        public float lastBlowEnd() {
+            float end = 0f;
+            for (Blow blow : blows) {
+                end = Math.max(end, blow.to());
+            }
+            return end;
+        }
+
         /** The window this move holds while it is committed — its own, so it can refuse to restart inside it. */
         public String committedTag() {
             return kind.committedTag + "." + name.toLowerCase(java.util.Locale.ROOT);
@@ -433,6 +445,55 @@ public final class SnowSwordMoves {
         out.addAll(b);
         return List.copyOf(out);
     }
+
+    // ---- aiming: what a move bends its travel toward (Motion Warping) ----
+
+    /**
+     * The warp target a thing a move locks onto is set as, as the move plays ({@code ComboGraphs.aim}): followed, and
+     * carried to, stopped short of it ({@link #AIM_STOP_SHORT}).
+     */
+    public static final String AIM_TARGET = "Target";
+    /**
+     * And the one the same thing is faced under ({@link #AIM_TURN_RATE}), no offset: Unreal's {@code Facing} turns toward
+     * the target's location, and the stopped-short one is a point between the thing and the body — a thing nearer than
+     * the stop would have the body turn its back on it. The play hands the facing to the two until it ends.
+     */
+    public static final String AIM_FACE = "Face";
+    /**
+     * And the one the way a movement key asks is set as, when nothing is found that way: the point the move would land
+     * at, and the key's way as the facing there. ⚠️ Its own name because its window turns to the target's facing and
+     * not toward the point: the body ends its travel <i>on</i> the point, where the way to it has no direction — the
+     * dash left ended 42° off left facing it.
+     */
+    public static final String AIM_WAY = "Way";
+    /**
+     * How far from <b>where a move would land</b> a target is looked for, blocks — its own travel to its last blow,
+     * laid along the movement key or the body's facing. A light swing that barely steps looks in front of the body; the
+     * side button's war art, flying six blocks, looks six blocks out (user's words, 2026-10-03: "以本来要飞到的目的地为原点
+     * 附近范围内的做root wraping").
+     */
+    public static final float AIM_RADIUS = 3.5f;
+    /**
+     * How far short of a target a move stops, on the line back to the body — inside the blade's reach. No further than
+     * it already is: a thing already in reach is struck where the body stands, not backed away from.
+     */
+    public static final float AIM_STOP_SHORT = 1.4f;
+    /** How far a target may get, across the ground, before the move lets go of it: past where the farthest looks. */
+    public static final float AIM_GIVE_UP = 12f;
+    /**
+     * How fast an aimed move turns the body to its target, degrees a second — the warp window's
+     * {@code ConstantRate} (Unreal's {@code EMotionWarpRotationMethod}): round in a quarter of a second at the most, then
+     * held on it, a target that moves included, through the last blow; after that the play's lock keeps the facing
+     * where it is ({@code ComboGraphs.aimedTurn}).
+     */
+    public static final float AIM_TURN_RATE = 720f;
+    /** How much of a movement key counts as a direction asked for. */
+    public static final float AIM_INPUT = 0.1f;
+    /**
+     * How far from the body's facing a movement key may point and still ask for no direction, degrees: W alone. Held
+     * with the mouse it steers the move instead, as asked (2026-10-02) — an aimed play would take that from it.
+     */
+    public static final float AIM_AHEAD_CONE = 30f;
 
     // ---- the block, and what a blow on it does ----
 

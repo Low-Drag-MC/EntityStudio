@@ -88,6 +88,11 @@ final class ComboGraphs {
     static final String STARTING_VAR = "starting";
     static final String FLYING_VAR = "flying";
     static final String BLOCKING_VAR = "blocking";
+    /**
+     * Whether {@link #aim} set this play a warp target — and so whether the play hands the facing to its warp windows
+     * ({@link #aimedTurn}). Not a tag: nothing outside the run asks.
+     */
+    static final String AIMED_VAR = "aimed";
 
     /**
      * <b>How a run waits its turn</b>: behind whatever is held under {@code behind}; holding
@@ -499,6 +504,285 @@ final class ComboGraphs {
     }
 
     // ---- nodes ----
+
+    /**
+     * How a move looks for what to warp toward — see {@link #aim}.
+     *
+     * @param target         the warp target a thing found is set as, stopped short of — its windows carry the body there
+     * @param face           and the one the thing itself is set as — its windows face the body to it
+     * @param way            the one the point a key asks for is set as, when nothing is found, facing the key's way —
+     *                       its windows turn the body to that facing and carry it there
+     * @param montageRef     its montage, whose travel says where it would land
+     * @param landsBy        the track time its travel is read to — the end of its last warp window
+     * @param radius         how far from where it would land a target is looked for, blocks
+     * @param stopShort      how far short of a target it stops, on the line back to the body, blocks — or where it
+     *                       stands, if that is nearer
+     * @param giveUp         how far away a target may get before it is let go of, blocks
+     * @param inputThreshold how much of a movement key counts as a direction asked for
+     * @param aheadCone      how far from the body's facing a key may point and still count as no direction at all,
+     *                       degrees — the key that walks it forward, which steers rather than aims
+     */
+    record Aim(String target, String face, String way, String montageRef, float landsBy, float radius,
+               float stopShort, float giveUp, float inputThreshold, float aheadCone) {
+    }
+
+    /**
+     * <b>Aims a move as it plays</b>: what its warp windows bend its travel toward, looked for around <b>where it would
+     * land</b> — its own travel to {@link Aim#landsBy} ({@code Extract Root Motion From Animation}, Unreal's
+     * {@code UMotionWarpingUtilities}), laid along the way it is going: the movement key's, or the body's facing with
+     * none held. A dash that flies six blocks looks six blocks out; a step in place looks in front of the body.
+     *
+     * <pre>
+     * Sequence ─1─► Remove Warp Target(target, face, way) ─► Extract Root Motion From Animation(montage, 0, lands by)
+     *               ─► aimed = false
+     *          ─2─► Branch(|Last Input Vector| > threshold AND Dot(key, facing) < cos(ahead cone))
+     *                 yes: along the key  — Branch(Nearest Entity(where it lands, radius).found)
+     *                                          yes: Add Or Update Warp Target From Entity(target, follow,
+     *                                                   stop short: min(stop short, how far it is))
+     *                                               ─► give up past ─► the same for face, no offset ─► give up past
+     *                                               ─► aimed = true
+     *                                          no:  Add Or Update Warp Target From Location And Yaw(way,
+     *                                                   where it lands, To Rotation(key).yaw) ─► aimed = true
+     *                 no:  along the facing — the same, but with nothing found it plays as drawn
+     *          ─3─► (what follows: the play, its turn from {@link #aimedTurn})
+     * where it lands = Position + Set Length(direction, |the extracted travel|)
+     * </pre>
+     *
+     * <p>Unreal's own idiom, as the sword example's ({@code SwordInputExample.aim}): the ability sets the target before
+     * the montage plays and the windows do the rest; both copies of the ability aim, each in its own world (doc 34 Q1).
+     * ⚠️ The key with nothing found still sets a target — the point it would land at, that way, under its own name —
+     * so the move goes the way it was asked to; the facing with nothing found sets none, and the move plays as drawn.
+     * ⚠️ A key within the ahead cone is no direction: it walks the body forward, and with the mouse it steers the move —
+     * a target set that way would pin the travel to the point first looked at, and the aimed play's lock would take the
+     * steering.
+     *
+     * <p>⚠️⚠️ <b>Three names, because each wants its own window.</b> Unreal's {@code Facing} turns toward the target's
+     * location ({@code RootMotionModifier.cpp:534-539}), and a target stopped short of a thing is a point between the
+     * thing and the body ({@code :154-199}): faced, a thing nearer than the stop turns the body's back to it. So the
+     * thing is faced under a name of its own, no offset; and the point a key asks for, which the body ends its travel
+     * on, has no way to it at all there, so its window turns to the target's own facing instead. The stop is no
+     * further than the thing already is: a thing in reach is struck where the body stands, not backed away from.
+     *
+     * <p>⚠️ <b>Not removed when the move ends</b>, only here, as the next aimed move begins, and by the give-up: a
+     * chained move aims before the move it cuts has ended, so an On End that took the targets away would take the new
+     * move's. A target left over from the last move does nothing — no window of a montage not playing reads it.
+     *
+     * <p>⚠️ <b>Each copy reads its own key</b> (doc 34 Q1: the server trusts no target a client reports): the server's
+     * is the last input of the client's it has run, a tick behind. A key pressed in the same tick as the button can be
+     * the client's and not yet the server's — the two copies then go two ways, and the server's wins. A key held a
+     * moment before, as a key to the side is in play, is both's.
+     *
+     * @return the sequence; what follows goes on its third pin ({@code PortIds.out(3)})
+     */
+    static NodeModel aim(CustomGraphModelImpl model, NodeModel from, String fromPin, Aim aim, float x, float y) {
+        NodeModel sequence = sequence(model, from, fromPin, 3, x, y);
+        NodeModel last = sequence;
+        String lastPin = PortIds.out(1);
+        String[] names = {aim.target(), aim.face(), aim.way()};
+        for (int i = 0; i < names.length; i++) {
+            NodeModel drop = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                    "removeWarpTarget", new Vector2f(x + 240 * (i + 1), y - 120));
+            setInputConstant(drop, "name", names[i]);
+            wire(model, last, lastPin, drop, "trigger");
+            last = drop;
+            lastPin = "next";
+        }
+
+        // how far it would carry the body: the length of its travel to the end of its warp windows — with execution
+        // pins, as Unreal's, so it runs in the line and what it answered is read after
+        NodeModel travel = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
+                "extractRootMotionFromAnimation", new Vector2f(x + 960, y - 120));
+        setInputConstant(travel, "animation", aim.montageRef());
+        setInputConstant(travel, "startTime", 0f);
+        setInputConstant(travel, "endTime", aim.landsBy());
+        wire(model, last, lastPin, travel, "trigger");
+        setFlag(model, travel, AIMED_VAR, false, x + 1200, y - 120);
+        NodeModel reach = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(x + 640, y + 600));
+        wire(model, travel, MemberNodes.RESULT, reach, "in");
+
+        // what is asked for: the movement key, read as the press is — across the ground, so a key that only asks to
+        // rise or sink (flying) is no way to aim
+        NodeModel input = addFunction(model, com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                "getLastInputVector", new Vector2f(x, y + 240));
+        NodeModel flat = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Flatten.class,
+                new Vector2f(x + 400, y + 360));
+        wire(model, input, MemberNodes.RESULT, flat, "in");
+        NodeModel inputLength = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(x + 240, y + 240));
+        wire(model, flat, "out", inputLength, "in");
+        NodeModel held = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode.class,
+                new Vector2f(x + 400, y + 240));
+        wire(model, inputLength, "out", held, "a");
+        setInputConstant(held, "b", aim.inputThreshold());
+
+        // the two directions: the key's, of length one; the body's facing
+        NodeModel along = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Normalize.class,
+                new Vector2f(x + 560, y + 360));
+        wire(model, flat, "out", along, "in");
+        NodeModel yaw = addFunction(model, com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class,
+                "getActorYaw", new Vector2f(x + 400, y + 480));
+        NodeModel facing = addNode(model,
+                com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.FromRotation.class,
+                new Vector2f(x + 560, y + 480));
+        wire(model, yaw, MemberNodes.RESULT, facing, "yaw");
+
+        // a way asked for: a key held, and pointing off the facing by more than the ahead cone
+        NodeModel ahead = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Dot.class,
+                new Vector2f(x + 720, y + 420));
+        wire(model, along, "out", ahead, "a");
+        wire(model, facing, "out", ahead, "b");
+        NodeModel aside = addNode(model, LessThanNode.class, new Vector2f(x + 880, y + 420));
+        wire(model, ahead, "out", aside, "a");
+        setInputConstant(aside, "b", (float) Math.cos(Math.toRadians(aim.aheadCone())));
+        NodeModel asked = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode.class,
+                new Vector2f(x + 1040, y + 300));
+        wire(model, held, "out", asked, PortIds.in(1));
+        wire(model, aside, "out", asked, PortIds.in(2));
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(x + 240, y));
+        wire(model, sequence, PortIds.out(2), which, "in");
+        wire(model, asked, "out", which, "cond");
+
+        lookAlong(model, which, "trueExec", along, reach, aim, true, x + 800, y);
+        lookAlong(model, which, "falseExec", facing, reach, aim, false, x + 800, y + 720);
+        return sequence;
+    }
+
+    /**
+     * One way of looking: where the move would land along {@code direction}, the nearest living thing but the body
+     * within {@link Aim#radius} of it, followed: carried to and stopped short of, and faced — else, when
+     * {@code orThere}, the point itself, facing that way.
+     */
+    private static void lookAlong(CustomGraphModelImpl model, NodeModel from, String fromPin, NodeModel direction,
+                                  NodeModel reach, Aim aim, boolean orThere, float x, float y) {
+        NodeModel me = addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "getHostEntity", new Vector2f(x, y + 240));
+        NodeModel world = addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class, "getLevel",
+                new Vector2f(x, y + 340));
+        NodeModel about = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
+                new Vector2f(x + 200, y + 240));
+        wire(model, me, MemberNodes.RESULT, about, "target");
+        NodeModel position = GraphAuthoring.addBlock(model, about,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
+        NodeModel out = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.SetLength.class,
+                new Vector2f(x + 200, y + 440));
+        wire(model, direction, "out", out, "in");
+        wire(model, reach, "out", out, "length");
+        NodeModel lands = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Add.class,
+                new Vector2f(x + 400, y + 340));
+        wire(model, position, "value", lands, "a");
+        wire(model, out, "out", lands, "b");
+        NodeModel nearest = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.NearestEntityNode.class,
+                new Vector2f(x + 600, y + 240));
+        wire(model, world, MemberNodes.RESULT, nearest, "level");
+        wire(model, lands, "out", nearest, "center");
+        wire(model, me, MemberNodes.RESULT, nearest, "exclude");
+        setInputConstant(nearest, "radius", (double) aim.radius());
+        setInputConstant(nearest, "livingOnly", true);
+
+        NodeModel found = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, from, fromPin, found, "in");
+        wire(model, nearest, "found", found, "cond");
+
+        // stopped short of it — no further than it already is
+        NodeModel it = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode.class,
+                new Vector2f(x + 800, y + 240));
+        wire(model, nearest, "out", it, "target");
+        NodeModel there = GraphAuthoring.addBlock(model, it,
+                com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks.Position.class);
+        NodeModel apart = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Distance.class,
+                new Vector2f(x + 1000, y + 240));
+        wire(model, position, "value", apart, "a");
+        wire(model, there, "value", apart, "b");
+        NodeModel stop = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode.class,
+                new Vector2f(x + 1200, y + 240));
+        setInputConstant(stop, PortIds.in(1), aim.stopShort());
+        wire(model, apart, "out", stop, PortIds.in(2));
+        NodeModel offset = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Make.class,
+                new Vector2f(x + 1400, y + 240));
+        wire(model, stop, "out", offset, "x");
+
+        NodeModel carried = lockOn(model, found, "trueExec", nearest, aim.target(), offset, aim, x + 240, y);
+        NodeModel faced = lockOn(model, carried, "next", nearest, aim.face(), null, aim, x + 720, y);
+        setFlag(model, faced, AIMED_VAR, true, x + 1200, y);
+        if (orThere) {
+            NodeModel way = addNode(model,
+                    com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorGeometryNodes.ToRotation.class,
+                    new Vector2f(x + 400, y + 440));
+            wire(model, direction, "out", way, "in");
+            NodeModel toward = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                    "addOrUpdateWarpTargetFromLocationAndYaw", new Vector2f(x + 240, y + 240));
+            setInputConstant(toward, "name", aim.way());
+            wire(model, lands, "out", toward, "location");
+            wire(model, way, "yaw", toward, "yaw");
+            wire(model, found, "falseExec", toward, "trigger");
+            setFlag(model, toward, AIMED_VAR, true, x + 480, y + 240);
+        }
+    }
+
+    /**
+     * {@code Add Or Update Warp Target From Entity(name, the thing found, follow, offset along the line back to the
+     * body)} then {@code Add Switch Off Condition(name, farther than give up ⇒ cancel)}.
+     *
+     * @param offset a node whose {@code out} is the offset, or null for none
+     * @return the switch-off node, to go on from its {@code next}
+     */
+    private static NodeModel lockOn(CustomGraphModelImpl model, NodeModel from, String fromPin, NodeModel nearest,
+                                    String name, @Nullable NodeModel offset, Aim aim, float x, float y) {
+        NodeModel add = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                "addOrUpdateWarpTargetFromEntity", new Vector2f(x, y));
+        setInputConstant(add, "name", name);
+        setInputConstant(add, "follow", true);
+        setInputConstant(add, "direction", com.lowdragmc.entitystudio.core.warp.OffsetDirection.TARGET_TO_OWNER);
+        if (offset != null) {
+            wire(model, offset, "out", add, "offset");
+        }
+        wire(model, nearest, "out", add, "entity");
+        wire(model, from, fromPin, add, "trigger");
+        NodeModel tooFar = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.class,
+                "createSwitchOffDistanceCondition", new Vector2f(x, y + 120));
+        setInputConstant(tooFar, "effect", com.lowdragmc.entitystudio.core.warp.SwitchOffEffect.CANCEL_WARPING);
+        setInputConstant(tooFar, "operator", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Op.GREATER_THAN);
+        setInputConstant(tooFar, "axes", com.lowdragmc.entitystudio.core.warp.DistanceCondition.Axes.IGNORE_VERTICAL);
+        setInputConstant(tooFar, "distance", aim.giveUp());
+        NodeModel giveUp = addFunction(model, com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent.class,
+                "addSwitchOffCondition", new Vector2f(x + 240, y));
+        setInputConstant(giveUp, "targetName", name);
+        wire(model, tooFar, MemberNodes.RESULT, giveUp, "condition");
+        wire(model, add, "next", giveUp, "trigger");
+        return giveUp;
+    }
+
+    /**
+     * <b>How an aimed play takes the turning</b>, for Play Montage And Wait's {@code turnDuringRootMotion}: locked when
+     * {@link #aim} set a target, else {@code otherwise} — the move's own.
+     *
+     * <p>⚠️⚠️ Because a warp window does not take the turning by itself. With {@code allowTurnDuringRootMotion} on, the
+     * mover's turn composes with root motion, the warped turn included — Unreal's {@code PhysicsRotation} under warped
+     * root motion ({@code CharacterMovementComponent.cpp:3043-3055}) — and on a body that faces the camera that turn is
+     * back toward the camera: the snow sword's blade landed 11–25° off the pig it had lunged at, and swung back to the
+     * camera the tick the window closed. Locked for the play, the warp alone turns the body, and it stays on the target
+     * until the montage is done.
+     *
+     * <p>⚠️ For the whole play, on purpose: the recovery after the last blow holds its facing too, where a lock for the
+     * window alone would swing the body back to the camera the moment the blade was through. So an aimed move is not
+     * steered — not by W and the mouse either, near a thing it has locked onto; a target that gets away (give up)
+     * leaves the facing where it was. Unreal's own lever is the character's
+     * {@code bAllowPhysicsRotationDuringAnimRootMotion}, flipped by gameplay; a play's own setting keeps it with the
+     * play, predicted with it, rather than on a component both copies would have to flip in step.
+     */
+    static NodeModel aimedTurn(CustomGraphModelImpl model, VariableDeclarationModelBase aimed,
+                               com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn otherwise,
+                               float x, float y) {
+        NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y));
+        // ⚠️ the type option first — see numberSelect; an enum's handle is its class name, as the play's pin is
+        setOption(select, "type", com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.class.getName());
+        model.createWire(port(select, "cond", true),
+                model.createVariableNode(aimed, new Vector2f(x - 240, y + 40), null, null).getOutputPort());
+        setInputConstant(select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn.LOCKED);
+        setInputConstant(select, "ifFalse", otherwise);
+        return select;
+    }
 
     static NodeModel sequence(CustomGraphModelImpl model, NodeModel from, String port, int outputs,
                               float x, float y) {

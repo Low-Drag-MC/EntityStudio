@@ -197,6 +197,7 @@ public class SnowSwordScenario implements UIScenario {
         warArts(s);
         steering(s);
         blows(s);
+        aiming(s);
         block(s);
         struck(s);
         walkOutOfTheRecovery(s);
@@ -209,6 +210,7 @@ public class SnowSwordScenario implements UIScenario {
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                 "es unmount @s " + MOUNT));
         s.teardownServer("the difficulty and the spawning back", SnowSwordScenario::worldBack);
+        s.teardownServer("the aiming's pigs away", SnowSwordScenario::pigsAway);
     }
 
     // ---- what it built ----
@@ -871,13 +873,21 @@ public class SnowSwordScenario implements UIScenario {
      * has walked out turns with the camera anyway, which would prove nothing.
      */
     private static void steering(ScenarioBuilder s) {
-        steered(s, "a light swing turns with the camera", LIGHT, "Light1");
-        steered(s, "and so does a war art", SKILL, "Skill1");
+        steered(s, "a light swing turns with the camera", LIGHT, "Light1", false);
+        steered(s, "and so does a war art", SKILL, "Skill1", false);
+        // ⚠️ W at the press is no direction to aim along (SnowSwordMoves.AIM_AHEAD_CONE): an aimed play would lock the
+        // turning, and this is the key the steering is done with
+        steered(s, "and one pressed with W held", SKILL, "Skill1", true);
     }
 
-    private static void steered(ScenarioBuilder s, String title, KeySpec key, String move) {
+    private static void steered(ScenarioBuilder s, String title, KeySpec key, String move, boolean forwardFirst) {
         s.group(title, g -> {
             startRecording(g);
+            if (forwardFirst) {
+                g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+                g.settleMs(AIM_KEY_AHEAD_MS).step("and go on", ctx -> {
+                });
+            }
             tap(g, "tap", key);
             watch(g, move + " plays", ctx -> position(ctx, move) > 0.3f);
             g.step("note the facing, turn the camera a quarter and hold W", ctx -> {
@@ -961,6 +971,185 @@ public class SnowSwordScenario implements UIScenario {
                 }
             });
         });
+    }
+
+    // ---- aiming: Motion Warping toward what is near where the move would land ----
+
+    private static final String AIM_PIGS = "es.snow.aim.pigs";
+    private static final String AIM_FROM = "es.snow.aim.from";
+    /** How long a movement key is held before a move is pressed. */
+    private static final int AIM_KEY_AHEAD_MS = 150;
+
+    /**
+     * ⭐ <b>A move bends its travel toward what is near where it would land</b> (user's words, 2026-10-03: "平A和技能的攻击
+     * 加一下root wraping，能自动锁定贴近一定范围内的目标…那个按一下侧键，然后月牙形飞过去攻击的技能…以本来要飞到的目的地为原点附近范围内
+     * 的做root wraping，最好还能有direction的支持"). Read on both sides as the move's blade is done: facing the pig, and
+     * stopped short of it.
+     */
+    private static void aiming(ScenarioBuilder s) {
+        // a light swing steps half a block: a pig off to the side, three blocks out, is near where it lands
+        aimed(s, "a light swing turns to a pig off to the side and closes on it", LIGHT, "Light1", 0.5f,
+                new double[][]{{2.4, 1.6}}, 0, null, 2.2);
+        // ⚠️ one nearer than the stop: faced, not turned from — the stopped-short point is behind the body — and struck
+        // where the body stands, not backed away from (SnowSwordMoves.AIM_FACE)
+        aimed(s, "a pig already in reach is turned to, not backed away from", LIGHT, "Light1", 0.5f,
+                new double[][]{{0.9, 0.6}}, 0, null, 1.25);
+        // the side button's war art flies six blocks: a pig near there is the one; one at the body's feet is not
+        aimed(s, "the side button's dash lands at a pig near where it would fly, not at one at its feet", SKILL,
+                "Skill1", 0.85f, new double[][]{{5.0, 1.8}, {1.6, 0.0}}, 0, null, 2.2);
+        // the key decides which way it looks: the same two pigs, one ahead and one to the right, at the dash's reach
+        aimed(s, "with D held, the dash looks right and lands at the pig there", SKILL, "Skill1", 0.85f,
+                new double[][]{{6.0, 0.0}, {0.0, 6.0}}, 1, HeldKeys::right, 2.2);
+        aimed(s, "and with nothing held, at the one ahead", SKILL, "Skill1", 0.85f,
+                new double[][]{{6.0, 0.0}, {0.0, 6.0}}, 0, null, 2.2);
+        // and with nothing there, the key is still the way it goes
+        s.group("with A held and nothing near, the dash goes left", g -> {
+            startRecording(g);
+            g.step("note where it stands, and hold A", ctx -> {
+                ctx.put(AIM_FROM, new double[]{ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw()});
+                HeldKeys.left(ctx.mc().player);
+            });
+            // ⚠️ the key a moment ahead of the press, so the server has it too when its copy of the move aims
+            g.settleMs(AIM_KEY_AHEAD_MS).step("tap the side button", ctx -> ClientKeys.hold(SKILL, 1f));
+            g.settleMs(100).step("let go of everything", ctx -> release(ctx));
+            watch(g, "the dash is through", ctx -> position(ctx, "Skill1") > 0.85f);
+            g.check("it went left, the way the key asked, and faces that way", ctx -> wentLeft(ctx.get(AIM_FROM),
+                    ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw(), ctx, "client"));
+            g.checkServer("and on the server", sc -> {
+                MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
+                return mover != null && wentLeft(sc.get(AIM_FROM), sc.player().getX(), sc.player().getZ(),
+                        mover.yaw(), null, "server");
+            });
+            settle(g, 15_000);
+            g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.settleMs(400).step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    /**
+     * Pigs at {@code (ahead, right)} of the body, the move pressed (with {@code key} held, when there is one), and read
+     * once the move's blade is done: it faces pig {@code expected}, and stands short of it — no further than
+     * {@code farthest}.
+     */
+    private static void aimed(ScenarioBuilder s, String title, KeySpec press, String move, float doneBy,
+                              double[][] pigs, int expected, @Nullable java.util.function.Consumer<LocalPlayer> key,
+                              double farthest) {
+        s.group(title, g -> {
+            startRecording(g);
+            g.server("put the pigs down", sc -> {
+                // ⚠️ a group that failed before it took its pigs away left them: every move aims now, and would aim
+                // at those
+                pigsAway(sc);
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
+                List<Integer> ids = new ArrayList<>();
+                for (double[] at : pigs) {
+                    var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                    if (pig == null) {
+                        throw new IllegalStateException("no pig");
+                    }
+                    pig.goalSelector.removeAllGoals(goal -> true);
+                    // ⚠️ invulnerable: a blow that lands throws it, and a thrown pig reads as one the move missed
+                    pig.setInvulnerable(true);
+                    double x = player.getX() - Math.sin(radians) * at[0] - Math.cos(radians) * at[1];
+                    double z = player.getZ() + Math.cos(radians) * at[0] - Math.sin(radians) * at[1];
+                    pig.moveTo(x, player.getY(), z, 0f, 0f);
+                    sc.level().addFreshEntity(pig);
+                    ids.add(pig.getId());
+                }
+                sc.put(AIM_PIGS, ids);
+            });
+            g.timeoutMs(10_000).waitUntil("the pigs reach this client", ctx -> {
+                List<Integer> ids = ctx.get(AIM_PIGS);
+                return ids != null && ids.stream().allMatch(id -> ctx.mc().level.getEntity(id) != null);
+            });
+            if (key != null) {
+                // ⚠️ a moment ahead of the press, so the server has the key too when its copy of the move aims
+                g.step("hold the key", ctx -> key.accept(ctx.mc().player));
+                g.settleMs(AIM_KEY_AHEAD_MS).step("and press", ctx -> ClientKeys.hold(press, 1f));
+            } else {
+                g.step("press", ctx -> ClientKeys.hold(press, 1f));
+            }
+            // everything let go: a key held past the move's committed part walks out of it, and the body turns with the
+            // camera again — Skill1's is over 0.07 s after its blade
+            g.settleMs(100).step("let go of everything", ctx -> release(ctx));
+            watch(g, move + "'s blade is done", ctx -> position(ctx, move) > doneBy);
+            g.check("facing the pig, and stopped short of it, on this client", ctx -> {
+                int id = ctx.<List<Integer>>get(AIM_PIGS).get(expected);
+                Entity pig = ctx.mc().level.getEntity(id);
+                return pig != null && aimedAt(ctx, ctx.mc().player.getX(), ctx.mc().player.getZ(), bodyYaw(),
+                        pig.getX(), pig.getZ(), farthest, "client");
+            });
+            g.checkServer("and on the server", sc -> {
+                int id = sc.<List<Integer>>get(AIM_PIGS).get(expected);
+                Entity pig = sc.level().getEntity(id);
+                MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
+                return pig != null && mover != null && aimedAt(null, sc.player().getX(), sc.player().getZ(),
+                        mover.yaw(), pig.getX(), pig.getZ(), farthest, "server");
+            });
+            settle(g, 15_000);
+            g.server("take the pigs away", SnowSwordScenario::pigsAway);
+            // facing the camera again for what follows
+            g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.settleMs(400).step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    /**
+     * Whether a body that stood at {@code from} ({@code x, z, yaw}) and is now at {@code (x, z)} facing {@code yaw} went
+     * more than three blocks to its left, more left than ahead or back, and faces left within 20°.
+     */
+    private static boolean wentLeft(double[] from, double x, double z, float yaw, @Nullable TestContext ctx,
+                                    String side) {
+        double radians = Math.toRadians(from[2]);
+        double dx = x - from[0];
+        double dz = z - from[1];
+        // the body's own right is (−cos, −sin); left is the opposite, a yaw 90° less
+        double left = dx * Math.cos(radians) + dz * Math.sin(radians);
+        double ahead = -dx * Math.sin(radians) + dz * Math.cos(radians);
+        float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - ((float) from[2] - 90f)));
+        String line = String.format("%s: went %.2f left and %.2f ahead, facing %.1f° off left", side, left, ahead, off);
+        if (ctx != null) {
+            ctx.log(line);
+        } else {
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
+        }
+        return left > 3.0 && Math.abs(ahead) < left && off < 20f;
+    }
+
+    /** The pigs an aiming group put down, if any are still there. */
+    private static void pigsAway(ServerContext sc) {
+        List<Integer> ids = sc.get(AIM_PIGS);
+        if (ids == null) {
+            return;
+        }
+        for (int id : ids) {
+            Entity pig = sc.level().getEntity(id);
+            if (pig != null) {
+                pig.discard();
+            }
+        }
+        sc.put(AIM_PIGS, List.<Integer>of());
+    }
+
+    /** Whether a body at {@code (x, z)} facing {@code yaw} faces the pig within 20° and stands 0.8–{@code farthest} from it. */
+    private static boolean aimedAt(@Nullable TestContext ctx, double x, double z, float yaw, double pigX, double pigZ,
+                                   double farthest, String side) {
+        double dx = pigX - x;
+        double dz = pigZ - z;
+        double distance = Math.hypot(dx, dz);
+        float toward = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(toward - yaw));
+        String line = String.format("%s: %.2f from the pig, facing %.1f° off it", side, distance, off);
+        if (ctx != null) {
+            ctx.log(line);
+        } else {
+            com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
+        }
+        return off < 20f && distance > 0.8 && distance < farthest;
     }
 
     // ---- the block ----
