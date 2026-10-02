@@ -188,6 +188,7 @@ public class SnowSwordScenario implements UIScenario {
         });
 
         locomotion(s);
+        strafeSwitch(s);
         strides(s);
         jump(s);
         lightChain(s);
@@ -449,6 +450,103 @@ public class SnowSwordScenario implements UIScenario {
                 Slip diagonal = ctx.get(SLIP + "diagonal");
                 return straight.time > 0.15f && diagonal.time > 0.15f && diagonal.speed() < straight.speed();
             });
+        });
+    }
+
+    /**
+     * ⭐ <b>A to D</b>, the three ways a hand does it: straight across, with the keys a moment apart, and with D down a
+     * moment before A comes up — both held, which asks for nothing. Every frame from the switch is recorded: the
+     * machine's state, whether it is asked to move, the direction it is drawn at, the body's speed over the ground, and
+     * the stride scale (user report, 2026-10-02: "中间会有个站直双腿不怎么动的一小段").
+     */
+    private static void strafeSwitch(ScenarioBuilder s) {
+        s.group("A to D: it walks on through the turn", g -> {
+            switchFor(g, "straight across", Switch.ACROSS);
+            switchFor(g, "a moment apart", Switch.APART);
+            switchFor(g, "both held a moment", Switch.BOTH);
+        });
+    }
+
+    private enum Switch { ACROSS, APART, BOTH }
+
+    private static final String SWITCH = "es.snow.switch.";
+    /** How soon after a swing is let go the body should be walking: vanilla's take-off is two ticks. */
+    private static final int WALKING_BY_MS = 150;
+    /** The vanilla mapping for A, to let it go alone. */
+    private static final KeySpec LEFT_KEY = KeySpec.vanilla("key.left");
+    /**
+     * How long the keys are apart, or both down: about a tick, a hand changing keys. A walk let go stands on its third
+     * tick ({@code SnowSwordExample.STOPPED_SPEED}), so a change within two walks on.
+     */
+    private static final int SWITCH_GAP_MS = 50;
+
+    private static void switchFor(ScenarioBuilder g, String label, Switch how) {
+        g.step("hold A, " + label, ctx -> {
+            ctx.put(STATES, new ArrayList<String>());
+            ctx.put(SWITCH + label, new ArrayList<String>());
+            ctx.put(SWITCH + label + ".min", Float.MAX_VALUE);
+            ctx.put(SWITCH + label + ".stood", false);
+            HeldKeys.left(ctx.mc().player);
+        });
+        g.timeoutMs(10_000).settleMs(800).waitUntil("it walks left, " + label,
+                ctx -> reached(ctx, SnowSwordExample.WALK));
+        g.step("switch to D, " + label, ctx -> {
+            ctx.put(PRESSED_AT, System.nanoTime());
+            switch (how) {
+                case ACROSS -> {
+                    // ⚠️ let go first: HeldKeys only presses, and A still down with D is the BOTH case
+                    release(ctx);
+                    HeldKeys.right(ctx.mc().player);
+                }
+                case APART -> release(ctx);
+                case BOTH -> HeldKeys.right(ctx.mc().player);
+            }
+        });
+        g.timeoutMs(12_000).waitUntil("the turn recorded, " + label, ctx -> {
+            long since = (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L;
+            if (how != Switch.ACROSS && since >= SWITCH_GAP_MS && ctx.get(SWITCH + label + ".pressed") == null) {
+                ctx.put(SWITCH + label + ".pressed", true);
+                if (how == Switch.APART) {
+                    HeldKeys.right(ctx.mc().player);
+                } else {
+                    ClientKeys.hold(LEFT_KEY, 0f);
+                }
+            }
+            var blueprint = blueprint(ctx);
+            var instance = blueprint == null ? null : blueprint.instance();
+            MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
+            if (instance != null && mover != null) {
+                float scale = Float.NaN;
+                for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
+                    scale = node.bound(instance).strideScale();
+                }
+                String state = instance.activeStateName();
+                if (SnowSwordExample.IDLE.equals(state)) {
+                    ctx.put(SWITCH + label + ".stood", true);
+                }
+                if (SnowSwordExample.WALK.equals(state) && scale == scale) {
+                    ctx.put(SWITCH + label + ".min", Math.min(ctx.<Float>get(SWITCH + label + ".min"), scale));
+                }
+                ctx.<List<String>>get(SWITCH + label).add(String.format("%4d %-5s moving %.0f dir %6.1f speed %.2f stride %.2f",
+                        since, instance.activeStateName(), instance.getParam(instance.paramIndex(SnowSwordExample.MOVING)),
+                        instance.getParam(instance.paramIndex(
+                                com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION)),
+                        mover.getGroundSpeed(), scale));
+            }
+            return since >= 1200;
+        });
+        g.step("stop, " + label, ctx -> release(ctx));
+        g.timeoutMs(10_000).waitUntil("and stands, " + label, ctx -> reached(ctx, SnowSwordExample.IDLE));
+        g.check("it never stood through the turn, nor drew its strides in, " + label, ctx -> {
+            List<String> frames = ctx.get(SWITCH + label);
+            // the first frames, where the turn is
+            for (int i = 0; i < Math.min(frames.size(), 30); i++) {
+                ctx.log(frames.get(i));
+            }
+            boolean stood = ctx.get(SWITCH + label + ".stood");
+            float narrowest = ctx.get(SWITCH + label + ".min");
+            ctx.log("stood " + stood + ", narrowest stride " + narrowest + ", over " + frames.size() + " frames");
+            return frames.size() > 20 && !stood && narrowest >= 0.99f;
         });
     }
 
@@ -1013,6 +1111,40 @@ public class SnowSwordScenario implements UIScenario {
                 float at = ctx.get(STOPPED_AT);
                 ctx.log("the swing was let go at " + at);
                 return at > 0f && at < 2.5f;
+            });
+            g.step("watch the body as the swing fades", ctx -> {
+                ctx.put(PRESSED_AT, System.nanoTime());
+                ctx.put(SWITCH + "walkout", new ArrayList<String>());
+            });
+            g.timeoutMs(5_000).waitUntil("the fade recorded", ctx -> {
+                long since = (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L;
+                MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
+                var blueprint = blueprint(ctx);
+                float weight = 0f;
+                for (MontageInstance each : blueprint == null ? List.<MontageInstance>of()
+                        : blueprint.montages().instances()) {
+                    weight = Math.max(weight, each.weight());
+                }
+                if (mover != null) {
+                    ctx.<List<String>>get(SWITCH + "walkout").add(String.format("%4d montage %.2f speed %.2f state %s",
+                            since, weight, mover.getGroundSpeed(), activeState(ctx)));
+                    if (since >= WALKING_BY_MS && ctx.get(SWITCH + "walkout.speed") == null) {
+                        ctx.put(SWITCH + "walkout.speed", mover.getGroundSpeed());
+                    }
+                }
+                return since >= 500;
+            });
+            // ⭐ The body is the keys' from the cut, while the swing's picture fades: Unreal's montage stop takes the
+            // travel with it. Faded over the blend instead, the body stood under walking legs — measured 0.04 a
+            // second at this point (user report, 2026-10-02)
+            g.check("walking, not standing under walking legs, as the swing fades", ctx -> {
+                List<String> frames = ctx.get(SWITCH + "walkout");
+                for (int i = 0; i < Math.min(frames.size(), 25); i++) {
+                    ctx.log(frames.get(i));
+                }
+                Float speed = ctx.get(SWITCH + "walkout.speed");
+                ctx.log("going " + speed + " a second " + WALKING_BY_MS + " ms into the fade");
+                return speed != null && speed > 2.5f;
             });
             g.step("let go", ctx -> release(ctx));
             settle(g);

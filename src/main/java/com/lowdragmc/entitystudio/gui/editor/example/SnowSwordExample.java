@@ -244,6 +244,13 @@ public final class SnowSwordExample {
      * further back the blend out of it slides.
      */
     static final float LAND_EXIT = 0.47f;
+    /**
+     * How slow the body has to be, blocks a second, for a walk or a run no longer asked for to stand — stopped. Let go,
+     * a walk brakes 4.32 → 2.32 → 0.32 → 0 (measured), so a stop stands on its third tick, and a change of keys within
+     * two (A to D, or both held a moment) walks on. At 1, the second tick already stood it: a hand's change of keys
+     * blended the standing pose in.
+     */
+    static final float STOPPED_SPEED = 0.1f;
 
     // ---- the blueprint's names ----
 
@@ -737,10 +744,13 @@ public final class SnowSwordExample {
         CharacterExample.boolRule(sm, idle, walk, MOVING, true, 0.2f);
 
         CharacterExample.boolPair(sm, walk, run, MOVING, true, SPRINTING, true, 0.2f);
-        CharacterExample.boolRule(sm, walk, idle, MOVING, false, 0.25f);
+        // ⚠️ Standing when the body has stopped, not the moment the request does: A to D goes through both keys held,
+        // which ask for nothing, and the body slides on through it. On the request alone, that blended the standing
+        // pose into a body still moving — straight legs, mid-turn (user report, 2026-10-02)
+        CharacterExample.boolBelow(sm, walk, idle, MOVING, false, LOCOMOTION_SPEED, STOPPED_SPEED, 0.25f);
 
         CharacterExample.boolPair(sm, run, walk, MOVING, true, SPRINTING, false, 0.25f);
-        CharacterExample.boolRule(sm, run, idle, MOVING, false, 0.25f);
+        CharacterExample.boolBelow(sm, run, idle, MOVING, false, LOCOMOTION_SPEED, STOPPED_SPEED, 0.25f);
 
         // ⚠️ Back on the floor outranks finishing the take-off: a jump onto a ledge lands inside the clip
         CharacterExample.boolRule(sm, jump, land, GROUNDED, true, 0.1f);
@@ -782,10 +792,15 @@ public final class SnowSwordExample {
         NodeModel warp = addNode(model, StrideWarpingEditorNode.class, new Vector2f(-60, 0));
         setOption(warp, "mode", WarpingEvaluationMode.Graph.name());
         setOption(warp, "pelvisBone", BoneName.of(PELVIS));
-        // a ratio of two speeds that both start from nothing: bounded either way, and eased, as Unreal's note
-        // beside MinRootMotionSpeedThreshold advises
+        // a ratio of two speeds that both start from nothing: bounded, and eased, as Unreal's note beside
+        // MinRootMotionSpeedThreshold advises.
+        // ⚠️ Never narrower than drawn: the play rate already follows the speed down. At 0.5, a body slowing through
+        // A to D read near nothing over a walk still drawn at full stride and pulled both feet in under it, and the
+        // ease carried that into the next steps for a third of a second (measured: 0.52, then 0.63 → 1.0 over 0.35 s
+        // of walking at full speed) — straight legs on a moving body (user report, 2026-10-02). The sword example's
+        // and the spider's warps are bounded the same way, for the same reason
         setOption(warp, "strideScaleModifier/clampResult", true);
-        setOption(warp, "strideScaleModifier/clampMin", 0.5f);
+        setOption(warp, "strideScaleModifier/clampMin", 1f);
         setOption(warp, "strideScaleModifier/clampMax", 2f);
         setOption(warp, "strideScaleModifier/interpResult", true);
         StringBuilder feet = new StringBuilder();

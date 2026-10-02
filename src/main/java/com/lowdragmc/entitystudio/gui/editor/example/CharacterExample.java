@@ -1260,6 +1260,24 @@ public final class CharacterExample {
         setOption(result, "duration", duration);
     }
 
+    /** {@code from → to} when {@code variable} is {@code wanted} <b>and</b> {@code number < below}. */
+    static void boolBelow(AnimStateMachineGraphModel sm, NodeModel from, NodeModel to,
+                          String variable, boolean wanted, String number, float below,
+                          float duration) {
+        CustomGraphModelImpl rule = ruleFor(sm, from, to);
+        NodeModel result = require(rule, RuleResultEditorNode.class);
+        NodeModel value = addNode(rule, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 120));
+        setOption(value, "var", number);
+        NodeModel lt = addNode(rule, ExprEditorNodes.Lt.class, new Vector2f(-360, 120));
+        wire(rule, value, "out", lt, "a");
+        setInputConstant(lt, "b", below);
+        NodeModel and = addNode(rule, ExprEditorNodes.And.class, new Vector2f(-160, 40));
+        wire(rule, readBool(rule, variable, wanted, -360, -40), "out", and, "a");
+        wire(rule, lt, "out", and, "b");
+        wire(rule, and, "out", result, "in");
+        setOption(result, "duration", duration);
+    }
+
     /**
      * {@code from → to} once the clip has played {@code fraction} of the way through.
      *
