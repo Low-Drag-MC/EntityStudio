@@ -91,6 +91,10 @@ public final class SkeletonWarpPoints implements WarpPointResolver {
         skeleton.copyBindPoseTo(segment.pose);
         segment.cursors.reset();
         clip.sample(animTime, segment.binding, segment.pose, segment.cursors);
+        if (clip.forceRootLock() && clip.rootMotion() != null) {
+            // the root where the pose draws it — Unreal's warp points come through GetBonePose, which locks it
+            segment.binding.lockRoot(segment.pose, clip.rootMotion());
+        }
         segment.model.computeFrom(skeleton, segment.pose);
 
         Matrix4f rootMatrix = segment.model.matrix(rootJoint);

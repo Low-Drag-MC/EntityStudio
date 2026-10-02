@@ -181,6 +181,42 @@ public class BlendSpaceRootMotionTest {
         assertEquals(0f, poseRootZ(both), EPS, "every sample locked: on the spot");
     }
 
+    /**
+     * And a locked sample's <b>climb</b> — what a source that keeps the height in the pose still moves on the root —
+     * is held as the sample is taken, before it is blended: with fast locked, half way through, the root is at slow's
+     * half of its climb only.
+     */
+    @Test
+    void aForceLockedSampleHoldsItsClimbBeforeItIsBlended() {
+        AnimGraphInstance free = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                climber("slow", 2f, 1f), climber("fast", 4f, 1f));
+        setSpeed(free, 50f);
+        free.update(0.5f);
+        assertEquals(0.5f * 1f + 0.5f * 2f, poseRootY(free), EPS, "the control: both climbing");
+
+        AnimGraphInstance locked = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                climber("slow", 2f, 1f), climber("fast", 4f, 1f).withForceRootLock(true));
+        setSpeed(locked, 50f);
+        locked.update(0.5f);
+        assertEquals(0.5f * 1f, poseRootY(locked), EPS);
+    }
+
+    /** A looping clip whose root climbs {@code rise} in its pose each cycle, travelling nowhere — a height-kept import. */
+    private static Clip climber(String name, float rise, float duration) {
+        Track inPose = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, duration}, new float[]{0, 0, 0, 0, rise, 0});
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, duration}, new float[]{0, 0, 0, 0, 0, 0});
+        return new Clip(name, duration, true, new Track[]{inPose}, Clip.NO_NOTIFIES,
+                new RootMotionTrack(travel, duration));
+    }
+
+    private static float poseRootY(AnimGraphInstance instance) {
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose.ty(ROOT);
+    }
+
     @Test
     void drivingTheOwnerRemovesTravelFromThePose() {
         AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,

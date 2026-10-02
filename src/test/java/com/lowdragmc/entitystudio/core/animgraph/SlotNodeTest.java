@@ -509,4 +509,37 @@ class SlotNodeTest {
         assertEquals(0f, pose.ty(0), EPS, "and the climb");
         assertFalse(player.consumeRootMotion(new float[4]), "and nothing moves the owner: it offers nothing");
     }
+
+    /**
+     * Offering its root motion <b>and</b> locked: the travel goes to the owner as ever, and the climb the pose kept —
+     * which taking the travel does not touch — is held too.
+     */
+    @Test
+    void aForceLockedClipThatOffersItsRootMotionHoldsItsClimbAsWell() {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 2f, 0f});
+        Clip offered = new Clip("offered", 1f, false, new Track[]{climb}, Clip.NO_NOTIFIES,
+                new RootMotionTrack(travel, 1f)).withRootMotionEnabled(true);
+        LocalPose pose = new LocalPose(3);
+        float[] delta = new float[4];
+
+        AnimGraphInstance free = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer freePlayer = attach(free, offered);
+        freePlayer.play(montage("DefaultSlot", offered, INSTANT, INSTANT));
+        frame(freePlayer, free, 0.5f);
+        free.evaluate(pose);
+        assertEquals(1f, pose.ty(0), EPS, "the control: taken, unlocked, the pose still climbs");
+
+        Clip locked = offered.withForceRootLock(true);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, locked);
+        player.play(montage("DefaultSlot", locked, INSTANT, INSTANT));
+        frame(player, instance, 0.5f);
+        instance.evaluate(pose);
+        assertEquals(0f, pose.ty(0), EPS, "the climb held");
+        assertTrue(player.consumeRootMotion(delta));
+        assertEquals(2f, delta[0], EPS, "the travel still the owner's");
+    }
 }

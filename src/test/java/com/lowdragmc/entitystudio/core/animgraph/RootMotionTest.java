@@ -276,16 +276,65 @@ public class RootMotionTest {
         assertEquals(0f, poseZ(instance), EPS, "the root held at its first frame");
     }
 
-    /** The lock is the pose's: a mode that takes the travel still takes it. */
+    /**
+     * The lock is the pose's: a mode that takes the travel still takes it — and the climb the pose kept is held as
+     * well, which taking the travel alone does not do.
+     */
     @Test
     void aForceLockedClipStillDrivesTheOwnerWhenItsTravelIsTaken() {
-        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("walk", 2f, true).withForceRootLock(true));
+        AnimGraphInstance free = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                jumper("jump"));
+        step(free, 0.5f);
+        assertEquals(1f, poseY(free), EPS, "the control: taken but unlocked, the pose still climbs");
+
+        AnimGraphInstance instance = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                jumper("jump").withForceRootLock(true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
         float[] delta = step(instance, 0.5f);
-        assertEquals(1f, delta[2], EPS, "half a lap drives the owner");
-        assertEquals(0f, poseZ(instance), EPS);
+        assertEquals(1f, delta[2], EPS, "half the travel drives the owner");
+        assertEquals(0f, poseY(instance), EPS, "and the climb is held");
+    }
+
+    /**
+     * ⚠️ <b>Held in model space</b>: a Mixamo-shaped rig hangs its hips under a Z-up armature a hundredth the size,
+     * so the hips' own Z is the model's height. The lock reads and writes the height through the same basis the
+     * import lifted it in — along the joint's own Y it would hold the wrong axis and leave the climb.
+     */
+    @Test
+    void theLockHoldsTheHeightInModelSpaceUnderATurnedScaledParent() {
+        LocalPose bind = new LocalPose(2);
+        // a quarter turn about X, −90°: the hips' +Z is the model's +Y
+        float half = (float) (-Math.PI / 4);
+        bind.setRotation(0, (float) Math.sin(half), 0f, 0f, (float) Math.cos(half));
+        bind.setScale(0, 0.01f, 0.01f, 0.01f);
+        com.lowdragmc.entitystudio.core.skeleton.Skeleton rig = new com.lowdragmc.entitystudio.core.skeleton.Skeleton(
+                new com.lowdragmc.entitystudio.core.skeleton.Joint[]{
+                        new com.lowdragmc.entitystudio.core.skeleton.Joint("armature", -1),
+                        new com.lowdragmc.entitystudio.core.skeleton.Joint("hips", 0)}, bind);
+        // the climb left in the pose — 200 along the hips' Z, two up in the model — and the travel lifted, flat
+        Track inPose = new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 200});
+        Track travel = new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 0});
+        Clip climb = new Clip("climb", 1f, false, new Track[]{inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
+
+        assertEquals(1f, hipsHeight(rig, climb), EPS, "the control: unlocked, half way up");
+        assertEquals(0f, hipsHeight(rig, climb.withForceRootLock(true)), EPS, "locked, where the first frame has it");
+    }
+
+    /** The hips' model-space height half way through {@code clip}, played under the default mode on {@code rig}. */
+    private static float hipsHeight(com.lowdragmc.entitystudio.core.skeleton.Skeleton rig, Clip clip) {
+        CompileResult result = AnimGraphCompiler.compile(singlePlayer(clip.name())
+                .withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY));
+        assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
+        AnimGraphInstance instance = AnimGraphBinding.bind(result.graph(), rig, resolver(clip)).newInstance();
+        instance.update(0.5f);
+        LocalPose pose = new LocalPose(2);
+        instance.evaluate(pose);
+        com.lowdragmc.entitystudio.core.skeleton.ModelPose model = new com.lowdragmc.entitystudio.core.skeleton.ModelPose(2);
+        model.computeFrom(rig, pose);
+        return model.matrix(1).getTranslation(new Vector3f()).y;
     }
 
     /**
