@@ -474,9 +474,7 @@ public final class ActiveEffects {
     }
 
     private void cueCameOff(ActiveEffect effect) {
-        if (!effect.def().cues().isEmpty()) {
-            cue(effect, GameplayCueEvent.REMOVED, modifiedBy(effect));
-        }
+        cue(effect, GameplayCueEvent.REMOVED, modifiedBy(effect));
     }
 
     /**

@@ -35,9 +35,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
@@ -2867,13 +2867,14 @@ public class AbilitySystemComponent extends ESComponent
             }
             if (sent && cuePredictionKey != 0) {
                 // what the server will send back for this prediction, which this copy has played already
+                forgetStalePredictedCues();
                 predictedCues.add(new PredictedCue(spec.def().id(), cuePredictionKey, event, gameTick()));
             }
             playCue(spec.def(), spec.level(), spec.context(), event, modified);
         }
     }
 
-    // ---- cues (doc 33 §28) ----
+    // ---- cues (doc 33 §29) ----
 
     /** The key the application in hand is made under, on the server — what its sent cues carry. */
     private PredictionKey cueApplyingKey = PredictionKey.NONE;
@@ -2938,9 +2939,14 @@ public class AbilitySystemComponent extends ESComponent
         playCue(def, level, context, what, modified);
     }
 
-    private boolean takePredictedCue(String effect, int key, GameplayCueEvent event) {
+    /** ⚠️ Pruned on both ends: a prediction the server refused is never sent back, and must not be kept for ever. */
+    private void forgetStalePredictedCues() {
         long now = gameTick();
         predictedCues.removeIf(cue -> now - cue.tick() > PREDICTED_CUE_TICKS);
+    }
+
+    private boolean takePredictedCue(String effect, int key, GameplayCueEvent event) {
+        forgetStalePredictedCues();
         for (java.util.Iterator<PredictedCue> it = predictedCues.iterator(); it.hasNext(); ) {
             PredictedCue cue = it.next();
             if (cue.key() == key && cue.event() == event && cue.effect().equals(effect)) {

@@ -35,7 +35,7 @@ import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * <b>Cues reach the notify that answers them, on the copies that draw</b> (doc 33 §28) — the routing by tag and by
+ * <b>Cues reach the notify that answers them, on the copies that draw</b> (doc 33 §29) — the routing by tag and by
  * parent tag, a looping notify kept per body until the last effect that plays it comes off, a client's copy hearing a
  * new effect go on and a server's body playing nothing. When the effect layer fires which event is
  * {@code GameplayCueEventsTest}'s; what crosses the wire between two processes is {@code es_mp_gameplay_cue}'s.

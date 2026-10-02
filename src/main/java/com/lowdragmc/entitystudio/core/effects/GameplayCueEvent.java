@@ -17,17 +17,5 @@ public enum GameplayCueEvent {
     EXECUTED,
 
     /** It came off. */
-    REMOVED;
-
-    /** Unknown reads as {@link #EXECUTED}, the one-off: nothing is left running by a name nobody knows. */
-    public static GameplayCueEvent byName(String name) {
-        if (name != null) {
-            for (GameplayCueEvent event : values()) {
-                if (event.name().equalsIgnoreCase(name)) {
-                    return event;
-                }
-            }
-        }
-        return EXECUTED;
-    }
+    REMOVED
 }

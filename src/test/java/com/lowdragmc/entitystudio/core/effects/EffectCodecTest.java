@@ -32,7 +32,7 @@ class EffectCodecTest {
         assertEquals(written, read);
     }
 
-    /** Its cues and their two switches (doc 33 §28) — and the switches' defaults leave nothing in the file. */
+    /** Its cues and their two switches (doc 33 §29) — and the switches' defaults leave nothing in the file. */
     @Test
     void theCuesSurviveTheRoundTrip() {
         EffectDef written = EffectDef.builder("es:shiny").lasting(4f)

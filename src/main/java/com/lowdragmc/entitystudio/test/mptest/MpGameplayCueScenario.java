@@ -34,7 +34,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>Cues across the wire</b> (doc 33 §28) — the driver wears the GAS demo, a watcher stands beside; each process
+ * <b>Cues across the wire</b> (doc 33 §29) — the driver wears the GAS demo, a watcher stands beside; each process
  * listens for the cues on the driver's body.
  *
  * <ol>
@@ -188,7 +188,7 @@ public class MpGameplayCueScenario implements MPScenario {
         for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
             s.client(client, "listen for the driver's cues", b -> b
                     .timeoutMs(25_000)
-                    .waitUntil("the driver's body has arrived here", ctx -> driverSeenBy(ctx) != null)
+                    .waitUntil("the driver's body has arrived here", ctx -> driver(ctx) != null)
                     .step("listen", ctx -> listen()));
         }
 
@@ -222,7 +222,7 @@ public class MpGameplayCueScenario implements MPScenario {
                         return take(GLOW).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "ON_ACTIVE", "WHILE_ACTIVE",
                                 "REMOVED"));
                     })
-                    .check("its loop gone", ctx -> GameplayCueManager.runningOn(driverSeenBy(ctx)) == 0)
+                    .check("its loop gone", ctx -> GameplayCueManager.runningOn(driver(ctx)) == 0)
                     .check("the flash still once", ctx -> take(FLASH).equals(List.of("EXECUTED"))));
         }
         s.server("nothing played on the server", sc -> {
@@ -232,7 +232,7 @@ public class MpGameplayCueScenario implements MPScenario {
         // ---- 2: the bolt, predicted ----
         s.client(EsMpStage.DRIVER, "the driver casts the bolt", b -> b
                 .timeoutMs(10_000)
-                .waitUntil("its own copy has the bolt", ctx -> own(ctx) != null && arcane(own(ctx)) != null)
+                .waitUntil("its own copy has the bolt", ctx -> driver(ctx) != null && arcane(driver(ctx)) != null)
                 .step("press J", ctx -> EsMpClient.hold(ctx, GasExample.ARCANE_KEY))
                 .settleMs(120)
                 .step("let go", EsMpClient::release)
@@ -241,8 +241,8 @@ public class MpGameplayCueScenario implements MPScenario {
                         !peek(CAST).isEmpty() && peek(COOLING).size() >= 2)
                 .timeoutMs(10_000)
                 .waitUntil("the server's answer is in: nothing predicted is left", ctx ->
-                        own(ctx).active().stream().noneMatch(effect -> effect.isPredicted())
-                                && own(ctx).hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG)))
+                        driver(ctx).active().stream().noneMatch(effect -> effect.isPredicted())
+                                && driver(ctx).hasTag(GameplayTag.of(GasExample.ARCANE_COOLDOWN_TAG)))
                 .settleMs(1_000)
                 .check("⭐ the spend played once, as predicted — the server's did not play it again", ctx -> {
                     ctx.log("cast " + peek(CAST) + ", cooling " + peek(COOLING));
@@ -272,12 +272,13 @@ public class MpGameplayCueScenario implements MPScenario {
                     .check("off, once", ctx -> {
                         ctx.log("cooling " + peek(COOLING));
                         return peek(COOLING).equals(expected);
-                    })
-                    .step("stop listening", ctx -> stopListening()));
+                    }));
         }
         s.server("the server played none of the bolt either", sc ->
                 sc.check("not the spend, not the cooldown", peek(CAST).isEmpty() && peek(COOLING).isEmpty()));
 
+        // in teardown, so a run that failed half-way leaves no notify registered for the scenarios after it
+        s.teardownAllClients("stop listening", b -> b.step("stop listening", ctx -> stopListening()));
         s.teardownServer("take the demo off", sc -> {
             stopListening();
             EsMpStage.unmount(sc, MOUNT);
@@ -302,15 +303,13 @@ public class MpGameplayCueScenario implements MPScenario {
         return driver == null ? null : AbilitySystems.of(driver);
     }
 
-    /** ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
+    /**
+     * The driver's ability system as this client holds it — its own on the driver's client, a copy on the watcher's.
+     * ⚠️ Through {@link EsMpClient}: this class is loaded on the dedicated server too.
+     */
     @Nullable
-    private static AbilitySystemComponent own(TestContext ctx) {
-        var self = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
-        return self == null ? null : AbilitySystems.of(self);
-    }
-
-    @Nullable
-    private static AbilitySystemComponent driverSeenBy(TestContext ctx) {
-        return own(ctx);
+    private static AbilitySystemComponent driver(TestContext ctx) {
+        var driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+        return driver == null ? null : AbilitySystems.of(driver);
     }
 }

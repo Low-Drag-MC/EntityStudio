@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -32,9 +31,15 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GameplayCueManager {
 
     private static final Map<GameplayTag, GameplayCueNotify> REGISTERED = new ConcurrentHashMap<>();
-    /** One body's instanced notifies, by the notify's key — Unreal's per-target notify actors. */
+    /**
+     * One body's instanced notifies, by the notify's key — Unreal's per-target notify actors.
+     *
+     * <p>⚠️ Released by {@link #endCuesFor}, which the body's {@code onDisable} calls, and by each instance's own
+     * {@link GameplayCueEvent#REMOVED} — not by weak keys, which an instance holding its body and FX holding the tree
+     * would defeat.
+     */
     private static final Map<AbilitySystemComponent, Map<String, GameplayCueNotify.Instance>> INSTANCES =
-            new WeakHashMap<>();
+            new HashMap<>();
 
     private GameplayCueManager() {
     }
@@ -166,6 +171,9 @@ public final class GameplayCueManager {
                 Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(target);
                 if (mine != null && mine.get(found.key()) == running) {
                     mine.remove(found.key());
+                    if (mine.isEmpty()) {
+                        INSTANCES.remove(target);
+                    }
                 }
             }
         }

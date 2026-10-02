@@ -181,7 +181,7 @@ public class GameplayCueDocument implements IConfigurable {
     /**
      * One FX list.
      *
-     * @param tipKey spelled out at the call site, for {@code LangCoverageTest} — see {@link EffectDocument#tipped}
+     * @param tipKey spelled out at the call site, for {@code LangCoverageTest} — as {@code EffectDocument.tipped}'s are
      */
     private static Configurator particleList(String nameKey, String tipKey, String idPrefix, List<ParticleRow> rows) {
         // open: the + is inside the fold, and the lists are this tab's whole content

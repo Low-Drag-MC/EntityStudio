@@ -13,7 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * The cue notify asset — {@code .es_gameplay_cue.nbt} files: what a cue tag looks like (doc 33 §28). Double-click opens
+ * The cue notify asset — {@code .es_gameplay_cue.nbt} files: what a cue tag looks like (doc 33 §29). Double-click opens
  * it in its own tab, as an effect does.
  */
 public class GameplayCueResource extends Resource<GameplayCueDocument> {

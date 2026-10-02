@@ -2271,7 +2271,7 @@ public final class AresWitherQueenExample {
     /**
      * <b>What her ghost trail looks like</b>: a looping notify answering {@link AresMoves#GHOST_TRAIL_CUE} — the trail
      * FX on each of {@link AresMoves#GHOST_TRAIL_BONES}, following them, from the moment the effect is on her until it
-     * comes off. Every client plays its own, from the effect it is sent (doc 33 §28).
+     * comes off. Every client plays its own, from the effect it is sent (doc 33 §29).
      */
     static GameplayCueDocument ghostTrailCue() {
         GameplayCueDocument document = new GameplayCueDocument();

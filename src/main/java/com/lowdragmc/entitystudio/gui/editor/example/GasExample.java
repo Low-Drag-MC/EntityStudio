@@ -420,7 +420,7 @@ public final class GasExample {
     /**
      * What one bolt costs. ⚠️ An additive row, which is the only kind a cost is checked by before it is paid. Its cue
      * ({@value #ARCANE_CAST_CUE}) is the spend, executed: played by the caster as it predicts the cast, and by everyone
-     * else when the server's comes — once each (doc 33 §28).
+     * else when the server's comes — once each (doc 33 §29).
      */
     private static EffectDocument arcaneCost() {
         EffectDocument document = new EffectDocument();

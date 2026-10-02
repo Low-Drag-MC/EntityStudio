@@ -29,7 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A cue is authored in its own tab, and an effect names it</b> (doc 33 §28): a Gameplay Cue asset opens with its
+ * <b>A cue is authored in its own tab, and an effect names it</b> (doc 33 §29): a Gameplay Cue asset opens with its
  * FX lists, + adds an FX row with its fields, Save puts it in the library where the cue manager finds it by its tag;
  * and an effect's Gameplay Cues group takes a cue row by its + — real clicks for the buttons.
  */

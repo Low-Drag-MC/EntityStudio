@@ -28,7 +28,9 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * @param fx       the Photon FX, {@code namespace:path}
  * @param bone     where on the body, by bone name; empty for the body itself
- * @param attached whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned
+ * @param attached whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned.
+ *                 ⚠️ Only on the body: one played at a hit or a given place stays there, where Unreal's would attach to
+ *                 the target at that point
  * @param offset   from where it spawns, in that place's own frame
  * @param rotation Euler degrees, XYZ, on top of the place's
  * @param scale    how large

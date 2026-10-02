@@ -63,7 +63,7 @@ class EffectDocumentTest {
         assertEquals(original.executions().size(), round.executions().size(), "executions");
     }
 
-    /** Its cues and their two switches (doc 33 §28), field by field — and a cue row with no tags is not saved. */
+    /** Its cues and their two switches (doc 33 §29), field by field — and a cue row with no tags is not saved. */
     @Test
     void theCuesSurviveBeingOpenedAndSaved() {
         EffectDef original = EffectDef.builder("estest:cued").lasting(3f)
