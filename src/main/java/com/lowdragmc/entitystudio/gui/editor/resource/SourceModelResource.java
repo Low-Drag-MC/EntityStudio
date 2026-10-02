@@ -91,6 +91,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putBoolean("extractRootMotion", source.settings().extractRootMotion());
         settings.putFloat("fitHeight", source.settings().fitHeight());
         settings.putBoolean("extractVerticalRootMotion", source.settings().extractVerticalRootMotion());
+        settings.putBoolean("extractRootMotionTurn", source.settings().extractRootMotionTurn());
         settings.put("selection", source.settings().selection().toTag());
         settings.putBoolean("bakeHelperJoints", source.settings().bakeHelperJoints());
         tag.put("settings", settings);
@@ -123,6 +124,10 @@ public class SourceModelResource extends Resource<SourceModel> {
                             !settings.contains("extractVerticalRootMotion")
                                     ? ImportSettings.DEFAULT.extractVerticalRootMotion()
                                     : settings.getBoolean("extractVerticalRootMotion"),
+                            // the same: absent is the default, on
+                            !settings.contains("extractRootMotionTurn")
+                                    ? ImportSettings.DEFAULT.extractRootMotionTurn()
+                                    : settings.getBoolean("extractRootMotionTurn"),
                             ImportSelection.fromTag(settings.getCompound("selection")),
                             // absent reads as false, which is the default: nothing baked
                             settings.getBoolean("bakeHelperJoints")));

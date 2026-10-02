@@ -849,6 +849,8 @@
   "es.import.extract_root_motion.tips": "7d32edd45787/c77dacb6b761",
   "es.import.extract_vertical_root_motion": "bcd11f0d8323/725203fa6a45",
   "es.import.extract_vertical_root_motion.tips": "ec133c069ad4/b70d7db91beb",
+  "es.import.extract_root_motion_turn": "1c0bc9526570/ef0bbbff1b0c",
+  "es.import.extract_root_motion_turn.tips": "1ed31ac316cf/712a918d7e92",
   "es.import.bake_helper_joints": "a17859a02992/a082eb2c3df0",
   "es.import.bake_helper_joints.tips": "a16a7fbc727d/b1c30066a661",
   "es.player_input.maintain_last_orientation": "b977b5322963/7341934b5c7f",

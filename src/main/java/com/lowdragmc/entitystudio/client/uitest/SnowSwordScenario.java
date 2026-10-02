@@ -87,6 +87,9 @@ public class SnowSwordScenario implements UIScenario {
     private static final String FROM_XZ = "es.snow.from_xz";
     private static final String STOPPED_AT = "es.snow.stopped_at";
     private static final String DIFFICULTY = "es.snow.difficulty";
+    /** Where the body faced when the group started recording, and how far it has turned from that since. */
+    private static final String FACING_FROM = "es.snow.facing_from";
+    private static final String FACING_DRIFT = "es.snow.facing_drift";
     private static final String SPAWNING = "es.snow.spawning";
     private static final String PIG = "es.snow.pig";
     private static final String PIG_HEALTH = "es.snow.pig_health";
@@ -358,6 +361,27 @@ public class SnowSwordScenario implements UIScenario {
                     }
                     ctx.log("lifting: " + lifting);
                     return lifting.isEmpty();
+                })
+                // ⭐ and the turn stays there too: the hips twist 125° and back within a swing of a clip drawn in one
+                // facing, and lifted, that twist turned the body with every swing
+                .check("no clip's root motion turns the body", ctx -> {
+                    List<String> turning = new ArrayList<>();
+                    List<String> refs = new ArrayList<>(built(ctx).lockedClips());
+                    refs.add(built(ctx).landRef());
+                    for (String ref : built(ctx).montages().values()) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, ref);
+                        if (montage != null) {
+                            montage.slotTrack(0).segments().forEach(segment -> refs.add(segment.clipName()));
+                        }
+                    }
+                    for (String ref : refs) {
+                        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+                        if (clip != null && clip.rootMotion() != null && clip.rootMotion().rotation() != null) {
+                            turning.add(clip.name());
+                        }
+                    }
+                    ctx.log("clips " + refs.size() + ", turning: " + turning);
+                    return refs.size() > SnowSwordMoves.MOVES.size() && turning.isEmpty();
                 }));
     }
 
@@ -469,6 +493,7 @@ public class SnowSwordScenario implements UIScenario {
                     started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
             g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 0.817f)
                     && handedOver(ctx, "Light3", 0.667f) && handedOver(ctx, "Light4", 1.33f));
+            g.check("and the body kept its facing through all four", SnowSwordScenario::facingHeld);
         });
     }
 
@@ -488,6 +513,7 @@ public class SnowSwordScenario implements UIScenario {
                     started(ctx, List.of("Heavy1", "Heavy2", "Heavy3", "Heavy4")));
             g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Heavy2", 0.783f)
                     && handedOver(ctx, "Heavy3", 0.833f) && handedOver(ctx, "Heavy4", 0.600f));
+            g.check("and the body kept its facing through all four", SnowSwordScenario::facingHeld);
         });
     }
 
@@ -498,6 +524,8 @@ public class SnowSwordScenario implements UIScenario {
             watch(g, "it winds up and lets go", ctx -> position(ctx, "Charge") > SnowSwordMoves.CHARGING_LENGTH + 0.5f);
             settle(g);
             g.check("the charge, and nothing else, on both sides", ctx -> started(ctx, List.of("Charge")));
+            // the wind-up twists the hips 146° away: lifted, the release swung behind the body
+            g.check("and it swung the way the body faced", SnowSwordScenario::facingHeld);
         });
         s.group("R while it winds up is the frost night slash, which cuts it", g -> {
             startRecording(g);
@@ -509,6 +537,7 @@ public class SnowSwordScenario implements UIScenario {
             settle(g, 15_000);
             g.check("the charge, then the slash — no heavy stage", ctx -> started(ctx, List.of("Charge", "FrostNight")));
             g.check("which cut it in its wind-up", ctx -> cutBefore(ctx, "FrostNight", SnowSwordMoves.CHARGING_LENGTH));
+            g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
     }
 
@@ -524,6 +553,7 @@ public class SnowSwordScenario implements UIScenario {
             settle(g, 15_000);
             g.check("s1, s2, s3 on both sides", ctx -> started(ctx, List.of("Skill1", "Skill2", "Skill3")));
             g.check("s3 from s2's hand-over frame", ctx -> handedOver(ctx, "Skill3", 1.00f));
+            g.check("and the body kept its facing through all three", SnowSwordScenario::facingHeld);
         });
         s.group("the special: the side button held — and it leaves hot blood", g -> {
             startRecording(g);
@@ -534,6 +564,7 @@ public class SnowSwordScenario implements UIScenario {
             g.screenshot("74_snow_special");
             settle(g, 15_000);
             g.check("the special, and nothing else", ctx -> started(ctx, List.of("Special")));
+            g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
         s.group("hot-blooded, the third war art is the forked one", g -> {
             startRecording(g);
@@ -548,6 +579,7 @@ public class SnowSwordScenario implements UIScenario {
             g.check("s1, s2, s3s on both sides", ctx -> started(ctx, List.of("Skill1", "Skill2", "Skill3S")));
             g.check("s3s after s2's hand-over frame", ctx -> waitedFor(ctx, "Skill3S", 1.00f));
             g.check("still hot-blooded", ctx -> hasTag(ctx, SnowSwordMoves.HOT_BLOOD));
+            g.check("and the body kept its facing through all three", SnowSwordScenario::facingHeld);
         });
     }
 
@@ -608,6 +640,8 @@ public class SnowSwordScenario implements UIScenario {
             g.check("no longer blocking", ctx -> !hasTag(ctx, SnowSwordMoves.BLOCKING));
             settle(g);
             g.check("the block, and nothing else", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK)));
+            // the guard stance twists the hips 109° to the left: lifted, the body was left facing that way
+            g.check("and the body faces where it did before the block", SnowSwordScenario::facingHeld);
         });
         // ⚠️ With a stage waiting behind the swing: the block's montage alone would cut the swing playing too, so what
         // says the block CANCELS the attacks is the second stage never playing
@@ -680,6 +714,7 @@ public class SnowSwordScenario implements UIScenario {
             g.check("the block, then the parry", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
             g.check("its first section, on both sides", ctx -> sections(ctx, SnowSwordExample.PARRY,
                     SnowSwordMoves.PARRY_SECTIONS.get(0)));
+            g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
         s.group("the next is the second parry — and R after it is the frost night slash", g -> {
@@ -702,6 +737,7 @@ public class SnowSwordScenario implements UIScenario {
             // first's deflection
             g.check("the slash as the parry's deflection is over", ctx -> handedOver(ctx, "FrostNight",
                     SnowSwordMoves.PARRY_ENDS.get(0) + SnowSwordMoves.PARRY_SLIDE));
+            g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
         // ⭐ Held through a parry, the block comes back as the deflection ends — straight into its loop: no parry
@@ -776,6 +812,7 @@ public class SnowSwordScenario implements UIScenario {
             settle(g);
             g.check("the block, then the knock back", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
                     SnowSwordExample.KNOCKED)));
+            g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
         });
 
         s.server("the world back as it was, and it healed", sc -> {
@@ -1014,7 +1051,41 @@ public class SnowSwordScenario implements UIScenario {
         g.step("start recording", ctx -> {
             ctx.<Recorder>get(CLIENT).clear();
             ctx.<Recorder>get(SERVER).clear();
+            ctx.put(FACING_FROM, bodyYaw());
+            ctx.put(FACING_DRIFT, 0f);
         });
+    }
+
+    /** Where the body faces on this client: its mover's yaw. */
+    private static float bodyYaw() {
+        LocalPlayer player = net.minecraft.client.Minecraft.getInstance().player;
+        MovementComponent mover = player == null ? null : ESEntityRuntime.drivingMover(player);
+        return mover != null ? mover.yaw() : player == null ? 0f : player.getYRot();
+    }
+
+    /** Called every frame a group watches: the furthest the body has turned from where the recording began. */
+    private static void followFacing(TestContext ctx) {
+        Float from = ctx.get(FACING_FROM);
+        Float drift = ctx.get(FACING_DRIFT);
+        if (from == null || drift == null) {
+            return;
+        }
+        float now = Math.abs(net.minecraft.util.Mth.wrapDegrees(bodyYaw() - from));
+        if (now > drift) {
+            ctx.put(FACING_DRIFT, now);
+        }
+    }
+
+    /**
+     * ⭐ <b>The body kept its facing through every move of the group</b>, to within two degrees. Every move of this
+     * file is drawn in one facing with its hips twisting under it, and while the import lifted that twist as a turn
+     * the body spun with every swing: 125° by {@code a1}'s hand-over, and the next stage swung from there.
+     */
+    private static boolean facingHeld(TestContext ctx) {
+        followFacing(ctx);
+        float drift = ctx.<Float>get(FACING_DRIFT);
+        ctx.log("the body turned at most " + String.format("%.2f", drift) + "° from where it began");
+        return drift < 2f;
     }
 
     private static List<Recorder> sides(TestContext ctx) {
@@ -1060,6 +1131,7 @@ public class SnowSwordScenario implements UIScenario {
     private static void watch(ScenarioBuilder g, String label, Predicate<TestContext> until, int timeoutMs) {
         g.timeoutMs(timeoutMs).waitUntil(label, ctx -> {
             trace(ctx);
+            followFacing(ctx);
             return until.test(ctx);
         });
     }

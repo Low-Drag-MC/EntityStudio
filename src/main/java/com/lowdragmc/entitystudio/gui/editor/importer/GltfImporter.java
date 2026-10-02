@@ -1405,9 +1405,11 @@ public final class GltfImporter implements ModelImporter {
             }
             tracks.set(translationIndex,
                     new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, inPlace));
+            // the turn stays in the pose when the source says it is pose (ImportSettings.extractRootMotionTurn):
+            // the travel above is then in the facing the clip was authored in, which the body keeps
             return new RootMotionTrack(
                     new Track(rootJoint, TrackPath.TRANSLATION, translation.interp(), times, travel),
-                    extractHeading(clipName, tracks, rootJoint, toModel),
+                    settings.extractRootMotionTurn() ? extractHeading(clipName, tracks, rootJoint, toModel) : null,
                     duration);
         }
 

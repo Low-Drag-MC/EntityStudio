@@ -110,7 +110,9 @@ public class ModelImportScenario implements UIScenario {
                         && !ctx.exists("#es_import_group_skeleton"))
                 .check("with the settings that reach clips", ctx -> ctx.exists("#es_import_fit_height")
                         && ctx.exists("#es_import_rotate_y180") && ctx.exists("#es_import_default_loop")
-                        && ctx.exists("#es_import_extract_root_motion"))
+                        && ctx.exists("#es_import_extract_root_motion")
+                        && ctx.exists("#es_import_extract_vertical_root_motion")
+                        && ctx.exists("#es_import_extract_root_motion_turn"))
                 .check("and both clips of a file with no skin are listed",
                         ctx -> ctx.exists(item(ImportedKind.ANIMATION, WAVE)) && ctx.exists(item(ImportedKind.ANIMATION, SPIN)))
                 .check("the dialog holds its words inside its box", ctx -> fits(ctx, "#es_import_dialog"));

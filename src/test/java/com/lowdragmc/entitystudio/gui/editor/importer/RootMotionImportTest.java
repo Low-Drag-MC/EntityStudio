@@ -383,6 +383,35 @@ class RootMotionImportTest {
     }
 
     /** The yaw a pose's root is holding, through the same extraction the movers use. */
+    /**
+     * ⭐⭐ <b>The turn left in the pose</b> ({@link ImportSettings#extractRootMotionTurn} off, Unity's <i>Root
+     * Transform Rotation: Bake Into Pose</i>): the travel still leaves, and the turn does not. The snow sword's hips
+     * twist 125° within one swing of a clip drawn in a fixed facing; lifted, that twist turned the body with every
+     * swing, and each move of a combo began where the last had turned it.
+     */
+    @Test
+    void theTurnCanStayInThePose() throws IOException {
+        float restYaw = (float) Math.toRadians(30);
+        ImportResult kept = importWith(new ImportSettings(1f, false, false, true, 0f)
+                .withVerticalRootMotion(false).withRootMotionTurn(false), restYaw);
+        ImportResult untouched = importWith(false, restYaw);
+        Clip keptClip = kept.clips().get(0);
+        Clip originalClip = untouched.clips().get(0);
+        RootMotionTrack motion = keptClip.rootMotion();
+        assertNotNull(motion, "the travel is lifted all the same");
+        assertNull(motion.rotation(), "and no heading curve goes with it");
+        assertEquals(2f, motion.samplePosition(1f, new Vector3f()).z, EPS);
+        int root = kept.skeleton().indexOf("Root");
+
+        for (float t = 0f; t <= 1f; t += 0.25f) {
+            assertEquals(0f, motion.deltaYawBetween(0f, t, false), 1e-6f, "nothing turns the body, t=" + t);
+            LocalPose pose = poseAt(kept, keptClip, t);
+            assertEquals(yawOf(poseAt(untouched, originalClip, t), root), yawOf(pose, root), 1e-3f,
+                    "the pose turns exactly as authored, t=" + t);
+            assertEquals(0f, pose.tz(root), EPS, "and stays on the spot, t=" + t);
+        }
+    }
+
     private static float yawOf(LocalPose pose, int joint) {
         return RootMotionTrack.yawOf(pose.rx(joint), pose.ry(joint), pose.rz(joint), pose.rw(joint));
     }

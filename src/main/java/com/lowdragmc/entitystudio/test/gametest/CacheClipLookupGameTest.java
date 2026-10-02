@@ -113,6 +113,18 @@ public final class CacheClipLookupGameTest {
         helper.assertTrue(resource.deserializeResource(old, registries).settings().extractVerticalRootMotion(),
                 "a source saved before the option reads it as the default, on");
 
+        // the turn the same way: off survives a save, and absent is the default, on
+        SourceModel turnInPose = new SourceModel("probe.glb", FIRST_UUID,
+                ImportSettings.DEFAULT.withRootMotionTurn(false));
+        SourceModel turnBack = resource.deserializeResource(resource.serializeResource(turnInPose, registries),
+                registries);
+        helper.assertTrue(turnBack.settings().equals(turnInPose.settings()),
+                "the turn left in the pose came back so, got " + turnBack.settings());
+        CompoundTag noTurn = (CompoundTag) resource.serializeResource(turnInPose, registries);
+        noTurn.getCompound("settings").remove("extractRootMotionTurn");
+        helper.assertTrue(resource.deserializeResource(noTurn, registries).settings().extractRootMotionTurn(),
+                "a source saved before the turn option lifts the turn");
+
         // the helper-joint bake is the other way round: on survives a save, and absent is off
         SourceModel baked = new SourceModel("probe.glb", FIRST_UUID,
                 ImportSettings.DEFAULT.withHelperJointsBaked(true));

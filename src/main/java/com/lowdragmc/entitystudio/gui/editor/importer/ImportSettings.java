@@ -43,7 +43,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
  * @param defaultLoop the loop flag stamped on imported clips (editable per clip afterwards)
  * @param extractRootMotion lift the root joint's horizontal travel and yaw out of each clip into
  *                    its {@code RootMotionTrack}, leaving the animation walking on the spot
- *                    (design doc 05 §4). Off = the travel stays baked in the pose and no mode of
+ *                    (design doc 05 §4); the yaw only with {@link #extractRootMotionTurn}. Off = the
+ *                    travel stays baked in the pose and no mode of
  *                    {@code RootMotionMode} can move it out again.
  * @param extractVerticalRootMotion lift the root's <b>height</b> as well, so a clip that rises
  *                    carries its body up instead of only its mesh. On by default: Unreal's root
@@ -58,6 +59,16 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
  *                    the movement mode's call, as in Unreal: flying follows it, walking puts the
  *                    body back on its floor, falling leaves it to gravity
  *                    ({@code Mover.SkipVerticalAnimRootMotion}).
+ * @param extractRootMotionTurn lift the root's <b>turn</b> about the up axis as well, so a clip that
+ *                    turns the character turns its body. On by default. Off is Unity's <i>Root
+ *                    Transform Rotation: Bake Into Pose</i>: the turn stays in the pose, and the body
+ *                    keeps the facing it had when the clip began. That is the answer for a rig whose
+ *                    root joint is a hips authored in one fixed facing, where a sword swing twists
+ *                    the hips 130° and back. Lifted, that twist turns the whole body, and the next
+ *                    move in a combo starts from wherever the last one left it (the snow sword,
+ *                    doc 05 §4). Unreal has no such switch ({@code AnimSequence.h:319-332}): its
+ *                    root bone stands on the floor and turns only when the character does. Needs
+ *                    {@link #extractRootMotion}.
  * @param selection   which of the converted assets are written — see {@link ImportSelection}. It
  *                    replaced an "import animations" switch, which was the same question asked of
  *                    one kind only
@@ -86,16 +97,17 @@ public record ImportSettings(
         boolean extractRootMotion,
         float fitHeight,
         boolean extractVerticalRootMotion,
+        boolean extractRootMotionTurn,
         ImportSelection selection,
         boolean bakeHelperJoints
 ) {
-    public static final ImportSettings DEFAULT =
-            new ImportSettings(1f, true, true, true, ESObject.AUTHORED_HEIGHT, true, ImportSelection.ALL, false);
+    public static final ImportSettings DEFAULT = new ImportSettings(1f, true, true, true, ESObject.AUTHORED_HEIGHT,
+            true, true, ImportSelection.ALL, false);
 
-    /** Everything written, with {@link #DEFAULT}'s vertical root motion and helper joints. */
+    /** Everything written, with {@link #DEFAULT}'s vertical root motion, turn and helper joints. */
     public ImportSettings(float scale, boolean rotateY180, boolean defaultLoop, boolean extractRootMotion,
                           float fitHeight) {
-        this(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, true, ImportSelection.ALL, false);
+        this(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, true, true, ImportSelection.ALL, false);
     }
 
     /** The same, for a model authored the other way round — see {@link #rotateY180}. */
@@ -106,13 +118,13 @@ public record ImportSettings(
     /** The same with {@link #rotateY180} set to {@code on}. */
     public ImportSettings withRotateY180(boolean on) {
         return new ImportSettings(scale, on, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, selection, bakeHelperJoints);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints);
     }
 
     /** The same with a different {@link #scale} — what {@link #fitHeight} resolves to. */
     public ImportSettings withScale(float scale) {
         return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, selection, bakeHelperJoints);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints);
     }
 
     /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
@@ -123,31 +135,37 @@ public record ImportSettings(
     /** The same with {@link #defaultLoop} set to {@code on}. */
     public ImportSettings withDefaultLoop(boolean on) {
         return new ImportSettings(scale, rotateY180, on, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, selection, bakeHelperJoints);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints);
     }
 
     /** The same with {@link #extractRootMotion} set to {@code on}. */
     public ImportSettings withRootMotion(boolean on) {
         return new ImportSettings(scale, rotateY180, defaultLoop, on, fitHeight,
-                extractVerticalRootMotion, selection, bakeHelperJoints);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints);
     }
 
     /** The same with {@link #extractVerticalRootMotion} set to {@code on}. */
     public ImportSettings withVerticalRootMotion(boolean on) {
         return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight, on,
-                selection, bakeHelperJoints);
+                extractRootMotionTurn, selection, bakeHelperJoints);
+    }
+
+    /** The same with {@link #extractRootMotionTurn} set to {@code on}. */
+    public ImportSettings withRootMotionTurn(boolean on) {
+        return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
+                extractVerticalRootMotion, on, selection, bakeHelperJoints);
     }
 
     /** The same with {@link #bakeHelperJoints} set to {@code on}. */
     public ImportSettings withHelperJointsBaked(boolean on) {
         return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, selection, on);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, on);
     }
 
     /** The same, writing what {@code selection} picks. */
     public ImportSettings withSelection(ImportSelection selection) {
         return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, selection, bakeHelperJoints);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints);
     }
 
     /**
@@ -160,6 +178,6 @@ public record ImportSettings(
      */
     public ImportSettings withFitHeight(float fitHeight) {
         return new ImportSettings(scale, rotateY180, defaultLoop, extractRootMotion, fitHeight,
-                extractVerticalRootMotion, selection, bakeHelperJoints);
+                extractVerticalRootMotion, extractRootMotionTurn, selection, bakeHelperJoints);
     }
 }

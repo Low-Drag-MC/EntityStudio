@@ -188,13 +188,18 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * on the floor cannot follow it down — the knees would bend and the feet rise off the ground. Left in, the crouch is
  * drawn and the body stays on its floor; the moves' little hops are drawn the same way.
  *
- * <h2>The facing is the move's while it plays</h2>
+ * <h2>The facing does not move while a move plays</h2>
  *
- * <p>The hips are the root, so every swing that turns the body turns the root — 130° and back in {@code a1} — and the
- * import hands that turn to the body as root motion. Her mover lets the camera go on turning a body through root
- * motion; this one does not ({@code allowTurnDuringRootMotion} off, Unreal's {@code bAllowPhysicsRotationDuringAnimRootMotion}
- * default): the camera's pull on the body, 65° and more away during a swing, would drag against the swing's own turn.
- * Between moves the body faces the camera as it walks, as hers does.
+ * <p>The hips are the root, and every clip is drawn in one fixed facing: each move begins and ends with the hips where
+ * the idle has them, and in between they twist with the swing, 125° by the time {@code a1} hands over to {@code a2}
+ * and back past −160° in {@code a2}. That twist is pose, not a turn, so the import leaves it there
+ * ({@code ImportSettings.extractRootMotionTurn} off, Unity's <i>Root Transform Rotation: Bake Into Pose</i>). Lifted, it
+ * turned the whole body with every swing, and the next move of the combo started from wherever the last had left it.
+ * The queen's root is a separate joint that never turns in any of her clips, which is why she never had this problem.
+ *
+ * <p>Nor does the camera turn the body during a move ({@code allowTurnDuringRootMotion} off, Unreal's
+ * {@code bAllowPhysicsRotationDuringAnimRootMotion} default), unlike hers: a move goes the way the body faced when it
+ * began. Between moves the body faces the camera as it walks, as hers does.
  */
 public final class SnowSwordExample {
 
@@ -271,8 +276,8 @@ public final class SnowSwordExample {
 
     /**
      * How a move's root motion takes the body: over everything but its height — the height is left in the pose (see
-     * the class javadoc), so gravity keeps the body, and a move begun in the air comes down as it swings. The turn is
-     * the mover's, which keeps it ({@code allowTurnDuringRootMotion} off).
+     * the class javadoc), so gravity keeps the body, and a move begun in the air comes down as it swings. No clip of
+     * this file carries a turn, and the mover adds none during a move ({@code allowTurnDuringRootMotion} off).
      */
     static final RootMotionMix MOVE_MIX = new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
             RootMotionTurn.MOVER_SETTING);
@@ -460,7 +465,7 @@ public final class SnowSwordExample {
     /**
      * <b>The file's import facts, over whatever else an entry says</b> — the ones the importer cannot know and the
      * character cannot do without: authored facing −Z (the walk forward walks −Z), so not turned round; the root's
-     * travel taken out of the pose and its height left in (see the class javadoc); and the leftover takes the file
+     * travel taken out of the pose, its height and its turn left in (see the class javadoc); and the leftover takes the file
      * carries left out ({@link SnowSwordMoves#LEFTOVER_CLIPS}). Its size stays the entry's: fitted to the library's
      * standing height, 1.9 — the bind pose is 2.05 units tall.
      */
@@ -472,7 +477,7 @@ public final class SnowSwordExample {
         excluded.putAll(selection.excluded());
         excluded.put(ImportedKind.ANIMATION, left);
         return over.facingAuthoredForward().withRootMotion(true).withVerticalRootMotion(false)
-                .withSelection(new ImportSelection(selection.skipped(), excluded));
+                .withRootMotionTurn(false).withSelection(new ImportSelection(selection.skipped(), excluded));
     }
 
     /**
@@ -1209,7 +1214,7 @@ public final class SnowSwordExample {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().characterMovement().maxSpeed = WALK_SPEED;
         mover.settings().characterMovement().jumpUpwardsSpeed = JUMP_VELOCITY;
-        // the move owns the facing while it carries the body — see the class javadoc. Unreal's default
+        // the camera does not turn the body during a move — see the class javadoc. Unreal's default
         mover.settings().characterMovement().allowTurnDuringRootMotion = false;
         root.addComponent(mover);
 
