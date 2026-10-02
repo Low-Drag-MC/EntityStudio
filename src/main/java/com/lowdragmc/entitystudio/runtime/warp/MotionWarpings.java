@@ -7,10 +7,18 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.warp.AngleToTargetCondition;
 import com.lowdragmc.entitystudio.core.warp.CompositeCondition;
 import com.lowdragmc.entitystudio.core.warp.DistanceCondition;
+import com.lowdragmc.entitystudio.core.warp.MotionWarpingUtilities;
 import com.lowdragmc.entitystudio.core.warp.ScriptCondition;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffCondition;
 import com.lowdragmc.entitystudio.core.warp.SwitchOffEffect;
+import com.lowdragmc.entitystudio.core.warp.WarpModifier;
+import com.lowdragmc.entitystudio.core.warp.WarpWindow;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -18,6 +26,10 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Finds the motion warping component a thing belongs to — the same three "looking out" rules
@@ -155,5 +167,107 @@ public final class MotionWarpings {
 
     private static int idOf(@Nullable Entity entity) {
         return entity == null ? 0 : entity.getId();
+    }
+
+    // ---- what a montage does: Unreal's UMotionWarpingUtilities ----
+    //
+    // With execution pins, as Unreal's: all four are BlueprintCallable, not BlueprintPure (MotionWarpingComponent.h:69,
+    // 76, 80). A montage asset rather than Unreal's any UAnimSequenceBase: a clip's windows only ever play inside one.
+
+    /**
+     * Where a montage's root motion takes a body between two of its times — Unreal's
+     * {@code ExtractRootMotionFromAnimation} ({@code MotionWarpingComponent.h:69-70}), the translation of it: in the
+     * animation's own space where Start Time has the root heading (forward −Z, up +Y, right +X), in blocks. "Where would
+     * this attack land", asked before a warp target is looked for there. As Unreal's, read whether or not the clips
+     * have Enable Root Motion on, and backwards for a range that runs backwards. Zero for a montage that cannot be
+     * found or carries no root motion.
+     *
+     * @param animation the montage
+     * @param startTime from, track seconds
+     * @param endTime   to, track seconds
+     */
+    @ScriptCallable(keywords = {"root motion", "travel", "where it lands"})
+    public static Vector3f extractRootMotionFromAnimation(ScriptContext context,
+                                                          @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID)
+                                                          String animation, float startTime, float endTime) {
+        Montage montage = montage(context, animation, "Extract Root Motion From Animation");
+        return montage == null ? new Vector3f() : MotionWarpingUtilities.extractRootMotionFromAnimation(montage,
+                clips(context, montage), startTime, endTime, new Vector3f());
+    }
+
+    /**
+     * How far a montage's root motion turns a body between two of its times, degrees — the rotation of Unreal's
+     * {@code ExtractRootMotionFromAnimation}, about the up axis.
+     *
+     * @param animation the montage
+     * @param startTime from, track seconds
+     * @param endTime   to, track seconds
+     */
+    @ScriptCallable(keywords = {"root motion", "turn"})
+    public static float extractRootMotionYawFromAnimation(ScriptContext context,
+                                                          @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID)
+                                                          String animation, float startTime, float endTime) {
+        Montage montage = montage(context, animation, "Extract Root Motion Yaw From Animation");
+        return montage == null ? 0f : MotionWarpingUtilities.extractRootMotionYawFromAnimation(montage,
+                clips(context, montage), startTime, endTime);
+    }
+
+    /**
+     * Every Motion Warping window of a montage — Unreal's {@code GetMotionWarpingWindowsFromAnimation}
+     * ({@code MotionWarpingComponent.h:76-77}).
+     *
+     * @param animation the montage
+     */
+    @ScriptCallable(keywords = {"warp window"})
+    public static List<MotionWarpingWindowData> getMotionWarpingWindowsFromAnimation(
+            ScriptContext context, @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation) {
+        Montage montage = montage(context, animation, "Get Motion Warping Windows From Animation");
+        return montage == null ? List.of()
+                : data(MotionWarpingUtilities.getMotionWarpingWindowsFromAnimation(montage, clips(context, montage)));
+    }
+
+    /**
+     * The Motion Warping windows of a montage that warp toward one target — Unreal's
+     * {@code GetMotionWarpingWindowsForWarpTargetFromAnimation} ({@code MotionWarpingComponent.h:80-81}): the stretch
+     * a target set now would bend, and so where to measure "where would it land" to. No name finds none.
+     *
+     * @param animation      the montage
+     * @param warpTargetName the target
+     */
+    @ScriptCallable(keywords = {"warp window"})
+    public static List<MotionWarpingWindowData> getMotionWarpingWindowsForWarpTargetFromAnimation(
+            ScriptContext context, @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String animation,
+            String warpTargetName) {
+        Montage montage = montage(context, animation, "Get Motion Warping Windows For Warp Target From Animation");
+        return montage == null ? List.of() : data(MotionWarpingUtilities.getMotionWarpingWindowsForWarpTargetFromAnimation(
+                montage, clips(context, montage), warpTargetName));
+    }
+
+    /** The montage {@code ref} names in the script's own library, said once when there is none. */
+    @Nullable
+    private static Montage montage(ScriptContext context, @Nullable String ref, String what) {
+        PrefabInstance tree = context == null ? null : context.tree();
+        Montage montage = tree == null || ref == null || ref.isEmpty() ? null
+                : tree.assets().get(ESAssetKinds.MONTAGE, ref);
+        if (montage == null) {
+            WarnOnce.warn("warp-utility-montage:" + what + ":" + ref, "[es] {} found no montage at '{}'", what, ref);
+        }
+        return montage;
+    }
+
+    /** A montage's first-track clips, from the same library — the ones its root motion is extracted from. */
+    private static MontageRootMotion.SegmentClips clips(ScriptContext context, Montage montage) {
+        ESAssets assets = context.tree().assets();
+        List<MontageSegment> segments = montage.slotTrackCount() == 0 ? List.of() : montage.slotTrack(0).segments();
+        return i -> i < segments.size() ? assets.get(ESAssetKinds.CLIP, segments.get(i).clipName()) : null;
+    }
+
+    private static List<MotionWarpingWindowData> data(List<WarpWindow> windows) {
+        List<MotionWarpingWindowData> data = new ArrayList<>(windows.size());
+        for (WarpWindow window : windows) {
+            String name = window.modifier() instanceof WarpModifier warp ? warp.warpTargetName : "";
+            data.add(new MotionWarpingWindowData(window.start(), window.end(), name));
+        }
+        return data;
     }
 }

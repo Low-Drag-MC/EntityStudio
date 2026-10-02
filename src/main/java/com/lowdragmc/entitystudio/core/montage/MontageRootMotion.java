@@ -55,14 +55,30 @@ public final class MontageRootMotion {
      */
     public static boolean accumulate(Montage montage, SegmentClips clips, float previousTrackPos,
                                      float currentTrackPos, float[] out, Vector3f scratch) {
+        return accumulate(montage, clips, previousTrackPos, currentTrackPos, out, scratch, false);
+    }
+
+    /**
+     * {@link #accumulate(Montage, SegmentClips, float, float, float[], Vector3f)}, optionally reading clips whose
+     * <i>Enable Root Motion</i> is off as well — Unreal's {@code UMotionWarpingUtilities::ExtractRootMotionFromAnimation},
+     * "identical to ExtractRootMotionFromTrackRange but ignoring bEnableRootMotion" ({@code MotionWarpingComponent.cpp:70-71}).
+     *
+     * <p>A range that runs backwards visits the segments last to first, as Unreal's
+     * ({@code AnimCompositeBase.cpp:293-311}: "must extract root motion in right order sequentially").
+     */
+    public static boolean accumulate(Montage montage, SegmentClips clips, float previousTrackPos,
+                                     float currentTrackPos, float[] out, Vector3f scratch,
+                                     boolean ignoreEnableRootMotion) {
         if (montage.slotTrackCount() == 0) {
             return false;
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
+        boolean backwards = previousTrackPos > currentTrackPos;
         boolean any = false;
-        for (int i = 0; i < segments.size(); i++) {
+        for (int n = 0; n < segments.size(); n++) {
+            int i = backwards ? segments.size() - 1 - n : n;
             Clip clip = clips.clip(i);
-            if (clip == null || !clip.enableRootMotion()) {
+            if (clip == null || !(ignoreEnableRootMotion || clip.enableRootMotion())) {
                 continue;
             }
             // ⚠️ Offered with nothing to give still counts: the montage is a root-motion one, and its

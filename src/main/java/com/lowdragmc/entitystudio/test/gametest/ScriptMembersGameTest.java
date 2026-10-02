@@ -602,7 +602,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class,
             ScriptContext.class, ESObject.class, ESTransform.class, ESComponent.class, BoundEvents.class,
             ActionSource.class, MotionWarpingComponent.class, WarpTarget.class, MotionWarpings.class,
-            WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,
+            com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class, WarpEvents.RootMotionCall.class, WarpEvents.ConditionCall.class, FxPlaybacks.class,
             WorldReticleComponent.class, HitResult.class, OverlapResult.class, DebugDraw.class,
             com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary.class,
             com.lowdragmc.entitystudio.runtime.collision.TraceResults.class,

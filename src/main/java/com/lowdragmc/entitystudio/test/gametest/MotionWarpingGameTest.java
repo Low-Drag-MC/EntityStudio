@@ -844,4 +844,119 @@ public class MotionWarpingGameTest {
                 WarnOnce.said("target-none:Set Root Motion:" + scripted.owner().name()));
         helper.succeed();
     }
+
+    /**
+     * ⭐ <b>A script reads what a montage would do before it plays it</b> — Unreal's {@code UMotionWarpingUtilities}
+     * ({@code MotionWarpingComponent.h:69-81}) as script functions, the montage named by reference and resolved through
+     * the script's own library, its clips with it: how far the lunge carries the body, how far it turns it, and its
+     * windows. The snow sword aims every move this way (where it would land, then a target looked for there).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptReadsWhereAMontageWouldLand(GameTestHelper helper) {
+        WarnOnce.forget();
+        Clip lunge = lunge();
+        NotifyEvent other = NotifyEvent.state(2, 0.5f, 0.25f, 0, new MotionWarpNotify("somebody_else"));
+        Montage montage = montageOf("warp_read", lunge, translationWindow(), other);
+        onAWarpingPig(helper, montage, true, readingScript(), lunge);
+        letTheScriptResolve(helper);
+
+        assertEq(helper, "Extract Root Motion From Animation: the whole lunge is four blocks", 4f,
+                ((Number) scriptVariable("reach")).floatValue(), 1e-3f);
+        assertEq(helper, "and half of it two", 2f, ((Number) scriptVariable("halfway")).floatValue(), 1e-3f);
+        assertEq(helper, "Extract Root Motion Yaw From Animation: a lunge that never turns turns nothing", 0f,
+                ((Number) scriptVariable("turn")).floatValue(), 1e-3f);
+        assertEq(helper, "Get Motion Warping Windows From Animation: both windows", 2,
+                ((Number) scriptVariable("windows")).intValue());
+        assertEq(helper, "… For Warp Target: the one toward the target", 1,
+                ((Number) scriptVariable("toTarget")).intValue());
+        assertEq(helper, "and it is the one over the whole lunge", 1f,
+                ((Number) scriptVariable("toTargetEnds")).floatValue(), 1e-3f);
+        assertEq(helper, "a montage the library does not have carries nothing", 0f,
+                ((Number) scriptVariable("nowhere")).floatValue(), 1e-6f);
+        assertTrue(helper, "and that is said",
+                WarnOnce.said("warp-utility-montage:Extract Root Motion From Animation:no_such_montage"));
+        helper.succeed();
+    }
+
+    /** On every tick: the four utilities on {@link #MONTAGE_REF}, and the first on a montage nobody has. */
+    private static CompoundTag readingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel tick = addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+
+        NodeModel whole = extract(model, MONTAGE_REF, 1f, 0, 300);
+        NodeModel reach = length(model, whole, 300, 300);
+        NodeModel half = extract(model, MONTAGE_REF, 0.5f, 0, 600);
+        NodeModel halfway = length(model, half, 300, 600);
+        NodeModel turn = GraphAuthoring.addFunction(model, MotionWarpings.class, "extractRootMotionYawFromAnimation",
+                new Vector2f(0, 900));
+        GraphAuthoring.setInputConstant(turn, "animation", MONTAGE_REF);
+        GraphAuthoring.setInputConstant(turn, "startTime", 0f);
+        GraphAuthoring.setInputConstant(turn, "endTime", 1f);
+        NodeModel all = GraphAuthoring.addFunction(model, MotionWarpings.class, "getMotionWarpingWindowsFromAnimation",
+                new Vector2f(0, 1200));
+        GraphAuthoring.setInputConstant(all, "animation", MONTAGE_REF);
+        NodeModel windows = size(model, all, 300, 1200);
+        NodeModel toTarget = GraphAuthoring.addFunction(model, MotionWarpings.class,
+                "getMotionWarpingWindowsForWarpTargetFromAnimation", new Vector2f(0, 1500));
+        GraphAuthoring.setInputConstant(toTarget, "animation", MONTAGE_REF);
+        GraphAuthoring.setInputConstant(toTarget, "warpTargetName", TARGET);
+        NodeModel targeted = size(model, toTarget, 300, 1500);
+        // ⚠️ the element type first: the output is defined from it
+        NodeModel first = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class,
+                new Vector2f(300, 1700));
+        setOption(first, "type", com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class.getName());
+        wire(model, toTarget, MemberNodes.RESULT, first, "list");
+        GraphAuthoring.setInputConstant(first, "index", 0);
+        NodeModel ends = GraphAuthoring.addBreak(model,
+                com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData.class, new Vector2f(600, 1700));
+        wire(model, first, "value", ends, MemberNodes.STRUCT);
+        NodeModel missing = extract(model, "no_such_montage", 1f, 0, 1900);
+        NodeModel nowhere = length(model, missing, 300, 1900);
+
+        // with execution pins, as Unreal's: each runs in the line, and what it answered is read after
+        NodeModel last = tick;
+        for (NodeModel call : new NodeModel[]{whole, half, turn, all, toTarget, missing}) {
+            wire(model, last, "next", call, "trigger");
+            last = call;
+        }
+        NodeModel set = setFrom(model, "reach", reach, "out", 900, 0);
+        wire(model, last, "next", set, "trigger");
+        last = set;
+        Object[][] rest = {{"halfway", halfway, "out"}, {"turn", turn, MemberNodes.RESULT},
+                {"windows", windows, "size"}, {"toTarget", targeted, "size"},
+                {"toTargetEnds", ends, "endTime"}, {"nowhere", nowhere, "out"},
+                {"ticked", tick, "deltaSeconds"}};
+        for (int i = 0; i < rest.length; i++) {
+            NodeModel next = setFrom(model, (String) rest[i][0], (NodeModel) rest[i][1], (String) rest[i][2],
+                    900 + 300 * (i + 1), 0);
+            wire(model, last, "next", next, "trigger");
+            last = next;
+        }
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
+    }
+
+    private static NodeModel extract(CustomGraphModelImpl model, String montage, float to, float x, float y) {
+        NodeModel node = GraphAuthoring.addFunction(model, MotionWarpings.class, "extractRootMotionFromAnimation",
+                new Vector2f(x, y));
+        GraphAuthoring.setInputConstant(node, "animation", montage);
+        GraphAuthoring.setInputConstant(node, "startTime", 0f);
+        GraphAuthoring.setInputConstant(node, "endTime", to);
+        return node;
+    }
+
+    private static NodeModel length(CustomGraphModelImpl model, NodeModel vector, float x, float y) {
+        NodeModel node = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes.Length.class,
+                new Vector2f(x, y));
+        wire(model, vector, MemberNodes.RESULT, node, "in");
+        return node;
+    }
+
+    private static NodeModel size(CustomGraphModelImpl model, NodeModel list, float x, float y) {
+        NodeModel node = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListSizeNode.class,
+                new Vector2f(x, y));
+        wire(model, list, MemberNodes.RESULT, node, "list");
+        return node;
+    }
 }
