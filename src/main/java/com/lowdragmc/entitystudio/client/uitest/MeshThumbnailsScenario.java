@@ -34,9 +34,17 @@ import java.util.List;
 public class MeshThumbnailsScenario implements UIScenario {
 
     private static final String PREFIX = "ScenarioThumb";
-    /** More than one screen of tiles. */
+    /** More than one screen of tiles — at the tile size the scenario pins ({@link #TILE_WIDTH}). */
     private static final int COUNT = 80;
+    /**
+     * ⚠️ The panel's tile size is the library's own, saved with it, and the scenario's library is a copy of whatever the
+     * dev client's was: at 30 wide all eighty fitted in the panel on a 3840×2160 window at gui scale 2 (2026-10-02, two
+     * runs out of two), so every one of them was on screen and "only the ones on screen were read" read all eighty.
+     * Pinned to the largest for the run, and not saved.
+     */
+    private static final int TILE_WIDTH = com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer.MAX_UI_WIDTH;
     private static final String PATHS = "es.thumbs.paths";
+    private static final String WIDTH_WAS = "es.thumbs.width_was";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -70,6 +78,8 @@ public class MeshThumbnailsScenario implements UIScenario {
             ctx.put(PATHS, paths);
             ctx.require("the library knows them", paths.stream().allMatch(provider::hasResource));
             ctx.require("and has read none", loaded(ctx) == 0);
+            ctx.put(WIDTH_WAS, provider.getResourceInstance().getUiWidth());
+            provider.getResourceInstance().setUiWidth(TILE_WIDTH, false);
         });
         s.step("show them", ctx -> ctx.require("the mesh panel opened on the project's library",
                 EsUiTest.openResourceType(ctx, MeshResource.INSTANCE, provider())));
@@ -97,6 +107,9 @@ public class MeshThumbnailsScenario implements UIScenario {
                 for (Object path : paths) {
                     provider.removeResource((IResourcePath) path);
                 }
+            }
+            if (provider != null && ctx.get(WIDTH_WAS) instanceof Integer was) {
+                provider.getResourceInstance().setUiWidth(was, false);
             }
         });
     }

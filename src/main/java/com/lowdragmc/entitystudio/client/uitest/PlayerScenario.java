@@ -321,7 +321,9 @@ public class PlayerScenario implements UIScenario {
             g.step("let go of Ctrl", ctx -> HeldKeys.sprint(false));
             g.settleMs(600).step("walking on with Ctrl up", ctx -> { });
             g.check("still sprinting, Ctrl long up", ctx -> sprinting(clientMover(ctx)));
-            g.checkServer("and the server agrees", sc -> sprinting(serverMover(sc)));
+            // ⚠️ A wait, not a one-shot read: the server learns the sprint from the client's next movement request, and
+            // under four shards at once (2026-10-02) it had not yet when the client's check passed
+            g.timeoutMs(3_000).waitUntilServer("and the server agrees", sc -> sprinting(serverMover(sc)));
             g.step("let go of W", ctx -> HeldKeys.release(ctx.mc().player));
             g.timeoutMs(2_000).waitUntil("which ends it", ctx -> !sprinting(clientMover(ctx)));
 

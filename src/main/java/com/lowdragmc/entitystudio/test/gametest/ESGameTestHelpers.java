@@ -785,22 +785,38 @@ public final class ESGameTestHelpers {
      * chunk entity-ticking false" (2026-10-01/02, seen only at eleven million blocks out, never alone).
      */
     public static void whenEntitiesTick(GameTestHelper helper, Runnable body) {
+        // ⚠️⚠️ Not only the structure: the ground these tests stand things on. The structure is the one-block empty,
+        // and the bodies stand up to a dozen blocks off it (a floor to 8, pigs at 11), so where the grid put the test in
+        // its chunk decided whether they stood in one that ticks entities. Waiting on the structure's chunk alone,
+        // anOverlapEndedDuringBeginPlayIsHeardNeitherWay failed three times, each with a pig spawned over the line: the
+        // test at x mod 16 = 8 with its walker at +11 (twice), and at z mod 16 = 14 with its cloud at +4 — a body
+        // spawned there is in no lookup, and the overlap is never seen.
+        net.minecraft.core.BlockPos from = new net.minecraft.core.BlockPos(-2, 0, -2);
+        net.minecraft.core.BlockPos to = new net.minecraft.core.BlockPos(14, 4, 14);
+        tickEntitiesIn(helper, from, to);
+        whenEntitiesTickIn(helper, helper.absolutePos(from), helper.absolutePos(to), body);
+    }
+
+    private static void whenEntitiesTickIn(GameTestHelper helper, net.minecraft.core.BlockPos a,
+                                           net.minecraft.core.BlockPos b, Runnable body) {
         var level = helper.getLevel();
         var bounds = helper.getBounds();
-        boolean ready = true;
         // ⚠️ The bounds' max is one past the last block (AABB.of(BoundingBox)): the chunk past a structure that ends on
         // a chunk's last column is not one the test forced, never ticks entities, and would be waited on forever
-        int maxX = (int) Math.floor(bounds.maxX) - 1;
-        int maxZ = (int) Math.floor(bounds.maxZ) - 1;
-        for (int x = ((int) Math.floor(bounds.minX)) >> 4; x <= maxX >> 4 && ready; x++) {
-            for (int z = ((int) Math.floor(bounds.minZ)) >> 4; z <= maxZ >> 4 && ready; z++) {
+        int minX = Math.min((int) Math.floor(bounds.minX), Math.min(a.getX(), b.getX()));
+        int minZ = Math.min((int) Math.floor(bounds.minZ), Math.min(a.getZ(), b.getZ()));
+        int maxX = Math.max((int) Math.floor(bounds.maxX) - 1, Math.max(a.getX(), b.getX()));
+        int maxZ = Math.max((int) Math.floor(bounds.maxZ) - 1, Math.max(a.getZ(), b.getZ()));
+        boolean ready = true;
+        for (int x = minX >> 4; x <= maxX >> 4 && ready; x++) {
+            for (int z = minZ >> 4; z <= maxZ >> 4 && ready; z++) {
                 ready = level.isPositionEntityTicking(new net.minecraft.core.BlockPos(x << 4, (int) bounds.minY, z << 4));
             }
         }
         if (ready) {
             body.run();
         } else {
-            helper.runAfterDelay(1, () -> whenEntitiesTick(helper, body));
+            helper.runAfterDelay(1, () -> whenEntitiesTickIn(helper, a, b, body));
         }
     }
 

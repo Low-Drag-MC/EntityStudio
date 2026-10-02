@@ -2879,7 +2879,31 @@ public class AresWitherQueenScenario implements UIScenario {
         g.step("start recording", ctx -> {
             ctx.<Recorder>get(CLIENT).clear();
             ctx.<Recorder>get(SERVER).clear();
+            ctx.put(LONGEST_FRAME, 0f);
         });
+    }
+
+    /** The longest frame the group watched, seconds. */
+    private static final String LONGEST_FRAME = "es.ares.longest_frame";
+
+    /** The frame just drawn, by the client's own clock — one frame, not the gap between two polls. */
+    private static void timeFrame(TestContext ctx) {
+        Float longest = ctx.get(LONGEST_FRAME);
+        if (longest != null) {
+            float frame = ctx.mc().getTimer().getRealtimeDeltaTicks() / 20f;
+            ctx.put(LONGEST_FRAME, Math.max(longest, frame));
+        }
+    }
+
+    /**
+     * ⚠️ How much later than its frame a hand-over may read and still be the frame's: a playhead moves a whole frame
+     * at a time, so the frame that crosses a window's end can land anywhere up to a frame past it. A frame of the
+     * group that stalled (0.16 s under four shards at once, 2026-10-02: Light1's committed part let go at 1.209 for a
+     * window ending at 1.05) is a frame the hand-over may land at the end of.
+     */
+    private static float lateBy(TestContext ctx) {
+        Float longest = ctx.get(LONGEST_FRAME);
+        return 0.15f + (longest == null ? 0f : longest);
     }
 
     private static List<Recorder> sides(TestContext ctx) {
@@ -2936,6 +2960,7 @@ public class AresWitherQueenScenario implements UIScenario {
     private static void watch(ScenarioBuilder g, String label, Predicate<TestContext> until, int timeoutMs) {
         g.timeoutMs(timeoutMs).waitUntil(label, ctx -> {
             trace(ctx);
+            timeFrame(ctx);
             return until.test(ctx);
         });
     }
@@ -2971,7 +2996,9 @@ public class AresWitherQueenScenario implements UIScenario {
 
     /** Whether {@code move} took over, on both sides, no earlier than {@code frame} and not much later. */
     private static boolean handedOver(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
+        float late = lateBy(ctx);
+        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + late,
+                "at " + frame + " (up to " + String.format("%.3f", late) + " after, the longest frame included)");
     }
 
     /**
