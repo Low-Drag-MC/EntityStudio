@@ -1,0 +1,1292 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
+import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordInput;
+import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+
+/**
+ * <b>The snow-parting blade, worn and played</b> — every row of its combo table pressed through the real keyboard
+ * path, and what each press started read off both the player's client and the server. The Wither Queen's scenario's
+ * construction ({@code AresWitherQueenScenario}): the order moves started in, and where each took over, on both
+ * sides.
+ *
+ * <p>⭐ And what this rig needed of the framework: its root is its hips and every locomotion clip moves them, so the
+ * walk, the run and the jump are checked for keeping the hips over the body (Force Root Lock); and the jump for
+ * clearing two blocks.
+ */
+@LDLRegisterClient(name = "es_snow_sword", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class SnowSwordScenario implements UIScenario {
+
+    private static final String MOUNT = "body";
+    private static final String BUILT = "es.snow.built";
+    private static final String STATES = "es.snow.states";
+    private static final String CLIENT = "es.snow.client";
+    private static final String SERVER = "es.snow.server";
+    private static final String PRESSED_AT = "es.snow.pressed_at";
+    private static final String PRESSED_FRAMES = "es.snow.pressed_frames";
+    private static final String GROUND = "es.snow.ground";
+    private static final String APEX = "es.snow.apex";
+    private static final String HIPS = "es.snow.hips";
+    private static final String HIP_READINGS = "es.snow.hip_readings";
+    private static final String STRUCK = "es.snow.struck";
+    private static final String FROM_XZ = "es.snow.from_xz";
+    private static final String STOPPED_AT = "es.snow.stopped_at";
+    private static final String DIFFICULTY = "es.snow.difficulty";
+    private static final String SPAWNING = "es.snow.spawning";
+    private static final String PIG = "es.snow.pig";
+    private static final String PIG_HEALTH = "es.snow.pig_health";
+
+    private static final KeySpec LIGHT = KeySpec.raw(SnowSwordInput.LIGHT_KEY);
+    private static final KeySpec HEAVY = KeySpec.raw(SnowSwordInput.HEAVY_KEY);
+    private static final KeySpec SKILL = KeySpec.raw(SnowSwordInput.SKILL_KEY);
+    private static final KeySpec BLOCK = KeySpec.raw(SnowSwordInput.BLOCK_KEY);
+    private static final KeySpec SPRINT = KeySpec.vanilla("key.sprint");
+    /** Well past the hold's threshold. */
+    private static final int HOLD_MS = (int) (SnowSwordInput.HOLD_SECONDS * 1000f) + 250;
+    /** What it is granted: every move, the block pressed and held, and the three reactions to a blow. */
+    private static final int ABILITIES = SnowSwordMoves.MOVES.size() + 5;
+    /** What plays: every move, the block, the parries and the knock back. */
+    private static final int MONTAGES = SnowSwordMoves.MOVES.size() + 3;
+    /** A zombie's blow on normal — under the knock back's threshold. */
+    private static final float BLOW = 3f;
+    /** And one over it. */
+    private static final float HEAVY_BLOW = 8f;
+    /** Where the blade comes down in the first light stage, from where it stands. */
+    private static final double PIG_AHEAD = 1.6;
+    /**
+     * How far off the body the hips may be drawn while it walks or runs, along the ground, blocks — the cycle's own
+     * sway. Played as authored they were up to three blocks ahead: the walk travels 3.25 a cycle in its pose.
+     */
+    private static final float HIPS_STAY = 0.35f;
+    /** And how high over the feet while it jumps — standing they are at 0.9; as authored the jump drew them at 2.8. */
+    private static final float HIPS_HEIGHT = 1.3f;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime", "animation", "abilities")
+                .guiScale(2).scenarioTimeoutMs(900_000).settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restoreCameraOnTeardown(s);
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+
+        s.settleMs(1500).step("build the snow-parting blade", ctx -> {
+            SnowSwordExample.Installed built = SnowSwordExample.install();
+            ctx.put(BUILT, built);
+            ctx.log("prefab " + built.prefabRef() + ", set " + built.abilitySetRef());
+        });
+        built(s);
+
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
+        EsUiTest.clearSubjects(s);
+
+        s.setGameMode(GameType.SURVIVAL)
+                .server("walk out to open ground, facing +Z", sc -> {
+                    var player = sc.player();
+                    double x = player.getX() + 300, z = player.getZ() + 300;
+                    int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+                    // ⚠️ the chunk first: an unloaded chunk's heightmap answers the world's floor
+                    sc.level().getChunk(bx >> 4, bz >> 4);
+                    int y = sc.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                    player.connection.teleport(x, y, z, 0f, 0f);
+                    player.setDeltaMovement(0, 0, 0);
+                })
+                .server("wear it", sc -> sc.server().getCommands().performPrefixedCommand(
+                        sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                        "es mount @s " + MOUNT + " " + ((SnowSwordExample.Installed) sc.get(BUILT)).prefabRef()
+                                + " replace"));
+        s.step("behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+
+        s.group("it is worn and steered", g -> {
+            g.timeoutMs(20_000).waitUntil("the client is steering its own body",
+                    ctx -> EsUiTest.playerMover(ctx) != null
+                            && EsUiTest.playerMover(ctx).role() == MovementRole.AUTONOMOUS);
+            g.timeoutMs(20_000).waitUntil("its blueprint resolves", ctx -> {
+                var blueprint = blueprint(ctx);
+                return blueprint != null && blueprint.instance() != null;
+            });
+            g.timeoutMs(20_000).waitUntil("the server's grants reach its own client", ctx -> {
+                AbilitySystemComponent system = clientSystem(ctx);
+                return system != null && system.abilities().size() == ABILITIES;
+            });
+            g.check("and the block pressed and the block held are the ones bound to their inputs", ctx -> {
+                AbilitySystemComponent system = clientSystem(ctx);
+                return system != null && system.abilitiesWithInputId(SnowSwordMoves.BLOCK_INPUT).size() == 1
+                        && system.abilitiesWithInputId(SnowSwordMoves.BLOCK_HELD_INPUT).size() == 1;
+            });
+            g.timeoutMs(20_000).waitUntil("standing", ctx -> SnowSwordExample.IDLE.equals(activeState(ctx)));
+            g.step("write down what its client plays", ctx -> ctx.put(CLIENT, Recorder.on("client",
+                    blueprint(ctx), clientSystem(ctx))));
+            g.screenshot("70_snow_idle");
+        });
+        s.server("and what the server plays, on the server's thread", sc -> {
+            var player = sc.player();
+            sc.put(SERVER, Recorder.on("server", EsUiTest.blueprintOf(player), AbilitySystems.of(player)));
+        });
+
+        locomotion(s);
+        jump(s);
+        lightChain(s);
+        charge(s);
+        heavyChain(s);
+        warArts(s);
+        blows(s);
+        block(s);
+        struck(s);
+        walkOutOfTheRecovery(s);
+
+        // ⚠️⚠️ Leave the client as it was found: the scenarios after this one in the same run start from it
+        s.teardown("close any menu", ctx -> ctx.mc().setScreen(null));
+        s.teardown("give the keyboard back", ctx -> release(ctx));
+        s.teardown("back to first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.teardownServer("take it off", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es unmount @s " + MOUNT));
+        s.teardownServer("the difficulty and the spawning back", SnowSwordScenario::worldBack);
+    }
+
+    // ---- what it built ----
+
+    private static void built(ScenarioBuilder s) {
+        s.group("it built what the table says", g -> g
+                .check("a montage and an ability for every move, the blocks and the reactions", ctx -> {
+                    ctx.log(built(ctx).montages().size() + " montages, " + built(ctx).abilities().size()
+                            + " abilities, wanted " + MONTAGES + " and " + ABILITIES);
+                    return built(ctx).montages().size() == MONTAGES && built(ctx).abilities().size() == ABILITIES;
+                })
+                // ⚠️ The rule the whole character is built under: two windows that overlap are on two tracks
+                .check("no track of any montage holds two notify states that overlap", ctx -> {
+                    List<String> clashes = new ArrayList<>();
+                    for (var entry : built(ctx).montages().entrySet()) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, entry.getValue());
+                        if (montage == null) {
+                            clashes.add(entry.getKey() + ": not in the library");
+                            continue;
+                        }
+                        clashes.addAll(overlaps(entry.getKey(), montage));
+                    }
+                    ctx.log("clashes: " + clashes);
+                    return clashes.isEmpty();
+                })
+                .check("every blow is an Attack Window on the Attack track, sweeping the blade", ctx -> {
+                    List<String> wrong = new ArrayList<>();
+                    int windows = 0;
+                    for (SnowSwordMoves.Move move : SnowSwordMoves.MOVES) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
+                                built(ctx).montages().get(move.name()));
+                        if (montage == null) {
+                            wrong.add(move.name() + ": not in the library");
+                            continue;
+                        }
+                        int found = 0;
+                        for (int i = 0; i < montage.notifyCount(); i++) {
+                            NotifyEvent event = montage.notify(i);
+                            boolean window = event.instance() instanceof AttackNotify;
+                            if (window != (event.track() == SnowSwordExample.ATTACK_TRACK)) {
+                                wrong.add(move.name() + ": " + event.label() + " on track " + event.track());
+                            }
+                            if (event.instance() instanceof AttackNotify attack) {
+                                found++;
+                                if (!SnowSwordExample.WEAPON_COLLIDER.equals(attack.sourceUnder())) {
+                                    wrong.add(move.name() + ": sweeps under '" + attack.sourceUnder() + "'");
+                                }
+                            }
+                        }
+                        if (found != move.blows().size()) {
+                            wrong.add(move.name() + ": " + found + " windows for " + move.blows().size() + " blows");
+                        }
+                        windows += found;
+                    }
+                    ctx.log(windows + " blow windows; wrong: " + wrong);
+                    return wrong.isEmpty() && windows > 0;
+                })
+                .check("every asset of it is in its own folder, listed for each of their types", ctx -> {
+                    SnowSwordExample.Installed built = built(ctx);
+                    String marker = "/ldlib2/resources/" + built.folder() + "/";
+                    List<String> refs = new ArrayList<>(List.of(built.blueprintRef(), built.walkSpaceRef(),
+                            built.abilitySetRef(), built.tagTableRef(), built.input().contextRef(),
+                            built.input().scriptRef(), built.input().blockAction(), built.guardScriptRef()));
+                    refs.addAll(built.montages().values());
+                    refs.addAll(built.abilities().values());
+                    refs.addAll(built.effects().values());
+                    refs.addAll(built.input().actions().values());
+                    refs.addAll(built.lockedClips());
+                    List<String> outside = refs.stream().filter(ref -> !ref.replace('\\', '/').contains(marker)).toList();
+                    List<String> unlisted = new ArrayList<>();
+                    for (var type : List.<com.lowdragmc.lowdraglib2.editor.resource.Resource<?>>of(
+                            MontageResource.INSTANCE, ClipResource.INSTANCE, BlendSpaceResource.INSTANCE,
+                            AnimationBlueprintResource.INSTANCE, AbilityResource.INSTANCE, AbilitySetResource.INSTANCE,
+                            InputActionResource.INSTANCE, InputContextResource.INSTANCE, ScriptResource.INSTANCE,
+                            TagTableResource.INSTANCE, EffectResource.INSTANCE)) {
+                        boolean listed = type.getResourceInstance().getCustomProviders().values().stream()
+                                .flatMap(List::stream)
+                                .anyMatch(provider -> provider instanceof FileResourceProvider<?> files
+                                        && files.resourceLocation.getName().equals(built.folder()));
+                        if (!listed) {
+                            unlisted.add(type.getName());
+                        }
+                    }
+                    ctx.log(refs.size() + " assets; outside its folder " + outside + "; types not listing it " + unlisted);
+                    return outside.isEmpty() && unlisted.isEmpty();
+                })
+                .check("and none of it is left in the library's own folder", ctx -> {
+                    java.io.File[] left = new java.io.File(ResourceFolders.root(), ResourceFolders.LIBRARY)
+                            .listFiles((dir, name) -> name.startsWith(SnowSwordExample.PREFIX));
+                    ctx.log("left in global: " + (left == null ? "[]" : java.util.Arrays.toString(left)));
+                    return left == null || left.length == 0;
+                })
+                .check("its tags are declared, each with what it means", ctx -> {
+                    List<String> undeclared = new ArrayList<>();
+                    for (var entry : SnowSwordMoves.tagTable()) {
+                        GameplayTag tag = com.lowdragmc.entitystudio.core.tags.GameplayTags.lookup(entry.name());
+                        if (tag == null || tag.comment().isEmpty()) {
+                            undeclared.add(entry.name());
+                        }
+                    }
+                    var table = AssetLookup.findByRef(TagTableResource.INSTANCE, built(ctx).tagTableRef());
+                    ctx.log(SnowSwordMoves.tagTable().size() + " tags; undeclared " + undeclared);
+                    return undeclared.isEmpty() && table != null
+                            && table.toTable().entries().size() == SnowSwordMoves.tagTable().size();
+                })
+                .check("the file's leftover takes were left out of the import", ctx -> {
+                    List<String> imported = new ArrayList<>();
+                    for (var entry : AssetLookup.listRefs(ClipResource.INSTANCE)) {
+                        for (String leftover : SnowSwordMoves.LEFTOVER_CLIPS) {
+                            if (entry.getKey().contains(leftover)) {
+                                imported.add(leftover);
+                            }
+                        }
+                    }
+                    ctx.log("leftovers in the library: " + imported);
+                    return imported.isEmpty();
+                })
+                // ⭐ Force Root Lock: the state machine plays these, and they move their root
+                .check("the walk, the run and the jump hold their root; the landing plays it", ctx -> {
+                    List<String> wrong = new ArrayList<>();
+                    for (String ref : built(ctx).lockedClips()) {
+                        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
+                        if (clip == null || !clip.forceRootLock() || clip.rootMotion() == null) {
+                            wrong.add(ref + (clip == null ? " missing" : " lock " + clip.forceRootLock()));
+                        }
+                    }
+                    Clip land = AssetLookup.findByRef(ClipResource.INSTANCE, built(ctx).landRef());
+                    if (land == null || land.forceRootLock()) {
+                        wrong.add("the landing " + (land == null ? "missing" : "locked"));
+                    }
+                    ctx.log("wrong: " + wrong);
+                    return wrong.isEmpty();
+                })
+                // the height stays in the pose — the crouches are drawn, and no move's root motion lifts the body
+                .check("no clip's root motion carries height", ctx -> {
+                    List<String> lifting = new ArrayList<>();
+                    for (var entry : built(ctx).montages().entrySet()) {
+                        Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, entry.getValue());
+                        if (montage == null || montage.slotTrack(0).segments().isEmpty()) {
+                            continue;
+                        }
+                        for (var segment : montage.slotTrack(0).segments()) {
+                            Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, segment.clipName());
+                            if (clip == null || clip.rootMotion() == null) {
+                                continue;
+                            }
+                            float rise = 0f;
+                            for (float t = 0f; t <= clip.duration(); t += 0.05f) {
+                                rise = Math.max(rise, Math.abs(clip.rootMotion().riseAt(t)));
+                            }
+                            if (rise > 1e-3f) {
+                                lifting.add(entry.getKey() + " " + rise);
+                            }
+                        }
+                    }
+                    ctx.log("lifting: " + lifting);
+                    return lifting.isEmpty();
+                }));
+    }
+
+    // ---- moving ----
+
+    private static void locomotion(ScenarioBuilder s) {
+        s.group("it walks four ways and runs, its hips over its body all the while", g -> {
+            g.step("clear the record", ctx -> {
+                ctx.put(STATES, new ArrayList<String>());
+                ctx.put(HIPS, 0f);
+                ctx.put(HIP_READINGS, 0);
+            });
+            g.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.timeoutMs(10_000).waitUntil("it walks", ctx -> reached(ctx, SnowSwordExample.WALK));
+            hipsFor(g, "and keeps walking", 1500, SnowSwordExample.WALK);
+            g.step("and sprint", ctx -> ClientKeys.hold(SPRINT, 1f));
+            g.timeoutMs(10_000).waitUntil("it runs", ctx -> reached(ctx, SnowSwordExample.RUN));
+            hipsFor(g, "and keeps running", 1500, SnowSwordExample.RUN);
+            g.screenshot("71_snow_run");
+            g.step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("and stands", ctx -> reached(ctx, SnowSwordExample.IDLE));
+            g.check("the hips stayed over the body", ctx -> {
+                float far = ctx.get(HIPS);
+                int readings = ctx.get(HIP_READINGS);
+                ctx.log("the hips were at most " + far + " off the body along the ground, over " + readings + " frames");
+                return readings > 20 && far < HIPS_STAY;
+            });
+            g.step("hold A", ctx -> HeldKeys.left(ctx.mc().player));
+            g.timeoutMs(10_000).waitUntil("it walks sideways", ctx -> reached(ctx, SnowSwordExample.WALK));
+            g.settleMs(600).step("let go", ctx -> release(ctx));
+            g.timeoutMs(10_000).waitUntil("and stands", ctx -> reached(ctx, SnowSwordExample.IDLE));
+            g.check("in that order", ctx -> moving(ctx).equals(List.of(SnowSwordExample.WALK, SnowSwordExample.RUN,
+                    SnowSwordExample.IDLE, SnowSwordExample.WALK, SnowSwordExample.IDLE)));
+        });
+    }
+
+    /** Watches the hips for {@code ms}, keeping the furthest they are drawn off the body, in {@code state}. */
+    private static void hipsFor(ScenarioBuilder g, String label, int ms, String state) {
+        g.step(label, ctx -> ctx.put(PRESSED_AT, System.nanoTime()));
+        g.timeoutMs(ms + 10_000).waitUntil(label + " :watched", ctx -> {
+            Vector3f hips = hips(ctx);
+            if (hips != null && state.equals(activeState(ctx))) {
+                ctx.put(HIPS, Math.max(ctx.<Float>get(HIPS), (float) Math.hypot(hips.x, hips.z)));
+                ctx.put(HIP_READINGS, ctx.<Integer>get(HIP_READINGS) + 1);
+            }
+            return (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L >= ms;
+        });
+    }
+
+    private static void jump(ScenarioBuilder s) {
+        s.group("it jumps two blocks high, its hips held on the way, and lands", g -> {
+            g.step("clear the record", ctx -> {
+                ctx.put(STATES, new ArrayList<String>());
+                ctx.put(GROUND, ctx.mc().player.getY());
+                ctx.put(APEX, 0.0);
+                ctx.put(HIPS, 0f);
+                ctx.put(HIP_READINGS, 0);
+            });
+            g.step("press space", ctx -> HeldKeys.jump(ctx.mc().player));
+            g.timeoutMs(5_000).waitUntil("it takes off", ctx -> !ctx.mc().player.onGround());
+            g.step("let go of space", ctx -> release(ctx));
+            g.timeoutMs(5_000).waitUntil("and comes down", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                reached(ctx, "");
+                ctx.put(APEX, Math.max(ctx.<Double>get(APEX), player.getY() - ctx.<Double>get(GROUND)));
+                Vector3f hips = hips(ctx);
+                if (hips != null) {
+                    ctx.put(HIPS, Math.max(ctx.<Float>get(HIPS), hips.y));
+                    ctx.put(HIP_READINGS, ctx.<Integer>get(HIP_READINGS) + 1);
+                }
+                return player.onGround() && player.getY() - ctx.<Double>get(GROUND) < 0.01;
+            });
+            g.timeoutMs(10_000).waitUntil("and stands", ctx -> reached(ctx, SnowSwordExample.IDLE));
+            g.check("over two blocks up", ctx -> {
+                double apex = ctx.get(APEX);
+                ctx.log("the feet rose " + apex);
+                return apex > 2.0;
+            });
+            g.check("its hips never drawn a jump above the body", ctx -> {
+                float high = ctx.get(HIPS);
+                int readings = ctx.get(HIP_READINGS);
+                ctx.log("the hips at most " + high + " over the feet, over " + readings + " frames");
+                return readings > 10 && high > 0.3f && high < HIPS_HEIGHT;
+            });
+            g.check("the take-off, the landing, and standing", ctx -> {
+                List<String> seen = moving(ctx);
+                return seen.size() >= 3 && seen.getFirst().equals(SnowSwordExample.JUMP)
+                        && seen.contains(SnowSwordExample.LAND) && seen.getLast().equals(SnowSwordExample.IDLE);
+            });
+        });
+    }
+
+    // ---- the chains ----
+
+    private static void lightChain(ScenarioBuilder s) {
+        s.group("the light chain: four taps, each stage taking over where the one before was drawn to hand over", g -> {
+            startRecording(g);
+            tap(g, "tap", LIGHT);
+            watch(g, "the first stage plays", ctx -> position(ctx, "Light1") > 0.3f);
+            tap(g, "tap during its swing", LIGHT);
+            watch(g, "the second", ctx -> position(ctx, "Light2") > 0.2f);
+            tap(g, "tap", LIGHT);
+            watch(g, "the third", ctx -> position(ctx, "Light3") > 0.2f);
+            tap(g, "tap", LIGHT);
+            watch(g, "and the fourth", ctx -> position(ctx, "Light4") > 0f);
+            g.screenshot("72_snow_light4");
+            settle(g);
+            g.check("four stages in order, on both sides", ctx ->
+                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
+            g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 0.817f)
+                    && handedOver(ctx, "Light3", 0.667f) && handedOver(ctx, "Light4", 1.33f));
+        });
+    }
+
+    private static void heavyChain(ScenarioBuilder s) {
+        s.group("the heavy chain: R four times", g -> {
+            startRecording(g);
+            tap(g, "R", HEAVY);
+            watch(g, "the first stage plays", ctx -> position(ctx, "Heavy1") > 0.3f);
+            tap(g, "R during its swing", HEAVY);
+            watch(g, "the second", ctx -> position(ctx, "Heavy2") > 0.2f);
+            tap(g, "R", HEAVY);
+            watch(g, "the third", ctx -> position(ctx, "Heavy3") > 0.2f);
+            tap(g, "R", HEAVY);
+            watch(g, "and the fourth", ctx -> position(ctx, "Heavy4") > 0f);
+            settle(g);
+            g.check("four stages in order, on both sides", ctx ->
+                    started(ctx, List.of("Heavy1", "Heavy2", "Heavy3", "Heavy4")));
+            g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Heavy2", 0.783f)
+                    && handedOver(ctx, "Heavy3", 0.833f) && handedOver(ctx, "Heavy4", 0.600f));
+        });
+    }
+
+    private static void charge(ScenarioBuilder s) {
+        s.group("the left button held is the light charge: the wind-up and its release in one", g -> {
+            startRecording(g);
+            hold(g, "hold", LIGHT);
+            watch(g, "it winds up and lets go", ctx -> position(ctx, "Charge") > SnowSwordMoves.CHARGING_LENGTH + 0.5f);
+            settle(g);
+            g.check("the charge, and nothing else, on both sides", ctx -> started(ctx, List.of("Charge")));
+        });
+        s.group("R while it winds up is the frost night slash, which cuts it", g -> {
+            startRecording(g);
+            hold(g, "hold", LIGHT);
+            watch(g, "it winds up", ctx -> position(ctx, "Charge") > 0f);
+            tap(g, "R", HEAVY);
+            watch(g, "the slash", ctx -> position(ctx, "FrostNight") > 0f);
+            g.screenshot("73_snow_frost_night");
+            settle(g, 15_000);
+            g.check("the charge, then the slash — no heavy stage", ctx -> started(ctx, List.of("Charge", "FrostNight")));
+            g.check("which cut it in its wind-up", ctx -> cutBefore(ctx, "FrostNight", SnowSwordMoves.CHARGING_LENGTH));
+        });
+    }
+
+    private static void warArts(ScenarioBuilder s) {
+        s.group("the war arts: the back side button three times", g -> {
+            startRecording(g);
+            tap(g, "tap", SKILL);
+            watch(g, "the first plays", ctx -> position(ctx, "Skill1") > 0.3f);
+            tap(g, "tap", SKILL);
+            watch(g, "the second", ctx -> position(ctx, "Skill2") > 0.3f);
+            tap(g, "tap", SKILL);
+            watch(g, "the third", ctx -> position(ctx, "Skill3") > 0f);
+            settle(g, 15_000);
+            g.check("s1, s2, s3 on both sides", ctx -> started(ctx, List.of("Skill1", "Skill2", "Skill3")));
+            g.check("s3 from s2's hand-over frame", ctx -> handedOver(ctx, "Skill3", 1.00f));
+        });
+        s.group("the special: the side button held — and it leaves hot blood", g -> {
+            startRecording(g);
+            hold(g, "hold", SKILL);
+            watch(g, "the special plays", ctx -> position(ctx, "Special") > 0.5f);
+            g.timeoutMs(5_000).waitUntilServer("hot blood on the server", sc -> serverHas(sc, SnowSwordMoves.HOT_BLOOD));
+            g.timeoutMs(5_000).waitUntil("and on its client", ctx -> hasTag(ctx, SnowSwordMoves.HOT_BLOOD));
+            g.screenshot("74_snow_special");
+            settle(g, 15_000);
+            g.check("the special, and nothing else", ctx -> started(ctx, List.of("Special")));
+        });
+        s.group("hot-blooded, the third war art is the forked one", g -> {
+            startRecording(g);
+            tap(g, "tap", SKILL);
+            watch(g, "the first plays", ctx -> position(ctx, "Skill1") > 0.3f);
+            tap(g, "tap", SKILL);
+            watch(g, "the second", ctx -> position(ctx, "Skill2") > 0.3f);
+            tap(g, "tap", SKILL);
+            watch(g, "the forked third", ctx -> position(ctx, "Skill3S") > 0f);
+            g.screenshot("75_snow_s3s");
+            settle(g, 15_000);
+            g.check("s1, s2, s3s on both sides", ctx -> started(ctx, List.of("Skill1", "Skill2", "Skill3S")));
+            g.check("s3s after s2's hand-over frame", ctx -> waitedFor(ctx, "Skill3S", 1.00f));
+            g.check("still hot-blooded", ctx -> hasTag(ctx, SnowSwordMoves.HOT_BLOOD));
+        });
+    }
+
+    // ---- the blade ----
+
+    private static void blows(ScenarioBuilder s) {
+        s.group("its first light swing takes a blow's worth of health off a pig", g -> {
+            startRecording(g);
+            g.server("put a pig where the blade comes down", sc -> {
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                float yaw = mover == null ? player.getYRot() : mover.yaw();
+                double radians = Math.toRadians(yaw);
+                var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+                if (pig == null) {
+                    throw new IllegalStateException("no pig");
+                }
+                pig.goalSelector.removeAllGoals(goal -> true);
+                pig.moveTo(player.getX() - Math.sin(radians) * PIG_AHEAD, player.getY(),
+                        player.getZ() + Math.cos(radians) * PIG_AHEAD, yaw + 180f, 0f);
+                sc.level().addFreshEntity(pig);
+                sc.put(PIG, pig.getId());
+                sc.put(PIG_HEALTH, pig.getHealth());
+            });
+            g.timeoutMs(10_000).waitUntil("the pig reaches this client", ctx -> pig(ctx) != null);
+            tap(g, "tap", LIGHT);
+            watch(g, "the first stage swings", ctx -> position(ctx, "Light1") > 0.5f);
+            g.timeoutMs(10_000).waitUntil("it lost a light blow's health where everybody can see it", ctx -> {
+                var pig = pig(ctx);
+                if (pig == null) {
+                    return false;
+                }
+                float lost = ctx.<Float>get(PIG_HEALTH) - pig.getHealth();
+                ctx.log("pig lost " + lost);
+                return Math.abs(lost - SnowSwordMoves.LIGHT_DAMAGE) < 0.01f;
+            });
+            settle(g);
+            g.server("take the pig away", sc -> {
+                var pig = sc.level().getEntity(sc.<Integer>get(PIG));
+                if (pig != null) {
+                    pig.discard();
+                }
+            });
+        });
+    }
+
+    // ---- the block ----
+
+    private static void block(ScenarioBuilder s) {
+        s.group("the block is up while right click is held, and comes down when it is let go", g -> {
+            startRecording(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block holds", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.check("blocking", ctx -> hasTag(ctx, SnowSwordMoves.BLOCKING));
+            g.screenshot("76_snow_block");
+            g.step("let go", ctx -> release(ctx));
+            watch(g, "it comes down", ctx -> SnowSwordMoves.BLOCK_END.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.check("no longer blocking", ctx -> !hasTag(ctx, SnowSwordMoves.BLOCKING));
+            settle(g);
+            g.check("the block, and nothing else", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK)));
+        });
+        // ⚠️ With a stage waiting behind the swing: the block's montage alone would cut the swing playing too, so what
+        // says the block CANCELS the attacks is the second stage never playing
+        s.group("the block cuts a light swing, and the stage waiting behind it", g -> {
+            startRecording(g);
+            tap(g, "tap", LIGHT);
+            watch(g, "the swing plays", ctx -> position(ctx, "Light1") > 0.2f);
+            tap(g, "tap again, in its committed part", LIGHT);
+            watch(g, "the second stage waits", ctx -> hasTag(ctx, SnowSwordMoves.QUEUED));
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("the swing, cut by the block — and no second stage", ctx -> started(ctx,
+                    List.of("Light1", SnowSwordExample.BLOCK)) && cutBefore(ctx, SnowSwordExample.BLOCK, 0.817f));
+        });
+        s.group("the block waits for a war art, and comes up after its committed part", g -> {
+            startRecording(g);
+            tap(g, "tap the side button", SKILL);
+            watch(g, "the war art plays", ctx -> position(ctx, "Skill1") > 0.2f);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f, 15_000);
+            g.step("let go", ctx -> release(ctx));
+            settle(g, 15_000);
+            g.check("the war art, then the block once it was over", ctx -> started(ctx,
+                    List.of("Skill1", SnowSwordExample.BLOCK)) && waitedFor(ctx, SnowSwordExample.BLOCK, 0.92f));
+        });
+    }
+
+    private static void struck(ScenarioBuilder s) {
+        s.server("make the world able to hurt it — and nothing else able to", sc -> {
+            sc.put(DIFFICULTY, sc.level().getDifficulty());
+            sc.server().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+            sc.put(SPAWNING, sc.level().getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING));
+            sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, sc.server());
+        });
+
+        s.group("a blow on the raised block is blocked: nothing lost, the block reels, the striker is pushed back", g -> {
+            startRecording(g);
+            heal(g);
+            raiseTheBlock(g);
+            strike(g, "a pig in front strikes it", BLOW);
+            g.check("none of it reached its health", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+            g.check("and the pig was pushed away as a raised shield pushes", ctx -> {
+                double pushed = ctx.<Struck>get(STRUCK).pushed();
+                ctx.log("pushed away at " + pushed + " a tick");
+                return pushed > 0.3 && pushed < 0.8;
+            });
+            watch(g, "the block reels, on its client", ctx -> SnowSwordMoves.BLOCK_HIT.equals(section(ctx, SnowSwordExample.BLOCK)));
+            watch(g, "and on the server", ctx -> ctx.<Recorder>get(SERVER).entered.contains(
+                    SnowSwordExample.BLOCK + "/" + SnowSwordMoves.BLOCK_HIT));
+            watch(g, "and holds again after it", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("the block, and nothing else", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK)));
+        });
+
+        s.group("a blow in the block's opening is parried — the first parry", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
+            g.check("nothing lost", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+            g.check("and the pig thrown back twice as far as a block throws it", ctx -> ctx.<Struck>get(STRUCK).pushed() > 0.8);
+            watch(g, "the parry plays, on its client", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
+            // ⚠️ at once, before the screenshot stalls a frame: still held past the deflection, the block comes back
+            g.step("let go", ctx -> release(ctx));
+            g.screenshot("77_snow_parry");
+            settle(g);
+            g.check("the block, then the parry", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
+            g.check("its first section, on both sides", ctx -> sections(ctx, SnowSwordExample.PARRY,
+                    SnowSwordMoves.PARRY_SECTIONS.get(0)));
+        });
+
+        s.group("the next is the second parry — and R after it is the frost night slash", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
+            watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
+            g.step("let go of the block", ctx -> ClientKeys.hold(BLOCK, 0f));
+            // the counter is the guard's effect, which reaches this client beside the parry
+            watch(g, "R is the slash now, here", ctx -> hasTag(ctx, SnowSwordMoves.R1_READY));
+            tap(g, "R", HEAVY);
+            watch(g, "the slash follows", ctx -> position(ctx, "FrostNight") > 0f);
+            settle(g, 15_000);
+            g.check("the block, the parry, the slash", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
+                    SnowSwordExample.PARRY, "FrostNight")));
+            g.check("the second section, on both sides", ctx -> sections(ctx, SnowSwordExample.PARRY,
+                    SnowSwordMoves.PARRY_SECTIONS.get(1)));
+            // ⚠️ In the second section's own time: it starts where the first ends, so any position in it is past the
+            // first's deflection
+            g.check("the slash as the parry's deflection is over", ctx -> handedOver(ctx, "FrostNight",
+                    SnowSwordMoves.PARRY_ENDS.get(0) + SnowSwordMoves.PARRY_SLIDE));
+        });
+
+        // ⭐ Held through a parry, the block comes back as the deflection ends — straight into its loop: no parry
+        // without a press. A blow then is blocked, not parried
+        s.group("held through a parry, the block comes back into its loop, and a blow then is only blocked", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("press right click, and keep it down", ctx -> ClientKeys.hold(BLOCK, 1f));
+            strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
+            watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
+            watch(g, "and the block is up again", ctx -> hasTag(ctx, SnowSwordMoves.BLOCKING)
+                    && position(ctx, SnowSwordExample.BLOCK) > 0f);
+            g.timeoutMs(5_000).waitUntilServer("on the server too, in its loop and with no opening", sc -> {
+                MontageInstance block = serverInstance(sc, SnowSwordExample.BLOCK);
+                return block != null && SnowSwordMoves.BLOCK_LOOP.equals(block.currentSection())
+                        && serverHas(sc, SnowSwordMoves.BLOCKING) && !serverHas(sc, SnowSwordMoves.PARRY_WINDOW);
+            });
+            strike(g, "a pig in front strikes it again", BLOW);
+            g.check("none of that reached its health either", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+            watch(g, "the block reels", ctx -> SnowSwordMoves.BLOCK_HIT.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("the block, the parry, the block again — no second parry", ctx -> started(ctx, List.of(
+                    SnowSwordExample.BLOCK, SnowSwordExample.PARRY, SnowSwordExample.BLOCK)));
+            // ⚠️ the section it STARTED in: the blow above can land inside its blend-in, and move it on to the hit
+            g.check("which started at its loop, on both sides", ctx -> {
+                boolean ok = true;
+                for (Recorder side : sides(ctx)) {
+                    String in = side.startedIn.get(SnowSwordExample.BLOCK);
+                    ctx.log(side.side + ": the block came back in " + in);
+                    ok &= SnowSwordMoves.BLOCK_LOOP.equals(in);
+                }
+                return ok;
+            });
+        });
+
+        s.group("walked out of a parry, R is still the slash", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
+            watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
+            g.step("let go of the block, and walk", ctx -> {
+                ClientKeys.hold(BLOCK, 0f);
+                HeldKeys.forward(ctx.mc().player);
+            });
+            watch(g, "the parry is walked out of", ctx -> position(ctx, SnowSwordExample.PARRY) < 0f);
+            g.check("R is still the slash", ctx -> hasTag(ctx, SnowSwordMoves.R1_READY));
+            tap(g, "R", HEAVY);
+            watch(g, "the slash", ctx -> position(ctx, "FrostNight") > 0f);
+            settle(g, 15_000);
+            g.check("the block, the parry, the slash — no heavy stage", ctx -> started(ctx, List.of(
+                    SnowSwordExample.BLOCK, SnowSwordExample.PARRY, "FrostNight")));
+        });
+
+        s.group("a heavy blow on the raised block throws it back, and is blocked all the same", g -> {
+            startRecording(g);
+            heal(g);
+            raiseTheBlock(g);
+            g.step("note where it stands", ctx -> remember(ctx));
+            strike(g, "a pig in front strikes it hard", HEAVY_BLOW);
+            // let go, so the block does not come back over the knock back as its slide ends
+            g.step("let go", ctx -> release(ctx));
+            g.check("none of it reached its health", ctx -> Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f);
+            watch(g, "it is thrown back", ctx -> position(ctx, SnowSwordExample.KNOCKED) > 0.8f);
+            g.check("a long way back", ctx -> {
+                double moved = moved(ctx);
+                ctx.log("moved " + moved);
+                return moved > 3.0;
+            });
+            g.screenshot("78_snow_knocked");
+            settle(g);
+            g.check("the block, then the knock back", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
+                    SnowSwordExample.KNOCKED)));
+        });
+
+        s.server("the world back as it was, and it healed", sc -> {
+            worldBack(sc);
+            sc.player().setHealth(sc.player().getMaxHealth());
+        });
+    }
+
+    private static void walkOutOfTheRecovery(ScenarioBuilder s) {
+        s.group("moving walks out of a swing's recovery", g -> {
+            startRecording(g);
+            tap(g, "tap", LIGHT);
+            watch(g, "the swing is past its blow and its chain window", ctx -> position(ctx, "Light1") > 1.1f);
+            g.step("push forward", ctx -> {
+                ctx.put(STOPPED_AT, -1f);
+                HeldKeys.forward(ctx.mc().player);
+            });
+            watch(g, "the swing lets go", ctx -> {
+                MontageInstance swing = null;
+                var blueprint = blueprint(ctx);
+                for (MontageInstance each : blueprint == null ? List.<MontageInstance>of()
+                        : blueprint.montages().instances()) {
+                    if ((SnowSwordExample.PREFIX + "Light1").equals(each.montage().name())) {
+                        swing = each;
+                    }
+                }
+                if (swing != null && !swing.isActive() && ctx.<Float>get(STOPPED_AT) < 0f) {
+                    ctx.put(STOPPED_AT, swing.position());
+                }
+                return swing == null || !swing.isActive();
+            });
+            g.check("long before its end", ctx -> {
+                float at = ctx.get(STOPPED_AT);
+                ctx.log("the swing was let go at " + at);
+                return at > 0f && at < 2.5f;
+            });
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    // ---- struck ----
+
+    /** What a blow did: the health lost, and how fast the striker was sent away along the ground, blocks a tick. */
+    private record Struck(float health, double pushed) {
+    }
+
+    private static void worldBack(ServerContext sc) {
+        net.minecraft.world.Difficulty was = sc.get(DIFFICULTY);
+        if (was != null) {
+            sc.server().setDifficulty(was, true);
+        }
+        Boolean spawning = sc.get(SPAWNING);
+        if (spawning != null) {
+            sc.level().getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(spawning, sc.server());
+        }
+    }
+
+    /** Right click held until the block is in its loop, on both sides — past its parry, able to reel. */
+    private static void raiseTheBlock(ScenarioBuilder g) {
+        g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+        watch(g, "the block holds", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+        g.timeoutMs(5_000).waitUntilServer("on the server too", sc -> {
+            MontageInstance block = serverInstance(sc, SnowSwordExample.BLOCK);
+            return block != null && SnowSwordMoves.BLOCK_LOOP.equals(block.currentSection())
+                    && !serverHas(sc, SnowSwordMoves.PARRY_WINDOW);
+        });
+    }
+
+    private static void heal(ScenarioBuilder g) {
+        g.server("at full health", sc -> sc.player().setHealth(sc.player().getMaxHealth()));
+    }
+
+    /**
+     * <b>A pig strikes it</b> — {@code amount} of a mob's melee, dealt on the server by a pig two blocks in front of its
+     * body. Read at once: the health lost, and how fast the pig was sent away. The pig goes with it.
+     */
+    private static void strike(ScenarioBuilder g, String label, float amount) {
+        g.server(label, sc -> strikeNow(sc, label, amount));
+    }
+
+    /**
+     * The same, struck on the first server tick the block's opening is held — in the same step that sees it, so the
+     * quarter second cannot go by between the look and the blow.
+     */
+    private static void strikeInTheOpening(ScenarioBuilder g, String label, float amount) {
+        g.timeoutMs(5_000).waitUntilServer(label, sc -> {
+            if (!serverHas(sc, SnowSwordMoves.PARRY_WINDOW)) {
+                return false;
+            }
+            strikeNow(sc, label, amount);
+            return true;
+        });
+    }
+
+    private static void strikeNow(ServerContext sc, String label, float amount) {
+        net.minecraft.server.level.ServerPlayer player = sc.player();
+        MovementComponent mover = ESEntityRuntime.drivingMover(player);
+        double yaw = Math.toRadians(mover == null ? player.yBodyRot : mover.yaw());
+        var pig = net.minecraft.world.entity.EntityType.PIG.create(sc.level());
+        if (pig == null) {
+            throw new IllegalStateException("no pig");
+        }
+        pig.goalSelector.removeAllGoals(goal -> true);
+        pig.moveTo(player.getX() - Math.sin(yaw) * 2, player.getY(), player.getZ() + Math.cos(yaw) * 2, 0f, 0f);
+        sc.level().addFreshEntity(pig);
+        float health = player.getHealth();
+        player.invulnerableTime = 0;
+        EsDamage.apply(player, amount, pig, null, "");
+        double dx = pig.getX() - player.getX(), dz = pig.getZ() - player.getZ();
+        double length = Math.max(1e-6, Math.hypot(dx, dz));
+        var push = pig.getDeltaMovement();
+        Struck struck = new Struck(health - player.getHealth(), (push.x * dx + push.z * dz) / length);
+        sc.put(STRUCK, struck);
+        sc.log(label + ": " + struck);
+        pig.discard();
+    }
+
+    /** Whether its server copy holds {@code tag} — the server's thread only. */
+    private static boolean serverHas(ServerContext sc, String tag) {
+        AbilitySystemComponent system = AbilitySystems.of(sc.player());
+        return system != null && system.hasTag(GameplayTag.of(tag));
+    }
+
+    @Nullable
+    private static MontageInstance serverInstance(ServerContext sc, String move) {
+        var blueprint = EsUiTest.blueprintOf(sc.player());
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if ((SnowSwordExample.PREFIX + move).equals(instance.montage().name()) && instance.isActive()) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    // ---- recording ----
+
+    /**
+     * <b>What one side plays</b> — the queen's recorder: the montages in the order they started, where the one before
+     * had got to as each took over, the section each was in as it finished blending in, and every section entered.
+     * Listens on the thread that owns them; read here only through its concurrent lists.
+     */
+    static final class Recorder implements MontageListener {
+        final String side;
+        final List<String> starts = new CopyOnWriteArrayList<>();
+        final Map<String, Float> handovers = new ConcurrentHashMap<>();
+        /** The section each was in as it finished blending in. */
+        final Map<String, String> sections = new ConcurrentHashMap<>();
+        /** And the one it started in — what a blow landing during the blend-in cannot have moved it from. */
+        final Map<String, String> startedIn = new ConcurrentHashMap<>();
+        final List<String> entered = new CopyOnWriteArrayList<>();
+        final List<String> log = new CopyOnWriteArrayList<>();
+        final AtomicInteger playing = new AtomicInteger();
+        volatile boolean acting;
+        @Nullable
+        private MontageInstance latest;
+
+        private Recorder(String side) {
+            this.side = side;
+        }
+
+        static Recorder on(String side, AnimationBlueprintComponent blueprint, AbilitySystemComponent system) {
+            Recorder recorder = new Recorder(side);
+            recorder.playing.set(blueprint.montages().instances().size());
+            blueprint.montages().addListener(recorder);
+            GameplayTag acting = GameplayTag.of(SnowSwordMoves.ACTING);
+            recorder.acting = system.hasTag(acting);
+            system.addTagListener(acting, EventType.NEW_OR_REMOVED, (tag, now, was) -> recorder.acting = now > 0);
+            return recorder;
+        }
+
+        void clear() {
+            starts.clear();
+            handovers.clear();
+            sections.clear();
+            startedIn.clear();
+            entered.clear();
+            log.clear();
+        }
+
+        boolean atRest() {
+            return playing.get() <= 0 && !acting;
+        }
+
+        @Override
+        public void onMontageStarted(MontageInstance instance) {
+            playing.incrementAndGet();
+            String move = move(instance);
+            if (move == null) {
+                return;
+            }
+            MontageInstance before = latest;
+            boolean handing = before != null && before.isValid();
+            if (handing) {
+                handovers.put(move, before.position());
+            }
+            starts.add(move);
+            startedIn.put(move, instance.currentSection());
+            log.add(move + (handing ? " from " + move(before) + " at " + String.format("%.3f", before.position()) : "")
+                    + " in " + instance.currentSection() + " key " + instance.predictionKey());
+            latest = instance;
+        }
+
+        @Override
+        public void onMontageBlendedIn(MontageInstance instance) {
+            String move = move(instance);
+            if (move != null) {
+                sections.put(move, instance.currentSection());
+            }
+        }
+
+        @Override
+        public void onMontageEnded(Montage montage, String assetRef, int instanceId, boolean interrupted) {
+            playing.decrementAndGet();
+        }
+
+        @Override
+        public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
+            String move = move(instance);
+            if (move != null && !looped) {
+                entered.add(move + "/" + section);
+            }
+        }
+
+        @Nullable
+        private static String move(MontageInstance instance) {
+            String name = instance.montage().name();
+            return name.startsWith(SnowSwordExample.PREFIX) ? name.substring(SnowSwordExample.PREFIX.length()) : null;
+        }
+    }
+
+    private static void startRecording(ScenarioBuilder g) {
+        g.step("start recording", ctx -> {
+            ctx.<Recorder>get(CLIENT).clear();
+            ctx.<Recorder>get(SERVER).clear();
+        });
+    }
+
+    private static List<Recorder> sides(TestContext ctx) {
+        return List.of(ctx.get(CLIENT), ctx.get(SERVER));
+    }
+
+    private static final List<String> TRACED = List.of(SnowSwordMoves.ACTING, SnowSwordMoves.QUEUED,
+            SnowSwordMoves.COMMITTED, SnowSwordMoves.REACTION_WAITING, SnowSwordMoves.R1_READY,
+            SnowSwordMoves.BLOCKING, SnowSwordMoves.PARRY_WINDOW, SnowSwordMoves.HOT_BLOOD);
+
+    /** One line per change in what the client holds and plays, so a chain that stops says where. */
+    private static void trace(TestContext ctx) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        AnimationBlueprintComponent blueprint = blueprint(ctx);
+        if (system == null || blueprint == null) {
+            return;
+        }
+        StringBuilder state = new StringBuilder("client:");
+        for (String tag : TRACED) {
+            int count = system.tagCount(GameplayTag.of(tag));
+            if (count > 0) {
+                state.append(' ').append(tag.substring("state.snow.".length())).append('=').append(count);
+            }
+        }
+        state.append(" | playing");
+        StringBuilder positions = new StringBuilder();
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            state.append(' ').append(instance.montage().name()).append(instance.isActive() ? "" : "(out)");
+            positions.append(' ').append(String.format("%.2f", instance.position()));
+        }
+        String key = "es.snow.trace";
+        String line = state.toString();
+        if (!line.equals(ctx.get(key))) {
+            ctx.put(key, line);
+            ctx.log(line + " @" + positions);
+        }
+    }
+
+    private static void watch(ScenarioBuilder g, String label, Predicate<TestContext> until) {
+        watch(g, label, until, 10_000);
+    }
+
+    private static void watch(ScenarioBuilder g, String label, Predicate<TestContext> until, int timeoutMs) {
+        g.timeoutMs(timeoutMs).waitUntil(label, ctx -> {
+            trace(ctx);
+            return until.test(ctx);
+        });
+    }
+
+    private static void settle(ScenarioBuilder g) {
+        settle(g, 12_000);
+    }
+
+    /** Everything played out, nothing held, no move running — on both sides, so the next group starts from rest. */
+    private static void settle(ScenarioBuilder g, int timeoutMs) {
+        g.step("let go of every key", ctx -> release(ctx));
+        watch(g, "and it is at rest", ctx -> nothingPlaying(ctx) && !hasTag(ctx, SnowSwordMoves.ACTING)
+                && ctx.<Recorder>get(SERVER).atRest(), timeoutMs);
+    }
+
+    private static boolean started(TestContext ctx, List<String> wanted) {
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            ctx.log(side.side + " " + side.starts + ", hand-overs " + side.handovers + " — " + side.log);
+            ok &= side.starts.equals(wanted);
+        }
+        return ok;
+    }
+
+    /** Whether {@code move} took over, on both sides, no earlier than {@code frame} and not much later. */
+    private static boolean handedOver(TestContext ctx, String move, float frame) {
+        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
+    }
+
+    private static boolean waitedFor(TestContext ctx, String move, float frame) {
+        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f, "no earlier than " + frame);
+    }
+
+    private static boolean cutBefore(TestContext ctx, String move, float frame) {
+        return handovers(ctx, move, (side, at) -> at < frame, "before " + frame);
+    }
+
+    private static boolean handovers(TestContext ctx, String move, BiPredicate<Recorder, Float> wanted, String what) {
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            Float at = side.handovers.get(move);
+            boolean fine = at != null && wanted.test(side, at);
+            ctx.log(side.side + ": " + move + " took over at " + at + ", wanted " + what);
+            if (!fine) {
+                ctx.log(side.side + " played " + side.log);
+            }
+            ok &= fine;
+        }
+        return ok;
+    }
+
+    private static boolean sections(TestContext ctx, String move, String section) {
+        boolean ok = true;
+        for (Recorder side : sides(ctx)) {
+            String seen = side.sections.get(move);
+            ctx.log(side.side + ": " + move + " in " + seen);
+            ok &= section.equals(seen);
+        }
+        return ok;
+    }
+
+    // ---- keys ----
+
+    /** Down for (at least) two frames and up — counted in frames, so a slow frame cannot turn a tap into a hold. */
+    private static void tap(ScenarioBuilder g, String label, KeySpec key) {
+        pressFor(g, label, key, 0);
+    }
+
+    private static void hold(ScenarioBuilder g, String label, KeySpec key) {
+        pressFor(g, label, key, HOLD_MS);
+    }
+
+    private static void pressFor(ScenarioBuilder g, String label, KeySpec key, int ms) {
+        g.step(label, ctx -> {
+            ClientKeys.hold(key, 1f);
+            ctx.put(PRESSED_AT, System.nanoTime());
+            ctx.put(PRESSED_FRAMES, 0);
+        });
+        g.timeoutMs(ms + 10_000).waitUntil(label + " :held", ctx -> {
+            trace(ctx);
+            int frames = ctx.<Integer>get(PRESSED_FRAMES) + 1;
+            ctx.put(PRESSED_FRAMES, frames);
+            return frames >= 2 && (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L >= ms;
+        });
+        g.step(label + " :let go", ctx -> ClientKeys.hold(key, 0f));
+    }
+
+    private static void release(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.release(player);
+        }
+        for (KeySpec key : List.of(LIGHT, HEAVY, SKILL, BLOCK, SPRINT)) {
+            ClientKeys.hold(key, 0f);
+        }
+    }
+
+    // ---- reading it ----
+
+    private static SnowSwordExample.Installed built(TestContext ctx) {
+        return ctx.get(BUILT);
+    }
+
+    @Nullable
+    private static AnimationBlueprintComponent blueprint(TestContext ctx) {
+        return EsUiTest.blueprintOf(ctx.mc().player);
+    }
+
+    @Nullable
+    private static AbilitySystemComponent clientSystem(TestContext ctx) {
+        return ctx.mc().player == null ? null : AbilitySystems.of(ctx.mc().player);
+    }
+
+    private static boolean hasTag(TestContext ctx, String tag) {
+        AbilitySystemComponent system = clientSystem(ctx);
+        return system != null && system.hasTag(GameplayTag.of(tag));
+    }
+
+    @Nullable
+    private static MontageInstance instance(TestContext ctx, String move) {
+        var blueprint = blueprint(ctx);
+        if (blueprint == null) {
+            return null;
+        }
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if ((SnowSwordExample.PREFIX + move).equals(instance.montage().name()) && instance.isActive()) {
+                return instance;
+            }
+        }
+        return null;
+    }
+
+    /** How far into its montage {@code move} is, or −1 while it is not playing. */
+    private static float position(TestContext ctx, String move) {
+        MontageInstance instance = instance(ctx, move);
+        return instance == null ? -1f : instance.position();
+    }
+
+    private static String section(TestContext ctx, String move) {
+        MontageInstance instance = instance(ctx, move);
+        return instance == null ? "" : instance.currentSection();
+    }
+
+    private static boolean nothingPlaying(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        return blueprint == null || blueprint.montages().instances().isEmpty();
+    }
+
+    private static String activeState(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        var instance = blueprint == null ? null : blueprint.instance();
+        return instance == null ? "" : instance.activeStateName();
+    }
+
+    /**
+     * Where the hips are drawn, off the body's feet in its own space — the {@code Root} joint of the posed model.
+     * Null before there is a pose.
+     */
+    @Nullable
+    private static Vector3f hips(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        var skeleton = blueprint == null ? null : blueprint.poseSkeleton();
+        var pose = blueprint == null ? null : blueprint.modelPose();
+        if (skeleton == null || pose == null) {
+            return null;
+        }
+        int joint = skeleton.indexOf("Root");
+        return joint < 0 || joint >= pose.size() ? null : pose.matrix(joint).getTranslation(new Vector3f());
+    }
+
+    /** Notes the state the machine is in, if it changed, and whether it is {@code wanted}. */
+    private static boolean reached(TestContext ctx, String wanted) {
+        String state = activeState(ctx);
+        List<String> states = ctx.get(STATES);
+        if (!state.isEmpty() && (states.isEmpty() || !states.getLast().equals(state))) {
+            states.add(state);
+        }
+        return wanted.equals(state);
+    }
+
+    /** The states seen, from the first that was not standing. */
+    private static List<String> moving(TestContext ctx) {
+        List<String> states = ctx.get(STATES);
+        int first = 0;
+        while (first < states.size() && SnowSwordExample.IDLE.equals(states.get(first))) {
+            first++;
+        }
+        List<String> seen = states.subList(first, states.size());
+        ctx.log("states " + seen);
+        return seen;
+    }
+
+    private static void remember(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        ctx.put(FROM_XZ, player == null ? new double[]{Double.NaN, Double.NaN}
+                : new double[]{player.getX(), player.getZ()});
+    }
+
+    private static double moved(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        double[] from = ctx.get(FROM_XZ);
+        return player == null ? Double.NaN : Math.hypot(player.getX() - from[0], player.getZ() - from[1]);
+    }
+
+    @Nullable
+    private static net.minecraft.world.entity.LivingEntity pig(TestContext ctx) {
+        Integer id = ctx.get(PIG);
+        Entity entity = id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+        return entity instanceof net.minecraft.world.entity.LivingEntity living ? living : null;
+    }
+
+    /** Every pair of state notifies that share a track and overlap in time. */
+    private static List<String> overlaps(String name, Montage montage) {
+        List<String> clashes = new ArrayList<>();
+        for (int i = 0; i < montage.notifyCount(); i++) {
+            NotifyEvent a = montage.notify(i);
+            if (!a.isState()) {
+                continue;
+            }
+            for (int j = i + 1; j < montage.notifyCount(); j++) {
+                NotifyEvent b = montage.notify(j);
+                if (b.isState() && a.track() == b.track() && a.time() < b.endTime() && b.time() < a.endTime()) {
+                    clashes.add(name + " track " + a.track() + ": [" + a.time() + ", " + a.endTime() + "] and ["
+                            + b.time() + ", " + b.endTime() + "]");
+                }
+            }
+        }
+        return clashes;
+    }
+}

@@ -183,6 +183,8 @@ public class ClientCommands {
                 .then(createLiteral("withered").executes(context -> install(context.getSource(), Which.WITHERED)))
                 .then(createLiteral("ares_wither_queen")
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN)))
+                .then(createLiteral("snow_sword")
+                        .executes(context -> install(context.getSource(), Which.SNOW_SWORD)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
@@ -208,6 +210,12 @@ public class ClientCommands {
          * tags — see {@code AresWitherQueenExample}.
          */
         ARES_WITHER_QUEEN,
+        /**
+         * The snow-parting blade: the queen's construction on another rig — light, heavy and war-art chains, the
+         * light charge, the frost night slash, the special's hot blood, and a block that parries — see
+         * {@code SnowSwordExample}.
+         */
+        SNOW_SWORD,
         /**
          * The physics ribbon. ⚠️ The only one that needs <b>no imported source</b>: its rig and its mesh
          * are built from code, so it works in an empty project (see {@link RibbonExample}).
@@ -456,6 +464,27 @@ public class ClientCommands {
                         + "panel, her tags with what each means in " + com.lowdragmc.entitystudio.gui.editor
                         .example.AresWitherQueenExample.PREFIX + "Tags. "
                         + "⚠️ The mouse is hers behind the shoulder: mining, placing and using items come "
+                        + "back in first person";
+            } else if (which == Which.SNOW_SWORD) {
+                var built = com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.install();
+                prefab = built.prefabRef().toString();
+                next = "press F5 first — third person only. WASD walks four ways (the body faces the camera), "
+                        + "ctrl runs, space jumps two blocks high. Left click: tap four times for the light chain, "
+                        + "hold for the light charge — and R while it winds up is the frost night slash. R four "
+                        + "times is the heavy chain. The back side button (mouse 4): tap three times for the war "
+                        + "arts, hold for the special, which leaves hot blood on you for "
+                        + (int) com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves.HOT_BLOOD_SECONDS
+                        + " s — while it lasts the third war art is the forked one. Right click blocks while held: "
+                        + "a blow in its first quarter second is parried (the two parries by turns), and R after a "
+                        + "parry is the slash; a blow of "
+                        + (int) com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves.BIG_IMPACT
+                        + " or more throws you back. A press during a swing waits for it and then follows; moving "
+                        + "walks out of a swing's recovery. Every move is a Gameplay Ability in the "
+                        + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX
+                        + "Moves ability set; everything of it is in the " + built.folder() + " folder of each "
+                        + "resource panel, its tags with what each means in "
+                        + com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample.PREFIX + "Tags. "
+                        + "⚠️ The mouse is the blade's behind the shoulder: mining, placing and using items come "
                         + "back in first person";
             } else if (which == Which.WITHERED_GAS) {
                 var built = WitheredGasExample.install("withered", WitheredSet.WITHERED, "WitheredGas");
