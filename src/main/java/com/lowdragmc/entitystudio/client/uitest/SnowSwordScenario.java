@@ -195,6 +195,7 @@ public class SnowSwordScenario implements UIScenario {
         charge(s);
         heavyChain(s);
         warArts(s);
+        steering(s);
         blows(s);
         block(s);
         struck(s);
@@ -856,6 +857,67 @@ public class SnowSwordScenario implements UIScenario {
             g.check("still hot-blooded", ctx -> hasTag(ctx, SnowSwordMoves.HOT_BLOOD));
             g.check("and the body kept its facing through all three", SnowSwordScenario::facingHeld);
         });
+    }
+
+    // ---- steering ----
+
+    private static final String FACING_BEFORE = "es.snow.facing_before";
+
+    /**
+     * ⭐ <b>The camera and a movement key steer a move</b>, as they steer the queen's (user report, 2026-10-02:
+     * "light a或者放技能的时候不能够通过w + 鼠标移动 + turn 来调整montage播放时的朝向了" — the mover had
+     * {@code allowTurnDuringRootMotion} off). ⚠️ Both, as hers: the body faces the camera only while it is asked to move.
+     * ⚠️ W only for 0.4 s, inside each move's committed part — held past it, it walks out of the move, and a body that
+     * has walked out turns with the camera anyway, which would prove nothing.
+     */
+    private static void steering(ScenarioBuilder s) {
+        steered(s, "a light swing turns with the camera", LIGHT, "Light1");
+        steered(s, "and so does a war art", SKILL, "Skill1");
+    }
+
+    private static void steered(ScenarioBuilder s, String title, KeySpec key, String move) {
+        s.group(title, g -> {
+            startRecording(g);
+            tap(g, "tap", key);
+            watch(g, move + " plays", ctx -> position(ctx, move) > 0.3f);
+            g.step("note the facing, turn the camera a quarter and hold W", ctx -> {
+                ctx.put(FACING_BEFORE, facings(ctx));
+                ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 90f);
+                HeldKeys.forward(ctx.mc().player);
+            });
+            g.settleMs(400).step("let go", ctx -> {
+                ctx.put(FACING_BEFORE + ".at", position(ctx, move));
+                release(ctx);
+            });
+            g.check("it turned, on both sides, while the move went on", ctx -> {
+                float[] before = ctx.get(FACING_BEFORE);
+                float[] after = facings(ctx);
+                float at = ctx.get(FACING_BEFORE + ".at");
+                boolean ok = at > 0.3f;
+                for (int side = 0; side < 2; side++) {
+                    float turned = Math.abs(net.minecraft.util.Mth.wrapDegrees(after[side] - before[side]));
+                    ctx.log((side == 0 ? "client" : "server") + " turned " + turned + "° under " + move
+                            + ", still playing at " + at);
+                    ok &= turned > 20f;
+                }
+                return ok;
+            });
+            // the camera stays turned: a step forward once the move is over faces the body to it for what follows
+            settle(g, 15_000);
+            g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.settleMs(400).step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    /** The body's facing on this client and on the server, in that order. */
+    private static float[] facings(TestContext ctx) {
+        var player = ctx.mc().player;
+        var server = ctx.mc().getSingleplayerServer();
+        Entity serverPlayer = server == null || player == null ? null
+                : server.getPlayerList().getPlayer(player.getUUID());
+        MovementComponent serverMover = serverPlayer == null ? null : ESEntityRuntime.drivingMover(serverPlayer);
+        return new float[]{bodyYaw(), serverMover == null ? Float.NaN : serverMover.yaw()};
     }
 
     // ---- the blade ----

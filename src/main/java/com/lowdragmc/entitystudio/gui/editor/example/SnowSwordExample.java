@@ -196,7 +196,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * on the floor cannot follow it down — the knees would bend and the feet rise off the ground. Left in, the crouch is
  * drawn and the body stays on its floor; the moves' little hops are drawn the same way.
  *
- * <h2>The facing does not move while a move plays</h2>
+ * <h2>A move does not turn the body; the player does</h2>
  *
  * <p>The hips are the root, and every clip is drawn in one fixed facing: each move begins and ends with the hips where
  * the idle has them, and in between they twist with the swing, 125° by the time {@code a1} hands over to {@code a2}
@@ -205,9 +205,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * turned the whole body with every swing, and the next move of the combo started from wherever the last had left it.
  * The queen's root is a separate joint that never turns in any of her clips, which is why she never had this problem.
  *
- * <p>Nor does the camera turn the body during a move ({@code allowTurnDuringRootMotion} off, Unreal's
- * {@code bAllowPhysicsRotationDuringAnimRootMotion} default), unlike hers: a move goes the way the body faced when it
- * began. Between moves the body faces the camera as it walks, as hers does.
+ * <p>The player turns it, as hers: the camera and a movement key steer a move as it carries the body
+ * ({@code allowTurnDuringRootMotion} on), and a reaction to a blow is locked ({@link #REACTION_MIX}), as her reactions
+ * and her ultimate are. ⚠️ It was off here at first, against the clips' own turn — which was the hips' twist, lifted;
+ * with that left in the pose there was nothing to fight, and off only took the steering away (user report,
+ * 2026-10-02: "light a或者放技能的时候不能够通过w + 鼠标移动 + turn 来调整montage播放时的朝向了"). Between moves the
+ * body faces the camera as it walks, as hers does.
  */
 public final class SnowSwordExample {
 
@@ -309,7 +312,7 @@ public final class SnowSwordExample {
     /**
      * How a move's root motion takes the body: over everything but its height — the height is left in the pose (see
      * the class javadoc), so gravity keeps the body, and a move begun in the air comes down as it swings. No clip of
-     * this file carries a turn, and the mover adds none during a move ({@code allowTurnDuringRootMotion} off).
+     * this file carries a turn; the mover's turn — the camera and the keys — composes ({@code allowTurnDuringRootMotion} on).
      */
     static final RootMotionMix MOVE_MIX = new RootMotionMix(MoveMixMode.OVERRIDE_EXCEPT_VERTICAL_VELOCITY,
             RootMotionTurn.MOVER_SETTING);
@@ -1324,8 +1327,9 @@ public final class SnowSwordExample {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         mover.settings().characterMovement().maxSpeed = WALK_SPEED;
         mover.settings().characterMovement().jumpUpwardsSpeed = JUMP_VELOCITY;
-        // the camera does not turn the body during a move — see the class javadoc. Unreal's default
-        mover.settings().characterMovement().allowTurnDuringRootMotion = false;
+        // the camera and the keys steer a move as it carries the body, as hers do; a reaction is locked
+        // (REACTION_MIX) — see the class javadoc
+        mover.settings().characterMovement().allowTurnDuringRootMotion = true;
         root.addComponent(mover);
 
         PlayerInputComponent playerInput = new PlayerInputComponent();
