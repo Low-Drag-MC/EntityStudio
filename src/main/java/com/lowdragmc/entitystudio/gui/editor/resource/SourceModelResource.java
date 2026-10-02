@@ -427,8 +427,8 @@ public class SourceModelResource extends Resource<SourceModel> {
 
         };
         // tile face: source icon over the managed file name
+        // ⚠️ nothing decoded: the face is the same for every source, and the panel builds every tile at once
         container.setUiSupplier(path -> {
-            SourceModel source = provider.getResource(path);
             var tile = new UIElement().layout(layout -> {
                 layout.widthPercent(100);
                 layout.heightPercent(100);

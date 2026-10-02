@@ -16,7 +16,6 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
@@ -56,7 +55,10 @@ public class MeshResource extends Resource<Mesh> {
                 new SubMesh(0, new float[3], new float[]{0, 1, 0}, new float[2], null, null, null, new int[0])});
     }
 
-    /** Tiles are live FBO scenes of the mesh (Photon MeshResource pattern), framed once — assets are immutable. */
+    /**
+     * Tiles are FBO pictures of the mesh (Photon MeshResource pattern), framed and drawn once — assets are immutable —
+     * and loaded as they come on screen, off the render thread ({@link MeshThumbnails}).
+     */
     @Override
     public ResourceProviderContainer<Mesh> createResourceProviderContainer(IResourceProvider<Mesh> provider) {
         var container = new ResourceProviderContainer<>(provider) {
@@ -70,25 +72,17 @@ public class MeshResource extends Resource<Mesh> {
         };
         // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it
         container.setOnDragProvider(provider::getResource);
+        // ⚠️ Nothing decoded here: building the panel builds every tile at once, and this used to read every mesh
+        // in the library before the panel showed anything
         container.setUiSupplier(path -> {
-            var mesh = provider.getResource(path);
-            if (mesh == null) {
-                return new UIElement().layout(layout -> {
-                    layout.widthPercent(100);
-                    layout.heightPercent(100);
-                }).style(style -> style.backgroundTexture(Icons.MESH));
-            }
-            var level = new TrackedDummyWorld();
-            var fboRenderer = new FBOWorldSceneRenderer(level, 512, 512);
-            fboRenderer.setFov(40);
-            frameCamera(fboRenderer, mesh);
-            fboRenderer.setAfterWorldRender(renderer -> drawMeshPreview(mesh));
+            var thumbnail = MeshThumbnails.of(provider, path, MeshCodec::read, MeshResource::frameCamera,
+                    MeshResource::drawMeshPreview);
             return new UIElement().layout(layout -> {
                         layout.widthPercent(100);
                         layout.heightPercent(100);
-                    }).style(style -> style.backgroundTexture(fboRenderer.drawAsTexture()))
+                    }).style(style -> style.backgroundTexture(thumbnail))
                     // FBO renderers are expensive GPU resources: release with the tile
-                    .addEventListener(UIEvents.REMOVED, e -> fboRenderer.releaseResource());
+                    .addEventListener(UIEvents.REMOVED, e -> thumbnail.release());
         });
         return container;
     }

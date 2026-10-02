@@ -33,6 +33,7 @@ public class EntityStudioClientListeners {
      */
     @SubscribeEvent
     public static void onRenderFramePre(RenderFrameEvent.Pre event) {
+        com.lowdragmc.entitystudio.gui.editor.resource.MeshThumbnails.onFrame();
         if (Minecraft.getInstance().level == null) {
             WorldUIs.releaseAll();
             return;
