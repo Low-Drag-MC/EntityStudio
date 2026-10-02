@@ -756,6 +756,18 @@ public class SnowSwordScenario implements UIScenario {
                     started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
             g.check("each queued to its stage's hand-over frame", ctx -> handedOver(ctx, "Light2", 0.817f)
                     && handedOver(ctx, "Light3", 0.667f) && handedOver(ctx, "Light4", 1.33f));
+            // the queue's own invariant, on both sides: a stage comes in once the one before has no committed window
+            // open — shut by its own end, or by the stage being ended (the server's, by the client's end arriving)
+            g.check("each came in once the one before had let its committed part go, on both sides", ctx -> {
+                boolean ok = true;
+                for (Recorder side : sides(ctx)) {
+                    ctx.log(side.side + " played " + side.log);
+                    for (String line : side.log) {
+                        ok &= !line.contains("window open");
+                    }
+                }
+                return ok;
+            });
             g.check("and the body kept its facing through all four", SnowSwordScenario::facingHeld);
         });
     }
@@ -1267,6 +1279,9 @@ public class SnowSwordScenario implements UIScenario {
         final List<String> log = new CopyOnWriteArrayList<>();
         final AtomicInteger playing = new AtomicInteger();
         volatile boolean acting;
+        /** The side's ability system, read on the side's own thread as a montage starts. */
+        @Nullable
+        private AbilitySystemComponent system;
         @Nullable
         private MontageInstance latest;
 
@@ -1276,11 +1291,19 @@ public class SnowSwordScenario implements UIScenario {
 
         static Recorder on(String side, AnimationBlueprintComponent blueprint, AbilitySystemComponent system) {
             Recorder recorder = new Recorder(side);
+            recorder.system = system;
             recorder.playing.set(blueprint.montages().instances().size());
             blueprint.montages().addListener(recorder);
             GameplayTag acting = GameplayTag.of(SnowSwordMoves.ACTING);
             recorder.acting = system.hasTag(acting);
             system.addTagListener(acting, EventType.NEW_OR_REMOVED, (tag, now, was) -> recorder.acting = now > 0);
+            // when an attack's committed window opens and shuts, and where the montage that holds it is
+            system.addTagListener(GameplayTag.of(SnowSwordMoves.ATTACK_COMMITTED), EventType.ANY_COUNT_CHANGE,
+                    (tag, now, was) -> {
+                        MontageInstance at = recorder.latest;
+                        recorder.log.add("attack committed " + was + "→" + now + (at == null ? "" : " with "
+                                + move(at) + " at " + String.format("%.3f", at.position())));
+                    });
             return recorder;
         }
 
@@ -1311,9 +1334,28 @@ public class SnowSwordScenario implements UIScenario {
             }
             starts.add(move);
             startedIn.put(move, instance.currentSection());
+            // whether the attack before still had its committed window open as this one came in — a stage waiting
+            // its turn takes over only once it has shut. The window is the tag itself; this one's own starting bridge
+            // sits under it, and is taken back out
+            AbilitySystemComponent held = system;
+            String committed = "?";
+            if (held != null) {
+                int window = held.tagCount(GameplayTag.of(SnowSwordMoves.ATTACK_COMMITTED))
+                        - held.tagCount(GameplayTag.of(SnowSwordMoves.startingTag(SnowSwordMoves.ATTACK_COMMITTED)));
+                committed = window > 0 ? "window open" : "window shut";
+            }
             log.add(move + (handing ? " from " + move(before) + " at " + String.format("%.3f", before.position()) : "")
-                    + " in " + instance.currentSection() + " key " + instance.predictionKey());
+                    + " in " + instance.currentSection() + " key " + instance.predictionKey() + ", " + committed);
             latest = instance;
+        }
+
+        @Override
+        public void onMontageBlendingOut(MontageInstance instance, boolean interrupted) {
+            String move = move(instance);
+            if (move != null) {
+                log.add(move + (interrupted ? " cut" : " blends out") + " at "
+                        + String.format("%.3f", instance.position()));
+            }
         }
 
         @Override
@@ -1467,23 +1509,32 @@ public class SnowSwordScenario implements UIScenario {
 
     /** Whether {@code move} took over, on both sides, no earlier than {@code frame} and not much later. */
     /**
-     * ⚠️ Both sides no earlier than the frame. Seen once (2026-10-02, 1 run in 7): the server handed Light4 over at
-     * Light3's 1.30, its window ending at 1.33 and the client handing over at 1.34. A window's end is fired after the
-     * playhead has moved ({@code MontageInstance.advance}), so a server waiting on its own window reads 1.35: that
-     * server started the stage early, by a path not yet found. Kept strict so it is not hidden.
-     *
-     * <p>⚠️ Late by up to 0.15 and the group's longest frame: a playhead moves a frame at a time, so the frame that
-     * crosses a window's end lands anywhere up to a frame past it, and a stalled one (0.16 s under four shards at once
-     * in the queen's) lands that much later.
+     * ⚠️ Late by up to 0.15 and the group's longest frame: a playhead moves a frame at a time, so the frame that crosses
+     * a window's end lands anywhere up to a frame past it, and a stalled one (0.16 s under four shards at once in the
+     * queen's) lands that much later. Early by {@link #early}.
      */
     private static boolean handedOver(TestContext ctx, String move, float frame) {
         Float longest = ctx.get(LONGEST_FRAME);
         float late = 0.15f + (longest == null ? 0f : longest);
-        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + late, "at " + frame);
+        return handovers(ctx, move, (side, at) -> at >= frame - early(side) && at <= frame + late, "at " + frame);
     }
 
     private static boolean waitedFor(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f, "no earlier than " + frame);
+        return handovers(ctx, move, (side, at) -> at >= frame - early(side), "no earlier than " + frame);
+    }
+
+    /**
+     * How far before the frame a side may read the hand-over. The client — the one that predicts, and the one the player
+     * sees — waits for the frame itself. ⚠️ The server is a tick more: it ends the stage before when the client's end
+     * reaches it, as Unreal's does (the predicting client's {@code CallServerEndAbility},
+     * {@code AbilitySystemComponent_Abilities.cpp:2156} → {@code RemoteEndOrCancelAbility} {@code :2163} → the task's
+     * {@code StopPlayingMontage}, {@code AbilityTask_PlayMontageAndWait.cpp:198-209}), and its copy of that stage
+     * started a tick behind the client's, when the activation reached it. Recorded (2026-10-02, 6 chains running): the
+     * server's stage cut at 1.300, its window shut by the cut, the next stage in; the client's window shut at 1.343. One
+     * run in four lands the arrival on the tick before the server's own window would have shut.
+     */
+    private static float early(Recorder side) {
+        return "server".equals(side.side) ? 0.07f : 0.02f;
     }
 
     private static boolean cutBefore(TestContext ctx, String move, float frame) {
