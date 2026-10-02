@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -68,14 +69,14 @@ public class GameplayCueGameTest {
         }
 
         @Override
-        public void handle(AbilitySystemComponent target, GameplayCueEvent event, GameplayCueParameters given) {
+        public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters given) {
             heard.add(event.name());
             parameters.add(given);
         }
 
         @Nullable
         @Override
-        public Instance instantiate(AbilitySystemComponent target) {
+        public Instance instantiate(ESObject target) {
             if (!instanced) {
                 return null;
             }
@@ -131,7 +132,7 @@ public class GameplayCueGameTest {
                     notify.parameters.getLast().rawMagnitude(), 1e-4f);
             assertEq(helper, "and level 1 of 1..3 as nothing", 0f, notify.parameters.getLast().normalizedMagnitude(),
                     1e-4f);
-            assertEq(helper, "one loop on the copy", 1, GameplayCueManager.runningOn(copy));
+            assertEq(helper, "one loop on the copy", 1, GameplayCueManager.runningOn(copy.owner()));
 
             tell(server, copy);
             assertEq(helper, "sent again unchanged, nothing plays", List.of(), notify.take());
@@ -140,7 +141,7 @@ public class GameplayCueGameTest {
             notify.take();
             tell(server, copy);
             assertEq(helper, "and plays it coming off", List.of("REMOVED"), notify.take());
-            assertEq(helper, "its loop is gone", 0, GameplayCueManager.runningOn(copy));
+            assertEq(helper, "its loop is gone", 0, GameplayCueManager.runningOn(copy.owner()));
         } finally {
             GameplayCueManager.unregister(tag);
         }
@@ -168,7 +169,7 @@ public class GameplayCueGameTest {
 
             assertEq(helper, "the parent plays the child's execution", List.of("EXECUTED"), parentNotify.take());
             GameplayCueParameters told = parentNotify.parameters.getLast();
-            assertTrue(helper, "matched its own tag, for the cue's", told.matchedTag().equals(parent)
+            assertTrue(helper, "matched its own tag, for the cue's", told.matchedTagName().equals(parent)
                     && told.originalTag().equals(child));
             assertEq(helper, "and, not overriding, the next one up does too", List.of("EXECUTED"), rootNotify.take());
 
@@ -198,16 +199,16 @@ public class GameplayCueGameTest {
             body.applyEffect(EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_loop_instant")
                     .cue(EffectCue.of(GameplayTagContainer.of(tag))).build())), 0);
             assertEq(helper, "an instant effect's execution leaves no loop behind", 0,
-                    GameplayCueManager.runningOn(body));
+                    GameplayCueManager.runningOn(body.owner()));
             int first = body.applyEffect(EffectSpec.of(cued("estest:cgt_loop_a", tag)), 0);
             int second = body.applyEffect(EffectSpec.of(cued("estest:cgt_loop_b", tag)), 0);
-            assertEq(helper, "one loop for the body, however many play it", 1, GameplayCueManager.runningOn(body));
+            assertEq(helper, "one loop for the body, however many play it", 1, GameplayCueManager.runningOn(body.owner()));
             assertTrue(helper, "and the body holds the cue's tag", body.hasTag(tag));
 
             body.removeEffect(first);
-            assertEq(helper, "the first coming off leaves it going", 1, GameplayCueManager.runningOn(body));
+            assertEq(helper, "the first coming off leaves it going", 1, GameplayCueManager.runningOn(body.owner()));
             body.removeEffect(second);
-            assertEq(helper, "the last coming off stops it", 0, GameplayCueManager.runningOn(body));
+            assertEq(helper, "the last coming off stops it", 0, GameplayCueManager.runningOn(body.owner()));
             assertTrue(helper, "and the tag is gone", !body.hasTag(tag));
         } finally {
             GameplayCueManager.unregister(tag);
@@ -228,7 +229,7 @@ public class GameplayCueGameTest {
             notify.take();
             body.owner().tree().destroy();
             assertEq(helper, "its loop is ended", List.of("end"), notify.take());
-            assertEq(helper, "and forgotten", 0, GameplayCueManager.runningOn(body));
+            assertEq(helper, "and forgotten", 0, GameplayCueManager.runningOn(body.owner()));
         } finally {
             GameplayCueManager.unregister(tag);
         }

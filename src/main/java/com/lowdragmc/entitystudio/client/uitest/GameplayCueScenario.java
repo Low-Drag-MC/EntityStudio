@@ -30,7 +30,7 @@ import java.util.List;
 
 /**
  * <b>A cue is authored in its own tab, and an effect names it</b> (doc 33 §29): a Gameplay Cue asset opens with its
- * FX lists, + adds an FX row with its fields, Save puts it in the library where the cue manager finds it by its tag;
+ * moments' FX and sound lists, + adds an FX row or a sound row with its fields, Save puts it in the library where the cue manager finds it by its tag;
  * and an effect's Gameplay Cues group takes a cue row by its + — real clicks for the buttons.
  */
 @LDLRegisterClient(name = "es_gameplay_cue_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
@@ -57,23 +57,37 @@ public class GameplayCueScenario implements UIScenario {
                 EsUiTest.addAndOpen(ctx, GameplayCueResource.INSTANCE, CUE_NAME, new GameplayCueDocument())));
         s.settleMs(600)
                 .check("a tab opened for it", ctx -> cueView(ctx) != null)
-                .check("with its five FX lists", ctx -> {
+                .check("with its five moments, each an FX list and a sound list", ctx -> {
                     UIElement view = cueView(ctx);
-                    return view != null && List.of("es_cue_burst_add", "es_cue_application_add", "es_cue_looping_add",
-                            "es_cue_recurring_add", "es_cue_removal_add").stream()
-                            .allMatch(id -> EsUiTest.descendantsWithIdPrefix(view, id).size() == 1);
+                    return view != null && List.of("es_cue_burst", "es_cue_application", "es_cue_looping",
+                            "es_cue_recurring", "es_cue_removal").stream()
+                            .allMatch(id -> EsUiTest.descendantsWithIdPrefix(view, id + "_add").size() == 1
+                                    && EsUiTest.descendantsWithIdPrefix(view, id + "_sound_add").size() == 1);
                 });
 
-        s.group("+ on the looping list adds an FX row with its fields", g -> {
-            press(g, "press + on the looping list", "es_cue_looping_add", GameplayCueScenario::cueView);
+        s.group("+ on the looping FX list adds an FX row with its fields", g -> {
+            press(g, "press + on the looping FX list", "es_cue_looping_add", GameplayCueScenario::cueView);
             g.settleMs(300)
-                    .check("the working cue has one looping row", ctx -> cue(ctx).looping().size() == 1)
+                    .check("the working cue has one looping FX row", ctx -> cue(ctx).looping().particles().size() == 1)
                     .check("drawn with its FX, bone and attach rows", ctx -> {
                         List<String> labels = labels(cueView(ctx));
                         ctx.log("labels " + labels);
                         return labels.contains("FX") && labels.contains("Bone") && labels.contains("Attached");
                     })
                     .screenshot("99_gameplay_cue_editor");
+        });
+
+        s.group("+ on the removal sound list adds a sound row with its fields", g -> {
+            press(g, "press + on the removal sound list", "es_cue_removal_sound_add", GameplayCueScenario::cueView);
+            g.settleMs(300)
+                    .check("the working cue has one removal sound row", ctx -> cue(ctx).removal().sounds().size() == 1)
+                    .check("drawn with its sound, volume and fade rows", ctx -> {
+                        List<String> labels = labels(cueView(ctx));
+                        ctx.log("labels " + labels);
+                        return labels.contains("Sound") && labels.contains("Volume")
+                                && labels.contains("Looping Fade Out Duration");
+                    })
+                    .screenshot("99_gameplay_cue_sound_row");
         });
 
         s.group("Save puts it where the cue manager finds it by its tag", g -> {
@@ -83,15 +97,19 @@ public class GameplayCueScenario implements UIScenario {
                 GameplayCueDocument working = cue(ctx);
                 working.setTag(TAG.name());
                 working.setStyle(GameplayCueNotifyDef.Style.LOOPING);
-                working.looping().getFirst().fx = "photon:scenario_glow";
-                working.looping().getFirst().bone = "head";
+                working.looping().particles().getFirst().fx = "photon:scenario_glow";
+                working.looping().particles().getFirst().bone = "head";
+                working.removal().sounds().getFirst().sound = "minecraft:block.beacon.deactivate";
             });
             EsUiTest.clickPoint(g, "press Save", EsUiTest.at("#es_input_save"));
             g.settleMs(500).check("the cue manager finds it by its tag", ctx -> {
                 GameplayCueNotify found = GameplayCueManager.notifyFor(ESAssets.client(), TAG);
                 ctx.log("found " + found);
                 return found instanceof GameplayCueNotifyDef def && def.style() == GameplayCueNotifyDef.Style.LOOPING
-                        && def.looping().size() == 1 && def.looping().getFirst().bone().equals("head");
+                        && def.looping().particles().size() == 1
+                        && def.looping().particles().getFirst().bone().equals("head")
+                        && def.removal().sounds().size() == 1
+                        && def.removal().sounds().getFirst().sound().equals("minecraft:block.beacon.deactivate");
             });
         });
 

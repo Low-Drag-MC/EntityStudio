@@ -112,6 +112,9 @@ public final class ESClientRuntime {
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.install(
                         com.lowdragmc.entitystudio.client.fx.ClientFxPlayback.INSTANCE);
+                // and the sounds common code plays — a cue's (doc 33 §29)
+                com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks.install(
+                        com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback.INSTANCE);
                 // and the live interfaces a World UI's userWidget() and its script nodes reach — the
                 // same arrangement: a dedicated server installs nothing and gets null
                 com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets.install(

@@ -12,22 +12,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.RegistrySearchComponent;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.client.sounds.SoundManager;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -51,8 +44,7 @@ import org.joml.Vector3f;
  * previews with {@code bPreviewIgnoreAttenuation} ({@code AnimNotify_PlaySound.cpp:45-53}) — and
  * only when the preview is <i>playing</i>: a scrub crosses nothing, by the dispatcher's own rule.
  *
- * <p>The sound is chosen from the game's registry ({@code BuiltInRegistries.SOUND_EVENT}), the way
- * Photon's audio track chooses its ({@code AudioTrackEditor.java:104-120}), so the row is a search
+ * <p>The sound is chosen from the game's registry ({@link SoundPickers}), so the row is a search
  * box over registered ids and a Play button rather than a text field.
  */
 public final class PlaySoundNotify extends ConfiguredInstantNotify
@@ -135,45 +127,10 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
     /** The sound as a registry search plus a Play button, then the plain fields. */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        var picker = new RegistrySearchComponent<>("es.notify.sound", this::resolved, chosen -> {
-            ResourceLocation key = BuiltInRegistries.SOUND_EVENT.getKey(chosen);
-            if (key != null) {
-                sound = key.toString();
-            }
-        }, resolved(), true, BuiltInRegistries.SOUND_EVENT, UIElementProvider.text(PlaySoundNotify::nameOf));
-        picker.setTips(Component.translatable("es.notify.sound.tips"));
-        father.addConfigurator(picker);
-        father.addConfigurator(new Configurator("es.notify.sound.preview").addInlineChild(
-                new Button().setText("es.notify.sound.play", true)
-                        .setOnClick(e -> playPreview())
-                        .layout(l -> l.flex(1).height(14))));
+        // the Play button: once, flat, at the camera — hearing what was picked, not where it will play
+        SoundPickers.addSoundPicker(father, "es.notify.sound", "es.notify.sound.tips", () -> sound, this::setSound,
+                event -> Minecraft.getInstance().getSoundManager().play(flat(event)));
         ConfiguratorParser.createConfigurators(father, this);
-    }
-
-    private static Component nameOf(SoundEvent event) {
-        ResourceLocation key = BuiltInRegistries.SOUND_EVENT.getKey(event);
-        return Component.literal(key == null ? "?" : key.toString());
-    }
-
-    /** The registered event behind {@link #sound}, or null when no such sound is registered. */
-    @Nullable
-    private SoundEvent registered() {
-        ResourceLocation id = ResourceLocation.tryParse(sound);
-        return id == null ? null : BuiltInRegistries.SOUND_EVENT.get(id);
-    }
-
-    /** What the picker shows: the sound, or the default when the text names nothing. */
-    private SoundEvent resolved() {
-        SoundEvent found = registered();
-        return found != null ? found : SoundEvents.UI_BUTTON_CLICK.value();
-    }
-
-    /** The Play button: once, flat, at the camera — hearing what was picked, not where it will play. */
-    private void playPreview() {
-        SoundEvent event = registered();
-        if (event != null) {
-            Minecraft.getInstance().getSoundManager().play(flat(event));
-        }
     }
 
     // ---- firing ------------------------------------------------------------------------------------
@@ -184,7 +141,7 @@ public final class PlaySoundNotify extends ConfiguredInstantNotify
         if (!ClientNotifies.deliversHere(env)) {
             return;   // the integrated server's dispatcher: same JVM, same registry, not the side that listens
         }
-        SoundEvent event = registered();
+        SoundEvent event = SoundPickers.registered(sound);
         if (event == null) {
             return;   // an id this game does not have: nothing to play, and not worth a stack trace per crossing
         }

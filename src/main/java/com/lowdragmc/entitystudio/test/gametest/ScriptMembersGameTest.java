@@ -671,6 +671,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask.MontageEvent.class,
             com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent.class,
             com.lowdragmc.entitystudio.core.ability.GameplayEventData.class,
+            com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters.class,
+            com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.class,
             com.lowdragmc.entitystudio.runtime.combat.CombatLibrary.class,
             com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming.class,
             com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.class,

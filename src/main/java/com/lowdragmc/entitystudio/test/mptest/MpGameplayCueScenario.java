@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -44,6 +46,10 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>The driver casts the arcane bolt, predicted: its own client plays the spend and the cooldown as it predicts
  *       them, and the server's answer plays neither again, nor takes the cooldown off when the prediction is let go;
  *       the watcher plays each once, from the server.</li>
+ *   <li>The server puts an aura on the driver by itself and takes it off: both clients play it going on — the
+ *       multicast's On Active and the list's While Active — and coming off, once.</li>
+ *   <li>Under Mixed the watcher is sent no effect: it plays the glow from the minimal list, the driver from the effect
+ *       it is sent, each once.</li>
  * </ol>
  *
  * <p>⚠️ Seeded: the GAS demo is written by {@code es_gas} into the library this run is copied from.
@@ -56,6 +62,7 @@ public class MpGameplayCueScenario implements MPScenario {
     private static final String MOUNT = "body";
     private static final GameplayTag GLOW = GameplayTag.of("gameplaycue.mpcue.glow");
     private static final GameplayTag FLASH = GameplayTag.of("gameplaycue.mpcue.flash");
+    private static final GameplayTag AURA = GameplayTag.of("gameplaycue.mpcue.aura");
     private static final GameplayTag CAST = GameplayTag.of(GasExample.ARCANE_CAST_CUE);
     private static final GameplayTag COOLING = GameplayTag.of(GasExample.ARCANE_COOLING_CUE);
     private static final float GLOW_SECONDS = 4f;
@@ -83,8 +90,8 @@ public class MpGameplayCueScenario implements MPScenario {
             this.tag = tag;
         }
 
-        private boolean onDriver(AbilitySystemComponent target) {
-            var tree = target.owner() == null ? null : target.owner().tree();
+        private boolean onDriver(ESObject target) {
+            var tree = target.tree();
             Entity host = tree == null ? null : tree.host();
             return host != null && EsMpStage.DRIVER_NAME.equals(host.getName().getString());
         }
@@ -93,13 +100,14 @@ public class MpGameplayCueScenario implements MPScenario {
          * The event, marked when the body holds a prediction as it is played — what tells the caster's own playing of
          * the cast apart from the server's coming back.
          */
-        private static String told(AbilitySystemComponent target, GameplayCueEvent event) {
-            boolean predicting = target.active().stream().anyMatch(effect -> effect.isPredicted());
+        private static String told(ESObject target, GameplayCueEvent event) {
+            AbilitySystemComponent system = AbilitySystems.of(target);
+            boolean predicting = system != null && system.active().stream().anyMatch(effect -> effect.isPredicted());
             return event.name() + (predicting ? " (predicted)" : "");
         }
 
         @Override
-        public void handle(AbilitySystemComponent target, GameplayCueEvent event, GameplayCueParameters parameters) {
+        public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
             if (onDriver(target)) {
                 heard(tag).add(told(target, event));
             }
@@ -107,7 +115,7 @@ public class MpGameplayCueScenario implements MPScenario {
 
         @Nullable
         @Override
-        public Instance instantiate(AbilitySystemComponent target) {
+        public Instance instantiate(ESObject target) {
             if (!onDriver(target)) {
                 return null;
             }
@@ -153,13 +161,13 @@ public class MpGameplayCueScenario implements MPScenario {
         glow();
         flash();
         HEARD.clear();
-        for (GameplayTag tag : List.of(GLOW, FLASH, CAST, COOLING)) {
+        for (GameplayTag tag : List.of(GLOW, FLASH, AURA, CAST, COOLING)) {
             GameplayCueManager.register(tag, new Listening(tag));
         }
     }
 
     private static void stopListening() {
-        for (GameplayTag tag : List.of(GLOW, FLASH, CAST, COOLING)) {
+        for (GameplayTag tag : List.of(GLOW, FLASH, AURA, CAST, COOLING)) {
             GameplayCueManager.unregister(tag);
         }
     }
@@ -222,7 +230,7 @@ public class MpGameplayCueScenario implements MPScenario {
                         return take(GLOW).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "ON_ACTIVE", "WHILE_ACTIVE",
                                 "REMOVED"));
                     })
-                    .check("its loop gone", ctx -> GameplayCueManager.runningOn(driver(ctx)) == 0)
+                    .check("its loop gone", ctx -> GameplayCueManager.runningOn(driver(ctx).owner()) == 0)
                     .check("the flash still once", ctx -> take(FLASH).equals(List.of("EXECUTED"))));
         }
         s.server("nothing played on the server", sc -> {
@@ -276,6 +284,70 @@ public class MpGameplayCueScenario implements MPScenario {
         }
         s.server("the server played none of the bolt either", sc ->
                 sc.check("not the spend, not the cooldown", peek(CAST).isEmpty() && peek(COOLING).isEmpty()));
+
+        // ---- 3: a cue put on by itself ----
+        s.server("an aura put on the driver by itself", sc -> {
+            serverSystem(sc).addGameplayCue(AURA, GameplayCueParameters.NONE);
+            sc.check("the server holds it", serverSystem(sc).isGameplayCueActive(AURA));
+        });
+        for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
+            s.client(client, "plays the aura going on", b -> b
+                    .timeoutMs(10_000)
+                    .waitUntil("it arrived", ctx -> peek(AURA).size() >= 2)
+                    .settleMs(300)
+                    // the multicast's On Active and the list's While Active cross separately, in either order
+                    .check("on, once each way", ctx -> {
+                        ctx.log("aura " + peek(AURA));
+                        return peek(AURA).size() == 2 && peek(AURA).containsAll(List.of("ON_ACTIVE", "WHILE_ACTIVE"));
+                    })
+                    .check("and the body holds it", ctx -> driver(ctx).isGameplayCueActive(AURA)));
+        }
+        s.server("the aura taken off", sc -> serverSystem(sc).removeGameplayCue(AURA));
+        for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
+            s.client(client, "plays it coming off", b -> b
+                    .timeoutMs(10_000)
+                    .waitUntil("it came off", ctx -> peek(AURA).contains("REMOVED"))
+                    .settleMs(300)
+                    .check("off, once", ctx -> {
+                        ctx.log("aura " + peek(AURA));
+                        return take(AURA).size() == 3;
+                    })
+                    .check("tag and loop gone", ctx -> !driver(ctx).isGameplayCueActive(AURA)
+                            && GameplayCueManager.runningOn(driver(ctx).owner()) == 0));
+        }
+
+        // ---- 4: Mixed — the watcher is sent no effects, and sees their cues all the same ----
+        s.server("the driver's body goes Mixed", sc -> serverSystem(sc).setReplicationMode(EffectReplicationMode.MIXED));
+        for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
+            s.client(client, "and its copy here", b -> b.step("Mixed",
+                    ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.MIXED)));
+        }
+        s.server("the glow on the driver, under Mixed", sc ->
+                sc.check("it lands", serverSystem(sc).applyEffectToSelf(glow())));
+        s.client(EsMpStage.WATCHER, "⭐ the watcher, sent no effect, plays its cue from the minimal list", b -> b
+                .timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
+                .waitUntil("it went on and ran out", ctx -> peek(GLOW).contains("REMOVED"))
+                .settleMs(300)
+                .check("sent no effect", ctx -> driver(ctx).active().isEmpty())
+                .check("on once each way, off once", ctx -> {
+                    ctx.log("glow " + peek(GLOW));
+                    List<String> glow = take(GLOW);
+                    return glow.size() == 3 && glow.subList(0, 2).containsAll(List.of("ON_ACTIVE", "WHILE_ACTIVE"))
+                            && glow.get(2).equals("REMOVED");
+                }));
+        s.client(EsMpStage.DRIVER, "the driver plays it from the effect it is sent, once", b -> b
+                .timeoutMs((long) (GLOW_SECONDS * 1000) + 10_000)
+                .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
+                .settleMs(300)
+                .check("on, off, and not again from the minimal list", ctx -> {
+                    ctx.log("glow " + peek(GLOW));
+                    return take(GLOW).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "REMOVED"));
+                }));
+        s.server("back to Full", sc -> serverSystem(sc).setReplicationMode(EffectReplicationMode.FULL));
+        for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
+            s.client(client, "and here", b -> b.step("Full",
+                    ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.FULL)));
+        }
 
         // in teardown, so a run that failed half-way leaves no notify registered for the scenarios after it
         s.teardownAllClients("stop listening", b -> b.step("stop listening", ctx -> stopListening()));

@@ -39,7 +39,13 @@ import org.lwjgl.glfw.GLFW;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -520,7 +526,7 @@ public class AresWitherQueenScenario implements UIScenario {
                     return wrong.isEmpty() && shownAll >= 12;
                 })
                 // and the spark of a blow the block takes, a hair into its hit — never on the end's last frame
-                .check("the block's hit shows the spark, just inside it", ctx -> {
+                .check("the block's hit plays the spark's cue, just inside it", ctx -> {
                     Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE,
                             built(ctx).montages().get(AresWitherQueenExample.BLOCK));
                     if (montage == null || montage.sectionIndex(AresMoves.BLOCK_HIT) < 0) {
@@ -529,13 +535,26 @@ public class AresWitherQueenScenario implements UIScenario {
                     float hitAt = montage.sectionStart(montage.sectionIndex(AresMoves.BLOCK_HIT));
                     for (int i = 0; i < montage.notifyCount(); i++) {
                         NotifyEvent event = montage.notify(i);
-                        if (event.instance() instanceof com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify spark) {
-                            ctx.log(spark.fx() + " at " + event.time() + ", the hit from " + hitAt);
-                            return AresMoves.BLOCK_HIT_FX.equals(spark.fx()) && event.time() > hitAt
+                        if (event.instance() instanceof GameplayCueNotifies.Burst spark) {
+                            ctx.log(spark.gameplayCue() + " at " + event.time() + ", the hit from " + hitAt);
+                            return AresMoves.BLOCK_HIT_CUE.equals(spark.gameplayCue().name()) && event.time() > hitAt
                                     && event.time() < hitAt + 0.05f;
                         }
                     }
                     return false;
+                })
+                // and the cue looks as the FX notify it took over from did: the spark in front of her chest, following her
+                .check("the spark's cue is the FX, in front of her chest, following her", ctx -> {
+                    GameplayCueNotify found = GameplayCueManager.notifyFor(ESAssets.client(),
+                            GameplayTag.of(AresMoves.BLOCK_HIT_CUE));
+                    ctx.log("the cue " + found);
+                    if (!(found instanceof GameplayCueNotifyDef def) || def.style() != GameplayCueNotifyDef.Style.BURST
+                            || def.burst().particles().size() != 1) {
+                        return false;
+                    }
+                    CueParticle spark = def.burst().particles().getFirst();
+                    return AresMoves.BLOCK_HIT_FX.equals(spark.fx()) && spark.bone().isEmpty() && spark.attached()
+                            && spark.offset().equals(AresMoves.BLOCK_HIT_FX_OFFSET);
                 })
                 // a blow the block takes is a jump to its hit, which runs back into the loop, and a lowered block
                 // never runs on into it
@@ -2121,6 +2140,12 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             watch(g, "her client hears the shield take it", ctx -> heard.contains(AresWitherQueenExample.BLOCK_SOUND));
             watch(g, "the block reels, on her client", ctx -> AresMoves.BLOCK_HIT.equals(section(ctx, AresWitherQueenExample.BLOCK)));
+            // the spark, by the hit section's burst cue
+            watch(g, "and sparks, on her client", ctx -> {
+                PrefabInstance tree = clientTree(ctx);
+                return tree != null && FxPlaybacks.ofTag(tree.root(), AresMoves.BLOCK_HIT_CUE).stream()
+                        .anyMatch(spark -> spark.isAlive());
+            });
             watch(g, "and on the server", ctx -> ctx.<Recorder>get(SERVER).entered.contains(
                     AresWitherQueenExample.BLOCK + "/" + AresMoves.BLOCK_HIT));
             watch(g, "and holds again after it", ctx -> AresMoves.BLOCK_LOOP.equals(section(ctx, AresWitherQueenExample.BLOCK)));
@@ -2567,11 +2592,11 @@ public class AresWitherQueenScenario implements UIScenario {
     private static int trailsPlaying(TestContext ctx) {
         PrefabInstance tree = clientTree(ctx);
         AbilitySystemComponent system = tree == null ? null : AbilitySystems.of(ctx.mc().player);
-        if (system == null || com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager.runningOn(system) == 0) {
+        if (system == null || GameplayCueManager.runningOn(system.owner()) == 0) {
             return 0;
         }
         int playing = 0;
-        for (var streak : com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.ofTag(tree.root(),
+        for (var streak : FxPlaybacks.ofTag(tree.root(),
                 AresMoves.GHOST_TRAIL_CUE)) {
             if (streak.isAlive()) {
                 playing++;

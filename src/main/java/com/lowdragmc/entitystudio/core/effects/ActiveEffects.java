@@ -448,9 +448,9 @@ public final class ActiveEffects {
         for (EffectCue cue : effect.def().cues()) {
             for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : cue.tags()) {
                 if (grant) {
-                    target.addTag(tag, 1);
+                    target.addCueTag(tag);
                 } else {
-                    target.removeTag(tag, 1);
+                    target.removeCueTag(tag);
                 }
             }
         }

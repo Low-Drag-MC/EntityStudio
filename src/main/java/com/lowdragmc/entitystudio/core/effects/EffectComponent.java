@@ -118,6 +118,18 @@ public interface EffectComponent {
 
         void removeTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
 
+        /**
+         * Holds one of an effect's cue tags while it is awake — Unreal's {@code UpdateTagMap(…, None)}
+         * ({@code GameplayEffect.cpp:4724}): counted on each copy from what that copy holds, never told to anybody.
+         */
+        default void addCueTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag) {
+            addTag(tag, 1);
+        }
+
+        default void removeCueTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag) {
+            removeTag(tag, 1);
+        }
+
         /** Applies another effect to this body — what Additional Effects and overflow need. */
         boolean apply(EffectSpec spec);
 

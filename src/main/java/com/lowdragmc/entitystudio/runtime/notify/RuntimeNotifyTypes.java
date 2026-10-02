@@ -34,5 +34,6 @@ public final class RuntimeNotifyTypes {
         NotifyTypes.register(MotionWarpNotify.TYPE);
         NotifyTypes.register(RootMotionScaleNotify.TYPE);
         NotifyTypes.register(ScriptRootMotionNotify.TYPE);
+        com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies.bootstrap();
     }
 }

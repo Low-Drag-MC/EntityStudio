@@ -1,22 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
-import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * <b>One FX a cue plays</b> — Unreal's {@code FGameplayCueNotify_ParticleInfo} with its placement
@@ -87,55 +77,21 @@ public record CueParticle(String fx, String bone, boolean attached, Vector3f off
      * the condition says no, or the body has nowhere to put it.
      */
     @Nullable
-    public FxHandle play(AbilitySystemComponent target, GameplayCueParameters parameters) {
+    public FxHandle play(ESObject target, GameplayCueParameters parameters) {
         FxPlayback playback = FxPlaybacks.current();
-        ESObject body = target.owner();
-        PrefabInstance tree = body == null ? null : body.tree();
-        if (isEmpty() || playback == null || tree == null || !shouldSpawn(target, parameters)) {
+        CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
+        if (isEmpty() || playback == null || spawn == null
+                || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
             return null;
         }
-        String tag = parameters.matchedTag().name();
-        KeptHit hit = parameters.context().hit();
-        if (hit != null && hit.blocking()) {
-            Vector3f normal = hit.impactNormal();
-            return playback.spawnAtLocation(tree, fx, hit.impactPoint(), normal, offset, rotation, scale, tag);
+        String tag = parameters.matchedTagName().name();
+        Vec3 place = spawn.place();
+        if (place != null) {
+            return playback.spawnAtLocation(spawn.tree(), fx, place, spawn.normal(), offset, rotation, scale, tag);
         }
-        if (!parameters.location().equals(Vec3.ZERO)) {
-            Vec3 normal = parameters.normal();
-            return playback.spawnAtLocation(tree, fx, parameters.location(),
-                    new Vector3f((float) normal.x, (float) normal.y, (float) normal.z), offset, rotation, scale, tag);
-        }
-        ESObject root = tree.root() == null ? body : tree.root();
+        ESObject on = spawn.anchor();
         return bone.isEmpty()
-                ? playback.spawnAt(root, fx, attached, offset, rotation, scale, tag)
-                : playback.spawnAtBone(root, bone, fx, attached, offset, rotation, scale, tag);
-    }
-
-    /** Unreal's {@code FGameplayCueNotify_SpawnCondition::ShouldSpawn} ({@code GameplayCueNotifyTypes.cpp:150-205}). */
-    private boolean shouldSpawn(AbilitySystemComponent target, GameplayCueParameters parameters) {
-        if (locallyControlledPolicy != LocallyControlledPolicy.ALWAYS) {
-            boolean local = isLocallyControlled(sourceOf(target, parameters.context()));
-            if (local != (locallyControlledPolicy == LocallyControlledPolicy.LOCAL_ONLY)) {
-                return false;
-            }
-        }
-        return chanceToPlay >= 1f || ThreadLocalRandom.current().nextFloat() < chanceToPlay;
-    }
-
-    @Nullable
-    private Entity sourceOf(AbilitySystemComponent target, EffectContext context) {
-        PrefabInstance tree = target.owner() == null ? null : target.owner().tree();
-        Entity host = tree == null ? null : tree.host();
-        if (locallyControlledSource == LocallyControlledSource.TARGET) {
-            return host;
-        }
-        Level level = host == null ? null : host.level();
-        return context.instigator(level);
-    }
-
-    /** Unreal's {@code FindLocalPlayerController}: a player of this process steers it. */
-    private static boolean isLocallyControlled(@Nullable Entity entity) {
-        Player player = ESEntityRuntime.owningPlayer(entity);
-        return player != null && player.isLocalPlayer();
+                ? playback.spawnAt(on, fx, attached, offset, rotation, scale, tag)
+                : playback.spawnAtBone(on, bone, fx, attached, offset, rotation, scale, tag);
     }
 }

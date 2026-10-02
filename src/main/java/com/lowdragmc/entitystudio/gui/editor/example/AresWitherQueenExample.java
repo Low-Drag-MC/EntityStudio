@@ -97,6 +97,7 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotify;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 import com.lowdragmc.entitystudio.client.notify.TimedPhotonFxNotify;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -379,6 +380,8 @@ public final class AresWitherQueenExample {
     /** The trail's effect, and the cue notify that shows it while the effect is on her ({@link #ghostTrailCue}). */
     public static final String GHOST_TRAIL_EFFECT = "GhostTrail";
     public static final String GHOST_TRAIL_CUE = "GhostTrailCue";
+    /** The cue notify that sparks as her block takes a blow ({@link #blockHitCue}). */
+    public static final String BLOCK_HIT_CUE = "BlockHitCue";
     /** The script that hangs a bar over whatever she strikes ({@link #marksScript}), by asset suffix. */
     public static final String MARKS = "Marks";
     /** That bar: its prefab beside hers, its script's asset suffix, and the mount it is worn under by whoever she struck. */
@@ -499,10 +502,11 @@ public final class AresWitherQueenExample {
 
     /**
      * What she shows, by asset reference: the cue notify that streams her ghost trail ({@link #ghostTrailCue}), the
-     * script that hangs a bar over whatever she strikes ({@link #marksScript}), and her guard's bar — its interface and
-     * the script that fills it ({@link #guardBarScript}).
+     * one that sparks as her block takes a blow ({@link #blockHitCue}), the script that hangs a bar over whatever she
+     * strikes ({@link #marksScript}), and her guard's bar — its interface and the script that fills it
+     * ({@link #guardBarScript}).
      */
-    public record Looks(String ghostTrailCueRef, String marksScriptRef, String guardBarUiRef,
+    public record Looks(String ghostTrailCueRef, String blockHitCueRef, String marksScriptRef, String guardBarUiRef,
                         String guardBarScriptRef) {
     }
 
@@ -646,6 +650,7 @@ public final class AresWitherQueenExample {
                 targetHealth(write(ScriptResource.INSTANCE, folder, prefix + TARGET_HEALTH, targetHealthScript())));
         Looks looks = new Looks(
                 write(GameplayCueResource.INSTANCE, folder, prefix + GHOST_TRAIL_CUE, ghostTrailCue()),
+                write(GameplayCueResource.INSTANCE, folder, prefix + BLOCK_HIT_CUE, blockHitCue()),
                 write(ScriptResource.INSTANCE, folder, prefix + MARKS, marksScript(targetHealthRef)),
                 write(UIResource.INSTANCE, folder, prefix + GUARD_BAR, UITemplate.of(guardBarPanel())),
                 write(ScriptResource.INSTANCE, folder, prefix + GUARD_BAR, guardBarScript()));
@@ -1287,12 +1292,11 @@ public final class AresWitherQueenExample {
                 new MontageSection(AresMoves.BLOCK_LOOP, startLength, AresMoves.BLOCK_LOOP),
                 new MontageSection(AresMoves.BLOCK_END, startLength + loopLength),
                 new MontageSection(AresMoves.BLOCK_HIT, hitAt, AresMoves.BLOCK_LOOP));
-        // and the spark of the blow it takes, on the hit — see AresMoves.BLOCK_HIT_FX
-        PlayPhotonFxNotify spark = new PlayPhotonFxNotify(AresMoves.BLOCK_HIT_FX);
-        spark.setLocationOffset(new Vector3f(AresMoves.BLOCK_HIT_FX_OFFSET));
+        // and the spark of the blow it takes, on the hit — the cue's, see blockHitCue
         List<NotifyEvent> notifies = List.of(
                 tagWindow(0f, Math.min(AresMoves.PARRY_SECONDS, startLength), AresMoves.PARRY, COMMITTED_TRACK),
-                NotifyEvent.instant(0, hitAt + AresMoves.BLOCK_HIT_FX_AT, 1, spark));
+                NotifyEvent.instant(0, hitAt + AresMoves.BLOCK_HIT_FX_AT, 1,
+                        new GameplayCueNotifies.Burst(GameplayTag.of(AresMoves.BLOCK_HIT_CUE))));
         Montage montage = new Montage(prefix + BLOCK, Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)), sections,
                 new MontageBlend(BLOCK_BLEND, AlphaBlendOption.LINEAR, ""),
@@ -2282,8 +2286,25 @@ public final class AresWitherQueenExample {
             streak.fx = AresMoves.GHOST_TRAIL_FX;
             streak.bone = bone;
             streak.attached = true;
-            document.looping().add(streak);
+            document.looping().particles().add(streak);
         }
+        return document;
+    }
+
+    /**
+     * <b>What a blow her block took looks like</b>: a burst notify answering {@link AresMoves#BLOCK_HIT_CUE} — the
+     * spark in front of her chest, following her. Played by the block montage's hit section on every copy that plays
+     * it, on the object the montage animates.
+     */
+    static GameplayCueDocument blockHitCue() {
+        GameplayCueDocument document = new GameplayCueDocument();
+        document.setTag(AresMoves.BLOCK_HIT_CUE);
+        document.setStyle(GameplayCueNotifyDef.Style.BURST);
+        GameplayCueDocument.ParticleRow spark = new GameplayCueDocument.ParticleRow();
+        spark.fx = AresMoves.BLOCK_HIT_FX;
+        spark.offset = new Vector3f(AresMoves.BLOCK_HIT_FX_OFFSET);
+        spark.attached = true;
+        document.burst().particles().add(spark);
         return document;
     }
 

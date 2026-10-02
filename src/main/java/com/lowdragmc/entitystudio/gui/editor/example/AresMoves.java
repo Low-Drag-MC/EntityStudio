@@ -445,11 +445,13 @@ public final class AresMoves {
     }
 
     /**
-     * <b>The spark of a blow her block takes</b> — on the block's {@code hit} section, so it is seen wherever
-     * that section plays: her own client, and everybody watching her, through the montage the server plays.
+     * <b>The spark of a blow her block takes</b> — a burst cue on the block's {@code hit} section, so it is seen
+     * wherever that section plays: her own client, and everybody watching her, through the montage the server plays.
      * A hair into the section rather than on its first frame: the end section finishes exactly where the hit
      * begins, and a point there would fire every time the block is lowered.
      */
+    public static final String BLOCK_HIT_CUE = "gameplaycue.ares.block_hit";
+    /** What it looks like: this FX, in front of her chest. */
     public static final String BLOCK_HIT_FX = "photon:ares_wither_queen/hit";
     public static final float BLOCK_HIT_FX_AT = 0.01f;
     /** In front of her chest, where the blade held across her body meets what strikes it. */
@@ -843,6 +845,7 @@ public final class AresMoves {
         row.accept(BLOCKING, "The block is up");
         row.accept(PARRY, "The opening of the block, or a parry's swing: a blow landing now would be parried");
         row.accept(GUARD_SHAKEN, "Her block took a blow a moment ago: her guard does not recover yet");
+        row.accept(BLOCK_HIT_CUE, "A blow her block took, as it looks: the spark where the blade meets it");
         row.accept(GHOST_TRAIL, "Skill B's wake: the ghost trail shows behind her while this is held");
         row.accept(GHOST_TRAIL_CUE, "Skill B's wake, as it looks: the trail streaming from her back bones");
         row.accept(HIT_COMMITTED, "A stagger, or its start");

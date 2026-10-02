@@ -2,32 +2,30 @@ package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A cue notify asset</b> — {@code .es_gameplay_cue.nbt}: the tag it answers and the FX it plays, as Unreal's two
- * data-only notifies ({@link Style}). An effect names the tag ({@code EffectCue}); this is what the tag looks like.
+ * <b>A cue notify asset</b> — {@code .es_gameplay_cue.nbt}: the tag it answers and what it plays, as Unreal's two
+ * data-only notifies ({@link Style}). An effect names the tag ({@code EffectCue}); this is what the tag looks and sounds
+ * like.
  *
  * <p>⚠️ Immutable and shared, as an effect is: what one body is playing lives in that body's {@link Looping}.
  *
  * @param cueTag      the tag it answers — and every child of it no notify of its own answers
  * @param style       which events it plays
  * @param isOverride  see {@link GameplayCueNotify#isOverride()}
- * @param burst       {@link Style#BURST}: what each execution plays
- * @param application {@link Style#LOOPING}: what plays once as the cue goes on — Unreal's {@code ApplicationEffects}
+ * @param burst       {@link Style#BURST}: what each execution plays — Unreal's {@code BurstEffects}
+ * @param application {@link Style#LOOPING}: what plays once as the cue goes on — {@code ApplicationEffects}
  * @param looping     {@link Style#LOOPING}: what plays while it is on, stopped as it comes off — {@code LoopingEffects}
  * @param recurring   {@link Style#LOOPING}: what each execution plays while it is on — {@code RecurringEffects}
  * @param removal     {@link Style#LOOPING}: what plays once as it comes off — {@code RemovalEffects}
  */
-public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOverride, List<CueParticle> burst,
-                                   List<CueParticle> application, List<CueParticle> looping,
-                                   List<CueParticle> recurring, List<CueParticle> removal)
-        implements GameplayCueNotify {
+public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOverride, CueEffects burst,
+                                   CueEffects application, CueEffects looping, CueEffects recurring,
+                                   CueEffects removal) implements GameplayCueNotify {
 
     /** Unreal's two data-only notifies. */
     public enum Style {
@@ -46,54 +44,35 @@ public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOv
     public GameplayCueNotifyDef {
         cueTag = cueTag == null ? GameplayTag.NONE : cueTag;
         style = style == null ? Style.BURST : style;
-        burst = kept(burst);
-        application = kept(application);
-        looping = kept(looping);
-        recurring = kept(recurring);
-        removal = kept(removal);
+        burst = CueEffects.orNone(burst);
+        application = CueEffects.orNone(application);
+        looping = CueEffects.orNone(looping);
+        recurring = CueEffects.orNone(recurring);
+        removal = CueEffects.orNone(removal);
     }
 
     /** One-off FX on each execution. */
     public static GameplayCueNotifyDef burst(GameplayTag tag, List<CueParticle> burst) {
-        return new GameplayCueNotifyDef(tag, Style.BURST, true, burst, null, null, null, null);
+        return new GameplayCueNotifyDef(tag, Style.BURST, true, CueEffects.of(burst), null, null, null, null);
     }
 
     /** FX that play while the cue is on. */
     public static GameplayCueNotifyDef looping(GameplayTag tag, List<CueParticle> looping) {
-        return new GameplayCueNotifyDef(tag, Style.LOOPING, true, null, null, looping, null, null);
-    }
-
-    private static List<CueParticle> kept(@Nullable List<CueParticle> particles) {
-        List<CueParticle> out = new ArrayList<>();
-        if (particles != null) {
-            for (CueParticle particle : particles) {
-                if (particle != null && !particle.isEmpty()) {
-                    out.add(particle);
-                }
-            }
-        }
-        return List.copyOf(out);
+        return new GameplayCueNotifyDef(tag, Style.LOOPING, true, null, null, CueEffects.of(looping), null, null);
     }
 
     /** {@link Style#BURST}'s whole job — Unreal's {@code UGameplayCueNotify_Burst::OnExecute}. */
     @Override
-    public void handle(AbilitySystemComponent target, GameplayCueEvent event, GameplayCueParameters parameters) {
+    public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
         if (style == Style.BURST && event == GameplayCueEvent.EXECUTED) {
-            playEach(burst, target, parameters);
+            burst.burst(target, parameters);
         }
     }
 
     @Nullable
     @Override
-    public Instance instantiate(AbilitySystemComponent target) {
+    public Instance instantiate(ESObject target) {
         return style == Style.LOOPING ? new Looping(target) : null;
-    }
-
-    private static void playEach(List<CueParticle> particles, AbilitySystemComponent target,
-                                 GameplayCueParameters parameters) {
-        for (CueParticle particle : particles) {
-            particle.play(target, parameters);
-        }
     }
 
     /**
@@ -104,12 +83,12 @@ public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOv
      * effect that plays the same cue, adds another trail that only the last removal stops.
      */
     private final class Looping implements Instance {
-        private final AbilitySystemComponent target;
-        private final List<FxHandle> running = new ArrayList<>();
+        private final ESObject target;
+        private CueEffects.Running running = CueEffects.Running.NONE;
         /** Whether the cue is on — what keeps this alive between events; an instant effect's execution never sets it. */
         private boolean active;
 
-        private Looping(AbilitySystemComponent target) {
+        private Looping(ESObject target) {
             this.target = target;
         }
 
@@ -118,28 +97,23 @@ public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOv
             switch (event) {
                 case ON_ACTIVE -> {
                     active = true;
-                    playEach(application, target, parameters);
+                    application.burst(target, parameters);
                 }
                 case WHILE_ACTIVE -> {
                     active = true;
-                    running.removeIf(handle -> !handle.isAlive());
-                    if (running.isEmpty()) {
-                        for (CueParticle particle : looping) {
-                            FxHandle handle = particle.play(target, parameters);
-                            if (handle != null) {
-                                running.add(handle);
-                            }
-                        }
+                    if (!running.isAlive()) {
+                        running = looping.start(target, parameters);
                     }
                 }
                 case EXECUTED -> {
-                    playEach(recurring, target, parameters);
+                    recurring.burst(target, parameters);
                     return !active;   // an execution of a cue that is not on leaves nothing to keep
                 }
                 case REMOVED -> {
-                    // let what is in the air drain, as Unreal's Deactivate does (GameplayCueNotifyTypes.cpp:1095-1104)
-                    stop(false);
-                    playEach(removal, target, parameters);
+                    // FX let drain, as Unreal's Deactivate does (GameplayCueNotifyTypes.cpp:1095-1104), sounds faded
+                    running.stop(false);
+                    running = CueEffects.Running.NONE;
+                    removal.burst(target, parameters);
                     return true;
                 }
             }
@@ -148,14 +122,8 @@ public record GameplayCueNotifyDef(GameplayTag cueTag, Style style, boolean isOv
 
         @Override
         public void end() {
-            stop(true);
-        }
-
-        private void stop(boolean force) {
-            for (FxHandle handle : running) {
-                handle.stop(force);
-            }
-            running.clear();
+            running.stop(true);
+            running = CueEffects.Running.NONE;
         }
     }
 }

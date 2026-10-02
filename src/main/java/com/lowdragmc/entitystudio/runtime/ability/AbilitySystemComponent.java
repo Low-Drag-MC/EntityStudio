@@ -62,7 +62,6 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -1088,7 +1087,7 @@ public class AbilitySystemComponent extends ESComponent
         // leave them glowing — and come back if it runs again
         vanillaMobEffects.withdraw();
         // and what its cues keep playing — a trail left in the air by a body that has gone (Unreal's EndGameplayCuesFor)
-        GameplayCueManager.endCuesFor(this);
+        GameplayCueManager.endCuesFor(owner());
         super.onDisable();
     }
 
@@ -2859,9 +2858,13 @@ public class AbilitySystemComponent extends ESComponent
          */
         @Override
         public void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
-            if (!GameplayCueManager.playsOn(AbilitySystemComponent.this)) {
+            if (!GameplayCueManager.playsOn(owner())) {
                 if (sent) {
                     sendCue(spec, event, modified);
+                } else if (replicationMode != EffectReplicationMode.FULL) {
+                    // the clients not sent the effect list hear its cues as cues — Unreal's
+                    // AddGameplayCue_MinimalReplication (GameplayEffect.cpp:4714-4723, :5030-5037)
+                    minimalCue(spec, event, modified);
                 }
                 return;
             }
@@ -2892,10 +2895,369 @@ public class AbilitySystemComponent extends ESComponent
     /** Each of the effect's cues, once — Unreal's loop over {@code Spec.Def->GameplayCues}. */
     private void playCue(EffectDef def, int level, EffectContext context, GameplayCueEvent event,
                          Map<String, Float> modified) {
-        ESAssets library = assets();
         for (EffectCue cue : def.cues()) {
-            GameplayCueManager.handle(this, library, cue.tags(), event,
-                    GameplayCueParameters.of(cue, level, context, modified));
+            GameplayCueManager.handle(owner(), cue.tags(), event, GameplayCueParameters.of(cue, level, context, modified));
+        }
+    }
+
+    /** One of this body's own cues, played here — Unreal's {@code InvokeGameplayCueEvent(Tag, Event, Parameters)}. */
+    private void playCue(GameplayTag tag, GameplayCueEvent event, GameplayCueParameters parameters) {
+        GameplayCueManager.handle(owner(), tag, event, parameters);
+    }
+
+    /**
+     * Holds a cue tag on this copy alone — what each copy counts for itself: an effect's cue tags while it is awake, a
+     * cue played on one copy only ({@link GameplayCueManager#addNonReplicated}). Unreal's {@code UpdateTagMap(…, None)}.
+     */
+    public void addLocalCueTag(GameplayTag tag) {
+        addLooseTag(tag, 1, TagReplicationState.NONE);
+    }
+
+    public void removeLocalCueTag(GameplayTag tag) {
+        removeLooseTag(tag, 1, TagReplicationState.NONE);
+    }
+
+    @Override
+    public void addCueTag(GameplayTag tag) {
+        addLocalCueTag(tag);
+    }
+
+    @Override
+    public void removeCueTag(GameplayTag tag) {
+        removeLocalCueTag(tag);
+    }
+
+    // ---- cues on their own: Unreal's ActiveGameplayCues / MinimalReplicationGameplayCues ----
+
+    /**
+     * One cue put on by itself — Unreal's {@code FActiveGameplayCue} ({@code GameplayCueInterface.h}): the tag, the key
+     * it went on under and what it was told, filed under an id of the authority's.
+     */
+    private record HeldCue(int id, GameplayTag tag, PredictionKey key, GameplayCueParameters parameters) {
+    }
+
+    /** A client's copy of one, by the authority's id — and whether this client predicted it off already. */
+    private static final class CopiedCue {
+        final GameplayTag tag;
+        final GameplayCueParameters parameters;
+        /** The owner's copy ignores the minimal list's: it plays its own, from the effects it is sent. */
+        final boolean ignored;
+        boolean predictivelyRemoved;
+
+        CopiedCue(GameplayTag tag, GameplayCueParameters parameters, boolean ignored) {
+            this.tag = tag;
+            this.parameters = parameters;
+            this.ignored = ignored;
+        }
+    }
+
+    /** The cues put on by themselves, on the authority — Unreal's {@code ActiveGameplayCues}, sent to everybody. */
+    private final List<HeldCue> heldCues = new ArrayList<>(0);
+    /**
+     * The effects' cues under Mixed and Minimal, on the authority — Unreal's {@code MinimalReplicationGameplayCues}
+     * ({@code COND_SkipOwner}, {@code AbilitySystemComponent.cpp:1872}): the owner's copy plays its own from the effects
+     * it is sent, so it ignores these.
+     */
+    private final List<HeldCue> minimalCues = new ArrayList<>(0);
+    private int nextCueId = 1;
+    private final Map<Integer, CopiedCue> copiedHeldCues = new HashMap<>();
+    private final Map<Integer, CopiedCue> copiedMinimalCues = new HashMap<>();
+
+    /**
+     * Plays a cue's execution — Unreal's {@code ExecuteGameplayCue} ({@code AbilitySystemComponent.cpp:1516-1526}): the
+     * authority sends it to everybody; a client plays it only as a prediction, under the key in force.
+     */
+    public void executeGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable EffectContext effectContext) {
+        executeGameplayCue(gameplayCueTag, GameplayCueParameters.of(effectContext));
+    }
+
+    /** {@link #executeGameplayCue(GameplayTag, EffectContext)} with the parameters given. */
+    public void executeGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable GameplayCueParameters parameters) {
+        if (gameplayCueTag == null || !gameplayCueTag.isValid()) {
+            return;
+        }
+        GameplayCueParameters told = parameters == null ? GameplayCueParameters.NONE : parameters;
+        if (isAuthority()) {
+            // Unreal's FlushPendingCues (GameplayCueManager.cpp:1519-1555): the authority multicasts
+            sendTagCue(gameplayCueTag, GameplayCueEvent.EXECUTED, told, scopedPredictionKey, false);
+        } else if (scopedPredictionKey.isLocalClientKey()) {
+            playCue(gameplayCueTag, GameplayCueEvent.EXECUTED, told);
+        }
+    }
+
+    /**
+     * Puts a cue on by itself, until {@link #removeGameplayCue} — Unreal's {@code AddGameplayCue}
+     * ({@code AbilitySystemComponent.cpp:1555-1620}): the authority holds it and sends it to everybody (On Active now,
+     * While Active to whoever comes into view later); a client holds it as a prediction, taken back when its key
+     * resolves.
+     */
+    public void addGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable EffectContext effectContext) {
+        addGameplayCue(gameplayCueTag, GameplayCueParameters.of(effectContext == null || effectContext == EffectContext.NONE
+                ? scriptEffectContext(null) : effectContext));
+    }
+
+    /** {@link #addGameplayCue(GameplayTag, EffectContext)} with the parameters given. */
+    public void addGameplayCue(@Nullable GameplayTag gameplayCueTag, @Nullable GameplayCueParameters parameters) {
+        if (gameplayCueTag == null || !gameplayCueTag.isValid()) {
+            return;
+        }
+        GameplayCueParameters told = parameters == null ? GameplayCueParameters.NONE : parameters;
+        if (isAuthority()) {
+            boolean wasHeld = holdsCue(heldCues, gameplayCueTag);
+            heldCues.add(new HeldCue(nextCueId++, gameplayCueTag, scopedPredictionKey, told));
+            addLocalCueTag(gameplayCueTag);
+            markStateDirty();
+            // a server key under Mixed is dropped, as Unreal's is (:1585-1590) — it would trip the owner's absorption
+            PredictionKey key = replicationMode == EffectReplicationMode.MIXED && scopedPredictionKey.isServerInitiated()
+                    ? PredictionKey.NONE : scopedPredictionKey;
+            sendTagCue(gameplayCueTag, GameplayCueEvent.ON_ACTIVE, told, key, false);
+            if (!wasHeld && GameplayCueManager.playsOn(owner())) {
+                playCue(gameplayCueTag, GameplayCueEvent.WHILE_ACTIVE, told);
+            }
+        } else if (scopedPredictionKey.isLocalClientKey()) {
+            // Unreal's PredictiveAdd (GameplayCueInterface.cpp:433-442) and OnPredictiveGameplayCueCatchup
+            // (AbilitySystemComponent.cpp:2003-2013): held until the key resolves, Removed then if nothing else holds it
+            addLocalCueTag(gameplayCueTag);
+            PredictionKeyDelegates.newRejectOrCaughtUpDelegate(scopedPredictionKey.current(), () -> {
+                removeLocalCueTag(gameplayCueTag);
+                if (!hasTag(gameplayCueTag)) {
+                    playCue(gameplayCueTag, GameplayCueEvent.REMOVED, told);
+                }
+            });
+            playCue(gameplayCueTag, GameplayCueEvent.ON_ACTIVE, told);
+            playCue(gameplayCueTag, GameplayCueEvent.WHILE_ACTIVE, told);
+        }
+    }
+
+    /**
+     * Takes off every cue put on by itself under this tag — Unreal's {@code RemoveGameplayCue}
+     * ({@code AbilitySystemComponent.cpp:1627-1637}): on the authority, for everybody; on a client, a prediction of the
+     * first one's removal.
+     */
+    public void removeGameplayCue(@Nullable GameplayTag gameplayCueTag) {
+        if (gameplayCueTag == null || !gameplayCueTag.isValid()) {
+            return;
+        }
+        if (isAuthority()) {
+            removeHeld(heldCues, gameplayCueTag, true, true);
+        } else if (scopedPredictionKey.isLocalClientKey()) {
+            // Unreal's PredictiveRemove (GameplayCueInterface.cpp:408-431): the first copy not already taken back
+            for (CopiedCue copy : copiedHeldCues.values()) {
+                if (copy.tag.equals(gameplayCueTag) && !copy.predictivelyRemoved) {
+                    copy.predictivelyRemoved = true;
+                    removeLocalCueTag(gameplayCueTag);
+                    playCue(gameplayCueTag, GameplayCueEvent.REMOVED, copy.parameters);
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * Takes off every cue put on by itself — Unreal's {@code RemoveAllGameplayCues}, over the list this copy has: the
+     * authority's own, or a client's copy of it (each a predicted removal). The effects' cues stay.
+     */
+    public void removeAllGameplayCues() {
+        List<GameplayTag> tags = new ArrayList<>();
+        if (isAuthority()) {
+            heldCues.forEach(held -> tags.add(held.tag()));
+        } else {
+            copiedHeldCues.values().forEach(copy -> tags.add(copy.tag));
+        }
+        tags.forEach(this::removeGameplayCue);
+    }
+
+    /**
+     * Whether a cue is on this body — Unreal's {@code IsGameplayCueActive}: an effect's or one put on by itself, by tag.
+     *
+     * @param gameplayCueTag the cue
+     * @return whether the body holds it
+     */
+    @ScriptCallable(pure = true, category = "es_gameplay_cue")
+    public boolean isGameplayCueActive(GameplayTag gameplayCueTag) {
+        return hasTag(gameplayCueTag);
+    }
+
+    private static boolean holdsCue(List<HeldCue> held, GameplayTag tag) {
+        for (HeldCue cue : held) {
+            if (cue.tag().equals(tag)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Unreal's {@code FActiveGameplayCueContainer::RemoveCue} ({@code GameplayCueInterface.cpp:336-391}).
+     *
+     * @param all every entry of the tag, as Unreal's always does; otherwise the last one only
+     */
+    private void removeHeld(List<HeldCue> held, GameplayTag tag, boolean countTag, boolean all) {
+        boolean removed = false;
+        for (int i = held.size() - 1; i >= 0; i--) {
+            HeldCue cue = held.get(i);
+            if (!cue.tag().equals(tag)) {
+                continue;
+            }
+            held.remove(i);
+            removed = true;
+            if (countTag) {
+                removeLocalCueTag(tag);
+            }
+            if (GameplayCueManager.playsOn(owner())) {
+                playCue(tag, GameplayCueEvent.REMOVED, cue.parameters());
+            }
+            if (!all) {
+                break;
+            }
+        }
+        if (removed) {
+            markStateDirty();
+        }
+    }
+
+    /**
+     * An effect's cue going on or off, for the clients not sent the effect list — Unreal's
+     * {@code AddGameplayCue_MinimalReplication} / {@code RemoveGameplayCue_MinimalReplication}. The tag is already
+     * counted here by the effect itself, so the list does not count it again.
+     */
+    private void minimalCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified) {
+        if (event != GameplayCueEvent.ON_ACTIVE && event != GameplayCueEvent.REMOVED) {
+            return;   // While Active comes with the list; an execution is sent anyway
+        }
+        for (EffectCue cue : spec.def().cues()) {
+            GameplayCueParameters told = GameplayCueParameters.of(cue, spec.level(), spec.context(), modified);
+            for (GameplayTag tag : cue.tags()) {
+                if (event == GameplayCueEvent.ON_ACTIVE) {
+                    minimalCues.add(new HeldCue(nextCueId++, tag, PredictionKey.NONE, told));
+                    markStateDirty();
+                    sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
+                } else {
+                    // ⚠️ One entry for the one effect coming off. Unreal's takes off every entry of the tag
+                    // (RemoveGameplayCue_MinimalReplication → RemoveCue), so of two effects playing one cue the first to
+                    // come off takes it off everybody but the owner
+                    removeHeld(minimalCues, tag, false, false);
+                }
+            }
+        }
+    }
+
+    /**
+     * A cue of this body's own, to everyone who sees it — Unreal's {@code NetMulticast_InvokeGameplayCueExecuted_WithParams}
+     * and {@code …Added_WithParams}. A tree with no body in a world has nobody to send to, and plays it itself.
+     *
+     * @param minimal one of the minimal list's, which the owner's copy under Mixed skips
+     */
+    private void sendTagCue(GameplayTag tag, GameplayCueEvent event, GameplayCueParameters parameters,
+                            PredictionKey key, boolean minimal) {
+        if (GameplayCueManager.playsOn(owner())) {
+            playCue(tag, event, parameters);
+            return;
+        }
+        Entity host = hostEntity();
+        rpc(MULTICAST_TAG_CUE, tag.name(), event.ordinal(), parameters.write(host == null ? null : host.level()),
+                key.current(), key.isServerInitiated(), minimal);
+    }
+
+    private void multicastTagCue(String tagName, int event, CompoundTag payload, PredictionKey key, boolean minimal) {
+        GameplayTag tag = GameplayTag.tryOf(tagName);
+        if (isAuthority() || tag == null || !tag.isValid() || event < 0 || event >= GameplayCueEvent.values().length) {
+            return;
+        }
+        boolean owner = isOwnerCopy();
+        // the copy that predicted it played it already — Unreal's IsLocalClientKey, true only for the predicting
+        // connection's copy (FPredictionKey::NetSerialize)
+        if (owner && key.isLocalClientKey()) {
+            return;
+        }
+        // the owner under Mixed plays the effects' cues from the effects it is sent (:1710-1716)
+        if (minimal && owner && replicationMode != EffectReplicationMode.FULL) {
+            return;
+        }
+        playCue(tag, GameplayCueEvent.values()[event], GameplayCueParameters.read(payload, level(), owner()));
+    }
+
+    private void writeHeldCues(ESStateOut out) {
+        writeCueList(out, heldCues);
+    }
+
+    private void writeMinimalCues(ESStateOut out) {
+        writeCueList(out, replicationMode == EffectReplicationMode.FULL ? List.of() : minimalCues);
+    }
+
+    private void writeCueList(ESStateOut out, List<HeldCue> held) {
+        out.varInt(held.size());
+        Entity host = hostEntity();
+        for (HeldCue cue : held) {
+            out.varInt(cue.id());
+            TagWire.write(out, cue.tag());
+            out.varInt(cue.key().current());
+            out.bool(cue.key().isServerInitiated());
+            byte[] bytes = nbtBytes(cue.parameters().write(host == null ? null : host.level()));
+            out.bytes(bytes, 0, bytes.length);
+        }
+    }
+
+    private void readHeldCues(ESStateIn in) {
+        readCueList(in, copiedHeldCues, false);
+    }
+
+    private void readMinimalCues(ESStateIn in) {
+        readCueList(in, copiedMinimalCues, isOwnerCopy() && replicationMode != EffectReplicationMode.FULL);
+    }
+
+    /**
+     * Takes the authority's list: a new one is held and heard While Active, one gone is let go and heard Removed —
+     * Unreal's {@code FActiveGameplayCue::PostReplicatedAdd} / {@code PreReplicatedRemove}
+     * ({@code GameplayCueInterface.cpp:257-304}).
+     */
+    private void readCueList(ESStateIn in, Map<Integer, CopiedCue> copies, boolean ignored) {
+        int count = in.varInt();
+        Map<Integer, CopiedCue> kept = new HashMap<>(Math.max(1, count));
+        boolean owner = isOwnerCopy();
+        for (int i = 0; i < count; i++) {
+            int id = in.varInt();
+            GameplayTag tag = TagWire.read(in);
+            PredictionKey key = new PredictionKey(in.varInt(), 0, in.bool());
+            byte[] bytes = in.bytes();
+            CopiedCue copy = copies.remove(id);
+            if (copy == null) {
+                copy = new CopiedCue(tag, GameplayCueParameters.read(nbtOf(bytes), level(), owner()), ignored);
+                if (!copy.ignored && tag.isValid()) {
+                    addLocalCueTag(tag);
+                    if (!(owner && key.isLocalClientKey())) {
+                        playCue(tag, GameplayCueEvent.WHILE_ACTIVE, copy.parameters);
+                    }
+                }
+            }
+            kept.put(id, copy);
+        }
+        for (CopiedCue gone : copies.values()) {
+            // "We don't check the PredictionKey here like we do in PostReplicatedAdd" (:272-273)
+            if (!gone.ignored && !gone.predictivelyRemoved && gone.tag.isValid()) {
+                removeLocalCueTag(gone.tag);
+                playCue(gone.tag, GameplayCueEvent.REMOVED, gone.parameters);
+            }
+        }
+        copies.clear();
+        copies.putAll(kept);
+    }
+
+    private static byte[] nbtBytes(CompoundTag tag) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            NbtIo.write(tag, out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return bytes.toByteArray();
+    }
+
+    private static CompoundTag nbtOf(byte[] bytes) {
+        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            return NbtIo.read(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -5180,10 +5542,15 @@ public class AbilitySystemComponent extends ESComponent
                 .multicast(MULTICAST_GAMEPLAY_CUE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.INT,
                                 RpcArgTypes.NBT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.multicastGameplayCue((String) args[0], (Integer) args[1],
-                                (Integer) args[2], (CompoundTag) args[3], key(args[4], args[5])));
+                                (Integer) args[2], (CompoundTag) args[3], key(args[4], args[5])))
+                .multicast(MULTICAST_TAG_CUE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.NBT,
+                                RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.BOOL),
+                        (self, args, call) -> self.multicastTagCue((String) args[0], (Integer) args[1],
+                                (CompoundTag) args[2], key(args[3], args[4]), (Boolean) args[5]));
     }
 
     static final String MULTICAST_GAMEPLAY_CUE = "multicast_gameplay_cue";
+    static final String MULTICAST_TAG_CUE = "multicast_tag_cue";
 
     private TargetDataHandle targetDataArg(Object tag) {
         net.minecraft.world.level.Level level = level();
@@ -5214,6 +5581,12 @@ public class AbilitySystemComponent extends ESComponent
                 // Unreal's ActiveGameplayEffects under Full: COND_None (GameplayEffect.cpp:5183-5217)
                 .custom("effects", ESStateField.NET, AbilitySystemComponent::writeEffects,
                         AbilitySystemComponent::readEffects)
+                // Unreal's ActiveGameplayCues (COND_None) and MinimalReplicationGameplayCues (COND_SkipOwner, only
+                // under Mixed and Minimal — the owner's copy skips them here), AbilitySystemComponent.cpp:1854-1885
+                .custom("cues", ESStateField.NET, AbilitySystemComponent::writeHeldCues,
+                        AbilitySystemComponent::readHeldCues)
+                .custom("minimalCues", ESStateField.NET, AbilitySystemComponent::writeMinimalCues,
+                        AbilitySystemComponent::readMinimalCues)
                 // Unreal's ActivatableAbilities, COND_ReplayOrOwner (AbilitySystemComponent.cpp:1861)
                 .custom("abilities", ESStateField.OWNER, AbilitySystemComponent::writeAbilities,
                         AbilitySystemComponent::readAbilities)

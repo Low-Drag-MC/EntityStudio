@@ -1,9 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
+import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
+import com.lowdragmc.entitystudio.client.notify.SoundPickers;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.CueSound;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -15,6 +19,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
@@ -26,9 +32,9 @@ import java.util.function.Supplier;
  * <b>An {@code es_gameplay_cue} while an author is editing it</b> — the mutable half of {@link GameplayCueNotifyDef},
  * as {@link EffectDocument} is an effect's.
  *
- * <p>Laid out as Unreal's two notify Blueprints are: the tag, which kind, and the FX lists — the burst one for a
- * {@link GameplayCueNotifyDef.Style#BURST}, the four for a {@link GameplayCueNotifyDef.Style#LOOPING}. All five are
- * shown whichever kind it is; the tips say which plays.
+ * <p>Laid out as Unreal's two notify Blueprints are: the tag, which kind, and the moments — the burst one for a
+ * {@link GameplayCueNotifyDef.Style#BURST}, the four for a {@link GameplayCueNotifyDef.Style#LOOPING}, each with its
+ * FX and its sounds. All five are shown whichever kind it is; the tips say which plays.
  */
 public class GameplayCueDocument implements IConfigurable {
 
@@ -80,14 +86,104 @@ public class GameplayCueDocument implements IConfigurable {
         }
     }
 
+    /**
+     * One sound line — the FX line's placement and condition, and how loud and how it fades. A fresh one plays the
+     * Play Sound notify's first sound: what its picker shows is what is saved.
+     */
+    public static class SoundRow implements IConfigurable {
+        public String sound = PlaySoundNotify.DEFAULT_SOUND;
+        @Configurable(name = "es.cue.bone", tips = "es.cue.bone.tips")
+        public String bone = "";
+        @Configurable(name = "es.cue.sound_attached", tips = "es.cue.sound_attached.tips")
+        public boolean attached;
+        @Configurable(name = "es.cue.volume", tips = "es.cue.volume.tips")
+        @ConfigNumber(range = {0, 4})
+        public float volume = 1f;
+        @Configurable(name = "es.cue.pitch")
+        @ConfigNumber(range = {0.5, 2})
+        public float pitch = 1f;
+        @Configurable(name = "es.cue.looping_fade_out_duration", tips = "es.cue.looping_fade_out_duration.tips")
+        @ConfigNumber(range = {0, 10})
+        public float loopingFadeOutDuration = CueSound.DEFAULT_FADE_OUT;
+        @Configurable(name = "es.cue.looping_fade_volume_level", tips = "es.cue.looping_fade_volume_level.tips")
+        @ConfigNumber(range = {0, 1})
+        public float loopingFadeVolumeLevel;
+        @Configurable(name = "es.cue.chance_to_play", tips = "es.cue.chance_to_play.tips")
+        @ConfigNumber(range = {0, 1})
+        public float chanceToPlay = 1f;
+        @Configurable(name = "es.cue.locally_controlled_source", tips = "es.cue.locally_controlled_source.tips")
+        public CueParticle.LocallyControlledSource locallyControlledSource = CueParticle.LocallyControlledSource.INSTIGATOR;
+        @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
+        public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
+
+        public SoundRow() {
+        }
+
+        public SoundRow(CueSound sound) {
+            this.sound = sound.sound();
+            this.bone = sound.bone();
+            this.attached = sound.attached();
+            this.volume = sound.volume();
+            this.pitch = sound.pitch();
+            this.loopingFadeOutDuration = sound.loopingFadeOutDuration();
+            this.loopingFadeVolumeLevel = sound.loopingFadeVolumeLevel();
+            this.chanceToPlay = sound.chanceToPlay();
+            this.locallyControlledSource = sound.locallyControlledSource();
+            this.locallyControlledPolicy = sound.locallyControlledPolicy();
+        }
+
+        public CueSound toSound() {
+            return new CueSound(sound, bone, attached, volume, pitch, loopingFadeOutDuration, loopingFadeVolumeLevel,
+                    chanceToPlay, locallyControlledSource, locallyControlledPolicy);
+        }
+
+        @Override
+        public void buildConfigurator(ConfiguratorGroup father) {
+            // the Play button hears it flat, at the camera, at this row's volume and pitch
+            SoundPickers.addSoundPicker(father, "es.cue.sound", "es.cue.sound.tips", () -> sound,
+                    chosen -> sound = chosen == null ? "" : chosen,
+                    event -> Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(event, pitch, volume)));
+            ConfiguratorParser.createConfigurators(father, this);
+        }
+    }
+
+    /** One moment's FX and sounds — what {@link CueEffects} is while it is edited. */
+    public static final class Moment {
+        private final List<ParticleRow> particles = new ArrayList<>();
+        private final List<SoundRow> sounds = new ArrayList<>();
+
+        public List<ParticleRow> particles() {
+            return particles;
+        }
+
+        public List<SoundRow> sounds() {
+            return sounds;
+        }
+
+        private void read(CueEffects effects) {
+            effects.particles().forEach(particle -> particles.add(new ParticleRow(particle)));
+            effects.sounds().forEach(sound -> sounds.add(new SoundRow(sound)));
+        }
+
+        private CueEffects toEffects() {
+            // a row with nothing picked yet is dropped by CueEffects, as an empty modifier is
+            List<CueParticle> fx = new ArrayList<>(particles.size());
+            particles.forEach(row -> fx.add(row.toParticle()));
+            List<CueSound> heard = new ArrayList<>(sounds.size());
+            sounds.forEach(row -> heard.add(row.toSound()));
+            return new CueEffects(fx, heard);
+        }
+    }
+
     private String tag = "";
     private GameplayCueNotifyDef.Style style = GameplayCueNotifyDef.Style.BURST;
     private boolean isOverride = true;
-    private final List<ParticleRow> burst = new ArrayList<>();
-    private final List<ParticleRow> application = new ArrayList<>();
-    private final List<ParticleRow> looping = new ArrayList<>();
-    private final List<ParticleRow> recurring = new ArrayList<>();
-    private final List<ParticleRow> removal = new ArrayList<>();
+    private final Moment burst = new Moment();
+    private final Moment application = new Moment();
+    private final Moment looping = new Moment();
+    private final Moment recurring = new Moment();
+    private final Moment removal = new Moment();
 
     public GameplayCueDocument() {
     }
@@ -97,18 +193,12 @@ public class GameplayCueDocument implements IConfigurable {
         document.tag = def.cueTag().name();
         document.style = def.style();
         document.isOverride = def.isOverride();
-        rowsOf(def.burst(), document.burst);
-        rowsOf(def.application(), document.application);
-        rowsOf(def.looping(), document.looping);
-        rowsOf(def.recurring(), document.recurring);
-        rowsOf(def.removal(), document.removal);
+        document.burst.read(def.burst());
+        document.application.read(def.application());
+        document.looping.read(def.looping());
+        document.recurring.read(def.recurring());
+        document.removal.read(def.removal());
         return document;
-    }
-
-    private static void rowsOf(List<CueParticle> particles, List<ParticleRow> rows) {
-        for (CueParticle particle : particles) {
-            rows.add(new ParticleRow(particle));
-        }
     }
 
     public GameplayCueDocument copy() {
@@ -123,39 +213,31 @@ public class GameplayCueDocument implements IConfigurable {
         this.style = style == null ? GameplayCueNotifyDef.Style.BURST : style;
     }
 
-    public List<ParticleRow> burst() {
+    public Moment burst() {
         return burst;
     }
 
-    public List<ParticleRow> application() {
+    public Moment application() {
         return application;
     }
 
-    public List<ParticleRow> looping() {
+    public Moment looping() {
         return looping;
     }
 
-    public List<ParticleRow> recurring() {
+    public Moment recurring() {
         return recurring;
     }
 
-    public List<ParticleRow> removal() {
+    public Moment removal() {
         return removal;
     }
 
     public GameplayCueNotifyDef toDef() {
         GameplayTag cueTag = GameplayTag.tryOf(tag);
         return new GameplayCueNotifyDef(cueTag == null ? GameplayTag.NONE : cueTag, style, isOverride,
-                particles(burst), particles(application), particles(looping), particles(recurring),
-                particles(removal));
-    }
-
-    private static List<CueParticle> particles(List<ParticleRow> rows) {
-        List<CueParticle> out = new ArrayList<>(rows.size());
-        for (ParticleRow row : rows) {
-            out.add(row.toParticle());   // one with no FX is dropped by the def, as an empty modifier is
-        }
-        return out;
+                burst.toEffects(), application.toEffects(), looping.toEffects(), recurring.toEffects(),
+                removal.toEffects());
     }
 
     // ---- the inspector ----
@@ -169,26 +251,33 @@ public class GameplayCueDocument implements IConfigurable {
                 EnumAccessor::getEnumDisplayKey).setTips("es.cue.style.tips"));
         father.addConfigurators(new BooleanConfigurator("es.cue.override", () -> isOverride,
                 value -> isOverride = value, true, true).setTips("es.cue.override.tips"));
-        father.addConfigurators(particleList("es.cue.burst", "es.cue.burst.tips", "es_cue_burst", burst));
-        father.addConfigurators(particleList("es.cue.application", "es.cue.application.tips", "es_cue_application",
+        father.addConfigurators(moment("es.cue.burst", "es.cue.burst.tips", "es_cue_burst", burst));
+        father.addConfigurators(moment("es.cue.application", "es.cue.application.tips", "es_cue_application",
                 application));
-        father.addConfigurators(particleList("es.cue.looping", "es.cue.looping.tips", "es_cue_looping", looping));
-        father.addConfigurators(particleList("es.cue.recurring", "es.cue.recurring.tips", "es_cue_recurring",
-                recurring));
-        father.addConfigurators(particleList("es.cue.removal", "es.cue.removal.tips", "es_cue_removal", removal));
+        father.addConfigurators(moment("es.cue.looping", "es.cue.looping.tips", "es_cue_looping", looping));
+        father.addConfigurators(moment("es.cue.recurring", "es.cue.recurring.tips", "es_cue_recurring", recurring));
+        father.addConfigurators(moment("es.cue.removal", "es.cue.removal.tips", "es_cue_removal", removal));
     }
 
     /**
-     * One FX list.
+     * One moment: its FX list and its sound list.
      *
      * @param tipKey spelled out at the call site, for {@code LangCoverageTest} — as {@code EffectDocument.tipped}'s are
      */
-    private static Configurator particleList(String nameKey, String tipKey, String idPrefix, List<ParticleRow> rows) {
-        // open: the + is inside the fold, and the lists are this tab's whole content
-        ArrayConfiguratorGroup<ParticleRow> list = new ArrayConfiguratorGroup<>(nameKey, false, () -> rows,
-                GameplayCueDocument::particleRow, true);
-        list.setTips(tipKey);
-        list.setAddDefault(ParticleRow::new);
+    private static Configurator moment(String nameKey, String tipKey, String idPrefix, Moment moment) {
+        // open: the + is inside the fold, and the moments are this tab's whole content
+        ConfiguratorGroup group = new ConfiguratorGroup(nameKey, false);
+        group.setTips(tipKey);
+        group.addConfigurators(list("es.cue.particles", idPrefix, moment.particles, ParticleRow::new));
+        group.addConfigurators(list("es.cue.sounds", idPrefix + "_sound", moment.sounds, SoundRow::new));
+        return group;
+    }
+
+    private static <T extends IConfigurable> Configurator list(String nameKey, String idPrefix, List<T> rows,
+                                                               Supplier<T> fresh) {
+        ArrayConfiguratorGroup<T> list = new ArrayConfiguratorGroup<>(nameKey, false, () -> rows,
+                GameplayCueDocument::row, true);
+        list.setAddDefault(fresh::get);
         list.setCanAdd(true);
         list.setCanRemove(true);
         list.setCanReorder(true);
@@ -201,7 +290,7 @@ public class GameplayCueDocument implements IConfigurable {
         return list;
     }
 
-    private static Configurator particleRow(Supplier<ParticleRow> get, Consumer<ParticleRow> set) {
+    private static <T extends IConfigurable> Configurator row(Supplier<T> get, Consumer<T> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         get.get().buildConfigurator(row);
         return row;

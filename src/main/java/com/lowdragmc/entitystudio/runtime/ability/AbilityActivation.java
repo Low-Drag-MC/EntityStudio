@@ -9,7 +9,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -492,6 +494,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run:
         // there is no graph left to call back into
         boundEvents.close();
+        // the cues it put on to last as long as it did (GameplayAbility.cpp:872-877)
+        if (!trackedCues.isEmpty()) {
+            List<GameplayTag> tracked = List.copyOf(trackedCues);
+            trackedCues.clear();
+            tracked.forEach(system::removeGameplayCue);
+        }
         if (!cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, false);
         }
@@ -843,6 +851,94 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable
     public int applyGameplayEffectSpecToOwner(ScriptContext context, @Nullable EffectSpec effectSpecHandle) {
         return system.applyGameplayEffectSpecToSelf(context, effectSpecHandle);
+    }
+
+    // ---- cues on the owner (Unreal's K2_ExecuteGameplayCue … K2_RemoveGameplayCue, GameplayAbility.cpp:1719-1787) ----
+
+    /** The cues this run put on and takes off as it ends — Unreal's {@code TrackedGameplayCues}. */
+    private final List<GameplayTag> trackedCues = new ArrayList<>(0);
+
+    /**
+     * Plays a cue's execution on the body this ability runs on — Unreal's {@code Execute GameplayCue On Owner}: sent to
+     * everybody from the authority, played at once as a prediction on the client that runs the ability.
+     *
+     * @param gameplayCueTag the cue
+     * @param effectContext  where it came from; unwired, this ability on its body
+     */
+    @ScriptCallable(displayName = "Execute GameplayCue On Owner", category = "es_gameplay_cue")
+    public void executeGameplayCueOnOwner(ScriptContext context, GameplayTag gameplayCueTag,
+                                          @Nullable EffectContext effectContext) {
+        system.executeGameplayCue(gameplayCueTag, contextFor(context, effectContext));
+    }
+
+    /**
+     * The same with the parameters given — Unreal's {@code Execute GameplayCueWithParams On Owner}, which sets the
+     * ability's level on them.
+     *
+     * @param gameplayCueTag        the cue
+     * @param gameplayCueParameters what it is told — Make Gameplay Cue Parameters
+     */
+    @ScriptCallable(displayName = "Execute GameplayCueWithParams On Owner", category = "es_gameplay_cue")
+    public void executeGameplayCueWithParamsOnOwner(GameplayTag gameplayCueTag,
+                                                    @Nullable GameplayCueParameters gameplayCueParameters) {
+        system.executeGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters).withAbilityLevel(level()));
+    }
+
+    /**
+     * Puts a cue on the body this ability runs on until it is taken off — Unreal's {@code Add GameplayCue To Owner}.
+     *
+     * @param gameplayCueTag     the cue
+     * @param effectContext      where it came from; unwired, this ability on its body
+     * @param removeOnAbilityEnd take it off as the ability ends
+     */
+    @ScriptCallable(displayName = "Add GameplayCue To Owner", category = "es_gameplay_cue")
+    public void addGameplayCueToOwner(ScriptContext context, GameplayTag gameplayCueTag,
+                                      @Nullable EffectContext effectContext,
+                                      @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
+        system.addGameplayCue(gameplayCueTag, GameplayCueParameters.of(contextFor(context, effectContext)));
+        track(gameplayCueTag, removeOnAbilityEnd);
+    }
+
+    /**
+     * The same with the parameters given — Unreal's {@code Add GameplayCueWithParams To Owner}.
+     *
+     * @param gameplayCueTag        the cue
+     * @param gameplayCueParameters what it is told — Make Gameplay Cue Parameters
+     * @param removeOnAbilityEnd    take it off as the ability ends
+     */
+    @ScriptCallable(displayName = "Add GameplayCueWithParams To Owner", category = "es_gameplay_cue")
+    public void addGameplayCueWithParamsToOwner(GameplayTag gameplayCueTag,
+                                                @Nullable GameplayCueParameters gameplayCueParameters,
+                                                @ScriptPin(defaultValue = "true") boolean removeOnAbilityEnd) {
+        system.addGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters));
+        track(gameplayCueTag, removeOnAbilityEnd);
+    }
+
+    /**
+     * Takes a cue off the body this ability runs on — Unreal's {@code Remove GameplayCue From Owner}.
+     *
+     * @param gameplayCueTag the cue
+     */
+    @ScriptCallable(displayName = "Remove GameplayCue From Owner", category = "es_gameplay_cue")
+    public void removeGameplayCueFromOwner(GameplayTag gameplayCueTag) {
+        system.removeGameplayCue(gameplayCueTag);
+        trackedCues.removeIf(tracked -> tracked.equals(gameplayCueTag));   // every one, as TArray::Remove
+    }
+
+    private void track(@Nullable GameplayTag tag, boolean removeOnAbilityEnd) {
+        if (removeOnAbilityEnd && tag != null && tag.isValid()) {
+            trackedCues.add(tag);
+        }
+    }
+
+    /** Unreal's {@code K2_AddGameplayCue}: no context given ⇒ one made for this ability ({@code :1744-1750}). */
+    private EffectContext contextFor(ScriptContext context, @Nullable EffectContext given) {
+        EffectContext made = given == null || given == EffectContext.NONE ? system.scriptEffectContext(context) : given;
+        return made.withAbility(spec.def().id(), level());
+    }
+
+    private static GameplayCueParameters paramsFor(@Nullable GameplayCueParameters given) {
+        return given == null ? GameplayCueParameters.NONE : given;
     }
 
     /**

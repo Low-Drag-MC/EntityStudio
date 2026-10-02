@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -13,8 +13,9 @@ import org.jetbrains.annotations.Nullable;
  * <b>instanced</b> one ({@link #instantiate}) keeps one {@link Instance} per body it plays on, for as long as the cue
  * is on that body — what a looping trail needs to stop the right particles.
  *
- * <p>Only played where something is drawn: a server's copy of a body sends what its clients cannot see for themselves
- * and plays nothing.
+ * <p>The target is the <b>body</b> — the root object of its tree, Unreal's actor — whether or not it has an ability
+ * system: a montage's cue notify plays on any body. Only played where something is drawn: a server's copy of a body
+ * sends what its clients cannot see for themselves and plays nothing.
  */
 public interface GameplayCueNotify {
 
@@ -27,7 +28,7 @@ public interface GameplayCueNotify {
     }
 
     /** A static notify's whole job — Unreal's {@code UGameplayCueNotify_Static::HandleGameplayCue}. */
-    default void handle(AbilitySystemComponent target, GameplayCueEvent event, GameplayCueParameters parameters) {
+    default void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
     }
 
     /**
@@ -35,7 +36,7 @@ public interface GameplayCueNotify {
      * {@code GetInstancedCueActor}; null for a static notify.
      */
     @Nullable
-    default Instance instantiate(AbilitySystemComponent target) {
+    default Instance instantiate(ESObject target) {
         return null;
     }
 

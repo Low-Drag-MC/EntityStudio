@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A cue notify on disk</b> — {@code <name>.es_gameplay_cue.nbt}. Enums by name, defaults left out, as an effect's
- * file does ({@code EffectCodec}).
+ * <b>A cue notify on disk</b> — {@code <name>.es_gameplay_cue.nbt}: each moment's FX and sounds. Enums by name, defaults
+ * left out, as an effect's file does ({@code EffectCodec}).
  */
 public final class GameplayCueNotifyCodec {
 
@@ -30,11 +30,11 @@ public final class GameplayCueNotifyCodec {
         if (!notify.isOverride()) {
             tag.putBoolean("override", false);
         }
-        putParticles(tag, "burst", notify.burst());
-        putParticles(tag, "application", notify.application());
-        putParticles(tag, "looping", notify.looping());
-        putParticles(tag, "recurring", notify.recurring());
-        putParticles(tag, "removal", notify.removal());
+        putEffects(tag, "burst", notify.burst());
+        putEffects(tag, "application", notify.application());
+        putEffects(tag, "looping", notify.looping());
+        putEffects(tag, "recurring", notify.recurring());
+        putEffects(tag, "removal", notify.removal());
         return tag;
     }
 
@@ -47,54 +47,130 @@ public final class GameplayCueNotifyCodec {
         return new GameplayCueNotifyDef(cueTag == null ? GameplayTag.NONE : cueTag,
                 byName(GameplayCueNotifyDef.Style.class, tag.getString("style"), GameplayCueNotifyDef.Style.BURST),
                 !tag.contains("override") || tag.getBoolean("override"),
-                particles(tag, "burst"), particles(tag, "application"), particles(tag, "looping"),
-                particles(tag, "recurring"), particles(tag, "removal"));
+                effects(tag, "burst"), effects(tag, "application"), effects(tag, "looping"),
+                effects(tag, "recurring"), effects(tag, "removal"));
     }
 
-    private static void putParticles(CompoundTag tag, String key, List<CueParticle> particles) {
-        if (particles.isEmpty()) {
+    // ---- one moment ----
+
+    private static void putEffects(CompoundTag tag, String key, CueEffects effects) {
+        if (effects.isEmpty()) {
             return;
         }
-        ListTag list = new ListTag();
-        for (CueParticle particle : particles) {
-            CompoundTag each = new CompoundTag();
-            each.putString("fx", particle.fx());
-            if (!particle.bone().isEmpty()) {
-                each.putString("bone", particle.bone());
-            }
-            if (particle.attached()) {
-                each.putBoolean("attached", true);
-            }
-            putVector(each, "offset", particle.offset(), 0f);
-            putVector(each, "rotation", particle.rotation(), 0f);
-            putVector(each, "scale", particle.scale(), 1f);
-            if (particle.chanceToPlay() < 1f) {
-                each.putFloat("chance", particle.chanceToPlay());
-            }
-            if (particle.locallyControlledSource() != CueParticle.LocallyControlledSource.INSTIGATOR) {
-                each.putString("controlledSource", particle.locallyControlledSource().name());
-            }
-            if (particle.locallyControlledPolicy() != CueParticle.LocallyControlledPolicy.ALWAYS) {
-                each.putString("controlledPolicy", particle.locallyControlledPolicy().name());
-            }
-            list.add(each);
+        CompoundTag each = new CompoundTag();
+        if (!effects.particles().isEmpty()) {
+            ListTag list = new ListTag();
+            effects.particles().forEach(particle -> list.add(writeParticle(particle)));
+            each.put("particles", list);
         }
-        tag.put(key, list);
+        if (!effects.sounds().isEmpty()) {
+            ListTag list = new ListTag();
+            effects.sounds().forEach(sound -> list.add(writeSound(sound)));
+            each.put("sounds", list);
+        }
+        tag.put(key, each);
     }
 
-    private static List<CueParticle> particles(CompoundTag tag, String key) {
-        List<CueParticle> out = new ArrayList<>();
-        for (Tag row : tag.getList(key, Tag.TAG_COMPOUND)) {
-            CompoundTag each = (CompoundTag) row;
-            out.add(new CueParticle(each.getString("fx"), each.getString("bone"), each.getBoolean("attached"),
-                    vector(each, "offset", 0f), vector(each, "rotation", 0f), vector(each, "scale", 1f),
-                    each.contains("chance") ? each.getFloat("chance") : 1f,
-                    byName(CueParticle.LocallyControlledSource.class, each.getString("controlledSource"),
-                            CueParticle.LocallyControlledSource.INSTIGATOR),
-                    byName(CueParticle.LocallyControlledPolicy.class, each.getString("controlledPolicy"),
-                            CueParticle.LocallyControlledPolicy.ALWAYS)));
+    private static CueEffects effects(CompoundTag tag, String key) {
+        CompoundTag each = tag.getCompound(key);
+        List<CueParticle> particles = new ArrayList<>();
+        for (Tag row : each.getList("particles", Tag.TAG_COMPOUND)) {
+            particles.add(readParticle((CompoundTag) row));
         }
-        return out;
+        List<CueSound> sounds = new ArrayList<>();
+        for (Tag row : each.getList("sounds", Tag.TAG_COMPOUND)) {
+            sounds.add(readSound((CompoundTag) row));
+        }
+        return new CueEffects(particles, sounds);
+    }
+
+    // ---- an FX ----
+
+    private static CompoundTag writeParticle(CueParticle particle) {
+        CompoundTag each = new CompoundTag();
+        each.putString("fx", particle.fx());
+        if (!particle.bone().isEmpty()) {
+            each.putString("bone", particle.bone());
+        }
+        if (particle.attached()) {
+            each.putBoolean("attached", true);
+        }
+        putVector(each, "offset", particle.offset(), 0f);
+        putVector(each, "rotation", particle.rotation(), 0f);
+        putVector(each, "scale", particle.scale(), 1f);
+        putCondition(each, particle.chanceToPlay(), particle.locallyControlledSource(),
+                particle.locallyControlledPolicy());
+        return each;
+    }
+
+    private static CueParticle readParticle(CompoundTag each) {
+        return new CueParticle(each.getString("fx"), each.getString("bone"), each.getBoolean("attached"),
+                vector(each, "offset", 0f), vector(each, "rotation", 0f), vector(each, "scale", 1f),
+                chance(each), source(each), policy(each));
+    }
+
+    // ---- a sound ----
+
+    private static CompoundTag writeSound(CueSound sound) {
+        CompoundTag each = new CompoundTag();
+        each.putString("sound", sound.sound());
+        if (!sound.bone().isEmpty()) {
+            each.putString("bone", sound.bone());
+        }
+        if (sound.attached()) {
+            each.putBoolean("attached", true);
+        }
+        if (sound.volume() != 1f) {
+            each.putFloat("volume", sound.volume());
+        }
+        if (sound.pitch() != 1f) {
+            each.putFloat("pitch", sound.pitch());
+        }
+        if (sound.loopingFadeOutDuration() != CueSound.DEFAULT_FADE_OUT) {
+            each.putFloat("fadeOut", sound.loopingFadeOutDuration());
+        }
+        if (sound.loopingFadeVolumeLevel() != 0f) {
+            each.putFloat("fadeVolume", sound.loopingFadeVolumeLevel());
+        }
+        putCondition(each, sound.chanceToPlay(), sound.locallyControlledSource(), sound.locallyControlledPolicy());
+        return each;
+    }
+
+    private static CueSound readSound(CompoundTag each) {
+        return new CueSound(each.getString("sound"), each.getString("bone"), each.getBoolean("attached"),
+                each.contains("volume") ? each.getFloat("volume") : 1f,
+                each.contains("pitch") ? each.getFloat("pitch") : 1f,
+                each.contains("fadeOut") ? each.getFloat("fadeOut") : CueSound.DEFAULT_FADE_OUT,
+                each.getFloat("fadeVolume"), chance(each), source(each), policy(each));
+    }
+
+    // ---- shared ----
+
+    private static void putCondition(CompoundTag each, float chance, CueParticle.LocallyControlledSource source,
+                                     CueParticle.LocallyControlledPolicy policy) {
+        if (chance < 1f) {
+            each.putFloat("chance", chance);
+        }
+        if (source != CueParticle.LocallyControlledSource.INSTIGATOR) {
+            each.putString("controlledSource", source.name());
+        }
+        if (policy != CueParticle.LocallyControlledPolicy.ALWAYS) {
+            each.putString("controlledPolicy", policy.name());
+        }
+    }
+
+    private static float chance(CompoundTag each) {
+        return each.contains("chance") ? each.getFloat("chance") : 1f;
+    }
+
+    private static CueParticle.LocallyControlledSource source(CompoundTag each) {
+        return byName(CueParticle.LocallyControlledSource.class, each.getString("controlledSource"),
+                CueParticle.LocallyControlledSource.INSTIGATOR);
+    }
+
+    private static CueParticle.LocallyControlledPolicy policy(CompoundTag each) {
+        return byName(CueParticle.LocallyControlledPolicy.class, each.getString("controlledPolicy"),
+                CueParticle.LocallyControlledPolicy.ALWAYS);
     }
 
     private static void putVector(CompoundTag tag, String key, Vector3f value, float unset) {
