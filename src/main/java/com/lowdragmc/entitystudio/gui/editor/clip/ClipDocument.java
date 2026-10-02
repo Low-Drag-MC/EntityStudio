@@ -74,6 +74,7 @@ public final class ClipDocument extends KeyedDocument
     private String name;
     private boolean loop;
     private boolean enableRootMotion;
+    private boolean forceRootLock;
     /** Whether the clip's poses are deltas — doc 30 §3.2. {@link AdditiveSettings#NONE} by default. */
     private AdditiveSettings additiveSettings = AdditiveSettings.NONE;
     private float authoredDuration;
@@ -308,6 +309,7 @@ public final class ClipDocument extends KeyedDocument
     public static ClipDocument fromAsset(Clip clip) {
         ClipDocument doc = new ClipDocument(clip.name(), clip.loop(), clip.duration(), clip.rootMotion());
         doc.enableRootMotion = clip.enableRootMotion();
+        doc.forceRootLock = clip.forceRootLock();
         doc.additiveSettings = clip.additive();
         for (int t = 0; t < clip.trackCount(); t++) {
             Track track = clip.track(t);
@@ -435,6 +437,7 @@ public final class ClipDocument extends KeyedDocument
         return new Clip(name, duration, loop, tracks.toArray(new Track[0]), events, notifyLanes.toTracks(),
                 built.toArray(new ClipCurve[0]), syncMarkers, rootMotion)
                 .withRootMotionEnabled(enableRootMotion)
+                .withForceRootLock(forceRootLock)
                 .withAdditive(additiveSettings);
     }
 
@@ -474,6 +477,15 @@ public final class ClipDocument extends KeyedDocument
     public void setEnableRootMotion(boolean value) {
         if (value == enableRootMotion) return;
         enableRootMotion = value;
+        touch();
+    }
+
+    /** {@link Clip#forceRootLock()}: whether the root is held at its first frame wherever this clip plays. */
+    public boolean forceRootLock() { return forceRootLock; }
+
+    public void setForceRootLock(boolean value) {
+        if (value == forceRootLock) return;
+        forceRootLock = value;
         touch();
     }
 
@@ -901,6 +913,7 @@ public final class ClipDocument extends KeyedDocument
         name = other.name;
         loop = other.loop;
         enableRootMotion = other.enableRootMotion;
+        forceRootLock = other.forceRootLock;
         additiveSettings = other.additiveSettings;
         authoredDuration = other.authoredDuration;
         rootMotion = other.rootMotion;

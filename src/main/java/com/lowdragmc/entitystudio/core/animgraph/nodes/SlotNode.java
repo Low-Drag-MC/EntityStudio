@@ -482,10 +482,14 @@ public final class SlotNode extends AnimNode {
         // MontagePlayer extracts from (Unreal's ExtractRootMotionFromTrackRange). Stripping it
         // from a second slot's clip as well would lose the travel entirely — not in the pose,
         // not on the owner.
+        // A locked clip's root is held at its first frame whether or not the travel is taken
+        // (Unreal: extracting, or bForceRootLock).
         RootMotionTrack motion = clip.rootMotion();
         boolean taken = slotIndex == 0 && clip.enableRootMotion()
                 && instance.rootMotionMode() != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
-        if (motion != null && !taken) {
+        if (motion != null && clip.forceRootLock()) {
+            bound.binding.lockRoot(dest, motion);
+        } else if (motion != null && !taken) {
             RootMotionSupport.applyToPose(bound.binding, dest,
                     RootMotionSupport.travelInPose(motion, time, s.travel), motion.turnAt(time));
         }

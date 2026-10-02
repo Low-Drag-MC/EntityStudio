@@ -486,4 +486,27 @@ class SlotNodeTest {
         assertEquals(2f, pose.tx(0), EPS);                  // travels inside the pose
         assertFalse(keeper.consumeRootMotion(delta));
     }
+
+    /**
+     * The same clip, not offering its root motion but Force Root Lock: held at its first frame although
+     * nothing takes its travel — Unreal's "extracting, or {@code bForceRootLock}". Its height with it.
+     */
+    @Test
+    void aForceLockedClipThatDoesNotOfferItsRootMotionIsStillSampledInPlace() {
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 2f, 0f});
+        Clip locked = new Clip("locked", 1f, false, new Track[]{climb}, Clip.NO_NOTIFIES,
+                new RootMotionTrack(travel, 1f)).withForceRootLock(true);
+        AnimGraphInstance instance = instance("DefaultSlot", constX("idle", "spine", 1f, 1f, true));
+        MontagePlayer player = attach(instance, locked);
+        player.play(montage("DefaultSlot", locked, INSTANT, INSTANT));
+        frame(player, instance, 0.5f);
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        assertEquals(0f, pose.tx(0), EPS, "the travel held");
+        assertEquals(0f, pose.ty(0), EPS, "and the climb");
+        assertFalse(player.consumeRootMotion(new float[4]), "and nothing moves the owner: it offers nothing");
+    }
 }

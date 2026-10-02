@@ -292,7 +292,9 @@ public final class MontagePose {
             RootMotionTrack motion = clip.rootMotion();
             boolean taken = slotIndex == 0 && clip.enableRootMotion()
                     && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
-            if (motion != null && !taken) {
+            if (motion != null && clip.forceRootLock()) {
+                bound.binding().lockRoot(dest, motion);
+            } else if (motion != null && !taken) {
                 RootMotionSupport.applyToPose(bound.binding(), dest,
                         RootMotionSupport.travelInPose(motion, time, cache.travel), motion.turnAt(time));
             }

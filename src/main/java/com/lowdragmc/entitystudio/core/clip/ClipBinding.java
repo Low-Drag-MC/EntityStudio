@@ -104,6 +104,23 @@ public final class ClipBinding {
     }
 
     /**
+     * <b>Holds the root joint of {@code pose} where {@code motion}'s first key has it</b> — a
+     * {@link Clip#forceRootLock() locked} clip's root, as sampled: its position, height included, put at
+     * the first key's in model space. The horizontal and the heading are the first key's already (the
+     * importer leaves them there); the height is what a source that keeps it in the pose still moves.
+     */
+    public void lockRoot(LocalPose pose, RootMotionTrack motion) {
+        if (rootJoint < 0) {
+            return;
+        }
+        Vector3f model = rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)),
+                new Vector3f());
+        model.y = motion.startHeight();
+        rootToLocal(model, model);
+        pose.setTranslation(rootJoint, model.x, model.y, model.z);
+    }
+
+    /**
      * Turns the root joint of {@code pose} by {@code radians} about the model's up — the heading a
      * lifted curve took ({@link RootMotionTrack#turnAt}) put back, outermost, as the importer split
      * it off: {@code Q = twist · swing} in the root's parent frame, the pose holding the first key's

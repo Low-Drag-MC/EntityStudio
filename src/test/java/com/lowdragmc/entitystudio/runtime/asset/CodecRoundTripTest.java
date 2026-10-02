@@ -120,6 +120,18 @@ class CodecRoundTripTest {
         assertTrue(ClipCodec.read(ClipCodec.write(on)).enableRootMotion());
     }
 
+    @Test
+    void theForceRootLockSurvivesTheFileAndIsAbsentWhenOff() {
+        Clip off = new Clip("c", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        assertFalse(ClipCodec.write(off).contains("forceRootLock"));
+        assertFalse(ClipCodec.read(ClipCodec.write(off)).forceRootLock());
+        Clip on = off.withForceRootLock(true);
+        Clip back = ClipCodec.read(ClipCodec.write(on));
+        assertTrue(back.forceRootLock());
+        assertFalse(back.enableRootMotion(), "the two switches are independent");
+        assertTrue(back.withRootMotionEnabled(true).forceRootLock(), "and one survives setting the other");
+    }
+
     /** doc 30 §3.2 — and an ordinary clip must not grow a single byte for it. */
     @Test
     void theAdditiveSettingsSurviveTheFileAndAreAbsentForAnOrdinaryClip() {

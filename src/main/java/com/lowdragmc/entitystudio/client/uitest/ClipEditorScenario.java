@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import net.minecraft.resources.ResourceLocation;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import java.util.List;
@@ -346,6 +347,32 @@ public class ClipEditorScenario implements UIScenario {
                     });
         });
 
+        // ---- 6c. Force Root Lock (Unreal's bForceRootLock): the row writes the clip, and the file keeps it
+        s.group("the Force Root Lock row writes the clip's lock", g -> {
+            g.step("tick it", ctx -> {
+                BooleanConfigurator row = booleanRow(ctx, "es.clip.force_root_lock");
+                ctx.require("the row is there, and off on an imported clip", row != null && !row.toggle.isOn());
+                // the second argument tells the row's writer, which is what a click does
+                row.toggle.setOn(true, true);
+            });
+            g.settleMs(400).check("the document says so", ctx -> copyDoc(ctx).forceRootLock());
+            g.step("save", ctx -> EsUiTest.pressIn(ctx, copyView(ctx), "es_clip_save"))
+                    .settleMs(500)
+                    .check("and the FILE says the root is locked", ctx -> {
+                        Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
+                        ctx.require("the copy re-read from disk", fromDisk != null);
+                        return fromDisk.forceRootLock() && !fromDisk.enableRootMotion();
+                    });
+            // ⚠️ Put back, as the additive rows are: the copy is in the shared library
+            g.step("untick it", ctx -> booleanRow(ctx, "es.clip.force_root_lock").toggle.setOn(false, true));
+            g.settleMs(400).step("save", ctx -> EsUiTest.pressIn(ctx, copyView(ctx), "es_clip_save"))
+                    .settleMs(500)
+                    .check("the file is unlocked again", ctx -> {
+                        Clip fromDisk = EsUiTest.readClip(ctx.get(COPY_FILE));
+                        return fromDisk != null && !fromDisk.forceRootLock();
+                    });
+        });
+
         // ---- 7. a source that imported several meshes previews WHOLE, and a prefab can stand in
         //
         // ⚠️ The first shape of this preview held ONE mesh reference, so the hf_man import — a body
@@ -490,6 +517,20 @@ public class ClipEditorScenario implements UIScenario {
         for (SelectorConfigurator<?> row : all) {
             String label = row.label.getText().getString();
             if (label.equals(wanted) || label.equals(labelKey)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** The editable copy's check box whose label is {@code labelKey}'s text. */
+    @Nullable
+    private static BooleanConfigurator booleanRow(TestContext ctx, String labelKey) {
+        String wanted = net.minecraft.network.chat.Component.translatable(labelKey).getString();
+        List<BooleanConfigurator> all = new java.util.ArrayList<>();
+        collect(copyView(ctx).basicSettings(), BooleanConfigurator.class, all);
+        for (BooleanConfigurator row : all) {
+            if (row.label.getText().getString().equals(wanted)) {
                 return row;
             }
         }

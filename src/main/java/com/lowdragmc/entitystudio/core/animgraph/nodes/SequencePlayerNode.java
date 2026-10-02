@@ -394,11 +394,21 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * <p>⚠️ At the time the pose was sampled at, which is the node's loop mode's and not the clip's:
      * a looping clip held at its end by a Once player samples its last frame, and the clip's own
      * wrap put the travel back from its first — the root jumped back to where the clip began.
+     *
+     * <p>Not for a {@link Clip#forceRootLock() locked} clip, whatever the mode: its root is held at the
+     * first frame instead, as Unreal's {@code bForceRootLock} holds it.
      */
     private void restoreRootMotionToPose(AnimGraphInstance instance, Clip clip, ClipBinding binding,
                                          LocalPose out, float time) {
         RootMotionTrack motion = clip.rootMotion();
-        if (motion == null || !instance.rootMotionMode().keepsInPose()) {
+        if (motion == null) {
+            return;
+        }
+        if (clip.forceRootLock()) {
+            binding.lockRoot(out, motion);
+            return;
+        }
+        if (!instance.rootMotionMode().keepsInPose()) {
             return;
         }
         RootMotionSupport.applyToPose(binding, out,

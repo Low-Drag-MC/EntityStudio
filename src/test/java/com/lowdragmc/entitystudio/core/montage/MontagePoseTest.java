@@ -301,6 +301,35 @@ class MontagePoseTest {
     }
 
     /**
+     * A Force Root Lock clip's root is held at its first frame even where nothing takes its travel —
+     * Unreal's condition, "extracting, or {@code bForceRootLock}" ({@code AnimationDecompression.cpp:274}) —
+     * and its height with it: the climb an import that keeps the height leaves in the pose.
+     */
+    @Test
+    void aForceLockedClipHoldsItsRootWhereNothingTakesItsTravel() {
+        Track climb = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 2f, 0f});
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 4f, 0f, 0f});
+        Clip leap = new Clip("leap", 1f, false, new Track[]{climb}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
+        MontagePlayer player = MontagePlayerTest.player(new MontagePlayerTest.Library().with(leap.withForceRootLock(true)),
+                new MontagePlayerTest.Recorder());
+        player.play(over(leap, 0f), 1f, 0f, true);
+        player.advance(0.5f);
+        LocalPose out = new LocalPose(3);
+        MontagePose.evaluate(player, skeleton(), RootMotionMode.NO_ROOT_MOTION_EXTRACTION, out, new MontagePose.Cache());
+        assertEquals(0f, out.getTranslation(ROOT, new Vector3f()).x, 1e-6f, "the travel held");
+        assertEquals(0f, out.getTranslation(ROOT, new Vector3f()).y, 1e-6f, "and the climb");
+
+        MontagePlayer free = MontagePlayerTest.player(new MontagePlayerTest.Library().with(leap),
+                new MontagePlayerTest.Recorder());
+        free.play(over(leap, 0f), 1f, 0f, true);
+        free.advance(0.5f);
+        MontagePose.evaluate(free, skeleton(), RootMotionMode.NO_ROOT_MOTION_EXTRACTION, out, new MontagePose.Cache());
+        assertEquals(1f, out.getTranslation(ROOT, new Vector3f()).y, 1e-4f, "the control: unlocked, half the climb");
+    }
+
+    /**
      * <b>A montage can be sampled at a time it is not playing at, without moving it.</b>
      *
      * <p>⚠️⚠️⚠️ What the editor's effect scrub needs. An effect notify that is not attached to

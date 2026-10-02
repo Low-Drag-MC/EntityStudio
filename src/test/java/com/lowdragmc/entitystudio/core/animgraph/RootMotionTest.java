@@ -260,9 +260,74 @@ public class RootMotionTest {
         assertEquals(2f, poseZ(instance), 2e-3f, "the root stays where the clip ended");
     }
 
+    // ---- Force Root Lock
+
+    /**
+     * ⭐ The default mode plays a graph animation's root as authored — so a clip authored travelling
+     * walks off its body and snaps back each lap ({@link #montagesOnlyBehavesLikeNoExtractionForGraphAnimations}).
+     * Locked, it plays on the spot, as Unreal's {@code bForceRootLock} does.
+     */
+    @Test
+    void aForceLockedClipPlaysOnTheSpotUnderMontagesOnly() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("walk", 2f, true).withForceRootLock(true));
+        float[] delta = step(instance, 0.5f);
+        assertEquals(0f, delta[2], EPS, "owner untouched");
+        assertEquals(0f, poseZ(instance), EPS, "the root held at its first frame");
+    }
+
+    /** The lock is the pose's: a mode that takes the travel still takes it. */
+    @Test
+    void aForceLockedClipStillDrivesTheOwnerWhenItsTravelIsTaken() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("walk", 2f, true).withForceRootLock(true));
+        instance.update(0f);
+        instance.consumeRootMotion(new float[4]);
+        float[] delta = step(instance, 0.5f);
+        assertEquals(1f, delta[2], EPS, "half a lap drives the owner");
+        assertEquals(0f, poseZ(instance), EPS);
+    }
+
+    /**
+     * ⭐⭐ <b>The height too</b> — the one part a source that keeps the height in the pose
+     * ({@code ImportSettings.extractVerticalRootMotion} off) still moves on the root: a jump authored
+     * lifting its hips two blocks. Unreal's lock holds the whole translation.
+     */
+    @Test
+    void aForceLockedClipHoldsTheHeightItsPoseKept() {
+        AnimGraphInstance free = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                jumper("jump"));
+        step(free, 0.5f);
+        assertEquals(1f, poseY(free), EPS, "the control: unlocked, the hips are half way up");
+
+        AnimGraphInstance locked = instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                jumper("jump").withForceRootLock(true));
+        step(locked, 0.5f);
+        assertEquals(0f, poseY(locked), EPS, "locked, they stay where the first frame has them");
+        assertEquals(0f, poseZ(locked), EPS, "and so does the travel");
+    }
+
+    /**
+     * A 1s clip that lifts its root 2 up while travelling 2 along +Z, in the shape an import that keeps
+     * the height produces: the travel lifted (at a constant height), the climb left in the pose.
+     */
+    private static Clip jumper(String name) {
+        Track inPose = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 2, 0});
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR,
+                new float[]{0, 1}, new float[]{0, 0, 0, 0, 0, 2});
+        return new Clip(name, 1f, false, new Track[]{inPose}, Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
+    }
+
     private static float poseZ(AnimGraphInstance instance) {
         LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);
         return pose.tz(ROOT);
+    }
+
+    private static float poseY(AnimGraphInstance instance) {
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose.ty(ROOT);
     }
 }

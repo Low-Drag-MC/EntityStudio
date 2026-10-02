@@ -332,6 +332,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
                 // single-sample query costs exactly one sample and no blend
                 binding.skeleton().copyBindPoseTo(out);
                 clip.sample(time, s.binding.clipBinding(i), out, s.cursors[i]);
+                lockRoot(clip, s.binding.clipBinding(i), out);
                 accumulated = weight;
                 continue;
             }
@@ -340,6 +341,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             }
             binding.skeleton().copyBindPoseTo(scratch);
             clip.sample(time, s.binding.clipBinding(i), scratch, s.cursors[i]);
+            lockRoot(clip, s.binding.clipBinding(i), scratch);
             accumulated += weight;
             out.blendWith(scratch, weight / accumulated);
         }
@@ -349,12 +351,22 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         restoreRootMotionToPose(instance, s, out);
     }
 
+    /** A {@link Clip#forceRootLock() locked} sample's root held at its first frame, before it is blended. */
+    private static void lockRoot(Clip clip, ClipBinding clipBinding, LocalPose pose) {
+        if (clip.forceRootLock() && clip.rootMotion() != null) {
+            clipBinding.lockRoot(pose, clip.rootMotion());
+        }
+    }
+
     /**
      * Puts the blended travel back on the root joint when the mode keeps motion in the pose.
      *
      * <p>The travel is blended, not the per-sample poses' roots: each sample's clip plays in place
      * after import, so there is nothing on the root to blend. Summing the samples' own travel curves
      * at the shared phase is the direct analogue of what the pose blend does everywhere else.
+     *
+     * <p>A {@link Clip#forceRootLock() locked} sample adds its first frame's: it was held there as it
+     * was sampled, and its share of the blend stays there.
      */
     private void restoreRootMotionToPose(AnimGraphInstance instance, State s, LocalPose out) {
         if (!instance.rootMotionMode().keepsInPose()) {
@@ -374,7 +386,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             if (rootBinding == null) {
                 rootBinding = s.binding.clipBinding(i);
             }
-            float time = clip.normalizeTime(s.phase * clip.duration());
+            float time = clip.forceRootLock() ? 0f : clip.normalizeTime(s.phase * clip.duration());
             travel.add(RootMotionSupport.travelInPose(clip.rootMotion(), time, scratch).mul(weight));
             turn += clip.rootMotion().turnAt(time) * weight;
         }

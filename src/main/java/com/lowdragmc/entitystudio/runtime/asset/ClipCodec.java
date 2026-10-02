@@ -35,6 +35,9 @@ public final class ClipCodec {
         if (clip.enableRootMotion()) {
             tag.putBoolean("enableRootMotion", true);
         }
+        if (clip.forceRootLock()) {
+            tag.putBoolean("forceRootLock", true);
+        }
 
         ListTag notifies = new ListTag();
         for (int i = 0; i < clip.notifyCount(); i++) {
@@ -140,6 +143,7 @@ public final class ClipCodec {
         }
         return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion)
                 .withRootMotionEnabled(tag.getBoolean("enableRootMotion"))
+                .withForceRootLock(tag.getBoolean("forceRootLock"))
                 .withAdditive(readAdditive(tag));
     }
 

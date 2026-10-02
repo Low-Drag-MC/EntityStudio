@@ -562,8 +562,11 @@ public class AnimationComponent extends PoseSourceComponent {
         // ⚠️ The height and the heading the import lifted go back on; the travel stays where it is,
         // as it always has here — this player never moves its owner. Without them every imported
         // model's own animation lost its jumps and its walk's bob, and held its first frame's turn.
+        // A locked clip's are not: its root is held at the first frame (Clip.forceRootLock)
         ClipBinding root = rootBinding;
-        if (root != null && clip.rootMotion() != null) {
+        if (root != null && clip.rootMotion() != null && clip.forceRootLock()) {
+            root.lockRoot(local, clip.rootMotion());
+        } else if (root != null && clip.rootMotion() != null) {
             root.addRootRise(local, clip.rootMotion().riseAt(t));
             root.addRootTurn(local, clip.rootMotion().turnAt(t));
         }

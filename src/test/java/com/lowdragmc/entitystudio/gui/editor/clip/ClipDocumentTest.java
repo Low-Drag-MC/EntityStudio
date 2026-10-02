@@ -711,6 +711,25 @@ class ClipDocumentTest {
         assertTrue(doc.toAsset().enableRootMotion());
     }
 
+    /** The same for Force Root Lock — ⚠️ {@code restore} copies field by field, so the undo stack needs it named there. */
+    @Test
+    void theForceRootLockIsPartOfTheDocumentItsAssetAndItsSnapshot() {
+        ClipDocument doc = ClipDocument.empty("c");
+        assertFalse(doc.forceRootLock());
+        int before = doc.version();
+        doc.setForceRootLock(true);
+        assertNotEquals(before, doc.version());
+        assertTrue(doc.toAsset().forceRootLock());
+        assertTrue(ClipDocument.fromAsset(doc.toAsset()).forceRootLock());
+
+        CompoundTag snapshot = doc.snapshot();
+        doc.setForceRootLock(false);
+        assertFalse(doc.toAsset().forceRootLock());
+        doc.restore(snapshot);
+        assertTrue(doc.forceRootLock());
+        assertTrue(doc.toAsset().forceRootLock());
+    }
+
     /**
      * The additive settings are the clip's, so they go through the asset, the file and the undo
      * stack — doc 30 §3.2. ⚠️ {@code restore} copies field by field, so a field left out of it is

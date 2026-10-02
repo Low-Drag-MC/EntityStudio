@@ -161,6 +161,26 @@ public class BlendSpaceRootMotionTest {
         assertEquals(1.25f, poseRootZ(instance), EPS);
     }
 
+    /**
+     * A Force Root Lock sample's share of the blend stays at its first frame (Unreal's
+     * {@code bForceRootLock}) while an unlocked sample beside it still puts its travel back: with fast
+     * locked, halfway through the cycle the root is slow's half of 0.5, not 1.25.
+     */
+    @Test
+    void aForceLockedSampleKeepsItsShareOfTheBlendOnTheSpot() {
+        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f), walker("fast", 4f, 1f).withForceRootLock(true));
+        setSpeed(instance, 50f);
+        instance.update(0.5f);
+        assertEquals(0.25f, poseRootZ(instance), EPS);
+
+        AnimGraphInstance both = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f).withForceRootLock(true), walker("fast", 4f, 1f).withForceRootLock(true));
+        setSpeed(both, 50f);
+        both.update(0.5f);
+        assertEquals(0f, poseRootZ(both), EPS, "every sample locked: on the spot");
+    }
+
     @Test
     void drivingTheOwnerRemovesTravelFromThePose() {
         AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,

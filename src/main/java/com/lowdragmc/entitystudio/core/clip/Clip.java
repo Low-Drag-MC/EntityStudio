@@ -33,6 +33,34 @@ public final class Clip {
      */
     private final boolean enableRootMotion;
     /**
+     * <b>The root held where the first frame has it, wherever this clip plays</b> — Unreal's
+     * per-sequence {@code bForceRootLock}, "Force Root Bone Lock even if Root Motion is not enabled"
+     * ({@code AnimSequence.h:326-328}, applied at {@code AnimationDecompression.cpp:274}). Off by default.
+     *
+     * <p>Held at the <b>first frame</b>, which is Unreal's {@code RootMotionRootLock = AnimFirstFrame}; that
+     * engine defaults the lock to the reference pose instead ({@code AnimSequence.cpp:390}). There is no
+     * choice of place here because there is none for an extracted clip either: the importer pins every
+     * clip's root at its own first key.
+     *
+     * <p>What it is for: a clip authored travelling — a walk that moves its root forward each cycle, a
+     * jump that lifts it — played by something that does not take that travel as movement. Every pose
+     * graph player under the default {@code Root Motion from Montages Only} is such a player, and plays
+     * the root as authored: the mesh walks off ahead of its body and snaps back every loop. Locked, the
+     * clip plays on the spot. Nothing about the movement changes — a montage that takes the travel still
+     * takes it; only the pose stops showing it.
+     *
+     * <p>⚠️ <b>Its position, height included, and its heading — not its lean.</b> Unreal resets the whole
+     * root transform; our rigs' root motion joint is a hips that leans, rolls and tucks the whole body
+     * (see {@code ImportSettings.extractVerticalRootMotion}), and locking its rotation outright would play
+     * a walk from a frozen pelvis. So the turn the importer lifts stays at the first frame's and the rest
+     * of the rotation plays. The height is locked whatever the source's vertical setting, as Unreal's is:
+     * a clip whose crouch is the point of it — a landing — is one not to lock.
+     *
+     * <p>Only what the importer lifted out of the root can be held: a clip with no {@link #rootMotion}
+     * (its root never moves, or its source keeps the travel baked in) plays as it is.
+     */
+    private final boolean forceRootLock;
+    /**
      * Whether this clip's poses are deltas, and from what — Unreal's four {@code AdditiveSettings}
      * fields (doc 30 §3.2). {@link AdditiveSettings#NONE} for every clip an importer produces and
      * every one written before additive existed.
@@ -60,20 +88,20 @@ public final class Clip {
     public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
         this(name, duration, loop, tracks, notifies, NO_NOTIFY_TRACKS, curves, syncMarkers, rootMotion, false,
-                AdditiveSettings.NONE);
+                false, AdditiveSettings.NONE);
     }
 
     /** The full shape: named notify tracks as well. Missing track names are filled in by {@link NotifyTrack#covering}. */
     public Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                 NotifyTrack[] notifyTracks, ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion) {
-        this(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, false,
+        this(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, false, false,
                 AdditiveSettings.NONE);
     }
 
     private Clip(String name, float duration, boolean loop, Track[] tracks, NotifyEvent[] notifies,
                  NotifyTrack[] notifyTracks,
                  ClipCurve[] curves, SyncMarker[] syncMarkers, RootMotionTrack rootMotion, boolean enableRootMotion,
-                 AdditiveSettings additive) {
+                 boolean forceRootLock, AdditiveSettings additive) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
             if (track.endTime() > duration + 1e-4f) {
@@ -127,6 +155,7 @@ public final class Clip {
         Arrays.sort(this.syncMarkers);
         this.rootMotion = rootMotion;
         this.enableRootMotion = enableRootMotion;
+        this.forceRootLock = forceRootLock;
         this.additive = additive == null ? AdditiveSettings.NONE : additive;
     }
 
@@ -136,7 +165,16 @@ public final class Clip {
             return this;
         }
         return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion, on,
-                additive);
+                forceRootLock, additive);
+    }
+
+    /** The same clip with {@link #forceRootLock()} set; this instance when nothing changes. */
+    public Clip withForceRootLock(boolean on) {
+        if (on == forceRootLock) {
+            return this;
+        }
+        return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion,
+                enableRootMotion, on, additive);
     }
 
     /**
@@ -157,7 +195,7 @@ public final class Clip {
         ClipCurve[] grown = java.util.Arrays.copyOf(curves, curves.length + 1);
         grown[curves.length] = curve;
         return new Clip(name, duration, loop, tracks, notifies, notifyTracks, grown, syncMarkers, rootMotion,
-                enableRootMotion, additive);
+                enableRootMotion, forceRootLock, additive);
     }
 
     /** The same clip with {@link #additive()} set; this instance when nothing changes. */
@@ -167,7 +205,7 @@ public final class Clip {
             return this;
         }
         return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion,
-                enableRootMotion, wanted);
+                enableRootMotion, forceRootLock, wanted);
     }
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
@@ -197,6 +235,8 @@ public final class Clip {
     public RootMotionTrack rootMotion() { return rootMotion; }
     /** See the field: whether a montage may move the owner by this clip's root track. */
     public boolean enableRootMotion() { return enableRootMotion; }
+    /** See the field: whether the root is held at its first frame wherever this clip plays. */
+    public boolean forceRootLock() { return forceRootLock; }
     /** Never null; {@link AdditiveSettings#NONE} for an ordinary clip. */
     public AdditiveSettings additive() { return additive; }
 

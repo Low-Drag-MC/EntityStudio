@@ -214,7 +214,10 @@ public final class AdditiveSampler {
      * delta, it would move the base pose's root a second time.
      */
     private static void withRootAsAuthored(Clip from, @Nullable ClipBinding with, LocalPose pose, float time) {
-        if (with != null && from.rootMotion() != null) {
+        if (with != null && from.rootMotion() != null && from.forceRootLock()) {
+            // a locked clip's root is its first frame's on that side of the subtraction
+            with.lockRoot(pose, from.rootMotion());
+        } else if (with != null && from.rootMotion() != null) {
             with.addRootRise(pose, from.rootMotion().riseAt(time));
             with.addRootTurn(pose, from.rootMotion().turnAt(time));
         }

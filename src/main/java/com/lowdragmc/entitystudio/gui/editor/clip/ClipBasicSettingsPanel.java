@@ -111,6 +111,13 @@ public class ClipBasicSettingsPanel extends UIElement {
                 rootMotion.setTips(Component.translatable("es.clip.root_motion.tips"));
                 group.addConfigurator(rootMotion);
 
+                BooleanConfigurator rootLock = new BooleanConfigurator("es.clip.force_root_lock",
+                        document::forceRootLock,
+                        value -> view.editRow("es.clip.edit.force_root_lock", () -> document.setForceRootLock(value)),
+                        document.forceRootLock(), false);
+                rootLock.setTips(Component.translatable("es.clip.force_root_lock.tips"));
+                group.addConfigurator(rootLock);
+
                 addAdditiveRows(group, document, view);
 
                 // Reads the EFFECTIVE duration and writes the authored floor. Typing a value below
@@ -132,6 +139,8 @@ public class ClipBasicSettingsPanel extends UIElement {
                         () -> String.valueOf(document.loop())));
                 group.addConfigurator(DetailsRows.readOnlyRow("es.clip.root_motion",
                         () -> String.valueOf(document.enableRootMotion())));
+                group.addConfigurator(DetailsRows.readOnlyRow("es.clip.force_root_lock",
+                        () -> String.valueOf(document.forceRootLock())));
             }
             group.addConfigurator(DetailsRows.readOnlyRow("es.clip.summary", this::summary));
 
