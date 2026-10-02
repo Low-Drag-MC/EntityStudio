@@ -788,8 +788,12 @@ public final class ESGameTestHelpers {
         var level = helper.getLevel();
         var bounds = helper.getBounds();
         boolean ready = true;
-        for (int x = ((int) Math.floor(bounds.minX)) >> 4; x <= ((int) Math.floor(bounds.maxX)) >> 4 && ready; x++) {
-            for (int z = ((int) Math.floor(bounds.minZ)) >> 4; z <= ((int) Math.floor(bounds.maxZ)) >> 4 && ready; z++) {
+        // ⚠️ The bounds' max is one past the last block (AABB.of(BoundingBox)): the chunk past a structure that ends on
+        // a chunk's last column is not one the test forced, never ticks entities, and would be waited on forever
+        int maxX = (int) Math.floor(bounds.maxX) - 1;
+        int maxZ = (int) Math.floor(bounds.maxZ) - 1;
+        for (int x = ((int) Math.floor(bounds.minX)) >> 4; x <= maxX >> 4 && ready; x++) {
+            for (int z = ((int) Math.floor(bounds.minZ)) >> 4; z <= maxZ >> 4 && ready; z++) {
                 ready = level.isPositionEntityTicking(new net.minecraft.core.BlockPos(x << 4, (int) bounds.minY, z << 4));
             }
         }
