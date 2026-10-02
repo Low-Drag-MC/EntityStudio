@@ -324,6 +324,47 @@ class AdditiveLayerTest {
     }
 
     /**
+     * ⚠️ <b>A correction keeps everything about the clip that is not a track</b>: the bake rebuilds it,
+     * and a setting the rebuild is not handed is dropped without a word — the row still ticked in the
+     * editor (it reads the document), the preview and the saved file without it. Force Root Lock, the
+     * additive settings and the notify tracks' names all were.
+     */
+    @Test
+    void aCorrectionKeepsTheClipsOwnSettings() {
+        ClipDocument doc = document(track("bone", TrackPath.SCALE,
+                new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f}));
+        doc.setForceRootLock(true);
+        doc.setEnableRootMotion(true);
+        doc.setAdditiveType(com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE);
+        var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
+        key(doc, channel, 0f, 3f, 3f, 3f);
+
+        for (Clip baked : List.of(doc.toAsset(), ClipDocument.fromFileTag(doc.toFileTag()).toAsset())) {
+            assertEquals(6f, scaleAt(baked, "bone", 0f).x, EPS, "the correction is in");
+            assertTrue(baked.forceRootLock(), "Force Root Lock");
+            assertTrue(baked.enableRootMotion(), "Enable Root Motion");
+            assertEquals(com.lowdragmc.entitystudio.core.clip.AdditiveType.LOCAL_SPACE, baked.additive().type(),
+                    "the additive settings");
+        }
+    }
+
+    /** The notify tracks' names are the clip's too, and a correction does not rename them. */
+    @Test
+    void aCorrectionKeepsTheNotifyTracksNames() {
+        Clip named = new Clip("c", 1f, false,
+                new Track[]{track("bone", TrackPath.SCALE, new float[]{0f, 1f}, new float[]{2f, 2f, 2f, 2f, 2f, 2f})},
+                Clip.NO_NOTIFIES, new com.lowdragmc.entitystudio.core.notify.NotifyTrack[]{
+                        new com.lowdragmc.entitystudio.core.notify.NotifyTrack("Steps")},
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[0],
+                new com.lowdragmc.entitystudio.core.clip.SyncMarker[0], null);
+        ClipDocument doc = ClipDocument.fromAsset(named);
+        assertEquals("Steps", doc.toAsset().notifyTrack(0).name(), "the control: uncorrected, the name is there");
+        var channel = doc.ensureAdditiveChannel("bone", ClipDocument.AdditivePath.SCALE);
+        key(doc, channel, 0f, 3f, 3f, 3f);
+        assertEquals("Steps", doc.toAsset().notifyTrack(0).name());
+    }
+
+    /**
      * The file carries the baked clip <b>and</b> the source, so re-opening it and saving again is a
      * fixed point rather than a slow drift.
      */

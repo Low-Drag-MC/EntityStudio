@@ -117,10 +117,13 @@ public final class AdditiveBake {
         // clip from its tracks, so anything the constructor is not handed is simply gone — and gone
         // silently, because the result is a perfectly valid clip that just lacks it. Sync markers
         // were dropped here for exactly as long as it took the authoring scenario to look in the
-        // saved file for one it had just placed.
+        // saved file for one it had just placed — and so were the notify tracks' names, Force Root
+        // Lock and the additive settings, until a review read this line.
         return new Clip(base.name(), base.duration(), base.loop(), tracks.toArray(new Track[0]),
-                copyNotifies(base), copyCurves(base), copyMarkers(base), base.rootMotion())
-                .withRootMotionEnabled(base.enableRootMotion());
+                copyNotifies(base), base.notifyTracks(), copyCurves(base), copyMarkers(base), base.rootMotion())
+                .withRootMotionEnabled(base.enableRootMotion())
+                .withForceRootLock(base.forceRootLock())
+                .withAdditive(base.additive());
     }
 
     /** One joint: compose base∘layer at every time either side has a key, and rebuild its tracks. */
