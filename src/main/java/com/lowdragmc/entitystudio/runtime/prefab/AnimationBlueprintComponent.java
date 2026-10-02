@@ -1230,6 +1230,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param inTimeToStartMontageAt where to start, in seconds
      * @param stopAllMontages        stop whatever else plays in the montage's group first
      * @return the montage's length or its duration, as asked; 0 when nothing played
+     * @implNote The duration is the length over the rate, signed, as Unreal's ({@code AnimInstance.cpp:2822}, which
+     * also multiplies the montage's own rate scale — ours have none). ⚠️ At a rate of 0 it answers the length, where
+     * Unreal's divides by zero.
      */
     @ScriptCallable(category = "es_montage")
     public float montagePlay(ScriptContext context,
@@ -1243,7 +1246,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return 0f;
         }
         return returnValueType == MontagePlayReturnType.DURATION && inPlayRate != 0f
-                ? played.length() / Math.abs(inPlayRate) : played.length();
+                ? played.length() / inPlayRate : played.length();
     }
 
     /**

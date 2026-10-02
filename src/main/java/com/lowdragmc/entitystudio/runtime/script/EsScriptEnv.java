@@ -76,10 +76,8 @@ public final class EsScriptEnv extends EvaluationEnvironment implements ScriptRu
     }
 
     /**
-     * The context behind a node being run, or null. Generic script plumbing rather than anything a
-     * montage node owns — it lived on {@code EsMontageNodes} and was called from the latent and the
-     * animation-variable families, neither of which has anything to do with montages. Null both
-     * while the editor is drawing pins and when something else is running the graph.
+     * The context behind a node being run, or null — null both while the editor is drawing pins and when something
+     * else is running the graph.
      */
     @Nullable
     public static ScriptContext contextOf(ExecContext ctx) {

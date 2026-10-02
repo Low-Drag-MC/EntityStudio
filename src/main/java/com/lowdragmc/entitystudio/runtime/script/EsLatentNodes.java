@@ -35,9 +35,10 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The nodes that call a script by name or later — Unreal's {@code Custom Event}, its call, and {@code Set Timer by
- * Event} (design doc 24 §14). The waits themselves — {@code Delay} and its kin — are latent functions
- * ({@link FlowControlLibrary}).
+ * The nodes that call a script's own events — Unreal's {@code Custom Event}, its call, and {@code Create Event}, the
+ * event as a value that {@code Set Timer by Event} ({@link TimerLibrary}) runs later (design doc 24 §14, doc 47 §13.5).
+ * The waits themselves — {@code Delay} and its kin — are latent functions ({@link FlowControlLibrary}); the name is
+ * from when they lived here.
  */
 public final class EsLatentNodes {
 
