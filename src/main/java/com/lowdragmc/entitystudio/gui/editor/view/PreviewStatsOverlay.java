@@ -94,13 +94,16 @@ public final class PreviewStatsOverlay extends UIElement {
      */
     public static PreviewOptionsMenu.Option option() {
         return new PreviewOptionsMenu.Option("es.preview.stats",
-                () -> EditorPrefs.flag(EditorPrefs.SHOW_STATS, false),
+                () -> EditorPrefs.flag(EditorPrefs.SHOW_STATS, SHOWN_BY_DEFAULT),
                 on -> EditorPrefs.setFlag(EditorPrefs.SHOW_STATS, on));
     }
 
+    /** On until an author turns it off, as the other view options are. */
+    private static final boolean SHOWN_BY_DEFAULT = true;
+
     /** Whether the option is on — what an owner hands {@link #attachTo} as its {@code shown}. */
     public static boolean isShown() {
-        return EditorPrefs.flag(EditorPrefs.SHOW_STATS, false);
+        return EditorPrefs.flag(EditorPrefs.SHOW_STATS, SHOWN_BY_DEFAULT);
     }
 
     /**

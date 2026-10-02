@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
@@ -114,6 +115,9 @@ public final class EsUiTest {
     private EsUiTest() {
     }
 
+    /** The editor's settings as a scenario found them — see {@link #openEditor}. */
+    private static final String EDITOR_PREFS = "es.editor_prefs";
+
     // ---- opening the editor ----
 
     /**
@@ -124,6 +128,19 @@ public final class EsUiTest {
      * exists once a level is loaded. Hence {@code requiresWorld} stays on for every scenario here.
      */
     public static void openEditor(ScenarioBuilder s) {
+        // ⚠️ The editor's settings are put back as they were: a serial run plays in runs/client, the same game
+        // directory the author works in, and scenarios that turned FX Scrub or Bones off left them off for the author
+        // the first time only: a scenario that opens the editor again has already changed some
+        s.step("remember the editor's settings", ctx -> {
+            if (ctx.get(EDITOR_PREFS) == null) {
+                ctx.put(EDITOR_PREFS, EditorPrefs.snapshot());
+            }
+        });
+        s.teardown("put the editor's settings back", ctx -> {
+            if (ctx.get(EDITOR_PREFS) instanceof net.minecraft.nbt.CompoundTag saved) {
+                EditorPrefs.restore(saved);
+            }
+        });
         s.openModularUI("the EntityStudio editor", ctx -> new ModularUI(UI.of(
                         EditorWindow.open(ESEditor.WINDOW_ID, ESEditor::new).setId("es_editor")))
                         .shouldCloseOnEsc(false)

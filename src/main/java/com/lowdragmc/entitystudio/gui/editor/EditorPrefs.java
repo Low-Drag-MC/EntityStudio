@@ -66,6 +66,17 @@ public final class EditorPrefs {
         save();
     }
 
+    /** Every setting as it is now, copied — what a UI test takes before it changes some, to put them back after. */
+    public static CompoundTag snapshot() {
+        return tag().copy();
+    }
+
+    /** Puts back what {@link #snapshot} took, and saves it. */
+    public static void restore(CompoundTag saved) {
+        loaded = saved.copy();
+        save();
+    }
+
     /** Forgets a setting: the next read gets its fallback. */
     public static void remove(String key) {
         if (tag().contains(key)) {
