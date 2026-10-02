@@ -38,6 +38,7 @@ import java.util.List;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.whenEntitiesTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
@@ -293,6 +294,10 @@ public final class CollisionSettingsNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> settingsNodesWriteWhatTheirJavaWrites(helper));
+    }
+
+    private static void settingsNodesWriteWhatTheirJavaWrites(GameTestHelper helper) {
         Fixture fixture = fixture(helper);
         ColliderComponent trigger = fixture.trigger();
 
@@ -335,6 +340,10 @@ public final class CollisionSettingsNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> actorNodesAnswerForTheWholeBody(helper));
+    }
+
+    private static void actorNodesAnswerForTheWholeBody(GameTestHelper helper) {
         Fixture fixture = fixture(helper);
 
         fixture.call("actors", fixture.victim());
@@ -363,6 +372,10 @@ public final class CollisionSettingsNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> ignoreActorWhenMovingEndsThePair(helper));
+    }
+
+    private static void ignoreActorWhenMovingEndsThePair(GameTestHelper helper) {
         Fixture fixture = fixture(helper);
 
         fixture.call("ignore", fixture.victim());
@@ -386,6 +399,10 @@ public final class CollisionSettingsNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> moveIgnoreAndComponentNodesAnswer(helper));
+    }
+
+    private static void moveIgnoreAndComponentNodesAnswer(GameTestHelper helper) {
         Fixture fixture = fixture(helper);
 
         // a lit blade on the pig: the trigger sees it, and it reports back — the only pair to begin now, the
@@ -434,6 +451,10 @@ public final class CollisionSettingsNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> isAlliedIsMinecrafts(helper));
+    }
+
+    private static void isAlliedIsMinecrafts(GameTestHelper helper) {
         Fixture fixture = fixture(helper);
         fixture.call("allied", fixture.victim());
         assertEq(helper, "two pigs on no team are not allies", false, fixture.read("allied"));
@@ -459,6 +480,10 @@ public final class CollisionSettingsNodesGameTest {
             helper.succeed();
             return;
         }
+        whenEntitiesTick(helper, () -> setActorEnableCollisionTakesTheBody(helper));
+    }
+
+    private static void setActorEnableCollisionTakesTheBody(GameTestHelper helper) {
         Fixture fixture = fixture(helper);
 
         fixture.call("switch");
