@@ -833,6 +833,7 @@ public final class AresMoves {
         row.accept(DODGE_COMMITTED, "The dodge's committed part, or its start");
         row.accept(DODGE_TRAVEL, "The dodge's committed window: the stretch its travel is spent over");
         row.accept(REACTION_WAITING, "A dodge, a block or a parry waits behind a skill; a move goes after it");
+        row.accept(startingTag(REACTION_WAITING), "The block has been let go and its montage is not playing yet");
         row.accept(Kind.ATTACK.startingTag(), "An attack is played and its committed window has not opened yet");
         row.accept(Kind.SKILL.startingTag(), "A skill is played and its committed window has not opened yet");
         row.accept(startingTag(DODGE_COMMITTED), "The dodge is played and its committed window has not opened yet");

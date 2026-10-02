@@ -1,14 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
-import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
-import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
@@ -37,6 +33,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
+import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraphModel;
@@ -58,7 +55,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -76,18 +72,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
-import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
-import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
-import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -105,7 +94,6 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.notify.TagWindowNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -139,10 +127,6 @@ import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.style.UIStyleNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.ClampNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
@@ -150,7 +134,6 @@ import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.WorldEffectNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
@@ -161,8 +144,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -180,6 +161,32 @@ import java.util.List;
 import java.util.Map;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIRECTION;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.FLYING_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.QUEUED_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.STARTING_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.applyToSelf;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.attribute;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.cancelAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.endAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.flags;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.hasTag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.knockBack;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.letGo;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.looseTag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.named;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.net;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.numbered;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.reactionSettings;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.rooted;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sendEvent;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sequence;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.setFlag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sound;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.specToSelf;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.tagWindow;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.waitBehind;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.write;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.writeAbility;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FACING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.SPEED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
@@ -433,39 +440,6 @@ public final class AresWitherQueenExample {
         return root.samplePosition(at, new Vector3f()).y - root.samplePosition(0f, new Vector3f()).y;
     }
 
-    /**
-     * The ability graphs' variables: whether this run still holds each loose tag it takes — its place
-     * in the queue, its {@code starting} tag, {@link AresMoves#FLYING}, {@link AresMoves#BLOCKING} — so
-     * that On End gives back exactly what is still held, however the run ended.
-     */
-    static final String QUEUED_VAR = "queued";
-    static final String STARTING_VAR = "starting";
-    static final String FLYING_VAR = "flying";
-    static final String BLOCKING_VAR = "blocking";
-
-    /**
-     * <b>How a run waits its turn</b>: behind whatever is held under {@code behind}; holding
-     * {@code marker} while it waits, so that what comes after knows it is there; and holding
-     * {@code starting} from the moment it goes until its own committed window has opened — null for
-     * the block, which has none. See {@link AresMoves}, "Who waits for whom".
-     *
-     * <p>A reaction's has no {@code behind} and no {@code marker}: it does not wait ({@link #reaction}).
-     */
-    record Turn(@Nullable String behind, @Nullable String marker, @Nullable String starting) {
-
-        /**
-         * A reaction's: it goes at once, holding {@code starting} until its window opens. What it may not
-         * cut refuses it at the gate; what it may, it cancels as it starts.
-         */
-        static Turn reaction(String starting) {
-            return new Turn(null, null, starting);
-        }
-
-        boolean waits() {
-            return behind != null;
-        }
-    }
-
     /** A move's: behind everything committed and every waiting reaction, one move waiting at a time. */
     static Turn moveTurn(AresMoves.Move move) {
         return new Turn(AresMoves.COMMITTED, AresMoves.QUEUED, move.kind().startingTag());
@@ -474,8 +448,12 @@ public final class AresWitherQueenExample {
     /** The dodge's: behind a skill or a dodge, and ahead of any move that is waiting. */
     static final Turn DODGE_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
             AresMoves.startingTag(AresMoves.DODGE_COMMITTED));
-    /** The block's: the dodge's, with no window of its own to open. */
-    static final Turn BLOCK_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING, null);
+    /**
+     * The block's: the dodge's, with no window of its own to open — its {@code starting} tag is given back as its
+     * montage plays ({@link ComboGraphs#blockGraph}), so a move waiting behind the same skill goes after it.
+     */
+    static final Turn BLOCK_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
+            AresMoves.startingTag(AresMoves.REACTION_WAITING));
     /** The parry's: the dodge's, with a swing of its own. */
     static final Turn PARRY_TURN = new Turn(AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING,
             AresMoves.startingTag(AresMoves.PARRY_COMMITTED));
@@ -601,7 +579,9 @@ public final class AresWitherQueenExample {
 
         String blockMontage = writeBlockMontage(prefix, folder, clips);
         montages.put(BLOCK, blockMontage);
-        String block = writeAbility(folder, prefix + BLOCK, blockGraph(blockMontage), blockSettings());
+        String block = writeAbility(folder, prefix + BLOCK,
+                ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, AresMoves.BLOCKING, AresMoves.BLOCK_END),
+                blockSettings());
         abilities.put(BLOCK, block);
         rows.add(new AbilitySetDef.Entry(block, AresMoves.BLOCK_INPUT));
 
@@ -614,7 +594,10 @@ public final class AresWitherQueenExample {
         rows.add(new AbilitySetDef.Entry(parry, AbilitySpec.NO_INPUT));
 
         // ---- struck: three reactions the server starts, and the script that decides which ----
-        String blocked = writeAbility(folder, prefix + BLOCKED, blockedGraph(blockMontage), blockedSettings());
+        // the block's reel from a blow it took: its montage from the loop to the hit, which leads back into the loop
+        String blocked = writeAbility(folder, prefix + BLOCKED,
+                ComboGraphs.sectionJumpGraph(blockMontage, AresMoves.BLOCK_LOOP, AresMoves.BLOCK_HIT),
+                blockedSettings());
         abilities.put(BLOCKED, blocked);
         rows.add(new AbilitySetDef.Entry(blocked, AbilitySpec.NO_INPUT));
 
@@ -662,23 +645,6 @@ public final class AresWitherQueenExample {
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
                 guardRef, input, reticleRef, vortexRef, targetHealthRef, looks);
-    }
-
-    /**
-     * Writes one of her assets into her folder — and takes out of the library's own folder the copy
-     * an earlier version of this example left there under the same name, so the library does not list
-     * her twice. Exactly that name: nothing else in {@code global} is touched.
-     */
-    static <T> String write(com.lowdragmc.lowdraglib2.editor.resource.Resource<T> resource, String folder,
-                            String name, T value) {
-        var library = ResourceFolders.library(resource);
-        if (library != null) {
-            var left = library.createSubPath(name);
-            if (library.hasResource(left)) {
-                library.removeResource(left);
-            }
-        }
-        return CharacterExample.writeAsset(ResourceFolders.folder(resource, folder), name, value);
     }
 
     // ---- the source ----
@@ -1270,7 +1236,8 @@ public final class AresWitherQueenExample {
      *
      * <p>And a <b>hit</b>, after the end: {@code block_hit}, the blade taking a blow, drawn from the loop's
      * pose back to it — so it links back into the loop, and a blow the block takes is a jump there and
-     * nothing else ({@link #blockedGraph}). The end has no link, so a montage lowered never runs on into it.
+     * nothing else ({@link ComboGraphs#sectionJumpGraph}). The end has no link, so a montage lowered never runs on
+     * into it.
      */
     private static String writeBlockMontage(String prefix, String folder, WitheredExample.Clips clips) {
         String start = rooted(folder, prefix + BLOCK + "Start", clips.require("block_start", BLOCK + " start"));
@@ -1326,42 +1293,7 @@ public final class AresWitherQueenExample {
         return write(MontageResource.INSTANCE, folder, prefix + name, montage);
     }
 
-    /**
-     * <b>The clip as an editable copy that offers root motion</b> — whether or not its root travels.
-     *
-     * <p>{@link CharacterExample#offeringRootMotion} leaves a clip with no travel where it is; this one
-     * does not, because every move here should <b>own the body</b> while it plays: a lunge carries it,
-     * and a stance that goes nowhere — the block, the small laser — holds it where it stands against the
-     * keys, as Unreal's root-motion montage of an in-place sequence does.
-     */
-    private static String rooted(String folder, String assetName, String ref) {
-        Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
-        if (clip == null || clip.enableRootMotion()) {
-            return ref;
-        }
-        return CharacterExample.copiedFrom(ref,
-                write(ClipResource.INSTANCE, folder, assetName, clip.withRootMotionEnabled(true)));
-    }
-
-    private static NotifyEvent tagWindow(float start, float length, String tag, int track) {
-        return NotifyEvent.state(0, start, Math.max(0.05f, length), track, new TagWindowNotify(GameplayTag.of(tag)));
-    }
-
-    /** Ids 1..n in list order — unique within the montage, which is all a notify's id promises. */
-    private static NotifyEvent[] numbered(List<NotifyEvent> notifies) {
-        NotifyEvent[] out = new NotifyEvent[notifies.size()];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = notifies.get(i).withId(i + 1);
-        }
-        return out;
-    }
-
     // ---- the abilities ----
-
-    private static String writeAbility(String folder, String name, CompoundTag graph, AbilitySettings settings) {
-        // ⚠️ Through AbilityCodec: an es_ability's payload wraps its graph so the gates sit beside it
-        return write(AbilityResource.INSTANCE, folder, name, AbilityCodec.write(AbilityDef.of("", graph, settings)));
-    }
 
     /**
      * <b>A row of the table as an ability's gates</b>: started by its event; refused while another move
@@ -1432,39 +1364,17 @@ public final class AresWitherQueenExample {
                 null, "", "", null, null, net(false));
     }
 
-    /** Unreal's defaults — predicted on the owner's client — with only the retrigger switch chosen. */
-    private static AbilityNetSettings net(boolean restarts) {
-        return new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                true, restarts, false);
-    }
-
     /**
-     * <b>A reaction's gates</b>: started by the event her guard script sends, <b>on the server</b> — which
-     * alone knows a blow landed — and on her player's client after it ({@link NetExecutionPolicy#SERVER_INITIATED},
-     * Unreal's {@code ServerInitiated}: the server runs it and tells the client to run it too, so the player
-     * sees their own stagger). Refused under {@code refuses}; cancelling {@code cuts} as it starts.
+     * The block's reel: nothing refuses it, it cuts nothing, and every blow plays it again.
      *
-     * <p>⚠️ <b>Not {@link AresMoves#ACTING}</b>, which every move holds. The input script raises the block again
-     * whenever the key is held and nothing is acting — so a block held through a stagger is asked for at once,
-     * waits behind the stagger's committed part as it waits behind a skill's, and is up the moment that is over.
+     * <p>⚠️ Her reactions hold <b>not {@link AresMoves#ACTING}</b>, which every move holds. The input script raises
+     * the block again whenever the key is held and nothing is acting — so a block held through a stagger is asked
+     * for at once, waits behind the stagger's committed part as it waits behind a skill's, and is up the moment that
+     * is over.
      */
-    private static AbilitySettings reactionSettings(String abilityTag, String event, List<String> refuses,
-                                                    List<String> cuts, boolean restarts) {
-        return new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(abilityTag)),
-                refuses.isEmpty() ? null : new GameplayTagRequirements(new GameplayTagContainer(),
-                        GameplayTagContainer.ofNames(refuses), null),
-                null,
-                cuts.isEmpty() ? null : GameplayTagContainer.ofNames(cuts),
-                null, "", "", null,
-                List.of(AbilityTrigger.onEvent(event)),
-                new AbilityNetSettings(NetExecutionPolicy.SERVER_INITIATED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        true, restarts, false));
-    }
-
-    /** The block's reel: nothing refuses it, it cuts nothing, and every blow plays it again. */
     private static AbilitySettings blockedSettings() {
-        return reactionSettings(AresMoves.BLOCKED_ABILITY, AresMoves.BLOCKED_EVENT, List.of(), List.of(), true);
+        return reactionSettings(AresMoves.BLOCKED_ABILITY, AresMoves.BLOCKED_EVENT, List.of(), List.of(), null,
+                true);
     }
 
     /**
@@ -1478,7 +1388,7 @@ public final class AresWitherQueenExample {
                 List.of(AresMoves.SKILL_COMMITTED, AresMoves.DODGE_COMMITTED, AresMoves.PARRY_COMMITTED),
                 List.of(AresMoves.ATTACK_ABILITY, AresMoves.SKILL_ABILITY, AresMoves.DODGE_ABILITY,
                         AresMoves.PARRY_ABILITY, AresMoves.BLOCK_ABILITY),
-                true);
+                null, true);
     }
 
     /**
@@ -1615,7 +1525,9 @@ public final class AresWitherQueenExample {
             wire(model, setFlag(model, bridge, STARTING_VAR, true, 720, 0), "next", play, "trigger");
         }
         if (dodge) {
-            wire(model, dodgeSection(model, 3120, 360), "out", play, "startSection");
+            // which way: 0 forward, 1 back, 2 left, 3 right, as the input counts them
+            wire(model, ComboGraphs.sectionFromMagnitude(model, AresMoves.DODGE_SECTIONS, 3120, 360), "out", play,
+                    "startSection");
         }
         wire(model, play, "onCompleted", endAbility(model,
                 new Vector2f(3920, -120)), "trigger");
@@ -1642,35 +1554,9 @@ public final class AresWitherQueenExample {
             wire(model, healing, "trueExec", healed[0], "trigger");
         }
 
-        // Its window opening is what the starting tag was holding the place of
-        NodeModel opened = addFunction(model, WaitGameplayTagAddedTask.class, "waitGameplayTagAdd", new Vector2f(480, 600));
-        setInputConstant(opened, "tag", window);
-        setInputConstant(opened, "onlyTriggerOnce", true);
-        wire(model, fork, PortIds.out(2), opened, "trigger");
-        NodeModel handed = looseTag(model, false, turn.starting(), 720, 600);
-        wire(model, opened, "added", handed, "trigger");
-        NodeModel unmark = setFlag(model, handed, STARTING_VAR, false, 960, 600);
-
-        // Moving walks out of the recovery: the event comes every frame the move keys are held.
-        // ⚠️ Armed only once this move's own committed window has OPENED AND CLOSED. Asking "playing and
-        // not committed" instead is true for the one frame between the play and its first step, when
-        // the window has not opened yet — and a dodge is pressed with a direction held, so it ended
-        // itself on that frame, every time
-        NodeModel spent = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
-                new Vector2f(1200, 600));
-        setInputConstant(spent, "tag", window);
-        setInputConstant(spent, "onlyTriggerOnce", true);
-        wire(model, unmark, "next", spent, "trigger");
-        NodeModel asked = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(1440, 600));
-        setInputConstant(asked, "eventTag", AresMoves.MOVE);
-        setInputConstant(asked, "onlyTriggerOnce", true);
-        wire(model, spent, "removed", asked, "trigger");
-        NodeModel playing = InputExample.montageFunction(model, "montageIsPlaying", montageRef, 1440, 780);
-        NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(1680, 600));
-        wire(model, asked, "eventReceived", walkOut, "in");
-        wire(model, playing, MemberNodes.RESULT, walkOut, "cond");
-        wire(model, walkOut, "trueExec", endAbility(model,
-                new Vector2f(1920, 600)), "trigger");
+        // its window opening lets the starting tag go, and once it has closed moving walks out of the recovery
+        ComboGraphs.windowAndWalkOut(model, fork, PortIds.out(2), window, turn.starting(), AresMoves.MOVE, montageRef,
+                480, 600);
 
         int marked = turn.waits() ? 1 : 0;
         int aimedEnds = aiming == null ? 0 : 1;
@@ -1787,18 +1673,6 @@ public final class AresWitherQueenExample {
         wire(model, server, "authority", raise, "trigger");
     }
 
-    /** {@code Branch(Notify Name matches name)} off one of the notified answers. */
-    private static NodeModel named(CustomGraphModelImpl model, NodeModel play, NodeModel notified, String port,
-                                   String name, float x, float y) {
-        NodeModel matches = addNode(model, MatchesNode.class, new Vector2f(x, y + 160));
-        wire(model, play, "notifyName", matches, "in");
-        setInputConstant(matches, "pattern", name);
-        NodeModel which = addNode(model, BranchNode.class, new Vector2f(x, y));
-        wire(model, notified, port, which, "in");
-        wire(model, matches, "out", which, "cond");
-        return which;
-    }
-
     /** <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys, if it is still aiming. */
     private static void putAway(CustomGraphModelImpl model, NodeModel after, int firstOut,
                                 VariableDeclarationModelBase aimingFlag, Aiming aiming, float x, float y) {
@@ -1885,312 +1759,6 @@ public final class AresWitherQueenExample {
         NodeModel gone = addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(1920, 0));
         wire(model, fade, "completed", gone, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /**
-     * <b>The block</b>: up while the key is held; let go, it comes down, and the ability is over.
-     *
-     * <pre>
-     * Activate ─► Sequence
-     *   ├─► (wait its turn, as the dodge does) ─► Add Loose Tag(blocking)
-     *   │     ─► Play Montage And Wait(start → loop …, not stopped by the end) ─► End
-     *   └─► Wait Input Release ─► Branch(block playing) ─► Jump To Section(end) ─► End Ability
-     *                                             └ no ─► Cancel Ability
-     * On End ─► Branch(queued) ─► Remove Loose Tag(its marker);  Branch(blocking) ─► Remove Loose Tag(blocking)
-     * </pre>
-     *
-     * <p>⭐ Why this one is started by its input id and not by an event: {@code Wait Input Release} is
-     * told on the server as well, so the server's copy jumps to the end at the same moment and everybody
-     * watching sees her lower it. An event is heard only where it is sent.
-     *
-     * <p>⚠️ <b>Over as it is let go</b>, while its end section plays on — which is why its montage is
-     * not stopped when it ends. Lowering is not blocking, so {@link AresMoves#BLOCKING} goes with it;
-     * nothing is held that a move would wait for; and pressing the key again starts a new block from its
-     * opening — its parry — where an ability still running would only have been told the key went down.
-     * Unreal's {@code AbilityLocalInputPressed} does not start a running spec again either
-     * ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}).
-     */
-    private static CompoundTag blockGraph(String montageRef) {
-        EsAbilityGraph graph = new EsAbilityGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        Map<String, VariableDeclarationModelBase> flags = flags(model, QUEUED_VAR, BLOCKING_VAR);
-
-        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
-        NodeModel ready = waitBehind(model, fork, PortIds.out(1), BLOCK_TURN, flags, 480, 0);
-        NodeModel raise = looseTag(model, true, AresMoves.BLOCKING, 2880, 0);
-        wire(model, ready, "trueExec", raise, "trigger");
-        NodeModel play = InputExample.playMontageAndWait(model,
-                montageRef, 3360, 0);
-        setInputConstant(play, "stopWhenAbilityEnds", false);
-        wire(model, setFlag(model, raise, BLOCKING_VAR, true, 3120, 0), "next", play, "trigger");
-        wire(model, play, "onCompleted", endAbility(model,
-                new Vector2f(3680, -120)), "trigger");
-        wire(model, play, "onInterrupted", endAbility(model,
-                new Vector2f(3680, 120)), "trigger");
-
-        NodeModel released = addFunction(model, WaitInputReleaseTask.class, "waitInputRelease", new Vector2f(480, 600));
-        setInputConstant(released, "testAlreadyReleased", true);
-        wire(model, fork, PortIds.out(2), released, "trigger");
-        NodeModel up = InputExample.montageFunction(model, "montageIsPlaying", montageRef, 480, 780);
-        NodeModel lowering = addNode(model, BranchNode.class, new Vector2f(760, 600));
-        wire(model, released, "onRelease", lowering, "in");
-        wire(model, up, MemberNodes.RESULT, lowering, "cond");
-        NodeModel lower = InputExample.montageFunction(model, "montageJumpToSection", montageRef, 1040, 560);
-        setInputConstant(lower, "sectionName", AresMoves.BLOCK_END);
-        wire(model, lowering, "trueExec", lower, "trigger");
-        wire(model, lower, "next", endAbility(model,
-                new Vector2f(1320, 560)), "trigger");
-        // let go before it was ever raised — still waiting behind a skill: there is nothing to lower
-        wire(model, lowering, "falseExec", cancelAbility(model,
-                new Vector2f(1040, 720)), "trigger");
-
-        NodeModel after = sequence(model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)),
-                "next", 2, 240, 1200);
-        letGo(model, after, 1, flags.get(QUEUED_VAR), BLOCK_TURN.marker(), 480, 1200);
-        letGo(model, after, 2, flags.get(BLOCKING_VAR), AresMoves.BLOCKING, 480, 1440);
-        return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /**
-     * <b>The block's reel from a blow it took</b>: its montage to the {@code hit} section, when it is in its
-     * loop — on the server, which decided the blow was blocked, and on her player's client, which the server
-     * starts this on as well ({@link #reactionSettings}).
-     *
-     * <pre>
-     * Activate ─► Branch(Montage Get Current Section(block) matches loop)
-     *               ├ yes ─► Montage Jump To Section(block, hit) ─► End Ability
-     *               └ no ──► End Ability
-     * </pre>
-     *
-     * <p>⚠️ <b>An ability of its own, not a wait inside the block's.</b> The block is her client's prediction
-     * and the blow is the server's knowledge: the server's copy of the block could hear it and jump, but hers
-     * would hear nothing — and the jump reaching her in the server's montage record is taken for one she has
-     * already played, since the hit section leads back into the very loop she is in
-     * ({@code MontageReplication}: a record naming the section before the one a copy is in is old news).
-     *
-     * <p>Only out of the loop: the opening is a raise the hit was not drawn to follow — a blow landing then
-     * is blocked all the same, it only does not reel — and one landing while she already reels is that reel.
-     */
-    private static CompoundTag blockedGraph(String blockMontageRef) {
-        EsAbilityGraph graph = new EsAbilityGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel where = InputExample.montageFunction(model, "montageGetCurrentSection", blockMontageRef, 0, 200);
-        NodeModel inLoop = addNode(model, MatchesNode.class, new Vector2f(280, 200));
-        wire(model, where, MemberNodes.RESULT, inLoop, "in");
-        setInputConstant(inLoop, "pattern", AresMoves.BLOCK_LOOP);
-        NodeModel looping = addNode(model, BranchNode.class, new Vector2f(280, 0));
-        wire(model, activate, "next", looping, "in");
-        wire(model, inLoop, "out", looping, "cond");
-        NodeModel reel = InputExample.montageFunction(model, "montageJumpToSection", blockMontageRef, 560, -80);
-        setInputConstant(reel, "sectionName", AresMoves.BLOCK_HIT);
-        wire(model, looping, "trueExec", reel, "trigger");
-        wire(model, reel, "next", endAbility(model,
-                new Vector2f(840, -80)), "trigger");
-        wire(model, looping, "falseExec", endAbility(model,
-                new Vector2f(560, 120)), "trigger");
-        return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /**
-     * <b>Waiting its turn</b>, and taking it:
-     *
-     * <pre>
-     * Add Loose Gameplay Tag(marker) ─► queued = true ─► Wait Tag Removed(behind — keeps listening)
-     *   ─► Branch(queued) ─► Branch(Has Matching Gameplay Tag(behind))
-     *        ─no─► [Add Loose Gameplay Tag(starting) ─► starting = true]
-     *   ─► Remove Loose Gameplay Tag(marker) ─► queued = false ─► Commit ─► Branch(committed)
-     * </pre>
-     *
-     * The returned branch's true side goes on to play; its false side cancels — a cost or a cooldown
-     * that has gone since the press refuses it here.
-     *
-     * <p>⚠️ <b>It asks again before it goes, and goes on listening if the answer is no.</b> A removal is
-     * told to every waiter in turn with the count it had when it happened, so with a dodge and a move
-     * both waiting for a skill, the move is told "gone" after the dodge has taken its turn and put its
-     * {@code starting} tag there. Going on that answer, it cut the dodge on its first frame. The wait
-     * keeps listening ({@code Only Trigger Once} off, Unreal's default) and {@code queued} says whether
-     * this run still wants the answer; the next removal that is real lets it go.
-     *
-     * <p>⚠️ <b>Its {@code starting} tag goes on before its marker comes off</b>: the marker is what a
-     * waiting move is behind too, and between the two nothing would be held.
-     */
-    private static NodeModel waitBehind(CustomGraphModelImpl model, NodeModel from, String fromPin, Turn turn,
-                                        Map<String, VariableDeclarationModelBase> flags, float x, float y) {
-        NodeModel hold = looseTag(model, true, turn.marker(), x, y);
-        wire(model, from, fromPin, hold, "trigger");
-        NodeModel mark = setFlag(model, hold, QUEUED_VAR, true, x + 240, y);
-        NodeModel wait = addFunction(model, WaitGameplayTagRemovedTask.class, "waitGameplayTagRemove",
-                new Vector2f(x + 480, y));
-        setInputConstant(wait, "tag", turn.behind());
-        wire(model, mark, "next", wait, "trigger");
-        NodeModel waiting = addNode(model, BranchNode.class, new Vector2f(x + 720, y));
-        wire(model, wait, "removed", waiting, "in");
-        model.createWire(port(waiting, "cond", true),
-                model.createVariableNode(flags.get(QUEUED_VAR), new Vector2f(x + 480, y + 160), null, null)
-                        .getOutputPort());
-        NodeModel stillHeld = hasTag(model, turn.behind(), x + 720, y + 160);
-        NodeModel clear = addNode(model, BranchNode.class, new Vector2f(x + 960, y));
-        wire(model, waiting, "trueExec", clear, "in");
-        wire(model, stillHeld, MemberNodes.RESULT, clear, "cond");
-
-        NodeModel release = looseTag(model, false, turn.marker(), x + 1680, y);
-        if (turn.starting() != null) {
-            NodeModel bridge = looseTag(model, true, turn.starting(), x + 1200, y);
-            wire(model, clear, "falseExec", bridge, "trigger");
-            wire(model, setFlag(model, bridge, STARTING_VAR, true, x + 1440, y), "next", release, "trigger");
-        } else {
-            wire(model, clear, "falseExec", release, "trigger");
-        }
-        NodeModel unmark = setFlag(model, release, QUEUED_VAR, false, x + 1920, y);
-        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(x + 2160, y));
-        wire(model, unmark, "next", commit, "trigger");
-        NodeModel paid = addNode(model, BranchNode.class, new Vector2f(x + 2400, y));
-        wire(model, commit, "next", paid, "in");
-        wire(model, commit, MemberNodes.RESULT, paid, "cond");
-        wire(model, paid, "falseExec", cancelAbility(model,
-                new Vector2f(x + 2640, y + 160)), "trigger");
-        return paid;
-    }
-
-    /**
-     * {@code On End}'s share: {@code Branch(flag) → Remove Loose Tag(tag)} off the sequence's
-     * {@code out}th pin — a tag given back only if this run still holds it, however the run ended.
-     *
-     * @return the removal, whose {@code next} runs after it
-     */
-    private static NodeModel letGo(CustomGraphModelImpl model, NodeModel sequence, int out,
-                                   VariableDeclarationModelBase flag, String tag, float x, float y) {
-        NodeModel held = addNode(model, BranchNode.class, new Vector2f(x, y));
-        wire(model, sequence, PortIds.out(out), held, "in");
-        model.createWire(port(held, "cond", true),
-                model.createVariableNode(flag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
-        NodeModel remove = looseTag(model, false, tag, x + 240, y);
-        wire(model, held, "trueExec", remove, "trigger");
-        return remove;
-    }
-
-    /** One bool per name, false until a run sets it — see {@link #QUEUED_VAR}. */
-    private static Map<String, VariableDeclarationModelBase> flags(CustomGraphModelImpl model, String... names) {
-        Map<String, VariableDeclarationModelBase> flags = new LinkedHashMap<>();
-        for (String name : names) {
-            flags.put(name, (VariableDeclarationModelBase) model.createVariable(name, Boolean.class, false,
-                    VariableKind.LOCAL));
-        }
-        return flags;
-    }
-
-    /**
-     * The dodge's section from its event's magnitude — 0 forward, 1 back, 2 left, 3 right — as three
-     * {@code Select}s: {@code m < 0.5 ? F : m < 1.5 ? B : m < 2.5 ? L : R}.
-     */
-    private static NodeModel dodgeSection(CustomGraphModelImpl model, float x, float y) {
-        NodeModel triggering = addFunction(model, AbilityActivation.class, "getTriggeringEventData",
-                new Vector2f(x - 720, y));
-        NodeModel event = GraphAuthoring.addBreak(model, GameplayEventData.class, new Vector2f(x - 480, y));
-        wire(model, triggering, MemberNodes.RESULT, event, MemberNodes.STRUCT);
-        NodeModel chosen = null;
-        for (int i = AresMoves.DODGE_SECTIONS.size() - 2; i >= 0; i--) {
-            NodeModel below = addNode(model, LessThanNode.class, new Vector2f(x - 240, y + i * 120));
-            wire(model, event, "eventMagnitude", below, "a");
-            setInputConstant(below, "b", i + 0.5f);
-            NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y + i * 120));
-            setOption(select, "type", TypeHandles.STRING.getIdentification());
-            wire(model, below, "out", select, "cond");
-            setInputConstant(select, "ifTrue", AresMoves.DODGE_SECTIONS.get(i));
-            if (chosen == null) {
-                setInputConstant(select, "ifFalse", AresMoves.DODGE_SECTIONS.get(i + 1));
-            } else {
-                wire(model, chosen, "out", select, "ifFalse");
-            }
-            chosen = select;
-        }
-        return chosen;
-    }
-
-    private static NodeModel sequence(CustomGraphModelImpl model, NodeModel from, String port, int outputs,
-                                      float x, float y) {
-        NodeModel sequence = addNode(model, SequenceNode.class, new Vector2f(x, y));
-        setOption(sequence, "outputs", outputs);
-        wire(model, from, port, sequence, "in");
-        return sequence;
-    }
-
-    /** The ability's End Ability. */
-    private static NodeModel endAbility(CustomGraphModelImpl model, Vector2f at) {
-        return addFunction(model, AbilityActivation.class, "endAbility", at);
-    }
-
-    /** The ability's Cancel Ability. */
-    private static NodeModel cancelAbility(CustomGraphModelImpl model, Vector2f at) {
-        return addFunction(model, AbilityActivation.class, "cancelAbility", at);
-    }
-
-    /** Add Loose Gameplay Tag — or, {@code add} false, Remove Loose Gameplay Tag — of {@code tag}, once. */
-    private static NodeModel looseTag(CustomGraphModelImpl model, boolean add, String tag, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class,
-                add ? "addLooseGameplayTag" : "removeLooseGameplayTag", new Vector2f(x, y));
-        setInputConstant(node, "gameplayTag", tag);
-        return node;
-    }
-
-    /** Has Matching Gameplay Tag({@code tag}) on this body. */
-    private static NodeModel hasTag(CustomGraphModelImpl model, String tag, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(x, y));
-        setInputConstant(node, "tagToCheck", tag);
-        return node;
-    }
-
-    /** Get Float Attribute({@code attribute}) on this body. */
-    private static NodeModel attribute(CustomGraphModelImpl model, String attribute, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class, "getFloatAttribute", new Vector2f(x, y));
-        setInputConstant(node, "attribute", attribute);
-        return node;
-    }
-
-    /** Apply Gameplay Effect To Self({@code effectRef}). */
-    private static NodeModel applyToSelf(CustomGraphModelImpl model, String effectRef, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectToSelf",
-                new Vector2f(x, y));
-        setInputConstant(node, "gameplayEffectClass", effectRef);
-        return node;
-    }
-
-    /**
-     * {@code Make Outgoing Spec(effectRef) → Assign Tag Set By Caller Magnitude(tag) → Apply Gameplay Effect Spec To
-     * Self}, the magnitude left to the caller to wire into the returned assignment's {@code magnitude}, or set.
-     *
-     * @return the assignment and the apply after it: {@code trigger} goes into the first, {@code next} out of the second
-     */
-    private static NodeModel[] specToSelf(CustomGraphModelImpl model, String effectRef, String tag, float x, float y) {
-        NodeModel make = addFunction(model, AbilitySystemComponent.class, "makeOutgoingSpec",
-                new Vector2f(x, y + 200));
-        setInputConstant(make, "gameplayEffectClass", effectRef);
-        NodeModel assign = addFunction(model, AbilitySystemLibrary.class,
-                "assignTagSetByCallerMagnitude", new Vector2f(x + 260, y));
-        setInputConstant(assign, "dataTag", tag);
-        wire(model, make, MemberNodes.RESULT, assign, "specHandle");
-        NodeModel apply = addFunction(model, AbilitySystemComponent.class, "applyGameplayEffectSpecToSelf",
-                new Vector2f(x + 520, y));
-        wire(model, assign, "next", apply, "trigger");
-        wire(model, assign, MemberNodes.RESULT, apply, "specHandle");
-        return new NodeModel[]{assign, apply};
-    }
-
-    /**
-     * {@code name = value} after {@code from}, with the value a {@code Not} of its opposite — the graph's
-     * way of writing a bool literal.
-     */
-    private static NodeModel setFlag(CustomGraphModelImpl model, NodeModel from, String name, boolean value,
-                                     float x, float y) {
-        NodeModel literal = addNode(model, NotNode.class, new Vector2f(x, y + 140));
-        setInputConstant(literal, "in", !value);
-        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(x, y));
-        setOption(set, "varName", name);
-        wire(model, literal, "out", set, "value");
-        wire(model, from, "next", set, "trigger");
-        return set;
     }
 
     // ---- the guard ----
@@ -2379,7 +1947,7 @@ public final class AresWitherQueenExample {
      *
      * <p>⚠️ <b>Decided here and done by abilities</b>: this sends events, and what she does about them —
      * the reel, the stagger — are abilities the server starts and her player's client runs after it
-     * ({@link #reactionSettings}). Nothing here plays a montage.
+     * ({@link ComboGraphs#reactionSettings}). Nothing here plays a montage.
      */
     private static CompoundTag guardScript(String recoveryRef, String costRef, String shakenRef) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -2465,33 +2033,6 @@ public final class AresWitherQueenExample {
         wire(model, struck, "out", bySomebody, "cond");
         wire(model, bySomebody, "trueExec", sendEvent(model, AresMoves.HIT_EVENT, 520, 1300), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /** {@code Knock Back} on what struck the blow {@code incoming} offers — the zombie, or the arrow, which is not pushed. */
-    private static NodeModel knockBack(CustomGraphModelImpl model, NodeModel incoming, float strength, float x, float y) {
-        NodeModel push = addFunction(model, CombatLibrary.class, "knockBack", new Vector2f(x, y));
-        wire(model, incoming, "causer", push, "actor");
-        setInputConstant(push, "strength", strength);
-        return push;
-    }
-
-    /** Minecraft's {@code Play Sound} where she stands, for everyone near — the server's, as everything here is. */
-    private static NodeModel sound(CustomGraphModelImpl model, NodeModel level, NodeModel at, String sound,
-                                   float volume, float pitch, float x, float y) {
-        NodeModel play = addNode(model, WorldEffectNodes.PlaySound.class, new Vector2f(x, y));
-        wire(model, level, MemberNodes.RESULT, play, "level");
-        wire(model, at, "out", play, "pos");
-        setInputConstant(play, "sound", ResourceLocation.parse(sound));
-        setInputConstant(play, "volume", volume);
-        setInputConstant(play, "pitch", pitch);
-        return play;
-    }
-
-    private static NodeModel sendEvent(CustomGraphModelImpl model, String event, float x, float y) {
-        NodeModel send = addFunction(model, AbilitySystemLibrary.class,
-                "sendGameplayEventToActor", new Vector2f(x, y));
-        setInputConstant(send, "eventTag", event);
-        return send;
     }
 
     // ---- what she shows ----

@@ -23,9 +23,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
-import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -33,11 +31,9 @@ import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.flow.SelectNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AbsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -147,13 +143,13 @@ public final class AresWitherQueenInput {
         // the keys that mean confirm and cancel while an aimed move aims — the move adds them and takes them away
         String confirm = action(folder, prefix + "ConfirmTarget");
         String cancel = action(folder, prefix + "CancelTarget");
-        String targetingRef = AresWitherQueenExample.write(InputContextResource.INSTANCE, folder, prefix + "Targeting",
+        String targetingRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Targeting",
                 WitheredGasExample.targetingContext(confirm, cancel));
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
-        String contextRef = AresWitherQueenExample.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
+        String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls",
                 context);
-        String scriptRef = AresWitherQueenExample.write(ScriptResource.INSTANCE, folder, prefix + "Input",
+        String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input",
                 script(actions, dodge, block, confirm, cancel));
         return new Built(contextRef, scriptRef, actions, sprinting, crouching, dodge, block, targetingRef, confirm,
                 cancel);
@@ -170,7 +166,7 @@ public final class AresWitherQueenInput {
     }
 
     private static String action(String folder, String name) {
-        return AresWitherQueenExample.write(InputActionResource.INSTANCE, folder, name,
+        return ComboGraphs.write(InputActionResource.INSTANCE, folder, name,
                 new InputActionDef().valueType(InputValueType.BOOL));
     }
 
@@ -294,7 +290,7 @@ public final class AresWitherQueenInput {
         wire(model, move, "triggered", setMove, "trigger");
         wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
         // every frame the keys are held: a move in its recovery hears it and ends
-        wire(model, setMove, "next", send(model, AresMoves.MOVE, 640, 0), "trigger");
+        wire(model, setMove, "next", ComboGraphs.sendEvent(model, AresMoves.MOVE, 640, 0), "trigger");
 
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);
         InputExample.inputEvent(model, BuiltinInputs.SPRINT, 320, CharacterIntentBlock.SPRINT);
@@ -310,12 +306,12 @@ public final class AresWitherQueenInput {
         float y = 600;
         for (Map.Entry<String, String> row : actions.entrySet()) {
             NodeModel pressed = InputExample.event(model, row.getValue(), y);
-            wire(model, pressed, "triggered", send(model, row.getKey(), 320, y), "trigger");
+            wire(model, pressed, "triggered", ComboGraphs.sendEvent(model, row.getKey(), 320, y), "trigger");
             y += 140;
         }
 
         NodeModel dodged = InputExample.event(model, dodge, y);
-        NodeModel toss = send(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
+        NodeModel toss = ComboGraphs.sendEvent(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
         wire(model, dodged, "triggered", toss, "trigger");
         y += 600;
 
@@ -328,7 +324,7 @@ public final class AresWitherQueenInput {
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(160, y));
         wire(model, held, "started", which, "in");
         wire(model, sideways, "out", which, "cond");
-        NodeModel parry = send(model, AresMoves.PARRY_EVENT, side, "out", 1100, y - 140);
+        NodeModel parry = ComboGraphs.sendEvent(model, AresMoves.PARRY_EVENT, side, "out", 1100, y - 140);
         wire(model, which, "trueExec", parry, "trigger");
         NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(320, y));
         setInputConstant(raise, "inputID", AresMoves.BLOCK_INPUT);
@@ -356,27 +352,6 @@ public final class AresWitherQueenInput {
                 addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(320, y + 200)), "trigger");
 
         return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /** Send Gameplay Event To Actor({@code event}) — to this body. */
-    private static NodeModel send(CustomGraphModelImpl model, String event, float x, float y) {
-        NodeModel node = addFunction(model, AbilitySystemLibrary.class, "sendGameplayEventToActor", new Vector2f(x, y));
-        setInputConstant(node, "eventTag", event);
-        return node;
-    }
-
-    /**
-     * The same, carrying the number {@code from}'s {@code port} answers — as Unreal's payload carries it: Make Gameplay
-     * Event Data's Event Magnitude.
-     */
-    private static NodeModel send(CustomGraphModelImpl model, String event, NodeModel from, String port, float x,
-                                  float y) {
-        NodeModel node = send(model, event, x, y);
-        NodeModel payload = addFunction(model, GameplayEventData.class, "makeGameplayEventData",
-                new Vector2f(x - 240, y + 160));
-        wire(model, from, port, payload, "eventMagnitude");
-        wire(model, payload, MemberNodes.RESULT, node, "payload");
-        return node;
     }
 
     /**
@@ -440,21 +415,9 @@ public final class AresWitherQueenInput {
         return side;
     }
 
-    /**
-     * A {@code Select} over floats. ⚠️ The type option first: both inputs and the output are defined
-     * from it, so a constant written before it lands on a pin of the wrong type.
-     */
+    /** {@link ComboGraphs#numberSelect} on a comparison's answer. */
     private static NodeModel numberSelect(CustomGraphModelImpl model, NodeModel cond,
                                           @Nullable Float ifTrue, @Nullable Float ifFalse, float x, float y) {
-        NodeModel node = addNode(model, SelectNode.class, new Vector2f(x, y));
-        setOption(node, "type", TypeHandles.FLOAT.getIdentification());
-        wire(model, cond, "out", node, "cond");
-        if (ifTrue != null) {
-            setInputConstant(node, "ifTrue", ifTrue);
-        }
-        if (ifFalse != null) {
-            setInputConstant(node, "ifFalse", ifFalse);
-        }
-        return node;
+        return ComboGraphs.numberSelect(model, cond, "out", ifTrue, ifFalse, x, y);
     }
 }
