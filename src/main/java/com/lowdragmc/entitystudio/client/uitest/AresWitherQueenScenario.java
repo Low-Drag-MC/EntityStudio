@@ -1740,7 +1740,11 @@ public class AresWitherQueenScenario implements UIScenario {
                 float[] now = skulls(ctx);
                 float[] before = ctx.get(SKULLS_AT);
                 if (now.length == 6 && before.length == 6) {
-                    float jump = Math.max(dist(now, before, 0), dist(now, before, 3));
+                    // ⚠️ In sixtieths of a second: a slow frame moves the skulls further for no jump at all (0.072 in
+                    // one stalled frame, five scenarios run in one client, 2026-10-02), and a jump is a jump in any
+                    // frame. The frame is the client's own, not the gap between two polls
+                    float frame = Math.max(ctx.mc().getTimer().getRealtimeDeltaTicks() / 20f, 1f / 60f);
+                    float jump = Math.max(dist(now, before, 0), dist(now, before, 3)) / (frame * 60f);
                     ctx.put(SKULL_JUMP, Math.max(ctx.<Float>get(SKULL_JUMP), jump));
                     ctx.put(SKULL_FRAMES, ctx.<Integer>get(SKULL_FRAMES) + 1);
                 }
@@ -1751,7 +1755,7 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("the skulls never moved more than a sixteenth of a block in a frame", ctx -> {
                 float jump = ctx.get(SKULL_JUMP);
                 int frames = ctx.get(SKULL_FRAMES);
-                ctx.log("the most either skull moved in one frame: " + jump + ", over " + frames + " frames");
+                ctx.log("the most either skull moved in a sixtieth of a second: " + jump + ", over " + frames + " frames");
                 return frames >= 30 && jump < 1f / 16f;
             });
             g.step("let go", ctx -> release(ctx));
