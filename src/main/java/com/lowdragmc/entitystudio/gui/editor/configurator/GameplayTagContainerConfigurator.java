@@ -102,9 +102,29 @@ public class GameplayTagContainerConfigurator extends ArrayConfiguratorGroup<Str
         setCanAdd(true);
         setCanRemove(true);
         setCanReorder(true);
-        setOnUpdate(list -> setter.accept(join(list)));
+        setOnUpdate(list -> {
+            setter.accept(join(list));
+            // a row set to None, or to text that is no tag, is not in the set any more; a list that re-reads its
+            // source every frame drops the row by itself, one that does not (a pin's) is told to once
+            resync = list.size() != names(getter.get()).size();
+        });
         addButton.setId("es_tag_container_add");
         removeButton.setId("es_tag_container_remove");
+    }
+
+    /** Whether the rows have to be read again from the set — see the list's update. */
+    private boolean resync;
+
+    @Override
+    public void screenTick() {
+        if (!resync || forceUpdate) {
+            super.screenTick();
+            return;
+        }
+        resync = false;
+        forceUpdate = true;
+        super.screenTick();
+        forceUpdate = false;
     }
 
     /** How many rows the list is showing — what a test asserts Add produced. */

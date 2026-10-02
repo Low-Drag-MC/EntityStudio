@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class CalculationResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
 
-    private final Map<UUID, Tuple<IResourcePath, CalculationEditorView>> openedViews = Maps.newHashMap();
+    /** Static: a rename made through another container — the Asset Browser's — has to reach the tab this one opened. */
+    private static final Map<UUID, Tuple<IResourcePath, CalculationEditorView>> OPENED_VIEWS = Maps.newHashMap();
 
     public CalculationResourceProviderContainer(IResourceProvider<CompoundTag> provider) {
         super(provider);
@@ -39,7 +40,7 @@ public class CalculationResourceProviderContainer extends ResourceProviderContai
 
     /** Double-click-to-edit: decode the document, open the two-pane editor, wire save-back. */
     protected void openForEdit(ResourceProviderContainer<CompoundTag> container, IResourcePath path) {
-        if (openedViews.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
+        if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
             return;
         }
         var payload = resourceProvider.getResource(path);
@@ -52,15 +53,15 @@ public class CalculationResourceProviderContainer extends ResourceProviderContai
         var uuid = UUID.randomUUID();
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         var view = new CalculationEditorView(document, saved -> {
-            var opened = openedViews.get(uuid);
+            var opened = OPENED_VIEWS.get(uuid);
             var realPath = opened == null ? pathCache.get() : opened.getA();
             resourceProvider.addResource(realPath, saved);
             container.reloadSpecificResource(realPath);
         });
         view.setAssetPath(path);
-        view.addEventListener(UIEvents.ADDED, e -> openedViews.put(uuid, new Tuple<>(pathCache.get(), view)));
+        view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
-            var pair = openedViews.remove(uuid);
+            var pair = OPENED_VIEWS.remove(uuid);
             if (pair != null) {
                 pathCache.set(pair.getA());
             }
@@ -74,13 +75,13 @@ public class CalculationResourceProviderContainer extends ResourceProviderContai
         }
     }
 
+    /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */
     @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        super.onRename(oldPath, newPath);
-        for (var opened : openedViews.values()) {
-            if (opened.getA().equals(oldPath)) {
-                opened.setA(newPath);
-                opened.getB().setAssetPath(newPath);
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
+        for (var opened : OPENED_VIEWS.values()) {
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
             }
         }
     }

@@ -28,7 +28,7 @@ public enum MagnitudeType {
      */
     CUSTOM,
     /**
-     * Filled in by whoever built the spec, by name — Unreal's {@code SetByCaller}. The one that
+     * Filled in by whoever built the spec, under a tag — Unreal's {@code SetByCaller}. The one that
      * makes a single {@code Damage} effect serve every attack in the game.
      */
     SET_BY_CALLER;

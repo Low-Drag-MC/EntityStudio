@@ -259,22 +259,32 @@ public class AbilityEditorScenario implements UIScenario {
             ctx.log("additional costs: " + extras);
             return extras.size() == 1;
         });
-        s.step("copy a reference to paste into it", ctx ->
-                com.lowdragmc.lowdraglib2.editor.ClipboardManager.INSTANCE.copy(() -> EXTRA_COST));
-        EsUiTest.rightClickPoint(s, "right-click the new row", ctx -> {
-            var list = listWithAdd(ctx, "es_ability_additional_cost_add");
-            ctx.require("the additional costs list is there", list != null);
-            var picker = first(list, com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator.class);
-            ctx.require("with a reference row in it", picker != null);
-            return EsUiTest.clickPointInside(ctx, "the row's box",
-                    EsUiTest.descendantsWithIdPrefix(picker, "es_asset_pick").getFirst(), inspectorOf(view(ctx)));
-        });
+        // ⚠️ a paste is taken only when it is one of this kind's: a tag's text is not an effect
+        s.step("copy something that is not an effect", ctx ->
+                com.lowdragmc.lowdraglib2.editor.ClipboardManager.INSTANCE.copy(() -> "state.scenario.not_an_effect"));
+        rightClickTheExtraCost(s, "right-click the new row");
         s.settleMs(200);
         EsUiTest.clickMenuLeaf(s, "paste it", "Paste");
+        s.settleMs(300).check("it was not taken", ctx -> {
+            var extras = view(ctx).document().toSettings().additionalCosts();
+            ctx.log("additional costs: " + extras);
+            return extras.equals(List.of(""));
+        });
+        s.step("copy an effect of the library's", ctx -> {
+            var entries = com.lowdragmc.entitystudio.gui.editor.resource.EffectResource.INSTANCE.getResourceInstance()
+                    .listAllResourceEntries();
+            ctx.require("the library has an effect", !entries.isEmpty());
+            String ref = entries.getFirst().path().getPathWithType();
+            ctx.put(EXTRA_COST, ref);
+            com.lowdragmc.lowdraglib2.editor.ClipboardManager.INSTANCE.copy(() -> ref);
+        });
+        rightClickTheExtraCost(s, "right-click the row again");
+        s.settleMs(200);
+        EsUiTest.clickMenuLeaf(s, "paste that", "Paste");
         s.settleMs(300).check("which reached the document", ctx -> {
             var extras = view(ctx).document().toSettings().additionalCosts();
             ctx.log("additional costs: " + extras);
-            return extras.equals(List.of(EXTRA_COST));
+            return extras.equals(List.of(ctx.<String>get(EXTRA_COST)));
         });
 
         // ---- ⚠️ the field is the value; the tooltip explains it ----
@@ -597,8 +607,19 @@ public class AbilityEditorScenario implements UIScenario {
         return null;
     }
 
-    /** What the additional cost row is given — a reference as text; whether it resolves is not this row's question. */
-    private static final String EXTRA_COST = "es:incoming_healing";
+    /** The effect reference pasted into the additional cost row. */
+    private static final String EXTRA_COST = "es.ability.extra_cost";
+
+    private static void rightClickTheExtraCost(ScenarioBuilder s, String label) {
+        EsUiTest.rightClickPoint(s, label, ctx -> {
+            var list = listWithAdd(ctx, "es_ability_additional_cost_add");
+            ctx.require("the additional costs list is there", list != null);
+            var picker = first(list, com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator.class);
+            ctx.require("with a reference row in it", picker != null);
+            return EsUiTest.clickPointInside(ctx, "the row's box",
+                    EsUiTest.descendantsWithIdPrefix(picker, "es_asset_pick").getFirst(), inspectorOf(view(ctx)));
+        });
+    }
 
     /** The list whose + carries {@code addId}. */
     @Nullable

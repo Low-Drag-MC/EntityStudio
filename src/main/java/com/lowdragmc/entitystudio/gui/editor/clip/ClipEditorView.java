@@ -268,8 +268,7 @@ public class ClipEditorView extends View
 
     private Component tabName() {
         String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(
-                        assetPath.getPathWithType());
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         if (!state.writable) {
             return Component.literal(name);
         }

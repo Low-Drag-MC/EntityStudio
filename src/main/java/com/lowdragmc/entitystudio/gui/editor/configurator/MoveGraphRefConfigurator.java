@@ -30,8 +30,13 @@ public class MoveGraphRefConfigurator extends AssetRefConfigurator<CompoundTag> 
     }
 
     @Override
+    protected List<ResourceLocation> builtIns() {
+        return BuiltInMoveGraphs.ids();
+    }
+
+    @Override
     protected void showSelectorDialog(UIEvent event) {
-        List<ResourceLocation> builtIns = BuiltInMoveGraphs.ids();
+        List<ResourceLocation> builtIns = builtIns();
         if (builtIns.isEmpty()) {
             super.showSelectorDialog(event);
             return;

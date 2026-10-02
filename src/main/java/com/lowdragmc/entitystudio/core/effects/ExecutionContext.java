@@ -17,7 +17,7 @@ import java.util.Map;
  * ({@code GameplayEffectExecutionCalculation.h:21}).
  *
  * <p>Everything an execution is allowed to know: the spec (its level, its context, what the caller
- * set by name), both sides' attributes and tags, the tags this row passed in, and the stack count.
+ * set under its tags), both sides' attributes and tags, the tags this row passed in, and the stack count.
  * Reading is done through {@link #capture} rather than off the containers directly, because that is
  * the only path the {@linkplain ScopedModifier scoped modifiers} are folded into.
  *

@@ -317,7 +317,7 @@ public class ABPEditorView extends View {
     private Component tabName() {
         // the asset's name, as every document tab says it — the path's own spelling carried the type suffix
         String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath.getPathWithType());
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 

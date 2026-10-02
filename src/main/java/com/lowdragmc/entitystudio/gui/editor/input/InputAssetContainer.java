@@ -166,16 +166,15 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     }
 
     /**
-     * ⚠️ A rename carries the open tab with it — its title and where its Save writes. It did neither: the tab went on
-     * saying the old name, and its Save found nothing there and quietly kept the edits unsaved.
+     * ⚠️ A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. It did
+     * neither: the tab went on saying the old name, and its Save found nothing there and quietly kept the edits unsaved.
      */
     @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        super.onRename(oldPath, newPath);
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
         for (var opened : OPEN_VIEWS.values()) {
-            if (opened.getA().equals(oldPath)) {
-                opened.setA(newPath);
-                opened.getB().setAssetPath(newPath);
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
             }
         }
     }

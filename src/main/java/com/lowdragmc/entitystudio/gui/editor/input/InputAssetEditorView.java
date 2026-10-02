@@ -222,7 +222,7 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
 
     private Component tabName() {
         String name = assetPath == null ? Component.translatable(VIEW_NAME).getString()
-                : AssetLookup.displayName(assetPath.getPathWithType());
+                : AssetLookup.displayName(assetPath);
         if (!writable) {
             return Component.literal(name);
         }

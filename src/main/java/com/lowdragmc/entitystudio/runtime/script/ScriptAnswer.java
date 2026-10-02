@@ -10,6 +10,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>The extra rather than a pin, as {@code Hit} and a montage's callback are: the run is the frame, and nothing in
  * KilaGraph has to know a graph can give anything back (design doc 44 §3.2).
  *
+ * <p>⚠️ <b>The first {@code Return Node} reached answers</b>, as Unreal's function ends there. Unlike Unreal's, the
+ * flow does not stop: a Sequence's later pins and a loop's later rounds still run, and only their Return Nodes are
+ * ignored — so nothing with an effect belongs after one.
+ *
  * <p>⚠️ A run that never reaches a {@code Return Node} has not answered, and the asker decides what that means —
  * Unreal's function returns its result pin's default, so a refusal for a yes/no.
  */
@@ -31,19 +35,12 @@ public final class ScriptAnswer {
         return question;
     }
 
-    /** The answer a {@code Return Node} gave; the last one, if a run reached more than one. */
+    /** The answer a {@code Return Node} gave — the first one reached; any after it are ignored. */
     public void answer(@Nullable Object value) {
-        answer = value;
-        answered = true;
-    }
-
-    public boolean answered() {
-        return answered;
-    }
-
-    @Nullable
-    public Object value() {
-        return answer;
+        if (!answered) {
+            answer = value;
+            answered = true;
+        }
     }
 
     /** The answer as a yes/no — no when the run never answered, or answered something else. */

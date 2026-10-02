@@ -9,8 +9,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTags;
  *
  * <p>Few, on purpose. What is here is the roots a picker opens on, so the convention is visible
  * before an author has written a table — {@code ability.*} for what a thing can do, {@code state.*}
- * for what it is, {@code cooldown.*}, {@code event.*}, {@code cue.*}, {@code data.*} for numbers
- * passed by name, {@code input.*} for the bindings — and the handful of tags framework code reads
+ * for what it is, {@code cooldown.*}, {@code event.*}, {@code cue.*}, {@code data.*} for the tags
+ * Set By Caller numbers are passed under, {@code input.*} for the bindings — and the handful of tags framework code reads
  * or writes itself. Everything a game names is a table's business ({@code es_tags} assets), not
  * this class's; an add-on declares its own the same way from its own constructor.
  *
@@ -49,7 +49,7 @@ public final class EsGameplayTags {
         GameplayTags.define(COOLDOWN.name(), "An ability is on cooldown while its cooldown tag is held", SOURCE);
         GameplayTags.define(EVENT.name(), "Something that happened — sent to an ability system, may trigger abilities", SOURCE);
         GameplayTags.define(CUE.name(), "A cosmetic response — sound, effect, shake — addressed by tag", SOURCE);
-        GameplayTags.define(DATA.name(), "A number passed by name into an effect (SetByCaller)", SOURCE);
+        GameplayTags.define(DATA.name(), "The tag a number is passed into an effect under (SetByCaller)", SOURCE);
         GameplayTags.define(INPUT.name(), "An input binding an ability activates from", SOURCE);
         GameplayTags.define(EFFECT.name(), "What an effect is — for immunity, removal and stacking queries", SOURCE);
         GameplayTags.define(STATE_DEAD.name(), "Health reached zero", SOURCE);

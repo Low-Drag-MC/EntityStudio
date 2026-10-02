@@ -25,7 +25,8 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class BlendSpaceProviderContainer extends ResourceProviderContainer<BlendSpace> {
 
-    private final Map<UUID, Tuple<IResourcePath, BlendSpaceEditorView>> openedViews = Maps.newHashMap();
+    /** Static: a rename made through another container — the Asset Browser's — has to reach the tab this one opened. */
+    private static final Map<UUID, Tuple<IResourcePath, BlendSpaceEditorView>> OPENED_VIEWS = Maps.newHashMap();
 
     public BlendSpaceProviderContainer(IResourceProvider<BlendSpace> provider) {
         super(provider);
@@ -40,7 +41,7 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
     }
 
     protected void openForEdit(ResourceProviderContainer<BlendSpace> container, IResourcePath path) {
-        if (openedViews.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
+        if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
             return;   // already open: do not stack a second editor on one asset
         }
         BlendSpace space = resourceProvider.getResource(path);
@@ -55,15 +56,15 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         // the first sample's clip would preview on
         document.setPreviewSubject(PreviewSubjects.inferForSamples(path, document.clipRefs()));
         var view = new BlendSpaceEditorView(document, saved -> {
-            var opened = openedViews.get(uuid);
+            var opened = OPENED_VIEWS.get(uuid);
             var realPath = opened == null ? pathCache.get() : opened.getA();
             resourceProvider.addResource(realPath, saved);
             container.reloadSpecificResource(realPath);
         });
         view.setAssetPath(path);
-        view.addEventListener(UIEvents.ADDED, e -> openedViews.put(uuid, new Tuple<>(pathCache.get(), view)));
+        view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
-            var pair = openedViews.remove(uuid);
+            var pair = OPENED_VIEWS.remove(uuid);
             if (pair != null) {
                 pathCache.set(pair.getA());
             }
@@ -77,16 +78,17 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         }
     }
 
+    /**
+     * A rename — and its undo and redo — moves the sidecar record and carries the open tab along. Told before the old
+     * path is removed, which would otherwise forget the record before it had moved.
+     */
     @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        // the sidecar record first: LDLib2's rename is an add-then-remove, and the remove below
-        // would otherwise forget the record before it had moved
-        EditorMeta.rename(oldPath, newPath);
-        super.onRename(oldPath, newPath);
-        for (var opened : openedViews.values()) {
-            if (opened.getA().equals(oldPath)) {
-                opened.setA(newPath);
-                opened.getB().setAssetPath(newPath);
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
+        EditorMeta.rename(from, to);
+        for (var opened : OPENED_VIEWS.values()) {
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
             }
         }
     }

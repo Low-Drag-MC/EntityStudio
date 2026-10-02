@@ -2710,7 +2710,7 @@
   "kg.node.es_ability_should_respond_to_event.tooltip": "Gameplay 事件启动这个技能之前，带着该事件询问一次，即 Unreal 的 Should Ability Respond To Event。用“返回节点”作答：true 启动，false 拒绝。没有这个入口时，技能响应其触发器指定的所有事件。询问发生在技能的标签、消耗和冷却都已满足之后、这次施放尚未开始之时，所以只作答、别做其他事：不提交、不等待、不结束。流程走不到“返回节点”即为拒绝。",
   "kg.node.es_ability_should_respond_to_event.out.payload": "发出询问的事件——它的发起者、目标、双方的标签、数值等。",
   "es_ability_return": "返回节点",
-  "kg.node.es_ability_return.tooltip": "被询问的运行在这里给出答案，即 Unreal 的函数返回节点。只有“技能是否响应事件”会询问；在其他地方到达它不会回答任何人。",
+  "kg.node.es_ability_return.tooltip": "被询问的运行在这里给出答案，即 Unreal 的函数返回节点。以第一个到达的为准；与 Unreal 不同，流程不会在这里停下，Sequence 后面的引脚照样会跑——它后面别放有副作用的东西。只有“技能是否响应事件”会询问；在其他地方到达它不会回答任何人。",
   "es_ability_task": "技能任务",
   "es_target_data": "目标数据",
   "es_targeting": "瞄准",

@@ -24,7 +24,11 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class AbilityResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
 
-    private final Map<UUID, Tuple<IResourcePath, AbilityEditorView>> openedViews = Maps.newHashMap();
+    /**
+     * Static, as {@code InputAssetContainer}'s is: one asset is reachable from more than one container — the
+     * Resources panel's, the Asset Browser's — and a rename made through either has to reach the tab the other opened.
+     */
+    private static final Map<UUID, Tuple<IResourcePath, AbilityEditorView>> OPENED_VIEWS = Maps.newHashMap();
 
     public AbilityResourceProviderContainer(IResourceProvider<CompoundTag> provider) {
         super(provider);
@@ -39,7 +43,7 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
 
     /** Double-click-to-edit: decode the document, open the two-pane editor, wire save-back. */
     protected void openForEdit(ResourceProviderContainer<CompoundTag> container, IResourcePath path) {
-        if (openedViews.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
+        if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
             return;   // already open; do not stack a second editor on the same asset
         }
         var payload = resourceProvider.getResource(path);
@@ -50,19 +54,19 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
         AbilityDocument document = AbilityDocument.fromPayload(payload);
 
         var uuid = UUID.randomUUID();
-        // the path can change under us (rename); openedViews is the live answer, pathCache the last
+        // the path can change under us (rename); OPENED_VIEWS is the live answer, pathCache the last
         // known value for the window between construction and attachment
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         var view = new AbilityEditorView(document, saved -> {
-            var opened = openedViews.get(uuid);
+            var opened = OPENED_VIEWS.get(uuid);
             var realPath = opened == null ? pathCache.get() : opened.getA();
             resourceProvider.addResource(realPath, saved);
             container.reloadSpecificResource(realPath);
         });
         view.setAssetPath(path);
-        view.addEventListener(UIEvents.ADDED, e -> openedViews.put(uuid, new Tuple<>(pathCache.get(), view)));
+        view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
-            var pair = openedViews.remove(uuid);
+            var pair = OPENED_VIEWS.remove(uuid);
             if (pair != null) {
                 pathCache.set(pair.getA());
             }
@@ -78,13 +82,13 @@ public class AbilityResourceProviderContainer extends ResourceProviderContainer<
         }
     }
 
+    /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */
     @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        super.onRename(oldPath, newPath);
-        for (var opened : openedViews.values()) {
-            if (opened.getA().equals(oldPath)) {
-                opened.setA(newPath);
-                opened.getB().setAssetPath(newPath);
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
+        for (var opened : OPENED_VIEWS.values()) {
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
             }
         }
     }

@@ -156,13 +156,13 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
         return true;
     }
 
+    /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */
     @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        super.onRename(oldPath, newPath);
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
         for (var opened : OPEN_VIEWS.values()) {
-            if (opened.getA().equals(oldPath)) {
-                opened.setA(newPath);
-                opened.getB().setAssetPath(newPath);
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
             }
         }
     }

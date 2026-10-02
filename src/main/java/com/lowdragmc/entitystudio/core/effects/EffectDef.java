@@ -230,7 +230,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         }
 
         /**
-         * The same, for a period the author did not write as a number — one an ability sets by name,
+         * The same, for a period the author did not write as a number — one an ability sets under a tag,
          * or one read off an attribute.
          *
          * <p>⚠️ The codec has always round-tripped these; only the builder could not make one, so

@@ -161,7 +161,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Whether {@code event} should start this cast — {@link AbilityBody#shouldRespondToEvent}, asked before it
-     * begins. An answer that throws is a no, said once: an event that cannot be judged does not start anything.
+     * begins. A Java answer that throws is a no, said once: an event that cannot be judged does not start anything.
+     * A graph's never reaches here — its runner catches it, logs it and the body answers no.
      */
     public boolean shouldRespondToEvent(GameplayEventData event) {
         try {

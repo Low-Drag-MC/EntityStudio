@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
  * </pre>
  *
  * <ul>
- *   <li><b>raw</b> — what the ability set by name ({@value #DAMAGE_CALLER}), or, if it set nothing,
+ *   <li><b>raw</b> — what the ability set under the tag {@code damage} ({@link #DAMAGE_CALLER}), or, if it set nothing,
  *       the attacker's {@link AttributeSets#ATTACK_POWER} <b>as it was when the spec was made</b>.
  *       Snapshotted, because a hit is as strong as the swing that threw it: a buff that expires
  *       while the arrow is in the air must not weaken the arrow.</li>

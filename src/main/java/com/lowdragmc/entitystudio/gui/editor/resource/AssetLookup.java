@@ -111,6 +111,11 @@ public final class AssetLookup {
         return assetName(ref);
     }
 
+    /** The same for a path in hand — what a tab's title asks every frame, without writing the path out to parse it back. */
+    public static String displayName(IResourcePath path) {
+        return stripAssetTypeSuffix(path.getResourceName());
+    }
+
     /**
      * The name an asset's own PATH spells — {@code cache/<uuid>/animation/idle.es_animation.nbt}
      * is {@code idle}, whoever else in the library is also called that.

@@ -590,7 +590,7 @@ public class BlendSpaceEditorView extends View {
 
     private Component tabName() {
         String name = assetPath == null ? document.name()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath.getPathWithType());
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         return Component.literal(dirty ? name + " *" : name);
     }
 }

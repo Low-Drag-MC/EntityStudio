@@ -32,8 +32,9 @@ import java.util.function.Supplier;
  */
 public class GameplayTagConfigurator extends ValueConfigurator<String> {
 
-    /** What the field's tooltip was last written for. */
+    /** What the field's tooltip was last written for, and at which version of the declared tags. */
     private String describedFor;
+    private int describedAt = -1;
     private final UIElement field;
 
     public GameplayTagConfigurator(String name, Supplier<String> supplier, Consumer<String> onUpdate,
@@ -109,10 +110,12 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
     @Override
     public void screenTick() {
         super.screenTick();
-        // the field says what the tag is for when hovered; rewritten only when the tag moves
+        // the field says what the tag is for when hovered; rewritten when the tag moves, or when a table declared
+        // it or changed its comment
         String tag = getValue() == null ? "" : getValue();
-        if (!Objects.equals(describedFor, tag)) {
+        if (!Objects.equals(describedFor, tag) || describedAt != GameplayTags.version()) {
             describedFor = tag;
+            describedAt = GameplayTags.version();
             field.style(style -> style.tooltips(describe(tag)));
         }
     }
@@ -131,18 +134,19 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
      */
     public static Component describe(String name) {
         if (name.isEmpty()) {
-            return Component.literal("<none>");
+            return Component.translatable("es.tag_picker.none");
         }
         GameplayTag tag = GameplayTags.lookup(name);
         if (tag == null || !tag.isRegistered()) {
-            return Component.literal(name + "  (undeclared)");
+            return Component.translatable("es.tag_picker.undeclared", name);
         }
         return Component.literal(tag.comment().isEmpty() ? name : name + "  — " + tag.comment());
     }
 
     /**
-     * What the picker lists for a typed word, by name: the declared tags holding it and every tag above them, then
-     * the word itself when it is a well-formed tag nobody declared.
+     * What the picker's search lists for a typed word, by name — the same two answers its popup builds its rows from:
+     * the word itself first when it is a well-formed tag nobody declared, then the declared tags holding it and every
+     * tag above them.
      */
     public static List<String> search(String word) {
         String wanted = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
@@ -150,12 +154,12 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
         if (wanted.isEmpty()) {
             return found;
         }
-        for (GameplayTag tag : GameplayTagPicker.matching(wanted)) {
-            found.add(tag.name());
-        }
         String undeclared = GameplayTagPicker.undeclared(wanted);
         if (undeclared != null) {
             found.add(undeclared);
+        }
+        for (GameplayTag tag : GameplayTagPicker.matching(wanted)) {
+            found.add(tag.name());
         }
         return found;
     }

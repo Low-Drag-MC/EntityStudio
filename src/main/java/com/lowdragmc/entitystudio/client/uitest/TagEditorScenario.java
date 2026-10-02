@@ -133,6 +133,21 @@ public class TagEditorScenario implements UIScenario {
                         String tab = EsUiTest.tabText(ctx, view(ctx));
                         ctx.log("tab: '" + tab + "'");
                         return tab.equals(TABLE_RENAMED);
+                    })
+                    // ⚠️ the undo and the redo move the file too, and went round the hook the rename tells the tab by
+                    .step("undo the rename", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .settleMs(300)
+                    .check("the tab goes back to the old name", ctx -> {
+                        String tab = EsUiTest.tabText(ctx, view(ctx));
+                        ctx.log("tab: '" + tab + "'");
+                        return tab.equals(TABLE_NAME);
+                    })
+                    .step("and redo it", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                    .settleMs(300)
+                    .check("the tab follows it again", ctx -> {
+                        String tab = EsUiTest.tabText(ctx, view(ctx));
+                        ctx.log("tab: '" + tab + "'");
+                        return tab.equals(TABLE_RENAMED);
                     });
         });
 
@@ -275,8 +290,9 @@ public class TagEditorScenario implements UIScenario {
             EsUiTest.doubleClick(g, "choose None", EsUiTest.at("#es_tag_pick_none"));
             g.settleMs(400)
                     .check("None empties it: the row goes", ctx -> {
-                        ctx.log("montage tags: " + document(ctx).tags());
-                        return document(ctx).tags().isEmpty();
+                        int rows = pickers(containerRow(ctx)).size();
+                        ctx.log("montage tags: " + document(ctx).tags() + ", rows: " + rows);
+                        return document(ctx).tags().isEmpty() && rows == 0;
                     });
         });
 
@@ -331,12 +347,8 @@ public class TagEditorScenario implements UIScenario {
     }
 
     /**
-     * What the picker answers for a word.
-     *
-     * <p>⚠️ Asked of a picker built here rather than one found in the tab: the declaration rows do
-     * not have one any more, on purpose (a name is typed into this table, not chosen from it), and
-     * the montage group below covers a picker that is really on screen. This is the production
-     * class running its production search.
+     * What the picker's search answers for a word — the two answers its popup builds its rows from
+     * ({@code GameplayTagConfigurator.search}); the montage group below drives the popup itself.
      */
     private static List<String> pickerSearch(TestContext ctx, String word) {
         return GameplayTagConfigurator.search(word);

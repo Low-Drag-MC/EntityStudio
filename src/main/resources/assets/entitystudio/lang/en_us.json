@@ -2722,7 +2722,7 @@
   "kg.node.es_ability_should_respond_to_event.tooltip": "Asked before a gameplay event starts this ability, with the event - Unreal's Should Ability Respond To Event. Answer with a Return Node: true starts it, false refuses. Without this entry the ability responds to every event its triggers name. It is asked once the ability's tags, cost and cooldown are found met, of a cast that has not begun, so answer and do nothing else: no commit, no wait, no end. A flow that reaches no Return Node refuses.",
   "kg.node.es_ability_should_respond_to_event.out.payload": "The event asking - its instigator, its target, their tags, its magnitude and the rest.",
   "es_ability_return": "Return Node",
-  "kg.node.es_ability_return.tooltip": "Where a run that is asked something gives its answer - Unreal's function result node. Only Should Ability Respond To Event asks; reached anywhere else it answers nobody.",
+  "kg.node.es_ability_return.tooltip": "Where a run that is asked something gives its answer - Unreal's function result node. The first one reached answers; unlike Unreal's, the flow is not stopped, so a Sequence's later pins still run - put nothing with an effect after it. Only Should Ability Respond To Event asks; reached anywhere else it answers nobody.",
   "es_ability_task": "Ability Tasks",
   "es_target_data": "Target Data",
   "es_targeting": "Targeting",

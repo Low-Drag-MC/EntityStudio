@@ -6,7 +6,9 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -31,8 +33,13 @@ public class BlueprintRefConfigurator extends AssetRefConfigurator<CompoundTag> 
     }
 
     @Override
+    protected List<ResourceLocation> builtIns() {
+        return BuiltInBlueprints.ids();
+    }
+
+    @Override
     protected void showSelectorDialog(UIEvent event) {
-        showLibraryOrBuiltIns(event, BuiltInBlueprints.ids(), Icons.NODE,
+        showLibraryOrBuiltIns(event, builtIns(), Icons.NODE,
                 Component.translatable("es.abp.blueprint.browse"),
                 Component.translatable("es.abp.blueprint.built_in"));
     }

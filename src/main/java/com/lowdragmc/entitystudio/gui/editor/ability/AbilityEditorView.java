@@ -152,7 +152,7 @@ public class AbilityEditorView extends View {
      */
     private net.minecraft.network.chat.Component tabName() {
         String name = assetPath == null ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
-                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath.getPathWithType());
+                : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);
         return net.minecraft.network.chat.Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 

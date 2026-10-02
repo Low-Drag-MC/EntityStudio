@@ -164,6 +164,7 @@ public final class EsAbilityGraphNodes {
 
     /**
      * <b>Return Node</b> — where a run that is asked something gives its answer: Unreal's function result node.
+     * The first one reached answers; unlike Unreal's, the flow is not stopped there (see {@link ScriptAnswer}).
      * Reached anywhere else it answers nobody, and says so once.
      */
     @NodeAttribute(name = "es_ability_return", group = GROUP, graphTypes = EsAbilityGraph.class)

@@ -302,16 +302,17 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
 
     // ------------------------------------------------------------------ rename
 
+    /**
+     * A rename — and its undo and redo — moves the sidecar record and carries the open tab along. Told before the old
+     * path is removed, which would otherwise forget the record before it had moved.
+     */
     @Override
-    protected void onRename(IResourcePath oldPath, IResourcePath newPath) {
-        // the sidecar record first: LDLib2's rename is an add-then-remove, and the remove below
-        // would otherwise forget the record before it had moved
-        EditorMeta.rename(oldPath, newPath);
-        super.onRename(oldPath, newPath);
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
+        EditorMeta.rename(from, to);
         for (var opened : OPEN_VIEWS.values()) {
-            if (opened.getA().equals(oldPath)) {
-                opened.setA(newPath);
-                opened.getB().setAssetPath(newPath);
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
             }
         }
     }

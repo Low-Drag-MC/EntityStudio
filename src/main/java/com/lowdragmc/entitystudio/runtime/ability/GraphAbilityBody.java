@@ -72,7 +72,12 @@ public final class GraphAbilityBody implements AbilityBody {
         runner.execute(run.context(null), activateEntries);
     }
 
-    /** Every event, without the entry; with it, what its {@code Return Node} said — no, if it said nothing. */
+    /**
+     * Every event, without the entry; with it, what its first {@code Return Node} said — no, if it said nothing.
+     *
+     * <p>⚠️ No, too, when the run failed, whatever it answered first: a node that throws disables the runner (it logs
+     * the failure itself), and an activation started on a disabled runner would run nothing and never end.
+     */
     @Override
     public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
         if (respondEntries.isEmpty()) {
@@ -80,7 +85,7 @@ public final class GraphAbilityBody implements AbilityBody {
         }
         ScriptAnswer answer = new ScriptAnswer(payload);
         runner.executeNow(run.context(answer), respondEntries);
-        return answer.yes();
+        return answer.yes() && !runner.hasFailed();
     }
 
     /**

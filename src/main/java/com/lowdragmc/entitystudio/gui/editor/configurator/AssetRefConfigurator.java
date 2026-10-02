@@ -229,6 +229,40 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
     }
 
     /**
+     * A pasted reference is taken only when it is one of this kind's — an entry of this library, an id {@link #builtIns}
+     * names, or none. Copy hands over any row's text as a String, and a tag or a material pasted here would otherwise
+     * be saved as a reference nothing resolves.
+     */
+    @Override
+    protected void onPaste(String pasted) {
+        if (pasted != null && accepts(pasted)) {
+            super.onPaste(pasted);
+        }
+    }
+
+    private boolean accepts(String ref) {
+        if (ref.isEmpty()) {
+            return true;
+        }
+        IResourcePath path = IResourcePath.parse(ref);
+        if (path != null) {
+            for (var entry : assetResource.getResourceInstance().listAllResourceEntries()) {
+                if (entry.path().equals(path)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(ref);
+        return id != null && builtIns().contains(id);
+    }
+
+    /** The ids registered in Java this row also takes, beside the library's entries — none, unless a kind has some. */
+    protected List<ResourceLocation> builtIns() {
+        return List.of();
+    }
+
+    /**
      * Opens the library's selector.
      *
      * <p>Protected so a kind whose values do not all come from the library can offer the others

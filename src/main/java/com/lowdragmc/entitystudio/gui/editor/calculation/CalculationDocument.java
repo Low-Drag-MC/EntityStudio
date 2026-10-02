@@ -175,7 +175,8 @@ public class CalculationDocument implements IConfigurable {
     private ConfiguratorGroup captureRow(java.util.function.Supplier<AttributeCapture> get,
                                          Consumer<AttributeCapture> set) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.calculation.capture_row", false);
-        Consumer<AttributeCapture> write = changed(set);
+        // the list's own update marks the document changed
+        Consumer<AttributeCapture> write = set;
         group.addConfigurators(new AttributeConfigurator("es.effect.capture_attribute",
                 () -> get.get().attribute().id(),
                 id -> write.accept(new AttributeCapture(
