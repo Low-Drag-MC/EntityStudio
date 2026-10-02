@@ -838,6 +838,38 @@ class IKNodesTest {
     }
 
     /**
+     * ⭐ <b>The snow sword's shape: the foot is its own IK goal, and the shin carries it.</b> A goal written into it in
+     * the rig's space (Stride Warping, Foot Placement) leaves its own offset from the shin off the bind's; the solve
+     * puts the shin's bind tail on the goal, and the foot has to go there with it. Left alone it hung off the solved
+     * shin by the offset it was written at, short of its goal.
+     */
+    @Test
+    void legIKPutsAFootTheShinCarriesOnItsGoal() {
+        Rig rig = Rig.carriedFoot();
+        // the foot pulled in 0.2 towards the knee and 0.1 forward, as a shortened stride writes it; the shin 5° about X
+        // so the bend has a side
+        Clip shortened = rig.clip(
+                track("foot", TrackPath.TRANSLATION, 0f, -0.3f, 0.1f),
+                track("shin", TrackPath.ROTATION, 0.04361939f, 0f, 0f, 0.99904822f));
+        Graph control = new Graph(rig, shortened);
+        Vector3f goal = rig.position(control.pose(), "foot");
+
+        Graph g = new Graph(rig, shortened);
+        LegIKDefinition leg = new LegIKDefinition();
+        leg.ikFootBone = BoneName.of("foot");
+        leg.fkFootBone = BoneName.of("foot");
+        leg.lowerBone = BoneName.of("shin");
+        leg.enableKneeTwistCorrection = false;
+        g.legIK(Map.of(), leg);
+        ModelPose pose = g.pose();
+        Vector3f tail = pose.matrix(rig.skeleton.indexOf("shin")).transformPosition(new Vector3f(0f, -0.5f, 0f));
+        assertVector(goal.x, goal.y, goal.z, tail, "the shin's tail is on the goal");
+        assertVector(goal.x, goal.y, goal.z, rig.position(pose, "foot"), "and so is the foot");
+        assertEquals(0.5f, rig.position(pose, "foot").distance(rig.position(pose, "shin")), EPS,
+                "hanging off the shin at its own length again");
+    }
+
+    /**
      * ⭐ hf_man's shape again: with no foot bone there is no knee twist correction, whatever the
      * definition says. The correction turns the leg about hip→foot until the FK foot faces the way
      * the IK foot does; here the "FK foot" is the shin and the "IK foot" a marker facing wherever
@@ -1030,6 +1062,16 @@ class IKNodesTest {
             bind.setTranslation(0, 0f, 1f, 0f);
             bind.setTranslation(2, 0f, -0.5f, 0f);
             bind.setTranslation(3, 0f, -1f, 0f);
+            return new Rig(new Skeleton(joints, bind));
+        }
+
+        /** The snow sword's shape: root (0,1,0) → thigh → shin → foot, the foot at the shin's tail and nothing below it. */
+        static Rig carriedFoot() {
+            Joint[] joints = {new Joint("root", -1), new Joint("thigh", 0), new Joint("shin", 1), new Joint("foot", 2)};
+            LocalPose bind = new LocalPose(joints.length);
+            bind.setTranslation(0, 0f, 1f, 0f);
+            bind.setTranslation(2, 0f, -0.5f, 0f);
+            bind.setTranslation(3, 0f, -0.5f, 0f);
             return new Rig(new Skeleton(joints, bind));
         }
 

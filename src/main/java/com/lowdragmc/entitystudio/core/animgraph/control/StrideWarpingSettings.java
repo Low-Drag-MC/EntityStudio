@@ -18,10 +18,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *
  * <p>⚠️ In Graph mode that ratio is <b>the body's speed over the animation's own root motion
  * speed</b>, so a clip with no root motion has nothing to divide by and the node holds at 1 (see
- * {@link #minRootMotionSpeedThreshold} and {@link #disableIfMissingRootMotion}). Every walk in this
- * project so far is authored in place and carried by the mover, which is exactly that case — doc 36
- * §9.7 records it as the reason the feet slide today. Manual mode, where the author drives
- * {@code strideScale} from a curve or a variable, works on those clips.
+ * {@link #minRootMotionSpeedThreshold} and {@link #disableIfMissingRootMotion}). The hf_man and spider
+ * walks are authored in place and carried by the mover, which is exactly that case (doc 36 §9.7), so
+ * they use Manual mode, where the author drives {@code strideScale} from a curve or a variable. A walk
+ * authored travelling, with its root motion enabled, works in Graph mode under any root motion mode —
+ * the snow sword's (doc 36 §9.18) — and its stride direction is then the travel's, not the pin's.
  *
  * <p>Distances are in model units, Unreal's centimetres divided by a hundred.
  */

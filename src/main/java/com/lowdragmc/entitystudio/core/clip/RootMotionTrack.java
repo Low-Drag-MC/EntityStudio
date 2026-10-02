@@ -19,7 +19,9 @@ import org.joml.Vector3f;
  * {@link #deltaYawBetween} — the displacement in the root's own heading, as Unreal extracts it;
  * {@link #deltaBetween} is the same in the clip's space, for whoever draws or measures the path.
  *
- * <p><b>The yaw curve is null for a clip that never turns</b>, and only for that. Splitting the
+ * <p><b>The yaw curve is null for a clip that never turns</b>, or whose source keeps the turn in the
+ * pose ({@code ImportSettings.extractRootMotionTurn} off: a hips root twisting under a fixed facing,
+ * which is pose and not a turn). Splitting the
  * heading out is a swing-twist decomposition about the MODEL's up axis, which is not the joint's
  * local Y — a Mixamo rig hangs its Hips under a Z-up Armature, so a naive local-Y split removes
  * whatever rest offset the rig carries and visibly breaks the pose. {@code GltfImporter.extractHeading}

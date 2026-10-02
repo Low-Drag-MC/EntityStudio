@@ -256,16 +256,18 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      */
     private void contributeRootMotion(AnimGraphInstance instance, State s, float weight,
                                       float prevPhase, float phase) {
-        if (!instance.rootMotionMode().drivesOwner()) {
-            return;
-        }
+        // the sequence player's rule: every sample under a mode that drives the owner, else the samples
+        // whose own Enable Root Motion is on (Unreal's HasRootMotion) — for a Stride Warping in Graph
+        // mode to read; whether the owner takes it is AnimGraphInstance.consumeRootMotion's call
+        boolean drives = instance.rootMotionMode().drivesOwner();
         boolean wrapped = phase < prevPhase;
         float to = wrapped ? phase + 1f : phase;
         Vector3f delta = new Vector3f();
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
             float share = s.weights[i];
-            if (clip == null || share < RELEVANCY_EPS || clip.rootMotion() == null) {
+            if (clip == null || share < RELEVANCY_EPS || clip.rootMotion() == null
+                    || !(drives || clip.enableRootMotion())) {
                 continue;
             }
             RootMotionTrack motion = clip.rootMotion();

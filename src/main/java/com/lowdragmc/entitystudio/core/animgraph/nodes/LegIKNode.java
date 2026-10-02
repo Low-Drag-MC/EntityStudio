@@ -64,6 +64,12 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
         Vector3f[] scale = new Vector3f[0];
         final Vector3f ikFootPos = new Vector3f();
         final Quaternionf ikFootRot = new Quaternionf();
+        final Vector3f ikFootScale = new Vector3f(1f, 1f, 1f);
+        /**
+         * Whether the marker the virtual foot is measured from hangs off the leg's own lower bone — a foot that is its
+         * own IK goal (the snow sword's), where hf_man's marker is the pelvis's sibling. See {@code evaluateSkeletalControl}.
+         */
+        boolean markerCarried;
         final IKChain ikChain = new IKChain();
         float twistOffsetDegrees;
         boolean modified;
@@ -148,6 +154,8 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
                     Math.max(def.numBonesInLimb, 1), state.m, state.m2, state.scratch);
             // at least three joints — hip, knee and foot — or the leg is dropped (.cpp:889)
             leg.numBones = resolved && leg.ikFoot.isValid() && leg.chain.count >= 3 ? leg.chain.count : 0;
+            leg.markerCarried = leg.numBones > 0 && leg.chain.footIsVirtual
+                    && skeleton.joint(leg.chain.marker).parent() == leg.chain.lower();
             if (leg.pos.length < leg.numBones) {
                 leg.pos = vectors(leg.numBones);
                 leg.rot = new Quaternionf[leg.numBones];
@@ -218,12 +226,20 @@ public final class LegIKNode extends SkeletalControlNode<LegIKNode.Bound> {
                     }
                 }
             }
+            // ⚠️ A marker the lower bone carries is the foot itself, and whatever wrote it as a goal (Stride Warping,
+            // Foot Placement) wrote it in the rig's space, so its own offset from the shin no longer is the bind's. The
+            // solve puts the shin's bind tail on the goal; left as it was, the foot hangs off that tail by the offset it
+            // was written at — short of its goal, by as much as the warp shortened the leg. So it goes on the solved
+            // tail, with the goal's rotation, which is what Unreal's FK foot takes from its IK foot.
+            if (leg.markerCarried) {
+                out.add(leg.chain.marker).translationRotateScale(leg.pos[0], leg.ikFootRot, leg.ikFootScale);
+            }
         }
     }
 
     /** {@code FAnimLegIKData::InitializeTransforms}: the IK foot and the FK leg out of the pose. */
     private static void initializeTransforms(Leg leg, ModelPose model) {
-        decompose(model.matrix(leg.ikFoot.index()), leg.ikFootPos, leg.ikFootRot, null);
+        decompose(model.matrix(leg.ikFoot.index()), leg.ikFootPos, leg.ikFootRot, leg.ikFootScale);
         for (int i = 0; i < leg.numBones; i++) {
             int joint = leg.chain.joint(i);
             if (joint >= 0) {

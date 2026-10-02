@@ -1838,7 +1838,7 @@
   "es.warping_vector.vector": "Direction",
   "es.warping_vector.vector.tips": "The direction itself, in the space above. It is normalised when read, so only its heading matters.",
   "es.stride_warping.mode": "Mode",
-  "es.stride_warping.mode.tips": "Where the stride scale comes from - Unreal's EWarpingEvaluationMode. Manual takes the Stride Scale pin. Graph divides the Locomotion Speed pin by the animation's own root motion speed, so a clip with no root motion cannot be warped that way.",
+  "es.stride_warping.mode.tips": "Where the stride scale comes from - Unreal's EWarpingEvaluationMode. Manual takes the Stride Scale pin. Graph divides the Locomotion Speed pin by the animation's own root motion speed, and strides the way that root motion goes instead of along the Stride Direction pin. A clip has to travel, with Enable Root Motion on, to be warped that way.",
   "es.stride_warping.mode.Manual": "Manual",
   "es.stride_warping.mode.Graph": "Graph",
   "es.stride_warping.pelvis_bone": "Pelvis Bone",

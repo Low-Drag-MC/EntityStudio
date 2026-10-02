@@ -388,6 +388,47 @@ public class AnimationLayerTest {
         assertEquals(2f, motion[0], EPS);
     }
 
+    /**
+     * ⭐ <b>A layer's travel goes by the layer's own mode</b>, as Unreal consumes each linked instance by its own
+     * ({@code SkeletalMeshComponent.cpp:4532-4536}) — whatever the graph that linked it is set to. The graph still
+     * hands it on for the nodes above to read, under any mode.
+     */
+    @Test
+    void aLinkedLayersTravelGoesByTheLayersOwnMode() {
+        float[] motion = new float[4];
+
+        AnimGraphInstance driving = linkedTravel(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
+        driving.update(1f);
+        assertTrue(driving.consumeRootMotion(motion), "a layer that drives the owner moves it under a host that does not");
+        assertEquals(2f, motion[0], EPS);
+
+        AnimGraphInstance keeping = linkedTravel(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        keeping.update(1f);
+        keeping.peekRootMotion(motion);
+        assertEquals(2f, motion[0], EPS, "the graph has the layer's travel");
+        assertFalse(keeping.consumeRootMotion(motion), "but a layer keeping it in its pose does not move the owner too");
+    }
+
+    /** A host set to {@code hostMode} linking a full-body layer of {@link #travelClip} set to {@code layerMode}. */
+    private static AnimGraphInstance linkedTravel(RootMotionMode hostMode, RootMotionMode layerMode) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode call = g.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "UpperBody"));
+        g.wire(call, "pose", out, "result");
+        g.layer("UpperBody", passthroughLayerBody(), "Base");
+        GB overlay = new GB(IRGraph.ANIMGRAPH);
+        overlay.add(NodeTypeIds.OUTPUT_POSE);
+        overlay.layer("UpperBody", fullBodyLayerBody("travel"), "Base");
+        AnimGraphInstance host = instance(g.build().withRootMotionMode(hostMode));
+        // root motion enabled, so a layer keeping it in its pose still hands it on (Unreal's HasRootMotion)
+        AnimGraphInstance impl = AnimGraphBinding.bind(compileOk(overlay.build().withRootMotionMode(layerMode)),
+                SKELETON, resolver(travelClip().withRootMotionEnabled(true))).newInstance();
+        assertEquals(1, host.linkLayers(impl));
+        return host;
+    }
+
     private static IRGraph withEverythingRootMotion(IRGraph ir) {
         return ir.withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
     }

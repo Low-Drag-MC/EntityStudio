@@ -344,15 +344,19 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Feeds this player's share of the frame's root motion to the instance — but only when the
-     * blueprint's mode says this animation's motion drives the owner. The weight is the one this
-     * node was updated with, which is exactly its share of the final pose (see
+     * Feeds this player's share of the frame's root motion to the instance. Under a mode that drives
+     * the owner, every clip's (the graph-wide rule, as before). Under the others, a clip whose own
+     * {@link Clip#enableRootMotion} is on: Unreal samples a root motion delta into the pose's attributes
+     * for every sequence that has root motion enabled, whatever the mode ({@code HasRootMotion},
+     * {@code AnimSequence.cpp:1702-1712}), so the warping nodes downstream can read it — and the mode
+     * decides only whether the owner takes it ({@code AnimGraphInstance.consumeRootMotion}). The
+     * weight is the one this node was updated with, which is exactly its share of the final pose (see
      * {@code AnimGraphInstance.accumulateRootMotion}).
      */
     private void contributeRootMotion(AnimGraphInstance instance, Clip clip, boolean loop,
                                       float prev, float raw, float weight) {
         RootMotionTrack motion = clip.rootMotion();
-        if (motion == null || !instance.rootMotionMode().drivesOwner()) {
+        if (motion == null || !(clip.enableRootMotion() || instance.rootMotionMode().drivesOwner())) {
             return;
         }
         // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a

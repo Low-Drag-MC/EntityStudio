@@ -153,8 +153,18 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * over the players that ran is the same weighted average the poses get — and a branch pruned
      * below {@link AnimNode#RELEVANCY_EPS} never runs, so it contributes nothing without a special
      * case. Cleared at the start of every update; the host drains it after.
+     *
+     * <p>Filled under every {@link RootMotionMode}, as Unreal's root motion attribute is: what the
+     * mode decides is whether the host gets it ({@link #drivenRootMotion}), not whether the nodes
+     * that warp the pose by it can read it ({@link #peekRootMotion}).
      */
     private final float[] rootMotion = new float[4];
+    /**
+     * The share of {@link #rootMotion} the owner takes ({@link #consumeRootMotion}): what players added under a mode
+     * that drives it, warped with it. Decided per instance as it is added, so a linked layer's travel goes by the
+     * layer's own mode however the graph that linked it is set.
+     */
+    private final float[] drivenRootMotion = new float[4];
     /**
      * Sync groups (design doc 06 §7). The GROUP owns the phase, not the leader: each frame it
      * advances by {@code dt / leaderDuration} and every member maps that one normalized phase onto
@@ -545,26 +555,43 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return binding.graph().rootMotionMode();
     }
 
-    /** Adds one player's contribution, pre-scaled by the weight it was updated with. */
+    /**
+     * Adds one player's contribution, pre-scaled by the weight it was updated with — to what the warping nodes read
+     * whatever the mode, and to what the owner takes only under a mode that drives it: this instance's own, which for
+     * a linked layer is the layer's, as Unreal consumes each linked instance by its own mode
+     * ({@code SkeletalMeshComponent.cpp:4532-4536}).
+     */
     public void accumulateRootMotion(float weight, float dx, float dy, float dz, float dyaw) {
         rootMotion[0] += dx * weight;
         rootMotion[1] += dy * weight;
         rootMotion[2] += dz * weight;
         rootMotion[3] += dyaw * weight;
+        if (rootMotionMode().drivesOwner()) {
+            drivenRootMotion[0] += dx * weight;
+            drivenRootMotion[1] += dy * weight;
+            drivenRootMotion[2] += dz * weight;
+            drivenRootMotion[3] += dyaw * weight;
+        }
     }
 
     /**
      * Hands out the root motion of the last update into {@code dest} ({@code [dx, dy, dz, dyaw]})
      * and clears it, so a host that skips a frame cannot apply the same displacement twice.
      *
+     * <p>⚠️ <b>Only what was added under a mode that drives the owner</b> ({@link #drivenRootMotion}). The players
+     * add their travel to the graph whatever the mode, which is Unreal's root motion attribute
+     * ({@code AnimSequence.cpp:1702-1712}): the warping nodes read that ({@link #peekRootMotion}) under every mode,
+     * and only this decides whether the body moves by it.
+     *
      * @return true when there was anything to apply
      */
     public boolean consumeRootMotion(float[] dest) {
         boolean any = false;
         for (int i = 0; i < 4; i++) {
-            dest[i] = rootMotion[i];
-            any |= rootMotion[i] != 0f;
+            dest[i] = drivenRootMotion[i];
+            any |= dest[i] != 0f;
             rootMotion[i] = 0f;
+            drivenRootMotion[i] = 0f;
         }
         return any;
     }
@@ -579,6 +606,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
+     * Turns {@code before} — what {@link #peekRootMotion} read before a branch updated — into what that branch added
+     * since, at full weight: the growth over {@code weight}, the weight the branch was updated with. Zero for a branch
+     * updated at no weight, which added nothing.
+     */
+    public void rootMotionSince(float[] before, float weight) {
+        for (int i = 0; i < 4; i++) {
+            before[i] = weight > AnimNode.RELEVANCY_EPS ? (rootMotion[i] - before[i]) / weight : 0f;
+        }
+    }
+
+    /**
      * The root motion of the last update multiplied by {@code factor} — Unreal's
      * {@code RootMotionProvider::OverrideRootMotion} as Stride Warping uses it
      * ({@code AnimNode_StrideWarping.cpp:224}), where a node that made the feet cover more ground
@@ -588,9 +626,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * alone, and the yaw here is that rotation.
      */
     public void scaleRootMotion(float factor) {
-        rootMotion[0] *= factor;
-        rootMotion[1] *= factor;
-        rootMotion[2] *= factor;
+        scaleTranslation(rootMotion, factor);
+        scaleTranslation(drivenRootMotion, factor);
+    }
+
+    private static void scaleTranslation(float[] motion, float factor) {
+        motion[0] *= factor;
+        motion[1] *= factor;
+        motion[2] *= factor;
     }
 
     /**
@@ -610,11 +653,16 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (radians == 0f) {
             return;
         }
+        rotateTranslation(rootMotion, axis, radians);
+        rotateTranslation(drivenRootMotion, axis, radians);
+    }
+
+    private static void rotateTranslation(float[] motion, org.joml.Vector3fc axis, float radians) {
         // Rodrigues by hand rather than a JOML call on a temporary: this runs inside the per-frame
         // evaluation, where the rule is that a frame allocates nothing (doc 08 §6).
-        float x = rootMotion[0];
-        float y = rootMotion[1];
-        float z = rootMotion[2];
+        float x = motion[0];
+        float y = motion[1];
+        float z = motion[2];
         float kx = axis.x();
         float ky = axis.y();
         float kz = axis.z();
@@ -622,9 +670,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         float sin = (float) Math.sin(radians);
         float dot = kx * x + ky * y + kz * z;
         float oneMinusCos = 1f - cos;
-        rootMotion[0] = x * cos + (ky * z - kz * y) * sin + kx * dot * oneMinusCos;
-        rootMotion[1] = y * cos + (kz * x - kx * z) * sin + ky * dot * oneMinusCos;
-        rootMotion[2] = z * cos + (kx * y - ky * x) * sin + kz * dot * oneMinusCos;
+        motion[0] = x * cos + (ky * z - kz * y) * sin + kx * dot * oneMinusCos;
+        motion[1] = y * cos + (kz * x - kx * z) * sin + ky * dot * oneMinusCos;
+        motion[2] = z * cos + (kx * y - ky * x) * sin + kz * dot * oneMinusCos;
     }
 
     /** Advances the graph: event graph, time, weights, transitions, value pins, event collection. */
@@ -794,6 +842,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         notifyQueue.reset();
         updatedLayerRootCount = 0;
         java.util.Arrays.fill(rootMotion, 0f);
+        java.util.Arrays.fill(drivenRootMotion, 0f);
         java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
         if (debugWeights != null) {
             // pruned branches are simply never recorded, so the array has to start from zero
@@ -1139,9 +1188,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         }
         linkedFrameOpen = false;
         endFrame();
+        // both halves, each as this layer decided it: the travel for the graph above's nodes, and the share its own
+        // mode gives the owner
         for (int i = 0; i < rootMotion.length; i++) {
             parent.rootMotion[i] += rootMotion[i];
+            parent.drivenRootMotion[i] += drivenRootMotion[i];
             rootMotion[i] = 0f;
+            drivenRootMotion[i] = 0f;
         }
         // a layer's state changes are hoisted so a host draining the top instance sees them; its
         // notifies are NOT — each instance dispatches its own, see dispatchNotifies

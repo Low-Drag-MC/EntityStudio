@@ -193,7 +193,88 @@ class StrideWarpingNodeTest {
         assertVector(-0.2f, 0f, -0.3f, g.position(pose, "ik_l"), "so the animation is left alone");
     }
 
-    /** ⚠️ Every locomotion clip in this project is authored in place: this is the case they hit. */
+    /**
+     * ⭐ <b>Under the default mode too.</b> Unreal samples a sequence's root motion into the pose's attributes whatever
+     * the blueprint's root motion mode ({@code AnimSequence.cpp:1702-1712}), and Graph mode reads it there; the mode
+     * decides only whether the body moves by it. Ours handed the graph only what drove the owner, so under Montages
+     * Only, the default and what every character here runs, Graph mode found nothing and held at 1.
+     */
+    @Test
+    void graphModeReadsTheAnimationsTravelUnderMontagesOnly() {
+        Graph g = new Graph(3f, 0f, -1f, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        g.strideWarping(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f));
+        g.pose();
+        ModelPose pose = g.pose();
+        assertEquals(2f, g.node().bound(g.instance).strideScale(), 0.05f, "six over three, as under Everything");
+        assertVector(-0.2f, 0f, -0.6f, g.position(pose, "ik_l"), "and the stride doubled with it");
+        assertFalse(g.instance.consumeRootMotion(new float[4]), "while none of it moves the owner");
+    }
+
+    /**
+     * Graph mode strides where the animation goes, whatever the direction pin says
+     * ({@code AnimNode_StrideWarping.cpp:116-122}): a clip travelling sideways is a stride across the body, which a
+     * stride along it has nothing to scale on. A four-way walk blended at 45° strides along its own diagonal.
+     */
+    @Test
+    void graphModeStridesAlongTheAnimationsOwnTravel() {
+        Graph sideways = new Graph(3f, 1f, 0f, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        sideways.strideWarping(with(SCALING_ONLY, "mode", "Graph", "pin.locomotionSpeed", 6f));
+        sideways.pose();
+        ModelPose pose = sideways.pose();
+        assertVector(1f, 0f, 0f, sideways.node().bound(sideways.instance).strideDirection(new Vector3f()),
+                "across the body, as the clip travels — not the pin's forward");
+        assertEquals(2f, sideways.node().bound(sideways.instance).strideScale(), 0.05f);
+        assertVector(-0.2f, 0f, -0.3f, sideways.position(pose, "ik_l"), "a forward stride has nothing across it");
+        assertVector(0.2f, 0f, 0.3f, sideways.position(pose, "ik_r"));
+
+        // ⚠️ the control: the same clip in Manual mode keeps the pin's forward, and doubles the forward stride
+        Graph manual = new Graph(3f, 1f, 0f, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        manual.strideWarping(with(SCALING_ONLY, "pin.strideScale", 2f));
+        assertVector(-0.2f, 0f, -0.6f, manual.position(manual.pose(), "ik_l"), "the pin's direction, scaled");
+    }
+
+    /**
+     * ⭐ <b>The travel of its own branch, at full weight</b> — Unreal's attribute as it reaches the node. A graph's
+     * travel is one sum weighted by everything above each player, so read whole, a warp under a blend that gives its
+     * branch half the pose read half the speed and doubled the stride (4 here, where the right answer is 2): every
+     * slot fading the walk out for a montage did that to the legs for as long as it faded.
+     */
+    @Test
+    void graphModeReadsItsOwnBranchAtFullWeight() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("Alpha", com.lowdragmc.entitystudio.core.animgraph.ir.VarType.FLOAT, 0.5f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode walking = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
+        Map<String, Object> options = new LinkedHashMap<>(with(SCALING_ONLY, "mode", "Graph",
+                "pin.locomotionSpeed", 6f));
+        options.put("pelvisBone", "hips");
+        options.put("feet", Graph.foot("l") + ";" + Graph.foot("r"));
+        IRNode warp = g.add(NodeTypeIds.STRIDE_WARPING, options);
+        IRNode standing = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "b"));
+        IRNode blend = g.add(NodeTypeIds.BLEND);
+        IRNode alpha = g.add(NodeTypeIds.VAR_GET, opts("var", "Alpha"));
+        g.wire(walking, "pose", warp, "source");
+        g.wire(standing, "pose", blend, "a");
+        g.wire(warp, "pose", blend, "b");
+        g.wire(alpha, "out", blend, "alpha");
+        g.wire(blend, "pose", out, "result");
+        CompileResult result = AnimGraphCompiler.compile(
+                g.build().withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING));
+        assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
+        Skeleton skeleton = rig();
+        Clip still = new Clip("b", 1f, true, new Track[0], Clip.NO_NOTIFIES, null);
+        AnimGraphInstance instance = AnimGraphBinding.bind(result.graph(), skeleton,
+                resolver(walker(3f, 0f, -1f), still)).newInstance();
+        LocalPose local = new LocalPose(skeleton.jointCount());
+        for (int i = 0; i < 2; i++) {
+            instance.update(DT);
+            instance.evaluate(local);
+        }
+        StrideWarpingNode node = instance.nodesOf(StrideWarpingNode.class).getFirst();
+        assertEquals(2f, node.bound(instance).strideScale(), 0.05f, "six over three, half the pose or not");
+    }
+
+    /** ⚠️ The hf_man and spider walks are authored in place: this is the case they hit. */
     @Test
     void graphModeOnAClipWithNoRootMotionDoesNothingAtAll() {
         Graph g = new Graph();   // no root motion track
@@ -255,6 +336,7 @@ class StrideWarpingNodeTest {
         final Clip clip;
         final IRNode out;
         final Matrix4f rigToWorld = new Matrix4f();
+        final RootMotionMode mode;
         IRNode last;
         AnimGraphInstance instance;
         private final LocalPose local;
@@ -266,7 +348,19 @@ class StrideWarpingNodeTest {
 
         /** {@code travelPerSecond} of root motion along the rig's forward, or none at 0. */
         Graph(float travelPerSecond) {
-            clip = travelPerSecond > 0f ? walker(travelPerSecond) : still();
+            this(travelPerSecond, 0f, -1f, RootMotionMode.ROOT_MOTION_FROM_EVERYTHING);
+        }
+
+        /**
+         * {@code travelPerSecond} along {@code (dx, 0, dz)}, under {@code mode} — under a mode that puts the travel
+         * back in the pose, locked to its spot and with its root motion enabled, as the snow sword's walks are: the
+         * assertions are about the feet, a root walking off would carry every bone with it, and a clip with root
+         * motion off hands the graph nothing under such a mode (Unreal's {@code HasRootMotion}).
+         */
+        Graph(float travelPerSecond, float dx, float dz, RootMotionMode mode) {
+            this.mode = mode;
+            Clip walking = travelPerSecond > 0f ? walker(travelPerSecond, dx, dz) : still();
+            clip = mode.keepsInPose() ? walking.withForceRootLock(true).withRootMotionEnabled(true) : walking;
             out = g.add(NodeTypeIds.OUTPUT_POSE);
             last = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
             local = new LocalPose(skeleton.jointCount());
@@ -308,10 +402,7 @@ class StrideWarpingNodeTest {
         void frame() {
             if (instance == null) {
                 g.wire(last, "pose", out, "result");
-                // ⚠️ the default mode is montages only, under which a graph-played clip contributes
-                // no root motion at all — and Graph mode is a ratio against exactly that
-                CompileResult result = AnimGraphCompiler.compile(
-                        g.build().withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING));
+                CompileResult result = AnimGraphCompiler.compile(g.build().withRootMotionMode(mode));
                 assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
                 instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(clip)).newInstance();
             }
@@ -348,10 +439,13 @@ class StrideWarpingNodeTest {
         return new Clip("a", 1f, true, new Track[0], Clip.NO_NOTIFIES, null);
     }
 
-    /** The same pose, with the root travelling {@code speed} blocks a second along {@code -z}. */
-    private static Clip walker(float speed) {
+    /**
+     * The same pose, with the root travelling {@code speed} blocks a second along {@code (dx, 0, dz)} at the hips'
+     * own height, as the importer lifts it — which is the height a lock holds.
+     */
+    private static Clip walker(float speed, float dx, float dz) {
         Track travel = new Track("hips", TrackPath.TRANSLATION, Interpolation.LINEAR,
-                new float[]{0f, 1f}, new float[]{0f, 0f, 0f, 0f, 0f, -speed});
+                new float[]{0f, 1f}, new float[]{0f, 1f, 0f, dx * speed, 1f, dz * speed});
         return new Clip("a", 1f, true, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, 1f));
     }
 

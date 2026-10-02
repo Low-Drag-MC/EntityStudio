@@ -123,6 +123,14 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
          * through a state transition has a full alpha and a falling weight.
          */
         float blendWeight;
+        /**
+         * <b>This branch's own root motion this update</b>, {@code [dx, dy, dz, dyaw]}, at full weight — Unreal's root
+         * motion attribute as it reaches this node. Taken as what the instance's travel grew by while the source
+         * updated, over {@link #blendWeight}: a graph's travel is one sum, weighted by everything above each player, so
+         * read whole it is diluted by every blend this node sits under (a slot fading its source out for a montage) and
+         * carries every branch beside it.
+         */
+        final float[] branchRootMotion = new float[4];
         float deltaSeconds;
         /** {@link #isValidToEvaluate} as of the last update. */
         boolean valid;
@@ -249,10 +257,12 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
 
     @Override
     protected final void updateNode(AnimGraphInstance instance, float weight, float dt) {
+        S s = state(instance);
+        instance.peekRootMotion(s.branchRootMotion);
         // the source runs whatever this node decides — Unreal's UpdateComponentPose_AnyThread is
         // unconditional (:75), and a control gated off must not freeze the animation below it
         source.update(instance, weight, dt);
-        S s = state(instance);
+        instance.rootMotionSince(s.branchRootMotion, weight);
         s.deltaSeconds = dt;
         s.blendWeight = weight;
         s.actualAlpha = 0f;

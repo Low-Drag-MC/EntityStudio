@@ -382,7 +382,6 @@ class RootMotionImportTest {
         }
     }
 
-    /** The yaw a pose's root is holding, through the same extraction the movers use. */
     /**
      * ⭐⭐ <b>The turn left in the pose</b> ({@link ImportSettings#extractRootMotionTurn} off, Unity's <i>Root
      * Transform Rotation: Bake Into Pose</i>): the travel still leaves, and the turn does not. The snow sword's hips
@@ -412,6 +411,7 @@ class RootMotionImportTest {
         }
     }
 
+    /** The yaw a pose's root is holding, through the same extraction the movers use. */
     private static float yawOf(LocalPose pose, int joint) {
         return RootMotionTrack.yawOf(pose.rx(joint), pose.ry(joint), pose.rz(joint), pose.rw(joint));
     }

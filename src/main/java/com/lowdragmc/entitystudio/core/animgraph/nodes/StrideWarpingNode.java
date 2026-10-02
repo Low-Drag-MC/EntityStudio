@@ -36,16 +36,20 @@ import java.util.List;
  * <ul>
  *   <li><b>Manual</b> — the {@code strideScale} pin, from a curve or a variable.</li>
  *   <li><b>Graph</b> — the {@code locomotionSpeed} pin over the animation's own root motion speed,
- *       and the warped root motion is written back so whatever consumes it downstream sees the
- *       stride that was actually taken.</li>
+ *       along the direction that root motion went (the direction pin is overridden, as Unreal's
+ *       {@code AnimNode_StrideWarping.cpp:116-122} does), and the warped root motion is written back
+ *       so whatever consumes it downstream sees the stride that was actually taken. The root motion
+ *       is there under every {@code RootMotionMode}, the default Montages Only included: the players
+ *       hand it to the graph whether or not the owner takes it, as Unreal samples it into the pose's
+ *       attributes for every sequence that has it.</li>
  * </ul>
  *
  * <p>⚠️ Graph mode divides by root motion, so a clip authored in place has nothing to divide by:
  * under {@link StrideWarpingSettings#minRootMotionSpeedThreshold} the scale snaps back to 1, and
- * with {@link StrideWarpingSettings#disableIfMissingRootMotion} the node does nothing at all. Every
- * locomotion clip in this project is authored in place and carried by the mover, so Manual mode with
- * a scale the graph computes (body speed over the clip's authored speed) is the mode that applies to
- * them — doc 36 §9.7.
+ * with {@link StrideWarpingSettings#disableIfMissingRootMotion} the node does nothing at all. The
+ * hf_man and spider walks are authored in place, so they use Manual mode with a scale the graph
+ * computes (body speed over the clip's authored speed) — doc 36 §9.7. The snow sword's walks travel,
+ * and use Graph mode.
  *
  * <p>Deviations from Unreal, all recorded in doc 36 §4: no debug draw (the gizmo draws it instead);
  * no actor-space vectors ({@code WarpingVectorMode}); the IK foot root bone is optional.
@@ -117,7 +121,9 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
 
         /** Readouts, for the gizmo and the tests. */
         float actualStrideScale = 1f;
-        final Vector3f strideDirectionCS = new Vector3f();
+        final Vector3f strideDirectionCS = new Vector3f(FORWARD_CS);
+        /** Last frame's {@link #strideDirectionCS} — Unreal's {@code PreviousStrideDirection}. */
+        final Vector3f previousStrideDirectionCS = new Vector3f(FORWARD_CS);
         final Vector3f pelvisOffset = new Vector3f();
         boolean warped;
 
@@ -194,6 +200,8 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
         s.pelvisSpring.reset();
         s.strideScaleState.reinitialize();
         s.actualStrideScale = 1f;
+        // Unreal's ActualStrideDirection = ForwardVector (AnimNode_StrideWarping.cpp:56)
+        s.strideDirectionCS.set(FORWARD_CS);
         s.pelvisOffset.set(0f, 0f, 0f);
         s.warped = false;
     }
@@ -251,9 +259,24 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
                 s.v0.set(DOWN_CS), s.gravityCS);
 
         // the stride direction, laid flat on the floor: (n × dir) × n
+        s.previousStrideDirectionCS.set(s.strideDirectionCS);
         strideDirection.eval(instance, s.strideDirectionCS);
         if (!IkMath.safeNormalize(s.strideDirectionCS)) {
             s.strideDirectionCS.set(FORWARD_CS);
+        }
+        boolean graphDriven = settings.mode == WarpingEvaluationMode.Graph;
+        float travelled = 0f;
+        if (graphDriven) {
+            // this branch's own travel, not the graph's: the graph's is diluted by every blend above
+            // this node and carries every branch beside it (SkeletalControlNode.State.branchRootMotion)
+            System.arraycopy(s.branchRootMotion, 0, s.rootMotion, 0, 4);
+            s.v1.set(s.rootMotion[0], s.rootMotion[1], s.rootMotion[2]);
+            travelled = s.v1.length();
+            // ⚠️ Graph mode overrides the pin with where this sub-graph's root motion went
+            // (AnimNode_StrideWarping.cpp:116-122): a four-way walk blended at 45° strides along
+            // its own diagonal, which a direction pin left at forward would not. A frame that went
+            // nowhere keeps last frame's (GetSafeNormal(…, PreviousStrideDirection))
+            s.strideDirectionCS.set(travelled > DELTA ? s.v1.div(travelled) : s.previousStrideDirectionCS);
         }
         if (settings.orientStrideDirectionUsingFloorNormal) {
             s.v1.set(s.floorNormalCS).cross(s.strideDirectionCS);
@@ -263,16 +286,14 @@ public final class StrideWarpingNode extends SkeletalControlNode<StrideWarpingNo
             }
         }
 
-        boolean graphDriven = settings.mode == WarpingEvaluationMode.Graph;
         float scale = strideScale.eval(instance);
         if (graphDriven) {
-            instance.peekRootMotion(s.rootMotion);
-            float travelled = (float) Math.sqrt(s.rootMotion[0] * s.rootMotion[0]
-                    + s.rootMotion[1] * s.rootMotion[1] + s.rootMotion[2] * s.rootMotion[2]);
             if (travelled <= 0f && settings.disableIfMissingRootMotion) {
                 return;   // nothing under this node carries root motion; leave the pose alone
             }
-            float rootMotionSpeed = dt > DELTA ? travelled / dt : 0f;
+            // over the update the travel was added in, which is the last one (s.deltaSeconds), not
+            // every update since the last evaluation
+            float rootMotionSpeed = s.deltaSeconds > DELTA ? travelled / s.deltaSeconds : 0f;
             // ⚠️ Divides by the animation's own speed, so below the threshold there is no ratio to
             // take and the scale goes back to 1 rather than to infinity
             scale = rootMotionSpeed <= settings.minRootMotionSpeedThreshold || rootMotionSpeed <= DELTA

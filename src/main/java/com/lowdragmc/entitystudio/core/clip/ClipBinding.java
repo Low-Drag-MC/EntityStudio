@@ -106,8 +106,10 @@ public final class ClipBinding {
     /**
      * <b>Holds the root joint of {@code pose} where {@code motion}'s first key has it</b> — a
      * {@link Clip#forceRootLock() locked} clip's root, as sampled: its position, height included, put at
-     * the first key's in model space. The horizontal and the heading are the first key's already (the
-     * importer leaves them there); the height is what a source that keeps it in the pose still moves.
+     * the first key's in model space. The horizontal is the first key's already (the importer leaves it
+     * there), and so is the heading when the importer lifted it; the height is what a source that keeps
+     * it in the pose still moves. A source that keeps the turn in the pose ({@code
+     * ImportSettings.extractRootMotionTurn} off) keeps it here too: only what was lifted can be held.
      */
     public void lockRoot(LocalPose pose, RootMotionTrack motion) {
         if (rootJoint < 0) {

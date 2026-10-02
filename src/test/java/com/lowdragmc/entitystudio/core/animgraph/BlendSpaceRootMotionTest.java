@@ -149,6 +149,32 @@ public class BlendSpaceRootMotionTest {
         assertEquals(0f, travel(instance, 0.1f, 10), EPS);
     }
 
+    /**
+     * ⭐ ...but the blend space still hands its blended travel to the graph, where a Stride Warping in Graph mode reads
+     * it — Unreal's root motion attribute, sampled whatever the mode ({@code AnimSequence.cpp:1702-1712}).
+     */
+    @Test
+    void montagesOnlyStillHandsTheBlendedTravelToTheGraph() {
+        AnimGraphInstance instance = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f).withRootMotionEnabled(true), walker("fast", 4f, 1f).withRootMotionEnabled(true));
+        setSpeed(instance, 50f);
+        instance.update(0f);
+        instance.update(0.1f);
+        float[] seen = new float[4];
+        instance.peekRootMotion(seen);
+        assertEquals(0.25f, seen[2], EPS, "a tenth of the blended 2.5 a cycle");
+        assertFalse(instance.consumeRootMotion(new float[4]), "none of it for the owner");
+
+        // a sample that leaves Enable Root Motion off hands the graph nothing — Unreal's HasRootMotion
+        AnimGraphInstance half = instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("slow", 1f, 1f), walker("fast", 4f, 1f).withRootMotionEnabled(true));
+        setSpeed(half, 50f);
+        half.update(0f);
+        half.update(0.1f);
+        half.peekRootMotion(seen);
+        assertEquals(0.2f, seen[2], EPS, "the fast half alone: 0.5 × 4 × 0.1");
+    }
+
     // ---- keeping it in the pose
 
     @Test

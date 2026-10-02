@@ -1826,7 +1826,7 @@
   "es.warping_vector.vector": "方向",
   "es.warping_vector.vector.tips": "方向本身，位于上方所选的空间中。读取时会归一化，所以只有朝向有意义。",
   "es.stride_warping.mode": "模式",
-  "es.stride_warping.mode.tips": "步幅缩放的来源，即 Unreal 的 EWarpingEvaluationMode。手动：取步幅缩放引脚。图表：用运动速度引脚除以动画自身的根运动速度，所以没有根运动的片段无法用这种方式扭曲。",
+  "es.stride_warping.mode.tips": "步幅缩放的来源，即 Unreal 的 EWarpingEvaluationMode。手动：取步幅缩放引脚。图表：用运动速度引脚除以动画自身的根运动速度，并沿根运动的方向缩放步幅，不看步幅方向引脚。片段必须带位移并开启「启用根运动」，才能用这种方式扭曲。",
   "es.stride_warping.mode.Manual": "手动",
   "es.stride_warping.mode.Graph": "图表",
   "es.stride_warping.pelvis_bone": "骨盆骨骼",

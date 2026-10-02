@@ -243,6 +243,33 @@ public class RootMotionTest {
     }
 
     /**
+     * ⭐ Montages Only keeps the travel from the owner, not from the graph: the nodes that warp the pose by it read it
+     * ({@link AnimGraphInstance#peekRootMotion}) as Unreal's read the root motion attribute every sequence with root
+     * motion enabled samples, whatever the mode ({@code HasRootMotion}, {@code AnimSequence.cpp:1702-1712}). A clip
+     * that leaves Enable Root Motion off hands it nothing, as Unreal's does not.
+     */
+    @Test
+    void montagesOnlyStillHandsTheTravelToTheGraph() {
+        AnimGraphInstance instance = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("walk", 2f, true).withRootMotionEnabled(true));
+        instance.update(0f);
+        instance.update(0.5f);
+        float[] seen = new float[4];
+        instance.peekRootMotion(seen);
+        assertEquals(1f, seen[2], EPS, "half a lap, there for the nodes");
+        float[] taken = new float[4];
+        assertFalse(instance.consumeRootMotion(taken), "and none of it for the owner");
+        assertEquals(0f, taken[2], EPS);
+
+        AnimGraphInstance off = instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY,
+                walker("walk", 2f, true));
+        off.update(0f);
+        off.update(0.5f);
+        off.peekRootMotion(seen);
+        assertEquals(0f, seen[2], EPS, "a clip with root motion off hands the graph nothing");
+    }
+
+    /**
      * ⚠️ A looping clip played Once and held at its end keeps its <b>last</b> frame's travel in the
      * pose — the frame the pose itself is sampled at. Put back at the clip's own wrap, the end read as
      * its first frame and the root jumped back to where the clip began: every Once jump and landing
