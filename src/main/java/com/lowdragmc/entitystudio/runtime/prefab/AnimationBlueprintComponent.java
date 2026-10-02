@@ -752,7 +752,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
          * <p>⚠️ Only when it was <b>interrupted</b>. A montage blending out because it reached its
          * end is a different thing: its travel is already clamped to the section edge and worth
          * nothing, but the automatic blend-out can begin before the section is over, and ending
-         * here would quietly shorten every attack that was never cut.
+         * here would quietly shorten every attack that was never cut. That is Mover's way — its sim-driven move
+         * carries the body to the montage's end through the automatic blend-out
+         * ({@code AnimRootMotionLayeredMove.cpp:409}) — where the character movement component's stops the travel
+         * there as well, the automatic blend-out being a {@code Stop} like any other.
          *
          * <p>⚠️⚠️ Unreal ends the travel here too — {@code Montage_IsPlaying} excludes an instance
          * that is blending out. Copying that literally was tried and reverted, because back then
@@ -765,12 +768,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (!interrupted || instance.instanceId() != carried) {
                 return;
             }
-            // ⚠️ FADED over the blend the cut asked for, not ended. The montage is still on screen
-            // for that long and must still own the body — Unreal's PhysWalking goes on skipping
-            // CalcVelocity while HasAnimRootMotion(), which a blending-out montage keeps true — so
-            // ending here hands the body to the movement keys mid-animation. What has to go is the
-            // travel's STRENGTH, on the same curve as the picture.
-            float fade = instance.blendTime();
+            // ⚠️ ENDED at the cut, while the picture blends out — Unreal's: stopping a montage clears it as the
+            // instance root motion comes from (FAnimMontageInstance::Stop → OnMontageInstanceStopped →
+            // ClearMontageInstanceReferences, AnimMontage.cpp:1599, AnimInstance.cpp:3696-3726), so the very next
+            // movement tick is the mode's, input and all. (Mover's montage proxy means to do the same and has it as a
+            // TODO, PlayMoverMontageCallbackProxy.cpp:124.) It used to fade the travel over the blend instead, on the
+            // belief that a blending-out montage still owns the body; the body then stood still for the blend under
+            // legs already walking (user report, 2026-10-02: 0.23 s at under 0.1 a second, walking out of a swing).
+            float fade = 0f;
             var mover = hostMover();
             if (mover == null) {
                 return;
