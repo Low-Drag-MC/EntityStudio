@@ -38,6 +38,14 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.EntryEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LegIKEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RowListOption;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode;
+import com.lowdragmc.entitystudio.core.animgraph.control.BoneAxis;
+import com.lowdragmc.entitystudio.core.animgraph.control.LegIKDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefinition;
+import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
+import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
@@ -161,7 +169,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *
  * <pre>
  * Blueprint   Locomotion machine → Slot → Output Pose
- *               Idle ⇄ Walk (four directions) ⇄ Run;  any of them → Jump → Fall → Land
+ *               Idle ⇄ Walk (four directions → Stride Warping → Leg IK) ⇄ Run;  any of them → Jump → Fall → Land
  * Montage     one per move — the charge two clips, its wind-up and its release; the block (start → loop, end;
  *             a hit back into the loop); the two parries; the knock back
  * Ability     one per move, started by the event its press sends; the block by its input id; three reactions
@@ -251,6 +259,23 @@ public final class SnowSwordExample {
     /** Whether the body is being asked to move — the request, not the body, which a montage also moves. */
     public static final String MOVING = "Moving";
     public static final String SPRINTING = "Sprinting";
+    /** How fast the body goes over the ground — what Stride Warping holds the walk's own speed against. */
+    public static final String LOCOMOTION_SPEED = "LocomotionSpeed";
+
+    // ---- the legs ----
+
+    /** The joint the legs hang from: the rig's root, its hips. */
+    public static final String PELVIS = "Root";
+
+    /**
+     * One leg: the foot, which hangs at the shin's tail and so is its own IK goal (the shape hf_man's IK markers
+     * have), the shin, and the thigh the leg hangs from.
+     */
+    public record Leg(String foot, String shin, String thigh) {
+    }
+
+    public static final List<Leg> LEGS = List.of(new Leg("Foot_L", "Xiaotui_L", "Datui_L"),
+            new Leg("Foot_R", "Xiaotui_R", "Datui_R"));
 
     // ---- the montages ----
 
@@ -527,8 +552,11 @@ public final class SnowSwordExample {
         if (clip == null || clip.forceRootLock()) {
             return ref;
         }
+        // and its root motion enabled, as an Unreal sequence's must be for its travel to reach a Stride Warping in Graph
+        // mode (HasRootMotion, AnimSequence.cpp:1702): the lock keeps that travel out of the pose, and the blueprint's
+        // mode keeps it off the body
         return CharacterExample.copiedFrom(ref, write(ClipResource.INSTANCE, folder, assetName,
-                clip.withForceRootLock(true)));
+                clip.withForceRootLock(true).withRootMotionEnabled(true)));
     }
 
     /**
@@ -575,6 +603,7 @@ public final class SnowSwordExample {
         CharacterExample.declare(blueprint, VarType.FLOAT, RUN_RATE, 1f);
         CharacterExample.declare(blueprint, VarType.BOOL, MOVING);
         CharacterExample.declare(blueprint, VarType.BOOL, SPRINTING);
+        CharacterExample.declare(blueprint, VarType.FLOAT, LOCOMOTION_SPEED);
         // 1, not 0: with no mover to read (the editor's preview), standing is what it should show
         CharacterExample.declare(blueprint, VarType.BOOL, GROUNDED, 1f);
         blueprint.refreshVariableTypedNodes();
@@ -622,6 +651,9 @@ public final class SnowSwordExample {
         NodeModel last = CharacterExample.set(event, guard, "trueExec", SPEED, gated, "out", -520, -240);
 
         last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getActorYaw", FACING, -1100, -80);
+        // the body's own speed, not the request's: what the feet have to cover is where it actually goes
+        last = CharacterExample.setFrom(event, last, mover, MovementComponent.class, "getGroundSpeed",
+                LOCOMOTION_SPEED, -1100, -20);
         last = CharacterExample.set(event, last, "next", WALK_RATE, rate(event, gated, clips.walkCycle(), -820, 40),
                 "out", -320, 40);
         last = CharacterExample.set(event, last, "next", RUN_RATE, rate(event, gated, clips.runCycle(), -820, 140),
@@ -726,6 +758,67 @@ public final class SnowSwordExample {
         wire(model, slot, "pose", require(model, OutputPoseEditorNode.class), "result");
     }
 
+    /**
+     * <b>Unreal's Stride Warping in Graph mode, and a Leg IK after it</b>: the walk made to cover the ground the body
+     * covers, at whatever angle the four-way blend is and whatever the play rate left over.
+     *
+     * <p>Graph mode, where the sword example and the spider use Manual: their walks are authored in place, and these
+     * travel. Their root motion is the travel the lock keeps out of the pose, and the graph still has it, so the node
+     * divides the body's speed by the blend's own along the direction the blend goes. Halfway between the walk forward
+     * and the walk right the blend strides along that diagonal at 0.71 of a straight walk's speed, and the play rate
+     * (set from the speed, for a straight walk) leaves the rest sliding; the warp takes it up.
+     *
+     * <p>The foot is its own IK goal, and the shin carries it: Stride Warping moves it, and Leg IK bends the thigh and
+     * the shin to reach it and puts the foot back on the shin's tail. The knee bends about the thigh's own X
+     * (measured: within 5° of it through the walk, both legs).
+     *
+     * <p>⚠️ <b>Inside the walk state</b>, not after the machine: the warp reads its own branch's travel, and after the
+     * machine that branch was whichever states were blending — the landing's own step forward (0.7 the body does not
+     * take) read as a stride the body failed to cover, and pulled both feet in under a body standing still or
+     * stretched the first steps out of it. The run has one clip played at the body's speed, and nothing to warp. And
+     * so before the slot: a move plays its legs as drawn.
+     */
+    private static NodeModel addLegs(CustomGraphModelImpl model, NodeModel source) {
+        NodeModel warp = addNode(model, StrideWarpingEditorNode.class, new Vector2f(-60, 0));
+        setOption(warp, "mode", WarpingEvaluationMode.Graph.name());
+        setOption(warp, "pelvisBone", BoneName.of(PELVIS));
+        // a ratio of two speeds that both start from nothing: bounded either way, and eased, as Unreal's note
+        // beside MinRootMotionSpeedThreshold advises
+        setOption(warp, "strideScaleModifier/clampResult", true);
+        setOption(warp, "strideScaleModifier/clampMin", 0.5f);
+        setOption(warp, "strideScaleModifier/clampMax", 2f);
+        setOption(warp, "strideScaleModifier/interpResult", true);
+        StringBuilder feet = new StringBuilder();
+        StringBuilder bent = new StringBuilder();
+        for (Leg leg : LEGS) {
+            var foot = new StrideWarpingFootDefinition();
+            foot.ikFootBone = BoneName.of(leg.foot());
+            foot.fkFootBone = BoneName.of(leg.foot());
+            foot.thighBone = BoneName.of(leg.thigh());
+            var ik = new LegIKDefinition();
+            ik.ikFootBone = BoneName.of(leg.foot());
+            ik.fkFootBone = BoneName.of(leg.foot());
+            ik.lowerBone = BoneName.of(leg.shin());
+            ik.hingeRotationAxis = BoneAxis.X;
+            if (!feet.isEmpty()) {
+                feet.append(RowListOption.SEPARATOR);
+                bent.append(RowListOption.SEPARATOR);
+            }
+            feet.append(StrideWarpingFootDefinition.write(foot));
+            bent.append(LegIKDefinition.write(ik));
+        }
+        setOption(warp, "feet", feet.toString());
+        NodeModel speed = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(-300, 120));
+        setOption(speed, "var", LOCOMOTION_SPEED);
+        wire(model, speed, "out", warp, "locomotionSpeed");
+        wire(model, source, "pose", warp, "source");
+
+        NodeModel legs = addNode(model, LegIKEditorNode.class, new Vector2f(240, 0));
+        setOption(legs, "legs", bent.toString());
+        wire(model, warp, "pose", legs, "source");
+        return legs;
+    }
+
     /** The four-way walk, positioned by Direction and played at WalkRate. */
     private static NodeModel walkState(AnimStateMachineGraphModel sm, String spaceRef, float x, float y) {
         AnimGraph body = new AnimGraph(true);
@@ -743,7 +836,9 @@ public final class SnowSwordExample {
         NodeModel rate = addNode(inner, GetVariableEditorNodes.GetFloat.class, new Vector2f(-560, 80));
         setOption(rate, "var", WALK_RATE);
         wire(inner, rate, "out", player, "playRate");
-        wire(inner, player, "pose", require(inner, OutputPoseEditorNode.class), "result");
+        // the feet made to cover the ground the body covers — see addLegs
+        NodeModel legs = addLegs(inner, player);
+        wire(inner, legs, "pose", require(inner, OutputPoseEditorNode.class), "result");
         return state;
     }
 

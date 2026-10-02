@@ -90,6 +90,8 @@ public class SnowSwordScenario implements UIScenario {
     /** Where the body faced when the group started recording, and how far it has turned from that since. */
     private static final String FACING_FROM = "es.snow.facing_from";
     private static final String FACING_DRIFT = "es.snow.facing_drift";
+    /** A walk's {@link Slip}, by what was held. */
+    private static final String SLIP = "es.snow.slip.";
     private static final String SPAWNING = "es.snow.spawning";
     private static final String PIG = "es.snow.pig";
     private static final String PIG_HEALTH = "es.snow.pig_health";
@@ -186,6 +188,7 @@ public class SnowSwordScenario implements UIScenario {
         });
 
         locomotion(s);
+        strides(s);
         jump(s);
         lightChain(s);
         charge(s);
@@ -416,6 +419,168 @@ public class SnowSwordScenario implements UIScenario {
             g.check("in that order", ctx -> moving(ctx).equals(List.of(SnowSwordExample.WALK, SnowSwordExample.RUN,
                     SnowSwordExample.IDLE, SnowSwordExample.WALK, SnowSwordExample.IDLE)));
         });
+    }
+
+    /**
+     * ⭐ <b>The feet hold the ground</b>, walking straight and on the diagonal. Halfway between two of its four walks the
+     * blend strides at 0.71 of a straight walk's speed, and the play rate (set from the body's speed, for a straight
+     * walk) left the rest as the planted foot sliding; Stride Warping in Graph mode takes it up.
+     */
+    private static void strides(ScenarioBuilder s) {
+        s.group("its feet hold the ground, walking straight and on the diagonal", g -> {
+            strideFor(g, "straight", 1f, 0f);
+            strideFor(g, "diagonal", 1f, -1f);
+            g.check("straight, the stride is as drawn", ctx -> {
+                Slip slip = ctx.get(SLIP + "straight");
+                slip.settle();
+                ctx.log("straight: " + slip);
+                return slip.readings > 20 && Math.abs(slip.meanScale() - 1f) < 0.15f;
+            });
+            g.check("on the diagonal, the stride is lengthened to the body's speed", ctx -> {
+                Slip slip = ctx.get(SLIP + "diagonal");
+                slip.settle();
+                ctx.log("diagonal: " + slip);
+                return slip.readings > 20 && slip.meanScale() > 1.2f;
+            });
+            // ⚠️ Against walking straight, not against 0: the walk slides a little as it is drawn. Measured, warped:
+            // 0.26 on the diagonal, 1.13 straight; the control with the warp off: 1.45 on the diagonal, 1.08 straight
+            g.check("so a foot on the ground slides no more on the diagonal than walking straight", ctx -> {
+                Slip straight = ctx.get(SLIP + "straight");
+                Slip diagonal = ctx.get(SLIP + "diagonal");
+                return straight.time > 0.15f && diagonal.time > 0.15f && diagonal.speed() < straight.speed();
+            });
+        });
+    }
+
+    /** Walks with {@code forward} and {@code strafe} held, and measures its feet for two seconds once it is steady. */
+    private static void strideFor(ScenarioBuilder g, String label, float forward, float strafe) {
+        g.step("walk " + label, ctx -> {
+            ctx.put(STATES, new ArrayList<String>());
+            ctx.put(SLIP + label, new Slip());
+            HeldKeys.hold(ctx.mc().player, forward, strafe, false);
+        });
+        g.timeoutMs(10_000).waitUntil("it walks " + label, ctx -> reached(ctx, SnowSwordExample.WALK));
+        g.settleMs(800).step("steady, " + label, ctx -> ctx.put(PRESSED_AT, System.nanoTime()));
+        g.timeoutMs(12_000).waitUntil("its feet watched, " + label, ctx -> {
+            ctx.<Slip>get(SLIP + label).frame(ctx);
+            return (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L >= 2000;
+        });
+        g.step("stop", ctx -> release(ctx));
+        g.timeoutMs(10_000).waitUntil("and stands, " + label, ctx -> reached(ctx, SnowSwordExample.IDLE));
+    }
+
+    /**
+     * <b>How far a foot on the ground slides.</b> For each stretch of frames a foot is on the ground (its ankle within
+     * {@link #GROUNDED} of the lowest either ankle came), where it went in the world: its own travel in the rig plus
+     * the body's over the same frames, which cancel for a foot standing still. Summed over the stretches and divided
+     * by their time, a speed: 0 for feet that hold the ground.
+     *
+     * <p>⚠️ <b>Only the frames on the ground.</b> The first version took the lower of the two feet as the planted one,
+     * and read 2.3 a second walking straight: this walk lifts its feet high, both are off the ground a quarter of the
+     * cycle, and the lower of two swinging feet is not standing on anything. ⚠️ And per stretch, not per frame: a pose
+     * that lags the body by a frame swings the difference back and forth, which summed frame by frame adds up.
+     *
+     * <p>⚠️ The walk itself is not drawn planted (measured off the file, at its own speed: an ankle is on the ground
+     * a fifth of the cycle, and slides 0.8 a second walking forward and 2.1 walking left while it is), so this is a
+     * comparison, not a target of 0.
+     */
+    static final class Slip {
+        static final float GROUNDED = 0.05f;
+        /** Per frame: both ankles in the rig, the body's travel since the last frame in the rig, and that time. */
+        private final List<float[]> frames = new ArrayList<>();
+        private long last;
+        float slid;
+        float time;
+        float bodySpeed;
+        private float scales;
+        private int readings;
+
+        void frame(TestContext ctx) {
+            long now = System.nanoTime();
+            float dt = last == 0L ? 0f : (now - last) / 1e9f;
+            last = now;
+            var blueprint = blueprint(ctx);
+            var skeleton = blueprint == null ? null : blueprint.poseSkeleton();
+            var pose = blueprint == null ? null : blueprint.modelPose();
+            var instance = blueprint == null ? null : blueprint.instance();
+            MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
+            if (skeleton == null || pose == null || instance == null || mover == null || dt <= 0f || dt > 0.1f
+                    || !SnowSwordExample.WALK.equals(activeState(ctx))) {
+                // ⚠️ a break, not a skip: the body went on moving over this gap and the feet with it, and a stretch
+                // joined across it would count the body's travel without the frame it happened in
+                frames.add(null);
+                return;
+            }
+            Vector3f[] feet = new Vector3f[2];
+            for (int i = 0; i < 2; i++) {
+                int joint = skeleton.indexOf(SnowSwordExample.LEGS.get(i).foot());
+                feet[i] = pose.matrix(joint).getTranslation(new Vector3f());
+            }
+            // the body's velocity in the rig's own space, where the feet are
+            Vector3f velocity = new org.joml.Matrix4f(instance.rigToWorld()).invert()
+                    .transformDirection(mover.getVelocity());
+            velocity.y = 0f;
+            frames.add(new float[]{feet[0].x, feet[0].y, feet[0].z, feet[1].x, feet[1].y, feet[1].z,
+                    velocity.x * dt, velocity.z * dt, dt});
+            bodySpeed = Math.max(bodySpeed, velocity.length());
+            for (var node : instance.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.StrideWarpingNode.class)) {
+                scales += node.bound(instance).strideScale();
+                readings++;
+            }
+        }
+
+        /** Works {@link #slid} and {@link #time} out of the frames: the lowest ankle first, then each foot's stretches. */
+        void settle() {
+            float ground = Float.MAX_VALUE;
+            for (float[] f : frames) {
+                if (f != null) {
+                    ground = Math.min(ground, Math.min(f[1], f[4]));
+                }
+            }
+            slid = 0f;
+            time = 0f;
+            for (int foot = 0; foot < 2; foot++) {
+                int at = foot * 3;
+                int start = -1;
+                float dx = 0f;
+                float dz = 0f;
+                float span = 0f;
+                for (int k = 0; k <= frames.size(); k++) {
+                    boolean down = k < frames.size() && frames.get(k) != null
+                            && frames.get(k)[at + 1] < ground + GROUNDED;
+                    if (down && start >= 0) {
+                        dx += frames.get(k)[6];
+                        dz += frames.get(k)[7];
+                        span += frames.get(k)[8];
+                    } else if (down) {
+                        start = k;
+                    } else if (start >= 0) {
+                        float[] first = frames.get(start);
+                        float[] end = frames.get(k - 1);
+                        slid += (float) Math.hypot(end[at] - first[at] + dx, end[at + 2] - first[at + 2] + dz);
+                        time += span;
+                        start = -1;
+                        dx = 0f;
+                        dz = 0f;
+                        span = 0f;
+                    }
+                }
+            }
+        }
+
+        float speed() {
+            return time > 0f ? slid / time : Float.NaN;
+        }
+
+        float meanScale() {
+            return readings > 0 ? scales / readings : Float.NaN;
+        }
+
+        @Override
+        public String toString() {
+            return String.format("a foot on the ground slid %.2f a second over %.2f s on the ground, the body going"
+                    + " %.2f; stride scale %.2f over %d frames", speed(), time, bodySpeed, meanScale(), readings);
+        }
     }
 
     /** Watches the hips for {@code ms}, keeping the furthest they are drawn off the body, in {@code state}. */
@@ -1053,7 +1218,18 @@ public class SnowSwordScenario implements UIScenario {
             ctx.<Recorder>get(SERVER).clear();
             ctx.put(FACING_FROM, bodyYaw());
             ctx.put(FACING_DRIFT, 0f);
+            ctx.put(LONGEST_FRAME, 0f);
         });
+    }
+
+    /** The longest frame the group watched, seconds, by the client's own clock — see {@link #handedOver}. */
+    private static final String LONGEST_FRAME = "es.snow.longest_frame";
+
+    private static void timeFrame(TestContext ctx) {
+        Float longest = ctx.get(LONGEST_FRAME);
+        if (longest != null) {
+            ctx.put(LONGEST_FRAME, Math.max(longest, ctx.mc().getTimer().getRealtimeDeltaTicks() / 20f));
+        }
     }
 
     /** Where the body faces on this client: its mover's yaw. */
@@ -1132,6 +1308,7 @@ public class SnowSwordScenario implements UIScenario {
         g.timeoutMs(timeoutMs).waitUntil(label, ctx -> {
             trace(ctx);
             followFacing(ctx);
+            timeFrame(ctx);
             return until.test(ctx);
         });
     }
@@ -1157,8 +1334,20 @@ public class SnowSwordScenario implements UIScenario {
     }
 
     /** Whether {@code move} took over, on both sides, no earlier than {@code frame} and not much later. */
+    /**
+     * ⚠️ Both sides no earlier than the frame. Seen once (2026-10-02, 1 run in 7): the server handed Light4 over at
+     * Light3's 1.30, its window ending at 1.33 and the client handing over at 1.34. A window's end is fired after the
+     * playhead has moved ({@code MontageInstance.advance}), so a server waiting on its own window reads 1.35: that
+     * server started the stage early, by a path not yet found. Kept strict so it is not hidden.
+     *
+     * <p>⚠️ Late by up to 0.15 and the group's longest frame: a playhead moves a frame at a time, so the frame that
+     * crosses a window's end lands anywhere up to a frame past it, and a stalled one (0.16 s under four shards at once
+     * in the queen's) lands that much later.
+     */
     private static boolean handedOver(TestContext ctx, String move, float frame) {
-        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + 0.15f, "at " + frame);
+        Float longest = ctx.get(LONGEST_FRAME);
+        float late = 0.15f + (longest == null ? 0f : longest);
+        return handovers(ctx, move, (side, at) -> at >= frame - 0.02f && at <= frame + late, "at " + frame);
     }
 
     private static boolean waitedFor(TestContext ctx, String move, float frame) {
