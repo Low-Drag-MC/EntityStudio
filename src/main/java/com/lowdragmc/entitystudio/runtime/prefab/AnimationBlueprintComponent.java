@@ -630,7 +630,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
          */
         @Override
         public void onMontageSectionChanged(MontageInstance instance, String section, boolean looped) {
-            if (instance.instanceId() != carried) {
+            // ⚠️ Not a play that was cut: its travel ended at the cut, as Unreal's stopped instance stops being the
+            // one root motion comes from (FAnimMontageInstance::Stop → OnMontageInstanceStopped →
+            // ClearMontageInstanceReferences, AnimMontage.cpp:1599, AnimInstance.cpp:3722-3723). A jump and a stop
+            // made before one advance reach here in the flush's order, the cut first — and re-anchored after it,
+            // the jump's travel ran on through the blend-out (2026-10-03: the block's lowering stepping the body
+            // back under walking keys).
+            if (instance.instanceId() != carried || instance.isInterrupted()) {
                 return;
             }
             var mover = hostMover();
@@ -651,8 +657,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
          */
         @Override
         public void onMontagePlayRateChanged(MontageInstance instance, float playRate) {
-            if (instance.instanceId() != carried) {
-                return;
+            if (instance.instanceId() != carried || instance.isInterrupted()) {
+                return;   // cut: see onMontageSectionChanged
             }
             var mover = hostMover();
             if (mover != null) {
@@ -780,9 +786,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (mover == null) {
                 return;
             }
+            // under its play's key: a CANCEL for the play a START this tick re-anchors is not dropped for it
             if (carriedByRequest
                     && mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, instance.assetRef(),
-                            0f, 1f, fade)) {
+                            0f, 1f, fade, instance.predictionKey())) {
                 return;   // the tick the request names is where both ends start the fade
             }
             if (carriedMove instanceof MontageRootMotionMove montage) {

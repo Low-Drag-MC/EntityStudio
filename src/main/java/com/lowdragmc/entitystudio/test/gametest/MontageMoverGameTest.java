@@ -269,6 +269,50 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * <b>A jump and a stop before one advance: the stop wins</b>, whichever the montage reports first. Its events are
+     * queued and flushed blend-outs first, so the bridge hears the cut and then the section change — and re-anchoring
+     * on that put the jumped-to section's travel back on a montage already blending out. Unreal's stopped instance
+     * stops being the one root motion comes from at once ({@code AnimInstance.cpp:3722-3723}). Measured on the snow
+     * sword's block (2026-10-03): let go, it jumps to its lowering, which steps back, and walking stops it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aJumpAndAStopBeforeOneAdvanceCarryNothing(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(pigOf);
+        }
+        assertEq(helper, "the lunge is carrying the body", 1, mover.state().layered.size());
+
+        // to the retreat, and cut, in one frame — with a blend-out long enough to outlast a few ticks
+        assertTrue(helper, "it jumped", component.montages().jumpToSection("B", montage));
+        component.montages().stop(0.3f, montage);
+        double x0 = pigOf.getX();
+        frameThenTick(pigOf);
+        assertTrue(helper, "the montage is still blending out", !component.montages().instances().isEmpty());
+        // the lunge's, cut, may still be leaving through the group's flush; one anchored at the retreat may not exist
+        assertTrue(helper, "nothing was re-anchored at the section it jumped to: " + mover.state().layered.moves(),
+                mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove move
+                        && move.startPosition >= 1f));
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pigOf);
+        }
+        assertTrue(helper, "and none of its travel is left, the montage still blending out: "
+                        + mover.state().layered.moves(),
+                !component.montages().instances().isEmpty()
+                        && mover.state().layered.moves().stream().noneMatch(m -> m instanceof MontageRootMotionMove));
+        // Facing +z, the retreat goes world +x. (The lunge's own last tick, −x, is the cut's and not this test's.)
+        double back = pigOf.getX() - x0;
+        assertTrue(helper, "the body was not carried back by the section it jumped to: " + back, back < 0.05);
+        helper.succeed();
+    }
+
+    /**
      * A play that starts at the second section carries THAT section's travel. The move is anchored
      * where the play starts; a play that began at the first section for one instant and jumped
      * carried the first section's travel — a dodge started at its backward section lunged forward,
@@ -437,6 +481,50 @@ public class MontageMoverGameTest {
                 mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, "", 0f, 1f));
         tick(pigOf);
         assertTrue(helper, "which ended it", montageMove(mover) == null);
+        helper.succeed();
+    }
+
+    /**
+     * <b>…unless the CANCEL is for the very play that START names</b> — the same reference under the
+     * same key: the play was started or re-anchored and then cut before one gather. Measured on the
+     * snow sword's block (2026-10-03): let go, it jumps to its lowering — a re-anchor — and the walk
+     * out stops it before the next tick; the START won, and the lowering's step back carried a body
+     * already walking for the length of the blend-out. Unreal's stopped instance stops being the one
+     * root motion comes from at once ({@code AnimInstance.cpp:3722-3723}).
+     *
+     * <p>⚠️ And then nothing of a montage's carries the body, the travel running before the START
+     * included: a START cut at once is no START, and what it would have replaced is not spared by it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCancelOfThePlayAStartOnTheSameTickNamesWins(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        component.owner().addComponent(
+                new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
+        mover.assumeRole(com.lowdragmc.entitystudio.runtime.movement.MovementRole.AUTONOMOUS);
+
+        assertTrue(helper, "the stream took a start",
+                mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, 5));
+        tick(pigOf);
+        assertTrue(helper, "which carries the body", montageMove(mover) != null);
+
+        // re-anchored under its own key, and cut before the gather
+        mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 1f, 1f, 0f, 5);
+        mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, MONTAGE_REF, 0f, 1f, 0f, 5);
+        tick(pigOf);
+        assertTrue(helper, "the cut won, and nothing of the montage's carries the body: "
+                + mover.state().layered.moves(), montageMove(mover) == null);
+
+        // ⚠️ the control: a cut of another play — another key — still gives way to the START
+        mover.requestMontageMove(MontageMoveIntentBlock.START, MONTAGE_REF, 0f, 1f, 0f, 9);
+        mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, MONTAGE_REF, 0f, 1f, 0f, 8);
+        tick(pigOf);
+        assertTrue(helper, "another play's cut did not take the new travel: " + mover.state().layered.moves(),
+                montageMove(mover) != null);
         helper.succeed();
     }
 

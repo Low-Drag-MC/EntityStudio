@@ -1306,7 +1306,8 @@ public abstract class MovementComponent extends ESComponent
      * both ends and on every replay of that tick.
      *
      * <p>⚠️ A START from here names no play, and a server refuses a START under no key — give it
-     * the play's prediction key through the overload that takes one. A CANCEL needs none.
+     * the play's prediction key through the overload that takes one. A CANCEL needs none, unless
+     * it should win over a START of the same play asked for before the same gather.
      *
      * @param op {@link MontageMoveIntentBlock#START} or {@link MontageMoveIntentBlock#CANCEL}
      * @return false when this mover has no request stream to ride — it is not the predicting
@@ -1330,7 +1331,8 @@ public abstract class MovementComponent extends ESComponent
      * The same, naming the play a START belongs to — its prediction key, which is what the server
      * checks the START against: its own play under that key, and nothing the client says about it
      * that the play does not bear out (see {@link MontageClaims}). A START under no key is refused
-     * there, as no predicted play has one.
+     * there, as no predicted play has one. A CANCEL's key says which play was cut: one for the play a
+     * START this tick re-anchors overrides that START, where any other CANCEL gives way to it.
      */
     public boolean requestMontageMove(int op, String montageRef, float startPosition, float playRate,
                                       float fadeOut, int predictionKey) {
@@ -1353,10 +1355,21 @@ public abstract class MovementComponent extends ESComponent
             // a montage cut short by its own cancel window reports its end after the montage that
             // cut it has started, and the CANCEL then wiped the new travel. START already means
             // "replace whatever is running", so dropping the CANCEL loses nothing.
+            // ⚠️ Unless the CANCEL is for the very play the START starts or re-anchors — the same
+            // reference under the same key: a section jump and then a stop before one gather, the
+            // block lowered and walked out of. Dropped then, the re-anchored travel carried the body
+            // back for the blend-out under walking keys (2026-10-03: 0.09 back, 0.2 s before the walk
+            // took it). The two together say what a START cut at once says: nothing of a montage's
+            // carries the body — what the START would have replaced included, so the CANCEL names none.
             if (montageRequested && montageRequest.isStart()) {
-                return true;
+                if (predictionKey == 0 || predictionKey != montageRequest.predictionKey
+                        || !montageRef.equals(montageRequest.montageRef)) {
+                    return true;
+                }
+                montageRequest.cancel("", fadeOut);
+            } else {
+                montageRequest.cancel(montageRef, fadeOut);
             }
-            montageRequest.cancel(montageRef, fadeOut);
         } else {
             montageRequest.start(montageRef, startPosition, playRate, predictionKey, mix);
         }
