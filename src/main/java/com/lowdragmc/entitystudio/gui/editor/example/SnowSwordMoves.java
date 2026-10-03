@@ -30,7 +30,7 @@ import java.util.List;
  * <p>The Wither Queen's way ({@link AresMoves}), and the shared pieces of it ({@link ComboGraphs}): each row is
  * one Gameplay Ability, started by the Gameplay Event its press sends; several listen for the same event, and
  * their <b>activation requirements</b> say which of them it is — the second light stage needs
- * {@link #LIGHT_1}, which only the first stage's montage holds. So the table has no branches in it: what follows
+ * {@code next(LIGHT_1)}, which only the first stage's montage holds. So the table has no branches in it: what follows
  * what is which tag a montage holds and which tag an ability asks for.
  *
  * <p>Three rows are told apart only by tags, not by keys:
@@ -126,7 +126,11 @@ public final class SnowSwordMoves {
         return kindCommitted + ".starting";
     }
 
-    /** A light stage just played: a tap now is the next one. */
+    /**
+     * <b>A light stage is playing, or just played</b> — held from its first frame until its chain window closes, and
+     * refused by the chain's first stage: a press then never starts the chain over. Which press is the next stage is
+     * the narrower window under it, {@link #next}.
+     */
     public static final String LIGHT_1 = "state.snow.chain.light.1";
     public static final String LIGHT_2 = "state.snow.chain.light.2";
     public static final String LIGHT_3 = "state.snow.chain.light.3";
@@ -138,6 +142,17 @@ public final class SnowSwordMoves {
     public static final String SKILL_1 = "state.snow.chain.skill.1";
     public static final String SKILL_2 = "state.snow.chain.skill.2";
     public static final List<String> ANY_SKILL = List.of(SKILL_1, SKILL_2);
+
+    /**
+     * <b>A press now is the next stage</b>: the window under a stage's chain tag that opens at its last blow
+     * ({@link Move#chainOpens}) and closes with it — what the next stage needs. A press before it is dropped: the chain
+     * tag is already held, so the first stage refuses it, and this is not yet, so the next stage does too (user's
+     * words, 2026-10-03: "连击的区间…是造成伤害的附近的区域"; and the first version, which held only this, let a press
+     * early in the second stage start the first again — "只能连击刀第二段就没了").
+     */
+    public static String next(String chainTag) {
+        return chainTag + ".next";
+    }
     /**
      * <b>A chain's last stage is running</b> — held by it for as long as it runs, the recovery included, and refused by
      * the chain's first stage: a press during the finisher does not wait behind it to start the chain over, it is
@@ -192,8 +207,8 @@ public final class SnowSwordMoves {
     public static final float CHAIN_GRACE = AresMoves.CHAIN_GRACE;
     /**
      * Where a window over a move's first clip opens when nothing else says — a tick into the clip, so its start is
-     * crossed rather than landed on: the ready window's. A chain window opens at the move's own last blow instead
-     * ({@link Move#chainOpens}).
+     * crossed rather than landed on: the ready window's, and the chain tag's. The {@link #next} window under the chain
+     * tag opens at the move's own last blow instead ({@link Move#chainOpens}).
      */
     public static final float CHAIN_OPEN = AresMoves.CHAIN_OPEN;
     /** How much of the block's opening is a parry rather than a block. */
@@ -297,8 +312,8 @@ public final class SnowSwordMoves {
      * @param event          the event that asks for it
      * @param committedUntil montage seconds: the end of the part nothing may cut into, which is also where a move
      *                       queued behind it starts
-     * @param chainTag       what it leaves for the next press, or null; open from {@link #chainOpens} to
-     *                       {@code committedUntil + }{@link #CHAIN_GRACE}
+     * @param chainTag       what it holds for its chain, or null: from its first frame to {@code committedUntil + }
+     *                       {@link #CHAIN_GRACE}, and {@link #next} of it from {@link #chainOpens} to the same
      * @param readyWindow    a {@link #R1_READY} window it holds over its first clip, or null
      * @param requires       tags it cannot start without
      * @param refuses        tags it will not start under, beyond {@link #QUEUED} and its own committed window
@@ -469,16 +484,16 @@ public final class SnowSwordMoves {
                     concat(ANY_LIGHT, List.of(LIGHT_FINISHING)), true, MOVE_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.26f, 0.44f)
                     .reaching(0.350f, 1.62f),
-            move("Light2", "a2", 3.83f, Kind.ATTACK, LIGHT, 0.667f, LIGHT_2, List.of(LIGHT_1), List.of(), false,
+            move("Light2", "a2", 3.83f, Kind.ATTACK, LIGHT, 0.667f, LIGHT_2, List.of(next(LIGHT_1)), List.of(), false,
                     CHAIN_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.31f, 0.44f)
                     .reaching(0.417f, 1.20f),
             // nothing of a4 follows a3: its committed part ends after its last blow, and a4 cross-fades in
-            move("Light3", "a3", 4.00f, Kind.ATTACK, LIGHT, 1.33f, LIGHT_3, List.of(LIGHT_2), List.of(), false,
+            move("Light3", "a3", 4.00f, Kind.ATTACK, LIGHT, 1.33f, LIGHT_3, List.of(next(LIGHT_2)), List.of(), false,
                     CHAIN_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.38f, 0.50f, 0.66f, 0.80f, 1.18f, 1.27f)
                     .reaching(0.433f, 1.60f, 0.750f, 1.52f, 1.200f, 1.48f),
-            move("Light4", "a4", 3.83f, Kind.ATTACK, LIGHT, 2.03f, null, List.of(LIGHT_3), List.of(), false,
+            move("Light4", "a4", 3.83f, Kind.ATTACK, LIGHT, 2.03f, null, List.of(next(LIGHT_3)), List.of(), false,
                     CROSS_BLEND_IN, LIGHT_DAMAGE)
                     .striking(0.02f, 0.37f, 0.66f, 0.79f, 1.68f, 1.77f)
                     // the third swings behind the body: no contact
@@ -505,15 +520,17 @@ public final class SnowSwordMoves {
                     concat(ANY_HEAVY, List.of(R1_READY, HEAVY_FINISHING)), true, MOVE_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.39f, 0.52f)
                     .reaching(0.483f, 1.33f),
-            move("Heavy2", "h2", 4.95f, Kind.ATTACK, HEAVY, 0.833f, HEAVY_2, List.of(HEAVY_1), List.of(R1_READY), false,
+            move("Heavy2", "h2", 4.95f, Kind.ATTACK, HEAVY, 0.833f, HEAVY_2, List.of(next(HEAVY_1)), List.of(R1_READY),
+                    false,
                     CHAIN_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.05f, 0.30f, 0.53f, 0.65f)
                     .reaching(0.250f, 1.45f, 0.617f, 1.30f),
-            move("Heavy3", "h3", 4.80f, Kind.ATTACK, HEAVY, 0.600f, HEAVY_3, List.of(HEAVY_2), List.of(R1_READY), false,
+            move("Heavy3", "h3", 4.80f, Kind.ATTACK, HEAVY, 0.600f, HEAVY_3, List.of(next(HEAVY_2)), List.of(R1_READY),
+                    false,
                     CHAIN_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.15f, 0.45f)
                     .reaching(0.433f, 1.49f),
-            move("Heavy4", "h4", 4.27f, Kind.ATTACK, HEAVY, 0.63f, null, List.of(HEAVY_3), List.of(R1_READY), false,
+            move("Heavy4", "h4", 4.27f, Kind.ATTACK, HEAVY, 0.63f, null, List.of(next(HEAVY_3)), List.of(R1_READY), false,
                     CHAIN_BLEND_IN, HEAVY_DAMAGE)
                     .striking(0.46f, 0.55f)
                     .reaching(0.550f, 1.22f)
@@ -532,17 +549,18 @@ public final class SnowSwordMoves {
                     .striking(0.45f, 0.80f)
                     .reaching(0.717f, 1.37f),
             // s2 begins from the idle, not from s1: a cross-fade
-            move("Skill2", "s2", 5.77f, Kind.SKILL, SKILL, 1.00f, SKILL_2, List.of(SKILL_1), List.of(), false,
+            move("Skill2", "s2", 5.77f, Kind.SKILL, SKILL, 1.00f, SKILL_2, List.of(next(SKILL_1)), List.of(), false,
                     CROSS_BLEND_IN, SKILL_DAMAGE)
                     .striking(0.31f, 0.59f, 0.68f, 0.80f)
                     .reaching(0.333f, 1.27f, 0.750f, 1.34f),
-            move("Skill3", "s3", 5.25f, Kind.SKILL, SKILL, 0.80f, null, List.of(SKILL_2), List.of(HOT_BLOOD), false,
+            move("Skill3", "s3", 5.25f, Kind.SKILL, SKILL, 0.80f, null, List.of(next(SKILL_2)), List.of(HOT_BLOOD), false,
                     CHAIN_BLEND_IN, SKILL_DAMAGE)
                     .striking(0.23f, 0.39f, 0.49f, 0.77f)
                     .reaching(0.350f, 1.48f, 0.667f, 1.45f)
                     .finishing(SKILL_FINISHING),
             // and while hot-blooded, the forked third: from the idle as well, so a cross-fade out of s2 at 1.000
-            move("Skill3S", "s3s", 6.25f, Kind.SKILL, SKILL, 0.93f, null, List.of(SKILL_2, HOT_BLOOD), List.of(), false,
+            move("Skill3S", "s3s", 6.25f, Kind.SKILL, SKILL, 0.93f, null, List.of(next(SKILL_2), HOT_BLOOD), List.of(),
+                    false,
                     CROSS_BLEND_IN, HOT_SKILL_DAMAGE)
                     .striking(0.06f, 0.60f, 0.79f, 0.87f)
                     .reaching(0.333f, 1.53f, 0.883f, 1.37f)
@@ -679,14 +697,22 @@ public final class SnowSwordMoves {
         row.accept(Kind.SKILL.startingTag(), "A skill is played and its committed window has not opened yet");
         row.accept(startingTag(PARRY_COMMITTED), "A parry is played and its committed window has not opened yet");
         row.accept(startingTag(KNOCKED_COMMITTED), "A knock back is played and its committed window has not opened yet");
-        row.accept(LIGHT_1, "The first light stage just played: a tap now is the second");
-        row.accept(LIGHT_2, "The second light stage just played: a tap now is the third");
-        row.accept(LIGHT_3, "The third light stage just played: a tap now is the fourth");
-        row.accept(HEAVY_1, "The first heavy stage just played: R now is the second");
-        row.accept(HEAVY_2, "The second heavy stage just played: R now is the third");
-        row.accept(HEAVY_3, "The third heavy stage just played: R now is the fourth");
-        row.accept(SKILL_1, "The first war art just played: a tap now is the second");
-        row.accept(SKILL_2, "The second war art just played: a tap now is the third, s3 or s3s");
+        row.accept(LIGHT_1, "The first light stage is playing or just played: a tap starts no new chain");
+        row.accept(LIGHT_2, "The second light stage is playing or just played: a tap starts no new chain");
+        row.accept(LIGHT_3, "The third light stage is playing or just played: a tap starts no new chain");
+        row.accept(HEAVY_1, "The first heavy stage is playing or just played: R starts no new chain");
+        row.accept(HEAVY_2, "The second heavy stage is playing or just played: R starts no new chain");
+        row.accept(HEAVY_3, "The third heavy stage is playing or just played: R starts no new chain");
+        row.accept(SKILL_1, "The first war art is playing or just played: a tap starts no new chain");
+        row.accept(SKILL_2, "The second war art is playing or just played: a tap starts no new chain");
+        row.accept(next(LIGHT_1), "The first light stage's last blade has landed: a tap now is the second");
+        row.accept(next(LIGHT_2), "The second light stage's last blade has landed: a tap now is the third");
+        row.accept(next(LIGHT_3), "The third light stage's last blade has landed: a tap now is the fourth");
+        row.accept(next(HEAVY_1), "The first heavy stage's last blade has landed: R now is the second");
+        row.accept(next(HEAVY_2), "The second heavy stage's last blade has landed: R now is the third");
+        row.accept(next(HEAVY_3), "The third heavy stage's last blade has landed: R now is the fourth");
+        row.accept(next(SKILL_1), "The first war art's last blade has landed: a tap now is the second");
+        row.accept(next(SKILL_2), "The second war art's last blade has landed: a tap now is the third, s3 or s3s");
         row.accept(LIGHT_FINISHING, "The fourth light stage is running: a tap starts no new chain until it is done");
         row.accept(HEAVY_FINISHING, "The fourth heavy stage is running: R starts no new chain until it is done");
         row.accept(SKILL_FINISHING, "The third war art is running: a tap starts no new chain until it is done");

@@ -1437,6 +1437,23 @@ public class SnowSwordScenario implements UIScenario {
      * 触发（至少也要取消了后摇后）" — during the fourth stage a press starts nothing, and once it is walked out of one does.
      */
     private static void chainRhythm(ScenarioBuilder s) {
+        // ⭐⭐ The way a player presses (user report, 2026-10-03: "现在light a和后侧键skill都只能连击刀第二段就没了，无论怎么按"):
+        // mashed, a press every 0.15 s, not one tap placed in each window
+        s.group("mashing left: all four light stages, once each", g -> {
+            startRecording(g);
+            mash(g, "mash left for four seconds", LIGHT, 4_000);
+            settle(g, 15_000);
+            g.check("the four, in order, on both sides", ctx ->
+                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
+        });
+        s.group("mashing the side button: all three war arts, once each", g -> {
+            startRecording(g);
+            mash(g, "mash the side button for three seconds", SKILL, 3_000);
+            settle(g, 15_000);
+            g.check("the three, in order, on both sides", ctx ->
+                    started(ctx, List.of("Skill1", "Skill2", "Skill3"))
+                            || started(ctx, List.of("Skill1", "Skill2", "Skill3S")));
+        });
         // ⚠️ on the war art, whose window opens at 0.45: a tap fires as its key comes up, a few frames after the press,
         // and the light swing's opens at 0.26 — a tap made at its start was landing inside it
         s.group("a tap before the war art's blade lands is dropped: no second war art", g -> {
@@ -1487,6 +1504,13 @@ public class SnowSwordScenario implements UIScenario {
     private static final String BLOCK_LET_GO = "es.snow.block.let_go";
 
     private static void block(ScenarioBuilder s) {
+        // ⭐⭐ The way the player did it (user report, 2026-10-03: "按住走路，右键格挡然后松开右键，根本就没感受到无缝连接走路，
+        // 还是会等一段后摇…走路动画都走出来了，人物还没动"): walking all along, the block raised and let go under it
+        walkingBlock(s, "walking, raise the block, let it go in its loop: the body walks on at once, on both sides",
+                -1, false);
+        walkingBlock(s, "walking, tap the block — let go in its opening: the body walks on at once, on both sides",
+                150, false);
+        walkingBlock(s, "running, raise the block and let it go: the body runs on at once, on both sides", -1, true);
         // ⭐ walking out of the lowering (user's words, 2026-10-03: "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以
         // 取消后摇动画，直接走路") — its montage gone on both sides well inside the lowering's second, and the body away
         s.group("let go and walk: the block's lowering is walked out of, on both sides", g -> {
@@ -2099,6 +2123,85 @@ public class SnowSwordScenario implements UIScenario {
         }
     }
 
+    /**
+     * ⭐⭐ <b>The block let go under keys already walking</b>, the way the player did it (user report, 2026-10-03:
+     * "按住走路，右键格挡然后松开右键，根本就没感受到无缝连接走路，还是会等一段后摇…走路动画都走出来了，人物还没动"). Every
+     * frame from the key going up: where the body is here and on the server, how fast it goes here, whether the
+     * block's montage still plays. Counted in ticks of each side's own, not in wall time.
+     *
+     * @param holdMs how long the key is down before it goes up, or −1 for until the block is in its loop and a moment
+     */
+    private static void walkingBlock(ScenarioBuilder s, String title, int holdMs, boolean run) {
+        s.group(title, g -> {
+            startRecording(g);
+            g.step(run ? "run" : "walk", ctx -> {
+                HeldKeys.forward(ctx.mc().player);
+                if (run) {
+                    ClientKeys.hold(SPRINT, 1f);
+                }
+            });
+            g.settleMs(600).step("press right click, still " + (run ? "running" : "walking"),
+                    ctx -> ClientKeys.hold(BLOCK, 1f));
+            if (holdMs < 0) {
+                watch(g, "the block holds",
+                        ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+                g.settleMs(500).step("hold it a moment", ctx -> {
+                });
+            } else {
+                watch(g, "the block comes up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
+                g.settleMs(holdMs).step("hold it a moment", ctx -> {
+                });
+            }
+            g.step("let go of right click only", ctx -> {
+                ClientKeys.hold(BLOCK, 0f);
+                var player = ctx.mc().player;
+                var sp = ctx.mc().getSingleplayerServer().getPlayerList().getPlayer(player.getUUID());
+                ctx.put(BLOCK_LET_GO, new double[]{player.tickCount, player.getX(), player.getZ(), sp.tickCount,
+                        sp.getX(), sp.getZ()});
+                ctx.put(BLOCK_LET_GO + ".path", new ArrayList<double[]>());
+            });
+            // client tick, client x z, client speed, client montage, server tick, server x z
+            g.timeoutMs(10_000).waitUntil("a second of frames, here and on the server", ctx -> {
+                double[] at = ctx.get(BLOCK_LET_GO);
+                var player = ctx.mc().player;
+                var sp = ctx.mc().getSingleplayerServer().getPlayerList().getPlayer(player.getUUID());
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                ctx.<List<double[]>>get(BLOCK_LET_GO + ".path").add(new double[]{player.tickCount - at[0],
+                        player.getX(), player.getZ(), mover == null ? 0 : mover.state().horizontalSpeed(),
+                        position(ctx, SnowSwordExample.BLOCK), sp.tickCount - at[3], sp.getX(), sp.getZ()});
+                return player.tickCount - at[0] >= 20 && sp.tickCount - at[3] >= 20;
+            });
+            g.check("its montage gone at once, the body going, the server's body too — and neither carried back", ctx -> {
+                double[] at = ctx.get(BLOCK_LET_GO);
+                List<double[]> path = ctx.get(BLOCK_LET_GO + ".path");
+                double[] last = path.getLast();
+                double dx = last[1] - at[1], dz = last[2] - at[2];
+                double length = Math.max(1e-6, Math.hypot(dx, dz));
+                double gone = -1, going = -1, serverGoing = -1, back = 0;
+                for (double[] p : path) {
+                    if (gone < 0 && p[4] < 0) {
+                        gone = p[0];
+                    }
+                    if (going < 0 && p[3] > 2.0) {
+                        going = p[0];
+                    }
+                    double serverAlong = ((p[6] - at[4]) * dx + (p[7] - at[5]) * dz) / length;
+                    if (serverGoing < 0 && serverAlong > 0.1) {
+                        serverGoing = p[5];
+                    }
+                    back = Math.min(back, Math.min(((p[1] - at[1]) * dx + (p[2] - at[2]) * dz) / length, serverAlong));
+                }
+                ctx.log(String.format("ticks after the key went up — montage gone here %.0f, going here %.0f, "
+                        + "the server's body going %.0f; at most %.3f back; %.2f blocks in a second",
+                        gone, going, serverGoing, -back, length));
+                return gone >= 0 && gone <= 2 && going >= 0 && going <= 4 && serverGoing >= 0 && serverGoing <= 6
+                        && back > -0.03;
+            });
+            g.step("stop", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
     /** Where the body is this frame, since the block's key went up — see the block's walk-out group. */
     private static void walkedOutPath(TestContext ctx) {
         var player = ctx.mc().player;
@@ -2250,6 +2353,21 @@ public class SnowSwordScenario implements UIScenario {
     /** Down for (at least) two frames and up — counted in frames, so a slow frame cannot turn a tap into a hold. */
     private static void tap(ScenarioBuilder g, String label, KeySpec key) {
         pressFor(g, label, key, 0);
+    }
+
+    /** Down 60 ms, up 90 ms, for {@code ms} — a player mashing the key — then up. */
+    private static void mash(ScenarioBuilder g, String label, KeySpec key, int ms) {
+        g.step(label, ctx -> {
+            ClientKeys.hold(key, 1f);
+            ctx.put(PRESSED_AT, System.nanoTime());
+        });
+        g.timeoutMs(ms + 10_000).waitUntil(label + " :mashing", ctx -> {
+            trace(ctx);
+            long since = (System.nanoTime() - ctx.<Long>get(PRESSED_AT)) / 1_000_000L;
+            ClientKeys.hold(key, since % 150 < 60 ? 1f : 0f);
+            return since >= ms;
+        });
+        g.step(label + " :let go", ctx -> ClientKeys.hold(key, 0f));
     }
 
     /**

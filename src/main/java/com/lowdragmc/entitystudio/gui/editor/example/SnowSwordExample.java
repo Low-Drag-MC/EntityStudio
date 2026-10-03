@@ -294,12 +294,16 @@ public final class SnowSwordExample {
 
     // ---- the montages ----
 
-    /** The committed windows' track, the chain windows', and the blows' — a track each, because they overlap. */
+    /**
+     * The committed windows' track, the chain windows', the blows', and the next-press windows' — a track each, because
+     * they overlap.
+     */
     static final int COMMITTED_TRACK = 0;
     static final int CHAIN_TRACK = 1;
     public static final int ATTACK_TRACK = 2;
+    static final int NEXT_TRACK = 3;
     private static final NotifyTrack[] MOVE_TRACKS = {
-            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack")};
+            new NotifyTrack("Committed"), new NotifyTrack("Chain"), new NotifyTrack("Attack"), new NotifyTrack("Next")};
     /** And the one a move has when it readies the slash ({@link SnowSwordMoves.Move#readyWindow}). */
     public static final String READY_TRACK = "Ready";
     /** The aim windows' tracks: a thing locked onto, carried to and faced; the way a key asked — see {@link #aimWindow}. */
@@ -906,10 +910,14 @@ public final class SnowSwordExample {
         List<NotifyEvent> notifies = new ArrayList<>();
         notifies.add(tagWindow(0f, Math.min(move.committedUntil(), length), move.committedTag(), COMMITTED_TRACK));
         if (move.chainTag() != null) {
-            // from its last blow: a press before the blade lands is dropped (SnowSwordMoves.Move.chainOpens)
-            float opens = move.chainOpens();
             float until = Math.min(length, move.committedUntil() + SnowSwordMoves.CHAIN_GRACE);
-            notifies.add(tagWindow(opens, until - opens, move.chainTag(), CHAIN_TRACK));
+            // in the chain from its first frame: the chain's first stage refuses it, so a press before the blade
+            // lands starts nothing — not the chain over (user report, 2026-10-03: "只能连击刀第二段就没了")
+            notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, until - SnowSwordMoves.CHAIN_OPEN, move.chainTag(),
+                    CHAIN_TRACK));
+            // and the next stage from its last blow (SnowSwordMoves.Move.chainOpens)
+            float opens = move.chainOpens();
+            notifies.add(tagWindow(opens, until - opens, SnowSwordMoves.next(move.chainTag()), NEXT_TRACK));
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), length) - blow.from(), damageRef, move.damage()));
