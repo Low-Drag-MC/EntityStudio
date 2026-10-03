@@ -580,21 +580,21 @@ public final class AnimGraphCompiler {
                 ValuePin active = valuePin(index, node, "active", 0f, visited);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
                         truePose, falsePose, active,
-                        pinnableValuePin(index, node, "blendTime", 0f, visited),
-                        node.boolOption("resetOnActivation", false),
-                        nextStateSlot());
+                        pinnableValuePin(index, node, "trueBlendTime", BLEND_LIST_TIME, visited),
+                        pinnableValuePin(index, node, "falseBlendTime", BLEND_LIST_TIME, visited),
+                        blendListSettings(node), blendListProfile(node), nextStateSlot());
             }
             case NodeTypeIds.BLEND_INT -> {
                 int count = Math.max(1, Math.min(16, node.intOption("count", 2)));
                 AnimNode[] poses = new AnimNode[count];
+                ValuePin[] blendTimes = new ValuePin[count];
                 for (int i = 0; i < count; i++) {
                     poses[i] = poseInput(index, node, "pose" + i, visited, building, true);
+                    blendTimes[i] = pinnableValuePin(index, node, "blendTime" + i, BLEND_LIST_TIME, visited);
                 }
                 ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
-                        poses, indexPin,
-                        pinnableValuePin(index, node, "blendTime", 0f, visited),
-                        node.boolOption("resetOnActivation", false),
+                        poses, indexPin, blendTimes, blendListSettings(node), blendListProfile(node),
                         nextStateSlot());
             }
             case NodeTypeIds.USE_CACHED_POSE -> {
@@ -860,6 +860,30 @@ public final class AnimGraphCompiler {
             maskIndices[i] = builder.profileSlot(useMasks ? maskAssetSlot(node, i) : branchFilterSlot(node, i));
         }
         return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, nextStateSlot());
+    }
+
+    /** A blend list's blend time when the IR carries none — Unreal's {@code AddPose}, {@code BlendTime.Add(0.1f)}. */
+    private static final float BLEND_LIST_TIME = 0.1f;
+
+    /**
+     * A blend list's settings table. An unknown blend type or update mode falls back to the default and an unreadable
+     * curve to the straight one, as a transition's do — a fade is a look, and a graph written by a newer build must
+     * still play.
+     */
+    private com.lowdragmc.entitystudio.core.animgraph.BlendListSettings blendListSettings(IRNode node) {
+        var settings = new com.lowdragmc.entitystudio.core.animgraph.BlendListSettings();
+        SettingsOptions.read(node, "", settings);
+        if (settings.blendType == AlphaBlendOption.CUSTOM && settings.customBlendCurve.isLinearRamp()) {
+            report.warning(node.id(), "blend type is Custom but its curve was never drawn, so the blend is linear");
+        }
+        return settings;
+    }
+
+    /** A blend list's blend profile slot, or −1 for none: a slot is registered only when one is named. */
+    private int blendListProfile(IRNode node) {
+        String name = node.stringOption("blendProfile", "");
+        return name.isEmpty() ? -1
+                : builder.profileSlot(BlendProfileSlot.named(name, BlendProfileSlot.Usage.TRANSITION));
     }
 
     /** A layer's Blend Mask, named on the node and looked up on the bound skeleton. */

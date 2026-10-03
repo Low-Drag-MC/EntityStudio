@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.montage.AlphaBlend;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.jetbrains.annotations.Nullable;
 
@@ -127,6 +128,52 @@ public final class BlendProfileWeights {
      */
     private static float weightFactor(float factor, float alpha) {
         return clamp(alpha * factor, ZERO_ANIMWEIGHT_THRESH, 1f);
+    }
+
+    /**
+     * <b>One pose's weight on one bone, for a blend of any number of poses</b> — Unreal's
+     * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-476}) whole, start alpha and inverse
+     * included: what a blend list hands every pose it holds ({@code AnimNode_BlendListBase.cpp:267-280}), each through
+     * its own {@link AlphaBlend}. The caller normalises the weights per bone across the poses afterwards, as Unreal's
+     * {@code FBlendSampleData::NormalizeDataWeight} does — which is why, unlike {@link #boneAlpha}, nothing here is
+     * clamped to 1.
+     *
+     * @param factor      this bone's number out of the profile; 1 for a bone the profile does not name
+     * @param blend       the pose's own blend, travelling to 1 for the pose being shown and to 0 for the others
+     * @param startAlpha  the blend's linear alpha when it was last pointed somewhere new
+     * @param mainWeight  the pose's whole-skeleton weight
+     * @param inverse     a Weight Factor's for every pose but the one being shown
+     */
+    public static float calculateBoneWeight(float factor, BlendProfileMode mode, AlphaBlend blend, float startAlpha,
+                                            float mainWeight, boolean inverse) {
+        switch (mode) {
+            case TIME_FACTOR -> {
+                // most bones have a factor of 1: they follow the main weight
+                if (factor >= 1f - ZERO_ANIMWEIGHT_THRESH) {
+                    return !inverse ? mainWeight : 1f - mainWeight;
+                }
+                float clampedFactor = clamp01(factor);
+                // where this bone's blend began — further on than the pose's, for a bone that runs ahead
+                float begin = clampedFactor > ZERO_ANIMWEIGHT_THRESH ? clamp01(startAlpha / clampedFactor) : 1f;
+                float realBegin = blend.option().apply(begin, blend.customCurve());
+                float linear = clampedFactor > ZERO_ANIMWEIGHT_THRESH ? clamp01(blend.alpha() / clampedFactor) : 1f;
+                float realAlpha = blend.option().apply(linear, blend.customCurve());
+                float boneWeight = clamp(realBegin + realAlpha * (blend.desiredValue() - realBegin),
+                        ZERO_ANIMWEIGHT_THRESH, 1f);
+                return !inverse ? boneWeight : 1f - boneWeight;
+            }
+            case WEIGHT_FACTOR -> {
+                if (!inverse) {
+                    return Math.max(mainWeight * factor, ZERO_ANIMWEIGHT_THRESH);
+                }
+                float weight = factor > ZERO_ANIMWEIGHT_THRESH ? mainWeight / factor : 1f;
+                return Math.max(weight, ZERO_ANIMWEIGHT_THRESH);
+            }
+            // a mask is no crossfade modifier, and Unreal's switch has no case for it either: the main weight
+            default -> {
+                return mainWeight;
+            }
+        }
     }
 
     private static float clamp01(float value) {

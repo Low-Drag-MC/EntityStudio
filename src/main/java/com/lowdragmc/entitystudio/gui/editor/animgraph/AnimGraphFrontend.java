@@ -280,15 +280,7 @@ public final class AnimGraphFrontend {
                 putMaskRefs(node.readStringOption("masks", ""), layers, options);
             }
             case "var.get" -> options.put("var", node.readStringOption("var", ""));
-            case "anim.blend_bool" -> {
-                options.put("blendTime", node.readFloatOption("blendTime", 0.1f));
-                options.put("resetOnActivation", node.readBoolOption("resetOnActivation", false));
-            }
-            case "anim.blend_int" -> {
-                options.put("count", Math.max(1, Math.min(16, node.readIntOption("count", 2))));
-                options.put("blendTime", node.readFloatOption("blendTime", 0.1f));
-                options.put("resetOnActivation", node.readBoolOption("resetOnActivation", false));
-            }
+            // anim.blend_bool / anim.blend_int: their exportedOptions() — every pose's blend time and the settings
             case "anim.save_cached_pose", "anim.use_cached_pose" ->
                     options.put("name", node.readStringOption("name", ""));
             // in this switch and not in exportedOptions(): the name comes from the node, not from

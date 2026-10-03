@@ -634,11 +634,10 @@ public final class AnimGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyAnimNodeSettingHasAPinDecision(GameTestHelper helper) {
         // id -> why it is not pinnable. Keyed by option id, because the ids are shared on purpose
-        // (blendTime is one setting declared once for two nodes).
+        // (blendProfile is one setting declared on transitions and on both blend lists).
         Map<String, String> notPinnable = Map.ofEntries(
                 Map.entry("syncGroup", "a sync group is an index allocated at compile time; Unreal does not pin it either"),
                 Map.entry("syncRole", "decided per compiled player, like the group it belongs to"),
-                Map.entry("resetOnActivation", "what happens at a switch instant, baked into the compiled blend"),
                 Map.entry("count", "decides how many input ports the node HAS"),
                 Map.entry("name", "names a pose-cache slot reserved at compile time"),
                 Map.entry("var", "names a parameter slot resolved at compile time"),

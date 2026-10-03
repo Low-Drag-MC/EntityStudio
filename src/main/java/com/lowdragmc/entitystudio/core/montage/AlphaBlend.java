@@ -84,8 +84,12 @@ public final class AlphaBlend {
         needsResetBlendTime = false;
     }
 
-    /** {@code ResetAlpha}: re-derive the linear alpha from where the value currently sits. */
-    private void resetAlpha() {
+    /**
+     * {@code ResetAlpha}: re-derive the linear alpha from where the value currently sits. Public as Unreal's is — a
+     * blend list calls it straight after {@link #setValueRange} to read the alpha a per-bone blend starts from
+     * ({@code AnimNode_BlendListBase.cpp:194-198}).
+     */
+    public void resetAlpha() {
         if (beginValue == desiredValue) {
             setAlpha(1f);
         } else {

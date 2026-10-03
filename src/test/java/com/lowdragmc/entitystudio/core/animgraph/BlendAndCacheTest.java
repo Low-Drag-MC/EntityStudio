@@ -34,7 +34,8 @@ public class BlendAndCacheTest {
     private static IRGraph blendBoolGraph(float blendTime, boolean reset, String trueClip, String falseClip) {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode blend = g.add(NodeTypeIds.BLEND_BOOL, opts("blendTime", blendTime, "resetOnActivation", reset));
+        IRNode blend = g.add(NodeTypeIds.BLEND_BOOL, opts("trueBlendTime", blendTime, "falseBlendTime", blendTime,
+                "childUpdateMode", reset ? "ResetChildOnActivate" : "Default"));
         IRNode t = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", trueClip));
         IRNode f = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", falseClip));
         IRNode get = g.add(NodeTypeIds.VAR_GET, opts("var", "on"));
@@ -46,6 +47,7 @@ public class BlendAndCacheTest {
         return g.build();
     }
 
+    /** Halfway is 0.5 on the default blend type too: Hermite Cubic is symmetric about the middle. */
     @Test
     void blendBoolFadesBetweenSides() {
         AnimGraphInstance inst = instance(blendBoolGraph(0.2f, false, "high", "low"),
@@ -81,6 +83,11 @@ public class BlendAndCacheTest {
         assertEquals(0f, spineX(inst), EPS);
     }
 
+    /**
+     * Without a reset the side left behind freezes — after one more update at no weight, which is Unreal's: a cut
+     * updates the pose it leaves with {@code FractionalWeight(0.0f)} and the frame's time
+     * ({@code AnimNode_BlendListBase.cpp:178-182}), so the ramp runs on 0.2 s past the switch and then stops.
+     */
     @Test
     void blendBoolWithoutResetFreezesTheInactiveSide() {
         AnimGraphInstance inst = instance(blendBoolGraph(0f, false, "ramp", "idle"),
@@ -91,10 +98,11 @@ public class BlendAndCacheTest {
         inst.update(0.5f);
         assertEquals(2.5f, spineX(inst), EPS);
         inst.setBool(on, false);
-        inst.update(0.2f);
+        inst.update(0.2f);   // the cut: the ramp's last update, to 0.7 s
+        inst.update(0.4f);   // frozen from here
         inst.setBool(on, true);
         inst.update(0f); // no reset → the ramp resumes where it froze
-        assertEquals(2.5f, spineX(inst), EPS);
+        assertEquals(3.5f, spineX(inst), EPS);
     }
 
     // ---- Blend Poses by Int
@@ -103,7 +111,8 @@ public class BlendAndCacheTest {
     void blendIntSelectsAndClamps() {
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode blend = g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime", 0f));
+        IRNode blend = g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime0", 0f, "blendTime1", 0f,
+                "blendTime2", 0f));
         for (int i = 0; i < 3; i++) {
             IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "c" + i));
             g.wire(seq, "pose", blend, "pose" + i);

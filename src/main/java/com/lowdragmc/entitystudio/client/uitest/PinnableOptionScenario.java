@@ -340,7 +340,80 @@ public class PinnableOptionScenario implements UIScenario {
             g.screenshot("65_skeletal_control_pinned");
         });
 
+        // ⭐ Unreal's blend list settings (UAnimGraphNode_BlendListBase): a blend time per pose as pins shown by default,
+        // the Blend Type category — shape, drawn curve, blend profile — and the Option category's Child Update Mode
+        s.group("a blend list: its blend times are pins, and Blend Type and Child Update Mode reach the IR", g -> {
+            g.step("add a Blend Poses by Bool", ctx -> ctx.put(BLEND_LIST, com.lowdragmc.entitystudio.test.gametest
+                    .ESGameTestHelpers.addNode(graphView(ctx).getGraph().graphModel,
+                            com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByBool.class,
+                            new Vector2f(0, 320))));
+            g.timeoutMs(5_000).waitUntil("the canvas drew it", ctx ->
+                    graphView(ctx).getModelElement(ctx.<NodeModel>get(BLEND_LIST)) instanceof NodeElement);
+            g.check("True Blend Time and False Blend Time are pins from the start", ctx ->
+                    portOf(ctx.get(BLEND_LIST), "trueBlendTime") != null
+                            && portOf(ctx.get(BLEND_LIST), "falseBlendTime") != null);
+            g.step("select it", ctx -> {
+                graphView(ctx).clearAllSelected();
+                graphView(ctx).addSelected(ctx.<NodeModel>get(BLEND_LIST));
+            });
+            g.timeoutMs(5_000).waitUntil("the inspector shows Blend Type, Custom Blend Curve, Blend Profile and Child"
+                    + " Update Mode", ctx -> selectorRow(ctx, "es.blend_list.blend_type") != null
+                    && inspectorRow(ctx, "es.blend_list.custom_blend_curve") != null
+                    && selectorRow(ctx, "es.blend_list.blend_profile") != null
+                    && selectorRow(ctx, "es.blend_list.child_update_mode") != null);
+            g.step("pick Custom and Always Tick Children", ctx -> {
+                choose(ctx, "es.blend_list.blend_type", com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM);
+                choose(ctx, "es.blend_list.child_update_mode", com.lowdragmc.entitystudio.core.animgraph
+                        .BlendListChildUpdateMode.AlwaysTickChildren.name());
+            });
+            g.settleMs(300).check("the IR carries both, and the blend times", ctx -> {
+                com.lowdragmc.entitystudio.core.animgraph.ir.IRNode node = null;
+                for (var each : AnimGraphFrontend.translate(view(ctx).blueprint()).nodes()) {
+                    if ("anim.blend_bool".equals(each.typeId())) {
+                        node = each;
+                    }
+                }
+                ctx.require("the blueprint's graph has the blend list", node != null);
+                ctx.log("blend list options: " + node.options());
+                return "CUSTOM".equals(node.stringOption("blendType", ""))
+                        && "AlwaysTickChildren".equals(node.stringOption("childUpdateMode", ""))
+                        && Math.abs(node.floatOption("trueBlendTime", -1f) - 0.1f) < 1e-6f
+                        && Math.abs(node.floatOption("falseBlendTime", -1f) - 0.1f) < 1e-6f;
+            });
+            g.screenshot("66_blend_list_settings");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    private static final String BLEND_LIST = "blend_list";
+
+    /** The selector row whose label is the translated {@code key} — not a category of the same name. */
+    @Nullable
+    @SuppressWarnings("rawtypes")
+    private static com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator selectorRow(TestContext ctx,
+                                                                                               String key) {
+        String label = net.minecraft.network.chat.Component.translatable(key).getString();
+        for (var panel : ctx.query("*").type(GraphInspector.class).list()) {
+            List<Configurator> rows = new ArrayList<>();
+            collectConfigurators(panel.element(), rows);
+            for (Configurator row : rows) {
+                if (row instanceof com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator selector
+                        && label.equals(row.getLabel().getString())) {
+                    return selector;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Picks {@code choice} in a selector row the way a click does: through the selector it shows. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static void choose(TestContext ctx, String key, Object choice) {
+        var selector = selectorRow(ctx, key);
+        ctx.require("there is a " + key + " row", selector != null);
+        ctx.require(key + " offers " + choice, selector.selector.getCandidates().contains(choice));
+        selector.selector.setSelected(choice);
     }
 
     @Nullable

@@ -980,10 +980,12 @@ public final class SwordCharacterExample {
         NodeModel pick = addNode(model, BlendByEditorNodes.ByBool.class, new Vector2f(-200, 0));
         // short, and only the legs show it: the arms and the blade are under the draw or sheathe
         // montage while the sets switch, and the two sets' legs differ by little more than a stance
-        setOption(pick, "blendTime", 0.15f);
+        setOption(pick, "trueBlendTime", 0.15f);
+        setOption(pick, "falseBlendTime", 0.15f);
         // the set that was not picked stood still while the other ran; it comes back from its
         // entry rather than from whatever state it was frozen in (airborne, say)
-        setOption(pick, "resetOnActivation", true);
+        setOption(pick, "childUpdateMode",
+                com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.ResetChildOnActivate.name());
         wire(model, armed.node(), "pose", pick, "true");
         wire(model, sheathed.node(), "pose", pick, "false");
         NodeModel isArmed = addNode(model, GetVariableEditorNodes.GetBool.class, new Vector2f(-560, 0));

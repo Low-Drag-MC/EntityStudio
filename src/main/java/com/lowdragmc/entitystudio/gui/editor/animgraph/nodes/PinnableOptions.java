@@ -84,7 +84,13 @@ public final class PinnableOptions {
     /** The common case: a number, with the ordinary number row. */
     public static void defineFloat(IOptionDefinitionContext context, String id, float fallback,
                                    Component displayName) {
-        define(context, id, TypeHandles.FLOAT, fallback, Codec.FLOAT, displayName,
+        defineFloat(context, id, fallback, displayName, false);
+    }
+
+    /** The same, starting pinned when {@code pinnedByDefault} — Unreal's {@code PinShownByDefault}. */
+    public static void defineFloat(IOptionDefinitionContext context, String id, float fallback,
+                                   Component displayName, boolean pinnedByDefault) {
+        define(context, id, TypeHandles.FLOAT, fallback, Codec.FLOAT, displayName, pinnedByDefault,
                 (get, set) -> IConfigurable.create(group -> group.addConfigurator(
                         new NumberConfigurator("", get::get, v -> set.accept(v.floatValue()),
                                 fallback, true))));

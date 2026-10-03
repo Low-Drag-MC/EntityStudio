@@ -66,7 +66,7 @@ public record BlendProfileSlot(@Nullable Filter inline, String name, Usage usage
     public enum Usage {
         /** A Layered Blend Per Bone layer: the numbers are read as alphas. */
         MASK,
-        /** A state machine transition: the numbers modify the crossfade. */
+        /** A crossfade — a state machine transition's, or a blend list's: the numbers modify it. */
         TRANSITION
     }
 

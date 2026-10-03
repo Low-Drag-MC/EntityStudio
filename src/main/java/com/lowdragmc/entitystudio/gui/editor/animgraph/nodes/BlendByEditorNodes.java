@@ -1,58 +1,140 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.BlendListSettings;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import net.minecraft.network.chat.Component;
 
-/** Blend Poses by Bool / by Int (design doc 06 §5.4) — selector blends with a timed fade. */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Blend Poses by Bool / by Int — Unreal's blend lists ({@code UAnimGraphNode_BlendListBase}), with what Unreal's
+ * Details shows for them:
+ * <ul>
+ *   <li>a <b>blend time per pose</b> — True / False Blend Time, or Blend Time 0…N — shown as pins, as Unreal shows
+ *       them ({@code PinShownByDefault}), each one a setting again when unpinned;</li>
+ *   <li><b>Blend Type</b>: the shape of the fade, a drawn <b>Custom Blend Curve</b> under {@code Custom}, and a
+ *       <b>Blend Profile</b> from the skeleton to make it per bone;</li>
+ *   <li><b>Option</b>: the <b>Child Update Mode</b> — what the poses not shown do.</li>
+ * </ul>
+ * The values are {@link BlendListSettings}' fields, so panel, option and runtime read one table.
+ */
 public final class BlendByEditorNodes {
 
     private BlendByEditorNodes() {
     }
 
-    /**
-     * Shared by both, so the two nodes cannot drift apart on an id the compiler reads by name.
-     *
-     * <p>Promotable to a pin: how long a selector blend takes is a thing the graph knows — a
-     * character that should snap while dodging and ease while walking is one variable, not two
-     * copies of the node.
-     */
-    private static void blendTime(IOptionDefinitionContext context) {
-        PinnableOptions.defineFloat(context, "blendTime", 0.1f,
-                Component.translatable("es.node.option.blend_time"));
-    }
+    static final BlendListSettings DEFAULTS = new BlendListSettings();
+    /** Unreal's {@code AddPose}: {@code BlendTime.Add(0.1f)}. */
+    static final float DEFAULT_BLEND_TIME = 0.1f;
+    /** The Blend Type category's fields, in Unreal's order; the blend profile is drawn after them. */
+    static final List<String> BLEND_TYPE_FIELDS = List.of("blendType", "customBlendCurve");
+    static final List<String> OPTION_FIELDS = List.of("childUpdateMode");
+    public static final String BLEND_PROFILE = "blendProfile";
+    public static final String BLEND_TYPE_CATEGORY = "es.blend_list.category.blend_type";
+    public static final String OPTION_CATEGORY = "es.blend_list.category.option";
 
-    private static void blendTimePort(IPortDefinitionContext context, AnimEditorNode node) {
-        PinnableOptions.defineFloatPort(context, node, "blendTime", 0.1f,
-                Component.translatable("es.node.option.blend_time"));
-    }
+    /** What both nodes share: the blend times they are handed, then the two categories. */
+    abstract static class BlendList extends AnimEditorNode {
+        private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
 
-    private static void resetOnActivation(IOptionDefinitionContext context) {
-        context.addOption("resetOnActivation", TypeHandles.BOOL).withDefaultValue(false)
-                .withDisplayName(Component.translatable("es.node.option.reset_on_activation"))
-                .showInInspectorOnly().build();
+        /** The option ids of the blend times, one per pose, in pose order. */
+        abstract List<String> blendTimeIds();
+
+        abstract Component blendTimeLabel(int pose);
+
+        void defineBlendList(IOptionDefinitionContext context) {
+            List<String> ids = blendTimeIds();
+            for (int i = 0; i < ids.size(); i++) {
+                PinnableOptions.defineFloat(context, ids.get(i), DEFAULT_BLEND_TIME, blendTimeLabel(i), true);
+            }
+            for (String field : BLEND_TYPE_FIELDS) {
+                rows.defineOptions(context, field);
+            }
+            for (String field : OPTION_FIELDS) {
+                rows.defineOptions(context, field);
+            }
+            // a table on the skeleton, by name; blank is the whole-skeleton fade
+            context.addOption(BLEND_PROFILE, TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.blend_list.blend_profile"))
+                    .withDefaultValue("")
+                    .showInInspectorOnly().withoutConfigurator().build();
+            rows.category(context, "blendTypeCategory", BLEND_TYPE_CATEGORY, this::blendTypeCategory);
+            rows.category(context, "optionCategory", OPTION_CATEGORY,
+                    () -> rows.group(OPTION_CATEGORY, false, OPTION_FIELDS));
+        }
+
+        private Configurator blendTypeCategory() {
+            ConfiguratorGroup group = rows.group(BLEND_TYPE_CATEGORY, false, BLEND_TYPE_FIELDS);
+            var profile = BlendProfileOptions.selector("es.blend_list.blend_profile", this,
+                    () -> readStringOption(BLEND_PROFILE, ""),
+                    name -> {
+                        if (getNodeModel() instanceof NodeModel model) {
+                            setOptions(model, Map.of(BLEND_PROFILE, name));
+                        }
+                    },
+                    BlendProfileMode.TIME_FACTOR);
+            profile.setTips("es.blend_list.blend_profile.tips");
+            group.addConfigurator(profile);
+            return group;
+        }
+
+        void defineBlendTimePorts(IPortDefinitionContext context) {
+            List<String> ids = blendTimeIds();
+            for (int i = 0; i < ids.size(); i++) {
+                PinnableOptions.defineFloatPort(context, this, ids.get(i), DEFAULT_BLEND_TIME, blendTimeLabel(i));
+            }
+        }
+
+        @Override
+        public List<String> exportedOptions() {
+            List<String> ids = new ArrayList<>(blendTimeIds());
+            ids.addAll(rows.optionIds(BLEND_TYPE_FIELDS));
+            ids.addAll(rows.optionIds(OPTION_FIELDS));
+            ids.add(BLEND_PROFILE);
+            return ids;
+        }
     }
 
     @NodeAttribute(name = "es.node.blend_bool", group = "pose", graphTypes = AnimGraph.class)
-    public static class ByBool extends AnimEditorNode {
+    public static class ByBool extends BlendList {
+        /** True first, as Unreal orders both its poses and its blend times. */
+        public static final List<String> BLEND_TIMES = List.of("trueBlendTime", "falseBlendTime");
+
         @Override
         public String irTypeId() {
             return "anim.blend_bool";
         }
 
         @Override
+        List<String> blendTimeIds() {
+            return BLEND_TIMES;
+        }
+
+        @Override
+        Component blendTimeLabel(int pose) {
+            return Component.translatable(pose == 0 ? "es.node.option.true_blend_time"
+                    : "es.node.option.false_blend_time");
+        }
+
+        @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
-            blendTime(context);
-            resetOnActivation(context);
+            defineBlendList(context);
         }
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
-            blendTimePort(context, this);
+            defineBlendTimePorts(context);
             context.addInputPort("true", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.translatable("es.node.port.true")).build();
             context.addInputPort("false", AnimTypeHandles.POSE_LOCAL)
@@ -65,10 +147,35 @@ public final class BlendByEditorNodes {
     }
 
     @NodeAttribute(name = "es.node.blend_int", group = "pose", graphTypes = AnimGraph.class)
-    public static class ByInt extends AnimEditorNode {
+    public static class ByInt extends BlendList {
+        public static final int MAX_POSES = 16;
+
         @Override
         public String irTypeId() {
             return "anim.blend_int";
+        }
+
+        public int poseCount() {
+            return Math.max(1, Math.min(MAX_POSES, readIntOption("count", 2)));
+        }
+
+        /** Pose {@code i}'s blend time option. */
+        public static String blendTimeId(int pose) {
+            return "blendTime" + pose;
+        }
+
+        @Override
+        List<String> blendTimeIds() {
+            List<String> ids = new ArrayList<>();
+            for (int i = 0; i < poseCount(); i++) {
+                ids.add(blendTimeId(i));
+            }
+            return ids;
+        }
+
+        @Override
+        Component blendTimeLabel(int pose) {
+            return Component.translatable("es.node.option.blend_time_n", pose);
         }
 
         @Override
@@ -76,14 +183,13 @@ public final class BlendByEditorNodes {
             context.addOption("count", TypeHandles.INT).withDefaultValue(2)
                     .withDisplayName(Component.translatable("es.node.option.count"))
                     .showInInspectorOnly().build();
-            blendTime(context);
-            resetOnActivation(context);
+            defineBlendList(context);
         }
 
         @Override
         public void onDefinePorts(IPortDefinitionContext context) {
-            blendTimePort(context, this);
-            int count = Math.max(1, Math.min(16, readIntOption("count", 2)));
+            defineBlendTimePorts(context);
+            int count = poseCount();
             for (int i = 0; i < count; i++) {
                 context.addInputPort("pose" + i, AnimTypeHandles.POSE_LOCAL)
                         .withDisplayName(Component.translatable("es.node.port.pose_n", i)).build();
@@ -92,6 +198,13 @@ public final class BlendByEditorNodes {
                     .withDisplayName(Component.translatable("es.node.port.index")).withDefaultValue(0).build();
             context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                     .withDisplayName(Component.translatable("es.node.port.pose")).build();
+        }
+
+        @Override
+        public List<String> exportedOptions() {
+            List<String> ids = new ArrayList<>(super.exportedOptions());
+            ids.add("count");
+            return ids;
         }
     }
 }
