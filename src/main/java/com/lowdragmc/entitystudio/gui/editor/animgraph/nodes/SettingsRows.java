@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.mojang.serialization.Codec;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.lang.reflect.Field;
@@ -264,11 +265,13 @@ final class SettingsRows {
 
     // ---- the rows
 
-    /** A group of rows, one per field, in the order given. */
+    /** A group of rows, one per field, in the order given — a curve under its blend option, not on its own. */
     ConfiguratorGroup group(String label, boolean collapsed, List<String> fields) {
         ConfiguratorGroup group = new ConfiguratorGroup(label, collapsed);
         for (String name : fields) {
-            group.addConfigurator(row(name));
+            if (!drawnUnderItsOption(field(defaults.getClass(), name), defaults.getClass())) {
+                group.addConfigurator(row(name));
+            }
         }
         return group;
     }
@@ -288,7 +291,9 @@ final class SettingsRows {
         ConfiguratorGroup group = new ConfiguratorGroup(label, collapsed);
         Object nested = defaultOf(field, defaults);
         for (Field child : tableFields(field.getType())) {
-            group.addConfigurator(row(field.getName(), child, nested));
+            if (!drawnUnderItsOption(child, field.getType())) {
+                group.addConfigurator(row(field.getName(), child, nested));
+            }
         }
         return group;
     }
@@ -312,7 +317,9 @@ final class SettingsRows {
             ConfiguratorGroup group = new ConfiguratorGroup(configurable.name(), true);
             Object nested = defaultOf(field, owner);
             for (Field child : tableFields(type)) {
-                group.addConfigurator(row(id, child, nested));
+                if (!drawnUnderItsOption(child, type)) {
+                    group.addConfigurator(row(id, child, nested));
+                }
             }
             row = group;
         } else if (type == BoneName.class) {
@@ -321,25 +328,19 @@ final class SettingsRows {
                     typed -> write(id, BoneName.of(typed)), configurable.forceUpdate())
                     .checkAgainst(node::previewSkeleton);
         } else if (type == AlphaBlendOption.class) {
+            // the transition's row: every entry drawn as its shape, and the table's curve under Custom only
             AlphaBlendOption first = (AlphaBlendOption) defaultOf(field, owner);
-            var selector = new SelectorConfigurator<AlphaBlendOption>(configurable.name(),
+            Field curve = curveOf(owner.getClass());
+            row = BlendCurveConfigurator.optionSelector(configurable.name(),
                     () -> AlphaBlendOption.parse(node.readStringOption(id, first.name()), first),
                     chosen -> write(id, chosen.name()), first, configurable.forceUpdate(),
-                    List.of(AlphaBlendOption.values()), option -> EnumLabels.key(configurable.name(), option));
-            // the shape beside the name, as the transition panel draws it: "Circular In Out" is
-            // not something anyone can picture — and Custom's is the curve drawn in the same table
-            Supplier<BlendCurve> drawn = drawnCurve(prefix, owner);
-            selector.selector.setCandidateUIProvider(option -> {
-                // the curve read once a drawing, not once a sample
-                Supplier<BlendCurveConfigurator.Sampler> shape = option == null ? () -> alpha -> alpha : () -> {
-                    BlendCurve curve = drawn.get();
-                    return alpha -> option.apply(alpha, curve);
-                };
-                return new BlendCurveConfigurator.Swatch(shape, () -> option == null ? "---"
-                        : Component.translatable(EnumLabels.key(configurable.name(), option)).getString());
-            });
-            selector.selector.layout(layout -> layout.minWidth(82));
-            row = selector;
+                    option -> EnumLabels.key(configurable.name(), option),
+                    curve == null ? () -> null : () -> readCurve(prefix, curve, owner),
+                    curve == null ? null : () -> {
+                        Configurator under = curveRow(prefix, curve, owner);
+                        under.setTips(configurableOf(curve).tips());
+                        return under;
+                    });
         } else if (type.isEnum()) {
             List<String> names = Arrays.stream(type.getEnumConstants())
                     .map(constant -> ((Enum<?>) constant).name()).toList();
@@ -349,11 +350,7 @@ final class SettingsRows {
                     chosen -> write(id, chosen), first, configurable.forceUpdate(), names,
                     choice -> EnumLabels.key(configurable.name(), Enum.valueOf((Class<Enum>) type, choice)));
         } else if (type == BlendCurve.class) {
-            BlendCurve fallback = (BlendCurve) defaultOf(field, owner);
-            IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(BlendCurve.class);
-            row = accessor.create(configurable.name(),
-                    () -> BlendCurve.parse(node.readStringOption(id, ""), fallback),
-                    value -> write(id, ((BlendCurve) value).encode()), configurable.forceUpdate(), field, owner);
+            row = curveRow(prefix, field, owner);
         } else {
             IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
             row = accessor.create(configurable.name(), () -> current(id, field, owner),
@@ -377,18 +374,50 @@ final class SettingsRows {
     }
 
     /**
-     * The curve a blend option's Custom follows: the table's own {@link BlendCurve} field, as read now — or none,
-     * which {@link AlphaBlendOption#apply(float, BlendCurve)} draws straight, as the runtime runs it.
+     * The curve a blend option's Custom follows: the table's own {@link BlendCurve} field, or null for a table with
+     * none — whose Custom {@link AlphaBlendOption#apply(float, BlendCurve)} runs straight, and draws so.
      */
-    private Supplier<BlendCurve> drawnCurve(String prefix, Object owner) {
-        for (Field sibling : tableFields(owner.getClass())) {
+    @Nullable
+    private static Field curveOf(Class<?> table) {
+        for (Field sibling : tableFields(table)) {
             if (sibling.getType() == BlendCurve.class) {
-                String id = prefix.isEmpty() ? sibling.getName() : prefix + SettingsOptions.NESTED + sibling.getName();
-                BlendCurve fallback = (BlendCurve) defaultOf(sibling, owner);
-                return () -> BlendCurve.parse(node.readStringOption(id, ""), fallback);
+                return sibling;
             }
         }
-        return () -> null;
+        return null;
+    }
+
+    /**
+     * Whether a field of {@code table} is the curve its blend option draws under {@code Custom} — and so not a row of
+     * its own, which under any other shape would edit something nothing reads. Asked of the same table
+     * {@link #curveOf} is, so the two cannot disagree about which curve that is.
+     */
+    private static boolean drawnUnderItsOption(Field field, Class<?> table) {
+        if (!field.equals(curveOf(table))) {
+            return false;
+        }
+        for (Field sibling : tableFields(table)) {
+            if (sibling.getType() == AlphaBlendOption.class) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private BlendCurve readCurve(String prefix, Field curve, Object owner) {
+        String id = prefix.isEmpty() ? curve.getName() : prefix + SettingsOptions.NESTED + curve.getName();
+        return BlendCurve.parse(node.readStringOption(id, ""), (BlendCurve) defaultOf(curve, owner));
+    }
+
+    /**
+     * A curve's row: the plot with its Interpolation. Made here rather than through {@link BlendCurveAccessor}, which
+     * stands aside for a curve its owner's blend option draws — every table that reaches here has one. The caller
+     * sets the tips.
+     */
+    private Configurator curveRow(String prefix, Field curve, Object owner) {
+        String id = prefix.isEmpty() ? curve.getName() : prefix + SettingsOptions.NESTED + curve.getName();
+        return new BlendCurveConfigurator(configurableOf(curve).name(), () -> readCurve(prefix, curve, owner),
+                value -> write(id, value.encode())).withInterpolation();
     }
 
     /** The option's value, or the field's default when the option has never been written. */

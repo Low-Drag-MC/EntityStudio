@@ -31,7 +31,13 @@ public class BlendCurveAccessor extends TypesAccessor<BlendCurve> {
     @Override
     public Configurator create(String name, Supplier<BlendCurve> supplier, Consumer<BlendCurve> consumer,
                                boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
-        // a curve drawn under a Custom blend wherever a settings table carries one: its interpolation is the author's
+        if (field != null && owner != null && field.equals(AlphaBlendOptionAccessor.curveUnderOption(owner.getClass()))) {
+            // drawn under its blend option's Custom (AlphaBlendOptionAccessor), not as a row of its own that, under
+            // any other shape, would edit something nothing reads
+            var none = new Configurator("");
+            none.setDisplay(false);
+            return none;
+        }
         return new BlendCurveConfigurator(name,
                 () -> supplier.get() == null ? BlendCurve.LINEAR : supplier.get(),
                 consumer).withInterpolation();

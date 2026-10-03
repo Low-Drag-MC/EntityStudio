@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType;
+import com.lowdragmc.entitystudio.core.animgraph.control.AlphaSettings;
 import com.lowdragmc.entitystudio.core.animgraph.control.BoneTransforms;
-import com.lowdragmc.entitystudio.core.animgraph.control.InputAlphaBoolBlend;
-import com.lowdragmc.entitystudio.core.animgraph.control.InputScaleBiasClamp;
 import com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -107,10 +106,8 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
         /** The animation's own locals of the joints written this frame — what a partial alpha blends back to. */
         final LocalPose saved;
         final BoneTransforms writes;
-        final InputScaleBiasClamp.State clamp = new InputScaleBiasClamp.State();
-        final InputAlphaBoolBlend.State bool = new InputAlphaBoolBlend.State();
-        /** Where {@link SkeletalControlAlpha#alphaCurveName} lives in the instance's curve table, or -1. */
-        int curveIndex = -1;
+        /** The alpha recipe's memory — its clamp's smoothing, its fade, its curve. */
+        final AlphaSettings.State alphaState = new AlphaSettings.State();
         /** Unreal's {@code ActualAlpha}: what the last update made of the pins, 0 when gated off. */
         float actualAlpha;
         /**
@@ -237,16 +234,14 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
     @Override
     protected void reset(AnimGraphInstance instance) {
         S s = state(instance);
-        s.clamp.reinitialize();
-        s.bool.reinitialize();
+        s.alphaState.reinitialize();
         s.actualAlpha = 0f;
         s.valid = false;
         s.relevant = false;
         s.wasRelevant = false;
         // interned rather than looked up per frame: a name nothing produces reads 0 forever, which
         // is what Unreal's GetCurveValue answers for an unknown curve too
-        s.curveIndex = alpha.alphaInputType == AlphaInputType.Curve && !alpha.alphaCurveName.isEmpty()
-                ? instance.internCurve(alpha.alphaCurveName) : -1;
+        s.alphaState.curveIndex = alpha.readsCurve() ? instance.internCurve(alpha.alphaCurveName) : -1;
         initializeBoneReferences(instance.binding().skeleton(), s);
     }
 
@@ -273,13 +268,7 @@ public abstract class SkeletalControlNode<S extends SkeletalControlNode.State> e
             return;   // ⚠️ not even the pins: Unreal evaluates the exposed inputs inside the gate (:80)
         }
         pins.apply(instance, s.settings);
-        float value = switch (alpha.alphaInputType) {
-            case Float -> alpha.alphaScaleBias.applyTo(
-                    alpha.alphaScaleBiasClamp.applyTo(s.clamp, alphaPin.eval(instance), dt));
-            case Bool -> alpha.alphaBoolBlend.applyTo(s.bool, enabledPin.eval(instance) > 0.5f, dt);
-            case Curve -> alpha.alphaScaleBiasClamp.applyTo(s.clamp, instance.curveValue(s.curveIndex), dt);
-        };
-        s.actualAlpha = clamp01(value);
+        s.actualAlpha = clampAlpha(AlphaPins.alpha(alpha, s.alphaState, instance, alphaPin, enabledPin, false, dt));
         if (s.actualAlpha >= RELEVANCY_EPS) {
             Skeleton skeleton = instance.binding().skeleton();
             s.valid = isValidToEvaluate(skeleton, s);

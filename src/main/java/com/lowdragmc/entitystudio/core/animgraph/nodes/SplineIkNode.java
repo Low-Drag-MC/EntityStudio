@@ -320,7 +320,8 @@ public final class SplineIkNode extends SkeletalControlNode<SplineIkNode.Bound> 
         float twistStart = settings.twistStart;
         float twistEnd = settings.twistEnd;
         SplineIk.solve(s.sourceRotation, s.spline, s.rotationKeys, s.scaleKeys,
-                alpha -> twistStart + (twistEnd - twistStart) * settings.twistBlend.apply(alpha),
+                alpha -> twistStart + (twistEnd - twistStart) * settings.twistBlend.apply(alpha,
+                        settings.twistBlendCurve),
                 settings.roll, settings.stretch, settings.offset, settings.boneAxis,
                 s.offsetRotations, s.boneLengths, s.originalSplineLength, s.boneCount, s.solved,
                 s.scratch);

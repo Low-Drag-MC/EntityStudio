@@ -28,6 +28,12 @@ public abstract class AnimNode {
     /** Branches with less update weight than this are pruned: not updated, time frozen. */
     public static final float RELEVANCY_EPS = 1e-4f;
 
+    /**
+     * Unreal's {@code ZERO_ANIMWEIGHT_THRESH}: the weight under which a node's own input is not there — what the nodes
+     * ported from Unreal test their local weights against ({@link BlendListNode}, {@link BlendNode}).
+     */
+    public static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
+
     /** Index into the instance's node-state array, or {@code -1} for stateless nodes. */
     protected final int stateSlot;
     /**
@@ -117,5 +123,15 @@ public abstract class AnimNode {
 
     protected static float clamp01(float v) {
         return v < 0f ? 0f : Math.min(v, 1f);
+    }
+
+    /**
+     * An alpha clamped to {@code [0, 1]} as Unreal's {@code FMath::Clamp} clamps it — <b>NaN to 1</b>, where
+     * {@link #clamp01} lets NaN through ({@code Max(Min(X, 1), 0)}, {@code GenericPlatformMath.h:966-970}). An alpha pin
+     * that divides by zero then means the whole of what the alpha drives, as it does there, rather than a value every
+     * relevance test reads as nothing.
+     */
+    protected static float clampAlpha(float v) {
+        return v < 0f ? 0f : v < 1f ? v : 1f;
     }
 }

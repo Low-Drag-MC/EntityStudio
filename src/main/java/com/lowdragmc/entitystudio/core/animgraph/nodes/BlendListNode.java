@@ -34,8 +34,6 @@ import java.util.function.Consumer;
  * </ul>
  */
 public abstract class BlendListNode extends AnimNode {
-    /** Unreal's {@code ZERO_ANIMWEIGHT_THRESH}: the weight under which a pose is not there. */
-    private static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
     /**
      * What Always Tick Children scales the weight by for a pose not shown — Unreal's
      * {@code FAnimWeight::GetSmallestRelevantWeight()}, twice the threshold under which its graph calls a weight

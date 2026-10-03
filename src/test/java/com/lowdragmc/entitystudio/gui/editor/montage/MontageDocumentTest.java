@@ -525,19 +525,6 @@ class MontageDocumentTest {
         assertEquals(2f, doc.toAsset().length(), EPS);
     }
 
-    /**
-     * {@code CUSTOM} is offered with the rest now that a montage's blend carries the
-     * {@link com.lowdragmc.entitystudio.core.blend.BlendCurve} it follows (Unreal's {@code CustomCurve} on
-     * {@code FAlphaBlendArgs}) — it used to be left out, when picking it would have silently meant linear.
-     */
-    @Test
-    void theMontagesBlendOptionMenuOffersEveryOptionCustomIncluded() {
-        var offered = MontageDocument.blendOptionNames();
-        assertEquals(AlphaBlendOption.values().length, offered.size());
-        assertTrue(offered.contains(AlphaBlendOption.CUSTOM.name()));
-        assertTrue(offered.contains(AlphaBlendOption.HERMITE_CUBIC.name()), "and the rest are there");
-    }
-
     /** The drawn curve is part of the blend the document hands the asset, whichever blend it is. */
     @Test
     void aBlendsDrawnCurveReachesTheAsset() {

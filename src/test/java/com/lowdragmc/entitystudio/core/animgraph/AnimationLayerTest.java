@@ -564,6 +564,38 @@ public class AnimationLayerTest {
         assertEquals(1f, evaluated(host).tx(ROOT), EPS);
     }
 
+    /**
+     * A Blend inside a linked layer reads its Curve alpha off the <b>whole</b> graph's curves of the update before —
+     * Unreal copies the main instance's curves into every linked one ({@code LinkedInstance->CopyCurveValues},
+     * {@code SkeletalMeshComponent.cpp:3293-3298}). The curve here is played only by the host's own locomotion, which
+     * the layer's table never sees: read off that, the overlay would stay at A for ever.
+     */
+    @Test
+    void aBlendInALinkedLayerReadsTheHostsCurves() {
+        GB body = new GB(IRGraph.LAYER);
+        IRNode out = body.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode in = body.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        IRNode blend = body.add(NodeTypeIds.BLEND, opts("alphaInputType", "Curve", "alphaCurveName", "Raise"));
+        IRNode raised = body.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "raised"));
+        body.wire(in, "pose", blend, "a");
+        body.wire(raised, "pose", blend, "b");
+        body.wire(blend, "pose", out, "result");
+        GB caller = callerGraph("walk");
+        caller.layer("UpperBody", passthroughLayerBody(), "Base");
+        AnimGraphInstance host = instance(caller.build(), new Clip("walk", 1f, true,
+                new com.lowdragmc.entitystudio.core.clip.Track[]{linearXTrack("spine", 0f, 0f, 1f)}, Clip.NO_NOTIFIES,
+                new com.lowdragmc.entitystudio.core.clip.ClipCurve[]{new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                        "Raise", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 1f},
+                        new float[]{0.6f, 0.6f})}, null));
+        AnimGraphInstance overlay = instance(implementationOnly(body.build()), constX("raised", "spine", 10f, 1f, true));
+        assertEquals(1, host.linkLayers(overlay));
+
+        host.update(0.1f);
+        assertEquals(0f, evaluated(host).tx(SPINE), EPS, "nothing finished before the first update");
+        host.update(0.1f);
+        assertEquals(6f, evaluated(host).tx(SPINE), EPS, "the host's Raise, through the layer's Blend");
+    }
+
     // ---- compile errors
 
     private static String errorsOf(IRGraph ir) {

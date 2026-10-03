@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LookAtEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.PinnableOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -357,16 +359,20 @@ public class PinnableOptionScenario implements UIScenario {
                 graphView(ctx).clearAllSelected();
                 graphView(ctx).addSelected(ctx.<NodeModel>get(BLEND_LIST));
             });
-            g.timeoutMs(5_000).waitUntil("the inspector shows Blend Type, Custom Blend Curve, Blend Profile and Child"
-                    + " Update Mode", ctx -> selectorRow(ctx, "es.blend_list.blend_type") != null
-                    && inspectorRow(ctx, "es.blend_list.custom_blend_curve") != null
-                    && selectorRow(ctx, "es.blend_list.blend_profile") != null
-                    && selectorRow(ctx, "es.blend_list.child_update_mode") != null);
+            g.timeoutMs(5_000).waitUntil("the inspector shows Blend Type, Blend Profile and Child Update Mode",
+                    ctx -> selectorRow(ctx, "es.blend_list.blend_type") != null
+                            && selectorRow(ctx, "es.blend_list.blend_profile") != null
+                            && selectorRow(ctx, "es.blend_list.child_update_mode") != null);
+            // user's ask, 2026-10-04: a curve editor under a built-in shape is a setting that does nothing
+            g.check("and no curve to draw under the default Hermite Cubic", ctx ->
+                    inspectorRow(ctx, "es.blend_list.custom_blend_curve") == null);
             g.step("pick Custom and Always Tick Children", ctx -> {
                 choose(ctx, "es.blend_list.blend_type", com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM);
                 choose(ctx, "es.blend_list.child_update_mode", com.lowdragmc.entitystudio.core.animgraph
                         .BlendListChildUpdateMode.AlwaysTickChildren.name());
             });
+            g.timeoutMs(5_000).waitUntil("Custom grew the curve to draw", ctx ->
+                    inspectorRow(ctx, "es.blend_list.custom_blend_curve") != null);
             g.settleMs(300).check("the IR carries both, and the blend times", ctx -> {
                 com.lowdragmc.entitystudio.core.animgraph.ir.IRNode node = null;
                 for (var each : AnimGraphFrontend.translate(view(ctx).blueprint()).nodes()) {
@@ -492,7 +498,128 @@ public class PinnableOptionScenario implements UIScenario {
             g.screenshot("68_blend_int_count");
         });
 
+        // ⭐ Unreal's Two Way Blend (user's go-ahead, 2026-10-04): the pin follows the alpha's input type, Settings
+        // shows the chosen recipe's rows only, and a Bool alpha's Blend Settings draw their curve under Custom only
+        s.group("a Blend's alpha is a number, a faded switch or a curve, and its pin follows", g -> {
+            g.step("add a Blend and select it", ctx -> ctx.put(TWO_WAY, com.lowdragmc.entitystudio.test.gametest
+                    .ESGameTestHelpers.addNode(graphView(ctx).getGraph().graphModel, BlendEditorNode.class,
+                            new Vector2f(-320, 160))));
+            g.timeoutMs(5_000).waitUntil("the canvas drew it", ctx ->
+                    graphView(ctx).getModelElement(ctx.<NodeModel>get(TWO_WAY)) instanceof NodeElement);
+            g.step("select it", ctx -> {
+                graphView(ctx).clearAllSelected();
+                graphView(ctx).addSelected(ctx.<NodeModel>get(TWO_WAY));
+            });
+            g.timeoutMs(5_000).waitUntil("the inspector shows its Alpha Input Type", ctx ->
+                    selectorRow(ctx, "es.skeletal_control.alpha_input_type") != null);
+            g.check("a number: the Alpha pin, the scale and clamp rows, and the Option switches", ctx ->
+                    portOf(ctx.get(TWO_WAY), "alpha") != null && portOf(ctx.get(TWO_WAY), "enabled") == null
+                            && inspectorRow(ctx, "es.skeletal_control.alpha_scale_bias") != null
+                            && inspectorRow(ctx, "es.skeletal_control.alpha_bool_blend") == null
+                            && inspectorRow(ctx, "es.blend.reset_child_on_activation") != null
+                            && inspectorRow(ctx, "es.blend.always_update_children") != null);
+            g.step("make it a switch", ctx -> choose(ctx, "es.skeletal_control.alpha_input_type",
+                    com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Bool));
+            g.timeoutMs(5_000).waitUntil("the Alpha pin became Enabled", ctx ->
+                    portOf(ctx.get(TWO_WAY), "enabled") != null && portOf(ctx.get(TWO_WAY), "alpha") == null);
+            g.timeoutMs(5_000).waitUntil("and Settings shows Blend Settings, with its Blend Option", ctx ->
+                    inspectorRow(ctx, "es.skeletal_control.alpha_bool_blend") != null
+                            && selectorRow(ctx, "es.skeletal_control.blend_option") != null);
+            g.check("no curve to draw under the default shape", ctx ->
+                    inspectorRow(ctx, "es.skeletal_control.custom_curve") == null);
+            g.step("pick Custom for the fade", ctx -> choose(ctx, "es.skeletal_control.blend_option",
+                    com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM));
+            g.timeoutMs(5_000).waitUntil("Custom grew the curve to draw", ctx ->
+                    inspectorRow(ctx, "es.skeletal_control.custom_curve") != null);
+            g.check("the IR carries the switch and its Custom fade", ctx -> {
+                var node = twoWayIr(ctx);
+                ctx.log("blend options: " + node.options());
+                return "Bool".equals(node.stringOption("alphaInputType", ""))
+                        && "CUSTOM".equals(node.stringOption("alphaBoolBlend/blendOption", ""));
+            });
+            g.step("open Blend Settings", ctx -> ((com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup)
+                    inspectorRow(ctx, "es.skeletal_control.alpha_bool_blend")).setCollapse(false)).settleMs(300);
+            g.step("scroll the fade's curve into view", ctx -> ctx.require("the curve is in a scroller",
+                    EsUiTest.scrollToShow(boolFadePlot(ctx)))).settleMs(300);
+            EsUiTest.doubleClick(g, "double-click a key into the fade's curve", ctx -> {
+                var at = boolFadePlot(ctx).screenFor(0.25f, 0.8f);
+                return new float[]{at.x, at.y};
+            });
+            // ⚠️ the nested table's option id, alphaBoolBlend/customCurve: a prefix dropped on the way would write
+            // a curve nothing reads, and every check above would still pass
+            g.settleMs(300).check("the IR carries the drawn key, under the nested table's id", ctx -> {
+                var curve = com.lowdragmc.entitystudio.core.blend.BlendCurve.parse(
+                        twoWayIr(ctx).stringOption("alphaBoolBlend/customCurve", ""), null);
+                ctx.log("fade curve " + curve);
+                return curve != null && curve.keyCount() == 3 && Math.abs(curve.keyValue(1) - 0.8f) < 0.1f;
+            });
+            // user's report, 2026-10-04: the thumbnail stood taller than its row, and the deepest rows ran past the
+            // Inspector's right edge
+            g.check("the swatch fits in its selector", ctx -> {
+                var selector = selectorRow(ctx, "es.skeletal_control.blend_option");
+                var swatch = descendantOfType(selector, BlendCurveConfigurator.Swatch.class);
+                float room = selector.selector.preview.getContentHeight();
+                ctx.log("swatch " + swatch.getSizeHeight() + " tall in a preview " + room + " tall");
+                return swatch.getSizeHeight() <= room + 0.01f;
+            });
+            g.check("and the deepest row ends inside the Inspector", ctx -> {
+                var row = (BlendCurveConfigurator) inspectorRow(ctx, "es.skeletal_control.custom_curve");
+                UIElement interp = row.interpolation.selector;
+                UIElement panel = ctx.query("*").type(GraphInspector.class).list().get(0).element();
+                float right = interp.getPositionX() + interp.getSizeWidth();
+                float edge = panel.getPositionX() + panel.getSizeWidth();
+                ctx.log("Interpolation ends at " + right + ", the Inspector at " + edge);
+                return right <= edge + 0.01f;
+            });
+            g.screenshot("69_blend_bool_alpha");
+            g.step("back to a built-in fade", ctx -> choose(ctx, "es.skeletal_control.blend_option",
+                    com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.LINEAR));
+            g.timeoutMs(5_000).waitUntil("the curve to draw went with Custom", ctx ->
+                    inspectorRow(ctx, "es.skeletal_control.custom_curve") == null);
+            g.step("tick Reset Child On Activation", ctx -> {
+                var row = inspectorRow(ctx, "es.blend.reset_child_on_activation");
+                ctx.require("there is a Reset Child On Activation switch",
+                        row instanceof com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator);
+                ((com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator) row).toggle.setOn(true, true);
+            });
+            g.settleMs(300).check("the IR carries it", ctx -> twoWayIr(ctx).boolOption("resetChildOnActivation", false));
+            g.step("make it a curve", ctx -> choose(ctx, "es.skeletal_control.alpha_input_type",
+                    com.lowdragmc.entitystudio.core.animgraph.control.AlphaInputType.Curve));
+            g.timeoutMs(5_000).waitUntil("no alpha pin at all, and the curve's name to fill in", ctx ->
+                    portOf(ctx.get(TWO_WAY), "enabled") == null && portOf(ctx.get(TWO_WAY), "alpha") == null
+                            && inspectorRow(ctx, "es.skeletal_control.alpha_curve_name") != null);
+            // Unreal's bAlwaysUpdateChildren is PinHiddenByDefault: a switch that grows its pin
+            g.step("scroll Always Update Children's pin switch into view", ctx -> ctx.require("the switch is in a scroller",
+                    EsUiTest.scrollToShow(ctx.el(ALWAYS_TOGGLE).element())));
+            g.step("pin Always Update Children", ctx -> ctx.el(ALWAYS_TOGGLE).as(Toggle.class).setOn(true, true));
+            g.timeoutMs(5_000).waitUntil("the Blend grew an Always Update Children pin", ctx ->
+                    portOf(ctx.get(TWO_WAY), "alwaysUpdateChildren") != null);
+            g.screenshot("70_blend_curve_alpha");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+    }
+
+    private static final String TWO_WAY = "two_way_blend";
+    private static final String ALWAYS_TOGGLE = "#" + PinnableOptions.TOGGLE_ID + "alwaysUpdateChildren";
+
+    /** The plot of a Bool alpha's Custom fade curve. */
+    private static BlendCurveConfigurator.Plot boolFadePlot(TestContext ctx) {
+        var row = inspectorRow(ctx, "es.skeletal_control.custom_curve");
+        if (!(row instanceof BlendCurveConfigurator curve)) {
+            throw new IllegalStateException("no Custom curve under Blend Settings");
+        }
+        return curve.plot;
+    }
+
+    /** The Blend as the IR has it. */
+    private static com.lowdragmc.entitystudio.core.animgraph.ir.IRNode twoWayIr(TestContext ctx) {
+        for (var each : AnimGraphFrontend.translate(view(ctx).blueprint()).nodes()) {
+            if ("anim.blend".equals(each.typeId())) {
+                return each;
+            }
+        }
+        throw new IllegalStateException("the blueprint's graph has no Blend");
     }
 
     private static final String BLEND_LIST = "blend_list";

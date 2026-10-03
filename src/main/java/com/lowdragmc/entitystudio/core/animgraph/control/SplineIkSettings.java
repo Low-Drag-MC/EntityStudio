@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
@@ -47,14 +48,17 @@ public final class SplineIkSettings {
     public float twistEnd = 0f;
 
     /**
-     * Unreal's {@code TwistBlend}: how the twist is spread between the two ends.
-     *
-     * <p>⚠️ Unreal's is a whole {@code FAlphaBlend} — an easing plus an optional custom curve. Ours
-     * is the easing; a drawn curve here would be the fourth place in this project that owns one,
-     * and none of the three has ever been asked for on a twist. Doc 36 §4.
+     * Unreal's {@code TwistBlend}, an {@code FAlphaBlend}'s option: how the twist is spread between the two ends.
      */
     @Configurable(name = "es.spline_ik.twist_blend", tips = "es.spline_ik.twist_blend.tips")
     public AlphaBlendOption twistBlend = AlphaBlendOption.LINEAR;
+
+    /**
+     * And that {@code FAlphaBlend}'s {@code CustomCurve}: what a {@link AlphaBlendOption#CUSTOM} twist blend follows —
+     * drawn under Custom, where the option row offers it.
+     */
+    @Configurable(name = "es.spline_ik.twist_blend_curve", tips = "es.spline_ik.twist_blend_curve.tips")
+    public BlendCurve twistBlendCurve = BlendCurve.LINEAR;
 
     /**
      * Unreal's {@code Stretch}: 0 keeps every bone its authored length, 1 scales them so the chain

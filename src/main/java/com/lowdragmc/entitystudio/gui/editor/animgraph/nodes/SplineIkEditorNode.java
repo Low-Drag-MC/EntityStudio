@@ -28,7 +28,9 @@ public class SplineIkEditorNode extends SkeletalControlEditorNode {
     public static final String POINTS_CATEGORY = "es.spline_ik.category.points";
     static final List<String> CURVE_FIELDS = List.of("boneAxis", "autoCalculateSpline", "pointCount",
             "stretch", "offset");
-    static final List<String> TWIST_FIELDS = List.of("roll", "twistStart", "twistEnd", "twistBlend");
+    /** The twist blend's curve is drawn under its option's Custom ({@link SettingsRows}), not as a row of its own. */
+    static final List<String> TWIST_FIELDS = List.of("roll", "twistStart", "twistEnd", "twistBlend",
+            "twistBlendCurve");
 
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
     private final RowListOption<SplineControlPoint> points =

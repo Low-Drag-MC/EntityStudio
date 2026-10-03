@@ -22,7 +22,9 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.Gradient
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
 import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import org.jetbrains.annotations.Nullable;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
 import org.joml.Vector3f;
@@ -61,6 +63,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import org.lwjgl.glfw.GLFW;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -449,6 +452,22 @@ public class MontageEditorScenario implements UIScenario {
                             ? warp.warpTargetName() : "?") + ", label " + label);
                     return placed != null && placed.instance() instanceof MotionWarpNotify warp
                             && WARP_TARGET_TYPED.equals(warp.warpTargetName()) && WARP_TARGET_TYPED.equals(label);
+                })
+                // user's ask, 2026-10-04: a blend shape's curve is drawn under Custom only — the window's Added
+                // Translation Easing too, as Unreal's EditConditionHides does (RootMotionModifier.h:384-386)
+                .check("its Added Translation Easing draws every shape, and no curve under the default", ctx -> {
+                    var easing = warpEasing(ctx);
+                    int curves = curveEditors(ctx);
+                    ctx.log("easing row " + easing + ", curve editors " + curves);
+                    return easing != null && easing.selector.getValue() != AlphaBlendOption.CUSTOM
+                            && firstOfType(easing, BlendCurveConfigurator.Swatch.class) != null && curves == 0;
+                })
+                .step("pick Custom for it", ctx -> warpEasing(ctx).selector.setSelected(AlphaBlendOption.CUSTOM))
+                .settleMs(300)
+                .check("and the curve to draw is under it now", ctx -> {
+                    int curves = curveEditors(ctx);
+                    ctx.log("curve editors " + curves);
+                    return curves == 1;
                 })
                 .screenshot("60b_montage_warp_window")
                 // ⚠️ Undone until the window is gone, not a counted number of times: the name was
@@ -2303,14 +2322,19 @@ public class MontageEditorScenario implements UIScenario {
         s.group("a blend's Blend Option offers Custom, and the curve drawn under it is that blend's", g -> {
             g.check("the blend in's Blend Option offers Custom", ctx ->
                     blendOption(ctx, "es_montage_blend_in_option").getCandidates()
-                            .contains(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM.name()));
+                            .contains(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM));
+            // user's ask, 2026-10-04: a curve editor under a built-in shape is a setting that does nothing
+            g.check("under a built-in shape neither blend shows a curve to draw", ctx ->
+                    ctx.count("#es_montage_blend_in_curve") == 0 && ctx.count("#es_montage_blend_out_curve") == 0);
             g.step("pick Custom for the blend in", ctx -> blendOption(ctx, "es_montage_blend_in_option")
-                    .setSelected(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM.name())).settleMs(500);
+                    .setSelected(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM)).settleMs(500);
             g.step("let the pane rebuild", ctx -> {});
             g.check("the blend in is Custom, the blend out is not", ctx ->
                     doc(ctx).blendIn().option() == com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM
                             && doc(ctx).blendOut().option()
                             != com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM);
+            g.check("and the curve to draw is under the blend in only", ctx ->
+                    ctx.count("#es_montage_blend_in_curve") == 1 && ctx.count("#es_montage_blend_out_curve") == 0);
             g.step("scroll the blend in's curve into view", ctx -> ctx.require("the curve is in a scroller",
                     EsUiTest.scrollToShow(blendPlot(ctx, "es_montage_blend_in_curve")))).settleMs(300);
             EsUiTest.doubleClick(g, "double-click a key into the blend in's curve", ctx -> {
@@ -2335,6 +2359,18 @@ public class MontageEditorScenario implements UIScenario {
                         && curve.keyCount() == 3;
             });
             g.screenshot("44_montage_blend_custom_curve");
+            // an undo that takes Custom away takes its curve with it — the row follows the document, not the click
+            g.step("undo back past the pick of Custom", ctx -> {
+                var history = EsUiTest.editor(ctx).historyView;
+                int undone = 0;
+                while (doc(ctx).blendIn().option() == AlphaBlendOption.CUSTOM && undone++ < 12) {
+                    history.undo();
+                }
+                ctx.log("undone " + undone + " times");
+            }).settleMs(400);
+            g.check("the blend in is no longer Custom, and its curve is gone from the pane", ctx ->
+                    doc(ctx).blendIn().option() != AlphaBlendOption.CUSTOM
+                            && ctx.count("#es_montage_blend_in_curve") == 0);
             // back as it was: the groups after this one play the montage
             g.step("put the blend in back", ctx -> {
                 doc(ctx).setBlendIn(doc(ctx).blendIn()
@@ -2955,9 +2991,10 @@ public class MontageEditorScenario implements UIScenario {
         return found;
     }
 
-    /** A blend's Blend Option selector, by id — its candidates are the option names. */
+    /** A blend's Blend Option selector, by id — its candidates are the options themselves. */
     @SuppressWarnings("unchecked")
-    private static com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<String> blendOption(TestContext ctx, String id) {
+    private static com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<com.lowdragmc.entitystudio.core.blend.AlphaBlendOption>
+            blendOption(TestContext ctx, String id) {
         return ctx.el("#" + id).as(com.lowdragmc.lowdraglib2.gui.ui.elements.Selector.class);
     }
 
@@ -3113,6 +3150,46 @@ public class MontageEditorScenario implements UIScenario {
      * Every string row in the Details pane. A section pushes exactly one — its name — so this both
      * finds it and says, by its count, that the pane is showing a section and nothing else.
      */
+    /** The warp window's Added Translation Easing row in the Details, or null. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator<AlphaBlendOption>
+            warpEasing(TestContext ctx) {
+        String label = net.minecraft.network.chat.Component.translatable("es.notify.warp.easing").getString();
+        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator> rows = new ArrayList<>();
+        collectOfType(view(ctx).details(), com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator.class,
+                rows);
+        for (var row : rows) {
+            if (label.equals(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** How many curve editors the Details draw. */
+    private static int curveEditors(TestContext ctx) {
+        List<BlendCurveConfigurator> found = new ArrayList<>();
+        collectOfType(view(ctx).details(), BlendCurveConfigurator.class, found);
+        return found.size();
+    }
+
+    @Nullable
+    private static <T> T firstOfType(UIElement element, Class<T> type) {
+        List<T> found = new ArrayList<>();
+        collectOfType(element, type, found);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    private static <T> void collectOfType(UIElement element, Class<T> type, List<? super T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (UIElement child : element.getChildren()) {
+            collectOfType(child, type, out);
+        }
+    }
+
     private static List<StringConfigurator> stringRows(TestContext ctx) {
         List<StringConfigurator> found = new java.util.ArrayList<>();
         collectStringRows(view(ctx).details(), found);

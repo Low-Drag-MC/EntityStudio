@@ -13,7 +13,6 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
@@ -321,43 +320,26 @@ public class StateMachineCanvas extends GraphView {
             // ⚠️ Before this row existed every transition was linear, including the ones authored
             // expecting Unreal's default, which is HermiteCubic.
             //
-            // A ConfiguratorSelectorConfigurator, so the rows BELOW it are the chosen mode's own:
-            // Custom is the only one with anything to set, and a curve editor sitting there under
-            // every other mode is a control that edits something nothing reads. The thumbnails —
-            // inline beside the dropdown and on every entry inside it — are the other half: the
-            // names are the only clue otherwise, and "Circular In Out" is not a shape anyone can
-            // picture.
-            var blendMode = new ConfiguratorSelectorConfigurator<AlphaBlendOption>(
-                    "es.transition.blend_mode",
+            // The rows under it are the chosen mode's own — Custom's curve, under Custom only — and
+            // every entry is drawn as its shape: see BlendCurveConfigurator.optionSelector.
+            var blendMode = BlendCurveConfigurator.optionSelector("es.transition.blend_mode",
                     () -> AlphaBlendOption.parse(
                             result.readStringOption("blendMode", AlphaBlendOption.DEFAULT.name()),
                             AlphaBlendOption.DEFAULT),
                     value -> AnimEditorNode.writeOption(resultModel, "blendMode", value.name()),
-                    AlphaBlendOption.DEFAULT, false, List.of(AlphaBlendOption.values()), EnumAccessor::getEnumDisplayKey,
-                    (option, container) -> {
-                        if (option != AlphaBlendOption.CUSTOM) {
-                            return;
-                        }
+                    AlphaBlendOption.DEFAULT, false, EnumAccessor::getEnumDisplayKey, () -> readCurve(result),
+                    () -> {
                         // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49)
-                        var interp = BlendCurveConfigurator.interpolationRow(() -> readCurve(result),
-                                curve -> writeCurve(resultModel, curve));
-                        interp.selector.setId("es_transition_curve_interp");
-                        container.addConfigurator(interp);
                         var editor = new BlendCurveConfigurator("es.transition.blend_curve",
                                 () -> readCurve(result),
-                                curve -> writeCurve(resultModel, curve));
+                                curve -> writeCurve(resultModel, curve)).withInterpolation();
                         editor.plot.setId("es_transition_blend_curve");
+                        editor.interpolation.selector.setId("es_transition_curve_interp");
                         editor.setTips("es.transition.blend_curve.tips");
-                        container.addConfigurator(editor);
+                        return editor;
                     });
             blendMode.selector.setId("es_transition_blend_mode");
-            // room for the thumbnail AND the name — the selector sizes itself to its slot, and in
-            // this pane that left the name of the mode cut off entirely
-            blendMode.selector.layout(layout -> layout.minWidth(82));
-            // ⚠️ One provider does both: the dropdown's entries AND the row's own display are built
-            // from it, so the closed row shows the shape it is set to without a second widget.
-            blendMode.selector.setCandidateUIProvider(option -> new BlendCurveConfigurator.Swatch(
-                    () -> shapeOf(option, result), () -> option == null ? "---" : option.name()));
+            blendMode.setTips("es.transition.blend_mode.tips");
             group.addConfigurator(blendMode);
             // Unreal's per-bone transition (AnimNode_StateMachine.h:68). Blank = the ordinary
             // whole-skeleton crossfade, which is what every transition did before this existed.
@@ -422,19 +404,6 @@ public class StateMachineCanvas extends GraphView {
         group.setId(nameKey.replace('.', '_') + "_group");
         group.addConfigurators(rows);
         return group;
-    }
-
-    /** What a blend mode's alpha does over time — the drawn curve for Custom, the formula else. */
-    private static BlendCurveConfigurator.Sampler shapeOf(@Nullable AlphaBlendOption option,
-                                                          RuleResultEditorNode result) {
-        if (option == null) {
-            return alpha -> alpha;
-        }
-        if (option != AlphaBlendOption.CUSTOM) {
-            return option::apply;
-        }
-        // read at draw time, not captured: the thumbnail beside the row has to follow the keys
-        return alpha -> readCurve(result).apply(alpha);
     }
 
     /** The Custom curve as it is stored: one packed String on the Result node. */

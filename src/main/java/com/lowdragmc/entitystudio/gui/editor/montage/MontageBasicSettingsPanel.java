@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
@@ -223,45 +223,33 @@ public class MontageBasicSettingsPanel extends UIElement {
                 getter.get().time(), false);
         time.setRange(0f, Float.MAX_VALUE);
         rows.addConfigurator(time);
-        SelectorConfigurator<String> curve = new SelectorConfigurator<>("es.montage.blend.curve",
-                () -> getter.get().option().name(),
-                name -> {
-                    if (readOnly) return;
-                    view.editRow("es.montage.edit.blend", () -> setter.accept(
-                            getter.get().withOption(AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT))));
-                },
-                getter.get().option().name(), false, MontageDocument.blendOptionNames(),
-                name -> EnumAccessor.getEnumDisplayKey(AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT)));
-        // the shape beside its name — a Custom one is the curve drawn below
-        curve.selector.setCandidateUIProvider(name -> {
-            AlphaBlendOption option = name == null ? null : AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT);
-            // the curve read once a drawing, not once a sample
-            java.util.function.Supplier<com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator
-                    .Sampler> shape = option == null ? () -> alpha -> alpha : () -> {
-                        BlendCurve drawn = getter.get().customCurve();
-                        return alpha -> option.apply(alpha, drawn);
-                    };
-            return new com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Swatch(shape,
-                    () -> option == null ? "---"
-                            : Component.translatable(EnumAccessor.getEnumDisplayKey(option)).getString());
-        });
-        curve.selector.layout(l -> l.widthPercent(100));
-        curve.setTips(Component.translatable("es.montage.blend.curve.tips"));
         // es_montage_blend_in_option / es_montage_blend_out_option, and the plots' likewise
         String id = "es_montage_" + nameKey.substring(nameKey.lastIndexOf('.') + 1);
+        // the shape, picked by its picture, and the drawn curve under Custom only — the transition's row
+        var curve = BlendCurveConfigurator.optionSelector("es.montage.blend.curve",
+                () -> getter.get().option(),
+                option -> {
+                    if (readOnly) return;
+                    view.editRow("es.montage.edit.blend", () -> setter.accept(getter.get().withOption(option)));
+                },
+                // read-only, a pick writes nothing — forceUpdate snaps the row back to what the montage says
+                AlphaBlendOption.DEFAULT, readOnly, EnumAccessor::getEnumDisplayKey, () -> getter.get().customCurve(),
+                () -> {
+                    var customCurve = new BlendCurveConfigurator("es.montage.blend.custom_curve",
+                            () -> getter.get().customCurve(),
+                            drawn -> {
+                                if (readOnly) return;
+                                view.editRow("es.montage.edit.blend",
+                                        () -> setter.accept(getter.get().withCustomCurve(drawn)));
+                            }).withInterpolation();
+                    customCurve.setTips(Component.translatable("es.montage.blend.custom_curve.tips"));
+                    customCurve.plot.setId(id + "_curve");
+                    customCurve.interpolation.selector.setId(id + "_curve_interp");
+                    return customCurve;
+                });
+        curve.setTips(Component.translatable("es.montage.blend.curve.tips"));
         curve.selector.setId(id + "_option");
         rows.addConfigurator(curve);
-        var customCurve = new com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator(
-                "es.montage.blend.custom_curve",
-                () -> getter.get().customCurve(),
-                drawn -> {
-                    if (readOnly) return;
-                    view.editRow("es.montage.edit.blend", () -> setter.accept(getter.get().withCustomCurve(drawn)));
-                }).withInterpolation();
-        customCurve.setTips(Component.translatable("es.montage.blend.custom_curve.tips"));
-        customCurve.plot.setId(id + "_curve");
-        customCurve.interpolation.selector.setId(id + "_curve_interp");
-        rows.addConfigurator(customCurve);
         SelectorConfigurator<String> profile = new SelectorConfigurator<>("es.montage.blend.profile",
                 () -> getter.get().blendProfile(),
                 name -> {

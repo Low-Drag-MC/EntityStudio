@@ -2150,9 +2150,13 @@ public final class AnimGraphGameTest {
         assertTrue(helper, "the lang file was readable", named.size() > 100);
         assertTableNamedAndExplained(helper, named, "BlendListSettings",
                 com.lowdragmc.entitystudio.core.animgraph.BlendListSettings.class);
+        // and the two-way Blend's: the alpha recipe it shares with the skeletal controls, and its Option two
+        assertTableNamedAndExplained(helper, named, "TwoWayBlendSettings",
+                com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings.class);
         for (String key : List.of(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.BLEND_TYPE_CATEGORY,
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.OPTION_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendEditorNode.SETTINGS_CATEGORY,
                 "es.blend_list.blend_profile", "es.blend_list.separate_false_profile",
                 "es.blend_list.false_blend_profile")) {
             assertTrue(helper, key + " has a name", named.contains(key));
@@ -2161,7 +2165,8 @@ public final class AnimGraphGameTest {
         AnimGraph graph = new AnimGraph(true);
         for (Class<? extends Node> type : List.<Class<? extends Node>>of(
                 com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByBool.class,
-                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByInt.class)) {
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByInt.class,
+                BlendEditorNode.class)) {
             var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, type)).getNode();
             for (String id : node.exportedOptions()) {
                 assertTrue(helper, type.getSimpleName() + " declares the option it exports: " + id,

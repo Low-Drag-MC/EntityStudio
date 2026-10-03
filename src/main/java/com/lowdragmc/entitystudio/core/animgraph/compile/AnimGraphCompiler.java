@@ -347,8 +347,13 @@ public final class AnimGraphCompiler {
             case NodeTypeIds.BLEND -> {
                 AnimNode a = poseInput(index, node, "a", visited, building, true);
                 AnimNode b = poseInput(index, node, "b", visited, building, true);
+                // Unreal's FAnimNode_TwoWayBlend: Alpha 0 and bAlphaBoolEnabled true by default
                 ValuePin alpha = valuePin(index, node, "alpha", 0f, visited);
-                yield new BlendNode(a, b, alpha, nextStateSlot());
+                ValuePin enabled = valuePin(index, node, "enabled", 1f, visited);
+                var settings = new com.lowdragmc.entitystudio.core.animgraph.TwoWayBlendSettings();
+                SettingsOptions.read(node, "", settings);
+                yield new BlendNode(a, b, settings, settingsPins(index, node, settings, visited), alpha, enabled,
+                        nextStateSlot());
             }
             case NodeTypeIds.APPLY_ADDITIVE, NodeTypeIds.APPLY_MESH_SPACE_ADDITIVE -> {
                 AnimNode base = poseInput(index, node, "base", visited, building, true);

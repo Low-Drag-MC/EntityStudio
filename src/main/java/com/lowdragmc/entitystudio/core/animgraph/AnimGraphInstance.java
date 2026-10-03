@@ -123,6 +123,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      */
     private float[] curveValues;
     /**
+     * {@link #curveValues} as the <b>previous</b> update finished them — what Unreal's
+     * {@code UAnimInstance::GetCurveValue} answers to a node mid-update, since the proxy's curves are filled by the
+     * evaluation before ({@code AnimInstance.cpp:2184-2193}). Kept for a reader that runs before the branch carrying
+     * its curve: a Two Way Blend's {@code Curve} alpha, read before either of its poses updates.
+     */
+    private float[] previousCurveValues;
+    /**
      * The names behind {@link #curveValues}.
      *
      * <p>Seeded from the binding and <b>grown on demand</b>. Growth is what stops a name from being
@@ -218,6 +225,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             curveNames[i] = binding.curveName(i);
         }
         this.curveValues = new float[curveCount];
+        this.previousCurveValues = new float[curveCount];
         this.exprRegs = new float[graph.maxExprRegs()];
         this.pool = new PosePool(binding.skeleton().jointCount());
         // group count is read off the compiled tree rather than carried in the graph header — the
@@ -843,6 +851,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         updatedLayerRootCount = 0;
         java.util.Arrays.fill(rootMotion, 0f);
         java.util.Arrays.fill(drivenRootMotion, 0f);
+        System.arraycopy(curveValues, 0, previousCurveValues, 0, curveCount);
         java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
         if (debugWeights != null) {
             // pruned branches are simply never recorded, so the array has to start from zero
@@ -857,7 +866,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         // never fire a notify. It would also read last frame's parameters, since its Event Graph
         // runs on the way in.
         for (AnimGraphInstance linked : linkedInstances) {
-            linked.beginLinkedFrame(dt);
+            linked.beginLinkedFrame(dt, this);
         }
         // caches update ahead of the main tree, gated by last frame's user weights
         CompiledAnimGraph graph = binding.graph();
@@ -892,6 +901,10 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         endNotifyStates();
         java.util.Arrays.fill(syncPhase, 0f);
         java.util.Arrays.fill(syncLeaderDuration, 0f);
+        // nor do the curves of before the rewind reach its first update (a Blend's Curve alpha reads the previous
+        // one) — Unreal's proxy drops its curves on Uninitialize (AnimInstanceProxy.cpp:463)
+        java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
+        java.util.Arrays.fill(previousCurveValues, 0, curveCount, 0f);
         CompiledAnimGraph graph = binding.graph();
         for (int i = 0; i < cachePoses.length; i++) {
             cacheLastMax[i] = 0f;
@@ -1173,12 +1186,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return false;
     }
 
-    private void beginLinkedFrame(float dt) {
+    private void beginLinkedFrame(float dt, AnimGraphInstance parent) {
         if (linkedFrameOpen) {
             return;
         }
         linkedFrameOpen = true;
         beginFrame(dt);
+        // after: beginFrame keeps this layer's own table, and a layer reads the whole graph's
+        takePreviousCurvesFrom(parent);
     }
 
     /** Closes the frame and hands what a layer produced back up: root motion and graph events. */
@@ -1221,6 +1236,31 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         if (curveCount == 0) {
             return;
         }
+        int[] map = curveMapTo(parent);
+        for (int i = 0; i < curveCount; i++) {
+            parent.curveValues[map[i]] += curveValues[i];
+        }
+    }
+
+    /**
+     * The other way: what the previous update finished with is the <b>parent's</b> table, the whole graph's — Unreal
+     * copies the main instance's curves into every linked one after it evaluates ({@code LinkedInstance->
+     * CopyCurveValues}, {@code SkeletalMeshComponent.cpp:3293-3298}). So a Two Way Blend inside a layer reads a curve
+     * the base locomotion plays, as the same body inlined in the parent would. Called once the parent has kept its
+     * own table, before any of this layer walks.
+     */
+    private void takePreviousCurvesFrom(AnimGraphInstance parent) {
+        if (curveCount == 0) {
+            return;
+        }
+        int[] map = curveMapTo(parent);
+        for (int i = 0; i < curveCount; i++) {
+            previousCurveValues[i] = parent.previousCurveValues[map[i]];
+        }
+    }
+
+    /** This layer's curve indices in the parent's table, by name; worked out once per parent and table size. */
+    private int[] curveMapTo(AnimGraphInstance parent) {
         if (curveHoistParent != parent || curveHoist == null || curveHoist.length < curveCount) {
             curveHoistParent = parent;
             curveHoist = new int[curveCount];
@@ -1228,9 +1268,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
                 curveHoist[i] = parent.internCurve(curveNames[i]);
             }
         }
-        for (int i = 0; i < curveCount; i++) {
-            parent.curveValues[curveHoist[i]] += curveValues[i];
-        }
+        return curveHoist;
     }
 
     /** Cached target of {@link #hoistCurvesTo}; a relink or a grown table rebuilds it. */
@@ -1375,9 +1413,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             int grown = Math.max(4, curveNames.length * 2);
             curveNames = java.util.Arrays.copyOf(curveNames, grown);
             curveValues = java.util.Arrays.copyOf(curveValues, grown);
+            previousCurveValues = java.util.Arrays.copyOf(previousCurveValues, grown);
         }
         curveNames[curveCount] = name;
         curveValues[curveCount] = 0f;
+        previousCurveValues[curveCount] = 0f;
         return curveCount++;
     }
 
@@ -1414,6 +1454,11 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
 
     public float curveValue(int index) {
         return index >= 0 && index < curveCount ? curveValues[index] : 0f;
+    }
+
+    /** What the previous update finished with for that curve — see {@link #previousCurveValues}. */
+    public float previousCurveValue(int index) {
+        return index >= 0 && index < curveCount ? previousCurveValues[index] : 0f;
     }
 
     /**

@@ -2,8 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 
-import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
@@ -850,18 +848,5 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
         }
         return String.format(java.util.Locale.ROOT, "%d slots, %d segments, %d sections, %.3fs",
                 slots.size(), segments, sections.size(), duration());
-    }
-
-    /**
-     * The curve names an author picks from — every {@link AlphaBlendOption}, as strings, {@link AlphaBlendOption#CUSTOM}
-     * included: a montage's blend carries the drawn {@link BlendCurve} it follows (Unreal's {@code CustomCurve} on
-     * {@code FAlphaBlendArgs}), edited on the row under the selector.
-     */
-    public static List<String> blendOptionNames() {
-        List<String> names = new ArrayList<>();
-        for (AlphaBlendOption option : AlphaBlendOption.values()) {
-            names.add(option.name());
-        }
-        return names;
     }
 }

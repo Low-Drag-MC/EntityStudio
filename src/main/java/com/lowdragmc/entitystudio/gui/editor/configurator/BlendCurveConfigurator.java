@@ -1,12 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
@@ -19,6 +24,7 @@ import org.joml.Vector2f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -95,34 +101,85 @@ public class BlendCurveConfigurator extends Configurator {
     }
 
     /**
-     * A thumbnail of a shape, with an optional name beside it — small enough to sit inside a row
-     * or a dropdown entry, so "Circular In Out" is something you can see rather than a phrase.
+     * <b>A blend's shape as one row</b> — Unreal's Blend Mode / Blend Type / Blend Option, wherever a blend is set: a
+     * transition, a blend list, a montage's blend in and out, a Bool alpha's Blend Settings. One dropdown, each entry
+     * and the closed row drawn as a {@link Swatch}; under it the rows only {@code Custom} reads — the drawn curve and
+     * its Interpolation — and nothing under a built-in shape, where a curve editor would be a control that edits
+     * something nothing reads.
      *
-     * <p>One element that draws both halves itself: two laid-out children (a plot and a label)
-     * would need a flex row inside a dropdown entry, and the whole thing is 13 pixels tall.
+     * @param labelKey  the lang key of an option's name in this row
+     * @param drawn     the curve as it is now — what Custom's swatch draws; null draws it straight
+     * @param customRow the rows under {@code Custom}, made each time it is picked, ids and tips the caller's; null
+     *                  for a blend with no curve to draw
      */
-    public static class Swatch extends UIElement {
+    public static ConfiguratorSelectorConfigurator<AlphaBlendOption> optionSelector(
+            String name, Supplier<AlphaBlendOption> getter, Consumer<AlphaBlendOption> setter,
+            AlphaBlendOption defaultValue, boolean forceUpdate, Function<AlphaBlendOption, String> labelKey,
+            Supplier<BlendCurve> drawn, @Nullable Supplier<? extends Configurator> customRow) {
+        var selector = new ConfiguratorSelectorConfigurator<AlphaBlendOption>(name, getter, setter, defaultValue,
+                forceUpdate, List.of(AlphaBlendOption.values()), labelKey,
+                (option, container) -> {
+                    if (option == AlphaBlendOption.CUSTOM && customRow != null) {
+                        container.addConfigurator(customRow.get());
+                    }
+                });
+        // ⚠️ One provider does both: the dropdown's entries AND the row's own display are built from it, so the closed
+        // row shows the shape it is set to without a second widget
+        selector.selector.setCandidateUIProvider(option -> new Swatch(shapeOf(option, drawn),
+                Component.translatable(option == null ? "---" : labelKey.apply(option))));
+        return selector;
+    }
 
-        private static final float BOX_W = 22f;
-        private static final float BOX_H = 12f;
+    /** What a swatch draws for an option: its easing, or for Custom the curve as it is now — read once a drawing. */
+    private static Supplier<Sampler> shapeOf(@Nullable AlphaBlendOption option, Supplier<BlendCurve> drawn) {
+        if (option == null) {
+            Sampler straight = alpha -> alpha;
+            return () -> straight;
+        }
+        if (option != AlphaBlendOption.CUSTOM) {
+            Sampler easing = option::apply;
+            return () -> easing;
+        }
+        return () -> {
+            BlendCurve curve = drawn.get();
+            return alpha -> option.apply(alpha, curve);
+        };
+    }
+
+    /**
+     * A thumbnail of a shape with its name beside it, as tall as its slot allows up to ten pixels: a square box as high
+     * as the row, and the name in what is left, clipped and rolled on hover when the panel is too narrow for it.
+     *
+     * <p>⚠️⚠️ Sized by its slot, not by itself. The first version drew a 22×12 box and a name at a fixed scale into a
+     * 70×14 element — taller than the 10 a selector's display has, so the shape stuck out of the box, and wider than a
+     * narrow Inspector, so the row overflowed on the right. Reported by the user, 2026-10-04.
+     *
+     * <p>⚠️ <b>The name is this element, the box drawn in its left padding</b> — not a box and a text element side by
+     * side, as LDLib2's {@code UIElementProvider.iconText} lays them out. A selector puts its overlay button inside the
+     * element its provider returns, and a text element rolls on hover only when it or a child is hovered: beside the
+     * text, the button took every hover and a clipped name in the open list never rolled.
+     */
+    public static class Swatch extends TextElement {
+
         private static final int SEGMENTS = 12;
-        /** Small enough that the longest mode name still fits beside the box in a 150-wide pane. */
-        private static final float TEXT_SCALE = 0.55f;
-        /**
-         * White with a shadow, because one provider draws both the dropdown's dark entries and the
-         * selector's own light display — a flat grey reads on one of the two and vanishes on the
-         * other, which is what the first version did on the row itself.
-         */
-        private static final int TEXT_COLOR = 0xFFFFFFFF;
+        private static final float HEIGHT = 10f;
+        private static final float GAP = 2f;
 
         private final Supplier<Sampler> sampler;
-        private final Supplier<String> label;
         private final SDFRectTexture frame = new SDFRectTexture();
 
-        public Swatch(Supplier<Sampler> sampler, Supplier<String> label) {
+        public Swatch(Supplier<Sampler> sampler, Component label) {
             this.sampler = sampler;
-            this.label = label;
-            layout(layout -> layout.width(70f).height(14f));
+            textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
+            setText(label);
+            layout(layout -> {
+                // ⚠️ at most its slot: a configurator row's selector shows 8 pixels, not 10 (measured, es_abp_pin), and
+                // a dropdown entry, whose height is its content's, takes the 10
+                layout.height(HEIGHT);
+                layout.maxHeightPercent(100);
+                layout.paddingLeft(HEIGHT + GAP);
+            });
+            setOverflowVisible(false);
         }
 
         /** The height the shape is drawn at, {@code alpha} of the way along — public so a test can read the drawing. */
@@ -131,25 +188,34 @@ public class BlendCurveConfigurator extends Configurator {
             return shape == null ? alpha : shape.valueAt(alpha);
         }
 
+        /**
+         * ⚠️ With the background, not with the text: a hidden overflow scissors the contents to the content box, and
+         * the box sits in the padding beside it — drawn there, it was cut away whole.
+         */
         @Override
-        public void drawBackgroundAdditional(GUIContext guiContext) {
-            super.drawBackgroundAdditional(guiContext);
-            GuiGraphics graphics = guiContext.graphics;
-            float left = getContentX() + 2f;
-            float top = getContentY() + 1f;
+        public void drawBackgroundTexture(GUIContext guiContext) {
+            super.drawBackgroundTexture(guiContext);
+            float side = getContentHeight();
+            drawShape(guiContext.graphics, getContentX() - HEIGHT - GAP, getContentY(), side, side);
+        }
+
+        private void drawShape(GuiGraphics graphics, float x, float y, float width, float height) {
             frame.setColor(0).setBorderColor(Plot.FRAME_COLOR).setStroke(1f).setRadius(0f);
-            frame.draw(graphics, 0, 0, left, top, BOX_W, BOX_H, 0);
+            frame.draw(graphics, 0, 0, x, y, width, height, 0);
+            // inside the frame's stroke, so a shape that ends at 0 or 1 lies on it rather than past it
+            float left = x + 1f;
+            float top = y + 1f;
+            float w = width - 2f;
+            float h = height - 2f;
             Sampler shape = sampler.get();
             List<Vector2f> points = new ArrayList<>(SEGMENTS + 1);
             for (int i = 0; i <= SEGMENTS; i++) {
                 float alpha = (float) i / SEGMENTS;
                 float value = shape == null ? alpha : shape.valueAt(alpha);
                 value = value < 0f ? 0f : value > 1f ? 1f : value;
-                points.add(new Vector2f(left + alpha * BOX_W, top + (1f - value) * BOX_H));
+                points.add(new Vector2f(left + alpha * w, top + (1f - value) * h));
             }
             DrawerHelper.drawLines(graphics, points, Plot.PREVIEW_COLOR, Plot.PREVIEW_COLOR, 1f);
-            DrawerHelper.drawText(graphics, label.get(), left + BOX_W + 4f, top + 3f,
-                    TEXT_SCALE, TEXT_COLOR, true);
         }
     }
 

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.control;
 
 /**
- * How a skeletal control's strength is driven — Unreal's {@code EAnimAlphaInputType}
+ * How a skeletal control's strength, or a Two Way Blend's alpha, is driven — Unreal's {@code EAnimAlphaInputType}
  * ({@code Animation/InputScaleBias.h:277-282}), under Unreal's names.
  *
  * <p>Three because they answer three different questions an author asks. A number on a pin is the
@@ -12,10 +12,10 @@ package com.lowdragmc.entitystudio.core.animgraph.control;
  * off the pose flowing into it and no wiring is needed at all.
  */
 public enum AlphaInputType {
-    /** A float on the {@code alpha} pin, through {@link SkeletalControlAlpha#alphaScaleBiasClamp} then {@link SkeletalControlAlpha#alphaScaleBias}. */
+    /** A float on the {@code alpha} pin, through {@link AlphaSettings#alphaScaleBiasClamp} then {@link AlphaSettings#alphaScaleBias}. */
     Float,
-    /** A switch on the {@code enabled} pin, faded by {@link SkeletalControlAlpha#alphaBoolBlend}. */
+    /** A switch on the {@code enabled} pin, faded by {@link AlphaSettings#alphaBoolBlend}. */
     Bool,
-    /** The named curve {@link SkeletalControlAlpha#alphaCurveName}, through {@link SkeletalControlAlpha#alphaScaleBiasClamp}. */
+    /** The named curve {@link AlphaSettings#alphaCurveName}, through {@link AlphaSettings#alphaScaleBiasClamp}. */
     Curve
 }
