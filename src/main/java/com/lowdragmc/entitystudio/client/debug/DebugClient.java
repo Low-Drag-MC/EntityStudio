@@ -60,5 +60,6 @@ public final class DebugClient {
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         DebugReceiver.reset();
         DebuggerWindow.closeAll();
+        com.lowdragmc.entitystudio.runtime.navigation.NavDebugView.reset();
     }
 }

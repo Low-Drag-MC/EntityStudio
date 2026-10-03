@@ -1,0 +1,161 @@
+package com.lowdragmc.entitystudio.runtime.navigation;
+
+import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavCell;
+import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>{@code /es nav ...}</b> — navigation's console commands (doc 50 G1):
+ * <ul>
+ *   <li>{@code show [radius]} — see the cells around you (and have them built while you look);</li>
+ *   <li>{@code hide};</li>
+ *   <li>{@code cell} — the cell your feet are in, every field of it;</li>
+ *   <li>{@code stats} — the block table, the workers, and this level's sections: how many, how long a build
+ *       takes, how much memory;</li>
+ *   <li>{@code rebuild} — every tracked section of this level built again.</li>
+ * </ul>
+ */
+public final class NavDebugCommands {
+
+    private NavDebugCommands() {
+    }
+
+    public static LiteralArgumentBuilder<CommandSourceStack> create() {
+        return Commands.literal("nav")
+                .then(Commands.literal("show")
+                        .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS))
+                        .then(Commands.argument("radius", IntegerArgumentType.integer(8, NavDebug.MAX_RADIUS))
+                                .executes(context -> show(context.getSource(),
+                                        IntegerArgumentType.getInteger(context, "radius")))))
+                .then(Commands.literal("hide")
+                        .executes(context -> {
+                            ServerPlayer player = context.getSource().getPlayerOrException();
+                            NavDebug.hide(player);
+                            context.getSource().sendSuccess(() -> Component.literal("navigation hidden"), false);
+                            return 1;
+                        }))
+                .then(Commands.literal("cell")
+                        .executes(context -> cell(context.getSource())))
+                .then(Commands.literal("stats")
+                        .executes(context -> stats(context.getSource())))
+                .then(Commands.literal("rebuild")
+                        .executes(context -> {
+                            NavigationSystem.of(context.getSource().getLevel()).rebuildAll();
+                            context.getSource().sendSuccess(() -> Component.literal(
+                                    "every tracked section of this level will be built again"), false);
+                            return 1;
+                        }));
+    }
+
+    private static int show(CommandSourceStack source, int radius) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (!NavDebug.mayView(player)) {
+            source.sendFailure(Component.literal("showing navigation needs a singleplayer world or operator permission"));
+            return 0;
+        }
+        NavDebug.show(player, radius);
+        source.sendSuccess(() -> Component.literal("showing navigation within " + radius
+                + " blocks — and building it there while you look, since nothing else may be asking for it"), false);
+        return 1;
+    }
+
+    private static int cell(CommandSourceStack source) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        ServerLevel level = player.serverLevel();
+        NavigationSystem system = NavigationSystem.of(level);
+        BlockPos feet = BlockPos.containing(player.position());
+        for (BlockPos at : new BlockPos[]{feet, feet.below()}) {
+            NavSection section = system.section(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+            if (section == null) {
+                continue;
+            }
+            int found = section.find(at.getX() & 15, at.getY() & 15, at.getZ() & 15);
+            if (found < 0) {
+                continue;
+            }
+            long cell = section.cell(found);
+            source.sendSuccess(() -> Component.literal(describe(at, cell)), false);
+            return 1;
+        }
+        source.sendFailure(Component.literal("no cell at your feet — either nothing to stand on here, or this section"
+                + " is not built (try /es nav show)"));
+        return 0;
+    }
+
+    static String describe(BlockPos at, long cell) {
+        List<String> flags = new ArrayList<>();
+        if (NavCell.has(cell, NavCell.NO_FLOOR)) {
+            flags.add("no floor");
+        }
+        if (NavCell.has(cell, NavCell.CLIMB)) {
+            flags.add("climb");
+        }
+        if (NavCell.has(cell, NavCell.SCAFFOLD)) {
+            flags.add("scaffolding");
+        }
+        if (NavCell.has(cell, NavCell.SWIM)) {
+            flags.add("swim");
+        }
+        if (NavCell.has(cell, NavCell.DOOR)) {
+            flags.add(NavCell.has(cell, NavCell.BY_HAND) ? "door" : "iron door");
+        }
+        if (NavCell.has(cell, NavCell.GATE)) {
+            flags.add("gate");
+        }
+        if (NavCell.has(cell, NavCell.OPEN)) {
+            flags.add("open");
+        }
+        if (NavCell.has(cell, NavCell.DOOR | NavCell.GATE)) {
+            flags.add(NavCell.has(cell, NavCell.AXIS_X) ? "through along x" : "through along z");
+        }
+        if (NavCell.has(cell, NavCell.EDGE_UNKNOWN)) {
+            flags.add("next to an unloaded chunk");
+        }
+        return "cell " + at.getX() + " " + at.getY() + " " + at.getZ()
+                + ": floor +" + NavCell.floor(cell) + "/16"
+                + ", headroom " + (NavCell.headroom(cell) == 255 ? "≥ 15.9" : String.format("%.2f", NavCell.headroom(cell) / 16f))
+                + ", " + NavArea.name(NavCell.area(cell))
+                + (NavCell.water(cell) > 0 ? ", water " + NavCell.water(cell) / 8f : "")
+                + (NavCell.slow(cell) > 0 ? ", speed ×" + String.format("%.2f", 1f - NavCell.slow(cell) / 64f) : "")
+                + (NavCell.profile(cell) != 0 ? ", entry profile " + NavCell.profile(cell) : "")
+                + (flags.isEmpty() ? "" : ", " + String.join(", ", flags));
+    }
+
+    private static int stats(CommandSourceStack source) {
+        NavBlockTable table = NavBlockTable.current();
+        if (table == null) {
+            source.sendFailure(Component.literal("no block table yet — it is built when the server's data loads"));
+            return 0;
+        }
+        source.sendSuccess(() -> Component.literal("block table #" + table.generation() + ": " + table.states()
+                + " states, " + table.colliding() + " collide, " + table.dynamic() + " worked out per position, "
+                + table.profiles().size() + " entry profiles, built in " + table.buildNanos() / 1_000_000 + " ms"), false);
+        int threads = NavWorkers.threads();
+        source.sendSuccess(() -> Component.literal(threads <= 0
+                ? "workers: none — building on the server thread within its budget"
+                : "workers: " + threads + " threads"), false);
+        NavigationSystem.Stats stats = NavigationSystem.of(source.getLevel()).stats();
+        source.sendSuccess(() -> Component.literal("this level: " + stats.invokers() + " invokers, "
+                + stats.tracked() + " sections tracked, " + stats.published() + " built (" + stats.withCells()
+                + " with cells, " + stats.cells() + " cells), " + stats.dirty() + " to build, " + stats.inFlight()
+                + " building"), false);
+        source.sendSuccess(() -> Component.literal("builds: " + stats.builds() + " published, " + stats.discarded()
+                + " thrown away as stale; one build p50 " + stats.buildP50Nanos() / 1000 + " µs, p99 "
+                + stats.buildP99Nanos() / 1000 + " µs; " + stats.changesSeen() + " block changes seen"), false);
+        source.sendSuccess(() -> Component.literal("memory " + stats.memoryBytes() / 1024 + " KiB; last tick "
+                + stats.lastTickNanos() / 1000 + " µs on the server thread (" + stats.lastCopies()
+                + " sections copied)"), false);
+        return 1;
+    }
+}

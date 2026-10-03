@@ -1,0 +1,139 @@
+package com.lowdragmc.entitystudio.core.navigation;
+
+/**
+ * <b>The navigation data of one 16³ chunk section</b> — layer L1 of doc 50 §4.2. Immutable.
+ *
+ * <p>Built on a worker from a copy of the section's blocks ({@link NavSectionBuilder}) and published
+ * whole, so a search on another worker reads a section that is either entirely the old one or entirely
+ * the new one, never half of each. A section that changes is replaced, not edited.
+ *
+ * <h2>Layout</h2>
+ *
+ * <p>Cells are stored densely, column by column ({@code z} then {@code x}) and bottom to top within a
+ * column. {@link #columnStart}/{@link #columnEnd} give a column's range; most columns hold one cell or
+ * none, a cave column a few. Memory is the cells themselves plus 514 bytes of column index — a few
+ * kilobytes for a section of ground, next to nothing for one of air or stone, which share empty arrays.
+ *
+ * <h2>Version</h2>
+ *
+ * <p>{@link #version()} counts the changes the server saw in this section's neighbourhood when the
+ * copy was taken, and {@link #generation()} which block table the infos came from. A result that
+ * depends on a section remembers both and is stale the moment either moves on.
+ */
+public final class NavSection {
+
+    private static final long[] NO_CELLS = new long[0];
+    private static final char[] NO_COLUMNS = new char[257];
+
+    private final int x;
+    private final int y;
+    private final int z;
+    private final int version;
+    private final int generation;
+    private final long[] cells;
+    private final char[] columns;
+
+    NavSection(int x, int y, int z, int version, int generation, long[] cells, char[] columns) {
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.version = version;
+        this.generation = generation;
+        this.cells = cells;
+        this.columns = columns;
+    }
+
+    /** A section nothing can stand in — air over air, stone in stone. */
+    public static NavSection empty(int x, int y, int z, int version, int generation) {
+        return new NavSection(x, y, z, version, generation, NO_CELLS, NO_COLUMNS);
+    }
+
+    /** Section coordinate, in sections. */
+    public int x() {
+        return x;
+    }
+
+    public int y() {
+        return y;
+    }
+
+    public int z() {
+        return z;
+    }
+
+    /** Minecraft's {@code SectionPos.asLong} of this section. */
+    public long key() {
+        return key(x, y, z);
+    }
+
+    public int version() {
+        return version;
+    }
+
+    public int generation() {
+        return generation;
+    }
+
+    public int size() {
+        return cells.length;
+    }
+
+    public boolean isEmpty() {
+        return cells.length == 0;
+    }
+
+    public long cell(int i) {
+        return cells[i];
+    }
+
+    /** Where column ({@code lx}, {@code lz})'s cells begin. */
+    public int columnStart(int lx, int lz) {
+        return columns[lz << 4 | lx];
+    }
+
+    /** Where they end, exclusive. */
+    public int columnEnd(int lx, int lz) {
+        return columns[(lz << 4 | lx) + 1];
+    }
+
+    /** The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}) of this section, or −1. */
+    public int find(int lx, int ly, int lz) {
+        int end = columnEnd(lx, lz);
+        for (int i = columnStart(lx, lz); i < end; i++) {
+            int y = NavCell.y(cells[i]);
+            if (y == ly) {
+                return i;
+            }
+            if (y > ly) {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    /** What this section holds on the heap, roughly: its arrays and the object around them. */
+    public long memoryBytes() {
+        long bytes = 48;
+        if (cells != NO_CELLS) {
+            bytes += 16 + 8L * cells.length + 16 + 2L * columns.length;
+        }
+        return bytes;
+    }
+
+    /** Minecraft's {@code SectionPos.asLong}. */
+    public static long key(int x, int y, int z) {
+        return ((long) x & 0x3FFFFFL) << 42 | ((long) y & 0xFFFFFL) | ((long) z & 0x3FFFFFL) << 20;
+    }
+
+    public static int keyX(long key) {
+        return (int) (key << 0 >> 42);
+    }
+
+    public static int keyY(long key) {
+        return (int) (key << 44 >> 44);
+    }
+
+    public static int keyZ(long key) {
+        return (int) (key << 22 >> 42);
+    }
+}

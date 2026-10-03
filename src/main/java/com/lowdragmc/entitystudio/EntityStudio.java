@@ -16,6 +16,9 @@ public class EntityStudio {
         // here is about this machine's video memory, not about the world.
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,
                 ESClientConfig.SPEC);
+        // SERVER type: the world's own work (navigation's threads and budget), owned by its admin
+        modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.SERVER,
+                ESServerConfig.SPEC);
         // Before anything can deserialize a prefab: LDLib2 memoizes the accessor it finds for a
         // type on first lookup, so registering after the first component is read would leave that
         // type permanently resolved to the wrong (default) accessor.

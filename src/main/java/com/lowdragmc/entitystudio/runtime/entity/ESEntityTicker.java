@@ -158,6 +158,8 @@ public final class ESEntityTicker {
             com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.unload(level);
             // and the poisons on that level's ordinary mobs: entity ids mean nothing once it is gone
             com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.unload(level);
+            // and its navigation data — sections of a level nobody can path in any more
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem.unload(level);
         }
     }
 }

@@ -5,11 +5,13 @@
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "AbstractArrowMixin",
+    "BlockStateNavMixin",
     "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
     "LivingEntityDamageContainerMixin",
     "LivingEntityInvoker",
+    "LevelChunkNavMixin",
     "LivingEntityMixin",
     "PlayerInvoker",
     "PlayerMixin",
