@@ -327,10 +327,15 @@ final class SettingsRows {
                     chosen -> write(id, chosen.name()), first, configurable.forceUpdate(),
                     List.of(AlphaBlendOption.values()), option -> EnumLabels.key(configurable.name(), option));
             // the shape beside the name, as the transition panel draws it: "Circular In Out" is
-            // not something anyone can picture
+            // not something anyone can picture — and Custom's is the curve drawn in the same table
+            Supplier<BlendCurve> drawn = drawnCurve(prefix, owner);
             selector.selector.setCandidateUIProvider(option -> {
-                BlendCurveConfigurator.Sampler shape = option == null ? alpha -> alpha : option::apply;
-                return new BlendCurveConfigurator.Swatch(() -> shape, () -> option == null ? "---"
+                // the curve read once a drawing, not once a sample
+                Supplier<BlendCurveConfigurator.Sampler> shape = option == null ? () -> alpha -> alpha : () -> {
+                    BlendCurve curve = drawn.get();
+                    return alpha -> option.apply(alpha, curve);
+                };
+                return new BlendCurveConfigurator.Swatch(shape, () -> option == null ? "---"
                         : Component.translatable(EnumLabels.key(configurable.name(), option)).getString());
             });
             selector.selector.layout(layout -> layout.minWidth(82));
@@ -369,6 +374,21 @@ final class SettingsRows {
                     });
         }
         return row;
+    }
+
+    /**
+     * The curve a blend option's Custom follows: the table's own {@link BlendCurve} field, as read now — or none,
+     * which {@link AlphaBlendOption#apply(float, BlendCurve)} draws straight, as the runtime runs it.
+     */
+    private Supplier<BlendCurve> drawnCurve(String prefix, Object owner) {
+        for (Field sibling : tableFields(owner.getClass())) {
+            if (sibling.getType() == BlendCurve.class) {
+                String id = prefix.isEmpty() ? sibling.getName() : prefix + SettingsOptions.NESTED + sibling.getName();
+                BlendCurve fallback = (BlendCurve) defaultOf(sibling, owner);
+                return () -> BlendCurve.parse(node.readStringOption(id, ""), fallback);
+            }
+        }
+        return () -> null;
     }
 
     /** The option's value, or the field's default when the option has never been written. */

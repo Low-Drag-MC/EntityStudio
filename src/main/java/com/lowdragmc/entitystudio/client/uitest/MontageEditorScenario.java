@@ -2325,6 +2325,15 @@ public class MontageEditorScenario implements UIScenario {
             });
             g.check("and the blend out's is still the straight line", ctx ->
                     doc(ctx).blendOut().customCurve().isLinearRamp());
+            g.step("read the blend in's curve as Step", ctx -> ctx.el("#es_montage_blend_in_curve_interp")
+                    .as(com.lowdragmc.lowdraglib2.gui.ui.elements.Selector.class)
+                    .setSelected(com.lowdragmc.entitystudio.core.clip.Interpolation.STEP)).settleMs(300);
+            g.check("the blend in's curve is Step, its keys kept", ctx -> {
+                var curve = doc(ctx).blendIn().customCurve();
+                ctx.log("blend in curve " + curve);
+                return curve.interp() == com.lowdragmc.entitystudio.core.clip.Interpolation.STEP
+                        && curve.keyCount() == 3;
+            });
             g.screenshot("44_montage_blend_custom_curve");
             // back as it was: the groups after this one play the montage
             g.step("put the blend in back", ctx -> {
@@ -2359,6 +2368,13 @@ public class MontageEditorScenario implements UIScenario {
                                 view(ctx).timeline(), "es_montage_curve_box_curve_");
                         return !box.isEmpty() && box.get(0).getSizeHeight() > 8f;
                     })
+                    // ⚠️ Laid out is not on screen: in a shorter timeline the graph sits past the track list's edge,
+                    // and a double-click at its coordinates lands on the transport bar instead (the serial run's
+                    // window, 2026-10-04 — the sweep's taller one happened to show it)
+                    .step("scroll the graph into view", ctx -> ctx.require("the graph is in a scroller",
+                            EsUiTest.scrollToShow(EsUiTest.descendantsWithIdPrefix(
+                                    view(ctx).timeline(), "es_montage_curve_box_curve_").get(0))))
+                    .settleMs(300)
                     .step("double-click in the graph, at the playhead, a quarter down", ctx -> {
                         float[] at = curveGraphPoint(ctx);
                         ctx.input().mouseDown(at[0], at[1], 0);

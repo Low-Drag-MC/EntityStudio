@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageBoneBlend;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
@@ -234,9 +235,13 @@ public class MontageBasicSettingsPanel extends UIElement {
         // the shape beside its name — a Custom one is the curve drawn below
         curve.selector.setCandidateUIProvider(name -> {
             AlphaBlendOption option = name == null ? null : AlphaBlendOption.parse(name, AlphaBlendOption.DEFAULT);
-            com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Sampler shape = option == null
-                    ? alpha -> alpha : alpha -> option.apply(alpha, getter.get().customCurve());
-            return new com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Swatch(() -> shape,
+            // the curve read once a drawing, not once a sample
+            java.util.function.Supplier<com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator
+                    .Sampler> shape = option == null ? () -> alpha -> alpha : () -> {
+                        BlendCurve drawn = getter.get().customCurve();
+                        return alpha -> option.apply(alpha, drawn);
+                    };
+            return new com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Swatch(shape,
                     () -> option == null ? "---"
                             : Component.translatable(EnumAccessor.getEnumDisplayKey(option)).getString());
         });
@@ -252,9 +257,10 @@ public class MontageBasicSettingsPanel extends UIElement {
                 drawn -> {
                     if (readOnly) return;
                     view.editRow("es.montage.edit.blend", () -> setter.accept(getter.get().withCustomCurve(drawn)));
-                });
+                }).withInterpolation();
         customCurve.setTips(Component.translatable("es.montage.blend.custom_curve.tips"));
         customCurve.plot.setId(id + "_curve");
+        customCurve.interpolation.selector.setId(id + "_curve_interp");
         rows.addConfigurator(customCurve);
         SelectorConfigurator<String> profile = new SelectorConfigurator<>("es.montage.blend.profile",
                 () -> getter.get().blendProfile(),

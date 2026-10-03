@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.BlendListSettings;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -76,17 +77,30 @@ public final class BlendByEditorNodes {
 
         private Configurator blendTypeCategory() {
             ConfiguratorGroup group = rows.group(BLEND_TYPE_CATEGORY, false, BLEND_TYPE_FIELDS);
-            var profile = BlendProfileOptions.selector("es.blend_list.blend_profile", this,
-                    () -> readStringOption(BLEND_PROFILE, ""),
-                    name -> {
-                        if (getNodeModel() instanceof NodeModel model) {
-                            setOptions(model, Map.of(BLEND_PROFILE, name));
-                        }
-                    },
-                    BlendProfileMode.TIME_FACTOR);
-            profile.setTips("es.blend_list.blend_profile.tips");
-            group.addConfigurator(profile);
+            group.addConfigurator(profileSelector(BLEND_PROFILE, "es.blend_list.blend_profile"));
+            addProfileRows(group);
             return group;
+        }
+
+        /** Rows a list of its own draws after the blend profile — by Bool's profile for false. */
+        void addProfileRows(ConfiguratorGroup group) {
+        }
+
+        /** A blend profile picked off the skeleton by name; the tooltip key is the label's plus {@code .tips}. */
+        Configurator profileSelector(String optionId, String label) {
+            var profile = BlendProfileOptions.selector(label, this,
+                    () -> readStringOption(optionId, ""),
+                    name -> write(optionId, name),
+                    BlendProfileMode.TIME_FACTOR);
+            profile.setTips(label + ".tips");
+            return profile;
+        }
+
+        /** Without re-defining the node: nothing these rows hold changes a port. */
+        void write(String optionId, Object value) {
+            if (getNodeModel() instanceof NodeModel model) {
+                setOptions(model, Map.of(optionId, value));
+            }
         }
 
         void defineBlendTimePorts(IPortDefinitionContext context) {
@@ -110,6 +124,10 @@ public final class BlendByEditorNodes {
     public static class ByBool extends BlendList {
         /** True first, as Unreal orders both its poses and its blend times. */
         public static final List<String> BLEND_TIMES = List.of("trueBlendTime", "falseBlendTime");
+        /** Unreal's {@code bUseSeperateBlendProfileForFalse} (spelled right). */
+        public static final String SEPARATE_FALSE_PROFILE = "useSeparateBlendProfileForFalse";
+        /** Unreal's {@code BlendProfileForFalse}: read only when the flag above is ticked. */
+        public static final String FALSE_PROFILE = "blendProfileForFalse";
 
         @Override
         public String irTypeId() {
@@ -129,7 +147,37 @@ public final class BlendByEditorNodes {
 
         @Override
         public void onDefineOptions(IOptionDefinitionContext context) {
+            context.addOption(SEPARATE_FALSE_PROFILE, TypeHandles.BOOL)
+                    .withDisplayName(Component.translatable("es.blend_list.separate_false_profile"))
+                    .withDefaultValue(false)
+                    .showInInspectorOnly().withoutConfigurator().build();
+            context.addOption(FALSE_PROFILE, TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.blend_list.false_blend_profile"))
+                    .withDefaultValue("")
+                    .showInInspectorOnly().withoutConfigurator().build();
             defineBlendList(context);
+        }
+
+        /**
+         * After the blend profile, as Unreal's {@code DisplayAfter} puts them: the switch, then the profile it turns on.
+         * Both always shown — this panel has no Unreal {@code EditCondition} greying — and the compiler reads the
+         * second only when the first is ticked.
+         */
+        @Override
+        void addProfileRows(ConfiguratorGroup group) {
+            group.addConfigurator(new BooleanConfigurator("es.blend_list.separate_false_profile",
+                    () -> readBoolOption(SEPARATE_FALSE_PROFILE, false),
+                    on -> write(SEPARATE_FALSE_PROFILE, on), false, true)
+                    .setTips("es.blend_list.separate_false_profile.tips"));
+            group.addConfigurator(profileSelector(FALSE_PROFILE, "es.blend_list.false_blend_profile"));
+        }
+
+        @Override
+        public List<String> exportedOptions() {
+            List<String> ids = new ArrayList<>(super.exportedOptions());
+            ids.add(SEPARATE_FALSE_PROFILE);
+            ids.add(FALSE_PROFILE);
+            return ids;
         }
 
         @Override

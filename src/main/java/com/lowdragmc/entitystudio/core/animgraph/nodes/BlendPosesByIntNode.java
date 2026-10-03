@@ -16,7 +16,7 @@ public final class BlendPosesByIntNode extends BlendListNode {
      */
     public BlendPosesByIntNode(AnimNode[] poses, ValuePin index, ValuePin[] blendTimes, BlendListSettings settings,
                                int profileIndex, int stateSlot) {
-        super(poses, blendTimes, settings, profileIndex, stateSlot);
+        super(poses, blendTimes, settings, sameProfile(poses.length, profileIndex), stateSlot);
         this.index = index;
     }
 

@@ -135,6 +135,36 @@ public final class AnimGraphGameTest {
     }
 
     /**
+     * <b>A setting pinned from the start, written through the authoring API, compiles the value written</b> — a blend
+     * list's blend times are pins by default (Unreal's {@code PinShownByDefault}), and the pin keeps the constant it
+     * was made with across the redefine a write does. The sword example wrote 0.15 s and played 0.1 until the write
+     * reached the pin as well.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSettingPinnedFromTheStartCompilesTheValueWritten(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var pick = addNode(graph.graphModel,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByBool.class);
+        assertTrue(helper, "the blend times start as pins", inputPort(pick, "trueBlendTime") != null);
+        setOption(pick, "trueBlendTime", 0.15f);
+        setOption(pick, "falseBlendTime", 0.3f);
+        assertTrue(helper, "and stay pins once written", inputPort(pick, "trueBlendTime") != null);
+
+        var ir = AnimGraphFrontend.translate(blueprint(graph));
+        com.lowdragmc.entitystudio.core.animgraph.ir.IRNode blend = null;
+        for (var node : ir.nodes()) {
+            if ("anim.blend_bool".equals(node.typeId())) {
+                blend = node;
+            }
+        }
+        assertTrue(helper, "the blend list reached the IR", blend != null);
+        assertEq(helper, "True Blend Time as written", 0.15f, blend.floatOption("trueBlendTime", -1f), 1e-6f);
+        assertEq(helper, "False Blend Time as written", 0.3f, blend.floatOption("falseBlendTime", -1f), 1e-6f);
+        helper.succeed();
+    }
+
+    /**
      * <b>A Clip variable's getter drops into a POSE graph and its pin matches the pinned port</b>
      * — design doc 39 §8, and the three bug reports that were all this one gap.
      *
@@ -659,6 +689,9 @@ public final class AnimGraphGameTest {
                 Map.entry("startNotify", "the same"),
                 Map.entry("endNotify", "the same"),
                 Map.entry("blendProfile", "names a per-bone table expanded at bind time"),
+                Map.entry("blendProfileForFalse", "the same, for the fade into false"),
+                Map.entry("useSeparateBlendProfileForFalse", "decides which of those tables is built; Unreal folds it"
+                        + " into the node rather than pinning it"),
                 Map.entry("rootBone", "the chain is resolved against the skeleton at bind time"),
                 Map.entry("tipBone", "the same"),
                 Map.entry("bone", "a bone reference, resolved at bind time; Unreal never pins an FBoneReference"),
@@ -2105,6 +2138,39 @@ public final class AnimGraphGameTest {
         helper.succeed();
     }
 
+    /**
+     * The blend lists' panel, held to the same guarantee: every field of {@code BlendListSettings} named and
+     * explained with its choices translated, both categories and every row the panel draws by hand titled and
+     * explained, and every option either node exports one it declares.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyBlendListPropertyIsNamedAndExplained(GameTestHelper helper) {
+        java.util.Set<String> named = langKeys(helper);
+        assertTrue(helper, "the lang file was readable", named.size() > 100);
+        assertTableNamedAndExplained(helper, named, "BlendListSettings",
+                com.lowdragmc.entitystudio.core.animgraph.BlendListSettings.class);
+        for (String key : List.of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.BLEND_TYPE_CATEGORY,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.OPTION_CATEGORY,
+                "es.blend_list.blend_profile", "es.blend_list.separate_false_profile",
+                "es.blend_list.false_blend_profile")) {
+            assertTrue(helper, key + " has a name", named.contains(key));
+            assertTrue(helper, key + " says what it is for", named.contains(key + ".tips"));
+        }
+        AnimGraph graph = new AnimGraph(true);
+        for (Class<? extends Node> type : List.<Class<? extends Node>>of(
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByBool.class,
+                com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByInt.class)) {
+            var node = (AnimEditorNode) ((ICustomNodeModel) addNode(graph.graphModel, type)).getNode();
+            for (String id : node.exportedOptions()) {
+                assertTrue(helper, type.getSimpleName() + " declares the option it exports: " + id,
+                        node.getNodeOptionById(id) != null);
+            }
+        }
+        helper.succeed();
+    }
+
     /** Every {@code @Configurable} field of a settings table, nested tables walked, is named and explained. */
     private static void assertTableNamedAndExplained(GameTestHelper helper, java.util.Set<String> named,
                                                      String what, Class<?> table) {
@@ -2116,13 +2182,17 @@ public final class AnimGraphGameTest {
             if (com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions.isNested(field.getType())) {
                 assertTableNamedAndExplained(helper, named, what + "." + field.getName(), field.getType());
             }
-            // an enum field's dropdown shows translated names: one key per constant, under the field's own
+            // an enum field's dropdown shows translated names: one key per constant, under the field's own or else
+            // the enum's — EnumLabels' two places, in its order. ⚠️ The enum's spelled out rather than asked of
+            // EnumAccessor, which answers with the bare name when the key is not loaded — and on a server none is
             if (field.getType().isEnum()
                     && field.getType() != com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.class) {
                 var configurable = field.getAnnotation(com.lowdragmc.lowdraglib2.configurator.annotation.Configurable.class);
                 for (Object constant : field.getType().getEnumConstants()) {
+                    String name = ((Enum<?>) constant).name();
                     assertTrue(helper, what + "." + field.getName() + " has a translated choice for " + constant,
-                            named.contains(configurable.name() + "." + ((Enum<?>) constant).name()));
+                            named.contains(configurable.name() + "." + name)
+                                    || named.contains(field.getType().getName() + "." + name));
                 }
             }
         }

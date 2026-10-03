@@ -578,11 +578,15 @@ public final class AnimGraphCompiler {
                 AnimNode truePose = poseInput(index, node, "true", visited, building, true);
                 AnimNode falsePose = poseInput(index, node, "false", visited, building, true);
                 ValuePin active = valuePin(index, node, "active", 0f, visited);
+                int profile = blendListProfile(node, "blendProfile");
+                // Unreal's bUseSeperateBlendProfileForFalse: unticked, false fades with the same profile as true
+                int falseProfile = node.boolOption("useSeparateBlendProfileForFalse", false)
+                        ? blendListProfile(node, "blendProfileForFalse") : profile;
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByBoolNode(
                         truePose, falsePose, active,
                         pinnableValuePin(index, node, "trueBlendTime", BLEND_LIST_TIME, visited),
                         pinnableValuePin(index, node, "falseBlendTime", BLEND_LIST_TIME, visited),
-                        blendListSettings(node), blendListProfile(node), nextStateSlot());
+                        blendListSettings(node), profile, falseProfile, nextStateSlot());
             }
             case NodeTypeIds.BLEND_INT -> {
                 int count = Math.max(1, Math.min(16, node.intOption("count", 2)));
@@ -594,8 +598,8 @@ public final class AnimGraphCompiler {
                 }
                 ValuePin indexPin = valuePin(index, node, "index", 0f, visited);
                 yield new com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode(
-                        poses, indexPin, blendTimes, blendListSettings(node), blendListProfile(node),
-                        nextStateSlot());
+                        poses, indexPin, blendTimes, blendListSettings(node),
+                        blendListProfile(node, "blendProfile"), nextStateSlot());
             }
             case NodeTypeIds.USE_CACHED_POSE -> {
                 String name = node.stringOption("name", "");
@@ -880,8 +884,8 @@ public final class AnimGraphCompiler {
     }
 
     /** A blend list's blend profile slot, or −1 for none: a slot is registered only when one is named. */
-    private int blendListProfile(IRNode node) {
-        String name = node.stringOption("blendProfile", "");
+    private int blendListProfile(IRNode node, String option) {
+        String name = node.stringOption(option, "");
         return name.isEmpty() ? -1
                 : builder.profileSlot(BlendProfileSlot.named(name, BlendProfileSlot.Usage.TRANSITION));
     }

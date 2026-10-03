@@ -31,8 +31,9 @@ public class BlendCurveAccessor extends TypesAccessor<BlendCurve> {
     @Override
     public Configurator create(String name, Supplier<BlendCurve> supplier, Consumer<BlendCurve> consumer,
                                boolean forceUpdate, @Nullable Field field, @Nullable Object owner) {
+        // a curve drawn under a Custom blend wherever a settings table carries one: its interpolation is the author's
         return new BlendCurveConfigurator(name,
                 () -> supplier.get() == null ? BlendCurve.LINEAR : supplier.get(),
-                consumer);
+                consumer).withInterpolation();
     }
 }

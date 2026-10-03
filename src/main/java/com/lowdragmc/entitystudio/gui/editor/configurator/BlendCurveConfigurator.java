@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -9,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -33,6 +37,9 @@ import java.util.function.Supplier;
 public class BlendCurveConfigurator extends Configurator {
 
     public final Plot plot;
+    /** The Interpolation row, when {@link #withInterpolation} gave it one. */
+    @Nullable
+    public SelectorConfigurator<Interpolation> interpolation;
 
     /**
      * The plot goes <b>below</b> the label rather than beside it, and takes the row's whole width.
@@ -50,6 +57,36 @@ public class BlendCurveConfigurator extends Configurator {
         plot = new Plot(getter, setter);
         plot.layout(layout -> layout.widthPercent(100).height(Plot.SIZE_Y));
         addChild(plot);
+    }
+
+    /**
+     * With the curve's {@link #interpolationRow Interpolation} above the plot — for a curve drawn under a blend's
+     * Custom, where Linear, Step and Cubic are the author's to pick as they are on a transition's.
+     */
+    public BlendCurveConfigurator withInterpolation() {
+        interpolation = interpolationRow(plot.getter, plot.setter);
+        interpolation.layout(layout -> layout.widthPercent(100));
+        addChildAt(interpolation, getChildren().indexOf(plot));
+        return this;
+    }
+
+    /**
+     * How a drawn curve reads between its keys, as a row — one for every place a blend's curve is drawn: a transition's,
+     * a blend list's, a montage's blend in and out.
+     *
+     * <p>⚠️ Wide enough for the longest mode name (the selector sizes itself to its slot, and in a narrow pane that
+     * clipped "LINEAR" to "L"), and the tip on the WIDGET rather than the row: a configurator's help icon is laid out
+     * after the inline content, which in a pane this narrow lands on top of it.
+     */
+    public static SelectorConfigurator<Interpolation> interpolationRow(Supplier<BlendCurve> getter,
+                                                                       Consumer<BlendCurve> setter) {
+        var interp = new SelectorConfigurator<Interpolation>("es.transition.curve_interp",
+                () -> getter.get().interp(),
+                mode -> setter.accept(getter.get().withInterp(mode)),
+                Interpolation.LINEAR, false, List.of(Interpolation.values()), EnumAccessor::getEnumDisplayKey);
+        interp.selector.layout(layout -> layout.minWidth(54))
+                .style(style -> style.tooltips(Component.translatable("es.transition.curve_interp.tips")));
+        return interp;
     }
 
     /** The shape of a blend, as a function of its 0..1 progress. */
@@ -86,6 +123,12 @@ public class BlendCurveConfigurator extends Configurator {
             this.sampler = sampler;
             this.label = label;
             layout(layout -> layout.width(70f).height(14f));
+        }
+
+        /** The height the shape is drawn at, {@code alpha} of the way along — public so a test can read the drawing. */
+        public float valueAt(float alpha) {
+            Sampler shape = sampler.get();
+            return shape == null ? alpha : shape.valueAt(alpha);
         }
 
         @Override

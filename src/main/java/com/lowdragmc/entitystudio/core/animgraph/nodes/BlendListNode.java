@@ -27,13 +27,23 @@ import java.util.function.Consumer;
  *       </li>
  *   <li><b>The first pick snaps</b>: there was nothing to fade from.</li>
  *   <li><b>A blend profile</b> makes the fade per bone: each pose's weight on each bone through
- *       {@link BlendProfileWeights#calculateBoneWeight}, normalised per bone across the poses.</li>
+ *       {@link BlendProfileWeights#calculateBoneWeight}, normalised per bone across the poses. Which profile is
+ *       decided at each pick, by the pose picked — Unreal's {@code SetCurrentBlendProfile(GetBlendProfile())},
+ *       which is how Blend Poses by Bool fades into false with a profile of its own.</li>
  *   <li><b>What happens to the poses not shown</b> is {@link BlendListSettings#childUpdateMode}.</li>
  * </ul>
  */
 public abstract class BlendListNode extends AnimNode {
     /** Unreal's {@code ZERO_ANIMWEIGHT_THRESH}: the weight under which a pose is not there. */
     private static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
+    /**
+     * What Always Tick Children scales the weight by for a pose not shown — Unreal's
+     * {@code FAnimWeight::GetSmallestRelevantWeight()}, twice the threshold under which its graph calls a weight
+     * nothing, measured against this graph's own threshold ({@link #RELEVANCY_EPS}). So, as there: under a list at
+     * full weight the pose is relevant (its notifies fire, the blend below it does not prune it); under one at less
+     * than half, it is not.
+     */
+    private static final float SMALLEST_RELEVANT_WEIGHT = 2f * RELEVANCY_EPS;
 
     protected final AnimNode[] poses;
     /** One per pose: how long the fade into that pose takes. Pins, as Unreal shows them by default. */
@@ -41,25 +51,36 @@ public abstract class BlendListNode extends AnimNode {
     private final AlphaBlendOption blendType;
     private final BlendCurve customBlendCurve;
     private final BlendListChildUpdateMode childUpdateMode;
-    /** The binding's blend profile slot, or −1 for a whole-skeleton fade. */
-    private final int profileIndex;
+    /** One per pose: the binding's blend profile slot to fade with when that pose is picked, or −1 for none. */
+    private final int[] profileWhenPicked;
 
-    protected BlendListNode(AnimNode[] poses, ValuePin[] blendTimes, BlendListSettings settings, int profileIndex,
-                            int stateSlot) {
+    /**
+     * @param profileWhenPicked one per pose: the binding's blend profile slot the fade into that pose uses, or −1 for
+     *                          a whole-skeleton fade
+     */
+    protected BlendListNode(AnimNode[] poses, ValuePin[] blendTimes, BlendListSettings settings,
+                            int[] profileWhenPicked, int stateSlot) {
         super(stateSlot);
         if (poses.length == 0) {
             throw new IllegalArgumentException(getClass().getSimpleName() + " needs at least one pose");
         }
-        if (blendTimes.length != poses.length) {
-            throw new IllegalArgumentException("one blend time per pose: " + blendTimes.length + " for "
-                    + poses.length);
+        if (blendTimes.length != poses.length || profileWhenPicked.length != poses.length) {
+            throw new IllegalArgumentException("one blend time and one profile per pose: " + blendTimes.length
+                    + " and " + profileWhenPicked.length + " for " + poses.length);
         }
         this.poses = poses.clone();
         this.blendTimes = blendTimes.clone();
         this.blendType = settings.blendType;
         this.customBlendCurve = settings.customBlendCurve;
         this.childUpdateMode = settings.childUpdateMode;
-        this.profileIndex = profileIndex;
+        this.profileWhenPicked = profileWhenPicked.clone();
+    }
+
+    /** The same profile slot, or −1, whichever pose is picked — what every blend list but by Bool's has. */
+    protected static int[] sameProfile(int poses, int profileIndex) {
+        int[] slots = new int[poses];
+        java.util.Arrays.fill(slots, profileIndex);
+        return slots;
     }
 
     /** Which pose is picked now — Unreal's {@code GetActiveChildIndex}, always a valid index. */
@@ -71,7 +92,9 @@ public abstract class BlendListNode extends AnimNode {
         /** Each blend's linear alpha when it was last pointed somewhere new — Unreal's {@code StartAlpha}. */
         final float[] startAlphas;
         int lastActive = -1;
-        /** Per pose per joint, with a blend profile; null without one. */
+        /** The profile slot the fade under way uses, or −1 — Unreal's {@code CurrentBlendProfile}. */
+        int profile = -1;
+        /** Per pose per joint, when any pick has a blend profile; null when none does. */
         float[][] boneWeights;
         float[] accumulated;
         float[] fractions;
@@ -89,11 +112,15 @@ public abstract class BlendListNode extends AnimNode {
     @Override
     protected Object createState(AnimGraphBinding binding) {
         State state = new State(poses.length);
-        if (profileIndex >= 0) {
-            int joints = binding.profileWeights(profileIndex).length;
-            state.boneWeights = new float[poses.length][joints];
-            state.accumulated = new float[joints];
-            state.fractions = new float[joints];
+        for (int slot : profileWhenPicked) {
+            if (slot >= 0) {
+                // every profile is one of the bound skeleton's: one length serves them all
+                int joints = binding.profileWeights(slot).length;
+                state.boneWeights = new float[poses.length][joints];
+                state.accumulated = new float[joints];
+                state.fractions = new float[joints];
+                break;
+            }
         }
         return state;
     }
@@ -103,6 +130,8 @@ public abstract class BlendListNode extends AnimNode {
     protected void reset(AnimGraphInstance instance) {
         State s = (State) instance.nodeState(stateSlot);
         s.lastActive = -1;
+        // the first pick snaps and sets it; until then the first pose's, which is the one at full weight
+        s.profile = profileWhenPicked[0];
         for (int i = 0; i < poses.length; i++) {
             AlphaBlend blend = s.blends[i];
             blend.setBlendTime(0f);
@@ -146,13 +175,12 @@ public abstract class BlendListNode extends AnimNode {
             if (poseWeight > ZERO_ANIMWEIGHT_THRESH) {
                 poses[i].update(instance, weight * poseWeight, dt);
             } else if (childUpdateMode == BlendListChildUpdateMode.AlwaysTickChildren && i != cut) {
-                // Unreal's FAnimWeight::GetSmallestRelevantWeight: ticked, at a weight nothing reads.
                 // ⚠️ Not the pose a cut left behind this frame: it had its update in pick, and Unreal updating it again
                 // here (AnimNode_BlendListBase.cpp:181 and :258) plays it a second frame's worth in one
-                poses[i].update(instance, RELEVANCY_EPS, dt);
+                poses[i].update(instance, weight * SMALLEST_RELEVANT_WEIGHT, dt);
             }
         }
-        if (s.boneWeights != null) {
+        if (s.profile >= 0) {
             boneWeights(instance, s, child);
         }
     }
@@ -174,7 +202,9 @@ public abstract class BlendListNode extends AnimNode {
             cut = s.lastActive;
             poses[cut].update(instance, 0f, dt);
         }
-        boolean profiled = s.boneWeights != null;
+        // the profile can change with the pose picked (AnimNode_BlendListBase.cpp:125)
+        s.profile = profileWhenPicked[child];
+        boolean profiled = s.profile >= 0;
         for (int i = 0; i < poses.length; i++) {
             AlphaBlend blend = s.blends[i];
             blend.setBlendTime(remaining);
@@ -200,8 +230,8 @@ public abstract class BlendListNode extends AnimNode {
     /** Each pose's weight on each bone, normalised per bone — Unreal's {@code UpdateBoneWeights} and {@code NormalizeDataWeight}. */
     private void boneWeights(AnimGraphInstance instance, State s, int child) {
         AnimGraphBinding binding = instance.binding();
-        float[] factors = binding.profileWeights(profileIndex);
-        BlendProfileMode mode = binding.profileMode(profileIndex);
+        float[] factors = binding.profileWeights(s.profile);
+        BlendProfileMode mode = binding.profileMode(s.profile);
         float[] sums = s.accumulated;
         java.util.Arrays.fill(sums, 0f);
         for (int i = 0; i < poses.length; i++) {
@@ -230,9 +260,9 @@ public abstract class BlendListNode extends AnimNode {
     }
 
     /**
-     * Unreal's {@code Evaluate_AnyThread}: the poses with weight, blended — one at full weight passed straight
-     * through when there is no profile. Blended as the blend space blends its samples: each into the running result at
-     * its share of what has been blended so far, which for weights summing to 1 is the weighted average.
+     * Unreal's {@code Evaluate_AnyThread}: the poses with weight, blended — one alone passed straight through.
+     * Blended as the blend space blends its samples: each into the running result at its share of what has been
+     * blended so far, which for weights summing to 1 is the weighted average.
      */
     @Override
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
@@ -253,17 +283,13 @@ public abstract class BlendListNode extends AnimNode {
             poses[Math.max(0, s.lastActive)].evaluate(instance, out);
             return;
         }
-        boolean profiled = s.boneWeights != null;
-        if (count == 1 && !profiled && s.weights[first] >= 1f - ZERO_ANIMWEIGHT_THRESH) {
-            poses[first].evaluate(instance, out);
-            return;
-        }
         poses[first].evaluate(instance, out);
-        if (count == 1 && !profiled) {
+        if (count == 1) {
+            // one pose with weight is that pose, profile or not: its weight on every bone normalises to 1
             return;
         }
         LocalPose tmp = instance.pool().borrow();
-        if (profiled) {
+        if (s.profile >= 0) {
             float[] accumulated = s.accumulated;
             System.arraycopy(s.boneWeights[first], 0, accumulated, 0, accumulated.length);
             for (int i = first + 1; i < poses.length; i++) {

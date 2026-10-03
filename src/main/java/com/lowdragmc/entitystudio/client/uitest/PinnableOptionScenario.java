@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEdito
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -383,10 +384,157 @@ public class PinnableOptionScenario implements UIScenario {
             g.screenshot("66_blend_list_settings");
         });
 
+        // ⚠️ Not the defaults: every value below differs from what a fresh node holds, so a write that never landed
+        // fails here rather than passing on the value that was already there
+        s.group("a blend list's own blend time, drawn curve and profiles reach the IR", g -> {
+            g.step("give True Blend Time a value of its own, on its pin", ctx ->
+                    com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant(
+                            ctx.get(BLEND_LIST), "trueBlendTime", 0.35f));
+            g.step("scroll the Custom Blend Curve into view", ctx -> ctx.require("the curve is in a scroller",
+                    EsUiTest.scrollToShow(blendListPlot(ctx)))).settleMs(300);
+            EsUiTest.doubleClick(g, "double-click a key into the curve", ctx -> {
+                var at = blendListPlot(ctx).screenFor(0.25f, 0.8f);
+                return new float[]{at.x, at.y};
+            });
+            g.settleMs(300).check("the IR carries the drawn key and the pin's blend time", ctx -> {
+                var node = blendListIr(ctx);
+                var curve = com.lowdragmc.entitystudio.core.blend.BlendCurve.parse(
+                        node.stringOption("customBlendCurve", ""), null);
+                ctx.log("curve " + curve + ", true blend time " + node.floatOption("trueBlendTime", -1f));
+                return curve != null && curve.keyCount() == 3 && Math.abs(curve.keyTime(1) - 0.25f) < 0.1f
+                        && Math.abs(curve.keyValue(1) - 0.8f) < 0.1f
+                        && Math.abs(node.floatOption("trueBlendTime", -1f) - 0.35f) < 1e-6f;
+            });
+            // the Custom swatch is the drawn curve, not a straight line beside the word
+            g.check("Blend Type's swatch draws Custom as that curve", ctx -> {
+                var swatch = descendantOfType(selectorRow(ctx, "es.blend_list.blend_type"),
+                        com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Swatch.class);
+                ctx.require("the row shows a swatch", swatch != null);
+                float drawn = swatch.valueAt(0.25f);
+                ctx.log("swatch at 0.25 = " + drawn);
+                return Math.abs(drawn - 0.8f) < 0.1f;
+            });
+            // how the curve reads between its keys, as a transition's offers
+            g.step("read the curve as Cubic", ctx -> {
+                var row = inspectorRow(ctx, "es.blend_list.custom_blend_curve");
+                ctx.require("the curve row has an Interpolation",
+                        row instanceof com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator curve
+                                && curve.interpolation != null);
+                ((com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator) row).interpolation
+                        .selector.setSelected(com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC);
+            });
+            g.settleMs(300).check("the IR's curve is Cubic, its keys kept", ctx -> {
+                var curve = com.lowdragmc.entitystudio.core.blend.BlendCurve.parse(
+                        blendListIr(ctx).stringOption("customBlendCurve", ""), null);
+                ctx.log("curve " + curve);
+                return curve != null && curve.interp() == com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC
+                        && curve.keyCount() == 3;
+            });
+            // the rig the fixture previews has no tables, so the names go in the way a drop from the Skeleton pane
+            // puts them: through the row, written and shown
+            g.step("name a blend profile, tick Use Separate Blend Profile For False and name one for false", ctx -> {
+                selectorRow(ctx, "es.blend_list.blend_profile").selector.setValue("UpperBody", true);
+                var separate = inspectorRow(ctx, "es.blend_list.separate_false_profile");
+                ctx.require("there is a Use Separate Blend Profile For False row",
+                        separate instanceof com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator);
+                ((com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator) separate).toggle.setOn(true, true);
+                selectorRow(ctx, "es.blend_list.false_blend_profile").selector.setValue("Legs", true);
+            });
+            g.settleMs(300).check("the IR carries both profiles and the switch", ctx -> {
+                var node = blendListIr(ctx);
+                ctx.log("blend list options: " + node.options());
+                return "UpperBody".equals(node.stringOption("blendProfile", ""))
+                        && node.boolOption("useSeparateBlendProfileForFalse", false)
+                        && "Legs".equals(node.stringOption("blendProfileForFalse", ""));
+            });
+            g.screenshot("67_blend_list_curve_and_profiles");
+        });
+
+        s.group("a Blend Poses by Int grows a pose and a blend time per count", g -> {
+            g.step("add a Blend Poses by Int and select it", ctx -> {
+                NodeModel added = com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode(
+                        graphView(ctx).getGraph().graphModel,
+                        com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes.ByInt.class,
+                        new Vector2f(0, 520));
+                ctx.put(BLEND_INT, added);
+            });
+            g.timeoutMs(5_000).waitUntil("the canvas drew it", ctx ->
+                    graphView(ctx).getModelElement(ctx.<NodeModel>get(BLEND_INT)) instanceof NodeElement);
+            g.step("select it", ctx -> {
+                graphView(ctx).clearAllSelected();
+                graphView(ctx).addSelected(ctx.<NodeModel>get(BLEND_INT));
+            });
+            g.timeoutMs(5_000).waitUntil("the inspector shows its pose count", ctx ->
+                    inspectorRow(ctx, "es.node.option.count") != null);
+            g.check("two poses and two blend time pins to begin with", ctx ->
+                    portOf(ctx.get(BLEND_INT), "pose1") != null && portOf(ctx.get(BLEND_INT), "blendTime1") != null
+                            && portOf(ctx.get(BLEND_INT), "pose2") == null);
+            g.step("set the count to 4", ctx -> {
+                var row = inspectorRow(ctx, "es.node.option.count");
+                ctx.require("the count row is a number", row instanceof NumberConfigurator);
+                // typed, through the field, so the row's writer runs
+                ((NumberConfigurator) row).textField.setText("4", true);
+            });
+            g.timeoutMs(5_000).waitUntil("the node grew a fourth pose and its blend time", ctx ->
+                    portOf(ctx.get(BLEND_INT), "pose3") != null && portOf(ctx.get(BLEND_INT), "blendTime3") != null);
+            g.check("and the IR carries the count and the fourth blend time", ctx -> {
+                com.lowdragmc.entitystudio.core.animgraph.ir.IRNode node = null;
+                for (var each : AnimGraphFrontend.translate(view(ctx).blueprint()).nodes()) {
+                    if ("anim.blend_int".equals(each.typeId())) {
+                        node = each;
+                    }
+                }
+                ctx.require("the blueprint's graph has the Blend Poses by Int", node != null);
+                ctx.log("blend int options: " + node.options());
+                return node.intOption("count", -1) == 4
+                        && Math.abs(node.floatOption("blendTime3", -1f) - 0.1f) < 1e-6f;
+            });
+            g.screenshot("68_blend_int_count");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
     private static final String BLEND_LIST = "blend_list";
+    private static final String BLEND_INT = "blend_int";
+
+    /** The Blend Poses by Bool as the IR has it. */
+    private static com.lowdragmc.entitystudio.core.animgraph.ir.IRNode blendListIr(TestContext ctx) {
+        for (var each : AnimGraphFrontend.translate(view(ctx).blueprint()).nodes()) {
+            if ("anim.blend_bool".equals(each.typeId())) {
+                return each;
+            }
+        }
+        throw new IllegalStateException("the blueprint's graph has no Blend Poses by Bool");
+    }
+
+    /** The plot of the blend list's Custom Blend Curve row. */
+    private static com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Plot blendListPlot(
+            TestContext ctx) {
+        var plot = descendantOfType(inspectorRow(ctx, "es.blend_list.custom_blend_curve"),
+                com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Plot.class);
+        if (plot == null) {
+            throw new IllegalStateException("the Custom Blend Curve row has no plot");
+        }
+        return plot;
+    }
+
+    @Nullable
+    private static <T> T descendantOfType(@Nullable UIElement root, Class<T> type) {
+        if (root == null) {
+            return null;
+        }
+        if (type.isInstance(root)) {
+            return type.cast(root);
+        }
+        for (UIElement child : root.getChildren()) {
+            T found = descendantOfType(child, type);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
 
     /** The selector row whose label is the translated {@code key} — not a category of the same name. */
     @Nullable

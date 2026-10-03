@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
-import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.blend.BlendCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
@@ -16,7 +15,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.texture.SDFRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
@@ -341,20 +339,9 @@ public class StateMachineCanvas extends GraphView {
                             return;
                         }
                         // Unreal's CustomBlendCurve slot (AnimStateTransitionNode.h:48-49)
-                        var interp = new SelectorConfigurator<Interpolation>(
-                                "es.transition.curve_interp",
-                                () -> readCurve(result).interp(),
-                                mode -> writeCurve(resultModel, readCurve(result).withInterp(mode)),
-                                Interpolation.LINEAR, false, List.of(Interpolation.values()),
-                                EnumAccessor::getEnumDisplayKey);
+                        var interp = BlendCurveConfigurator.interpolationRow(() -> readCurve(result),
+                                curve -> writeCurve(resultModel, curve));
                         interp.selector.setId("es_transition_curve_interp");
-                        // ⚠️ Wide enough for the longest mode name (the selector sizes itself to
-                        // its slot, and in this pane that clipped "LINEAR" to "L"), and the tip on
-                        // the WIDGET rather than the row: a configurator's help icon is laid out
-                        // after the inline content, which in a pane this narrow lands on top of it.
-                        interp.selector.layout(layout -> layout.minWidth(54))
-                                .style(style -> style.tooltips(
-                                        Component.translatable("es.transition.curve_interp.tips")));
                         container.addConfigurator(interp);
                         var editor = new BlendCurveConfigurator("es.transition.blend_curve",
                                 () -> readCurve(result),

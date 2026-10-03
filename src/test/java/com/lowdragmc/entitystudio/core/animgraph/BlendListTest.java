@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
@@ -9,6 +10,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.notify.TestNotifies;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -21,6 +23,7 @@ import java.util.Map;
 
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Blend Poses by Bool / by Int as Unreal's blend list ({@code AnimNode_BlendListBase.cpp}): the blend type and its
@@ -205,7 +208,46 @@ class BlendListTest {
         }
     }
 
+    /**
+     * Unreal ticks a hidden pose at {@code FractionalWeight(GetSmallestRelevantWeight())} — the list's weight times
+     * twice the threshold of nothing. Under a list at full weight that is relevant: the hidden pose's notifies fire,
+     * at that weight. Under Default the hidden pose is frozen, and its notify never comes.
+     */
+    @Test
+    void alwaysTickChildrenTicksTheHiddenPoseAtTheSmallestRelevantWeight() {
+        for (String mode : List.of("Default", "AlwaysTickChildren")) {
+            AnimGraphInstance inst = instance(byBool(opts("trueBlendTime", 0f, "falseBlendTime", 0f,
+                            "childUpdateMode", mode), "hidden", "idle"), skeleton3(),
+                    withNotifies("hidden", "spine", 1f, true, TestNotifies.point(0.5f, "unseen")),
+                    constX("idle", "spine", 0f, 1f, true));
+            inst.update(0f);          // false is picked: the true pose is hidden from the start
+            inst.update(0.6f);        // the hidden pose crosses its notify, if it plays at all
+            if (mode.equals("Default")) {
+                assertTrue(inst.notifyQueue().isEmpty(), "a frozen pose crosses nothing");
+            } else {
+                assertEquals(1, inst.notifyQueue().size());
+                assertEquals("unseen", inst.notifyQueue().refs().get(0).event().label());
+                assertEquals(2f * AnimNode.RELEVANCY_EPS, inst.notifyQueue().refs().get(0).weight(), 1e-9f);
+            }
+        }
+    }
+
     // ---- a blend profile
+
+    /** A rig whose arm takes half the blend time to get anywhere, and the same rig under a weight-factor table. */
+    private static Skeleton profiledRig() {
+        BlendProfile fast = new BlendProfile("fast", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, false)));
+        BlendProfile heavy = new BlendProfile("heavy", BlendProfileMode.WEIGHT_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 2f, false)));
+        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
+        return new Skeleton(joints, new LocalPose(3), Map.of("fast", fast, "heavy", heavy));
+    }
+
+    private static AnimGraphInstance upDown(Map<String, Object> options) {
+        return instance(byBool(options, "up", "down"), profiledRig(), twoJoints("up", 10f, 10f),
+                twoJoints("down", 0f, 0f));
+    }
 
     /**
      * A Time Factor of 0.5 on the arm: halfway through the fade the spine is halfway there and the arm has arrived —
@@ -213,19 +255,114 @@ class BlendListTest {
      */
     @Test
     void aBlendProfileFadesSomeBonesFaster() {
-        BlendProfile fast = new BlendProfile("fast", BlendProfileMode.TIME_FACTOR,
-                List.of(new BlendProfile.Entry("arm", 0.5f, false)));
-        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
-        Skeleton rig = new Skeleton(joints, new LocalPose(3), Map.of("fast", fast));
-        AnimGraphInstance inst = instance(byBool(opts("trueBlendTime", 0.2f, "falseBlendTime", 0.2f,
-                "blendType", "LINEAR", "blendProfile", "fast"), "up", "down"), rig,
-                twoJoints("up", 10f, 10f), twoJoints("down", 0f, 0f));
+        AnimGraphInstance inst = upDown(opts("trueBlendTime", 0.2f, "falseBlendTime", 0.2f,
+                "blendType", "LINEAR", "blendProfile", "fast"));
         inst.update(0f);
         inst.setBool(inst.paramIndex("on"), true);
         inst.update(0.1f);
         LocalPose pose = pose(inst);
         assertEquals(5f, pose.tx(SPINE), EPS);
         assertEquals(10f, pose.tx(ARM), EPS);
+    }
+
+    /**
+     * Turned back mid-fade, the arm stays where it got to: the pose leaving starts its per-bone fade from the alpha it
+     * had reached ({@code StartAlpha}, {@code AnimNode_BlendListBase.cpp:204-207}), so its arm — already all the way
+     * there — begins from all the way there. Begun from nothing, the arm would drop to half on the frame of the turn.
+     */
+    @Test
+    void aPoseLeftMidFadeStartsItsPerBoneFadeFromWhereItHadGot() {
+        AnimGraphInstance inst = upDown(opts("trueBlendTime", 1f, "falseBlendTime", 1f,
+                "blendType", "LINEAR", "blendProfile", "fast"));
+        int on = inst.paramIndex("on");
+        inst.update(0f);
+        inst.setBool(on, true);
+        inst.update(0.5f);
+        assertEquals(10f, pose(inst).tx(ARM), EPS);
+        inst.setBool(on, false);
+        inst.update(0f);
+        LocalPose turned = pose(inst);
+        assertEquals(5f, turned.tx(SPINE), EPS);
+        assertEquals(10f, turned.tx(ARM), EPS, "no drop on the frame of the turn");
+        // half of what is left of the fade (0.5 s of it): the arm, twice as fast, is back down
+        inst.update(0.25f);
+        LocalPose back = pose(inst);
+        assertEquals(2.5f, back.tx(SPINE), EPS);
+        assertEquals(0f, back.tx(ARM), EPS);
+    }
+
+    /**
+     * A Weight Factor of 2 on the arm, a quarter of the way in: the pose arriving weighs {@code 0.25 × 2} on it, the
+     * one leaving {@code 0.75 / 2} — Unreal's inverse for every pose but the one picked — normalised to 4 : 3.
+     */
+    @Test
+    void aWeightFactorDividesThePosesLeaving() {
+        AnimGraphInstance inst = upDown(opts("trueBlendTime", 1f, "falseBlendTime", 1f,
+                "blendType", "LINEAR", "blendProfile", "heavy"));
+        inst.update(0f);
+        inst.setBool(inst.paramIndex("on"), true);
+        inst.update(0.25f);
+        LocalPose pose = pose(inst);
+        assertEquals(2.5f, pose.tx(SPINE), EPS);
+        assertEquals(10f * 0.5f / (0.5f + 0.375f), pose.tx(ARM), EPS);
+    }
+
+    /**
+     * Three poses under a profile, each with its own weight on the arm, blended per bone in proportion: the two
+     * leaving at 0.8 each, the one arriving at 0.2 — 4 : 4 : 1.
+     */
+    @Test
+    void threePosesBlendPerBoneInProportion() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blend = g.add(NodeTypeIds.BLEND_INT, opts("count", 3, "blendTime0", 1f, "blendTime1", 1f,
+                "blendTime2", 1f, "blendType", "LINEAR", "blendProfile", "fast"));
+        for (int i = 0; i < 3; i++) {
+            IRNode seq = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "c" + i));
+            g.wire(seq, "pose", blend, "pose" + i);
+        }
+        IRNode get = g.add(NodeTypeIds.VAR_GET, opts("var", "sel"));
+        g.wire(get, "out", blend, "index");
+        g.wire(blend, "pose", out, "result");
+        g.var("sel", VarType.INT, 0f);
+        AnimGraphInstance inst = instance(g.build(), profiledRig(), twoJoints("c0", 0f, 0f),
+                twoJoints("c1", 10f, 10f), twoJoints("c2", 20f, 20f));
+        int sel = inst.paramIndex("sel");
+        inst.update(0f);
+        inst.setInt(sel, 1);
+        inst.update(0.5f);
+        inst.setInt(sel, 2);
+        inst.update(0.1f);
+        LocalPose pose = pose(inst);
+        // the spine follows the main weights: 0.45, 0.45, 0.1
+        assertEquals(0.45f * 10f + 0.1f * 20f, pose.tx(SPINE), EPS);
+        // the arm: 0 and 1 begin from all the way (start alpha 0.5 over a factor of 0.5) and fall 0.2 of the way;
+        // 2 rises 0.2 of the way
+        assertEquals((0.8f * 0f + 0.8f * 10f + 0.2f * 20f) / 1.8f, pose.tx(ARM), EPS);
+    }
+
+    /**
+     * Unreal's Use Separate Blend Profile For False: the fade into false takes a profile of its own — here none, so the
+     * arm fades with the spine — while the fade into true keeps Blend Profile. Unticked, false fades with Blend Profile
+     * too, and Blend Profile For False is not read.
+     */
+    @Test
+    void falseCanFadeWithABlendProfileOfItsOwn() {
+        for (boolean separate : new boolean[]{false, true}) {
+            AnimGraphInstance inst = upDown(opts("trueBlendTime", 0.2f, "falseBlendTime", 0.2f, "blendType", "LINEAR",
+                    "blendProfile", "fast", "useSeparateBlendProfileForFalse", separate, "blendProfileForFalse", ""));
+            int on = inst.paramIndex("on");
+            inst.update(0f);
+            inst.setBool(on, true);
+            inst.update(0.1f);
+            assertEquals(10f, pose(inst).tx(ARM), EPS, "into true: Blend Profile either way");
+            inst.update(0.2f);
+            inst.setBool(on, false);
+            inst.update(0.1f);
+            LocalPose pose = pose(inst);
+            assertEquals(5f, pose.tx(SPINE), EPS);
+            assertEquals(separate ? 5f : 0f, pose.tx(ARM), EPS, "into false, separate = " + separate);
+        }
     }
 
     /** A clip keying the spine and the arm, held. */

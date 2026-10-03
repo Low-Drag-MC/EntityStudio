@@ -245,16 +245,31 @@ public final class GraphAuthoring {
             // declared and never changes, while the current value is whatever was written last — so
             // reading it would make "is this pinnable" depend on whether anyone had written to it
             // correctly before.
+            boolean pinned = false;
             if (constant.getDefaultValue() instanceof PinnableValue<?> declared
                     && !(value instanceof PinnableValue<?>)) {
                 Object current = constant.tryGetValue(Object.class).result().orElse(null);
                 // the mode is carried over: writing a value must not silently unpin a setting
-                boolean pinned = current instanceof PinnableValue<?> held ? held.pin() : declared.pin();
+                pinned = current instanceof PinnableValue<?> held ? held.pin() : declared.pin();
                 constant.setValue(new PinnableValue<>(pinned, value));
             } else {
                 constant.setValue(value);
             }
             node.defineNode();
+            if (pinned) {
+                // ⚠️⚠️ And the pin's own value, while nothing is wired into it: a pinned setting reads its PORT, and the
+                // port was made with the value the setting held then — a redefine keeps a port's constant. A setting
+                // pinned by default (a blend list's blend times) written here once compiled the old number: the sword
+                // example said 0.15 s and played 0.1
+                for (var port : node.getInputPorts()) {
+                    if (optionId.equals(port.getPortId())) {
+                        var portConstant = node.getInputConstantsById().get(port.getUniqueName());
+                        if (portConstant != null) {
+                            portConstant.setValue(value);
+                        }
+                    }
+                }
+            }
             return;
         }
         throw new IllegalArgumentException("Unknown option: " + optionId);

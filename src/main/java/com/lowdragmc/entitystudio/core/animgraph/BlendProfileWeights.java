@@ -7,16 +7,21 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Turns a transition's single alpha into one alpha per bone — Unreal's
- * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-477}), specialised to the
- * one blend this project has.
+ * Turns a blend's single alpha into one alpha per bone — Unreal's
+ * {@code UBlendProfile::CalculateBoneWeight} ({@code BlendProfile.cpp:415-477}), twice:
+ * <ul>
+ *   <li>{@link #calculateBoneWeight}, <b>whole</b> — start alpha, inverse and all — for a blend list, whose pick can
+ *       change again mid-fade and whose weights the caller normalises per bone;</li>
+ *   <li>{@link #boneAlpha}, <b>specialised</b> to a state machine's transition, which is what the rest of this note
+ *       is about.</li>
+ * </ul>
  *
  * <h2>What "specialised" removes, and why it is safe</h2>
  *
  * <p>Unreal's version is written against an {@code FAlphaBlend}, so it carries a
  * {@code BlendStartAlpha} for a transition interrupted part-way through. That is the only thing
- * missing here: {@code StateMachineNode} refuses a new transition while one is in flight (v1a), so
- * {@code BlendStartAlpha} is always 0.
+ * {@link #boneAlpha} drops: {@code StateMachineNode} refuses a new transition while one is in flight (v1a), so
+ * {@code BlendStartAlpha} is always 0 there.
  *
  * <p>⚠️⚠️ <b>It does NOT drop Unreal's begin-value term.</b> With {@code BlendStartAlpha == 0} the
  * term is {@code AlphaToBlendOption(0)}, which is 0 for all fourteen built-in easings — and
@@ -25,21 +30,22 @@ import org.jetbrains.annotations.Nullable;
  * built-ins; the term is spelled out in {@link #boneAlpha} instead, so a curve that starts at 0.3
  * starts there for every bone rather than only for the ones the profile does not mention.
  *
- * <p>⚠️ If interruptible transitions ever land, this is the file that has to grow the
- * {@code BlendStartAlpha} half back — not the caller. The specialisation is stated here so that it
- * is one place to check rather than a silent assumption in a state machine.
+ * <p>⚠️ If interruptible transitions ever land, the state machine moves to {@link #calculateBoneWeight}, which
+ * already has the {@code BlendStartAlpha} half — not a third copy in the caller. The specialisation is stated here
+ * so that it is one place to check rather than a silent assumption in a state machine.
  */
 public final class BlendProfileWeights {
 
     /**
      * Unreal's {@code ZERO_ANIMWEIGHT_THRESH}.
      *
-     * <p>Used for two different things there, and only one of them survives here. As a
-     * <b>test</b> for "is this factor effectively zero / one" it matters: a factor of 0 means the
-     * bone snaps to the target instantly, and that has to be a branch rather than a division.
-     * As a <b>floor</b> on the returned weight it exists because Unreal normalises N per-bone
-     * weights downstream and a zero would divide by zero there; we lerp exactly two poses, so the
-     * floor changes no pixel. It is kept anyway, so this reads as the function it is quoting.
+     * <p>Used for two different things there. As a <b>test</b> for "is this factor effectively
+     * zero / one" it matters: a factor of 0 means the bone snaps to the target instantly, and that
+     * has to be a branch rather than a division. As a <b>floor</b> on the returned weight it exists
+     * because Unreal normalises N per-bone weights downstream and a zero would divide by zero there
+     * — which a blend list does here too ({@link #calculateBoneWeight}); a transition lerps exactly
+     * two poses, so in {@link #boneAlpha} the floor changes no pixel and is kept so it reads as the
+     * function it is quoting.
      */
     private static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
 

@@ -200,6 +200,40 @@ class MontageBoneBlendTest {
         assertArrayEquals(new float[]{0.4f, 0.4f, 0.4f}, weights, EPS);
     }
 
+    /**
+     * The drawn curve reaches the per-bone blend through the snapshot the worker reads, not only through the montage's
+     * own weight: a quarter of the way into a Custom blend in, the montage weighs the curve at 0.25 and a bone taking
+     * half the time weighs it at 0.5. Without the curve in the snapshot the bone would run Custom as a straight line.
+     */
+    @Test
+    void aCustomBlendsCurveReachesTheBonesThroughTheSnapshot() {
+        var curve = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
+                new float[]{0f, 0.8f, 1f});
+        Skeleton rig = rig(new BlendProfile("UpperBody", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("spine", 0.5f, true))));
+        Clip clip = new Clip("long", 10f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        Montage montage = new Montage("m", Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT,
+                        List.of(new MontageSegment(clip.name(), 0f, clip.duration())))),
+                Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.CUSTOM, curve, "UpperBody"),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""), -1f, false, "", 0,
+                new NotifyEvent[0]);
+        MontagePlayer player = MontagePlayerTest.player(
+                new MontagePlayerTest.Library().with(clip), new MontagePlayerTest.Recorder());
+        player.play(montage, 1f, 0f, true);
+        player.advance(0.25f);
+        player.snapshotForEvaluation();
+        MontageEvalState state = player.evalState(0);
+        float[] weights = new float[3];
+
+        MontageBoneBlend.fill(weights, new MontageBoneBlend.Cache().profile(rig, state.blendProfile(), null), state);
+
+        assertEquals(0.4f, weights[0], EPS, "the root, at the montage's own weight: the curve at 0.25");
+        assertEquals(0.8f, weights[1], EPS, "the spine, twice as fast: the curve at 0.5");
+        assertEquals(0.8f, weights[2], EPS, "and the arm under it");
+    }
+
     // ---- resolving the name against the skeleton ----
 
     @Test
