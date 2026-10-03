@@ -118,10 +118,6 @@ import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.ctx.UIContextNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityTypeNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.style.UIStyleNodes;
@@ -394,11 +390,12 @@ public final class AresWitherQueenExample {
     /** That bar: its prefab beside hers, its script's asset suffix, and the mount it is worn under by whoever she struck. */
     public static final String TARGET_HEALTH_SUFFIX = "_target_health";
     public static final String TARGET_HEALTH = "TargetHealth";
-    public static final String TARGET_HEALTH_MOUNT = "ares_target_health";
+    /** One for every striker's bar, the snow sword's too — see {@link TargetHealthBars#MOUNT}. */
+    public static final String TARGET_HEALTH_MOUNT = TargetHealthBars.MOUNT;
     /** How long it stays, after the last blow its wearer took from anyone. */
-    public static final float TARGET_HEALTH_SECONDS = 5f;
+    public static final float TARGET_HEALTH_SECONDS = TargetHealthBars.SECONDS;
     /** How far over its wearer's head the bar hangs — vanilla's name tag clearance ({@code getNameTagOffsetY}). */
-    public static final float TARGET_HEALTH_CLEARANCE = 0.5f;
+    public static final float TARGET_HEALTH_CLEARANCE = TargetHealthBars.CLEARANCE;
     /** Her guard's bar: its object over her head, its interface and script by asset suffix, and its fill's id. */
     public static final String GUARD_BAR = "GuardBar";
     public static final String GUARD_BAR_FILL = "fill";
@@ -2037,88 +2034,19 @@ public final class AresWitherQueenExample {
 
     // ---- what she shows ----
 
-    /**
-     * <b>A bar over whatever she strikes</b>, on the server, where damage is: each blow of hers that lands puts
-     * {@link #targetHealth} on the one it landed on, under {@link #TARGET_HEALTH_MOUNT} — a mount, so everyone who sees
-     * it sees the bar. A second blow finds it worn already and leaves it be; the bar keeps its own time.
-     *
-     * <pre>
-     * On Instigated Any Damage ─► Mount Prefab(victim, the bar, under its id)
-     * </pre>
-     */
+    /** A bar over whatever she strikes — {@link TargetHealthBars#marksScript}, shared with the snow sword. */
     static CompoundTag marksScript(ResourceLocation targetHealthRef) {
-        EsScriptGraph graph = new EsScriptGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        NodeModel dealt = GraphAuthoring.addEvent(model, Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
-        NodeModel mark = addFunction(model, com.lowdragmc.entitystudio.runtime.entity.ESMount.class, "mountPrefab",
-                new Vector2f(300, 0));
-        wire(model, dealt, "next", mark, "trigger");
-        wire(model, dealt, "victim", mark, "wearer");
-        setInputConstant(mark, "mountId", TARGET_HEALTH_MOUNT);
-        setInputConstant(mark, "prefab", targetHealthRef.toString());
-        return model.serializeNBT(Platform.getFrozenRegistry());
+        return TargetHealthBars.marksScript(targetHealthRef);
     }
 
-    /**
-     * <b>The bar over what she struck</b> — the built-in {@code entitystudio:health_bar}, which reads the health of
-     * whoever wears it, laid out as the built-in {@code HealthBarPrefab} lays it; set over its wearer's head by its
-     * script ({@link #targetHealthScript}), which also takes it off again.
-     */
+    /** The bar over what she struck — {@link TargetHealthBars#bar}. */
     static ESObject targetHealth(String scriptRef) {
-        ESObject root = new ESObject("TargetHealth");
-        WorldUIComponent ui = new WorldUIComponent();
-        ui.setTemplate(AssetRef.of(EntityStudio.MODID + ":health_bar"));
-        ui.setDrawSize(64, 20);
-        ui.setPivot(0.5f, 1f);
-        ui.setFacing(WorldUIFacing.BILLBOARD);
-        ui.setDepthTest(false);
-        root.addComponent(ui);
-        ScriptComponent script = new ScriptComponent();
-        script.setScriptRef(scriptRef);
-        root.addComponent(script);
-        return root;
+        return TargetHealthBars.bar(scriptRef);
     }
 
-    /**
-     * <b>The bar's own life</b>: over its wearer's head, where vanilla puts a name — its kind's standing height and
-     * {@link #TARGET_HEALTH_CLEARANCE} — on every copy; and gone {@link #TARGET_HEALTH_SECONDS} after the last blow
-     * the wearer took from anyone, on the server, which alone may take a mount off.
-     *
-     * <pre>
-     * Begin Play ─► Set Local Position(0, Entity Type Props(Entity Info(Get Host Entity).type).height + clearance, 0)
-     *   ─► Switch Has Authority ─► Retriggerable Delay(5 s) ─► Destroy Prefab
-     * On Any Damage ─────────────────────► (the same delay, from the start)
-     * </pre>
-     */
+    /** The bar's own life — {@link TargetHealthBars#barScript}. */
     static CompoundTag targetHealthScript() {
-        EsScriptGraph graph = new EsScriptGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
-        NodeModel wearer = addFunction(model, ScriptContext.class, "getHostEntity", new Vector2f(0, 300));
-        NodeModel about = addNode(model, EntityInfoNode.class, new Vector2f(240, 300));
-        wire(model, wearer, MemberNodes.RESULT, about, "target");
-        NodeModel kind = GraphAuthoring.addBlock(model, about, EntityInfoBlocks.Type.class);
-        NodeModel props = addNode(model, EntityTypeNodes.Props.class, new Vector2f(480, 300));
-        wire(model, kind, "value", props, "in");
-        NodeModel over = addNode(model, AddNode.class, new Vector2f(720, 300));
-        wire(model, props, "height", over, "in1");
-        setInputConstant(over, "in2", TARGET_HEALTH_CLEARANCE);
-        NodeModel where = addNode(model, VectorNodes.Make.class, new Vector2f(960, 300));
-        wire(model, over, "out", where, "y");
-        NodeModel place = addFunction(model, ESTransform.class, "setLocalPosition", new Vector2f(260, 0));
-        wire(model, begin, "next", place, "trigger");
-        wire(model, where, "out", place, "position");
-
-        NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(520, 0));
-        wire(model, place, "next", server, "trigger");
-        NodeModel linger = addFunction(model, FlowControlLibrary.class, "retriggerableDelay", new Vector2f(780, 0));
-        setInputConstant(linger, "duration", TARGET_HEALTH_SECONDS);
-        wire(model, server, "authority", linger, "trigger");
-        NodeModel struck = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, new Vector2f(520, -300));
-        wire(model, struck, "next", linger, "trigger");
-        NodeModel gone = addFunction(model, ESObject.class, "destroyPrefab", new Vector2f(1040, 0));
-        wire(model, linger, "completed", gone, "trigger");
-        return model.serializeNBT(Platform.getFrozenRegistry());
+        return TargetHealthBars.barScript();
     }
 
     /** Her guard's bar: a dark track, and the fill its script sizes to what is left of her guard. */

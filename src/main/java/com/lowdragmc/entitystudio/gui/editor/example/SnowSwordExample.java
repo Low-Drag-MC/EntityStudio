@@ -442,15 +442,18 @@ public final class SnowSwordExample {
 
         String blockMontage = writeBlockMontage(prefix, folder, clips);
         montages.put(BLOCK, blockMontage);
+        // alive through its lowering, which the move keys walk out of as out of a swing's recovery
         String block = writeAbility(folder, prefix + BLOCK,
-                ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, SnowSwordMoves.BLOCKING, SnowSwordMoves.BLOCK_END),
+                ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, SnowSwordMoves.BLOCKING, SnowSwordMoves.BLOCK_END,
+                        null, SnowSwordMoves.MOVE, SnowSwordMoves.BLOCK_START),
                 blockSettings(SnowSwordMoves.BLOCK_ABILITY));
         abilities.put(BLOCK, block);
         rows.add(new AbilitySetDef.Entry(block, SnowSwordMoves.BLOCK_INPUT));
-        // and raised again by the key still held: straight into the loop — only a press opens a parry
+        // and raised again by the key still held: straight into the loop — only a press opens a parry. A press as it
+        // lowers is the pressed block's (input 1, which this one's key is not), and cuts it
         String blockHeld = writeAbility(folder, prefix + BLOCK_HELD,
                 ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, SnowSwordMoves.BLOCKING, SnowSwordMoves.BLOCK_END,
-                        SnowSwordMoves.BLOCK_LOOP),
+                        SnowSwordMoves.BLOCK_LOOP, SnowSwordMoves.MOVE, null),
                 blockSettings(SnowSwordMoves.BLOCK_HELD_ABILITY));
         abilities.put(BLOCK_HELD, blockHeld);
         rows.add(new AbilitySetDef.Entry(blockHeld, SnowSwordMoves.BLOCK_HELD_INPUT));
@@ -494,7 +497,14 @@ public final class SnowSwordExample {
         String tagsRef = write(TagTableResource.INSTANCE, folder, prefix + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + prefabName);
 
-        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef);
+        // a bar over whatever it strikes, as the queen's (TargetHealthBars)
+        ResourceLocation barRef = CharacterExample.writePrefab(prefabName + TargetHealthBars.SUFFIX,
+                TargetHealthBars.bar(write(ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.SCRIPT,
+                        TargetHealthBars.barScript())));
+        String marksRef = write(ScriptResource.INSTANCE, folder, prefix + TargetHealthBars.MARKS,
+                TargetHealthBars.marksScript(barRef));
+
+        ESObject root = buildPrefab(prefabName, source, blueprintRef, setRef, input, guardRef, marksRef);
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
         AssetLookup.invalidate();
         return new Installed(prefabRef, folder, blueprintRef, walkRef, montages, abilities, effects, setRef, tagsRef,
@@ -896,9 +906,10 @@ public final class SnowSwordExample {
         List<NotifyEvent> notifies = new ArrayList<>();
         notifies.add(tagWindow(0f, Math.min(move.committedUntil(), length), move.committedTag(), COMMITTED_TRACK));
         if (move.chainTag() != null) {
+            // from its last blow: a press before the blade lands is dropped (SnowSwordMoves.Move.chainOpens)
+            float opens = move.chainOpens();
             float until = Math.min(length, move.committedUntil() + SnowSwordMoves.CHAIN_GRACE);
-            notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, until - SnowSwordMoves.CHAIN_OPEN, move.chainTag(),
-                    CHAIN_TRACK));
+            notifies.add(tagWindow(opens, until - opens, move.chainTag(), CHAIN_TRACK));
         }
         for (SnowSwordMoves.Blow blow : move.blows()) {
             notifies.add(blowWindow(blow.from(), Math.min(blow.to(), length) - blow.from(), damageRef, move.damage()));
@@ -1073,16 +1084,20 @@ public final class SnowSwordExample {
     /**
      * <b>A row of the table as an ability's gates</b>: started by its event; refused while another move waits
      * ({@link SnowSwordMoves#QUEUED}) and while its own committed part plays, so pressing it again restarts it only
-     * once the swing is spent; whatever the row requires or refuses on top; and cancelling what it cuts.
+     * once the swing is spent; whatever the row requires or refuses on top; and cancelling what it cuts. A chain's last
+     * stage holds its finishing tag as long as it runs ({@link SnowSwordMoves#LIGHT_FINISHING}) — an owned tag, so it
+     * goes with the ability: when the montage is done, or walked out of.
      */
     private static AbilitySettings moveSettings(SnowSwordMoves.Move move) {
         List<String> refuses = new ArrayList<>(List.of(SnowSwordMoves.QUEUED, move.committedTag()));
         refuses.addAll(move.refuses());
+        List<String> owned = move.finishing() == null ? List.of(SnowSwordMoves.ACTING)
+                : List.of(SnowSwordMoves.ACTING, move.finishing());
         return new AbilitySettings(
                 GameplayTagContainer.ofNames(List.of(move.abilityTag())),
                 new GameplayTagRequirements(GameplayTagContainer.ofNames(move.requires()),
                         GameplayTagContainer.ofNames(refuses), null),
-                GameplayTagContainer.ofNames(List.of(SnowSwordMoves.ACTING)),
+                GameplayTagContainer.ofNames(owned),
                 move.cuts().isEmpty() ? null : GameplayTagContainer.ofNames(move.cuts()),
                 null, "", "", null,
                 List.of(AbilityTrigger.onEvent(move.event())),
@@ -1386,7 +1401,7 @@ public final class SnowSwordExample {
     }
 
     private static ESObject buildPrefab(String name, SourceModel source, String blueprintRef, String setRef,
-                                        SnowSwordInput.Built input, String guardRef) {
+                                        SnowSwordInput.Built input, String guardRef, String marksRef) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the importer produced nothing for " + source.fileName());
@@ -1435,6 +1450,10 @@ public final class SnowSwordExample {
         ScriptComponent guard = new ScriptComponent();
         guard.setScriptRef(guardRef);
         root.addComponent(guard);
+        // a bar over whatever it strikes (TargetHealthBars)
+        ScriptComponent marks = new ScriptComponent();
+        marks.setScriptRef(marksRef);
+        root.addComponent(marks);
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(input.contextRef());
         root.addComponent(controls);

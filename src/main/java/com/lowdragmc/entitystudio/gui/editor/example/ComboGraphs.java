@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagAddedTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagRemovedTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputPressTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitInputReleaseTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
@@ -394,6 +395,23 @@ final class ComboGraphs {
      * {@code AbilityLocalInputPressed} does not start a running spec again either
      * ({@code AbilitySystemComponent_Abilities.cpp:2793-2844}).
      *
+     * <p>⭐ <b>Or, with a {@code walkOutEvent}, alive through its lowering</b> — the snow sword's (user's words,
+     * 2026-10-03: "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以取消后摇动画，直接走路"):
+     * <pre>
+     *   └─► Wait Input Release ─► Branch(block playing) ─► Jump To Section(end) ─► Remove Loose Tag(blocking)
+     *         ─► Wait Input Press ─► Jump To Section(raise) ─► Add Loose Tag(blocking) ─► (Wait Input Release again)
+     *   └─► Wait Gameplay Event(walk out, every one) ─► Branch(in its end) ─► End Ability — its montage with it
+     *   Play Montage And Wait … On Blend Out ─► End Ability
+     * </pre>
+     * Walking out is a move's walk out of its recovery ({@link #windowAndWalkOut}): the event is the client's, the
+     * client ends the ability, the server ends its copy when it hears — and the montage, stopped when the ability ends,
+     * stops on both. The key pressed again while it lowers raises it again from {@code raiseSection}, its opening and
+     * the parry in it, inside the same run: the press reaches a running spec as Unreal's does, and on the server too.
+     * Without a {@code raiseSection} a press there reaches nothing — for a block another ability's press raises. Over
+     * as the lowering blends itself out: from then a press starts a new block. A separate ability gated on a
+     * "lowering" tag was tried and failed here: the server heard the walk out before its own montage had reached the
+     * end, refused it, and played the lowering out under a body already walking away.
+     *
      * <p>⚠️ <b>A {@code starting} tag of its turn's bridges the hand-over</b>, as a move's does: taken before its
      * marker comes off ({@link #waitBehind}) and given back once its montage is playing. Without it, a move waiting
      * behind the same skill was let go by the marker's removal, played — and was cut by the block in the same tick,
@@ -402,24 +420,37 @@ final class ComboGraphs {
      * @param startSection where its montage starts, or null for the start — the opening, and the parry in it
      */
     static CompoundTag blockGraph(String montageRef, Turn turn, String blocking, String endSection) {
-        return blockGraph(montageRef, turn, blocking, endSection, null);
+        return blockGraph(montageRef, turn, blocking, endSection, null, null, null);
     }
 
     static CompoundTag blockGraph(String montageRef, Turn turn, String blocking, String endSection,
                                   @Nullable String startSection) {
+        return blockGraph(montageRef, turn, blocking, endSection, startSection, null, null);
+    }
+
+    /**
+     * @param walkOutEvent the event that walks out of its lowering, or null for a block over as its key goes up
+     * @param raiseSection where a press during the lowering raises it again from — its opening — or null for a press
+     *                     there to reach nothing; with a walk out only
+     */
+    static CompoundTag blockGraph(String montageRef, Turn turn, String blocking, String endSection,
+                                  @Nullable String startSection, @Nullable String walkOutEvent,
+                                  @Nullable String raiseSection) {
+        boolean walksOut = walkOutEvent != null;
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         Map<String, VariableDeclarationModelBase> flags = turn.starting() == null
                 ? flags(model, QUEUED_VAR, BLOCKING_VAR) : flags(model, QUEUED_VAR, BLOCKING_VAR, STARTING_VAR);
 
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel fork = sequence(model, activate, "next", 2, 240, 0);
+        NodeModel fork = sequence(model, activate, "next", walksOut ? 3 : 2, 240, 0);
         NodeModel ready = waitBehind(model, fork, PortIds.out(1), turn, flags, 480, 0);
         NodeModel raise = looseTag(model, true, blocking, 2880, 0);
         wire(model, ready, "trueExec", raise, "trigger");
         NodeModel play = InputExample.playMontageAndWait(model,
                 montageRef, 3360, 0);
-        setInputConstant(play, "stopWhenAbilityEnds", false);
+        // over as its key goes up, the lowering plays on; alive through it, ending stops it — on both sides
+        setInputConstant(play, "stopWhenAbilityEnds", walksOut);
         if (startSection != null) {
             setInputConstant(play, "startSection", startSection);
         }
@@ -445,8 +476,48 @@ final class ComboGraphs {
         NodeModel lower = InputExample.montageFunction(model, "montageJumpToSection", montageRef, 1040, 560);
         setInputConstant(lower, "sectionName", endSection);
         wire(model, lowering, "trueExec", lower, "trigger");
-        wire(model, lower, "next", endAbility(model,
-                new Vector2f(1320, 560)), "trigger");
+        if (!walksOut) {
+            wire(model, lower, "next", endAbility(model,
+                    new Vector2f(1320, 560)), "trigger");
+        } else {
+            // lowering is not blocking
+            NodeModel down = looseTag(model, false, blocking, 1320, 560);
+            wire(model, lower, "next", down, "trigger");
+            NodeModel unmarked = setFlag(model, down, BLOCKING_VAR, false, 1560, 560);
+            if (raiseSection != null) {
+                // pressed again as it lowers: up again from its opening, and let go of again
+                NodeModel again = addFunction(model, WaitInputPressTask.class, "waitInputPress",
+                        new Vector2f(1800, 560));
+                setInputConstant(again, "testAlreadyPressed", false);
+                wire(model, unmarked, "next", again, "trigger");
+                NodeModel reraise = InputExample.montageFunction(model, "montageJumpToSection", montageRef,
+                        2040, 560);
+                setInputConstant(reraise, "sectionName", raiseSection);
+                wire(model, again, "onPress", reraise, "trigger");
+                NodeModel raisedAgain = looseTag(model, true, blocking, 2280, 560);
+                wire(model, reraise, "next", raisedAgain, "trigger");
+                NodeModel marked = setFlag(model, raisedAgain, BLOCKING_VAR, true, 2520, 560);
+                wire(model, marked, "next", released, "trigger");
+            }
+            // ⚠️ over as the lowering blends itself out, not once it has: a jump finds no montage to move then, and a
+            // press would raise a block with no pose. Over, the press starts a new one from its opening
+            wire(model, play, "onBlendOut", endAbility(model, new Vector2f(3680, 360)), "trigger");
+
+            // asking to move while it lowers ends it — its montage with it
+            NodeModel asked = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent",
+                    new Vector2f(480, 960));
+            setInputConstant(asked, "eventTag", walkOutEvent);
+            setInputConstant(asked, "onlyTriggerOnce", false);
+            wire(model, fork, PortIds.out(3), asked, "trigger");
+            NodeModel where = InputExample.montageFunction(model, "montageGetCurrentSection", montageRef, 480, 1120);
+            NodeModel inEnd = addNode(model, MatchesNode.class, new Vector2f(720, 1120));
+            wire(model, where, MemberNodes.RESULT, inEnd, "in");
+            setInputConstant(inEnd, "pattern", endSection);
+            NodeModel walkOut = addNode(model, BranchNode.class, new Vector2f(960, 960));
+            wire(model, asked, "eventReceived", walkOut, "in");
+            wire(model, inEnd, "out", walkOut, "cond");
+            wire(model, walkOut, "trueExec", endAbility(model, new Vector2f(1200, 960)), "trigger");
+        }
         // let go before it was ever raised — still waiting behind a skill: there is nothing to lower
         wire(model, lowering, "falseExec", cancelAbility(model,
                 new Vector2f(1040, 720)), "trigger");

@@ -192,6 +192,7 @@ public class SnowSwordScenario implements UIScenario {
         strides(s);
         jump(s);
         lightChain(s);
+        chainRhythm(s);
         charge(s);
         heavyChain(s);
         warArts(s);
@@ -748,12 +749,13 @@ public class SnowSwordScenario implements UIScenario {
         s.group("the light chain: four taps, each stage taking over where the one before was drawn to hand over", g -> {
             startRecording(g);
             tap(g, "tap", LIGHT);
-            watch(g, "the first stage plays", ctx -> position(ctx, "Light1") > 0.3f);
+            watch(g, "the first stage's blade lands", ctx -> inChainWindow(ctx, "Light1"));
             tap(g, "tap during its swing", LIGHT);
-            watch(g, "the second", ctx -> position(ctx, "Light2") > 0.2f);
+            watch(g, "the second's", ctx -> inChainWindow(ctx, "Light2"));
             tap(g, "tap", LIGHT);
-            watch(g, "the third", ctx -> position(ctx, "Light3") > 0.2f);
-            tap(g, "tap", LIGHT);
+            // ⚠️ the third's window opens at its last blade, 1.18, and its committed part ends at 1.33: a tap made
+            // once the window is open lands past it and starts the fourth at once, which says nothing of the queue
+            tapIntoWindow(g, "tap as the third's last blade lands", LIGHT, "Light3");
             watch(g, "and the fourth", ctx -> position(ctx, "Light4") > 0f);
             g.screenshot("72_snow_light4");
             settle(g);
@@ -781,11 +783,11 @@ public class SnowSwordScenario implements UIScenario {
         s.group("the heavy chain: R four times", g -> {
             startRecording(g);
             tap(g, "R", HEAVY);
-            watch(g, "the first stage plays", ctx -> position(ctx, "Heavy1") > 0.3f);
+            watch(g, "the first stage's blade lands", ctx -> inChainWindow(ctx, "Heavy1"));
             tap(g, "R during its swing", HEAVY);
-            watch(g, "the second", ctx -> position(ctx, "Heavy2") > 0.2f);
+            watch(g, "the second's", ctx -> inChainWindow(ctx, "Heavy2"));
             tap(g, "R", HEAVY);
-            watch(g, "the third", ctx -> position(ctx, "Heavy3") > 0.2f);
+            watch(g, "the third's", ctx -> inChainWindow(ctx, "Heavy3"));
             tap(g, "R", HEAVY);
             watch(g, "and the fourth", ctx -> position(ctx, "Heavy4") > 0f);
             settle(g);
@@ -825,9 +827,9 @@ public class SnowSwordScenario implements UIScenario {
         s.group("the war arts: the back side button three times", g -> {
             startRecording(g);
             tap(g, "tap", SKILL);
-            watch(g, "the first plays", ctx -> position(ctx, "Skill1") > 0.3f);
+            watch(g, "the first's blade lands", ctx -> inChainWindow(ctx, "Skill1"));
             tap(g, "tap", SKILL);
-            watch(g, "the second", ctx -> position(ctx, "Skill2") > 0.3f);
+            watch(g, "the second's", ctx -> inChainWindow(ctx, "Skill2"));
             tap(g, "tap", SKILL);
             watch(g, "the third", ctx -> position(ctx, "Skill3") > 0f);
             settle(g, 15_000);
@@ -849,9 +851,9 @@ public class SnowSwordScenario implements UIScenario {
         s.group("hot-blooded, the third war art is the forked one", g -> {
             startRecording(g);
             tap(g, "tap", SKILL);
-            watch(g, "the first plays", ctx -> position(ctx, "Skill1") > 0.3f);
+            watch(g, "the first's blade lands", ctx -> inChainWindow(ctx, "Skill1"));
             tap(g, "tap", SKILL);
-            watch(g, "the second", ctx -> position(ctx, "Skill2") > 0.3f);
+            watch(g, "the second's", ctx -> inChainWindow(ctx, "Skill2"));
             tap(g, "tap", SKILL);
             watch(g, "the forked third", ctx -> position(ctx, "Skill3S") > 0f);
             g.screenshot("75_snow_s3s");
@@ -1184,7 +1186,7 @@ public class SnowSwordScenario implements UIScenario {
             putDown(g, man, 6.0, 0.0);
             g.timeoutMs(10_000).waitUntil("nothing is playing", SnowSwordScenario::nothingPlaying);
             tap(g, "tap", SKILL);
-            watch(g, "the first plays", ctx -> position(ctx, "Skill1") > 0.3f);
+            watch(g, "the first's blade lands", ctx -> inChainWindow(ctx, "Skill1"));
             tap(g, "tap again", SKILL);
             watch(g, "the second's blows are done", ctx -> position(ctx, "Skill2") > 0.95f, 15_000);
             g.settleMs(500).checkServer("three blows' worth off him", sc -> {
@@ -1316,6 +1318,23 @@ public class SnowSwordScenario implements UIScenario {
                 }
                 return lost > 0f;
             });
+            // ⭐ what it struck wears a bar with its health over its head, here too (user's ask, 2026-10-03: "给被攻击的对象
+            // 挂上生命值的 worldui和ares witehred一样")
+            g.timeoutMs(5_000).waitUntil("a health bar hangs over the struck one's head, here too", ctx -> {
+                Entity target = ctx.mc().level.getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
+                var bar = target == null ? null : ESEntityRuntime.instance(target,
+                        com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.MOUNT);
+                var ui = bar == null ? null
+                        : bar.root().getComponent(com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent.class);
+                if (ui == null) {
+                    return false;
+                }
+                float over = bar.root().transform().localPosition().y();
+                float head = target.getType().getDimensions().height();
+                ctx.log("the bar " + over + " up, the one struck " + head + " tall");
+                return ui.isActive() && Math.abs(over - head
+                        - com.lowdragmc.entitystudio.gui.editor.example.TargetHealthBars.CLEARANCE) < 1e-3f;
+            });
             g.check("(this client's frames while a window was open)", ctx -> {
                 for (String row : ctx.<List<String>>get(PROBE + ".client")) {
                     if (row.contains(" open 1 ")) {
@@ -1412,9 +1431,129 @@ public class SnowSwordScenario implements UIScenario {
                 pig instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : Float.NaN);
     }
 
+    /**
+     * ⭐ <b>The chain's rhythm</b> (user's words, 2026-10-03): "连击的区间有点太快了…我觉的是造成伤害的附近的区域" — a press
+     * before a stage's blade lands is dropped; and "light4的过程中直接按左键会直接触发下一轮的light1…应该打完了4后才能再
+     * 触发（至少也要取消了后摇后）" — during the fourth stage a press starts nothing, and once it is walked out of one does.
+     */
+    private static void chainRhythm(ScenarioBuilder s) {
+        // ⚠️ on the war art, whose window opens at 0.45: a tap fires as its key comes up, a few frames after the press,
+        // and the light swing's opens at 0.26 — a tap made at its start was landing inside it
+        s.group("a tap before the war art's blade lands is dropped: no second war art", g -> {
+            startRecording(g);
+            tap(g, "tap", SKILL);
+            watch(g, "the first war art has begun", ctx -> position(ctx, "Skill1") > 0.05f);
+            tap(g, "tap too early", SKILL);
+            g.check("(it was let go well before its blade lands)", ctx -> {
+                float at = position(ctx, "Skill1");
+                ctx.log("let go at " + at + ", its window opening at " + row("Skill1").chainOpens());
+                return at >= 0f && at < row("Skill1").chainOpens();
+            });
+            settle(g, 15_000);
+            g.check("only the first war art, on both sides", ctx -> started(ctx, List.of("Skill1")));
+        });
+        s.group("during the fourth light stage a tap starts nothing; walked out of, a tap starts the chain over", g -> {
+            startRecording(g);
+            tap(g, "tap", LIGHT);
+            watch(g, "the first's blade lands", ctx -> inChainWindow(ctx, "Light1"));
+            tap(g, "tap", LIGHT);
+            watch(g, "the second's", ctx -> inChainWindow(ctx, "Light2"));
+            tap(g, "tap", LIGHT);
+            tapIntoWindow(g, "tap as the third's last blade lands", LIGHT, "Light3");
+            watch(g, "the fourth swings", ctx -> position(ctx, "Light4") > 1.0f);
+            tap(g, "tap during it", LIGHT);
+            watch(g, "it is past its committed part", ctx ->
+                    position(ctx, "Light4") > row("Light4").committedUntil() + 0.3f);
+            tap(g, "tap in its recovery", LIGHT);
+            g.settleMs(400).check("no new chain started, on both sides", ctx ->
+                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4")));
+            g.step("walk out of it", ctx -> HeldKeys.forward(ctx.mc().player));
+            watch(g, "it is walked out of", ctx -> position(ctx, "Light4") < 0f);
+            // cut, not played out: walking ended it
+            g.check("cut on its client", ctx -> ctx.<Recorder>get(CLIENT).log.stream()
+                    .anyMatch(line -> line.startsWith("Light4 cut at")));
+            g.step("stop", ctx -> release(ctx));
+            tap(g, "tap", LIGHT);
+            watch(g, "a new chain starts", ctx -> position(ctx, "Light1") > 0.1f);
+            settle(g, 15_000);
+            g.check("the four, and a new first, on both sides", ctx ->
+                    started(ctx, List.of("Light1", "Light2", "Light3", "Light4", "Light1")));
+        });
+    }
+
     // ---- the block ----
 
+    /** When the block's key went up and where the body stood: seconds, x, z — and {@code .path}, every frame since. */
+    private static final String BLOCK_LET_GO = "es.snow.block.let_go";
+
     private static void block(ScenarioBuilder s) {
+        // ⭐ walking out of the lowering (user's words, 2026-10-03: "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以
+        // 取消后摇动画，直接走路") — its montage gone on both sides well inside the lowering's second, and the body away
+        s.group("let go and walk: the block's lowering is walked out of, on both sides", g -> {
+            startRecording(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block holds", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.step("let go, and walk", ctx -> {
+                ClientKeys.hold(BLOCK, 0f);
+                HeldKeys.forward(ctx.mc().player);
+                ctx.put(BLOCK_LET_GO, new double[]{System.nanoTime() / 1e9, ctx.mc().player.getX(),
+                        ctx.mc().player.getZ()});
+                ctx.put(BLOCK_LET_GO + ".path", new ArrayList<double[]>());
+            });
+            watch(g, "the block's montage is gone", ctx -> {
+                walkedOutPath(ctx);
+                return position(ctx, SnowSwordExample.BLOCK) < 0f;
+            });
+            g.check("well before the lowering would have played out", ctx -> {
+                double after = System.nanoTime() / 1e9 - ctx.<double[]>get(BLOCK_LET_GO)[0];
+                ctx.log(String.format("gone %.2f s after the key went up", after));
+                return after < 0.5;
+            });
+            // ⚠️ every frame from the key going up, so the path has no hole where the step back would be
+            g.timeoutMs(5_000).waitUntil("walking for a while", ctx -> {
+                walkedOutPath(ctx);
+                return System.nanoTime() / 1e9 - ctx.<double[]>get(BLOCK_LET_GO)[0] > 0.8;
+            });
+            // cut, on both sides — a server that played the lowering out would have it blend out by itself
+            g.check("its montage cut on both sides, not played out", ctx -> {
+                boolean ok = true;
+                for (Recorder side : sides(ctx)) {
+                    ctx.log(side.side + ": " + side.log);
+                    ok &= side.log.stream().anyMatch(line -> line.startsWith(SnowSwordExample.BLOCK + " cut at"))
+                            && side.log.stream().noneMatch(line ->
+                            line.startsWith(SnowSwordExample.BLOCK + " blends out"));
+                }
+                return ok;
+            });
+            g.check("and the body walked away", ctx -> {
+                double[] at = ctx.get(BLOCK_LET_GO);
+                double gone = Math.hypot(ctx.mc().player.getX() - at[1], ctx.mc().player.getZ() - at[2]);
+                ctx.log(String.format("%.2f blocks", gone));
+                return gone > 0.8;
+            });
+            // ⚠️ The lowering steps back. A jump to its section and the stop in one tick once left the jump's travel
+            // running through the blend-out: 0.09 back, and 0.2 s before the walk took the body
+            g.check("never carried back by the lowering", ctx -> {
+                double[] at = ctx.get(BLOCK_LET_GO);
+                List<double[]> path = ctx.get(BLOCK_LET_GO + ".path");
+                double[] last = path.getLast();
+                double dx = last[1] - at[1], dz = last[2] - at[2];
+                double length = Math.max(1e-6, Math.hypot(dx, dz));
+                double back = 0;
+                for (int i = 0; i < path.size(); i++) {
+                    double[] p = path.get(i);
+                    double along = ((p[1] - at[1]) * dx + (p[2] - at[2]) * dz) / length;
+                    back = Math.min(back, along);
+                    if (i < 30) {
+                        ctx.log(String.format("%.3f s: %.2f along the way it went", p[0] - at[0], along));
+                    }
+                }
+                ctx.log(String.format("at most %.3f back", -back));
+                return back > -0.03;
+            });
+            g.step("stop", ctx -> release(ctx));
+            settle(g);
+        });
         s.group("the block is up while right click is held, and comes down when it is let go", g -> {
             startRecording(g);
             g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
@@ -1434,7 +1573,7 @@ public class SnowSwordScenario implements UIScenario {
         s.group("the block cuts a light swing, and the stage waiting behind it", g -> {
             startRecording(g);
             tap(g, "tap", LIGHT);
-            watch(g, "the swing plays", ctx -> position(ctx, "Light1") > 0.2f);
+            watch(g, "the swing's blade lands", ctx -> inChainWindow(ctx, "Light1"));
             tap(g, "tap again, in its committed part", LIGHT);
             watch(g, "the second stage waits", ctx -> hasTag(ctx, SnowSwordMoves.QUEUED));
             g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
@@ -1599,6 +1738,29 @@ public class SnowSwordScenario implements UIScenario {
             g.check("the block, then the knock back", ctx -> started(ctx, List.of(SnowSwordExample.BLOCK,
                     SnowSwordExample.KNOCKED)));
             g.check("and the body kept its facing", SnowSwordScenario::facingHeld);
+        });
+
+        // ⭐ The block lives through its lowering now: pressed again then, the same run raises it from its opening —
+        // so its parry is there again, as it was when a press started a new block. Here, not with the block's other
+        // groups: the world is peaceful until this part makes it able to hurt
+        s.group("pressed again as it comes down, the block goes up from its opening — and parries", g -> {
+            startRecording(g);
+            heal(g);
+            g.step("press right click", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "the block holds", ctx -> SnowSwordMoves.BLOCK_LOOP.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.step("let go", ctx -> ClientKeys.hold(BLOCK, 0f));
+            watch(g, "it comes down", ctx -> SnowSwordMoves.BLOCK_END.equals(section(ctx, SnowSwordExample.BLOCK)));
+            g.step("press right click again", ctx -> ClientKeys.hold(BLOCK, 1f));
+            watch(g, "it goes up from its opening", ctx ->
+                    SnowSwordMoves.BLOCK_START.equals(section(ctx, SnowSwordExample.BLOCK)));
+            strikeInTheOpening(g, "a pig in front strikes it in the opening", BLOW);
+            g.check("parried: nothing lost, the pig thrown back as a parry throws it", ctx ->
+                    Math.abs(ctx.<Struck>get(STRUCK).health()) < 1e-3f && ctx.<Struck>get(STRUCK).pushed() > 0.8);
+            watch(g, "the parry plays", ctx -> position(ctx, SnowSwordExample.PARRY) > 0f);
+            g.step("let go", ctx -> release(ctx));
+            settle(g);
+            g.check("one block, then the parry — on both sides", ctx -> started(ctx,
+                    List.of(SnowSwordExample.BLOCK, SnowSwordExample.PARRY)));
         });
 
         s.server("the world back as it was, and it healed", sc -> {
@@ -1937,6 +2099,13 @@ public class SnowSwordScenario implements UIScenario {
         }
     }
 
+    /** Where the body is this frame, since the block's key went up — see the block's walk-out group. */
+    private static void walkedOutPath(TestContext ctx) {
+        var player = ctx.mc().player;
+        ctx.<List<double[]>>get(BLOCK_LET_GO + ".path").add(new double[]{System.nanoTime() / 1e9, player.getX(),
+                player.getZ()});
+    }
+
     /**
      * ⭐ <b>The body kept its facing through every move of the group</b>, to within two degrees. Every move of this
      * file is drawn in one facing with its hips twisting under it, and while the import lifted that twist as a turn
@@ -2083,6 +2252,25 @@ public class SnowSwordScenario implements UIScenario {
         pressFor(g, label, key, 0);
     }
 
+    /**
+     * A tap whose key comes up just inside {@code move}'s chain window: pressed a little before the window opens, let
+     * go as soon as it is open — a tap fires as its key comes up, so it lands in the window's first frames.
+     */
+    private static void tapIntoWindow(ScenarioBuilder g, String label, KeySpec key, String move) {
+        watch(g, label + " :nearly", ctx -> position(ctx, move) > row(move).chainOpens() - 0.1f);
+        g.step(label, ctx -> {
+            ClientKeys.hold(key, 1f);
+            ctx.put(PRESSED_FRAMES, 0);
+        });
+        g.timeoutMs(10_000).waitUntil(label + " :held", ctx -> {
+            trace(ctx);
+            int frames = ctx.<Integer>get(PRESSED_FRAMES) + 1;
+            ctx.put(PRESSED_FRAMES, frames);
+            return frames >= 2 && inChainWindow(ctx, move);
+        });
+        g.step(label + " :let go", ctx -> ClientKeys.hold(key, 0f));
+    }
+
     private static void hold(ScenarioBuilder g, String label, KeySpec key) {
         pressFor(g, label, key, HOLD_MS);
     }
@@ -2145,6 +2333,18 @@ public class SnowSwordScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether {@code move} is past where its chain window opens — its last blow ({@code Move.chainOpens}) — so that a
+     * press now is the next stage; a press before it is dropped.
+     */
+    private static boolean inChainWindow(TestContext ctx, String move) {
+        return position(ctx, move) > row(move).chainOpens() + 0.03f;
+    }
+
+    private static SnowSwordMoves.Move row(String move) {
+        return SnowSwordMoves.MOVES.stream().filter(m -> m.name().equals(move)).findFirst().orElseThrow();
     }
 
     /** How far into its montage {@code move} is, or −1 while it is not playing. */
