@@ -182,6 +182,37 @@ class MontagePlayerTest {
     }
 
     /**
+     * <b>A blend in and a blend out that follow a drawn curve</b> — Unreal's {@code CustomCurve} on the montage's
+     * {@code FAlphaBlendArgs}: Custom reads it, and the curve is carried by the blend the instance runs, on the way in
+     * ({@code FAlphaBlend(const FAlphaBlendArgs&)}) and on the way out ({@code InitializeBlend}).
+     */
+    @Test
+    void aCustomBlendInAndOutFollowTheirDrawnCurves() {
+        Clip clip = clip("walk", 2f);
+        // in: most of the way there a quarter of the way through; out: barely gone halfway through
+        var in = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.25f, 1f},
+                new float[]{0f, 0.8f, 1f});
+        var out = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
+                new float[]{0f, 0.1f, 1f});
+        Montage montage = montage("m", Montage.DEFAULT_GROUP, List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(), new MontageBlend(1f, AlphaBlendOption.CUSTOM, in, ""),
+                new MontageBlend(1f, AlphaBlendOption.CUSTOM, out, ""), Montage.BLEND_OUT_TRIGGER_DEFAULT, false);
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+        MontageInstance instance = player.instance(player.play(montage));
+
+        player.advance(0.25f);
+        assertEquals(0.8f, instance.weight(), EPS);
+        player.advance(0.75f);
+        assertEquals(1f, instance.weight(), 0f);
+
+        player.stop(-1f, montage);   // the montage's own blend out
+        player.advance(0.5f);
+        assertEquals(0.9f, instance.weight(), EPS);   // from 1 toward 0, a tenth of the way along the drawn shape
+    }
+
+    /**
      * How a play's root motion mixes in is on its instance <b>by the time anybody hears it started</b> —
      * that is where the body's move is made — and a play that says nothing is Unreal's default.
      */

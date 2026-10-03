@@ -2297,6 +2297,44 @@ public class MontageEditorScenario implements UIScenario {
                             && doc(ctx).blendOut().blendProfile().isEmpty());
         });
 
+        // ⭐ A blend's drawn curve — Unreal's CustomCurve on the montage's FAlphaBlendArgs (user's ask, 2026-10-03:
+        // "我希望我们的montage也和ue一样，可以定义blend in blend out的blend曲线（包括custom curve）"): Custom is on the
+        // Blend Option list, and a key double-clicked into the blend in's plot is the blend in's, not the blend out's
+        s.group("a blend's Blend Option offers Custom, and the curve drawn under it is that blend's", g -> {
+            g.check("the blend in's Blend Option offers Custom", ctx ->
+                    blendOption(ctx, "es_montage_blend_in_option").getCandidates()
+                            .contains(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM.name()));
+            g.step("pick Custom for the blend in", ctx -> blendOption(ctx, "es_montage_blend_in_option")
+                    .setSelected(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM.name())).settleMs(500);
+            g.step("let the pane rebuild", ctx -> {});
+            g.check("the blend in is Custom, the blend out is not", ctx ->
+                    doc(ctx).blendIn().option() == com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM
+                            && doc(ctx).blendOut().option()
+                            != com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.CUSTOM);
+            g.step("scroll the blend in's curve into view", ctx -> ctx.require("the curve is in a scroller",
+                    EsUiTest.scrollToShow(blendPlot(ctx, "es_montage_blend_in_curve")))).settleMs(300);
+            EsUiTest.doubleClick(g, "double-click a key into the blend in's curve", ctx -> {
+                var at = blendPlot(ctx, "es_montage_blend_in_curve").screenFor(0.25f, 0.8f);
+                return new float[]{at.x, at.y};
+            });
+            g.settleMs(300).check("the blend in's curve has the key where it was put", ctx -> {
+                var curve = doc(ctx).blendIn().customCurve();
+                ctx.log("blend in curve " + curve + ", blend out curve " + doc(ctx).blendOut().customCurve());
+                return curve.keyCount() == 3 && Math.abs(curve.keyTime(1) - 0.25f) < 0.1f
+                        && Math.abs(curve.keyValue(1) - 0.8f) < 0.1f;
+            });
+            g.check("and the blend out's is still the straight line", ctx ->
+                    doc(ctx).blendOut().customCurve().isLinearRamp());
+            g.screenshot("44_montage_blend_custom_curve");
+            // back as it was: the groups after this one play the montage
+            g.step("put the blend in back", ctx -> {
+                doc(ctx).setBlendIn(doc(ctx).blendIn()
+                        .withOption(com.lowdragmc.entitystudio.core.blend.AlphaBlendOption.DEFAULT)
+                        .withCustomCurve(com.lowdragmc.entitystudio.core.blend.BlendCurve.LINEAR));
+                state(ctx).notifyChanged();
+            }).settleMs(400);
+        });
+
         // ---- 11. the montage's OWN curves. A UAnimMontage inherits RawCurveData from
         // UAnimSequenceBase, so Persona shows a Curves track here exactly as it does on a sequence —
         // and the widget is the clip editor's, because the thing being edited is the same thing.
@@ -2899,6 +2937,18 @@ public class MontageEditorScenario implements UIScenario {
         ctx.require("Basic Settings shows the two Blend Profile rows, not " + found.size()
                 + " of " + all.size() + " selectors " + labels, found.size() == 2);
         return found;
+    }
+
+    /** A blend's Blend Option selector, by id — its candidates are the option names. */
+    @SuppressWarnings("unchecked")
+    private static com.lowdragmc.lowdraglib2.gui.ui.elements.Selector<String> blendOption(TestContext ctx, String id) {
+        return ctx.el("#" + id).as(com.lowdragmc.lowdraglib2.gui.ui.elements.Selector.class);
+    }
+
+    /** A blend's Custom Curve plot, by id. */
+    private static com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Plot blendPlot(
+            TestContext ctx, String id) {
+        return ctx.el("#" + id).as(com.lowdragmc.entitystudio.gui.editor.configurator.BlendCurveConfigurator.Plot.class);
     }
 
     /** Picks the "None" entry of a profile row — its candidates are strings, as its writer's are. */

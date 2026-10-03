@@ -38,6 +38,18 @@ class MontageBoneBlendTest {
         return MontageBoneBlend.boneWeight(mode, factor, AlphaBlendOption.LINEAR, alpha, 1f, 0f, weight);
     }
 
+    /** A Time Factor bone runs a Custom blend's drawn shape too, at its own divided alpha — not the straight line. */
+    @Test
+    void aTimeFactorBoneFollowsACustomBlendsDrawnCurve() {
+        var curve = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
+                new float[]{0f, 0.8f, 1f});
+        // the montage a quarter of the way in: a bone taking half the time is halfway along the curve
+        float bone = MontageBoneBlend.boneWeight(BlendProfileMode.TIME_FACTOR, 0.5f, AlphaBlendOption.CUSTOM, curve,
+                0.25f, 1f, 0f, 0.4f);
+        assertEquals(0.8f, bone, EPS);
+    }
+
     @Test
     void aWeightFactorScalesTheMontagesOwnWeight() {
         assertEquals(0.6f, in(BlendProfileMode.WEIGHT_FACTOR, 2f, 0.3f, 0.3f), EPS, "twice as hard");

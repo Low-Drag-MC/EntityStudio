@@ -200,6 +200,10 @@ public final class MontageCodec {
         if (blend.option() != AlphaBlendOption.DEFAULT) {
             tag.putString("option", blend.option().name());
         }
+        // whatever the option: a curve drawn and then set aside for another shape is still the author's
+        if (!blend.customCurve().equals(com.lowdragmc.entitystudio.core.blend.BlendCurve.LINEAR)) {
+            tag.putString("curve", blend.customCurve().encode());
+        }
         if (blend.hasBlendProfile()) {
             tag.putString("profile", blend.blendProfile());
         }
@@ -210,6 +214,8 @@ public final class MontageCodec {
         return new MontageBlend(
                 tag.contains("time", Tag.TAG_FLOAT) ? tag.getFloat("time") : MontageBlend.DEFAULT_TIME,
                 AlphaBlendOption.parse(tag.getString("option"), AlphaBlendOption.DEFAULT),
+                com.lowdragmc.entitystudio.core.blend.BlendCurve.parse(tag.getString("curve"),
+                        com.lowdragmc.entitystudio.core.blend.BlendCurve.LINEAR),
                 tag.getString("profile"));
     }
 }

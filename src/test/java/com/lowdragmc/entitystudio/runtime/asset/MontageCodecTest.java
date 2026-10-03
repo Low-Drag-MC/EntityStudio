@@ -35,8 +35,13 @@ class MontageCodecTest {
                 List.of(new MontageSection("Start", 0f, "Loop"),
                         new MontageSection("Loop", 0.5f, "Loop"),
                         new MontageSection("End", 1.2f)),
-                new MontageBlend(0.1f, AlphaBlendOption.EXP_OUT, "UpperOnly"),
-                new MontageBlend(0.4f, AlphaBlendOption.LINEAR, ""),
+                // a drawn curve followed, and one kept under another shape
+                new MontageBlend(0.1f, AlphaBlendOption.CUSTOM, new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.3f, 1f},
+                        new float[]{0f, 0.9f, 1f}), "UpperOnly"),
+                new MontageBlend(0.4f, AlphaBlendOption.LINEAR, new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                        com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.5f, 1f},
+                        new float[]{0f, 0.1f, 1f}), ""),
                 0.3f, false, "Locomotion", 2,
                 new NotifyEvent[]{
                         TestNotifies.state(0.3f, 0.2f, "DamageWindow").withTickType(NotifyTickType.BRANCHING_POINT),

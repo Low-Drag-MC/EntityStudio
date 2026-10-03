@@ -57,9 +57,11 @@ public final class AlphaBlend {
         this(AlphaBlendOption.DEFAULT, blendTime);
     }
 
-    /** {@code FAlphaBlend(const FAlphaBlendArgs&)}: option and time from the asset. */
+    /** {@code FAlphaBlend(const FAlphaBlendArgs&)}: option, curve and time from the asset. */
     public AlphaBlend(MontageBlend args) {
         this(args.option(), args.time());
+        setCustomCurve(args.customCurve());
+        setAlpha(alphaLerp);
     }
 
     public AlphaBlend(AlphaBlendOption option, float blendTime) {
@@ -124,6 +126,7 @@ public final class AlphaBlend {
      */
     public void initializeBlend(MontageBlend args) {
         setBlendOption(args.option());
+        setCustomCurve(args.customCurve());
         setBlendTime(args.time());
     }
 

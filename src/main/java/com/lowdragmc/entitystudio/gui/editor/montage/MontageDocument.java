@@ -853,18 +853,14 @@ public final class MontageDocument extends com.lowdragmc.entitystudio.gui.editor
     }
 
     /**
-     * The curve names an author picks from — {@link AlphaBlendOption}'s, as strings.
-     *
-     * <p>{@link AlphaBlendOption#CUSTOM} is left out: its shape lives in a {@link BlendCurve} the
-     * author drags, and a montage's blend carries none, so offering it here would be a menu entry
-     * that silently means linear. A state machine transition, which does carry one, lists it.
+     * The curve names an author picks from — every {@link AlphaBlendOption}, as strings, {@link AlphaBlendOption#CUSTOM}
+     * included: a montage's blend carries the drawn {@link BlendCurve} it follows (Unreal's {@code CustomCurve} on
+     * {@code FAlphaBlendArgs}), edited on the row under the selector.
      */
     public static List<String> blendOptionNames() {
         List<String> names = new ArrayList<>();
         for (AlphaBlendOption option : AlphaBlendOption.values()) {
-            if (option != AlphaBlendOption.CUSTOM) {
-                names.add(option.name());
-            }
+            names.add(option.name());
         }
         return names;
     }

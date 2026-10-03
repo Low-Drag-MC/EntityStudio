@@ -17,6 +17,8 @@ public final class MontageEvalState {
     private float weight;
     private String blendProfile = "";
     private AlphaBlendOption blendOption = AlphaBlendOption.DEFAULT;
+    @org.jetbrains.annotations.Nullable
+    private com.lowdragmc.entitystudio.core.blend.BlendCurve blendCurve;
     private float blendAlpha;
     private float blendDesiredValue;
     private float blendStartAlpha;
@@ -31,6 +33,7 @@ public final class MontageEvalState {
         this.blendProfile = instance.activeBlendProfile();
         AlphaBlend blend = instance.blend();
         this.blendOption = blend.option();
+        this.blendCurve = blend.customCurve();
         this.blendAlpha = blend.alpha();
         this.blendDesiredValue = blend.desiredValue();
         this.blendStartAlpha = instance.blendStartAlpha();
@@ -69,6 +72,12 @@ public final class MontageEvalState {
     /** The blend's easing, which a Time Factor profile runs again per bone. */
     public AlphaBlendOption blendOption() {
         return blendOption;
+    }
+
+    /** The shape a {@link AlphaBlendOption#CUSTOM} easing follows, or null — linear, as Unreal's empty curve slot. */
+    @org.jetbrains.annotations.Nullable
+    public com.lowdragmc.entitystudio.core.blend.BlendCurve blendCurve() {
+        return blendCurve;
     }
 
     /** The blend's <b>linear</b> alpha — {@link #weight()} is this eased and scaled. */

@@ -526,15 +526,28 @@ class MontageDocumentTest {
     }
 
     /**
-     * ⚠️ {@code CUSTOM} is the one blend option a montage must not offer: its shape lives in a
-     * {@link com.lowdragmc.entitystudio.core.blend.BlendCurve} that only a state machine transition
-     * carries, so picking it here would be a menu entry that silently means linear.
+     * {@code CUSTOM} is offered with the rest now that a montage's blend carries the
+     * {@link com.lowdragmc.entitystudio.core.blend.BlendCurve} it follows (Unreal's {@code CustomCurve} on
+     * {@code FAlphaBlendArgs}) — it used to be left out, when picking it would have silently meant linear.
      */
     @Test
-    void theMontagesBlendCurveMenuOffersEveryOptionExceptCustom() {
+    void theMontagesBlendOptionMenuOffersEveryOptionCustomIncluded() {
         var offered = MontageDocument.blendOptionNames();
-        assertEquals(AlphaBlendOption.values().length - 1, offered.size());
-        assertFalse(offered.contains(AlphaBlendOption.CUSTOM.name()));
+        assertEquals(AlphaBlendOption.values().length, offered.size());
+        assertTrue(offered.contains(AlphaBlendOption.CUSTOM.name()));
         assertTrue(offered.contains(AlphaBlendOption.HERMITE_CUBIC.name()), "and the rest are there");
+    }
+
+    /** The drawn curve is part of the blend the document hands the asset, whichever blend it is. */
+    @Test
+    void aBlendsDrawnCurveReachesTheAsset() {
+        MontageDocument doc = MontageDocument.empty("Curved");
+        var drawn = new com.lowdragmc.entitystudio.core.blend.BlendCurve(
+                com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{0f, 0.25f, 1f},
+                new float[]{0f, 0.8f, 1f});
+        doc.setBlendOut(doc.blendOut().withOption(AlphaBlendOption.CUSTOM).withCustomCurve(drawn));
+        assertEquals(drawn, doc.toAsset().blendOut().customCurve());
+        assertEquals(AlphaBlendOption.CUSTOM, doc.toAsset().blendOut().option());
+        assertTrue(doc.toAsset().blendIn().customCurve().isLinearRamp(), "the blend in kept its own");
     }
 }

@@ -181,6 +181,18 @@ public final class MontageBoneBlend {
      */
     public static float boneWeight(BlendProfileMode mode, float boneFactor, AlphaBlendOption option,
                                    float linearAlpha, float desiredValue, float startAlpha, float weight) {
+        return boneWeight(mode, boneFactor, option, null, linearAlpha, desiredValue, startAlpha, weight);
+    }
+
+    /**
+     * The same, for a blend whose easing may be a drawn curve — Unreal reads the blend's {@code CustomCurve} here too
+     * ({@code AlphaToBlendOption(Alpha, BlendInfo.GetBlendOption(), BlendInfo.GetCustomCurve())}).
+     *
+     * @param curve what a {@link AlphaBlendOption#CUSTOM} easing follows; null is linear
+     */
+    public static float boneWeight(BlendProfileMode mode, float boneFactor, AlphaBlendOption option,
+                                   @Nullable com.lowdragmc.entitystudio.core.blend.BlendCurve curve,
+                                   float linearAlpha, float desiredValue, float startAlpha, float weight) {
         if (mode == BlendProfileMode.WEIGHT_FACTOR) {
             // ⚠️ Not clamped above 1 — a factor of 2 does mean twice the weight, and what brings it
             // back into range is the per-bone normalisation. NaN is caught, though: an authored NaN
@@ -203,9 +215,9 @@ public final class MontageBoneBlend {
         // the bone runs the whole blend in `factor` of its time: its own alpha is the blend's,
         // divided, saturating early — and eased again, because easing is not linear in time
         float begin = factor > MIN_WEIGHT ? clamp01(startAlpha / factor) : 1f;
-        float easedBegin = option.apply(begin);
+        float easedBegin = option.apply(begin, curve);
         float alpha = factor > MIN_WEIGHT ? clamp01(linearAlpha / factor) : 1f;
-        float eased = option.apply(alpha);
+        float eased = option.apply(alpha, curve);
         float result = easedBegin + eased * (desiredValue - easedBegin);
         return Math.max(MIN_WEIGHT, Math.min(1f, result));
     }
@@ -228,7 +240,7 @@ public final class MontageBoneBlend {
         float[] scales = profile.scales();
         for (int joint = 0; joint < out.length; joint++) {
             out[joint] = boneWeight(profile.mode(), joint < scales.length ? scales[joint] : 1f,
-                    state.blendOption(), state.blendAlpha(), state.blendDesiredValue(),
+                    state.blendOption(), state.blendCurve(), state.blendAlpha(), state.blendDesiredValue(),
                     state.blendStartAlpha(), weight);
         }
     }
