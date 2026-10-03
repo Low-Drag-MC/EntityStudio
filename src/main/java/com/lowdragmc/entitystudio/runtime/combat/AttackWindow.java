@@ -49,6 +49,13 @@ import java.util.List;
  * {@link #SUBSTEP_DEGREES} between the two samples is cut into as many casts, positions
  * interpolated and rotations slerped; the ledger makes sure a body met by two of them is one hit.
  *
+ * <p>⚠️⚠️ <b>And the pieces follow the pose</b> ({@link AttackRules#followPose}, on by default): positions
+ * interpolated in a straight line put every piece on the chord, and a blade swung about the shoulder is not on the
+ * chord — in one tick of the snow sword's war art the blade turned 150° and the chord passed a quarter of a block
+ * from the body's middle while the blade itself went round a block out, through the man the sweep missed. So a
+ * source that is carried by a pose says where it was between its two samples ({@link Source#sampleBetween},
+ * {@link PoseFollow}), and the same pieces are cast between those places instead.
+ *
  * <p>The window's own state is reused from tick to tick — the samples, the interpolated rotation and the
  * query's collector. The casts themselves are the query layer's and allocate a little each (the query,
  * its two ends, what it met); a hit is worth an object.
@@ -76,6 +83,25 @@ public final class AttackWindow {
          *         comes back
          */
         boolean sample(Sample dest);
+
+        /**
+         * <b>Where the volume was {@code alpha} of the way from its last sample but one to its last</b>, following
+         * what carries it — a posed joint's chain turning part of the way — rather than the straight line between the
+         * two ({@link AttackRules#followPose}). Only the place and the turn are written; the shape is the caller's.
+         *
+         * @return false when it cannot say — nothing posing it, or the two samples not of one chain — and the sweep
+         *         goes straight
+         */
+        default boolean sampleBetween(float alpha, Sample dest) {
+            return false;
+        }
+
+        /**
+         * Told once by the window it swings for whether that window follows the pose — a source that keeps what
+         * {@link #sampleBetween} needs need not keep it for a window that will never ask.
+         */
+        default void followPose(boolean on) {
+        }
 
         /** The collider this source is, or null for an inline shape. */
         @Nullable
@@ -146,6 +172,7 @@ public final class AttackWindow {
     private final Sink sink;
     private final AttackInfo info;
     private final boolean sweep;
+    private final boolean followPose;
     private final float reHitSeconds;
     private final int maxHits;
     private final boolean lineOfSight;
@@ -174,6 +201,10 @@ public final class AttackWindow {
         this.sink = sink;
         this.info = info;
         this.sweep = rules.sweep;
+        this.followPose = rules.followPose;
+        for (Source source : sources) {
+            source.followPose(followPose);
+        }
         this.reHitSeconds = Math.max(0f, rules.reHitSeconds);
         this.maxHits = Math.max(0, rules.maxHits);
         this.lineOfSight = rules.lineOfSight;
@@ -409,6 +440,9 @@ public final class AttackWindow {
                     tracked, 0f, 1f);
             return;
         }
+        if (followPose && sweepAlongThePose(tracked)) {
+            return;
+        }
         int steps = substeps(from.rotation, current.rotation);
         float width = 1f / steps;
         for (int k = 0; k < steps && !capped() && !closed; k++) {
@@ -422,6 +456,69 @@ public final class AttackWindow {
                     tracked, k * width, width);
         }
     }
+
+    /**
+     * <b>The sweep in pieces that follow the pose</b> ({@link AttackRules#followPose}): the volume asked where it was
+     * part of the way between its two samples ({@link Source#sampleBetween}), and each piece cast from one of those
+     * places to the next — short chords on the arc the swing drew, where the straight sweep's pieces all lie on the one
+     * long chord through the body. <b>Exactly as many pieces as the straight sweep</b> ({@link #substeps}): the casts
+     * are the cost, and this spends the same ones — it only puts them where the blade was. A turn that takes one piece
+     * is swept straight either way.
+     *
+     * <p>⚠️ Checked against both samples it runs between, place and turn: a source whose in-between does not start
+     * where the sweep's last sample was and end where this one is — two captures that are not those two, a matrix
+     * whose turn cannot be read back off it — is not followed, and the sweep goes straight.
+     *
+     * <p>⚠️ Each joint turns the short way round between two ticks, as a slerp does: one that turned more than half a
+     * turn in a tick is followed round the wrong side. A swing does not; a spin might.
+     *
+     * @return false when the source cannot say, and nothing was cast
+     */
+    private boolean sweepAlongThePose(Tracked tracked) {
+        Sample from = tracked.previous;
+        int steps = substeps(from.rotation, current.rotation);
+        if (steps <= 1) {
+            return false;
+        }
+        Source source = tracked.source;
+        if (!source.sampleBetween(1f, pieceEnd) || !samePlace(pieceEnd, current)
+                || !source.sampleBetween(0f, pieceStart) || !samePlace(pieceStart, from)) {
+            return false;
+        }
+        float width = 1f / steps;
+        placeOf(from, pieceStart);
+        for (int k = 0; k < steps && !capped() && !closed; k++) {
+            Sample end = current;
+            if (k + 1 < steps) {
+                if (!source.sampleBetween((float) (k + 1) / steps, pieceEnd)) {
+                    placeOf(current, pieceEnd);
+                }
+                end = pieceEnd;
+            }
+            report(query.cast(current.shape, pieceStart.x, pieceStart.y, pieceStart.z, pieceStart.rotation,
+                    end.x, end.y, end.z), tracked, k * width, width);
+            placeOf(end, pieceStart);
+        }
+        return true;
+    }
+
+    /** Within a centimetre, and turned within about a degree — {@code |dot| > cos(0.5°)}. */
+    private static boolean samePlace(Sample a, Sample b) {
+        double dx = a.x - b.x;
+        double dy = a.y - b.y;
+        double dz = a.z - b.z;
+        return dx * dx + dy * dy + dz * dz < 1.0E-4 && Math.abs(a.rotation.dot(b.rotation)) > 0.99996f;
+    }
+
+    private static void placeOf(Sample from, Sample to) {
+        to.x = from.x;
+        to.y = from.y;
+        to.z = from.z;
+        to.rotation.set(from.rotation);
+    }
+
+    private final Sample pieceStart = new Sample();
+    private final Sample pieceEnd = new Sample();
 
     /**
      * Whether there is a segment to sweep at all: a tenth of a millimetre, which is far below

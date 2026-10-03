@@ -134,7 +134,10 @@ public final class Attacks {
             ColliderComponent volume = ColliderComponent.carried(tree, profile, shape, offset, rotation, placement);
             channel = volume.objectType();
             carried.add(volume);
-            sources.add(new ColliderAttackSource(volume, name, placement.bone()));
+            // the pose the bone is of, when it is one — so the sweep can follow it (AttackRules.followPose)
+            sources.add(new ColliderAttackSource(volume, name, placement.bone(),
+                    bones instanceof com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator located
+                            ? located.source() : null));
             return this;
         }
 

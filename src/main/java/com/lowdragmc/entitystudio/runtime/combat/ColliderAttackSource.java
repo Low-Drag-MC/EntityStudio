@@ -1,9 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * An attack volume that is a {@link ColliderComponent} on the attacker's prefab — the default
@@ -13,23 +18,42 @@ import org.joml.Vector3d;
  * <p>⚠️ {@link ColliderComponent#syncNow()} before every read, for the reason written on it: a
  * collider ticks after the animation, and this is asked from inside the animation's own update.
  * Without it every sweep would be against last tick's volume.
+ *
+ * <p>A volume a pose carries — on a joint's object, or a window's Shape on a bone — is also captured
+ * every sample against that pose ({@link PoseFollow}), so the sweep can ask where it was between two
+ * samples ({@link #sampleBetween}).
  */
 public final class ColliderAttackSource implements AttackWindow.Source {
 
     private final ColliderComponent collider;
     private final String window;
     private final String bone;
+    /** The pose a Shape's bone is of; null for a collider on an object, which finds its joint itself. */
+    @Nullable
+    private final IPoseSource bonePose;
     private final Vector3d position = new Vector3d();
+    private final PoseFollow follow = new PoseFollow();
+    private final Matrix4f rig = new Matrix4f();
+    private final Matrix4f volume = new Matrix4f();
+    private final double[] between = new double[3];
+    /** Whether the window it swings for follows a pose — off, no sample is captured against one. */
+    private boolean following = true;
 
     public ColliderAttackSource(ColliderComponent collider, String window) {
-        this(collider, window, "");
+        this(collider, window, "", null);
     }
 
     /** A window's own Shape: {@code bone} is where it hangs, which is what a hit reports as its source bone. */
     public ColliderAttackSource(ColliderComponent collider, String window, String bone) {
+        this(collider, window, bone, null);
+    }
+
+    /** The same, with the pose the bone is of — so its sweep can follow that pose. */
+    public ColliderAttackSource(ColliderComponent collider, String window, String bone, @Nullable IPoseSource bonePose) {
         this.collider = collider;
         this.window = window;
         this.bone = bone == null ? "" : bone;
+        this.bonePose = bonePose;
     }
 
     @Override
@@ -37,6 +61,7 @@ public final class ColliderAttackSource implements AttackWindow.Source {
         collider.syncNow();
         if (!collider.isInWorld()) {
             explainAbsence();
+            follow.reset();
             return false;
         }
         collider.worldPositionAbsolute(position);
@@ -45,6 +70,62 @@ public final class ColliderAttackSource implements AttackWindow.Source {
         dest.z = position.z;
         dest.rotation.set(collider.worldRotation());
         collider.worldShape(dest.shape);
+        if (following) {
+            capture();
+        }
+        return true;
+    }
+
+    @Override
+    public void followPose(boolean on) {
+        following = on;
+        if (!on) {
+            follow.reset();
+        }
+    }
+
+    /**
+     * This sample against the pose that carries the volume, if one does: the rig and the volume measured from the
+     * collision world's origin, as the volume itself was placed ({@code ColliderComponent.placeInWorld}).
+     *
+     * <p>⚠️ Asking the rig where it is in the level allocates a little ({@code PrefabInstance.hostToWorld} reads the
+     * host's position and turn into new objects), exactly as the volume's own placement does each tick.
+     */
+    private void capture() {
+        IPoseSource pose = bonePose;
+        int joint = -1;
+        if (pose != null) {
+            Skeleton skeleton = pose.poseSkeleton();
+            joint = skeleton == null ? -1 : skeleton.indexOf(bone);
+        } else {
+            ESObject carrier = collider.jointObject();
+            if (carrier != null) {
+                pose = carrier.transform().jointSource();
+                joint = carrier.transform().jointIndex();
+            }
+        }
+        ESObject rigObject = pose == null ? null : pose.poseRoot();
+        if (rigObject == null || joint < 0) {
+            follow.capture(null, null, -1, rig, volume, 0, 0, 0);
+            return;
+        }
+        Vector3f relative = collider.worldPosition();
+        double originX = position.x - relative.x;
+        double originY = position.y - relative.y;
+        double originZ = position.z - relative.z;
+        rigObject.levelMatrix(rig, 1f, originX, originY, originZ);
+        volume.translation(relative).rotate(collider.worldRotation());
+        follow.capture(pose.poseSkeleton(), pose.modelPose(), joint, rig, volume, originX, originY, originZ);
+    }
+
+    @Override
+    public boolean sampleBetween(float alpha, AttackWindow.Sample dest) {
+        if (!follow.at(alpha, between, dest.rotation)) {
+            return false;
+        }
+        dest.x = between[0];
+        dest.y = between[1];
+        dest.z = between[2];
         return true;
     }
 

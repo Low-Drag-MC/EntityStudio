@@ -29,6 +29,23 @@ public final class AttackRules {
     @Configurable(name = "es.notify.attack.sweep", tips = "es.notify.attack.sweep.tips")
     public boolean sweep = true;
 
+    /**
+     * <b>A sweep between two ticks follows the pose</b> rather than the straight line between them: the volume's joint
+     * chain is turned part of the way, as an animation does between two keys, and the sweep cut into pieces along the
+     * arc it makes ({@link PoseFollow}). Off, each tick's sweep is the straight line from the last place to this one.
+     *
+     * <p>Ours: Unreal ships no melee window, and the one every project writes traces from last frame's socket to this
+     * one's — which chords just the same at server rates (a dedicated server ticks at 30 Hz by default,
+     * {@code BaseEngine.ini NetServerMaxTickRate}, and a remote player's notifies advance by each of its moves). A
+     * Minecraft tick is fifty milliseconds, in which the snow sword's war art turns its blade a hundred and fifty
+     * degrees, and the straight line passes inside the body. The in-between is an estimate — each joint turned evenly
+     * between two ticks — not the animation re-evaluated. Exactly the casts a straight sweep of the same turn makes
+     * ({@link AttackWindow#substeps}), only along the arc. Only a volume on an animated bone follows a pose; a volume on
+     * the body itself goes straight either way.
+     */
+    @Configurable(name = "es.notify.attack.follow_pose", tips = "es.notify.attack.follow_pose.tips")
+    public boolean followPose = true;
+
     @Configurable(name = "es.notify.attack.rehit_seconds", tips = "es.notify.attack.rehit_seconds.tips")
     @ConfigNumber(range = {0, 60}, wheel = 0.05)
     public float reHitSeconds = 0f;
@@ -81,6 +98,11 @@ public final class AttackRules {
 
     public AttackRules sweep(boolean sweep) {
         this.sweep = sweep;
+        return this;
+    }
+
+    public AttackRules followPose(boolean followPose) {
+        this.followPose = followPose;
         return this;
     }
 

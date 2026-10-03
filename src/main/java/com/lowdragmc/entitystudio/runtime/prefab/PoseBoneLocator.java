@@ -29,6 +29,11 @@ public final class PoseBoneLocator implements BoneLocator {
         this.source = source;
     }
 
+    /** The pose it answers off. */
+    public IPoseSource source() {
+        return source;
+    }
+
     @Override
     public boolean boneWorld(String bone, Matrix4f dest) {
         return boneWorld(bone, dest, 1f);

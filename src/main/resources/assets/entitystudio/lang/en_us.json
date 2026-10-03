@@ -3450,6 +3450,8 @@
   "es.notify.attack.only_object_types.tips": "Empty: whoever answers the attack is hittable - hurt boxes on authored bodies, and every other entity as the box Minecraft gives it, the way a vanilla arrow hits a zombie. List es:hurt alone for a game whose damage goes through authored hurt boxes and nothing else. Either way a body with a live hurt box is hit through it, never through its box, and a shield that blocks the attack stops the sweep.",
   "es.notify.attack.sweep": "Sweep",
   "es.notify.attack.sweep.tips": "On: sweep the volume from where it was last tick to where it is now, so a fast blade cannot skip over a target between two ticks. A big turn is swept in pieces. Off: only what the volume overlaps where it stands each tick.",
+  "es.notify.attack.follow_pose": "Follow Pose",
+  "es.notify.attack.follow_pose.tips": "On: between two ticks the sweep follows the swing round — the bones carrying the volume are turned part of the way, as an animation does between two keys (an estimate, not the animation played again), and the sweep's pieces go along the arc. Off: the pieces go along the straight line from last tick's place to this one, which a fast swing about the shoulder passes well inside of. Only volumes on an animated bone follow; the same number of pieces either way.",
   "es.notify.attack.rehit_seconds": "Re-hit Interval",
   "es.notify.attack.rehit_seconds.tips": "0: each target is hit once for the whole window - one swing, one hit, however many ticks the blade sits in the body. Above 0: the same target can be hit again once this many seconds of the window have passed - a whirlwind that keeps cutting.",
   "es.notify.attack.max_hits": "Max Hits",

@@ -307,12 +307,25 @@ public class ColliderComponent extends ESComponent {
         if (placement != null) {
             return placement.bone();
         }
+        ESObject joint = jointObject();
+        return joint == null ? "" : joint.name();
+    }
+
+    /**
+     * The nearest object at or above this volume's that is a joint of the rig — what carries it when a pose moves it;
+     * null for a carried shape (its {@link Placement} says where it hangs) or a volume no joint carries.
+     */
+    @Nullable
+    public ESObject jointObject() {
+        if (placement != null) {
+            return null;
+        }
         for (ESObject object = owner(); object != null; object = object.parent()) {
             if (object.transform().isBoundToJoint()) {
-                return object.name();
+                return object;
             }
         }
-        return "";
+        return null;
     }
 
     /** The tree a carried volume is on; null for every volume an object carries. */

@@ -35,7 +35,7 @@ class AttackWindowTest {
     private static final EsShape BLADE = EsShape.sphere(0.5f);
 
     /** A source the test moves by hand. */
-    private static final class Puppet implements AttackWindow.Source {
+    private static class Puppet implements AttackWindow.Source {
         double x, y, z;
         final Quaternionf rotation = new Quaternionf();
         boolean present = true;
@@ -442,6 +442,180 @@ class AttackWindowTest {
         }
         long allocated = threads.getThreadAllocatedBytes(id) - before;
         assertTrue(allocated < 16_000, "ten thousand ticks of two blades allocated " + allocated + " bytes");
+    }
+
+    // ---- following the pose (AttackRules.followPose)
+
+    /**
+     * A blade swung about the origin, {@link #RADIUS} out, turning with its swing: each tick at {@link #degrees}, and
+     * between two ticks round the arc — what a pose-carried source says ({@link AttackWindow.Source#sampleBetween}).
+     */
+    private static final class Swinger extends Puppet {
+        static final double RADIUS = 1.5;
+        float previousDegrees;
+        float degrees;
+        /** Where its in-between ends, against where its sample is — off by this, a source out of step. */
+        double drift;
+
+        Swinger swingTo(float degrees) {
+            previousDegrees = this.degrees;
+            this.degrees = degrees;
+            place(this, degrees);
+            return this;
+        }
+
+        private static void place(Puppet puppet, float degrees) {
+            double radians = Math.toRadians(degrees);
+            puppet.at(RADIUS * Math.sin(radians), 0, RADIUS * Math.cos(radians));
+            puppet.rotation.rotationY((float) radians);
+        }
+
+        @Override
+        public boolean sampleBetween(float alpha, AttackWindow.Sample dest) {
+            double radians = Math.toRadians(previousDegrees + (degrees - previousDegrees) * alpha);
+            dest.x = RADIUS * Math.sin(radians) + drift * alpha;
+            dest.y = 0;
+            dest.z = RADIUS * Math.cos(radians);
+            dest.rotation.rotationY((float) radians);
+            return true;
+        }
+    }
+
+    /** Hits a part when a cast passes within {@code reach} of {@code (x, z)} on the ground. */
+    private static Function<Asked, List<HitResult>> passing(double x, double z, double reach, ColliderComponent part) {
+        return q -> {
+            if (!q.kind().equals("cast")) {
+                return List.of();
+            }
+            double dx = q.toX() - q.fromX();
+            double dz = q.toZ() - q.fromZ();
+            double length = dx * dx + dz * dz;
+            double t = length == 0 ? 0 : Math.max(0, Math.min(1, ((x - q.fromX()) * dx + (z - q.fromZ()) * dz) / length));
+            double near = Math.hypot(q.fromX() + dx * t - x, q.fromZ() + dz * t - z);
+            return near <= reach ? List.of(contact(part, (float) t, false)) : List.of();
+        };
+    }
+
+    /**
+     * ⭐ <b>A swing is swept along its arc</b>: 150° in one tick, the pieces cast from place to place round the circle
+     * the blade drew — every end a radius out — and a body standing on that circle half way round is met. The straight
+     * line between the two ticks passes 0.39 from the middle and misses it: the snow sword's war art, drawn through a
+     * man its sweep passed by (2026-10-03).
+     */
+    @Test
+    void aSwingThatFollowsItsPoseIsSweptRoundTheArc() {
+        ColliderComponent man = new ColliderComponent();
+        double radians = Math.toRadians(75);
+        for (boolean follow : new boolean[]{true, false}) {
+            Swinger blade = new Swinger().swingTo(0f);
+            Scripted query = new Scripted();
+            query.script = passing(Swinger.RADIUS * Math.sin(radians), Swinger.RADIUS * Math.cos(radians), 0.2, man);
+            List<Hit> hits = new ArrayList<>();
+            AttackWindow window = new AttackWindow(List.of(blade), query, hits::add, info(),
+                    new AttackRules().followPose(follow));
+            window.begin();
+            query.asked.clear();
+            blade.swingTo(150f);
+            window.tick(0.05f);
+
+            assertEquals(5, query.asked.size(), "as many pieces either way — a 150° turn in thirty-degree ones");
+            if (follow) {
+                for (Asked asked : query.asked) {
+                    assertEquals(Swinger.RADIUS, Math.hypot(asked.fromX(), asked.fromZ()), 1e-6, "every piece starts on the arc");
+                    assertEquals(Swinger.RADIUS, Math.hypot(asked.toX(), asked.toZ()), 1e-6, "and ends on it");
+                }
+                assertEquals(1, hits.size(), "and the body on the arc is met");
+            } else {
+                Asked middle = query.asked.get(2);
+                assertTrue(Math.hypot(middle.fromX(), middle.fromZ()) < 0.7, "straight, the middle piece is on the chord");
+                assertTrue(hits.isEmpty(), "and the body on the arc is passed by");
+            }
+        }
+    }
+
+    /**
+     * ⚠️ Following costs no casts: the pieces are the straight sweep's, turn for turn — two for 60°, and one, swept
+     * straight either way, for a turn of 30° or less.
+     */
+    @Test
+    void followingCastsExactlyWhatTheStraightSweepCasts() {
+        for (float degrees : new float[]{20f, 30f, 60f, 100f, 150f}) {
+            int[] casts = new int[2];
+            for (int follow = 0; follow < 2; follow++) {
+                Swinger blade = new Swinger().swingTo(0f);
+                Scripted query = new Scripted();
+                AttackWindow window = new AttackWindow(List.of(blade), query, hit -> {
+                }, info(), new AttackRules().followPose(follow == 1));
+                window.begin();
+                query.asked.clear();
+                blade.swingTo(degrees);
+                window.tick(0.05f);
+                casts[follow] = query.asked.size();
+                if (follow == 1 && casts[1] > 1) {
+                    for (Asked asked : query.asked) {
+                        assertEquals(Swinger.RADIUS, Math.hypot(asked.toX(), asked.toZ()), 1e-6,
+                                degrees + "°: on the arc");
+                    }
+                }
+            }
+            assertEquals(casts[0], casts[1], degrees + "°: as many casts either way");
+            assertEquals(AttackWindow.substeps(new Quaternionf(),
+                    new Quaternionf().rotationY((float) Math.toRadians(degrees))), casts[1], degrees + "°");
+        }
+    }
+
+    /**
+     * ⚠️ A source whose in-between does not end where its own sample is — two captures out of step with the sweep's
+     * samples — is swept straight, not along a path that would end somewhere else.
+     */
+    @Test
+    void anInBetweenThatEndsElsewhereIsNotFollowed() {
+        Swinger blade = new Swinger().swingTo(0f);
+        Scripted query = new Scripted();
+        AttackWindow window = new AttackWindow(List.of(blade), query, hit -> {
+        }, info(), new AttackRules());
+        window.begin();
+        query.asked.clear();
+        blade.drift = 0.5;
+        blade.swingTo(150f);
+        window.tick(0.05f);
+        Asked middle = query.asked.get(2);
+        assertTrue(Math.hypot(middle.fromX(), middle.fromZ()) < 0.7, "straight, as if it could not say");
+    }
+
+    /** Following allocates nothing a tick either: the in-between places are written into the window's own samples. */
+    @Test
+    void followingAPoseAllocatesNothingATick() {
+        Swinger blade = new Swinger().swingTo(0f);
+        List<HitResult> nothing = List.of();
+        AttackWindow.Query silent = new AttackWindow.Query() {
+            @Override
+            public List<HitResult> cast(EsShape shape, double fromX, double fromY, double fromZ, Quaternionf rotation,
+                                        double toX, double toY, double toZ) {
+                return nothing;
+            }
+
+            @Override
+            public List<HitResult> overlap(EsShape shape, double x, double y, double z, Quaternionf rotation) {
+                return nothing;
+            }
+        };
+        AttackWindow window = new AttackWindow(List.of(blade), silent, hit -> {
+        }, info(), new AttackRules());
+        window.begin();
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        for (int i = 0; i < 2000; i++) {
+            blade.swingTo(i * 150f % 360f);
+            window.tick(0.05f);
+        }
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 10_000; i++) {
+            blade.swingTo(i * 150f % 360f);
+            window.tick(0.05f);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+        assertTrue(allocated < 16_000, "ten thousand followed ticks allocated " + allocated + " bytes");
     }
 
     private static void swing(Puppet blade, Puppet tip, int i) {

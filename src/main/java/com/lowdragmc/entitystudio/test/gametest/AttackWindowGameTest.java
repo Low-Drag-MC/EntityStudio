@@ -181,6 +181,12 @@ public final class AttackWindowGameTest {
      * bound to the spine carrying the attack sphere, and a hurt sphere on its own belly.
      */
     private static Attacker attacker(GameTestHelper helper, BlockPos at, Clip clip, Montage montage) {
+        return attacker(helper, at, clip, montage, 1, HAND_RADIUS);
+    }
+
+    /** The same, its hand bound to joint {@code handJoint} of the rig and its attack sphere {@code handRadius}. */
+    private static Attacker attacker(GameTestHelper helper, BlockPos at, Clip clip, Montage montage, int handJoint,
+                                     float handRadius) {
         Pig pig = pig(helper, at);
         // ⚠️ The rig is wired HERE, in the template, and not on the live tree afterwards — because
         // that is the path a real prefab takes. A prefab is instantiated by copying its template:
@@ -194,11 +200,13 @@ public final class AttackWindowGameTest {
             root.addComponent(abp);
             ESObject hand = new ESObject("Hand");
             // off until the window borrows it, as every blade is (doc 41 §4.3)
-            hand.addComponent(ColliderComponent.attackVolume(EsShape.sphere(HAND_RADIUS)));
+            hand.addComponent(ColliderComponent.attackVolume(EsShape.sphere(handRadius)));
             root.addChild(hand);
             root.addChild(hurt("Belly", 1f));
             abp.setSkeletonRef("rig");   // the test library answers every skeleton reference
-            abp.setBones(new ESObject[]{null, hand, null});   // joint 1 is the spine
+            ESObject[] bones = new ESObject[3];
+            bones[handJoint] = hand;   // joint 1 is the spine, 2 the arm on it
+            abp.setBones(bones);
             return root;
         });
         assertTrue(helper, "the attacker's tree built", instance != null);
@@ -949,6 +957,176 @@ public final class AttackWindowGameTest {
         assertEq(helper, "on the pig", target, hits.getFirst().target());
         assertTrue(helper, "with no volume of a prefab's as its source", hits.getFirst().source() == null);
         assertEq(helper, "named as the attack was", "Bolt", hits.getFirst().window());
+        helper.succeed();
+    }
+
+    // ---- a swing round the shoulder (AttackRules.followPose)
+
+    private static final float SHOULDER_HEIGHT = 1.2f;
+    private static final float ARM_LENGTH = 1.5f;
+    private static final float SWING_DEGREES = 150f;
+
+    /**
+     * The spine — a shoulder — standing still until 0.2 s and turned {@value #SWING_DEGREES}° about +Y by 0.25 s, one
+     * tick; the arm {@value #ARM_LENGTH} out along it, carrying the blade.
+     */
+    private static Clip roundTheShoulder() {
+        org.joml.Quaternionf turned = new org.joml.Quaternionf().rotationY((float) Math.toRadians(SWING_DEGREES));
+        Track turn = new Track("spine", TrackPath.ROTATION, Interpolation.LINEAR, new float[]{0f, 0.2f, 0.25f, 1f},
+                new float[]{0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, turned.x, turned.y, turned.z, turned.w,
+                        turned.x, turned.y, turned.z, turned.w});
+        Track up = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
+                new float[]{0f, SHOULDER_HEIGHT, 0f, 0f, SHOULDER_HEIGHT, 0f});
+        Track out = new Track("arm", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[]{0f, 1f},
+                new float[]{0f, 0f, ARM_LENGTH, 0f, 0f, ARM_LENGTH});
+        return new Clip("round", 1f, false, new Track[]{turn, up, out}, Clip.NO_NOTIFIES, null);
+    }
+
+    /**
+     * The swing round the shoulder against a body standing on its arc half way round — {@code follow} the window's
+     * {@link com.lowdragmc.entitystudio.runtime.combat.AttackRules#followPose}. The body is put down once the window
+     * is open and the blade has been sampled where the swing starts, so that "half way round" is measured off the
+     * blade itself and not off a guess at the rig's handedness.
+     *
+     * @return the hits on that body
+     */
+    private static int halfWayRound(GameTestHelper helper, boolean follow) {
+        return halfWayRound(helper, follow, false);
+    }
+
+    /**
+     * The same, the blade a window's own {@code shape} on the arm's bone when asked — the hand's collider then taken off
+     * the attack channel, so a hit can only be the shape's — rather than the collider the hand carries.
+     */
+    private static int halfWayRound(GameTestHelper helper, boolean follow, boolean shape) {
+        CollisionChannels.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        AttackNotify notify = new AttackNotify("Round");
+        notify.rules().followPose = follow;
+        if (shape) {
+            notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
+            notify.shape().shape.kind = EsShape.Kind.SPHERE;
+            notify.shape().shape.radius = 0.3f;
+            notify.shape().bone = BoneName.of("arm");
+        }
+        Clip clip = roundTheShoulder();
+        Montage montage = montage(clip, notify, 0.1f, 0.4f);
+        Attacker attacker = attacker(helper, new BlockPos(4, 2, 4), clip, montage, 2, 0.3f);
+        if (shape) {
+            attacker.hand().setObjectType(CollisionChannels.TRIGGER_ID);
+        }
+        List<Hit> hits = new ArrayList<>();
+        Pig[] target = new Pig[1];
+        var listener = com.lowdragmc.entitystudio.runtime.collision.Body.of(attacker.pig()).onHit(hit -> {
+            if (target[0] != null && hit.target() == target[0]) {
+                hits.add(hit);
+            }
+        });
+        try {
+            assertTrue(helper, "the montage started",
+                    attacker.animation().montages().play(montage, MONTAGE_REF, 1f, 0f, true) > 0);
+            for (int i = 0; i < 3; i++) {
+                tick(attacker.pig());
+            }
+            // the window is open and the blade where the swing starts — the arm's bone, which the hand is — and the
+            // body goes half way round from there
+            assertTrue(helper, "the arm is posed before the swing", attacker.handObject().transform().isDrivenByPose());
+            net.minecraft.world.phys.Vec3 arm = attacker.handObject().levelPosition();
+            org.joml.Vector3d start = new org.joml.Vector3d(arm.x, arm.y, arm.z);
+            double cx = attacker.pig().getX();
+            double cz = attacker.pig().getZ();
+            org.joml.Vector3f radius = new org.joml.Vector3f((float) (start.x - cx), 0f, (float) (start.z - cz));
+            assertEq(helper, "the blade an arm's length from the shoulder", ARM_LENGTH, radius.length(), 1e-3f);
+            org.joml.Vector3f half = new org.joml.Quaternionf()
+                    .rotationY((float) Math.toRadians(SWING_DEGREES / 2)).transform(new org.joml.Vector3f(radius));
+            Pig body = pig(helper, new BlockPos(1, 2, 1));
+            body.moveTo(cx + half.x, attacker.pig().getY(), cz + half.z, 0f, 0f);
+            var tree = MoverPrefabs.giveBody(body, () -> {
+                ESObject root = new ESObject("body");
+                ESObject heart = new ESObject("Heart");
+                ColliderComponent collider = new ColliderComponent();
+                collider.shape().kind = EsShape.Kind.SPHERE;
+                collider.shape().radius = 0.2f;
+                collider.offset().set(0f, (float) (start.y - attacker.pig().getY()), 0f);
+                heart.addComponent(collider);
+                root.addChild(heart);
+                return root;
+            });
+            assertTrue(helper, "the body's tree built", tree != null);
+            tick(body);
+            tick(body);
+            target[0] = body;
+            for (int i = 0; i < 6; i++) {
+                tick(attacker.pig());
+            }
+            // the premise: the swing went round the way "half way" was measured
+            net.minecraft.world.phys.Vec3 armAfter = attacker.handObject().levelPosition();
+            org.joml.Vector3d end = new org.joml.Vector3d(armAfter.x, armAfter.y, armAfter.z);
+            org.joml.Vector3f full = new org.joml.Quaternionf()
+                    .rotationY((float) Math.toRadians(SWING_DEGREES)).transform(new org.joml.Vector3f(radius));
+            assertEq(helper, "the blade ended the swing where 150° round puts it (x)", cx + full.x, end.x, 0.01);
+            assertEq(helper, "and (z)", cz + full.z, end.z, 0.01);
+        } finally {
+            listener.close();
+        }
+        return hits.size();
+    }
+
+    /**
+     * ⭐⭐ <b>A blade swung round the shoulder meets the body half way round</b> — 150° in one tick, the body on the
+     * arc between: the sweep's pieces follow the pose ({@code followPose}, the default) and go round through it. The
+     * snow sword's war art drew its blade through a man and the straight sweep passed him by (2026-10-03).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBladeSwungRoundTheShoulderMeetsTheBodyHalfWayRound(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        assertEq(helper, "the body on the arc is met once", 1, halfWayRound(helper, true));
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ And the pair that makes the one above mean something: swept straight, the same swing's chord passes 1.1
+     * blocks inside the arc, and the body standing on it is passed by.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void sweptStraightTheSameSwingPassesTheBodyBy(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        assertEq(helper, "the body on the arc is not met", 0, halfWayRound(helper, false));
+        helper.succeed();
+    }
+
+    /**
+     * The same swing with a window's own Shape on the arm's bone — the other way a volume hangs on a pose
+     * ({@code PoseBoneLocator}) — met half way round when it follows.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShapeSwungRoundTheShoulderMeetsTheBodyHalfWayRound(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        assertEq(helper, "the body on the arc is met once", 1, halfWayRound(helper, true, true));
+        helper.succeed();
+    }
+
+    /** And passed by when it goes straight. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShapeSweptStraightPassesTheBodyBy(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.succeed();
+            return;
+        }
+        assertEq(helper, "the body on the arc is not met", 0, halfWayRound(helper, false, true));
         helper.succeed();
     }
 }

@@ -3434,6 +3434,8 @@
   "es.notify.attack.only_object_types.tips": "2086345c6784/63ddaafad50e",
   "es.notify.attack.sweep": "dfdd7fcf67ed/138a3f076f44",
   "es.notify.attack.sweep.tips": "81e2a5ec67a4/be151194d101",
+  "es.notify.attack.follow_pose": "ba58916558c8/623259723d46",
+  "es.notify.attack.follow_pose.tips": "3c27b5010355/a7fde53580ef",
   "es.notify.attack.rehit_seconds": "67508bb97c48/d24372e791b7",
   "es.notify.attack.rehit_seconds.tips": "a92dff44fa2a/97a03a20d5a2",
   "es.notify.attack.max_hits": "a10f3a1f476a/adc57129946b",

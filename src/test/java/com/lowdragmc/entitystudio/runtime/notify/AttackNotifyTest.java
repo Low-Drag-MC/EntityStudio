@@ -60,6 +60,7 @@ class AttackNotifyTest {
         assertEquals(CollisionChannels.ATTACK_ID, notify.sourceChannel());
         assertTrue(notify.onlyObjectTypes().isEmpty(), "whoever answers an attack, bodies included");
         assertTrue(notify.rules().sweep);
+        assertTrue(notify.rules().followPose, "a sweep follows the swing between two ticks unless the author says not");
         assertEquals(0f, notify.rules().reHitSeconds, "once per window");
         assertEquals(0, notify.rules().maxHits, "no cap");
         assertFalse(notify.rules().hitSelf);
@@ -184,6 +185,7 @@ class AttackNotifyTest {
         notify.shape().rotation.set(10f, 20f, 30f);
         notify.shape().profile = ProfileName.of(CollisionProfiles.TRIGGER);
         notify.rules().sweep = false;
+        notify.rules().followPose = false;
         notify.rules().reHitSeconds = 0.25f;
         notify.rules().maxHits = 4;
         notify.rules().hitSelf = true;
@@ -216,6 +218,7 @@ class AttackNotifyTest {
         assertEquals(30f, read.shape().rotation.z, 1e-6f);
         assertEquals(CollisionProfiles.TRIGGER, read.shape().profile.id());
         assertFalse(read.rules().sweep);
+        assertFalse(read.rules().followPose);
         assertEquals(0.25f, read.rules().reHitSeconds, 1e-6f);
         assertEquals(4, read.rules().maxHits);
         assertTrue(read.rules().hitSelf);

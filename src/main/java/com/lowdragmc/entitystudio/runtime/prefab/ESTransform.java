@@ -364,6 +364,17 @@ public final class ESTransform implements ITransform, IConfigurable {
         return jointSource != null && jointIndex >= 0;
     }
 
+    /** The pose this object is a joint of, or null — see {@link #bindToJoint}. */
+    @Nullable
+    public IPoseSource jointSource() {
+        return jointSource;
+    }
+
+    /** Which joint of {@link #jointSource()} this object is; −1 for none. */
+    public int jointIndex() {
+        return jointIndex;
+    }
+
     @Nullable
     private ModelPose livePose() {
         if (jointSource == null || jointIndex < 0) {
