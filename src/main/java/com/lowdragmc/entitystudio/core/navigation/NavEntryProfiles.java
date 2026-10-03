@@ -160,8 +160,10 @@ public final class NavEntryProfiles {
         }
     }
 
-    /** A table with only the flat profile — what a builder sees before any real table exists. */
+    private static final NavEntryProfiles FLAT = new NavEntryProfiles(new long[]{0L});
+
+    /** A table with only the flat profile — what a builder sees before any real table exists, and what an empty section carries. */
     public static NavEntryProfiles flatOnly() {
-        return new NavEntryProfiles(new long[]{0L});
+        return FLAT;
     }
 }

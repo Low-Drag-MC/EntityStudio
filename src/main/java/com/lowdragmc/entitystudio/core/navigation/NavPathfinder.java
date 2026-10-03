@@ -1,0 +1,1449 @@
+package com.lowdragmc.entitystudio.core.navigation;
+
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+
+import java.util.Arrays;
+import java.util.random.RandomGenerator;
+
+/**
+ * <b>A* over the cells of published sections</b> — doc 50 §5.2. Pure: it reads {@link NavSection}s through
+ * a {@link NavSectionSource} and knows nothing about Minecraft.
+ *
+ * <p>One instance per thread; it keeps its scratch between searches and allocates nothing while searching
+ * except what a search touches for the first time (a section's scratch arrays, once, then reused). It lets
+ * go of every section and source it read when a question is answered.
+ *
+ * <h2>Nodes</h2>
+ *
+ * <p>A node is a cell: its section's slot in this search and its index in that section, packed as
+ * {@code slot << 12 | index}. Each section the search touches gets a slot and arrays as long as its cell
+ * count — g, parent, the move that reached it, where the body stands, open / closed. Section key → slot is a
+ * hash map behind a small direct-mapped cache, so a column read is a cache hit nearly always.
+ *
+ * <h2>Moves, per side</h2>
+ *
+ * <p>A body standing at floor {@code S} moves into the next column in up to two ways (G2 review S1: a single
+ * "highest floor within reach" hid the cell a walking body actually enters — a shut gate's own cell under its
+ * top, a ladder's foot under its next rung, the room under a slab a short body walks beneath):
+ *
+ * <ol>
+ *   <li><b>Walking</b> — onto the highest cell no higher than a step up, or up a stair's front
+ *       ({@link NavEntryProfiles}); higher cells are passed over, and whatever is under the one walked into
+ *       is not looked at. It must have room for the body at the height it comes in at; no room is a wall.
+ *       Lower than a step down is a drop — but walked, down a stair's front.</li>
+ *   <li><b>Jumping</b> onto the highest cell within a jump that is more than a step up — or, holding a
+ *       ladder, <b>climbing</b> up and over onto one up to a block and a step up.</li>
+ * </ol>
+ *
+ * <p>Climbing is also vertical, between a ladder's cells, and down into one from the cell above it (the top
+ * of a scaffolding tower).
+ *
+ * <h2>Water, for this body</h2>
+ *
+ * <p>Water deep enough to swim in is <b>at the surface</b> for a body whose head is out of it and
+ * <b>under it</b> for one whose head is not (G2 review S4). A swimmer swims at the surface — entering deep
+ * water low down it comes up there; a body that walks underwater walks the bottom; one that does neither
+ * keeps out. A swimmer leaves water only onto ground no higher than {@link #SWIM_EXIT} above it, until the
+ * mover can climb out (doc 50 §4.10 ②).
+ *
+ * <h2>Doors</h2>
+ *
+ * <p>As vanilla ({@code WalkNodeEvaluator}): a shut wooden door needs a body that opens doors and passes them,
+ * an open one a body that passes them, an iron one is a wall; a shut gate needs a body that opens gates, an
+ * open one has nothing to collide with. A shut door or gate is only ever walked into — that is the
+ * {@link NavPath#DOOR} point a follower opens it at — never jumped or dropped at; a doorway is passed along
+ * its axis.
+ *
+ * <h2>Big bodies</h2>
+ *
+ * <p>A body wider than a block stands on the highest floor under its footprint, and every column under it
+ * must give footing within a step of that, room for it, and ground it may cross; it neither climbs nor uses
+ * doorways, and swims only with all of it in water (G2 review S3).
+ */
+public final class NavPathfinder {
+
+    public enum Status {
+        /** The path reaches the goal. */
+        SUCCESS,
+        /** It stops where it got closest: the goal is out of reach, or the node budget or cost limit ran out. */
+        PARTIAL,
+        /** The goal is out of reach and the query allows no partial path ({@code bAllowPartialPaths}). */
+        FAIL,
+        /** The start is on no cell a body could stand in. */
+        NO_START,
+        /** The goal is on no cell, and the query requires that it be ({@code bRequireNavigableEndLocation}). */
+        NO_END,
+        /** The start's section is not built. */
+        START_UNKNOWN,
+        /**
+         * The question could not be answered — the navigation data went away, or a fault (Unreal's
+         * {@code ENavigationQueryResult::Error}). Asking again will not help.
+         */
+        ERROR
+    }
+
+    /** A search's answer: how it ended, and the path (null when there is none). */
+    public record Result(Status status, NavPath path, boolean metUnknown) {
+
+        public static Result of(Status status, boolean metUnknown) {
+            return new Result(status, null, metUnknown);
+        }
+    }
+
+    private static final float SQRT2 = (float) Math.sqrt(2.0);
+    /** A one-block jump's air time beyond walking the same distance, and a little more, so stairs are preferred. */
+    private static final float JUMP_EXTRA = 6f;
+    /** Opening a door. */
+    private static final float DOOR_EXTRA = 5f;
+    /** Our mover's gravity, blocks per second squared (doc 50 R5). */
+    private static final float GRAVITY = 32f;
+    /**
+     * How far above the water's surface a swimmer climbs out — almost nowhere, until the mover can climb out
+     * of water (doc 50 §4.10 ②).
+     */
+    private static final int SWIM_EXIT = 2;
+    /** Near enough the goal: within the acceptance radius across, and within this much up or down. */
+    private static final int ACCEPT_HEIGHT = 16;
+    /** The most octile distance a point within a disc of radius 1 can be from its centre: 1 / cos 22.5°. */
+    private static final double OCTILE_DISC = 1.0824;
+
+    static final int DRY = 0;
+    static final int SURFACE = 1;
+    static final int SUBMERGED = 2;
+
+    private static final int FREE = 0;
+    private static final int OPENS = 1;
+    private static final int BLOCKED = 2;
+
+    private static final int NONE = -1;
+    private static final int UNKNOWN = -2;
+    private static final int UNKNOWN_SLOT = -2;
+
+    private static final byte UNSEEN = 0;
+    private static final byte OPEN = 1;
+    private static final byte CLOSED = 2;
+
+    private NavSectionSource source;
+    private NavAgent agent;
+    private NavQueryFilter filter;
+    private float walkTicks;
+    private float swimTicks;
+    private float estimatePerBlock;
+    private double acceptReach;
+    private float costLimit;
+    /** Spreading by distance for a random place rather than searching, within this many blocks across. */
+    private boolean flood;
+    private double floodRadius;
+
+    private final Long2IntOpenHashMap slots = new Long2IntOpenHashMap();
+    private final long[] cacheKey = new long[64];
+    private final int[] cacheSlot = new int[64];
+    private NavSection[] sectionOf = new NavSection[64];
+    private float[][] g = new float[64][];
+    private int[][] parent = new int[64][];
+    private int[][] stand = new int[64][];
+    private byte[][] reached = new byte[64][];
+    private byte[][] state = new byte[64][];
+    private int slotCount;
+    private boolean metUnknown;
+
+    private int[] heapNode = new int[256];
+    private float[] heapKey = new float[256];
+    private int heapSize;
+
+    private double goalX;
+    private double goalY;
+    private double goalZ;
+
+    // a column's cells, highest first (column()), and whether a section on the way was not known
+    private final int[] colNode = new int[16];
+    private int colCount;
+    private boolean colUnknown;
+
+    // the level move along each side of the node being expanded — what a diagonal between two sides needs
+    private final byte[] sideKind = new byte[4];
+    private final int[] sideNode = new int[4];
+    private final int[] sideStand = new int[4];
+    private final int[] sideArea = new int[4];
+    private final int[] sideSlow = new int[4];
+
+    // a big body's footprints: where it stands, and where it is going
+    private final Footprint fromFoot = new Footprint();
+    private final Footprint toFoot = new Footprint();
+
+    public NavPathfinder() {
+        slots.defaultReturnValue(NONE);
+    }
+
+    // ---- finding a path ----
+
+    /** <b>Finds a path</b> — Unreal's {@code FindPath}: see {@link NavPathQuery}. Not straightened. */
+    public Result find(NavSectionSource source, NavPathQuery query) {
+        return search(source, query, true);
+    }
+
+    /** <b>Whether a path exists</b> — Unreal's {@code TestPath}: the same search, no path built. */
+    public boolean testPath(NavSectionSource source, NavPathQuery query) {
+        return search(source, query, false).status() == Status.SUCCESS;
+    }
+
+    private Result search(NavSectionSource source, NavPathQuery query, boolean build) {
+        try {
+            begin(source, query.agent(), query.filter());
+            costLimit = query.costLimit();
+            goalX = query.goalX();
+            goalY = query.goalY();
+            goalZ = query.goalZ();
+            double accept = query.acceptRadius();
+            acceptReach = accept * OCTILE_DISC;
+            int start = project(query.startX(), query.startY(), query.startZ());
+            if (start == UNKNOWN) {
+                return Result.of(Status.START_UNKNOWN, true);
+            }
+            if (start == NONE) {
+                return Result.of(Status.NO_START, metUnknown);
+            }
+            int goal = project(goalX, goalY, goalZ);
+            if (goal < 0 && query.requireNavigableEndLocation()) {
+                return Result.of(Status.NO_END, metUnknown || goal == UNKNOWN);
+            }
+            open(start, standAt(start), 0f, NONE, NavPath.START);
+            int best = start;
+            double bestDistance = distanceToGoal(start);
+            int expanded = 0;
+            while (heapSize > 0) {
+                int node = pop();
+                int slot = node >>> 12;
+                int index = node & 0xFFF;
+                if (state[slot][index] == CLOSED) {
+                    continue;
+                }
+                state[slot][index] = CLOSED;
+                expanded++;
+                if (node == goal || accepted(node, accept)) {
+                    return new Result(Status.SUCCESS, build ? path(node, false, expanded) : null, metUnknown);
+                }
+                double distance = distanceToGoal(node);
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = node;
+                }
+                if (expanded >= filter.maxSearchNodes()) {
+                    break;
+                }
+                expand(node);
+            }
+            if (!query.allowPartialPaths()) {
+                return Result.of(Status.FAIL, metUnknown);
+            }
+            return new Result(Status.PARTIAL, build ? path(best, true, expanded) : null, metUnknown);
+        } finally {
+            finish();
+        }
+    }
+
+    /** Near enough: within the acceptance radius across, and within a block up or down. */
+    private boolean accepted(int node, double accept) {
+        double dx = columnX(node) + agent.footprint() / 2.0 - goalX;
+        double dz = columnZ(node) + agent.footprint() / 2.0 - goalZ;
+        return dx * dx + dz * dz <= accept * accept
+                && Math.abs(standOf(node) - goalY * 16.0) <= ACCEPT_HEIGHT;
+    }
+
+    // ---- other questions ----
+
+    /**
+     * <b>The place nearest ({@code x}, {@code y}, {@code z}) where this agent can be</b> — Unreal's
+     * {@code ProjectPointToNavigation}: in a column overlapping {@code extentXZ} blocks across from the point
+     * and {@code extentY} up or down, a cell with room for the body, ground the filter allows, and nothing
+     * this body cannot use (a ladder's rung, water it neither swims nor walks), the nearest by straight
+     * distance to the point. The location is the body's centre on that cell — the column's centre, where the
+     * data says a body fits — not the point; null when there is none, or none known.
+     */
+    public NavLocation projectPoint(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
+                                    double y, double z, double extentXZ, double extentY) {
+        try {
+            begin(source, agent, filter);
+            double half = agent.footprint() / 2.0;
+            int reach = (int) Math.ceil(extentXZ) + 1;
+            int cornerX = (int) Math.floor(x - half + 0.5);
+            int cornerZ = (int) Math.floor(z - half + 0.5);
+            int top = (int) Math.floor((y + extentY) * 16);
+            int bottom = (int) Math.ceil((y - extentY) * 16);
+            int best = NONE;
+            int bestStand = 0;
+            double bestDistance = Double.MAX_VALUE;
+            for (int gz = cornerZ - reach; gz <= cornerZ + reach; gz++) {
+                for (int gx = cornerX - reach; gx <= cornerX + reach; gx++) {
+                    double dx = gx + half - x;
+                    double dz = gz + half - z;
+                    if (Math.abs(dx) > extentXZ + half || Math.abs(dz) > extentXZ + half) {
+                        continue;
+                    }
+                    column(gx, gz, top, bottom);
+                    for (int c = 0; c < colCount; c++) {
+                        int node = colNode[c];
+                        if (!usableHere(node)) {
+                            continue;
+                        }
+                        int standing = floorOf(node);
+                        if (agent.footprint() > 1) {
+                            if (!toFoot.evaluate(this, gx, gz, standing, agent.step16(), agent.step16())) {
+                                continue;
+                            }
+                            standing = toFoot.top;
+                        }
+                        double dy = standing / 16.0 - y;
+                        double distance = dx * dx + dy * dy + dz * dz;
+                        if (distance < bestDistance) {
+                            bestDistance = distance;
+                            best = node;
+                            bestStand = standing;
+                        }
+                    }
+                }
+            }
+            return best == NONE ? null : locationOf(best, bestStand);
+        } finally {
+            finish();
+        }
+    }
+
+    /**
+     * <b>A random place this agent can walk to</b> from where it stands within {@code radius} blocks across —
+     * Unreal's {@code GetRandomReachablePointInRadius}: every place on the ground reachable with the filter's
+     * moves and within the radius is as likely as any other, as far as the filter's node budget reaches. The
+     * search spreads by distance from the start, never past the radius. Null when the start stands on
+     * nothing, or on ground the filter will not have.
+     */
+    public NavLocation randomReachable(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
+                                       double y, double z, double radius, RandomGenerator random) {
+        try {
+            begin(source, agent, filter);
+            flood = true;
+            floodRadius = radius;
+            estimatePerBlock = 0f;
+            goalX = x;
+            goalY = y;
+            goalZ = z;
+            int start = project(x, y, z);
+            if (start < 0 || filter.excludes(areaOf(cellOf(start), hazardOf(start), agent.height16()))) {
+                return null;
+            }
+            open(start, standAt(start), 0f, NONE, NavPath.START);
+            int chosen = NONE;
+            int chosenStand = 0;
+            int within = 0;
+            int expanded = 0;
+            while (heapSize > 0 && expanded < filter.maxSearchNodes()) {
+                int node = pop();
+                int slot = node >>> 12;
+                int index = node & 0xFFF;
+                if (state[slot][index] == CLOSED) {
+                    continue;
+                }
+                state[slot][index] = CLOSED;
+                expanded++;
+                // reservoir sampling over places on the ground: the n-th found replaces the choice with chance 1/n
+                if (isGround(node) && random.nextInt(++within) == 0) {
+                    chosen = node;
+                    chosenStand = stand[slot][index];
+                }
+                expand(node);
+            }
+            return chosen == NONE ? null : locationOf(chosen, chosenStand);
+        } finally {
+            finish();
+        }
+    }
+
+    /**
+     * <b>A random place on the navigation data</b> within {@code radius} blocks across of the point and as much
+     * up or down — Unreal's {@code GetRandomPointInNavigableRadius}: reachable from it or not, every place on
+     * the ground with room for the body and ground the filter allows as likely as any other. Null when there
+     * is none, or none known.
+     */
+    public NavLocation randomNavigable(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double x,
+                                       double y, double z, double radius, RandomGenerator random) {
+        try {
+            begin(source, agent, filter);
+            double half = agent.footprint() / 2.0;
+            int reach = (int) Math.ceil(radius) + 1;
+            int cornerX = (int) Math.floor(x - half + 0.5);
+            int cornerZ = (int) Math.floor(z - half + 0.5);
+            int top = (int) Math.floor((y + radius) * 16);
+            int bottom = (int) Math.ceil((y - radius) * 16);
+            int chosen = NONE;
+            int chosenStand = 0;
+            int within = 0;
+            for (int gz = cornerZ - reach; gz <= cornerZ + reach; gz++) {
+                for (int gx = cornerX - reach; gx <= cornerX + reach; gx++) {
+                    double dx = gx + half - x;
+                    double dz = gz + half - z;
+                    if (dx * dx + dz * dz > radius * radius) {
+                        continue;
+                    }
+                    column(gx, gz, top, bottom);
+                    for (int c = 0; c < colCount; c++) {
+                        int node = colNode[c];
+                        if (!isGround(node) || !usableHere(node)) {
+                            continue;
+                        }
+                        int standing = floorOf(node);
+                        if (agent.footprint() > 1) {
+                            if (!toFoot.evaluate(this, gx, gz, standing, agent.step16(), agent.step16())) {
+                                continue;
+                            }
+                            standing = toFoot.top;
+                        }
+                        if (random.nextInt(++within) == 0) {
+                            chosen = node;
+                            chosenStand = standing;
+                        }
+                    }
+                }
+            }
+            return chosen == NONE ? null : locationOf(chosen, chosenStand);
+        } finally {
+            finish();
+        }
+    }
+
+    /** A place a body stands on its own feet: not a rung, not the surface of deep water, not a door's way. */
+    private boolean isGround(int node) {
+        long cell = cellOf(node);
+        return !NavCell.has(cell, NavCell.NO_FLOOR | NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.DOOR | NavCell.GATE)
+                && waterState(cell, agent) == DRY;
+    }
+
+    /** Whether this body can be in this cell at all: room, ground the filter allows, water it can be in. */
+    private boolean usableHere(int node) {
+        long cell = cellOf(node);
+        if (NavCell.headroom(cell) < agent.height16()
+                || filter.excludes(areaOf(cell, hazardOf(node), agent.height16()))) {
+            return false;
+        }
+        if (NavCell.has(cell, NavCell.NO_FLOOR) && !NavCell.has(cell, NavCell.SWIM)) {
+            return false;
+        }
+        return switch (waterState(cell, agent)) {
+            case SURFACE -> agent.can(NavAgent.SWIM)
+                    || !NavCell.has(cell, NavCell.NO_FLOOR) && agent.can(NavAgent.WALK_UNDERWATER);
+            case SUBMERGED -> agent.can(NavAgent.WALK_UNDERWATER);
+            default -> true;
+        };
+    }
+
+    private NavLocation locationOf(int node, int standing) {
+        double half = agent.footprint() / 2.0;
+        return new NavLocation(columnX(node) + half, standing / 16.0, columnZ(node) + half, sectionOf(node).key(),
+                node & 0xFFF);
+    }
+
+    private void begin(NavSectionSource source, NavAgent agent, NavQueryFilter filter) {
+        this.source = source;
+        this.agent = agent;
+        this.filter = filter;
+        this.walkTicks = 20f / Math.max(0.01f, agent.walkSpeed());
+        this.swimTicks = 20f / Math.max(0.01f, agent.swimSpeed());
+        this.estimatePerBlock = cheapestPerBlock() * filter.cheapestTerrain() * filter.heuristicScale();
+        this.acceptReach = 0;
+        this.costLimit = Float.MAX_VALUE;
+        this.flood = false;
+        slots.clear();
+        Arrays.fill(cacheKey, Long.MIN_VALUE);
+        slotCount = 0;
+        heapSize = 0;
+        metUnknown = false;
+    }
+
+    /**
+     * The least a block across can cost by any move this agent and filter allow, before the ground's own
+     * multiplier — what the estimate may assume. Every move's time is at least a walk's, or a swim's, times
+     * its slot's multiplier (G2 review S10: a cheap jump or a fast swimmer made the plain walk an overestimate).
+     */
+    private float cheapestPerBlock() {
+        float per = walkTicks;
+        per = cheaper(per, NavQueryFilter.JUMP, walkTicks);
+        per = cheaper(per, NavQueryFilter.DROP, walkTicks);
+        per = cheaper(per, NavQueryFilter.CLIMB, walkTicks);
+        per = cheaper(per, NavQueryFilter.DOOR, walkTicks);
+        if (agent.can(NavAgent.SWIM)) {
+            per = cheaper(per, NavQueryFilter.SWIM, swimTicks);
+        }
+        return per;
+    }
+
+    private float cheaper(float per, int slot, float base) {
+        return filter.excludes(slot) ? per : Math.min(per, base * filter.cost(slot));
+    }
+
+    /** Lets go of everything the question read — the source holds a level. */
+    private void finish() {
+        for (int i = 0; i < slotCount; i++) {
+            sectionOf[i] = null;
+        }
+        slotCount = 0;
+        source = null;
+        agent = null;
+        filter = null;
+    }
+
+    // ---- sections and cells ----
+
+    private int slot(int sx, int sy, int sz) {
+        long key = NavSection.key(sx, sy, sz);
+        int hash = (int) (key ^ key >>> 21 ^ key >>> 42) & 63;
+        if (cacheKey[hash] == key) {
+            return cacheSlot[hash];
+        }
+        int found = slots.get(key);
+        if (found == NONE) {
+            found = load(key, sx, sy, sz);
+        }
+        cacheKey[hash] = key;
+        cacheSlot[hash] = found;
+        return found;
+    }
+
+    private int load(long key, int sx, int sy, int sz) {
+        NavSection section = source.section(sx, sy, sz);
+        if (section == null) {
+            slots.put(key, UNKNOWN_SLOT);
+            metUnknown = true;
+            return UNKNOWN_SLOT;
+        }
+        int slot = slotCount++;
+        if (slot >= sectionOf.length) {
+            int grown = sectionOf.length * 2;
+            sectionOf = Arrays.copyOf(sectionOf, grown);
+            g = Arrays.copyOf(g, grown);
+            parent = Arrays.copyOf(parent, grown);
+            stand = Arrays.copyOf(stand, grown);
+            reached = Arrays.copyOf(reached, grown);
+            state = Arrays.copyOf(state, grown);
+        }
+        sectionOf[slot] = section;
+        int cells = section.size();
+        if (state[slot] == null || state[slot].length < cells) {
+            int size = Math.max(cells, 64);
+            g[slot] = new float[size];
+            parent[slot] = new int[size];
+            stand[slot] = new int[size];
+            reached[slot] = new byte[size];
+            state[slot] = new byte[size];
+        } else {
+            Arrays.fill(state[slot], 0, cells, UNSEEN);
+        }
+        slots.put(key, slot);
+        return slot;
+    }
+
+    private NavSection sectionOf(int node) {
+        return sectionOf[node >>> 12];
+    }
+
+    private long cellOf(int node) {
+        return sectionOf[node >>> 12].cell(node & 0xFFF);
+    }
+
+    private int hazardOf(int node) {
+        return sectionOf[node >>> 12].hazard(node & 0xFFF);
+    }
+
+    private static int floorOf(NavSection section, long cell) {
+        return ((section.y() << 4) + NavCell.y(cell)) * 16 + NavCell.floor(cell);
+    }
+
+    private int floorOf(int node) {
+        return floorOf(sectionOf(node), cellOf(node));
+    }
+
+    private int standOf(int node) {
+        return stand[node >>> 12][node & 0xFFF];
+    }
+
+    private int columnX(int node) {
+        return (sectionOf(node).x() << 4) + NavCell.x(cellOf(node));
+    }
+
+    private int columnZ(int node) {
+        return (sectionOf(node).z() << 4) + NavCell.z(cellOf(node));
+    }
+
+    private int blockY(int node) {
+        return (sectionOf(node).y() << 4) + NavCell.y(cellOf(node));
+    }
+
+    /**
+     * The cells of column ({@code gx}, {@code gz}) with floors in [{@code bottom}, {@code top}], highest first,
+     * into {@link #colNode}. A section on the way that is not known is passed over (and noted as met): what
+     * lies under it is still found — a cell's own headroom already stops at what nobody knows.
+     */
+    private void column(int gx, int gz, int top, int bottom) {
+        colCount = 0;
+        colUnknown = false;
+        int sx = gx >> 4;
+        int sz = gz >> 4;
+        int lx = gx & 15;
+        int lz = gz & 15;
+        for (int sy = top >> 8; sy >= bottom >> 8; sy--) {
+            int slot = slot(sx, sy, sz);
+            if (slot == UNKNOWN_SLOT) {
+                colUnknown = true;
+                continue;
+            }
+            NavSection section = sectionOf[slot];
+            int start = section.columnStart(lx, lz);
+            for (int i = section.columnEnd(lx, lz) - 1; i >= start; i--) {
+                int floor = floorOf(section, section.cell(i));
+                if (floor > top) {
+                    continue;
+                }
+                if (floor < bottom) {
+                    return;
+                }
+                if (colCount < colNode.length) {
+                    colNode[colCount++] = slot << 12 | i;
+                }
+            }
+        }
+    }
+
+    /** The cell whose feet are in block ({@code gx}, {@code by}, {@code gz}). */
+    private int cellAt(int gx, int by, int gz) {
+        int slot = slot(gx >> 4, by >> 4, gz >> 4);
+        if (slot == UNKNOWN_SLOT) {
+            return UNKNOWN;
+        }
+        int index = sectionOf[slot].find(gx & 15, by & 15, gz & 15);
+        return index < 0 ? NONE : slot << 12 | index;
+    }
+
+    /**
+     * The node a body whose footprint is centred at ({@code x}, {@code z}) with its feet at {@code y} stands
+     * on: the highest cell within half a block above its feet and two below — {@link #UNKNOWN} when nothing is
+     * found and some of that is not known.
+     */
+    private int project(double x, double y, double z) {
+        double half = agent.footprint() / 2.0;
+        int ax = (int) Math.floor(x - half + 0.5);
+        int az = (int) Math.floor(z - half + 0.5);
+        int feet = (int) Math.floor(y * 16.0);
+        column(ax, az, feet + 8, feet - 32);
+        if (colCount > 0) {
+            return colNode[0];
+        }
+        return colUnknown ? UNKNOWN : NONE;
+    }
+
+    /** Where a body standing in {@code node} stands: its floor, or for a big body the highest under it. */
+    private int standAt(int node) {
+        int floor = floorOf(node);
+        if (agent.footprint() > 1 && toFoot.evaluate(this, columnX(node), columnZ(node), floor, agent.step16(),
+                agent.step16())) {
+            return toFoot.top;
+        }
+        return floor;
+    }
+
+    /**
+     * How a cell holds {@code agent}: {@link #DRY} (water too shallow to swim in counts as dry), at the
+     * {@link #SURFACE} — floating, or with its head out over the bottom — or {@link #SUBMERGED}, its head under.
+     */
+    static int waterState(long cell, NavAgent agent) {
+        if (!NavCell.has(cell, NavCell.SWIM)) {
+            return DRY;
+        }
+        if (NavCell.has(cell, NavCell.NO_FLOOR)) {
+            return SURFACE;
+        }
+        return NavCell.water(cell) * 2 < agent.height16() ? SURFACE : SUBMERGED;
+    }
+
+    /** Whether the body is swimming when it is in {@code cell}, by its state there and what it can do. */
+    private boolean swimsIn(long cell) {
+        return waterState(cell, agent) == SURFACE && agent.can(NavAgent.SWIM);
+    }
+
+    /** The surface cell the water over {@code bottom} reaches up to — where a swimmer that enters low comes up. */
+    private int surfaceAbove(int bottom) {
+        long cell = cellOf(bottom);
+        int floor = floorOf(bottom);
+        int surfaceAt = floor + NavCell.water(cell) * 2;
+        int gx = columnX(bottom);
+        int gz = columnZ(bottom);
+        column(gx, gz, surfaceAt, floor + 1);
+        for (int c = colCount - 1; c >= 0; c--) {
+            long above = cellOf(colNode[c]);
+            if (NavCell.has(above, NavCell.NO_FLOOR) && NavCell.has(above, NavCell.SWIM)) {
+                return colNode[c];
+            }
+        }
+        return NONE;
+    }
+
+    // ---- the search ----
+
+    private void open(int node, int standing, float cost, int from, byte kind) {
+        int slot = node >>> 12;
+        int index = node & 0xFFF;
+        g[slot][index] = cost;
+        parent[slot][index] = from;
+        stand[slot][index] = standing;
+        reached[slot][index] = kind;
+        state[slot][index] = OPEN;
+        push(node, cost + estimate(node));
+    }
+
+    private void relax(int from, int to, byte kind, float cost, int standing) {
+        if (cost < 0f) {
+            return;
+        }
+        int slot = to >>> 12;
+        int index = to & 0xFFF;
+        byte seen = state[slot][index];
+        if (seen == CLOSED) {
+            return;
+        }
+        if (flood) {
+            // spreading for a random place: by distance, and never past the radius
+            double dx = columnX(to) + agent.footprint() / 2.0 - goalX;
+            double dz = columnZ(to) + agent.footprint() / 2.0 - goalZ;
+            if (dx * dx + dz * dz > floodRadius * floodRadius) {
+                return;
+            }
+            boolean across = columnX(from) != columnX(to) && columnZ(from) != columnZ(to);
+            cost = across ? SQRT2 : 1f;
+        }
+        float total = g[from >>> 12][from & 0xFFF] + cost;
+        if (total > costLimit || seen == OPEN && total >= g[slot][index]) {
+            return;
+        }
+        open(to, standing, total, from, kind);
+    }
+
+    private float estimate(int node) {
+        if (estimatePerBlock == 0f) {
+            return 0f;
+        }
+        double dx = Math.abs(columnX(node) + agent.footprint() / 2.0 - goalX);
+        double dz = Math.abs(columnZ(node) + agent.footprint() / 2.0 - goalZ);
+        double octile = Math.max(dx, dz) + (SQRT2 - 1) * Math.min(dx, dz);
+        return (float) (Math.max(0, octile - acceptReach) * estimatePerBlock);
+    }
+
+    private double distanceToGoal(int node) {
+        double dx = columnX(node) + agent.footprint() / 2.0 - goalX;
+        double dy = standOf(node) / 16.0 - goalY;
+        double dz = columnZ(node) + agent.footprint() / 2.0 - goalZ;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private void expand(int node) {
+        boolean east = side(node, 0, 1, 0);
+        boolean west = side(node, 1, -1, 0);
+        boolean south = side(node, 2, 0, 1);
+        boolean north = side(node, 3, 0, -1);
+        if (east && south) {
+            diagonal(node, 0, 2, 1, 1);
+        }
+        if (east && north) {
+            diagonal(node, 0, 3, 1, -1);
+        }
+        if (west && south) {
+            diagonal(node, 1, 2, -1, 1);
+        }
+        if (west && north) {
+            diagonal(node, 1, 3, -1, -1);
+        }
+        if (agent.footprint() == 1) {
+            climbVertically(node);
+        }
+    }
+
+    // ---- one side, a body a block wide ----
+
+    /**
+     * <b>The moves into the column at ({@code dx}, {@code dz})</b>, relaxed; true when one is a level walk (or a
+     * level swim), which is what a diagonal needs both sides to be.
+     */
+    private boolean side(int from, int side, int dx, int dz) {
+        sideKind[side] = 0;
+        if (agent.footprint() > 1) {
+            return bigSide(from, side, dx, dz);
+        }
+        long fromCell = cellOf(from);
+        if (doorway(fromCell, dx, dz, true) == BLOCKED) {
+            return false;
+        }
+        int standing = standOf(from);
+        int step = agent.step16();
+        int gx = columnX(from) + dx;
+        int gz = columnZ(from) + dz;
+        // down as far as a fall it takes — and a step down is a walk, whatever falls it takes
+        column(gx, gz, standing + Math.max(16 + step, agent.jump16()), standing - Math.max(agent.drop16(), step));
+        int walk = NONE;
+        int jump = NONE;
+        int hold = NONE;
+        for (int c = 0; c < colCount; c++) {
+            int node = colNode[c];
+            long cell = cellOf(node);
+            if (NavCell.has(cell, NavCell.NO_FLOOR) && NavCell.has(cell, NavCell.SWIM) && !agent.can(NavAgent.SWIM)) {
+                // a surface a body that does not swim sinks through, to what is under it
+                continue;
+            }
+            int rise = floorOf(node) - standing;
+            if (rise > step) {
+                if (rise <= 16 + step && waterState(cell, agent) == DRY && stairWalked(node, cell, rise, dx, dz)) {
+                    walk = node;
+                    break;
+                }
+                if (hold == NONE && rise <= 16 + step) {
+                    hold = node;
+                }
+                if (jump == NONE && rise <= agent.jump16()) {
+                    jump = node;
+                }
+                continue;
+            }
+            walk = node;
+            break;
+        }
+        boolean level = walk >= 0 && walkInto(from, side, walk, standing, dx, dz, fromCell);
+        boolean holding = NavCell.has(fromCell, NavCell.CLIMB | NavCell.SCAFFOLD);
+        if (holding) {
+            if (hold >= 0) {
+                climbOver(from, hold, standing, dx, dz, fromCell);
+            }
+        } else if (jump >= 0 && waterState(fromCell, agent) == DRY) {
+            jumpOnto(from, jump, standing, dx, dz, fromCell);
+        }
+        return level;
+    }
+
+    /** Whether a rise of more than a step onto {@code node} is walked, up a stair's front from this side. */
+    private boolean stairWalked(int node, long cell, int rise, int dx, int dz) {
+        int profile = NavCell.profile(cell);
+        if (profile == 0) {
+            return false;
+        }
+        NavEntryProfiles profiles = sectionOf(node).profiles();
+        int side = dx > 0 ? NavEntryProfiles.WEST : dx < 0 ? NavEntryProfiles.EAST
+                : dz > 0 ? NavEntryProfiles.NORTH : NavEntryProfiles.SOUTH;
+        int walked = Math.max(rise - profiles.entryLow(profile, side), profiles.maxInnerRise(profile, side));
+        return walked <= agent.step16();
+    }
+
+    /**
+     * Whether a descent of {@code drop} off {@code fromNode} along ({@code dx}, {@code dz}) is walked: a step, or
+     * down a stair's front — the way up it from this side, backwards (G2 review S9).
+     */
+    private boolean descentWalked(int fromNode, long fromCell, int drop, int dx, int dz, boolean diagonal) {
+        if (drop <= agent.step16()) {
+            return true;
+        }
+        int profile = NavCell.profile(fromCell);
+        if (profile == 0 || diagonal || drop > 16 + agent.step16()) {
+            return false;
+        }
+        NavEntryProfiles profiles = sectionOf(fromNode).profiles();
+        // leaving through the side a body walking the other way would come in by
+        int side = dx > 0 ? NavEntryProfiles.EAST : dx < 0 ? NavEntryProfiles.WEST
+                : dz > 0 ? NavEntryProfiles.SOUTH : NavEntryProfiles.NORTH;
+        int walked = Math.max(drop - profiles.entryLow(profile, side), profiles.maxInnerRise(profile, side));
+        return walked <= agent.step16();
+    }
+
+    /** The walk (or drop, or swim) into {@code target}; true when it is level enough for a diagonal. */
+    private boolean walkInto(int from, int side, int target, int standing, int dx, int dz, long fromCell) {
+        long cell = cellOf(target);
+        int floor = floorOf(target);
+        int rise = floor - standing;
+        int height = agent.height16();
+        // room for the body at the height it comes in at; none is a wall, whatever is under it
+        if (NavCell.headroom(cell) < Math.max(standing, floor) - floor + height) {
+            return false;
+        }
+        if (rise > 0 && NavCell.headroom(fromCell) < rise + height) {
+            return false;
+        }
+        int landing = target;
+        boolean swims;
+        switch (waterState(cell, agent)) {
+            case SURFACE -> {
+                if (agent.can(NavAgent.SWIM)) {
+                    swims = true;
+                } else if (!NavCell.has(cell, NavCell.NO_FLOOR) && agent.can(NavAgent.WALK_UNDERWATER)) {
+                    swims = false;
+                } else {
+                    return false;
+                }
+            }
+            case SUBMERGED -> {
+                if (agent.can(NavAgent.WALK_UNDERWATER)) {
+                    swims = false;
+                } else if (agent.can(NavAgent.SWIM)) {
+                    // in under the surface: a swimmer comes up at the top of this water
+                    landing = surfaceAbove(target);
+                    if (landing < 0 || NavCell.headroom(cellOf(landing)) < height) {
+                        return false;
+                    }
+                    swims = true;
+                } else {
+                    return false;
+                }
+            }
+            default -> swims = false;
+        }
+        boolean fromSwims = swimsIn(fromCell);
+        long landCell = cellOf(landing);
+        int landFloor = floorOf(landing);
+        byte kind;
+        if (swims) {
+            kind = NavPath.SWIM;
+        } else {
+            if (fromSwims && rise > SWIM_EXIT) {
+                return false;
+            }
+            if (rise > 0 || descentWalked(from, fromCell, -rise, dx, dz, false)) {
+                kind = NavPath.WALK;
+            } else if (-rise <= agent.drop16()) {
+                kind = NavPath.DROP;
+            } else {
+                return false;
+            }
+            if (NavCell.has(landCell, NavCell.NO_FLOOR)) {
+                // a rung with nothing under it is caught hold of
+                kind = NavPath.CLIMB;
+            }
+        }
+        int door = doorway(landCell, dx, dz, false);
+        if (door == BLOCKED) {
+            return false;
+        }
+        if (door == OPENS) {
+            if (kind != NavPath.WALK || Math.abs(rise) > agent.step16()) {
+                return false;
+            }
+            kind = NavPath.DOOR;
+        }
+        if (kind == NavPath.CLIMB && !agent.can(NavAgent.CLIMB)) {
+            return false;
+        }
+        // what it touches on the way: the ground it ends on, and on the way down whatever the fall passes
+        int reach = kind == NavPath.DROP ? standing - landFloor + height : height;
+        int area = areaOf(landCell, hazardOf(landing), reach);
+        int slow = slowOf(landCell, hazardOf(landing), reach);
+        float cost = cost(from, kind, false, landFloor - standing, area, slow, true);
+        relax(from, landing, kind, cost, landFloor);
+        boolean level = Math.abs(rise) <= agent.step16() && !NavCell.has(landCell, NavCell.NO_FLOOR | NavCell.DOOR)
+                && door == FREE && !NavCell.has(landCell, NavCell.GATE) && landing == target
+                && (kind == NavPath.WALK && !fromSwims || kind == NavPath.SWIM && fromSwims);
+        if (level) {
+            sideKind[side] = kind;
+            sideNode[side] = landing;
+            sideStand[side] = landFloor;
+            sideArea[side] = area;
+            sideSlow[side] = slow;
+        }
+        return level;
+    }
+
+    /** A jump onto {@code target}, more than a step up. */
+    private void jumpOnto(int from, int target, int standing, int dx, int dz, long fromCell) {
+        long cell = cellOf(target);
+        int floor = floorOf(target);
+        int rise = floor - standing;
+        int height = agent.height16();
+        if (NavCell.headroom(cell) < height || NavCell.headroom(fromCell) < rise + height) {
+            return;
+        }
+        int water = waterState(cell, agent);
+        if (water == SUBMERGED || water == SURFACE && !agent.can(NavAgent.SWIM)
+                && (NavCell.has(cell, NavCell.NO_FLOOR) || !agent.can(NavAgent.WALK_UNDERWATER))) {
+            return;
+        }
+        if (NavCell.has(cell, NavCell.NO_FLOOR) && !NavCell.has(cell, NavCell.SWIM) && !agent.can(NavAgent.CLIMB)) {
+            // a rung in mid-air is caught only by a body that climbs
+            return;
+        }
+        if (doorway(cell, dx, dz, false) != FREE) {
+            // a shut door is walked into and opened, never jumped at
+            return;
+        }
+        // the body rises through its own column first: what hangs there within the jump counts
+        int area = worse(areaOf(cell, hazardOf(target), height), areaOf(fromCell, hazardOf(from), rise + height));
+        int slow = Math.max(slowOf(cell, hazardOf(target), height), slowOf(fromCell, hazardOf(from), rise + height));
+        relax(from, target, NavPath.JUMP, cost(from, NavPath.JUMP, false, rise, area, slow, true), floor);
+    }
+
+    /** Holding a ladder, up it and over onto {@code target}: up to a block and a step up. */
+    private void climbOver(int from, int target, int standing, int dx, int dz, long fromCell) {
+        if (!agent.can(NavAgent.CLIMB)) {
+            return;
+        }
+        long cell = cellOf(target);
+        int floor = floorOf(target);
+        int rise = floor - standing;
+        int height = agent.height16();
+        if (NavCell.headroom(cell) < height || NavCell.headroom(fromCell) < rise + height
+                || waterState(cell, agent) != DRY || doorway(cell, dx, dz, false) != FREE) {
+            return;
+        }
+        int area = areaOf(cell, hazardOf(target), height);
+        int slow = slowOf(cell, hazardOf(target), height);
+        relax(from, target, NavPath.CLIMB, cost(from, NavPath.CLIMB, false, rise, area, slow, true), floor);
+    }
+
+    /**
+     * Whether a door or gate in {@code cell} lets this agent through along ({@code dx}, {@code dz}), and
+     * whether it must be opened first. Leaving a doorway, only the axis matters.
+     */
+    private int doorway(long cell, int dx, int dz, boolean leaving) {
+        boolean alongAxis = NavCell.has(cell, NavCell.AXIS_X) ? dz == 0 : dx == 0;
+        if (NavCell.has(cell, NavCell.DOOR)) {
+            if (!alongAxis) {
+                return BLOCKED;
+            }
+            if (leaving) {
+                return FREE;
+            }
+            if (NavCell.has(cell, NavCell.OPEN)) {
+                return agent.can(NavAgent.PASS_DOORS) ? FREE : BLOCKED;
+            }
+            return NavCell.has(cell, NavCell.BY_HAND) && agent.can(NavAgent.OPEN_DOORS)
+                    && agent.can(NavAgent.PASS_DOORS) ? OPENS : BLOCKED;
+        }
+        if (NavCell.has(cell, NavCell.GATE)) {
+            if (NavCell.has(cell, NavCell.OPEN)) {
+                return FREE;
+            }
+            if (!alongAxis) {
+                return BLOCKED;
+            }
+            return leaving ? FREE : agent.can(NavAgent.OPEN_GATES) ? OPENS : BLOCKED;
+        }
+        return FREE;
+    }
+
+    /** Up and down a ladder's column; and down into one from the cell standing on it. */
+    private void climbVertically(int node) {
+        if (!agent.can(NavAgent.CLIMB) || filter.excludes(NavQueryFilter.CLIMB)) {
+            return;
+        }
+        long cell = cellOf(node);
+        int gx = columnX(node);
+        int gz = columnZ(node);
+        int by = blockY(node);
+        int standing = standOf(node);
+        int height = agent.height16();
+        if (NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)) {
+            int up = cellAt(gx, by + 1, gz);
+            if (up >= 0) {
+                long above = cellOf(up);
+                if (NavCell.headroom(above) >= height && waterState(above, agent) == DRY) {
+                    int floor = floorOf(up);
+                    relax(node, up, NavPath.CLIMB, cost(node, NavPath.CLIMB, false, floor - standing,
+                            areaOf(above, hazardOf(up), height), slowOf(above, hazardOf(up), height), false), floor);
+                }
+            }
+        }
+        int down = cellAt(gx, by - 1, gz);
+        if (down >= 0) {
+            long below = cellOf(down);
+            if (NavCell.has(below, NavCell.CLIMB | NavCell.SCAFFOLD) && waterState(below, agent) == DRY) {
+                int floor = floorOf(down);
+                relax(node, down, NavPath.CLIMB, cost(node, NavPath.CLIMB, false, floor - standing,
+                        areaOf(below, hazardOf(down), height), slowOf(below, hazardOf(down), height), false), floor);
+            }
+        }
+    }
+
+    // ---- diagonals ----
+
+    /**
+     * <b>Between two level sides, the cell across the corner</b> — if it is as level, and the body has room
+     * over all four columns it crosses at the height of the highest of their floors, paying for the worst
+     * ground among the three it moves into (G2 review S13).
+     */
+    private void diagonal(int from, int a, int b, int dx, int dz) {
+        byte kind = sideKind[a];
+        if (kind != sideKind[b]) {
+            return;
+        }
+        if (agent.footprint() > 1) {
+            bigDiagonal(from, a, b, dx, dz, kind);
+            return;
+        }
+        long fromCell = cellOf(from);
+        int standing = standOf(from);
+        int step = agent.step16();
+        int gx = columnX(from) + dx;
+        int gz = columnZ(from) + dz;
+        column(gx, gz, standing + step, standing - step);
+        if (colCount == 0) {
+            return;
+        }
+        int target = colNode[0];
+        long cell = cellOf(target);
+        int floor = floorOf(target);
+        if (NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR | NavCell.CLIMB | NavCell.SCAFFOLD)
+                || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)
+                || swimsIn(cell) != (kind == NavPath.SWIM)
+                || kind == NavPath.WALK && waterState(cell, agent) != DRY && !agent.can(NavAgent.WALK_UNDERWATER)) {
+            return;
+        }
+        int height = agent.height16();
+        int top = Math.max(Math.max(standing, floor), Math.max(sideStand[a], sideStand[b]));
+        if (NavCell.headroom(fromCell) < top - standing + height || NavCell.headroom(cell) < top - floor + height
+                || NavCell.headroom(cellOf(sideNode[a])) < top - sideStand[a] + height
+                || NavCell.headroom(cellOf(sideNode[b])) < top - sideStand[b] + height) {
+            return;
+        }
+        int area = worse(areaOf(cell, hazardOf(target), height), worse(sideArea[a], sideArea[b]));
+        int slow = Math.max(slowOf(cell, hazardOf(target), height), Math.max(sideSlow[a], sideSlow[b]));
+        relax(from, target, kind, cost(from, kind, true, floor - standing, area, slow, true), floor);
+    }
+
+    // ---- big bodies ----
+
+    /** A big body's footprint: the cell under each of its columns, the highest floor, the worst ground. */
+    private static final class Footprint {
+        int[] node = new int[4];
+        int top;
+        int area;
+        int slow;
+        boolean swims;
+
+        /**
+         * Evaluates the footprint cornered at ({@code gx}, {@code gz}) for a body coming from standing height
+         * {@code from}: under each column the highest cell within {@code up} above and {@code down} below it;
+         * false when a column has none, a column's footing is more than a step below the highest, a column is
+         * no place for it (a rung, a doorway, a shut gate), it would be half in deep water, or a column has no
+         * room for it at the height it comes in at.
+         */
+        boolean evaluate(NavPathfinder search, int gx, int gz, int from, int up, int down) {
+            NavAgent agent = search.agent;
+            int k = agent.footprint();
+            if (node.length < k * k) {
+                node = new int[k * k];
+            }
+            top = Integer.MIN_VALUE;
+            for (int i = 0; i < k; i++) {
+                for (int j = 0; j < k; j++) {
+                    search.column(gx + i, gz + j, from + up, from - down);
+                    if (search.colCount == 0) {
+                        return false;
+                    }
+                    int cell = search.colNode[0];
+                    node[i * k + j] = cell;
+                    top = Math.max(top, search.floorOf(cell));
+                }
+            }
+            int height = agent.height16();
+            int wet = 0;
+            area = -1;
+            slow = 0;
+            for (int n = 0; n < k * k; n++) {
+                long cell = search.cellOf(node[n]);
+                int floor = search.floorOf(node[n]);
+                if (floor < top - agent.step16() || NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR)
+                        || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)
+                        || NavCell.headroom(cell) < Math.max(from, top) - floor + height) {
+                    return false;
+                }
+                int water = waterState(cell, agent);
+                if (water == SUBMERGED && !agent.can(NavAgent.WALK_UNDERWATER)) {
+                    return false;
+                }
+                if (water == SURFACE && agent.can(NavAgent.SWIM)) {
+                    wet++;
+                } else if (water == SURFACE && !agent.can(NavAgent.WALK_UNDERWATER)) {
+                    return false;
+                }
+                int hazard = search.hazardOf(node[n]);
+                area = n == 0 ? search.areaOf(cell, hazard, height) : search.worse(area, search.areaOf(cell, hazard, height));
+                slow = Math.max(slow, search.slowOf(cell, hazard, height));
+            }
+            if (wet != 0 && wet != k * k) {
+                return false;
+            }
+            swims = wet != 0;
+            return true;
+        }
+
+        /** Whether every column under it has room for a body {@code rise} higher than its own floor's top. */
+        boolean roomAbove(NavPathfinder search, int rise) {
+            int k = search.agent.footprint();
+            for (int n = 0; n < k * k; n++) {
+                if (NavCell.headroom(search.cellOf(node[n])) < top + rise - search.floorOf(node[n])
+                        + search.agent.height16()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    /** The moves of a big body into the footprint one column over; true when one is a level walk or swim. */
+    private boolean bigSide(int from, int side, int dx, int dz) {
+        int standing = standOf(from);
+        int step = agent.step16();
+        int fx = columnX(from);
+        int fz = columnZ(from);
+        if (!fromFoot.evaluate(this, fx, fz, standing, 0, step)) {
+            return false;
+        }
+        boolean fromSwims = fromFoot.swims;
+        boolean level = false;
+        if (toFoot.evaluate(this, fx + dx, fz + dz, standing, step, Math.max(agent.drop16(), step))) {
+            int rise = toFoot.top - standing;
+            byte kind;
+            if (toFoot.swims) {
+                kind = NavPath.SWIM;
+            } else if (fromSwims && rise > SWIM_EXIT) {
+                kind = 0;
+            } else if (-rise <= step) {
+                kind = NavPath.WALK;
+            } else {
+                kind = -rise <= agent.drop16() ? NavPath.DROP : 0;
+            }
+            if (kind != 0 && (rise <= 0 || fromFoot.roomAbove(this, rise))) {
+                int reach = kind == NavPath.DROP ? -rise + agent.height16() : agent.height16();
+                int area = toFoot.area;
+                int slow = toFoot.slow;
+                if (reach != agent.height16()) {
+                    area = worse(area, areaOf(cellOf(toFoot.node[0]), hazardOf(toFoot.node[0]), reach));
+                }
+                relax(from, toFoot.node[0], kind, cost(from, kind, false, rise, area, slow, true), toFoot.top);
+                if (rise == 0 && (kind == NavPath.WALK && !fromSwims || kind == NavPath.SWIM && fromSwims)) {
+                    level = true;
+                    sideKind[side] = kind;
+                    sideNode[side] = toFoot.node[0];
+                    sideStand[side] = toFoot.top;
+                    sideArea[side] = area;
+                    sideSlow[side] = slow;
+                }
+            }
+        }
+        if (!fromSwims && agent.jump16() > 0
+                && toFoot.evaluate(this, fx + dx, fz + dz, standing, agent.jump16(), 0)
+                && toFoot.top - standing > step && !toFoot.swims && fromFoot.roomAbove(this, toFoot.top - standing)) {
+            int rise = toFoot.top - standing;
+            relax(from, toFoot.node[0], NavPath.JUMP,
+                    cost(from, NavPath.JUMP, false, rise, toFoot.area, toFoot.slow, true), toFoot.top);
+        }
+        return level;
+    }
+
+    /** A big body's diagonal: everything level, so each footprint's own room is the room it needs. */
+    private void bigDiagonal(int from, int a, int b, int dx, int dz, byte kind) {
+        int standing = standOf(from);
+        if (sideStand[a] != standing || sideStand[b] != standing
+                || !toFoot.evaluate(this, columnX(from) + dx, columnZ(from) + dz, standing, agent.step16(),
+                agent.step16())
+                || toFoot.top != standing || toFoot.swims != (kind == NavPath.SWIM)) {
+            return;
+        }
+        int area = worse(toFoot.area, worse(sideArea[a], sideArea[b]));
+        int slow = Math.max(toFoot.slow, Math.max(sideSlow[a], sideSlow[b]));
+        relax(from, toFoot.node[0], kind, cost(from, kind, true, 0, area, slow, true), standing);
+    }
+
+    // ---- ground and cost ----
+
+    /**
+     * The ground of a cell for a body reaching {@code reach} sixteenths above its floor: the cell's own, or
+     * what hangs over its floor ({@link NavSection#hazard}) when the body reaches it — a cobweb at a man's head,
+     * which a chicken walks under; anything in the shaft a body falls down — whichever is worse.
+     */
+    static int areaFor(long cell, int hazard, int reach) {
+        int area = NavCell.area(cell);
+        if (hazard != 0 && NavCell.hazardHeight(hazard) < reach) {
+            int over = NavCell.hazardArea(hazard);
+            if (NavSectionBuilder.rank(over) > NavSectionBuilder.rank(area)) {
+                area = over;
+            }
+        }
+        return area;
+    }
+
+    /** How much a cell holds a body back, the same way: the cell's own, or what the body reaches. */
+    static int slowFor(long cell, int hazard, int reach) {
+        int slow = NavCell.slow(cell);
+        if (hazard != 0 && NavCell.hazardHeight(hazard) < reach) {
+            slow = Math.max(slow, NavCell.hazardSlow(hazard));
+        }
+        return slow;
+    }
+
+    private int areaOf(long cell, int hazard, int reach) {
+        return areaFor(cell, hazard, reach);
+    }
+
+    private int slowOf(long cell, int hazard, int reach) {
+        return slowFor(cell, hazard, reach);
+    }
+
+    /** The worse of two grounds by this filter: one it excludes, else the dearer. */
+    private int worse(int a, int b) {
+        if (a < 0) {
+            return b;
+        }
+        float costA = filter.cost(a);
+        float costB = filter.cost(b);
+        if (costA < 0f) {
+            return a;
+        }
+        if (costB < 0f) {
+            return b;
+        }
+        return costB > costA ? b : a;
+    }
+
+    /**
+     * <b>What a move costs</b>, in ticks: its time (doc 50 §5.2's table), times its ground's multiplier and the
+     * move's own slot's; the slot's entering cost when the kind of move changes, the ground's when the ground
+     * does (Unreal charges entering only on a change, {@code DetourNavMeshQuery.h}: G2 review S14) — or −1 when
+     * the filter excludes either.
+     *
+     * @param rise       sixteenths, the move's change of standing height
+     * @param horizontal whether it crosses into another column (a climb straight up does not)
+     */
+    private float cost(int from, byte kind, boolean diagonal, int rise, int area, int slow, boolean horizontal) {
+        float areaCost = filter.cost(area);
+        if (areaCost < 0f) {
+            return -1f;
+        }
+        float distance = diagonal ? SQRT2 : 1f;
+        float slowFactor = 1f / Math.max(0.05f, 1f - slow / 64f);
+        float time;
+        int slot;
+        switch (kind) {
+            case NavPath.JUMP -> {
+                time = distance * walkTicks * slowFactor + JUMP_EXTRA;
+                slot = NavQueryFilter.JUMP;
+            }
+            case NavPath.DROP -> {
+                // a web the fall passes through catches the body, as one underfoot does
+                float blocks = -rise / 16f;
+                time = (distance * walkTicks + (float) Math.sqrt(2f * blocks / GRAVITY) * 20f) * slowFactor;
+                slot = NavQueryFilter.DROP;
+            }
+            case NavPath.CLIMB -> {
+                float blocks = Math.max(1f, Math.abs(rise) / 16f);
+                time = blocks * 20f / Math.max(0.01f, rise >= 0 ? agent.climbUpSpeed() : agent.climbDownSpeed());
+                if (horizontal) {
+                    time += distance * walkTicks;
+                }
+                slot = NavQueryFilter.CLIMB;
+            }
+            case NavPath.SWIM -> {
+                time = distance * swimTicks * slowFactor;
+                slot = NavQueryFilter.SWIM;
+            }
+            case NavPath.DOOR -> {
+                time = distance * walkTicks * slowFactor + DOOR_EXTRA;
+                slot = NavQueryFilter.DOOR;
+            }
+            default -> {
+                time = distance * walkTicks * slowFactor;
+                slot = -1;
+            }
+        }
+        float total = time * areaCost;
+        if (slot >= 0) {
+            float moveCost = filter.cost(slot);
+            if (moveCost < 0f) {
+                return -1f;
+            }
+            total *= moveCost;
+            if (reached[from >>> 12][from & 0xFFF] != kind) {
+                total += filter.entering(slot);
+            }
+        }
+        if (areaFor(cellOf(from), hazardOf(from), agent.height16()) != area) {
+            total += filter.entering(area);
+        }
+        return total;
+    }
+
+    // ---- the path ----
+
+    private NavPath path(int end, boolean partial, int expanded) {
+        int length = 0;
+        for (int node = end; node != NONE; node = parent[node >>> 12][node & 0xFFF]) {
+            length++;
+        }
+        double[] points = new double[length * 3];
+        byte[] kinds = new byte[length];
+        float[] costs = new float[length];
+        LongLinkedOpenHashSet sections = new LongLinkedOpenHashSet();
+        double half = agent.footprint() / 2.0;
+        int i = length - 1;
+        for (int node = end; node != NONE; node = parent[node >>> 12][node & 0xFFF], i--) {
+            int slot = node >>> 12;
+            int index = node & 0xFFF;
+            points[i * 3] = columnX(node) + half;
+            points[i * 3 + 1] = stand[slot][index] / 16.0;
+            points[i * 3 + 2] = columnZ(node) + half;
+            kinds[i] = reached[slot][index];
+            costs[i] = g[slot][index];
+            sections.add(sectionOf(node).key());
+        }
+        long[] keys = sections.toLongArray();
+        long[] versions = new long[keys.length];
+        for (int k = 0; k < keys.length; k++) {
+            versions[k] = sectionOf[slots.get(keys[k])].version();
+        }
+        return new NavPath(points, kinds, costs, partial, expanded, keys, versions);
+    }
+
+    // ---- the open list: a binary heap, stale entries skipped when popped ----
+
+    private void push(int node, float key) {
+        if (heapSize == heapNode.length) {
+            heapNode = Arrays.copyOf(heapNode, heapSize * 2);
+            heapKey = Arrays.copyOf(heapKey, heapSize * 2);
+        }
+        int i = heapSize++;
+        while (i > 0) {
+            int up = (i - 1) >>> 1;
+            if (heapKey[up] <= key) {
+                break;
+            }
+            heapNode[i] = heapNode[up];
+            heapKey[i] = heapKey[up];
+            i = up;
+        }
+        heapNode[i] = node;
+        heapKey[i] = key;
+    }
+
+    private int pop() {
+        int top = heapNode[0];
+        int lastNode = heapNode[--heapSize];
+        float lastKey = heapKey[heapSize];
+        int i = 0;
+        while (true) {
+            int child = 2 * i + 1;
+            if (child >= heapSize) {
+                break;
+            }
+            if (child + 1 < heapSize && heapKey[child + 1] < heapKey[child]) {
+                child++;
+            }
+            if (heapKey[child] >= lastKey) {
+                break;
+            }
+            heapNode[i] = heapNode[child];
+            heapKey[i] = heapKey[child];
+            i = child;
+        }
+        heapNode[i] = lastNode;
+        heapKey[i] = lastKey;
+        return top;
+    }
+}

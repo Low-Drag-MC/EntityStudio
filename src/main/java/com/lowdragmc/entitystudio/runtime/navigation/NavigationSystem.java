@@ -1,9 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
+import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
+import com.lowdragmc.entitystudio.core.navigation.NavLocation;
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
+import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
+import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMaps;
@@ -23,13 +32,18 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.random.RandomGenerator;
 
 /**
  * <b>One level's ground navigation data</b> — Unreal's {@code UNavigationSystemV1} for the part that
@@ -84,7 +98,6 @@ public final class NavigationSystem {
     private static final int MAX_IN_FLIGHT = 256;
     /** Half a section's diagonal: a section is in range when any of it could be. */
     private static final double SECTION_RADIUS = Math.sqrt(3 * 8 * 8);
-    private static final int PRIORITY_BUILD = 1000;
     private static final int TIMINGS = 512;
     /**
      * Dirty sections wait in bands of 16 blocks' distance from the nearest invoker, nearest band first — not
@@ -98,7 +111,12 @@ public final class NavigationSystem {
     private static final Map<Level, NavigationSystem> SYSTEMS = new ConcurrentHashMap<>();
 
     private final ServerLevel level;
+    private final int minSection;
+    private final int maxSection;
     private final LoadedLevelReader reader;
+    private final NavSectionSource searchSource = this::searchSection;
+    /** The level unloaded: nothing more is asked or answered. */
+    private volatile boolean closed;
     private final Long2ObjectOpenHashMap<Entry> entries = new Long2ObjectOpenHashMap<>();
     private final LongLinkedOpenHashSet[] bands = new LongLinkedOpenHashSet[BANDS];
     private int dirtyCount;
@@ -149,6 +167,8 @@ public final class NavigationSystem {
 
     private NavigationSystem(ServerLevel level) {
         this.level = level;
+        this.minSection = level.getMinSection();
+        this.maxSection = level.getMaxSection();
         this.reader = new LoadedLevelReader(level);
         for (int i = 0; i < BANDS; i++) {
             bands[i] = new LongLinkedOpenHashSet();
@@ -161,8 +181,20 @@ public final class NavigationSystem {
     /**
      * This level's navigation, made on first use. Made for every server level as it loads
      * ({@code NavigationEvents}), before any of its chunks are — one made later would not know them.
+     *
+     * <p>⚠️ A level the server no longer has (it unloaded) gets a closed navigation that answers nothing, and is
+     * not kept: one kept would hold the dead level until the server stops (G2 review R7).
      */
     public static NavigationSystem of(ServerLevel level) {
+        NavigationSystem system = SYSTEMS.get(level);
+        if (system != null) {
+            return system;
+        }
+        if (level.getServer().getLevel(level.dimension()) != level) {
+            NavigationSystem gone = new NavigationSystem(level);
+            gone.closed = true;
+            return gone;
+        }
         return SYSTEMS.computeIfAbsent(level, l -> new NavigationSystem((ServerLevel) l));
     }
 
@@ -515,6 +547,7 @@ public final class NavigationSystem {
     /** Once per level tick, on the server thread. */
     void tick() {
         long start = System.nanoTime();
+        callbackNanos = 0;
         Long elsewhere;
         while ((elsewhere = changedElsewhere.poll()) != null) {
             changedAt(BlockPos.getX(elsewhere), BlockPos.getY(elsewhere), BlockPos.getZ(elsewhere));
@@ -529,8 +562,282 @@ public final class NavigationSystem {
             rangeCountdown = RANGE_PERIOD_TICKS;
             rangeStale = false;
         }
-        schedule(table);
-        lastTickNanos = System.nanoTime() - start;
+        // one budget for the server thread's own navigation work — queries run here first, then copies
+        long deadline = System.nanoTime() + ESServerConfig.navigationBudgetNanos();
+        answer(deadline);
+        schedule(table, deadline);
+        lastTickNanos = System.nanoTime() - start - callbackNanos;
+    }
+
+    // ---- questions (G2) ----
+
+    /**
+     * <b>The answer to a {@link #findPathAsync}</b> — Unreal's {@code FNavPathQueryDelegate}: the query's id and
+     * what the search found. Called on the server thread.
+     */
+    @FunctionalInterface
+    public interface PathQueryListener {
+        void onPathFound(long queryId, NavPathfinder.Result result);
+    }
+
+    /** What {@link #findPathAsync} answers when it asked nothing — Unreal's {@code INVALID_NAVQUERYID}. */
+    public static final long INVALID_QUERY = 0;
+    /** Query ids, for every level at once: an id is never reused, and never another level's. */
+    private static final AtomicLong QUERY_IDS = new AtomicLong();
+
+    private static final int PENDING = 0;
+    private static final int RUNNING = 1;
+    private static final int ABORTED = 2;
+
+    /** One {@link #findPathAsync} in flight. */
+    private static final class PathQuery {
+        final long id;
+        final NavPathQuery query;
+        final PathQueryListener listener;
+        /** The server tick it was asked in: its answer is given in a later one. */
+        final int askedTick;
+        /** Pending until a worker takes it; aborted, it never runs and is never answered. */
+        final AtomicInteger phase = new AtomicInteger(PENDING);
+        @Nullable
+        NavPathfinder.Result result;
+        long nanos;
+
+        PathQuery(long id, NavPathQuery query, PathQueryListener listener, int askedTick) {
+            this.id = id;
+            this.query = query;
+            this.listener = listener;
+            this.askedTick = askedTick;
+        }
+    }
+
+    /** Asked and not yet answered. Server thread. */
+    private final Long2ObjectOpenHashMap<PathQuery> queries = new Long2ObjectOpenHashMap<>();
+    /** Answered on a worker, waiting for the server thread. */
+    private final ConcurrentLinkedQueue<PathQuery> answered = new ConcurrentLinkedQueue<>();
+    /** Answered, but asked in the tick that is answering: given out in the next one. Server thread. */
+    private final ArrayDeque<PathQuery> held = new ArrayDeque<>();
+    /** Queries with no worker to run them: run here, inside the tick's budget. */
+    private final ArrayDeque<PathQuery> inlineQueries = new ArrayDeque<>();
+    private long queriesAnswered;
+    private long queryNodes;
+    private final long[] queryTimings = new long[TIMINGS];
+    private long queryTimingCount;
+    private long callbackNanos;
+
+    /**
+     * <b>Finds a path now, on the calling thread</b> — Unreal's {@code FindPathSync}, straightened. Any thread:
+     * it reads published sections only, and each thread searches with its own scratch. A level whose
+     * navigation is gone answers {@link NavPathfinder.Status#ERROR}.
+     */
+    public NavPathfinder.Result findPathSync(NavPathQuery query) {
+        if (closed) {
+            return NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
+        }
+        NavPathfinder.Result raw = NavWorkers.pathfinder().find(searchSource, query);
+        if (raw.path() == null) {
+            return raw;
+        }
+        NavPath straight = NavWorkers.smoother().smooth(searchSource, query.agent(), query.filter(), raw.path());
+        return new NavPathfinder.Result(raw.status(), straight, raw.metUnknown());
+    }
+
+    /** <b>Whether a path to the goal exists</b> — Unreal's {@code TestPathSync}: the search, no path. Any thread. */
+    public boolean testPathSync(NavPathQuery query) {
+        return !closed && NavWorkers.pathfinder().testPath(searchSource, query);
+    }
+
+    /** How long the path to the goal is, in blocks — Unreal's {@code GetPathLength}; empty unless it reaches it. */
+    public OptionalDouble pathLength(NavPathQuery query) {
+        NavPathfinder.Result result = findPathSync(query);
+        return result.status() == NavPathfinder.Status.SUCCESS
+                ? OptionalDouble.of(result.path().length()) : OptionalDouble.empty();
+    }
+
+    /** What the path to the goal costs, in ticks — Unreal's {@code GetPathCost}; empty unless it reaches it. */
+    public OptionalDouble pathCost(NavPathQuery query) {
+        NavPathfinder.Result result = findPathSync(query);
+        return result.status() == NavPathfinder.Status.SUCCESS
+                ? OptionalDouble.of(result.path().cost()) : OptionalDouble.empty();
+    }
+
+    /**
+     * <b>Finds a path on a worker</b> — Unreal's {@code FindPathAsync}: {@code listener} is called on the server
+     * thread, in a later server tick than this one, with the query's id and what {@link #findPathSync} would
+     * have answered — never in the tick that asked, so a listener that asks again is answered a tick later
+     * again, not in a loop (G2 review R1). Unless aborted before it started; a level that unloads answers what
+     * it had not with {@link NavPathfinder.Status#ERROR} (Unreal, nav data gone). Server thread.
+     *
+     * <p>Queries and section builds share the workers by the tick they were handed in: what one tick hands out
+     * runs before the next tick's, queries first within a tick (G2 review R5) — a stream of queries cannot
+     * starve the sections they wait for.
+     *
+     * @return the query's id, unique across levels; {@link #INVALID_QUERY} when this level's navigation is gone
+     */
+    public long findPathAsync(NavPathQuery query, PathQueryListener listener) {
+        requireServerThread();
+        if (closed) {
+            return INVALID_QUERY;
+        }
+        int tick = level.getServer().getTickCount();
+        PathQuery asked = new PathQuery(QUERY_IDS.incrementAndGet(), query, listener, tick);
+        queries.put(asked.id, asked);
+        if (!NavWorkers.submit(NavWorkers.queryPriority(tick), () -> run(asked))) {
+            inlineQueries.add(asked);
+        }
+        return asked.id;
+    }
+
+    /**
+     * <b>Withdraws a query that has not started</b> — Unreal's {@code AbortAsyncFindPathRequest}, which removes a
+     * query still waiting to be handed to its task: it then never runs and is never answered. One already
+     * running is answered as usual — the listener has the id to tell it from a newer one. Server thread.
+     */
+    public void abortAsyncFindPath(long id) {
+        requireServerThread();
+        PathQuery query = queries.get(id);
+        if (query != null && query.phase.compareAndSet(PENDING, ABORTED)) {
+            queries.remove(id);
+        }
+    }
+
+    /** How many path queries are asked and not yet answered. */
+    public int pendingQueries() {
+        return queries.size();
+    }
+
+    /** On a worker (or inline): runs, and hands the query back — unless it was withdrawn first. */
+    private void run(PathQuery query) {
+        if (!query.phase.compareAndSet(PENDING, RUNNING)) {
+            return;
+        }
+        long begin = System.nanoTime();
+        try {
+            query.result = findPathSync(query.query);
+        } catch (RuntimeException e) {
+            WarnOnce.warn("nav-query-" + e.getClass().getName(), "[es] a navigation path query failed: {}", e.toString());
+            query.result = NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
+        } finally {
+            query.nanos = System.nanoTime() - begin;
+            answered.add(query);
+        }
+    }
+
+    /**
+     * <b>The answers to their askers</b>, on the server thread: first the queries without a worker, asked in an
+     * earlier tick, within the budget (at least one); then every answer that came back for a query asked
+     * before this tick — taken out of the queue first, so what a listener asks now waits for the next tick.
+     */
+    private void answer(long deadline) {
+        int now = level.getServer().getTickCount();
+        boolean first = true;
+        while (!inlineQueries.isEmpty() && inlineQueries.peek().askedTick < now
+                && (first || System.nanoTime() < deadline)) {
+            first = false;
+            run(inlineQueries.poll());
+        }
+        PathQuery query;
+        while ((query = answered.poll()) != null) {
+            held.add(query);
+        }
+        for (int i = held.size(); i > 0; i--) {
+            query = held.poll();
+            if (query.askedTick >= now) {
+                held.add(query);
+                continue;
+            }
+            if (queries.remove(query.id) == null) {
+                continue;
+            }
+            NavPathfinder.Result result = query.result;
+            queriesAnswered++;
+            queryTimings[(int) (queryTimingCount++ % TIMINGS)] = query.nanos;
+            if (result.path() != null) {
+                queryNodes += result.path().explored();
+            }
+            deliver(query, result);
+        }
+    }
+
+    private void deliver(PathQuery query, NavPathfinder.Result result) {
+        long begin = System.nanoTime();
+        try {
+            query.listener.onPathFound(query.id, result);
+        } catch (RuntimeException e) {
+            WarnOnce.warn("nav-query-listener-" + e.getClass().getName(),
+                    "[es] a navigation path query's listener threw: {}", e.toString());
+        } finally {
+            callbackNanos += System.nanoTime() - begin;
+        }
+    }
+
+    private void requireServerThread() {
+        if (!level.getServer().isSameThread()) {
+            throw new IllegalStateException("asynchronous navigation queries are asked and withdrawn on the server"
+                    + " thread; findPathSync answers on any");
+        }
+    }
+
+    /**
+     * <b>The place nearest {@code point} where this agent can be</b> — Unreal's {@code ProjectPointToNavigation}:
+     * in a column overlapping {@code extentXZ} blocks across, within {@code extentY} up or down, with room for
+     * the body and ground {@code filter} allows; the body's centre on that cell. Null when there is none, or
+     * none built. Any thread.
+     */
+    @Nullable
+    public NavLocation projectPoint(NavAgent agent, NavQueryFilter filter, Vec3 point, double extentXZ,
+                                    double extentY) {
+        return closed ? null : NavWorkers.pathfinder().projectPoint(searchSource, agent, filter, point.x, point.y,
+                point.z, extentXZ, extentY);
+    }
+
+    /**
+     * <b>A random place this agent can walk to from {@code origin}</b> within {@code radius} blocks across —
+     * Unreal's {@code GetRandomReachablePointInRadius}; every place on the ground reachable within it as likely
+     * as any other, as far as the filter's node budget reaches. Null when the origin stands on nothing. Any
+     * thread — {@code random} is the caller's, and must be its thread's.
+     */
+    @Nullable
+    public NavLocation randomReachablePoint(NavAgent agent, NavQueryFilter filter, Vec3 origin, double radius,
+                                            RandomGenerator random) {
+        return closed ? null : NavWorkers.pathfinder().randomReachable(searchSource, agent, filter, origin.x,
+                origin.y, origin.z, radius, random);
+    }
+
+    /**
+     * <b>A random place on the navigation data within {@code radius} blocks</b> of {@code origin}, reachable from
+     * it or not — Unreal's {@code GetRandomPointInNavigableRadius}. Any thread.
+     */
+    @Nullable
+    public NavLocation randomPointInNavigableRadius(NavAgent agent, NavQueryFilter filter, Vec3 origin,
+                                                    double radius, RandomGenerator random) {
+        return closed ? null : NavWorkers.pathfinder().randomNavigable(searchSource, agent, filter, origin.x,
+                origin.y, origin.z, radius, random);
+    }
+
+    /**
+     * <b>Whether this agent walks straight from {@code from} to {@code to}</b> — Unreal's
+     * {@code NavigationRaycast}: from where {@code from} is, its height put on the floor under it (a block up
+     * or down); a hit says where the body was stopped. No floor under {@code from}, or no room there, is a hit
+     * there. Any thread.
+     */
+    public NavPathSmoother.Raycast raycast(NavAgent agent, NavQueryFilter filter, Vec3 from, Vec3 to) {
+        NavLocation at = projectPoint(agent, filter, from, 0, 1.0);
+        if (at == null) {
+            return new NavPathSmoother.Raycast(true, from.x, from.y, from.z);
+        }
+        return NavWorkers.smoother().raycast(searchSource, agent, filter, from.x, at.y(), from.z, to.x, to.z);
+    }
+
+    /**
+     * The sections a search reads: the published ones, and nothing at all above the world's height or below
+     * its floor — a section there is never built, and is no unknown either.
+     */
+    @Nullable
+    private NavSection searchSection(int sx, int sy, int sz) {
+        if (sy < minSection || sy >= maxSection) {
+            return NavSection.empty(sx, sy, sz, 0, 0);
+        }
+        return published.get(NavSection.key(sx, sy, sz));
     }
 
     private void drain(NavBlockTable table) {
@@ -638,27 +945,26 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Copies and hands out the dirty sections</b>, nearest band first, until the server-thread budget is
-     * spent or enough builds are out — and at least one a tick, so a tick spent elsewhere does not stop
-     * them. The budget is this loop's own: draining and the range are not charged to it.
+     * <b>Copies and hands out the dirty sections</b>, nearest band first, until {@code deadline} (the tick's
+     * navigation budget, which inline queries spent first) or enough builds are out — and at least one a
+     * tick, so a tick spent elsewhere does not stop them. Draining and the range are not charged to it.
      *
      * <p>A section the live palettes already say is empty is published as such here, with no copy and no
      * worker — most of a world is sky or stone.
      */
-    private void schedule(NavBlockTable table) {
+    private void schedule(NavBlockTable table, long deadline) {
         if (dirtyCount == 0 || inFlight >= MAX_IN_FLIGHT) {
             lastCopies = 0;
             return;
         }
-        long budget = ESServerConfig.navigationBudgetNanos();
         boolean inline = NavWorkers.threads() <= 0;
-        long start = System.nanoTime();
+        long priority = NavWorkers.buildPriority(level.getServer().getTickCount());
         boolean first = true;
         NavSnapshot.Copies copies = new NavSnapshot.Copies(level, reader, dynamicSections);
         bands:
         for (LongLinkedOpenHashSet band : bands) {
             while (!band.isEmpty()) {
-                if (inFlight >= MAX_IN_FLIGHT || !first && System.nanoTime() - start > budget) {
+                if (inFlight >= MAX_IN_FLIGHT || !first && System.nanoTime() > deadline) {
                     break bands;
                 }
                 first = false;
@@ -681,11 +987,12 @@ public final class NavigationSystem {
                     empties++;
                     continue;
                 }
-                NavSnapshot snapshot = NavSnapshot.take(sx, sy, sz, entry.version, table.generation(), copies);
+                NavSnapshot snapshot = NavSnapshot.take(sx, sy, sz, entry.version, table.generation(),
+                        table.profiles(), copies);
                 entry.inFlight = true;
                 inFlight++;
                 Runnable work = () -> build(entry, snapshot);
-                if (inline || !NavWorkers.submit(PRIORITY_BUILD + (int) Math.min(entry.distance, 10_000), work)) {
+                if (inline || !NavWorkers.submit(priority, work)) {
                     work.run();
                 }
             }
@@ -715,7 +1022,17 @@ public final class NavigationSystem {
         }
     }
 
+    /**
+     * The level unloaded: everything goes, and every query still waiting is answered
+     * {@link NavPathfinder.Status#ERROR} — Unreal answers an asynchronous query whose navigation data is gone
+     * with {@code ENavigationQueryResult::Error} (G2 review R7). Server thread.
+     */
     private void clear() {
+        closed = true;
+        for (PathQuery query : List.copyOf(queries.values())) {
+            query.phase.set(ABORTED);
+            deliver(query, NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false));
+        }
         for (Entry entry : entries.values()) {
             entry.dropped = true;
         }
@@ -730,6 +1047,10 @@ public final class NavigationSystem {
         accessibleChunks.clear();
         dynamicSections.clear();
         inFlight = 0;
+        queries.clear();
+        answered.clear();
+        held.clear();
+        inlineQueries.clear();
     }
 
     // ---- what it costs ----
@@ -748,11 +1069,13 @@ public final class NavigationSystem {
     public Measured measure(int sx, int sy, int sz, int iterations) {
         NavBlockTable table = NavBlockTable.current();
         int generation = table == null ? 0 : table.generation();
+        NavEntryProfiles profiles = table == null ? NavEntryProfiles.flatOnly() : table.profiles();
         LongOpenHashSet scratch = new LongOpenHashSet();
         NavSnapshot snapshot = null;
         long start = System.nanoTime();
         for (int i = 0; i < iterations; i++) {
-            snapshot = NavSnapshot.take(sx, sy, sz, 0, generation, new NavSnapshot.Copies(level, reader, scratch));
+            snapshot = NavSnapshot.take(sx, sy, sz, 0, generation, profiles,
+                    new NavSnapshot.Copies(level, reader, scratch));
         }
         long copy = (System.nanoTime() - start) / iterations;
         NavSection section = null;
@@ -764,10 +1087,14 @@ public final class NavigationSystem {
         return new Measured(section, copy, build);
     }
 
-    /** What {@code /es nav stats} prints. */
+    /**
+     * What {@code /es nav stats} prints. {@code lastTickNanos} is navigation's own server-thread time, without
+     * the query listeners it called.
+     */
     public record Stats(int invokers, int tracked, int published, int withCells, int cells, int dirty, int inFlight,
                         long builds, long empties, long discarded, long failed, long changesSeen, long buildP50Nanos,
-                        long buildP99Nanos, long memoryBytes, long lastTickNanos, long lastCopies) {
+                        long buildP99Nanos, long memoryBytes, long lastTickNanos, long lastCopies,
+                        long queries, int pendingQueries, long queryP50Nanos, long queryP99Nanos, long queryNodes) {
     }
 
     public Stats stats() {
@@ -781,12 +1108,19 @@ public final class NavigationSystem {
                 cells += section.size();
             }
         }
-        int samples = (int) Math.min(timingCount, TIMINGS);
-        long[] sorted = Arrays.copyOf(buildTimings, samples);
-        Arrays.sort(sorted);
-        long p50 = samples == 0 ? 0 : sorted[samples / 2];
-        long p99 = samples == 0 ? 0 : sorted[Math.min(samples - 1, (int) (samples * 0.99))];
+        long[] build = percentiles(buildTimings, timingCount);
+        long[] query = percentiles(queryTimings, queryTimingCount);
         return new Stats(invokers.size(), entries.size(), published.size(), withCells, cells, dirtyCount, inFlight,
-                builds, empties, discarded, failed, changesSeen, p50, p99, memory, lastTickNanos, lastCopies);
+                builds, empties, discarded, failed, changesSeen, build[0], build[1], memory, lastTickNanos, lastCopies,
+                queriesAnswered, queries.size(), query[0], query[1], queryNodes);
+    }
+
+    /** The p50 and p99 of the last {@link #TIMINGS} of {@code count} timings. */
+    private static long[] percentiles(long[] timings, long count) {
+        int samples = (int) Math.min(count, TIMINGS);
+        long[] sorted = Arrays.copyOf(timings, samples);
+        Arrays.sort(sorted);
+        return new long[]{samples == 0 ? 0 : sorted[samples / 2],
+                samples == 0 ? 0 : sorted[Math.min(samples - 1, (int) (samples * 0.99))]};
     }
 }

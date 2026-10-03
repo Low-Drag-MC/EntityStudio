@@ -63,8 +63,10 @@ public final class NavSectionBuilder {
      *
      * @param version    the change clock the copy was taken at
      * @param generation the block table the infos came from
+     * @param profiles   that table's entry profiles, which the infos' profile indices are into
      */
-    public NavSection build(int sx, int sy, int sz, long version, int generation, NavBlockSource src) {
+    public NavSection build(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
+                            NavBlockSource src) {
         int count = 0;
         boolean anyHazard = false;
         for (int lz = 0; lz < 16; lz++) {
@@ -89,7 +91,7 @@ public final class NavSectionBuilder {
         if (count == 0) {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
-        return new NavSection(sx, sy, sz, version, generation, Arrays.copyOf(cells, count), columns.clone(),
+        return new NavSection(sx, sy, sz, version, generation, profiles, Arrays.copyOf(cells, count), columns.clone(),
                 anyHazard ? Arrays.copyOf(hazards, count) : null);
     }
 

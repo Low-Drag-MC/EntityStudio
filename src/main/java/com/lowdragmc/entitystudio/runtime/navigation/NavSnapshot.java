@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockSource;
+import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
@@ -45,6 +46,7 @@ final class NavSnapshot implements NavBlockSource {
     final int sz;
     final long version;
     final int generation;
+    private final NavEntryProfiles profiles;
 
     @SuppressWarnings("unchecked")
     private final PalettedContainer<BlockState>[] containers = new PalettedContainer[27];
@@ -52,21 +54,24 @@ final class NavSnapshot implements NavBlockSource {
     /** Per neighbour, its dynamic positions worked out (by index within it), or null when it has none. */
     private final Int2LongOpenHashMap[] dynamic = new Int2LongOpenHashMap[27];
 
-    private NavSnapshot(int sx, int sy, int sz, long version, int generation) {
+    private NavSnapshot(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles) {
         this.sx = sx;
         this.sy = sy;
         this.sz = sz;
         this.version = version;
         this.generation = generation;
+        this.profiles = profiles;
     }
 
     /**
      * <b>Copies section ({@code sx}, {@code sy}, {@code sz}) and its neighbours</b>, sharing copies through
      * {@code copies} with every other snapshot taken in the same tick — most of a neighbourhood is
-     * somebody else's neighbourhood too.
+     * somebody else's neighbourhood too. {@code generation} and {@code profiles} are the block table's whose
+     * infos the copies read.
      */
-    static NavSnapshot take(int sx, int sy, int sz, long version, int generation, Copies copies) {
-        NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation);
+    static NavSnapshot take(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
+                            Copies copies) {
+        NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation, profiles);
         for (int dy = -1; dy <= 1; dy++) {
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dx = -1; dx <= 1; dx++) {
@@ -132,7 +137,7 @@ final class NavSnapshot implements NavBlockSource {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
         window.fill(this);
-        return builder.build(sx, sy, sz, version, generation, window);
+        return builder.build(sx, sy, sz, version, generation, profiles, window);
     }
 
     /**

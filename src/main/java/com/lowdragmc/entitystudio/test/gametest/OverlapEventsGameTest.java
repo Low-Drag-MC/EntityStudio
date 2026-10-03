@@ -173,9 +173,22 @@ public final class OverlapEventsGameTest {
         }
     }
 
-    private static boolean unavailable(GameTestHelper helper) {
+    /**
+     * Whether the test cannot run now: no collision backend (it passes), or its chunks do not take entities
+     * yet ({@code again} — the test itself — runs a tick later instead).
+     *
+     * <p>⚠️ These tests spawn their pigs and tick them by hand in their first tick, around a one-block
+     * structure. A batch is laid out on fresh chunks further along the grid each time, and a pig in a chunk
+     * that does not tick entities yet is in no lookup and no scan: "expected [T+…], got []" (2026-10-03, after
+     * a new batch ahead of this one moved where it lands — see {@code ESGameTestHelpers.sceneEntitiesTick}).
+     */
+    private static boolean unavailable(GameTestHelper helper, Runnable again) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
+            return true;
+        }
+        if (!ESGameTestHelpers.sceneEntitiesTick(helper)) {
+            helper.runAfterDelay(1, again);
             return true;
         }
         return false;
@@ -190,10 +203,10 @@ public final class OverlapEventsGameTest {
      * send every pair twice, and one that recorded the pair on the noticing side only would have the
      * other side begin it again the next tick.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void bothVolumesOfAPairHearItOnceEach(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> bothVolumesOfAPairHearItOnceEach(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -237,10 +250,10 @@ public final class OverlapEventsGameTest {
      * components on one actor do overlap, {@code PrimitiveComponent.cpp:4528}), and never an
      * entity-level one — an entity does not begin overlapping itself.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void theFirstPairBeginsTheEntitiesAndTheLastEndsThem(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> theFirstPairBeginsTheEntitiesAndTheLastEndsThem(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -290,10 +303,10 @@ public final class OverlapEventsGameTest {
      * <p>⚠️⚠️ This is the half the volume events never had: the trigger knew, and the thing that walked
      * in had no way to. Subscribed on {@code Body.of(pig)}, which is what an addon does for any mob.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aPlainPigThatWalksIntoATriggerIsToldItDid(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aPlainPigThatWalksIntoATriggerIsToldItDid(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -325,10 +338,10 @@ public final class OverlapEventsGameTest {
      * count between the two never comes down — so the next thing to walk in from that entity's side
      * would never be "first".
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void anEntityLeavingTheWorldEndsItsOverlapsOnTheSpot(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> anEntityLeavingTheWorldEndsItsOverlapsOnTheSpot(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -356,10 +369,10 @@ public final class OverlapEventsGameTest {
      * {@code SetActorEnableCollision(false)} ends its components' overlaps where it is called — and
      * nothing begins again while it stays off.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void switchingABodysCollisionOffEndsItsOverlapsOnTheSpot(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> switchingABodysCollisionOffEndsItsOverlapsOnTheSpot(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -389,10 +402,10 @@ public final class OverlapEventsGameTest {
      * ⚠️ <b>A closed subscription hears nothing more</b> — the other half of subscribing. Beside one
      * left open on the same body, which does hear it: silence alone is also what a dead pipeline says.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aClosedSubscriptionHearsNothingMore(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aClosedSubscriptionHearsNothingMore(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -425,10 +438,10 @@ public final class OverlapEventsGameTest {
      * after its handlers ran left it counted for good: the coin's begin went out with no end ever to
      * follow, and the removed coin stayed in the level's ledger.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aHandlerThatRemovesWhatTouchedItLeavesNothingOpen(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aHandlerThatRemovesWhatTouchedItLeavesNothingOpen(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -461,10 +474,10 @@ public final class OverlapEventsGameTest {
      * it too (the mirror), and switching that one off is as good as switching off the one that
      * noticed.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aPairEndedFromTheOtherVolumeEndsOnBoth(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aPairEndedFromTheOtherVolumeEndsOnBoth(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -503,10 +516,10 @@ public final class OverlapEventsGameTest {
      * blade lit the body stepped aside — its pair ended and the blade's began, so the entity was told
      * it left the trigger and came back, in the middle of standing still.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aLitBladeDoesNotTakeItsBodyOutOfATrigger(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aLitBladeDoesNotTakeItsBodyOutOfATrigger(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -547,10 +560,10 @@ public final class OverlapEventsGameTest {
      * is Overlap (§1.2), so the pair is an overlap — with events on both sides, as the two presets
      * make them — and the blade hears the shield as the shield hears the blade.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aShieldSeesTheLitBladeAndNotTheSheathedOne(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aShieldSeesTheLitBladeAndNotTheSheathedOne(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -596,10 +609,10 @@ public final class OverlapEventsGameTest {
      * <p>⚠️ Switched off the moment its last lease came back, the blade left the world and came straight
      * back, and the shield heard an end and a fresh begin — a parry on begin, twice (doc 41 §7.1).
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aBladeHandedFromOneWindowToTheNextStaysLit(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aBladeHandedFromOneWindowToTheNextStaysLit(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -649,10 +662,10 @@ public final class OverlapEventsGameTest {
      * went to −1 and back, and one keeping the last word believed it was inside a coin that was gone.
      * Unreal tells the end on the spot and has that order; ours holds the end until the begin is told.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aBeginHandlerThatEndsItsPairIsHeardBeforeTheEnd(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aBeginHandlerThatEndsItsPairIsHeardBeforeTheEnd(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -688,10 +701,10 @@ public final class OverlapEventsGameTest {
      * <p>⚠️⚠️ Released and made again instead, every pair ended and began anew — on every tick of an
      * animation keying a bone's scale.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aVolumeMadeAgainInPlaceKeepsItsPairs(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aVolumeMadeAgainInPlaceKeepsItsPairs(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -731,10 +744,10 @@ public final class OverlapEventsGameTest {
      * other volume keeps that pair from forming from either side; Clear lets it form, and the list forgets a
      * volume whose entity is gone for good. The actor-level list forgets its gone entities the same way.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aVolumeIgnoringAnotherVolumeIsNotPairedWithIt(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aVolumeIgnoringAnotherVolumeIsNotPairedWithIt(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -785,10 +798,10 @@ public final class OverlapEventsGameTest {
      * at once, and the first one's handler removed the second: the second is asked again before its
      * pair opens, as Unreal's {@code CanComponentsGenerateOverlap} is before every begin.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void whatABeginHandlerTookAwayDoesNotBegin(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> whatABeginHandlerTookAwayDoesNotBegin(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -817,10 +830,10 @@ public final class OverlapEventsGameTest {
      * responses and all, as Unreal's {@code CanComponentsGenerateOverlap} asks before every begin
      * ({@code PrimitiveComponent.cpp:223–231}).
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void whatABeginHandlerStopsAnsweringDoesNotBegin(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> whatABeginHandlerStopsAnsweringDoesNotBegin(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -848,10 +861,10 @@ public final class OverlapEventsGameTest {
      * removed: its trees stay, it stops ticking, and its volumes would stay where it was, for a
      * trigger to find again on its next update and tell everybody it had come back.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void anEntityItsLevelStopsTrackingTakesItsVolumesOut(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> anEntityItsLevelStopsTrackingTakesItsVolumesOut(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -888,10 +901,10 @@ public final class OverlapEventsGameTest {
      * ⭐ <b>The bus carries every side of it</b> — a volume-level event for the trigger, and an
      * entity-level one for each entity — for the addon that wants everything rather than one object.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void theBusCarriesEverySideOfAnOverlap(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> theBusCarriesEverySideOfAnOverlap(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
@@ -923,10 +936,10 @@ public final class OverlapEventsGameTest {
      * from whichever side the query that would have found it runs. Unreal's {@code IgnoreActorWhenMoving}
      * is on the component that moves; ours is asked of both, because both look every tick.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aVolumeIgnoringABodyIsNotPairedWithItsVolumesEither(GameTestHelper helper) {
-        if (unavailable(helper)) {
+        if (unavailable(helper, () -> aVolumeIgnoringABodyIsNotPairedWithItsVolumesEither(helper))) {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);

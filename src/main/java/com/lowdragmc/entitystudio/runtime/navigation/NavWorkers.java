@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
@@ -27,8 +29,11 @@ import java.util.concurrent.atomic.AtomicLong;
  *
  * <h2>Priorities</h2>
  *
- * <p>Lower runs first. Path queries (G2) will go ahead of section builds; within builds, nearer the
- * agents first.
+ * <p>Lower runs first, and the priority is the server tick a task was handed out in: whatever one tick
+ * hands out runs before the next tick's, path queries first within a tick ({@link #queryPriority},
+ * {@link #buildPriority}), then in the order handed out — builds nearest an agent first, since that is the
+ * order they are handed out in. Queries always ahead of every build would let a stream of re-planning agents
+ * starve the very sections they are waiting for (G2 review R5).
  *
  * <h2>No threads to spare</h2>
  *
@@ -44,6 +49,8 @@ public final class NavWorkers {
 
     private static final ThreadLocal<NavSectionBuilder> BUILDERS = ThreadLocal.withInitial(NavSectionBuilder::new);
     private static final ThreadLocal<NavSnapshot.Window> WINDOWS = ThreadLocal.withInitial(NavSnapshot.Window::new);
+    private static final ThreadLocal<NavPathfinder> PATHFINDERS = ThreadLocal.withInitial(NavPathfinder::new);
+    private static final ThreadLocal<NavPathSmoother> SMOOTHERS = ThreadLocal.withInitial(NavPathSmoother::new);
 
     private NavWorkers() {
     }
@@ -74,8 +81,27 @@ public final class NavWorkers {
         return WINDOWS.get();
     }
 
+    /** The search this thread uses — any thread may search; each keeps its own scratch. */
+    static NavPathfinder pathfinder() {
+        return PATHFINDERS.get();
+    }
+
+    static NavPathSmoother smoother() {
+        return SMOOTHERS.get();
+    }
+
+    /** The priority of a path query handed out in server tick {@code tick}. */
+    static long queryPriority(int tick) {
+        return (long) tick << 1;
+    }
+
+    /** The priority of a section build handed out in server tick {@code tick}: after that tick's queries. */
+    static long buildPriority(int tick) {
+        return ((long) tick << 1) | 1L;
+    }
+
     /** Runs {@code task} on a worker. False when there are no workers — the caller runs it. */
-    static synchronized boolean submit(int priority, Runnable task) {
+    static synchronized boolean submit(long priority, Runnable task) {
         int threads = threads();
         if (threads <= 0) {
             return false;
@@ -120,7 +146,7 @@ public final class NavWorkers {
         }
     }
 
-    private record Prioritized(int priority, long sequence, Runnable task) implements Runnable, Comparable<Prioritized> {
+    private record Prioritized(long priority, long sequence, Runnable task) implements Runnable, Comparable<Prioritized> {
 
         @Override
         public void run() {
@@ -133,7 +159,7 @@ public final class NavWorkers {
 
         @Override
         public int compareTo(Prioritized other) {
-            int byPriority = Integer.compare(priority, other.priority);
+            int byPriority = Long.compare(priority, other.priority);
             return byPriority != 0 ? byPriority : Long.compare(sequence, other.sequence);
         }
     }

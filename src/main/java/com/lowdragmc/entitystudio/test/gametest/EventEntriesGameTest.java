@@ -360,7 +360,7 @@ public final class EventEntriesGameTest {
      * begin, told after Begin Play, and its end strikes it off. Told the end alone, a script counting what it
      * stands in went below zero; Unreal has no such case, nothing overlapping before BeginPlay.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void anOverlapEndedDuringBeginPlayIsHeardNeitherWay(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {

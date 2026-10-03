@@ -778,7 +778,7 @@ public final class ESGameTestHelpers {
     }
 
     /**
-     * Runs {@code body} once every chunk under the test's structure takes entities.
+     * Runs {@code body} once every chunk under the test's scene takes entities ({@link #sceneEntitiesTick}).
      *
      * <p>⚠️ A test placed far out in a big batch can start a tick before its chunks are entity-ticking, and a body
      * spawned then is in no lookup and no scan: the collision tests' "scanned false … counted by the level false, its
@@ -818,6 +818,49 @@ public final class ESGameTestHelpers {
         } else {
             helper.runAfterDelay(1, () -> whenEntitiesTickIn(helper, a, b, body));
         }
+    }
+
+    /** How far from its structure's corner a collision test's scene reaches, in blocks: its floor and the pigs on and off it. */
+    private static final int SCENE_REACH = 12;
+
+    /**
+     * How long a test that waits for its scene ({@link #whenEntitiesTick}, {@link #sceneEntitiesTick}) may take, in
+     * ticks: the wait for chunks forced far out can take longer than GameTest's default hundred (2026-10-03, the
+     * whole hundred once in six full runs); the tests themselves are over within a tick or two of it.
+     */
+    public static final int SCENE_TIMEOUT = 300;
+
+    /**
+     * <b>Forces the chunks a collision test's scene spans, and says whether they all tick entities yet</b> —
+     * {@link #whenEntitiesTick}'s question, for a test that waits its own way. Give the test
+     * {@link #SCENE_TIMEOUT}.
+     *
+     * <p>⚠️ The scene, not only the structure: GameTest forces the chunks under the structure, and {@code empty} is
+     * one block, while {@link #buildFloor} and the pigs on it reach a dozen blocks out. A pig in the next chunk over
+     * stood in a chunk that neither ticked entities nor counted it — "scanned false … counted by the level false,
+     * its chunk entity-ticking false" (2026-10-01..03, whenever the grid put a test near its chunk's far edge;
+     * {@link #tickEntitiesIn} measured the same). Ticking, not merely loaded: waiting for those chunks only to be
+     * full brought the misses straight back (2026-10-03). Forcing every chunk waited on means none is waited on
+     * forever.
+     */
+    public static boolean sceneEntitiesTick(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var bounds = helper.getBounds();
+        net.minecraft.core.BlockPos from = helper.absolutePos(new net.minecraft.core.BlockPos(-1, 0, -1));
+        net.minecraft.core.BlockPos to = helper.absolutePos(new net.minecraft.core.BlockPos(SCENE_REACH, 0, SCENE_REACH));
+        // the bounds' max is one past the last block (AABB.of(BoundingBox))
+        int minX = Math.min((int) Math.floor(bounds.minX), Math.min(from.getX(), to.getX())) >> 4;
+        int maxX = Math.max((int) Math.floor(bounds.maxX) - 1, Math.max(from.getX(), to.getX())) >> 4;
+        int minZ = Math.min((int) Math.floor(bounds.minZ), Math.min(from.getZ(), to.getZ())) >> 4;
+        int maxZ = Math.max((int) Math.floor(bounds.maxZ) - 1, Math.max(from.getZ(), to.getZ())) >> 4;
+        boolean ready = true;
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                level.setChunkForced(x, z, true);
+                ready &= level.isPositionEntityTicking(new net.minecraft.core.BlockPos(x << 4, (int) bounds.minY, z << 4));
+            }
+        }
+        return ready;
     }
 
     /** A whole library as one source — for a test library composed in front of another. */

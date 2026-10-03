@@ -287,7 +287,7 @@ public final class CollisionSettingsNodesGameTest {
     // ---- the tests ----
 
     /** ⭐ Each setting node writes what its Java writes, and its reading node says so. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void theSettingsNodesWriteWhatTheirJavaWrites(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -333,7 +333,7 @@ public final class CollisionSettingsNodesGameTest {
      * ⭐⭐ The actor-level overlap nodes answer for the whole body; and a body that stops generating
      * overlap events leaves the trigger on the spot and stays out.
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void theActorNodesAnswerForTheWholeBody(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -365,7 +365,7 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** Ignore Actor When Moving ends the pair it has with the body and keeps it ended. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void ignoreActorWhenMovingEndsThePairAndKeepsItOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -392,7 +392,7 @@ public final class CollisionSettingsNodesGameTest {
      * Actors, Ignore Component When Moving with Get / Clear Move Ignore Components, Is Overlapping Component
      * and Get Overlapping Components — and an overlap entry's Other Comp, which is what they take.
      */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void theMoveIgnoreAndComponentNodesAnswer(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -444,7 +444,7 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** Is Allied is Minecraft's own answer: nobody on no team, and yes on one. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void isAlliedIsMinecraftsAnswer(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -473,7 +473,7 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** Set Actor Enable Collision takes the body out, and what it was overlapping is told at once. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void setActorEnableCollisionTakesTheBodyOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {

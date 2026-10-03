@@ -159,6 +159,12 @@ public final class NavDebugCommands {
         source.sendSuccess(() -> Component.literal("memory " + stats.memoryBytes() / 1024 + " KiB; last tick "
                 + stats.lastTickNanos() / 1000 + " µs on the server thread (" + stats.lastCopies()
                 + " sections copied)"), false);
+        if (stats.queries() > 0 || stats.pendingQueries() > 0) {
+            source.sendSuccess(() -> Component.literal("path queries: " + stats.queries() + " answered ("
+                    + stats.queryNodes() + " nodes expanded in all), " + stats.pendingQueries() + " waiting; one"
+                    + " query p50 " + stats.queryP50Nanos() / 1000 + " µs, p99 " + stats.queryP99Nanos() / 1000
+                    + " µs"), false);
+        }
         return 1;
     }
 }

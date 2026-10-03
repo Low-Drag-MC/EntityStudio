@@ -673,7 +673,7 @@ public final class CombatNodesGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void aScriptCanSweepTheAttackBetweenTwoPointsItChose(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {

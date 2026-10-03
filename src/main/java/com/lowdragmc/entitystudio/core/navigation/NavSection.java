@@ -20,6 +20,10 @@ package com.lowdragmc.entitystudio.core.navigation;
  * level moves it on, so a version is never reused, not even by a section dropped and tracked again — and
  * {@link #generation()} which block table the infos came from. A result that depends on a section
  * remembers both and is stale the moment either moves on.
+ *
+ * <p>⚠️ It carries the entry profile table it was built against ({@link #profiles()}): a cell's profile is an
+ * index into that table, and a section built before a {@code /reload} stays published until it is rebuilt —
+ * read against the new table, a stair would be read as some other shape, or past the table's end.
  */
 public final class NavSection {
 
@@ -31,25 +35,33 @@ public final class NavSection {
     private final int z;
     private final long version;
     private final int generation;
+    private final NavEntryProfiles profiles;
     private final long[] cells;
     private final char[] columns;
     /** One per cell, {@link NavCell#hazard} or 0; null when no cell has one, which is nearly always. */
     private final int[] hazards;
 
-    NavSection(int x, int y, int z, long version, int generation, long[] cells, char[] columns, int[] hazards) {
+    NavSection(int x, int y, int z, long version, int generation, NavEntryProfiles profiles, long[] cells,
+               char[] columns, int[] hazards) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.version = version;
         this.generation = generation;
+        this.profiles = profiles;
         this.cells = cells;
         this.columns = columns;
         this.hazards = hazards;
     }
 
-    /** A section nothing can stand in — air over air, stone in stone. */
+    /** A section nothing can stand in — air over air, stone in stone, or nothing at all past the world's height. */
     public static NavSection empty(int x, int y, int z, long version, int generation) {
-        return new NavSection(x, y, z, version, generation, NO_CELLS, NO_COLUMNS, null);
+        return new NavSection(x, y, z, version, generation, NavEntryProfiles.flatOnly(), NO_CELLS, NO_COLUMNS, null);
+    }
+
+    /** The entry profile table its cells' profiles index ({@link NavCell#profile}). */
+    public NavEntryProfiles profiles() {
+        return profiles;
     }
 
     /** What a body standing in cell {@code i} meets above its floor ({@link NavCell#hazard}), or 0. */
@@ -122,7 +134,7 @@ public final class NavSection {
 
     /** What this section holds on the heap, roughly: its arrays and the object around them. */
     public long memoryBytes() {
-        long bytes = 56;
+        long bytes = 64;
         if (cells != NO_CELLS) {
             bytes += 16 + 8L * cells.length + 16 + 2L * columns.length;
         }

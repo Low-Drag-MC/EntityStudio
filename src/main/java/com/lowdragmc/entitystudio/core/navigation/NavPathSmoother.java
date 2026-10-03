@@ -1,0 +1,394 @@
+package com.lowdragmc.entitystudio.core.navigation;
+
+import it.unimi.dsi.fastutil.bytes.ByteArrayList;
+import it.unimi.dsi.fastutil.doubles.DoubleArrayList;
+import it.unimi.dsi.fastutil.floats.FloatArrayList;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+
+import java.util.Arrays;
+
+/**
+ * <b>Straightens a path, and says whether a body walks straight from one place to another</b> — Unreal's
+ * string pulling and {@code NavigationRaycast}, for a voxel world (doc 50 §5.2 拉直).
+ *
+ * <p>Pure, like the search: it reads cells through a {@link NavSectionSource}. One instance per thread; it
+ * lets go of what it read when a question is answered.
+ *
+ * <h2>The straight line</h2>
+ *
+ * <p>The body's centre moves along the line in quarter blocks, and the box it sweeps from one sample to the
+ * next — its real width, not its footprint — may lie over several columns (G2 review S15: checking each
+ * sample's own square let a wall's corner slip between two of them). Walking, every one of them must hold a
+ * cell the body can be on: a floor within a step of the last, nothing to hold on to, no doorway, water it
+ * walks in or none, room for the body at the highest of their floors — it stands on that one, as a box does.
+ * Swimming, every one must be water it swims in, at the same level.
+ *
+ * <h2>Straightening</h2>
+ *
+ * <p>From each kept point, the farthest point of the walking (or swimming) run after it that is reached in a
+ * straight line <b>costing no more than the stretch of path it replaces</b> (G2 review S2: comparing only the
+ * ground's kind let a line cross a cobweb the search went round, or wade a pond because the start was by
+ * water). The line's cost is its length at the body's pace times, sample by sample, the worst of the ground it
+ * lies over — its multiplier, the slowing of whatever holds the body back — plus the entering cost each time
+ * that ground changes. Found by halving the run, which takes it as given that a point reached straight has
+ * the ones before it reached too; where that is not so, the point kept is one the line does reach. A jump, a
+ * drop, a climb or a door keeps both its ends — the follower does those as what they are, not as a line.
+ */
+public final class NavPathSmoother {
+
+    /** How far apart the straight line is checked, in blocks. */
+    private static final double SAMPLE = 0.25;
+    private static final int NONE = Integer.MIN_VALUE;
+    /** A section asked for and not known. */
+    private static final NavSection UNKNOWN = NavSection.empty(0, 0, 0, -1, -1);
+
+    private NavSectionSource source;
+    private NavAgent agent;
+    private NavQueryFilter filter;
+    private float walkTicks;
+    private float swimTicks;
+    private final Long2ObjectOpenHashMap<NavSection> sections = new Long2ObjectOpenHashMap<>();
+    /** Every section a line read a cell from — what a path straightened through them depends on too. */
+    private final LongLinkedOpenHashSet read = new LongLinkedOpenHashSet();
+
+    // where the last line got to — the centre, on the floor — and what it cost
+    private double reachedX;
+    private double reachedY;
+    private double reachedZ;
+    private float lineCost;
+
+    // the cells under one swept box: their floors and headroom
+    private int[] coverFloor = new int[9];
+    private int[] coverHeadroom = new int[9];
+    // the ground the line lies over now, and what a block of it costs as a multiple of the body's pace
+    private int lastArea;
+    private float lastFactor;
+    private int lastHazard;
+
+    private void begin(NavSectionSource source, NavAgent agent, NavQueryFilter filter) {
+        this.source = source;
+        this.agent = agent;
+        this.filter = filter;
+        this.walkTicks = 20f / Math.max(0.01f, agent.walkSpeed());
+        this.swimTicks = 20f / Math.max(0.01f, agent.swimSpeed());
+        sections.clear();
+        read.clear();
+        int cover = (agent.footprint() + 2) * (agent.footprint() + 2);
+        if (coverFloor.length < cover) {
+            coverFloor = new int[cover];
+            coverHeadroom = new int[cover];
+        }
+    }
+
+    /** Lets go of what the question read — the source holds a level. */
+    private void finish() {
+        sections.clear();
+        source = null;
+        agent = null;
+        filter = null;
+    }
+
+    // ---- straightening ----
+
+    /** <b>{@code path}, straightened</b>. The same path when nothing could be. */
+    public NavPath smooth(NavSectionSource source, NavAgent agent, NavQueryFilter filter, NavPath path) {
+        int n = path.size();
+        if (n <= 2) {
+            return path;
+        }
+        try {
+            begin(source, agent, filter);
+            DoubleArrayList points = new DoubleArrayList(n * 3);
+            ByteArrayList kinds = new ByteArrayList(n);
+            FloatArrayList costs = new FloatArrayList(n);
+            float carried = 0f;
+            add(points, kinds, costs, path, 0, 0f);
+            int anchor = 0;
+            while (anchor < n - 1) {
+                byte kind = path.kind(anchor + 1);
+                if (kind != NavPath.WALK && kind != NavPath.SWIM) {
+                    anchor++;
+                    carried += path.costAt(anchor) - path.costAt(anchor - 1);
+                    add(points, kinds, costs, path, anchor, carried);
+                    continue;
+                }
+                // the run of this kind ahead, and the farthest point of it reached in a straight line: halving,
+                // not trying each in turn — each try walks the whole line from the anchor
+                int end = anchor + 1;
+                while (end + 1 < n && path.kind(end + 1) == kind) {
+                    end++;
+                }
+                int best = anchor + 1;
+                float bestCost = path.costAt(best) - path.costAt(anchor);
+                int high = end;
+                while (best < high) {
+                    int mid = (best + high + 1) >>> 1;
+                    if (straight(path, anchor, mid, kind)) {
+                        best = mid;
+                        bestCost = lineCost;
+                    } else {
+                        high = mid - 1;
+                    }
+                }
+                carried += bestCost;
+                add(points, kinds, costs, path, best, carried);
+                anchor = best;
+            }
+            if (kinds.size() == n) {
+                return path;
+            }
+            long[] keys = dependencies(path);
+            return new NavPath(points.toDoubleArray(), kinds.toByteArray(), costs.toFloatArray(), path.isPartial(),
+                    path.explored(), keys, versions(path, keys));
+        } finally {
+            finish();
+        }
+    }
+
+    /**
+     * Whether the body goes straight from point {@code from} to point {@code to} of {@code path}, arriving on
+     * its floor, costing no more than the path does between them. The line's cost is left in {@link #lineCost}.
+     */
+    private boolean straight(NavPath path, int from, int to, byte kind) {
+        boolean swim = kind == NavPath.SWIM;
+        if (!line(path.x(from), path.y(from), path.z(from), path.x(to), path.z(to), swim)
+                || Math.abs(reachedY - path.y(to)) > 1.0E-6) {
+            return false;
+        }
+        if (swim && path.kind(from) != NavPath.SWIM) {
+            // going into the water is still a change of move, as it was on the path
+            lineCost += filter.entering(NavQueryFilter.SWIM);
+        }
+        return lineCost <= path.costAt(to) - path.costAt(from) + 1.0E-3f;
+    }
+
+    private static void add(DoubleArrayList points, ByteArrayList kinds, FloatArrayList costs, NavPath path, int i,
+                            float cost) {
+        points.add(path.x(i));
+        points.add(path.y(i));
+        points.add(path.z(i));
+        kinds.add(path.kind(i));
+        costs.add(cost);
+    }
+
+    private long[] dependencies(NavPath path) {
+        LongLinkedOpenHashSet all = new LongLinkedOpenHashSet(path.sections());
+        all.addAll(read);
+        return all.toLongArray();
+    }
+
+    private long[] versions(NavPath path, long[] keys) {
+        long[] raw = path.sections();
+        long[] rawVersions = path.versions();
+        long[] versions = new long[keys.length];
+        for (int k = 0; k < keys.length; k++) {
+            if (k < raw.length) {
+                // the raw sections come first, in order
+                versions[k] = rawVersions[k];
+                continue;
+            }
+            NavSection section = sections.get(keys[k]);
+            versions[k] = section == null || section == UNKNOWN ? -1 : section.version();
+        }
+        return versions;
+    }
+
+    // ---- the straight walk ----
+
+    /** What a raycast found: whether something stopped the walk, and where the body got to. */
+    public record Raycast(boolean hit, double x, double y, double z) {
+    }
+
+    /**
+     * <b>Walks the body straight from where it stands towards ({@code bx}, {@code bz})</b> — Unreal's
+     * {@code NavigationRaycast}. ({@code ax}, {@code ay}, {@code az}) is where the body stands: its centre, its
+     * feet on a floor ({@code ay} the floor's height, as {@link NavPathfinder#projectPoint} finds it). A body
+     * that does not fit where it stands is stopped there. Ground the filter excludes stops it, and so does
+     * anything the straight walk does not cross: a ladder, deep water, a doorway, a stair's rise (more than a
+     * step) — Unreal's ray crosses doorways and stairs, which its navmesh smooths into slopes; ours stops.
+     */
+    public Raycast raycast(NavSectionSource source, NavAgent agent, NavQueryFilter filter, double ax, double ay,
+                           double az, double bx, double bz) {
+        try {
+            begin(source, agent, filter);
+            int floor = (int) Math.round(ay * 16);
+            double half = agent.width16() / 32.0 - 1.0E-3;
+            if (stand(ax - half, ax + half, az - half, az + half, floor, false) == NONE) {
+                return new Raycast(true, ax, ay, az);
+            }
+            boolean through = line(ax, ay, az, bx, bz, false);
+            return new Raycast(!through, reachedX, reachedY, reachedZ);
+        } finally {
+            finish();
+        }
+    }
+
+    /**
+     * The body's centre from ({@code ax}, {@code ay}, {@code az}) straight towards ({@code bx}, {@code bz}),
+     * step by step; true when it gets there. Where it got to is left in {@link #reachedX} and the rest, what it
+     * cost in {@link #lineCost}.
+     */
+    private boolean line(double ax, double ay, double az, double bx, double bz, boolean swim) {
+        double dx = bx - ax;
+        double dz = bz - az;
+        double length = Math.sqrt(dx * dx + dz * dz);
+        int steps = Math.max(1, (int) Math.ceil(length / SAMPLE));
+        double stepLength = length / steps;
+        double half = agent.width16() / 32.0 - 1.0E-3;
+        int floor = (int) Math.round(ay * 16);
+        float perBlock = swim ? swimTicks * Math.max(0f, filter.cost(NavQueryFilter.SWIM)) : walkTicks;
+        reachedX = ax;
+        reachedY = ay;
+        reachedZ = az;
+        lineCost = 0f;
+        lastArea = -1;
+        double px = ax;
+        double pz = az;
+        for (int s = 1; s <= steps; s++) {
+            double t = (double) s / steps;
+            double x = ax + dx * t;
+            double z = az + dz * t;
+            // the box swept from the last sample to this one
+            int next = stand(Math.min(px, x) - half, Math.max(px, x) + half, Math.min(pz, z) - half,
+                    Math.max(pz, z) + half, floor, swim);
+            if (next == NONE) {
+                return false;
+            }
+            lineCost += (float) (stepLength * perBlock) * lastFactor;
+            floor = next;
+            px = x;
+            pz = z;
+            reachedX = x;
+            reachedY = floor / 16.0;
+            reachedZ = z;
+        }
+        return true;
+    }
+
+    /**
+     * The floor a body over the box [{@code x0}, {@code x1}] × [{@code z0}, {@code z1}] stands on, coming from
+     * {@code floor} — or {@link #NONE} when it does not fit there. What a block of the worst ground under it
+     * costs, as a multiple of the body's pace, is left in {@link #lastFactor}; entering costs are added to
+     * {@link #lineCost} as that ground changes.
+     */
+    private int stand(double x0, double x1, double z0, double z1, int floor, boolean swim) {
+        int cx0 = (int) Math.floor(x0);
+        int cx1 = (int) Math.floor(x1);
+        int cz0 = (int) Math.floor(z0);
+        int cz1 = (int) Math.floor(z1);
+        int count = (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
+        if (coverFloor.length < count) {
+            coverFloor = Arrays.copyOf(coverFloor, count);
+            coverHeadroom = Arrays.copyOf(coverHeadroom, count);
+        }
+        int step = agent.step16();
+        int top = NONE;
+        int worst = -1;
+        float worstFactor = 0f;
+        int n = 0;
+        for (int cz = cz0; cz <= cz1; cz++) {
+            for (int cx = cx0; cx <= cx1; cx++) {
+                long cell = swim ? swimCell(cx, cz, floor) : highest(cx, cz, floor + step, floor - step);
+                if (cell == 0L || !crossable(cell, swim)) {
+                    return NONE;
+                }
+                int area = NavPathfinder.areaFor(cell, lastHazard, agent.height16());
+                float areaCost = filter.cost(area);
+                if (areaCost < 0f) {
+                    return NONE;
+                }
+                int slow = NavPathfinder.slowFor(cell, lastHazard, agent.height16());
+                float factor = areaCost / Math.max(0.05f, 1f - slow / 64f);
+                if (factor > worstFactor) {
+                    worstFactor = factor;
+                    worst = area;
+                }
+                coverFloor[n] = lastFloor;
+                coverHeadroom[n] = NavCell.headroom(cell);
+                n++;
+                top = Math.max(top, lastFloor);
+            }
+        }
+        int height = agent.height16();
+        for (int i = 0; i < n; i++) {
+            if (coverHeadroom[i] < top - coverFloor[i] + height) {
+                return NONE;
+            }
+        }
+        if (lastArea >= 0 && worst != lastArea) {
+            lineCost += filter.entering(worst);
+        }
+        lastArea = worst;
+        lastFactor = worstFactor;
+        return top;
+    }
+
+    /** Ground a straight line may cross, walking or swimming. */
+    private boolean crossable(long cell, boolean swim) {
+        if (swim) {
+            return NavPathfinder.waterState(cell, agent) == NavPathfinder.SURFACE && agent.can(NavAgent.SWIM);
+        }
+        if (NavCell.has(cell, NavCell.NO_FLOOR | NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.DOOR)
+                || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)) {
+            return false;
+        }
+        return switch (NavPathfinder.waterState(cell, agent)) {
+            case NavPathfinder.SURFACE -> !agent.can(NavAgent.SWIM) && agent.can(NavAgent.WALK_UNDERWATER);
+            case NavPathfinder.SUBMERGED -> agent.can(NavAgent.WALK_UNDERWATER);
+            default -> true;
+        };
+    }
+
+    // ---- cells ----
+
+    /** The floor and hazard of the cell {@link #highest} or {@link #swimCell} last found. */
+    private int lastFloor;
+
+    private NavSection section(int sx, int sy, int sz) {
+        long key = NavSection.key(sx, sy, sz);
+        NavSection section = sections.get(key);
+        if (section == null) {
+            section = source.section(sx, sy, sz);
+            if (section == null) {
+                section = UNKNOWN;
+            }
+            sections.put(key, section);
+        }
+        return section;
+    }
+
+    /** The highest cell in column ({@code cx}, {@code cz}) with its floor in [{@code bottom}, {@code top}], or 0. */
+    private long highest(int cx, int cz, int top, int bottom) {
+        int lx = cx & 15;
+        int lz = cz & 15;
+        for (int sy = top >> 8; sy >= bottom >> 8; sy--) {
+            NavSection section = section(cx >> 4, sy, cz >> 4);
+            if (section == UNKNOWN) {
+                return 0L;
+            }
+            int start = section.columnStart(lx, lz);
+            for (int i = section.columnEnd(lx, lz) - 1; i >= start; i--) {
+                long cell = section.cell(i);
+                int floor = ((sy << 4) + NavCell.y(cell)) * 16 + NavCell.floor(cell);
+                if (floor > top) {
+                    continue;
+                }
+                if (floor < bottom) {
+                    return 0L;
+                }
+                read.add(section.key());
+                lastFloor = floor;
+                lastHazard = section.hazard(i);
+                return cell;
+            }
+        }
+        return 0L;
+    }
+
+    /** The cell this body swims in, in column ({@code cx}, {@code cz}), level with {@code floor} — or 0. */
+    private long swimCell(int cx, int cz, int floor) {
+        long cell = highest(cx, cz, floor, floor);
+        return cell != 0L && NavPathfinder.waterState(cell, agent) == NavPathfinder.SURFACE ? cell : 0L;
+    }
+}

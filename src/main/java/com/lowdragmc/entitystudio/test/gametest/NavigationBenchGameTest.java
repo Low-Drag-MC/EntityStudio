@@ -1,6 +1,11 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavWorkers;
@@ -110,6 +115,112 @@ public final class NavigationBenchGameTest {
                     system.removeInvoker(invoker);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * <b>What a search costs</b>: across open ground corner to corner, and through a maze of two-wide
+     * corridors that doubles back on itself — the most nodes a 32 × 32 floor makes a search expand. Each on
+     * this thread, warmed up; then the same maze search asked of the workers 32 times at once.
+     *
+     * <p>⚠️ The floor is walled round: it stands a block above the world's ground, and a body that jumps
+     * would otherwise drop off its edge and walk round the maze.
+     */
+    @GameTest(template = "nav_area", batch = "navigation_bench_search", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void reportsWhatSearchingCosts(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        NavigationSystem system = NavigationSystem.of(level);
+        for (int x = 0; x < 32; x++) {
+            for (int z = 0; z < 32; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+                if (x == 0 || x == 31 || z == 0 || z == 31) {
+                    for (int y = 2; y <= 4; y++) {
+                        helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+                    }
+                }
+            }
+        }
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        Vec3 from = new Vec3(origin.getX() + 1.5, origin.getY() + 2, origin.getZ() + 1.5);
+        Vec3 to = new Vec3(origin.getX() + 30.5, origin.getY() + 2, origin.getZ() + 30.5);
+        Vec3 centre = Vec3.atCenterOf(origin.offset(16, 4, 16));
+        long deadline = level.getGameTime() + 1100;
+        NavInvoker invoker = NavInvoker.following(() -> centre, 40, 64, () -> level.getGameTime() < deadline);
+        system.addInvoker(invoker);
+        NavPathQuery query = NavPathQuery.of(NavAgent.HUMANOID, from.x, from.y, from.z, to.x, to.y, to.z)
+                .withFilter(NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build());
+        int[] answered = new int[2];
+        int[] askedTick = new int[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
+                .thenExecute(() -> {
+                    NavPath open = search(helper, system, query, "open ground, corner to corner");
+                    helper.assertTrue(open.size() == 2, "open ground is one straight line: " + open.size() + " points");
+                    // walls three high across every third row, a gap at alternate ends: one corridor, there and back
+                    for (int row = 1; row * 3 < 30; row++) {
+                        int gap = row % 2 == 0 ? 1 : 30;
+                        for (int x = 1; x <= 30; x++) {
+                            if (x == gap) {
+                                continue;
+                            }
+                            for (int y = 2; y <= 4; y++) {
+                                helper.setBlock(new BlockPos(x, y, row * 3), Blocks.STONE);
+                            }
+                        }
+                    }
+                })
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still rebuilding"))
+                .thenExecute(() -> {
+                    NavPath maze = search(helper, system, query, "a maze doubling back nine times");
+                    // a maze that let the search through a gap it should not have would report a number about nothing
+                    helper.assertTrue(maze.explored() > 400 && maze.size() >= 10, "the maze is a maze: "
+                            + maze.explored() + " nodes, " + maze.size() + " points");
+                    askedTick[0] = level.getServer().getTickCount();
+                    for (int i = 0; i < 32; i++) {
+                        system.findPathAsync(query, (id, result) -> {
+                            answered[0]++;
+                            if (result.status() == NavPathfinder.Status.SUCCESS) {
+                                answered[1]++;
+                            }
+                        });
+                    }
+                })
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == 32, "waiting for the workers: " + answered[0]))
+                .thenExecute(() -> {
+                    helper.assertTrue(answered[1] == 32, "every one found the way: " + answered[1] + " of 32");
+                    NavigationSystem.Stats stats = system.stats();
+                    // timed on the workers, query by query — a wall clock across ticks measures how far behind the
+                    // server happens to be after the searches above, not the searches
+                    EntityStudio.LOGGER.info("[es] nav bench: the maze search 32 times at once on {} worker(s) — one"
+                                    + " query p50 {} µs, p99 {} µs on its worker; all answered {} tick(s) after asking",
+                            NavWorkers.threads(), stats.queryP50Nanos() / 1000, stats.queryP99Nanos() / 1000,
+                            level.getServer().getTickCount() - askedTick[0]);
+                    system.removeInvoker(invoker);
+                })
+                .thenSucceed();
+    }
+
+    private static NavPath search(GameTestHelper helper, NavigationSystem system, NavPathQuery query, String what) {
+        // warm-up, for the JIT: the open-ground search is the first this JVM makes, and fifty left it half
+        // interpreted — a hundred µs for thirty nodes, against the maze's 1.5 million nodes a second after it
+        for (int i = 0; i < 500; i++) {
+            system.findPathSync(query);
+        }
+        int runs = 200;
+        NavPathfinder.Result result = null;
+        long start = System.nanoTime();
+        for (int i = 0; i < runs; i++) {
+            result = system.findPathSync(query);
+        }
+        long nanos = (System.nanoTime() - start) / runs;
+        helper.assertTrue(result.status() == NavPathfinder.Status.SUCCESS, what + ": found " + result.status());
+        NavPath path = result.path();
+        EntityStudio.LOGGER.info("[es] nav bench: search over {} — {} µs (straightened), {} nodes expanded"
+                        + " ({} k nodes/s), {} points after straightening, cost {} ticks", what,
+                String.format("%.1f", nanos / 1000.0), path.explored(),
+                String.format("%.0f", path.explored() / (nanos / 1.0E9) / 1000), path.size(),
+                String.format("%.1f", path.cost()));
+        return path;
     }
 
     private static void report(GameTestHelper helper, NavigationSystem system, String what, BlockPos at,

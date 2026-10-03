@@ -138,7 +138,7 @@ public final class NavigationSystemGameTest {
         BlockPos placed = new BlockPos(5, 2, 9);
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(system.isSettled(), "still building");
+                    helper.assertTrue(system.isSettled(), "still building: " + system.stats());
                     helper.assertTrue(NavCell.floor(need(helper, system, new BlockPos(5, 2, 5), "slab")) == 8,
                             "standing on a bottom slab: 8/16");
                     helper.assertTrue(NavCell.floor(need(helper, system, new BlockPos(7, 2, 5), "moss carpet")) == 1,
@@ -199,7 +199,7 @@ public final class NavigationSystemGameTest {
         long key = key(helper, wire);
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(system.isSettled(), "still building");
+                    helper.assertTrue(system.isSettled(), "still building: " + system.stats());
                     helper.assertTrue(system.section(key) != null, "the wire's section is built");
                 })
                 .thenExecute(() -> {
@@ -244,7 +244,7 @@ public final class NavigationSystemGameTest {
         NavInvoker invoker = invoke(helper, system);
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(system.isSettled(), "still building");
+                    helper.assertTrue(system.isSettled(), "still building: " + system.stats());
                     helper.assertTrue(key(helper, magma) != key(helper, beside), "the magma and its neighbour straddle a border");
                     helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavArea.DEFAULT,
                             "nothing near before");
@@ -258,7 +258,7 @@ public final class NavigationSystemGameTest {
                     helper.setBlock(ceiling, Blocks.AIR);
                 })
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(system.isSettled(), "still rebuilding");
+                    helper.assertTrue(system.isSettled(), "still rebuilding: " + system.stats());
                     helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavArea.DANGER_FIRE,
                             "the magma across the border is near");
                     helper.assertTrue(NavCell.floor(need(helper, system, onPillar, "on the pillar")) == 0,
@@ -288,7 +288,7 @@ public final class NavigationSystemGameTest {
         long[] droppedAt = new long[1];
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(system.isSettled(), "still building");
+                    helper.assertTrue(system.isSettled(), "still building: " + system.stats());
                     need(helper, system, ground, "the ground");
                 })
                 .thenExecute(() -> {
@@ -302,7 +302,7 @@ public final class NavigationSystemGameTest {
                     helper.assertTrue(system.isTracked(key), "accessible again, it is wanted again at once");
                 })
                 .thenWaitUntil(() -> {
-                    helper.assertTrue(system.isSettled(), "still rebuilding");
+                    helper.assertTrue(system.isSettled(), "still rebuilding: " + system.stats());
                     helper.assertTrue(system.section(key) != null && system.section(key).version() > droppedAt[0],
                             "built again, newer than anything before it");
                     need(helper, system, ground, "the ground again");

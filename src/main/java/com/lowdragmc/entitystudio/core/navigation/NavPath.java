@@ -1,0 +1,134 @@
+package com.lowdragmc.entitystudio.core.navigation;
+
+/**
+ * <b>A path a search found</b> — Unreal's {@code FNavigationPath}, for a voxel world (doc 50 §5.2).
+ * Immutable.
+ *
+ * <p>Points are where a body stands — the centre of its footprint, on the floor it rests on (for a body
+ * wider than a block, the highest floor under it) — and each carries how it is reached from the one before:
+ * walked, jumped onto, dropped to, climbed, swum, or through a door that has to be opened. A path following
+ * component executes them by that kind; straightening never merges across anything but walking or swimming.
+ *
+ * <p>Each point also carries what the path has cost by the time it gets there, so a straightened line can be
+ * held to never costing more than the stretch it replaces.
+ *
+ * <p>It also remembers every section its cells came from and the version it read, so a later change to
+ * any of them is known to touch it — without that, "did the world change under this path" is a guess.
+ */
+public final class NavPath {
+
+    public static final byte START = 0;
+    public static final byte WALK = 1;
+    public static final byte JUMP = 2;
+    public static final byte DROP = 3;
+    public static final byte CLIMB = 4;
+    public static final byte SWIM = 5;
+    /** Into a doorway whose door or gate is shut: opened first, then walked through. An open one is walked. */
+    public static final byte DOOR = 6;
+
+    private final double[] points;
+    private final byte[] kinds;
+    private final float[] costs;
+    private final boolean partial;
+    private final int explored;
+    private final long[] sections;
+    private final long[] versions;
+
+    public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, int explored, long[] sections,
+                   long[] versions) {
+        this.points = points;
+        this.kinds = kinds;
+        this.costs = costs;
+        this.partial = partial;
+        this.explored = explored;
+        this.sections = sections;
+        this.versions = versions;
+    }
+
+    public int size() {
+        return kinds.length;
+    }
+
+    public double x(int i) {
+        return points[i * 3];
+    }
+
+    public double y(int i) {
+        return points[i * 3 + 1];
+    }
+
+    public double z(int i) {
+        return points[i * 3 + 2];
+    }
+
+    /** How point {@code i} is reached from point {@code i − 1}; {@link #START} for the first. */
+    public byte kind(int i) {
+        return kinds[i];
+    }
+
+    /** What the path has cost by point {@code i}, in ticks by the filter it was found with; 0 at the start. */
+    public float costAt(int i) {
+        return costs[i];
+    }
+
+    /** Whether it stops short of the goal: the goal was out of reach, or the search ran out of nodes or cost. */
+    public boolean isPartial() {
+        return partial;
+    }
+
+    /** What it costs, in ticks, by the filter it was found with — Unreal's {@code GetCost}. */
+    public float cost() {
+        return costs[costs.length - 1];
+    }
+
+    /** How long it is, point to point, in blocks — Unreal's {@code GetLength}. */
+    public double length() {
+        double length = 0;
+        for (int i = 1; i < kinds.length; i++) {
+            double dx = x(i) - x(i - 1);
+            double dy = y(i) - y(i - 1);
+            double dz = z(i) - z(i - 1);
+            length += Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        return length;
+    }
+
+    /** How many nodes the search expanded to find it. */
+    public int explored() {
+        return explored;
+    }
+
+    /** Every section this path's cells are in, and every one straightening read. */
+    public long[] sections() {
+        return sections.clone();
+    }
+
+    /** Their versions when read, index for index with {@link #sections()}. */
+    public long[] versions() {
+        return versions.clone();
+    }
+
+    /** The number of points reached by {@code kind}. */
+    public int count(byte kind) {
+        int n = 0;
+        for (byte each : kinds) {
+            if (each == kind) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    public static String kindName(byte kind) {
+        return switch (kind) {
+            case START -> "start";
+            case WALK -> "walk";
+            case JUMP -> "jump";
+            case DROP -> "drop";
+            case CLIMB -> "climb";
+            case SWIM -> "swim";
+            case DOOR -> "door";
+            default -> "kind " + kind;
+        };
+    }
+}

@@ -88,7 +88,7 @@ class NavSectionBuilderTest {
     }
 
     private static NavSection build(Blocks blocks) {
-        return new NavSectionBuilder().build(0, 0, 0, 7, 3, blocks);
+        return new NavSectionBuilder().build(0, 0, 0, 7, 3, NavEntryProfiles.flatOnly(), blocks);
     }
 
     private static long cell(NavSection section, int x, int y, int z) {
@@ -407,7 +407,7 @@ class NavSectionBuilderTest {
     void nothingToStandOnIsAnEmptySection() {
         NavSection section = build(new Blocks());
         assertTrue(section.isEmpty());
-        NavSection solid = new NavSectionBuilder().build(0, 0, 0, 0, 0, (x, y, z) -> STONE);
+        NavSection solid = new NavSectionBuilder().build(0, 0, 0, 0, 0, NavEntryProfiles.flatOnly(), (x, y, z) -> STONE);
         assertTrue(solid.isEmpty(), "inside stone there is nowhere to be either");
     }
 
