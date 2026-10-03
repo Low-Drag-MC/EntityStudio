@@ -118,6 +118,7 @@ public class SwordCharacterScenario implements UIScenario {
     private static final String WARP_PLAYED = "es.sword.warp.played";
     private static final String WARP_SERVER_AT = "es.sword.warp.server_at";
     private static final String WARP_MARKED = "es.sword.warp.marked";
+    private static final String WARP_PRESSED_AT = "es.sword.warp.pressed_at";
     /**
      * What a light stage's window carries as its {@code damage} Set By Caller — the same number
      * {@code SwordCharacterExample} writes onto the notify. Spelled here rather than imported,
@@ -614,57 +615,25 @@ public class SwordCharacterScenario implements UIScenario {
                 ctx.put(WARP_NEAREST, before);
                 ctx.put(WARP_BEST_OFF, 999f);
             });
-            g.settleMs(200).step("swing once", ctx -> HeldKeys.raw(SwordInputExample.ATTACK_KEY));
-            g.settleMs(150).step("and let go", ctx -> release(ctx));
+            g.settleMs(0).step("swing once", ctx -> {
+                HeldKeys.raw(SwordInputExample.ATTACK_KEY);
+                ctx.put(WARP_PRESSED_AT, System.nanoTime());
+            });
+            // ⚠️⚠️ Watched from the press, not from after it: window 0 is over at about 0.36 s into the stage, and
+            // waiting out the hold (200 ms) and a settle (150 ms) before looking left one poll of it alone and none
+            // under four parallel clients (0.364, 2026-10-04) — F3+B "never marked" a target it had marked
+            g.waitUntil("held a moment, watched", ctx -> {
+                watchWarp(ctx);
+                return System.nanoTime() - ctx.<Long>get(WARP_PRESSED_AT) > 200_000_000L;
+            });
+            g.settleMs(0).step("and let go", ctx -> release(ctx));
             // ⚠️ One poll for the whole stage, sampling as it goes, because the two things this
             // group claims are over before the stage is: the body is nearest the pig at the end of
             // the window, and faces it only until the montage ends and the look takes the facing
             // back (the turn is the montage's, and a montage that is over owns nothing). Asserting
             // either afterwards measured a body that had already stepped back and turned away.
-            g.timeoutMs(10_000).waitUntil("the stage plays out, watched tick by tick — which target each side holds, how near and how square the body gets", ctx -> {
-                LocalPlayer player = ctx.mc().player;
-                LivingEntity pig = warpPig(ctx);
-                var mover = EsUiTest.playerMover(ctx);
-                if (player == null || pig == null || mover == null) {
-                    return false;
-                }
-                // the script's own doing, on this client, before the server has heard of the press:
-                // the target is the pig, followed, offset back toward the body
-                var clientWarping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(player);
-                var clientTarget = clientWarping == null ? null : clientWarping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
-                if (clientTarget != null && clientTarget.entityId() == pig.getId() && clientTarget.isFollowing()) {
-                    ctx.put(WARP_CLIENT_SAW, true);
-                }
-                double distance = player.position().subtract(pig.position()).horizontalDistance();
-                ctx.put(WARP_NEAREST, Math.min(ctx.<Double>get(WARP_NEAREST), distance));
-                float toPig = com.lowdragmc.entitystudio.core.warp.WarpMath.facingYaw(
-                        player.getX(), player.getZ(), pig.getX(), pig.getZ());
-                float off = Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.deltaAngleDeg(mover.state().yaw, toPig));
-                ctx.put(WARP_BEST_OFF, Math.min(ctx.<Float>get(WARP_BEST_OFF), off));
-                MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
-                if (light != null) {
-                    ctx.put(WARP_PLAYED, true);
-                }
-                var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
-                if (runtime != null && clientTarget != null
-                        && com.lowdragmc.entitystudio.client.render.WarpTargetOutlines.shownTargets(runtime)
-                        .contains(clientTarget)) {
-                    ctx.put(WARP_MARKED, true);
-                }
-                String warp = "no move";
-                for (var move : mover.state().layered.moves()) {
-                    if (move instanceof MontageRootMotionMove montage) {
-                        var state = montage.warping().stateOf(0);
-                        warp = montage.warping().windows().size() + " windows, window 0 "
-                                + (state == null ? "inactive" : state.phase + " from " + state.actualStartTime);
-                    }
-                }
-                ctx.log(String.format("at %.2f/%.2f yaw %.1f (pig at %.1f) %.2f away | montage %s | client %s | %s",
-                        player.getX(), player.getZ(), mover.state().yaw, toPig, distance,
-                        light == null ? "-" : String.format("%.3f", light.position()),
-                        clientTarget, warp));
-                return ctx.get(WARP_PLAYED, null) != null && idle(playerBlueprint(ctx));
-            });
+            g.timeoutMs(10_000).waitUntil("the stage plays out, watched tick by tick — which target each side holds, how near and how square the body gets", ctx ->
+                    watchWarp(ctx) && ctx.get(WARP_PLAYED, null) != null && idle(playerBlueprint(ctx)));
             g.check("this client's copy of the body held the pig as 'target', following it", ctx -> ctx.get(WARP_CLIENT_SAW, null) != null);
             // ⚠️⚠️ The user's report: "motion warp…f3+b 的标也不会立刻消失，而是走远一点才会". The target
             // outlives the swing (only the next swing drops it, or the distance condition), and F3+B
@@ -1891,6 +1860,57 @@ public class SwordCharacterScenario implements UIScenario {
         if (player != null) {
             HeldKeys.release(player);
         }
+    }
+
+    /**
+     * One look at the lunge, banked: which target this client holds, how near and how square the body gets, whether
+     * the stage played and whether F3+B marked the target.
+     *
+     * @return false when there is nothing to look at yet — no player, pig or mover
+     */
+    private static boolean watchWarp(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        LivingEntity pig = warpPig(ctx);
+        var mover = EsUiTest.playerMover(ctx);
+        if (player == null || pig == null || mover == null) {
+            return false;
+        }
+        // the script's own doing, on this client, before the server has heard of the press:
+        // the target is the pig, followed, offset back toward the body
+        var clientWarping = com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.of(player);
+        var clientTarget = clientWarping == null ? null : clientWarping.findWarpTarget(SwordCharacterExample.WARP_TARGET);
+        if (clientTarget != null && clientTarget.entityId() == pig.getId() && clientTarget.isFollowing()) {
+            ctx.put(WARP_CLIENT_SAW, true);
+        }
+        double distance = player.position().subtract(pig.position()).horizontalDistance();
+        ctx.put(WARP_NEAREST, Math.min(ctx.<Double>get(WARP_NEAREST), distance));
+        float toPig = com.lowdragmc.entitystudio.core.warp.WarpMath.facingYaw(
+                player.getX(), player.getZ(), pig.getX(), pig.getZ());
+        float off = Math.abs(com.lowdragmc.entitystudio.core.warp.WarpMath.deltaAngleDeg(mover.state().yaw, toPig));
+        ctx.put(WARP_BEST_OFF, Math.min(ctx.<Float>get(WARP_BEST_OFF), off));
+        MontageInstance light = active(playerBlueprint(ctx), NAME + SwordCharacterExample.LIGHT);
+        if (light != null) {
+            ctx.put(WARP_PLAYED, true);
+        }
+        var runtime = com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(player);
+        if (runtime != null && clientTarget != null
+                && com.lowdragmc.entitystudio.client.render.WarpTargetOutlines.shownTargets(runtime)
+                .contains(clientTarget)) {
+            ctx.put(WARP_MARKED, true);
+        }
+        String warp = "no move";
+        for (var move : mover.state().layered.moves()) {
+            if (move instanceof MontageRootMotionMove montage) {
+                var state = montage.warping().stateOf(0);
+                warp = montage.warping().windows().size() + " windows, window 0 "
+                        + (state == null ? "inactive" : state.phase + " from " + state.actualStartTime);
+            }
+        }
+        ctx.log(String.format("at %.2f/%.2f yaw %.1f (pig at %.1f) %.2f away | montage %s | client %s | %s",
+                player.getX(), player.getZ(), mover.state().yaw, toPig, distance,
+                light == null ? "-" : String.format("%.3f", light.position()),
+                clientTarget, warp));
+        return true;
     }
 
     /** The lunge group's pig, as this client sees it; null until it arrives or after it is gone. */
