@@ -910,20 +910,27 @@ public final class SnowSwordExample {
             notifies.add(tagWindow(SnowSwordMoves.CHAIN_OPEN, firstLength - SnowSwordMoves.CHAIN_OPEN,
                     move.readyWindow(), readyTrack));
         }
-        // bent toward what it is aimed at, through its last blow: a thing locked onto — carried to, and faced — or the
-        // way a key asked
-        float landsBy = Math.min(move.lastBlowEnd(), length);
+        // bent toward what it is aimed at (SnowSwordMoves.Contact): a thing locked onto carried to before each blow
+        // comes round, one window a blow, and faced to the last; the way a key asked, to the first blow
+        float landsBy = Math.min(move.landsBy(), length);
         int aimTrack = tracks.size();
         tracks.add(new NotifyTrack(AIM_TRACK));
-        notifies.add(aimWindow(SnowSwordMoves.AIM_TARGET, true, null, landsBy, aimTrack));
+        float from = 0f;
+        for (SnowSwordMoves.Contact contact : move.contacts().isEmpty()
+                ? List.of(new SnowSwordMoves.Contact(landsBy, 0f)) : move.contacts()) {
+            float meets = Math.min(contact.at(), length);
+            notifies.add(aimWindow(SnowSwordMoves.AIM_TARGET, true, null, from, meets, aimTrack));
+            from = meets;
+        }
         int faceTrack = tracks.size();
         tracks.add(new NotifyTrack(FACE_TRACK));
         notifies.add(aimWindow(SnowSwordMoves.AIM_FACE, false,
-                com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING, landsBy, faceTrack));
+                com.lowdragmc.entitystudio.core.warp.WarpRotationType.FACING, 0f, Math.min(move.lastContact(), length),
+                faceTrack));
         int wayTrack = tracks.size();
         tracks.add(new NotifyTrack(WAY_TRACK));
         notifies.add(aimWindow(SnowSwordMoves.AIM_WAY, true,
-                com.lowdragmc.entitystudio.core.warp.WarpRotationType.DEFAULT, landsBy, wayTrack));
+                com.lowdragmc.entitystudio.core.warp.WarpRotationType.DEFAULT, 0f, landsBy, wayTrack));
         Montage montage = new Montage(prefix + move.name(), Montage.DEFAULT_GROUP,
                 List.of(new MontageSlotTrack(MontageSlotTrack.DEFAULT_SLOT, segments)),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
@@ -935,13 +942,14 @@ public final class SnowSwordExample {
 
     /**
      * <b>A stretch bent toward what the move is aimed at</b> — a Motion Warping window (Unreal's skew warp) on one of
-     * the three targets {@code ComboGraphs.aim} sets, from the start through {@code landsBy}: when {@code carries}, carries
-     * the body there — stopped short by the target's own offset; when {@code turns} is a rotation type, turns it at
-     * {@value SnowSwordMoves#AIM_TURN_RATE}°/s ({@code ConstantRate}) — round early and held, so the first blow of a
-     * move with several already lands facing it, where a {@code Slerp} would turn evenly over the whole window and be
-     * there only by the last. {@link SnowSwordMoves#AIM_TARGET}'s carries only; {@link SnowSwordMoves#AIM_FACE}'s turns
-     * only, to face the thing ({@code FACING}); {@link SnowSwordMoves#AIM_WAY}'s does both, turning to the target's own
-     * facing ({@code DEFAULT}) — see each. Two windows open together both apply, the later one last. A window whose
+     * the three targets {@code ComboGraphs.aim} sets, from {@code start} to {@code end}, montage seconds: when
+     * {@code carries}, carries the body there by {@code end} — stopped short by the target's own offset; when
+     * {@code turns} is a rotation type, turns it at {@value SnowSwordMoves#AIM_TURN_RATE}°/s ({@code ConstantRate}) —
+     * round early and held, so the swing leading into a contact is already aimed at it, where a {@code Slerp} would
+     * turn evenly over the window and be there only at its end. {@link SnowSwordMoves#AIM_TARGET}'s carry, one window
+     * a blow, each ending at that blow's {@link SnowSwordMoves.Contact}; {@link SnowSwordMoves#AIM_FACE}'s turn, to
+     * face the thing ({@code FACING}), to the last contact; {@link SnowSwordMoves#AIM_WAY}'s both, turning to the
+     * target's own facing ({@code DEFAULT}), to the first — after it the move goes on as drawn, the way it now faces. Two windows open together both apply, the later one last. A window whose
      * target is not set does nothing. No speed clamp, Unreal's default: a light swing that barely steps closes on a
      * target three blocks off as a lunge.
      *
@@ -951,7 +959,7 @@ public final class SnowSwordExample {
      */
     private static NotifyEvent aimWindow(String target, boolean carries,
                                          @Nullable com.lowdragmc.entitystudio.core.warp.WarpRotationType turns,
-                                         float landsBy, int track) {
+                                         float start, float end, int track) {
         com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify window =
                 new com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify(target);
         window.setWarpTranslation(carries);
@@ -961,7 +969,7 @@ public final class SnowSwordExample {
         }
         window.setRotationMethod(com.lowdragmc.entitystudio.core.warp.WarpRotationMethod.CONSTANT_RATE);
         window.setWarpMaxRotationRate(SnowSwordMoves.AIM_TURN_RATE);
-        return NotifyEvent.state(0, 0f, Math.max(0.05f, landsBy), track, window);
+        return NotifyEvent.state(0, start, Math.max(0.05f, end - start), track, window);
     }
 
     /**
@@ -1189,11 +1197,15 @@ public final class SnowSwordExample {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /** How a move aims: around where it would land by its last blow — see {@link SnowSwordMoves#AIM_RADIUS}. */
+    /**
+     * How a move aims: around where it would land by its first blow's contact, stopping where its blade's tip goes into
+     * what it found — see {@link SnowSwordMoves#AIM_RADIUS}, {@link SnowSwordMoves.Move#landsBy},
+     * {@link SnowSwordMoves.Move#stopShort}.
+     */
     private static ComboGraphs.Aim aim(SnowSwordMoves.Move move, String montageRef) {
         return new ComboGraphs.Aim(SnowSwordMoves.AIM_TARGET, SnowSwordMoves.AIM_FACE, SnowSwordMoves.AIM_WAY,
-                montageRef, move.lastBlowEnd(),
-                SnowSwordMoves.AIM_RADIUS, SnowSwordMoves.AIM_STOP_SHORT, SnowSwordMoves.AIM_GIVE_UP,
+                montageRef, move.landsBy(),
+                SnowSwordMoves.AIM_RADIUS, move.stopShort(), SnowSwordMoves.AIM_GIVE_UP,
                 SnowSwordMoves.AIM_INPUT, SnowSwordMoves.AIM_AHEAD_CONE);
     }
 

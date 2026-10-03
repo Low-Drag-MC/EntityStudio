@@ -257,6 +257,22 @@ public final class SnowSwordMoves {
     }
 
     /**
+     * <b>Where one of a move's blows meets what is in front of it</b>: the moment its blade's tip is furthest out
+     * ahead of the body within the blow, montage seconds, and how far out that is, blocks — measured off the file in
+     * the rig's own space ({@code .claude-tmp/ss/ss_contact.py}, "FURTHEST": the tip of the blade, 1.26 units up
+     * {@code Tool_R}, against the root — the hips — across the ground). A blow whose blade never comes out in front (a
+     * draw behind the body, a recovery) has none.
+     *
+     * <p>A warp window ends at each ({@code SnowSwordExample.writeMoveMontage}): Unreal's Motion Warping brings the
+     * body to its target by the end of a window and plays what follows as drawn, so one window per blow puts the body
+     * in reach as each blow comes round — where one window to the last blow brought it there only after the first had
+     * gone by (the war art's body was still two blocks short as it swung, 2026-10-03), and one to the first let a dash
+     * that goes on after it carry the body past what it was aimed at.
+     */
+    public record Contact(float at, float reach) {
+    }
+
+    /**
      * One row.
      *
      * @param name           the asset suffix — {@code "Light1"} is {@code <prefix>Light1}
@@ -279,11 +295,12 @@ public final class SnowSwordMoves {
      * @param damage         what one of its blows is worth
      * @param blows          where the blade swings, montage seconds
      * @param heats          whether it leaves {@link #HOT_BLOOD} on the body as it plays
+     * @param contacts       where its blows meet what is in front of it, in order — empty when none was measured
      */
     public record Move(String name, List<String> clips, List<Float> ends, Kind kind, String event, float committedUntil,
                        @Nullable String chainTag, @Nullable String readyWindow, List<String> requires,
                        List<String> refuses, List<String> cuts, boolean restarts, float blendIn, float damage,
-                       List<Blow> blows, boolean heats) {
+                       List<Blow> blows, boolean heats, List<Contact> contacts) {
 
         /** The same move, its blade swinging over each {@code from, to} pair. */
         public Move striking(float... fromTo) {
@@ -292,7 +309,7 @@ public final class SnowSwordMoves {
                 windows.add(new Blow(fromTo[i], fromTo[i + 1]));
             }
             return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    cuts, restarts, blendIn, damage, List.copyOf(windows), heats);
+                    cuts, restarts, blendIn, damage, List.copyOf(windows), heats, contacts);
         }
 
         /** The same move, followed in its montage by {@code clip} played up to {@code end}. */
@@ -302,30 +319,69 @@ public final class SnowSwordMoves {
             List<Float> stops = new ArrayList<>(ends);
             stops.add(end);
             return new Move(name, List.copyOf(all), List.copyOf(stops), kind, event, committedUntil, chainTag,
-                    readyWindow, requires, refuses, cuts, restarts, blendIn, damage, blows, heats);
+                    readyWindow, requires, refuses, cuts, restarts, blendIn, damage, blows, heats, contacts);
         }
 
         /** The same move, holding {@code window} over its first clip. */
         public Move readying(String window) {
             return new Move(name, clips, ends, kind, event, committedUntil, chainTag, window, requires, refuses, cuts,
-                    restarts, blendIn, damage, blows, heats);
+                    restarts, blendIn, damage, blows, heats, contacts);
         }
 
         /** The same move, cancelling what is under {@code abilityTags} as it starts. */
         public Move cutting(String... abilityTags) {
             return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    List.of(abilityTags), restarts, blendIn, damage, blows, heats);
+                    List.of(abilityTags), restarts, blendIn, damage, blows, heats, contacts);
         }
 
         /** The same move, leaving {@link #HOT_BLOOD} as it plays. */
         public Move heating() {
             return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
-                    cuts, restarts, blendIn, damage, blows, true);
+                    cuts, restarts, blendIn, damage, blows, true, contacts);
+        }
+
+        /** The same move, its blows meeting what is in front at each {@code at, reach} pair — see {@link Contact}. */
+        public Move reaching(float... atReach) {
+            List<Contact> measured = new ArrayList<>();
+            for (int i = 0; i + 1 < atReach.length; i += 2) {
+                measured.add(new Contact(atReach[i], atReach[i + 1]));
+            }
+            return new Move(name, clips, ends, kind, event, committedUntil, chainTag, readyWindow, requires, refuses,
+                    cuts, restarts, blendIn, damage, blows, heats, List.copyOf(measured));
         }
 
         /**
-         * Where its blade is done — the end of its last blow, montage seconds: the stretch its travel is bent over
-         * toward what it is aimed at ({@link #AIM_TARGET}), and how far it is read to for where it would land.
+         * <b>Where the move should have arrived by first</b>, montage seconds: its first {@link Contact} — the end of
+         * its first warp window, and how far its travel is read to for where it would land. A move with no contact
+         * measured: the end of its first blow.
+         */
+        public float landsBy() {
+            return !contacts.isEmpty() ? contacts.getFirst().at() : blows.isEmpty() ? 0f : blows.getFirst().to();
+        }
+
+        /** Its last {@link Contact} — what it keeps facing a thing it is aimed at through; {@link #landsBy} for none. */
+        public float lastContact() {
+            return !contacts.isEmpty() ? contacts.getLast().at() : landsBy();
+        }
+
+        /**
+         * How far short of a thing it is aimed at the move stops, blocks to the thing's middle: the shortest of its
+         * blows' reaches less {@link #AIM_BITE} — so every tip goes that far, and the thing's own half width, into it.
+         * {@link #AIM_STOP_SHORT} for a move with no contact measured.
+         */
+        public float stopShort() {
+            if (contacts.isEmpty()) {
+                return AIM_STOP_SHORT;
+            }
+            float shortest = Float.MAX_VALUE;
+            for (Contact contact : contacts) {
+                shortest = Math.min(shortest, contact.reach());
+            }
+            return shortest - AIM_BITE;
+        }
+
+        /**
+         * Where its blade is done — the end of its last blow, montage seconds.
          */
         public float lastBlowEnd() {
             float end = 0f;
@@ -358,7 +414,7 @@ public final class SnowSwordMoves {
                              @Nullable String chainTag, List<String> requires, List<String> refuses, boolean restarts,
                              float blendIn, float damage) {
         return new Move(name, List.of(clip(clip)), List.of(end), kind, event, committedUntil, chainTag, null,
-                requires, refuses, List.of(), restarts, blendIn, damage, List.of(), false);
+                requires, refuses, List.of(), restarts, blendIn, damage, List.of(), false, List.of());
     }
 
     /** How long the charge's wind-up is: its whole clip, whose last frame is the charge's first. */
@@ -377,17 +433,22 @@ public final class SnowSwordMoves {
             // ---- the light chain: every tap asks all four ----
             move("Light1", "a1", 3.50f, Kind.ATTACK, LIGHT, 0.817f, LIGHT_1, List.of(), ANY_LIGHT, true,
                     MOVE_BLEND_IN, LIGHT_DAMAGE)
-                    .striking(0.26f, 0.44f),
+                    .striking(0.26f, 0.44f)
+                    .reaching(0.350f, 1.62f),
             move("Light2", "a2", 3.83f, Kind.ATTACK, LIGHT, 0.667f, LIGHT_2, List.of(LIGHT_1), List.of(), false,
                     CHAIN_BLEND_IN, LIGHT_DAMAGE)
-                    .striking(0.31f, 0.44f),
+                    .striking(0.31f, 0.44f)
+                    .reaching(0.417f, 1.20f),
             // nothing of a4 follows a3: its committed part ends after its last blow, and a4 cross-fades in
             move("Light3", "a3", 4.00f, Kind.ATTACK, LIGHT, 1.33f, LIGHT_3, List.of(LIGHT_2), List.of(), false,
                     CHAIN_BLEND_IN, LIGHT_DAMAGE)
-                    .striking(0.38f, 0.50f, 0.66f, 0.80f, 1.18f, 1.27f),
+                    .striking(0.38f, 0.50f, 0.66f, 0.80f, 1.18f, 1.27f)
+                    .reaching(0.433f, 1.60f, 0.750f, 1.52f, 1.200f, 1.48f),
             move("Light4", "a4", 3.83f, Kind.ATTACK, LIGHT, 2.03f, null, List.of(LIGHT_3), List.of(), false,
                     CROSS_BLEND_IN, LIGHT_DAMAGE)
-                    .striking(0.02f, 0.37f, 0.66f, 0.79f, 1.68f, 1.77f),
+                    .striking(0.02f, 0.37f, 0.66f, 0.79f, 1.68f, 1.77f)
+                    // the third swings behind the body: no contact
+                    .reaching(0.233f, 1.46f, 0.733f, 0.95f),
 
             // ---- the light charge: the left button held. The wind-up and the charge in one montage, the one's last
             // frame being the other's first — and R during the wind-up is the slash, which cuts it ----
@@ -398,46 +459,65 @@ public final class SnowSwordMoves {
                     .striking(0.06f, 0.14f, 0.34f, 0.47f,
                             CHARGING_LENGTH + 0.14f, CHARGING_LENGTH + 0.29f,
                             CHARGING_LENGTH + 0.41f, CHARGING_LENGTH + 0.62f,
-                            CHARGING_LENGTH + 0.93f, CHARGING_LENGTH + 1.14f),
+                            CHARGING_LENGTH + 0.93f, CHARGING_LENGTH + 1.14f)
+                    // the wind-up's first window only raises the blade, off to the side; its second and the charge's
+                    // three reach out in front
+                    .reaching(0.400f, 1.80f, CHARGING_LENGTH + 0.217f, 1.48f, CHARGING_LENGTH + 0.467f, 1.67f,
+                            CHARGING_LENGTH + 1.067f, 1.57f),
 
             // ---- R: the heavy chain — unless the slash is ready, which every stage refuses ----
             move("Heavy1", "h1", 4.77f, Kind.ATTACK, HEAVY, 0.783f, HEAVY_1, List.of(),
                     concat(ANY_HEAVY, List.of(R1_READY)), true, MOVE_BLEND_IN, HEAVY_DAMAGE)
-                    .striking(0.39f, 0.52f),
+                    .striking(0.39f, 0.52f)
+                    .reaching(0.483f, 1.33f),
             move("Heavy2", "h2", 4.95f, Kind.ATTACK, HEAVY, 0.833f, HEAVY_2, List.of(HEAVY_1), List.of(R1_READY), false,
                     CHAIN_BLEND_IN, HEAVY_DAMAGE)
-                    .striking(0.05f, 0.30f, 0.53f, 0.65f),
+                    .striking(0.05f, 0.30f, 0.53f, 0.65f)
+                    .reaching(0.250f, 1.45f, 0.617f, 1.30f),
             move("Heavy3", "h3", 4.80f, Kind.ATTACK, HEAVY, 0.600f, HEAVY_3, List.of(HEAVY_2), List.of(R1_READY), false,
                     CHAIN_BLEND_IN, HEAVY_DAMAGE)
-                    .striking(0.15f, 0.45f),
+                    .striking(0.15f, 0.45f)
+                    .reaching(0.433f, 1.49f),
             move("Heavy4", "h4", 4.27f, Kind.ATTACK, HEAVY, 0.63f, null, List.of(HEAVY_3), List.of(R1_READY), false,
                     CHAIN_BLEND_IN, HEAVY_DAMAGE)
-                    .striking(0.46f, 0.55f),
+                    .striking(0.46f, 0.55f)
+                    .reaching(0.550f, 1.22f),
             // the frost night slash: firm, as a skill is; it cuts the charge it was asked for out of, and waits for a
             // parry's deflection like any move
             move("FrostNight", "r1", 5.67f, Kind.SKILL, HEAVY, 0.97f, null, List.of(R1_READY), List.of(), true,
                     MOVE_BLEND_IN, SLASH_DAMAGE)
                     .cutting(ATTACK_ABILITY + ".charge")
-                    .striking(0.69f, 0.89f),
+                    .striking(0.69f, 0.89f)
+                    .reaching(0.800f, 1.70f),
 
             // ---- the back side button: the war arts, and the special ----
             move("Skill1", "s1", 4.38f, Kind.SKILL, SKILL, 0.92f, SKILL_1, List.of(), ANY_SKILL, true,
                     MOVE_BLEND_IN, SKILL_DAMAGE)
-                    .striking(0.45f, 0.80f),
+                    .striking(0.45f, 0.80f)
+                    .reaching(0.717f, 1.37f),
             // s2 begins from the idle, not from s1: a cross-fade
             move("Skill2", "s2", 5.77f, Kind.SKILL, SKILL, 1.00f, SKILL_2, List.of(SKILL_1), List.of(), false,
                     CROSS_BLEND_IN, SKILL_DAMAGE)
-                    .striking(0.31f, 0.59f, 0.68f, 0.80f),
+                    .striking(0.31f, 0.59f, 0.68f, 0.80f)
+                    .reaching(0.333f, 1.27f, 0.750f, 1.34f),
             move("Skill3", "s3", 5.25f, Kind.SKILL, SKILL, 0.80f, null, List.of(SKILL_2), List.of(HOT_BLOOD), false,
                     CHAIN_BLEND_IN, SKILL_DAMAGE)
-                    .striking(0.23f, 0.39f, 0.49f, 0.77f),
+                    .striking(0.23f, 0.39f, 0.49f, 0.77f)
+                    .reaching(0.350f, 1.48f, 0.667f, 1.45f),
             // and while hot-blooded, the forked third: from the idle as well, so a cross-fade out of s2 at 1.000
             move("Skill3S", "s3s", 6.25f, Kind.SKILL, SKILL, 0.93f, null, List.of(SKILL_2, HOT_BLOOD), List.of(), false,
                     CROSS_BLEND_IN, HOT_SKILL_DAMAGE)
-                    .striking(0.06f, 0.60f, 0.79f, 0.87f),
+                    .striking(0.06f, 0.60f, 0.79f, 0.87f)
+                    .reaching(0.333f, 1.53f, 0.883f, 1.37f),
             move("Special", "x1", 5.53f, Kind.SKILL, SPECIAL, 1.60f, null, List.of(), List.of(), true,
                     MOVE_BLEND_IN, SPECIAL_DAMAGE)
-                    .striking(0.52f, 0.68f, 1.05f, 1.22f)
+                    // ⚠️ the second window runs to 1.30, past where its travel slows (1.22): the blade comes round in
+                    // front of the body 1.20 to 1.30, in the rig's own space, which a speed measured over a frame of
+                    // keys that step does not show (2026-10-03, ss_contact.py)
+                    .striking(0.52f, 0.68f, 1.05f, 1.30f)
+                    // a draw: the blade is behind the body through the first window and gone from the rig after it, so
+                    // only the second meets anything in front
+                    .reaching(1.250f, 0.92f)
                     .heating());
 
     private static List<String> concat(List<String> a, List<String> b) {
@@ -450,7 +530,7 @@ public final class SnowSwordMoves {
 
     /**
      * The warp target a thing a move locks onto is set as, as the move plays ({@code ComboGraphs.aim}): followed, and
-     * carried to, stopped short of it ({@link #AIM_STOP_SHORT}).
+     * carried to, stopped short of it ({@link Move#stopShort}).
      */
     public static final String AIM_TARGET = "Target";
     /**
@@ -467,24 +547,31 @@ public final class SnowSwordMoves {
      */
     public static final String AIM_WAY = "Way";
     /**
-     * How far from <b>where a move would land</b> a target is looked for, blocks — its own travel to its last blow,
-     * laid along the movement key or the body's facing. A light swing that barely steps looks in front of the body; the
+     * How far from <b>where a move would land</b> a target is looked for, blocks — its own travel to its first blow's
+     * contact ({@link Move#landsBy}), laid along the movement key or the body's facing. A light swing that barely steps looks in front of the body; the
      * side button's war art, flying six blocks, looks six blocks out (user's words, 2026-10-03: "以本来要飞到的目的地为原点
      * 附近范围内的做root wraping").
      */
     public static final float AIM_RADIUS = 3.5f;
     /**
-     * How far short of a target a move stops, on the line back to the body — inside the blade's reach. No further than
-     * it already is: a thing already in reach is struck where the body stands, not backed away from.
+     * How far short of a target a move with no {@link Contact} measured stops, on the line back to the body; a move
+     * with one stops at its blade's reach less {@link #AIM_BITE} ({@link Move#stopShort}). No further than it already
+     * is: a thing already in reach is struck where the body stands, not backed away from.
      */
     public static final float AIM_STOP_SHORT = 1.4f;
+    /**
+     * How far past a target's middle the tip of the blade reaches at the moment of contact, blocks — plus the thing's
+     * own half width: a quarter block into a zombie's middle is more than half a block into its box. A fixed 1.4 had the
+     * war art's tip, 1.37 out, short of the middle of everything it was aimed at.
+     */
+    public static final float AIM_BITE = 0.25f;
     /** How far a target may get, across the ground, before the move lets go of it: past where the farthest looks. */
     public static final float AIM_GIVE_UP = 12f;
     /**
      * How fast an aimed move turns the body to its target, degrees a second — the warp window's
      * {@code ConstantRate} (Unreal's {@code EMotionWarpRotationMethod}): round in a quarter of a second at the most, then
-     * held on it, a target that moves included, through the last blow; after that the play's lock keeps the facing
-     * where it is ({@code ComboGraphs.aimedTurn}).
+     * held on it, a target that moves included, to its last blow's contact ({@link Move#lastContact}); after that the
+     * play's lock keeps the facing where it is ({@code ComboGraphs.aimedTurn}).
      */
     public static final float AIM_TURN_RATE = 720f;
     /** How much of a movement key counts as a direction asked for. */

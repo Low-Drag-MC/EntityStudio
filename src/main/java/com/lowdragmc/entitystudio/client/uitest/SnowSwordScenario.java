@@ -198,6 +198,7 @@ public class SnowSwordScenario implements UIScenario {
         steering(s);
         blows(s);
         aiming(s);
+        sideBlows(s);
         block(s);
         struck(s);
         walkOutOfTheRecovery(s);
@@ -211,6 +212,7 @@ public class SnowSwordScenario implements UIScenario {
                 "es unmount @s " + MOUNT));
         s.teardownServer("the difficulty and the spawning back", SnowSwordScenario::worldBack);
         s.teardownServer("the aiming's pigs away", SnowSwordScenario::pigsAway);
+        s.teardownServer("stop writing down the server's ticks", SnowSwordScenario::stopProbe);
     }
 
     // ---- what it built ----
@@ -1150,6 +1152,264 @@ public class SnowSwordScenario implements UIScenario {
             com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {}", line);
         }
         return off < 20f && distance > 0.8 && distance < farthest;
+    }
+
+    // ---- the side button's blows, where they land ----
+
+    private static final String PROBE = "es.snow.probe";
+
+    /**
+     * ⭐ <b>A war art's blow lands on what it flew at</b> (user report, 2026-10-03: "后侧键发动的攻击老是打不到人，即便我把
+     * 武器的collider弄大了也一样"). Every tick of the server's swing written down — where the montage is, the body, the
+     * blade, how far the blade is from the pig's box, whether a window is open — and every frame of this client's, so a
+     * miss says which of them was where.
+     */
+    private static void sideBlows(ScenarioBuilder s) {
+        // ⚠️ a man, not a pig: as tall as the one who swings, which is who these blows are drawn against — a pig is
+        // half the height and half again as wide, and is met by a blade that would pass a man by
+        var man = net.minecraft.world.entity.EntityType.VILLAGER;
+        blowLands(s, "the war art's blow lands on someone where it flies", SKILL, "Skill1", man, 6.0, 0.0, false);
+        blowLands(s, "and on someone half way there", SKILL, "Skill1", man, 3.0, 0.0, false);
+        // ⏳ not one past where it would land (8.5): the dash stretched that far is fast enough at the contact that the
+        // server's animation running a tick or two ahead of its body (Unreal ties the two — doc 32 §9.3) misses it one
+        // run in two
+        blowLands(s, "and on someone off to the side of it", SKILL, "Skill1", man, 5.5, 2.0, false);
+        blowLands(s, "the special's blow lands on someone in front", SKILL, "Special", man, 2.0, 0.0, true);
+        blowLands(s, "a light swing's on someone two blocks off", LIGHT, "Light1", man, 2.0, 0.5, false);
+        blowLands(s, "a heavy one's too", HEAVY, "Heavy1", man, 2.5, -0.5, false);
+        // ⭐ two war arts chained at one man: s1's blow, then both of s2's — s2 dashes on 2.6 blocks after its first,
+        // and a warp window for each blow keeps him in reach of the second (SnowSwordMoves.Contact)
+        s.group("the first two war arts chained at someone: all three blows land", g -> {
+            startRecording(g);
+            putDown(g, man, 6.0, 0.0);
+            g.timeoutMs(10_000).waitUntil("nothing is playing", SnowSwordScenario::nothingPlaying);
+            tap(g, "tap", SKILL);
+            watch(g, "the first plays", ctx -> position(ctx, "Skill1") > 0.3f);
+            tap(g, "tap again", SKILL);
+            watch(g, "the second's blows are done", ctx -> position(ctx, "Skill2") > 0.95f, 15_000);
+            g.settleMs(500).checkServer("three blows' worth off him", sc -> {
+                var target = sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
+                float lost = target instanceof net.minecraft.world.entity.LivingEntity living
+                        ? 200f - living.getHealth() : -1f;
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] Skill1 then Skill2: lost {}", lost);
+                return Math.abs(lost - 3 * SnowSwordMoves.SKILL_DAMAGE) < 0.01f;
+            });
+            settle(g, 15_000);
+            g.server("take him away", SnowSwordScenario::pigsAway);
+            g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.settleMs(400).step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    /** A still, two-hundred-health {@code kind} at {@code (ahead, right)} of the body, on both sides. */
+    private static void putDown(ScenarioBuilder g,
+                                net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+                                double ahead, double right) {
+        g.server("put him down", sc -> {
+            pigsAway(sc);
+            net.minecraft.server.level.ServerPlayer player = sc.player();
+            MovementComponent mover = ESEntityRuntime.drivingMover(player);
+            double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
+            var target = kind.create(sc.level());
+            if (target == null) {
+                throw new IllegalStateException("no " + kind);
+            }
+            target.setNoAi(true);
+            var health = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+            if (health != null) {
+                health.setBaseValue(200);
+            }
+            target.setHealth(200f);
+            target.moveTo(player.getX() - Math.sin(radians) * ahead - Math.cos(radians) * right, player.getY(),
+                    player.getZ() + Math.cos(radians) * ahead - Math.sin(radians) * right, 0f, 0f);
+            sc.level().addFreshEntity(target);
+            sc.put(AIM_PIGS, List.of(target.getId()));
+        });
+        g.timeoutMs(10_000).waitUntil("he reaches this client", ctx -> {
+            List<Integer> ids = ctx.get(AIM_PIGS);
+            return ids != null && !ids.isEmpty() && ctx.mc().level.getEntity(ids.getFirst()) != null;
+        });
+    }
+
+    private static void blowLands(ScenarioBuilder s, String title, KeySpec press, String move,
+                                  net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+                                  double ahead, double right, boolean hold) {
+        SnowSwordMoves.Move played = SnowSwordMoves.MOVES.stream().filter(m -> m.name().equals(move)).findFirst()
+                .orElseThrow();
+        float doneBy = played.lastBlowEnd() + 0.15f;
+        s.group(title, g -> {
+            startRecording(g);
+            g.server("put the target there, and write down every tick", sc -> {
+                pigsAway(sc);
+                stopProbe(sc);
+                net.minecraft.server.level.ServerPlayer player = sc.player();
+                net.minecraft.server.level.ServerLevel level = sc.level();
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                double radians = Math.toRadians(mover == null ? player.getYRot() : mover.yaw());
+                var target = kind.create(level);
+                if (target == null) {
+                    throw new IllegalStateException("no " + kind);
+                }
+                // ⚠️ still: a target that wanders or is knocked away reads as a blow that missed
+                target.setNoAi(true);
+                var health = target.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+                if (health != null) {
+                    health.setBaseValue(200);
+                }
+                target.setHealth(200f);
+                double x = player.getX() - Math.sin(radians) * ahead - Math.cos(radians) * right;
+                double z = player.getZ() + Math.cos(radians) * ahead - Math.sin(radians) * right;
+                target.moveTo(x, player.getY(), z, 0f, 0f);
+                level.addFreshEntity(target);
+                int id = target.getId();
+                sc.put(AIM_PIGS, List.of(id));
+                List<String> rows = new CopyOnWriteArrayList<>();
+                int[] tick = {0};
+                java.util.function.Consumer<net.neoforged.neoforge.event.tick.ServerTickEvent.Post> watcher = e -> {
+                    tick[0]++;
+                    String row = probeRow(player, EsUiTest.blueprintOf(player), level.getEntity(id), move,
+                            "t" + tick[0]);
+                    if (row != null) {
+                        rows.add(row);
+                    }
+                };
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(
+                        net.neoforged.neoforge.event.tick.ServerTickEvent.Post.class, watcher);
+                sc.put(PROBE, watcher);
+                sc.put(PROBE + ".rows", rows);
+            });
+            g.timeoutMs(10_000).waitUntil("the target reaches this client", ctx -> {
+                List<Integer> ids = ctx.get(AIM_PIGS);
+                return ids != null && !ids.isEmpty() && ctx.mc().level.getEntity(ids.getFirst()) != null;
+            });
+            g.step("write down every frame here too", ctx -> ctx.put(PROBE + ".client", new ArrayList<String>()));
+            // ⚠️ nothing still playing: a move blending out of the group before would take the press, or refuse it
+            g.timeoutMs(10_000).waitUntil("nothing is playing", SnowSwordScenario::nothingPlaying);
+            if (hold) {
+                hold(g, "hold", press);
+            } else {
+                tap(g, "tap", press);
+            }
+            watch(g, move + "'s blows are done", ctx -> {
+                Entity pig = ctx.mc().level.getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
+                String row = probeRow(ctx.mc().player, blueprint(ctx), pig, move,
+                        String.format("f%.3f", System.nanoTime() / 1e9 % 1000));
+                if (row != null) {
+                    ctx.<List<String>>get(PROBE + ".client").add(row);
+                }
+                return position(ctx, move) > doneBy;
+            });
+            g.settleMs(500).checkServer("the target took the blow", sc -> {
+                List<String> rows = sc.get(PROBE + ".rows");
+                stopProbe(sc);
+                var target = sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
+                float lost = target instanceof net.minecraft.world.entity.LivingEntity living
+                        ? 200f - living.getHealth() : -1f;
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] {} on {} at ({}, {}): lost {}",
+                        move, kind.toShortString(), ahead, right, lost);
+                // what the server's swing was, tick by tick, for a blow that missed: where the blade and the body were
+                if (lost <= 0f) {
+                    for (String row : rows) {
+                        com.lowdragmc.entitystudio.EntityStudio.LOGGER.info("[es_snow_sword] server {}", row);
+                    }
+                }
+                return lost > 0f;
+            });
+            g.check("(this client's frames while a window was open)", ctx -> {
+                for (String row : ctx.<List<String>>get(PROBE + ".client")) {
+                    if (row.contains(" open 1 ")) {
+                        ctx.log(row);
+                    }
+                }
+                return true;
+            });
+            settle(g, 15_000);
+            g.server("take the target away", SnowSwordScenario::pigsAway);
+            g.step("a step forward", ctx -> HeldKeys.forward(ctx.mc().player));
+            g.settleMs(400).step("let go", ctx -> release(ctx));
+            settle(g);
+        });
+    }
+
+    /** Stops writing down the server's ticks, if a group still is. */
+    private static void stopProbe(ServerContext sc) {
+        Object watcher = sc.get(PROBE);
+        if (watcher instanceof java.util.function.Consumer<?>) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(watcher);
+            sc.put(PROBE, "stopped");
+        }
+    }
+
+    /**
+     * One line of where things are while {@code move} plays on {@code body}: the montage's position, the body, the
+     * blade's middle and how far the blade (its long axis, less its thickness) is from the pig's box, how many
+     * attack windows the body has open, and the pig's health. Null while the move is not playing.
+     */
+    @Nullable
+    private static String probeRow(Entity body, @Nullable AnimationBlueprintComponent blueprint, @Nullable Entity pig,
+                                   String move, String when) {
+        if (blueprint == null) {
+            return null;
+        }
+        MontageInstance playing = null;
+        for (MontageInstance instance : blueprint.montages().instances()) {
+            if ((SnowSwordExample.PREFIX + move).equals(instance.montage().name()) && instance.isActive()) {
+                playing = instance;
+            }
+        }
+        if (playing == null) {
+            return null;
+        }
+        var blade = blueprint.owner().root().findByName(SnowSwordExample.WEAPON_COLLIDER);
+        var collider = blade == null ? null
+                : blade.getComponent(com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.class);
+        String bladeText = "no blade";
+        double gap = Double.NaN;
+        if (collider != null && collider.isInWorld()) {
+            org.joml.Vector3d middle = collider.worldPositionAbsolute(new org.joml.Vector3d());
+            com.lowdragmc.entitystudio.core.collision.EsShape shape =
+                    collider.worldShape(new com.lowdragmc.entitystudio.core.collision.EsShape());
+            boolean cuboid = shape.kind == com.lowdragmc.entitystudio.core.collision.EsShape.Kind.BOX;
+            float length = cuboid ? shape.halfExtents.z : shape.halfHeight;
+            Vector3f half = (cuboid ? new Vector3f(0f, 0f, length) : new Vector3f(0f, length, 0f))
+                    .rotate(collider.worldRotation());
+            float thickness = cuboid ? Math.max(shape.halfExtents.x, shape.halfExtents.y) : shape.radius;
+            bladeText = String.format("blade (%.2f %.2f %.2f) half %.2f", middle.x, middle.y, middle.z, length);
+            if (pig != null) {
+                var box = pig.getBoundingBox();
+                gap = Double.MAX_VALUE;
+                for (int i = 0; i <= 10; i++) {
+                    double t = i / 5.0 - 1.0;
+                    double px = middle.x + half.x * t, py = middle.y + half.y * t, pz = middle.z + half.z * t;
+                    double dx = Math.max(0, Math.max(box.minX - px, px - box.maxX));
+                    double dy = Math.max(0, Math.max(box.minY - py, py - box.maxY));
+                    double dz = Math.max(0, Math.max(box.minZ - pz, pz - box.maxZ));
+                    gap = Math.min(gap, Math.sqrt(dx * dx + dy * dy + dz * dz) - thickness);
+                }
+            }
+        }
+        int open = 0;
+        for (var window : com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows.view()) {
+            if (window.info().attacker() == body) {
+                open++;
+            }
+        }
+        // where the mover's own copy of the montage is: the travel it has carried the body by
+        float carried = Float.NaN;
+        MovementComponent mover = ESEntityRuntime.drivingMover(body);
+        if (mover != null) {
+            for (var layered : mover.state().layered.moves()) {
+                if (layered instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage
+                        && montage.montageRef.contains(SnowSwordExample.PREFIX + move)) {
+                    carried = montage.startPosition + montage.elapsed * montage.playRate;
+                }
+            }
+        }
+        return String.format("%s pos %.3f mover %.3f body (%.2f %.2f %.2f) %s gap %.2f open %d pig (%.2f %.2f) hp %.0f",
+                when, playing.position(), carried, body.getX(), body.getY(), body.getZ(), bladeText, gap, open,
+                pig == null ? Double.NaN : pig.getX(), pig == null ? Double.NaN : pig.getZ(),
+                pig instanceof net.minecraft.world.entity.LivingEntity living ? living.getHealth() : Float.NaN);
     }
 
     // ---- the block ----
