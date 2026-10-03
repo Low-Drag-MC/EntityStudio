@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -48,6 +49,13 @@ public final class NavDebug {
 
     private static final class Viewer {
         final int radius;
+        /**
+         * The player object the invoker follows. ⚠️ Respawning, or coming back from the End, makes a new
+         * one under the same id; the invoker of the old one stops being valid and is dropped, so a new
+         * object is a new attachment.
+         */
+        @Nullable
+        ServerPlayer player;
         @Nullable
         ServerLevel level;
         @Nullable
@@ -105,9 +113,15 @@ public final class NavDebug {
                 system.removeInvoker(viewer.invoker);
             }
         }
+        viewer.player = null;
         viewer.level = null;
         viewer.invoker = null;
         viewer.sent.clear();
+    }
+
+    /** The server is going away: nobody is viewing anything on the next one. */
+    static void reset() {
+        VIEWERS.clear();
     }
 
     @SubscribeEvent
@@ -129,6 +143,10 @@ public final class NavDebug {
             if (player == null || !mayView(player)) {
                 (gone == null ? gone = new ArrayList<>() : gone).add(entry.getKey());
                 detach(entry.getValue());
+                if (player != null) {
+                    // lost the permission: what they were shown goes too
+                    ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+                }
                 continue;
             }
             update(player, entry.getValue());
@@ -140,8 +158,9 @@ public final class NavDebug {
 
     private static void update(ServerPlayer player, Viewer viewer) {
         ServerLevel level = player.serverLevel();
-        if (viewer.level != level) {
+        if (viewer.level != level || viewer.player != player) {
             detach(viewer);
+            viewer.player = player;
             viewer.level = level;
             ServerLevel here = level;
             viewer.invoker = NavInvoker.following(player::position, viewer.radius + 16.0, viewer.radius + 48.0,
@@ -185,7 +204,7 @@ public final class NavDebug {
                 forget.add(key);
             }
         }
-        for (Long2ObjectMap.Entry<NavSection> each : inRange.long2ObjectEntrySet()) {
+        for (Long2ObjectMap.Entry<NavSection> each : Long2ObjectMaps.fastIterable(inRange)) {
             if (batch.size() >= SECTIONS_PER_MESSAGE) {
                 break;
             }

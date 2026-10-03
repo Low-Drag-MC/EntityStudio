@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -43,9 +44,9 @@ public final class NavDebugView {
         return SECTIONS.isEmpty();
     }
 
-    /** Each section's key and cells. Client thread. */
+    /** Each section's key and cells — the entry is reused from one to the next, as fastutil's fast iteration does. Client thread. */
     public static Iterable<Long2ObjectMap.Entry<long[]>> sections() {
-        return SECTIONS.long2ObjectEntrySet();
+        return Long2ObjectMaps.fastIterable(SECTIONS);
     }
 
     /** Leaving a world leaves nothing drawn. */

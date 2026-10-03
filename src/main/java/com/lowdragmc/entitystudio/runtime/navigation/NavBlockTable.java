@@ -3,11 +3,15 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
+import com.lowdragmc.entitystudio.mixin.TrapDoorBlockAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BambooSaplingBlock;
 import net.minecraft.world.level.block.BambooStalkBlock;
 import net.minecraft.world.level.block.BaseRailBlock;
@@ -17,6 +21,7 @@ import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HoneyBlock;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.block.PowderSnowBlock;
@@ -29,6 +34,7 @@ import net.minecraft.world.level.block.WitherRoseBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
@@ -41,12 +47,14 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.extensions.IBlockExtension;
 import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 
 /**
  * <b>Every block state's {@link NavBlockInfo}</b> — layer L0 of doc 50 §4.2, worked out once and kept
@@ -59,6 +67,14 @@ import java.util.Map;
  * 1.21.1 ships its own per-state pathing cache switched off for exactly this — it is built before the
  * tags are. A reload ({@code /reload}) builds a new table with a new {@link #generation()}, and every
  * section built from the old one is rebuilt.
+ *
+ * <h2>⚠️ All or nothing</h2>
+ *
+ * <p>Every state is worked out first, into an array, each in its own try — a mod's hook that throws
+ * gives its own state a conservative answer and nothing else. Only then are the states' fields written,
+ * by a loop that calls nothing, and only then is the table published. A rebuild that failed half way
+ * through would otherwise leave half the states new and half old under the old generation number, and
+ * sections built from that mixture would pass every staleness check there is.
  *
  * <h2>Vanilla's semantics, a mod's blocks for free</h2>
  *
@@ -84,21 +100,26 @@ public final class NavBlockTable {
      * {@link PathTypeCache} is 48 KiB of arrays. Invalidated at the position before every use.
      */
     private static final PathTypeCache AT_POSITION = new PathTypeCache();
+    /** What a state that could not be worked out is: solid, which never sends anybody through it. */
+    private static final long CONSERVATIVE = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0)
+            | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
 
     private final int generation;
     private final NavEntryProfiles profiles;
     private final int states;
     private final int colliding;
     private final int dynamic;
+    private final int failed;
     private final long buildNanos;
 
     private NavBlockTable(int generation, NavEntryProfiles profiles, int states, int colliding, int dynamic,
-                          long buildNanos) {
+                          int failed, long buildNanos) {
         this.generation = generation;
         this.profiles = profiles;
         this.states = states;
         this.colliding = colliding;
         this.dynamic = dynamic;
+        this.failed = failed;
         this.buildNanos = buildNanos;
     }
 
@@ -133,6 +154,11 @@ public final class NavBlockTable {
         return dynamic;
     }
 
+    /** States whose classification threw and were made solid instead. */
+    public int failed() {
+        return failed;
+    }
+
     public long buildNanos() {
         return buildNanos;
     }
@@ -145,57 +171,75 @@ public final class NavBlockTable {
     }
 
     /**
-     * <b>Works out every state again</b> and tells every level's navigation that its sections are stale.
-     *
-     * <p>On the server thread. A state's field is written before the new table is published, and a
-     * build is handed to a worker only after that, so a worker never reads a field the table it carries
-     * did not write — and a build that was already running carries the old generation and is thrown away.
+     * <b>Works out every state again</b> and tells every level's navigation that its sections are stale. On
+     * the server thread (or, before the first server tick, the thread loading the data).
      */
     public static synchronized NavBlockTable rebuild() {
         long start = System.nanoTime();
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
         Probe probe = new Probe();
         PathTypeCache pathTypes = new PathTypeCache();
-        Map<Class<?>, Boolean> hooked = new HashMap<>();
-        int count = 0;
+        List<BlockState> states = new ArrayList<>();
+        for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
+            states.add(state);
+        }
+        long[] infos = new long[states.size()];
         int colliding = 0;
         int dynamic = 0;
-        for (BlockState state : Block.BLOCK_STATE_REGISTRY) {
-            probe.state = state;
-            long info = compute(state, probe, BlockPos.ZERO, pathTypes, interner);
-            if (isDynamic(state, hooked)) {
-                info |= NavBlockInfo.DYNAMIC;
+        int failed = 0;
+        for (int i = 0; i < infos.length; i++) {
+            BlockState state = states.get(i);
+            long info;
+            try {
+                probe.state = state;
+                info = compute(state, probe, BlockPos.ZERO, pathTypes, interner);
+                if (isDynamic(state)) {
+                    info |= NavBlockInfo.DYNAMIC;
+                }
+            } catch (Throwable t) {
+                // a mod's hook or state definition that cannot answer: its own state is solid, and that is all
+                failed++;
+                if (failed <= 5) {
+                    EntityStudio.LOGGER.warn("[es] navigation could not classify {}: {}", state, t.toString());
+                }
+                info = CONSERVATIVE;
+            }
+            infos[i] = info;
+            if (NavBlockInfo.has(info, NavBlockInfo.DYNAMIC)) {
                 dynamic++;
             }
-            ((NavStateInfo) state).entitystudio$setNavInfo(info);
-            count++;
             if (NavBlockInfo.has(info, NavBlockInfo.COLLIDES)) {
                 colliding++;
             }
         }
+        // nothing below here calls out of this class: the states change together, or not at all
+        for (int i = 0; i < infos.length; i++) {
+            ((NavStateInfo) states.get(i)).entitystudio$setNavInfo(infos[i]);
+        }
         int generation = ++lastGeneration;
-        NavBlockTable table = new NavBlockTable(generation, interner.build(), count, colliding, dynamic,
+        NavBlockTable table = new NavBlockTable(generation, interner.build(), infos.length, colliding, dynamic, failed,
                 System.nanoTime() - start);
         current = table;
-        EntityStudio.LOGGER.info("[es] navigation block table: {} states, {} collide, {} dynamic, {} entry profiles,"
-                        + " built in {} ms", count, colliding, dynamic, table.profiles.size(),
-                table.buildNanos / 1_000_000);
+        EntityStudio.LOGGER.info("[es] navigation block table: {} states, {} collide, {} dynamic, {} failed,"
+                        + " {} entry profiles, built in {} ms", infos.length, colliding, dynamic, failed,
+                table.profiles.size(), table.buildNanos / 1_000_000);
         NavigationSystem.blockTableChanged();
         return table;
     }
 
     /**
-     * <b>A {@link NavBlockInfo#DYNAMIC} block's info at its position</b> — on the server thread, from the
-     * live level, when its section is copied. Profiles are not worked out for these (they would need a
-     * new table); such a block's top counts as flat.
+     * <b>A {@link NavBlockInfo#DYNAMIC} block's info at its position</b> — on the server thread, when its
+     * section is copied. {@code level} must answer only from what is loaded (a {@link LoadedLevelReader}): a
+     * hook that reads a neighbour in a chunk that is not loaded must not load it.
+     * Profiles are not worked out for these (they would need a new table); such a block's top counts as
+     * flat.
      */
     public static long computeAt(BlockGetter level, BlockPos pos, BlockState state) {
         long info;
         try {
             info = compute(state, level, pos, AT_POSITION, null);
-        } catch (RuntimeException e) {
-            // a hook that cannot answer here: solid is the answer that never sends anyone through it
-            info = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.FULL;
+        } catch (Throwable t) {
+            info = CONSERVATIVE;
         }
         return info & ~NavBlockInfo.DYNAMIC;
     }
@@ -219,6 +263,13 @@ public final class NavBlockTable {
         } catch (RuntimeException e) {
             raw = collides ? PathType.BLOCKED : PathType.OPEN;
         }
+        // and the block's own hook alone, to tell "the hook says keep out" from vanilla's default reasoning
+        PathType hook;
+        try {
+            hook = state.getBlockPathType(level, pos, null);
+        } catch (RuntimeException e) {
+            hook = null;
+        }
 
         int kind;
         long info = 0;
@@ -226,14 +277,14 @@ public final class NavBlockTable {
             kind = NavBlockInfo.AIR;
         } else if (block instanceof DoorBlock door) {
             kind = NavBlockInfo.DOOR;
-            info = NavBlockInfo.withFacing(info, state.getValue(DoorBlock.FACING).get2DDataValue());
-            if (state.getValue(DoorBlock.OPEN)) {
+            info = facing(info, state);
+            if (state.getOptionalValue(DoorBlock.OPEN).orElse(false)) {
                 info |= NavBlockInfo.OPEN;
             }
-            if (state.getValue(DoorBlock.HALF) == DoubleBlockHalf.UPPER) {
+            if (state.getOptionalValue(DoorBlock.HALF).orElse(DoubleBlockHalf.LOWER) == DoubleBlockHalf.UPPER) {
                 info |= NavBlockInfo.UPPER;
             }
-            if (state.getValue(DoorBlock.HINGE) == DoorHingeSide.RIGHT) {
+            if (state.getOptionalValue(DoorBlock.HINGE).orElse(DoorHingeSide.LEFT) == DoorHingeSide.RIGHT) {
                 info |= NavBlockInfo.HINGE_RIGHT;
             }
             if (door.type().canOpenByHand()) {
@@ -241,22 +292,28 @@ public final class NavBlockTable {
             }
         } else if (block instanceof FenceGateBlock) {
             kind = NavBlockInfo.GATE;
-            info = NavBlockInfo.withFacing(info, state.getValue(FenceGateBlock.FACING).get2DDataValue());
-            if (state.getValue(FenceGateBlock.OPEN)) {
+            info = facing(info, state);
+            if (state.getOptionalValue(FenceGateBlock.OPEN).orElse(false)) {
                 info |= NavBlockInfo.OPEN;
             }
         } else if (block instanceof TrapDoorBlock) {
             kind = NavBlockInfo.TRAPDOOR;
-            info = NavBlockInfo.withFacing(info, state.getValue(TrapDoorBlock.FACING).get2DDataValue());
-            if (state.getValue(TrapDoorBlock.OPEN)) {
+            info = facing(info, state);
+            if (state.getOptionalValue(TrapDoorBlock.OPEN).orElse(false)) {
                 info |= NavBlockInfo.OPEN;
             }
-            if (state.getValue(TrapDoorBlock.HALF) == Half.TOP) {
+            if (state.getOptionalValue(TrapDoorBlock.HALF).orElse(Half.BOTTOM) == Half.TOP) {
                 info |= NavBlockInfo.UPPER;
+            }
+            if (((TrapDoorBlockAccessor) block).entitystudio$type().canOpenByHand()) {
+                info |= NavBlockInfo.BY_HAND;
             }
         } else if (block instanceof ScaffoldingBlock) {
             kind = NavBlockInfo.SCAFFOLDING;
-        } else if (state.is(BlockTags.CLIMBABLE) || isLadder(state, level, pos)) {
+        } else if (block instanceof LadderBlock) {
+            kind = NavBlockInfo.CLIMBABLE;
+            info = facing(info, state) | NavBlockInfo.LADDER;
+        } else if (state.is(BlockTags.CLIMBABLE) || isLadderAt(state, level, pos)) {
             kind = NavBlockInfo.CLIMBABLE;
         } else if (block instanceof PowderSnowBlock || raw == PathType.POWDER_SNOW) {
             kind = NavBlockInfo.POWDER_SNOW;
@@ -278,6 +335,9 @@ public final class NavBlockTable {
             kind = NavBlockInfo.LEAVES;
         } else if (state.is(BlockTags.FENCES) || state.is(BlockTags.WALLS) || raw == PathType.FENCE) {
             kind = NavBlockInfo.FENCE;
+        } else if (!collides && (hook == PathType.BLOCKED || hook == PathType.FENCE)) {
+            // nothing to collide with, and its own hook says keep out all the same
+            kind = NavBlockInfo.AVOID;
         } else {
             kind = collides ? NavBlockInfo.SOLID : NavBlockInfo.PLANT;
         }
@@ -298,11 +358,34 @@ public final class NavBlockTable {
         }
 
         info = NavBlockInfo.withDanger(info, dangerOf(state, level, pos, kind, fluidKind, raw));
-        info = NavBlockInfo.withSpeed(info, speedOf(state, block));
+        info = NavBlockInfo.withSpeed(info, speedOf(block));
         if (collides && interner != null) {
             info = NavBlockInfo.withProfile(info, interner.intern(NavEntryProfiles.profileOf(topsOf(shape))));
         }
         return info;
+    }
+
+    /**
+     * A mod's own ladder hook, asked where the block is. Only at a position — the hook takes a whole
+     * {@link LevelReader}, which a state on its own has none of; a class with the hook is
+     * {@link NavBlockInfo#DYNAMIC} for that reason, and its table value is what the default hook says.
+     */
+    private static boolean isLadderAt(BlockState state, BlockGetter level, BlockPos pos) {
+        if ((HOOKS.get(state.getBlock().getClass()) & HOOK_LADDER) == 0 || !(level instanceof LevelReader reader)) {
+            return false;
+        }
+        try {
+            return state.isLadder(reader, pos, null);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** A horizontal facing, if the state has one; a state from a mod that dropped the property has none. */
+    private static long facing(long info, BlockState state) {
+        return state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING)
+                .map(direction -> NavBlockInfo.withFacing(info, direction.get2DDataValue()))
+                .orElse(info);
     }
 
     /**
@@ -321,17 +404,6 @@ public final class NavBlockTable {
             return state.getCollisionShape(level, pos);
         } catch (RuntimeException e) {
             return Shapes.block();
-        }
-    }
-
-    private static boolean isLadder(BlockState state, BlockGetter level, BlockPos pos) {
-        if (!(level instanceof net.minecraft.world.level.LevelReader reader)) {
-            return false;
-        }
-        try {
-            return state.isLadder(reader, pos, null);
-        } catch (RuntimeException e) {
-            return false;
         }
     }
 
@@ -372,7 +444,7 @@ public final class NavBlockTable {
      * and what getting stuck in it does (a cobweb's 0.25, a berry bush's 0.8, powder snow's 0.9 —
      * {@code makeStuckInBlock} in their {@code entityInside}).
      */
-    private static float speedOf(BlockState state, Block block) {
+    private static float speedOf(Block block) {
         if (block instanceof WebBlock) {
             return 0.25f;
         }
@@ -416,7 +488,16 @@ public final class NavBlockTable {
      * dripstone only move sideways by a hash of their position, which changes nothing a 16³ table
      * records about them.
      */
-    private static boolean isDynamic(BlockState state, Map<Class<?>, Boolean> hooked) {
+    /**
+     * Whether a block class answers one of the position-taking hooks itself, so its states are worked out
+     * where they are. Vanilla has no such class (the trapdoor's ladder hook is the hatch rule); a test asks
+     * this of classes that do.
+     */
+    public static boolean answersHooksItself(Class<? extends Block> type) {
+        return HOOKS.get(type) != 0;
+    }
+
+    private static boolean isDynamic(BlockState state) {
         Block block = state.getBlock();
         if (block.hasDynamicShape() && !(block instanceof ScaffoldingBlock || block instanceof PowderSnowBlock
                 || block instanceof PointedDripstoneBlock || block instanceof BambooStalkBlock
@@ -424,25 +505,58 @@ public final class NavBlockTable {
                 || block instanceof ShulkerBoxBlock)) {
             return true;
         }
-        return hooked.computeIfAbsent(block.getClass(), NavBlockTable::overridesPathHooks);
+        return HOOKS.get(block.getClass()) != 0;
     }
 
-    private static boolean overridesPathHooks(Class<?> type) {
-        try {
-            return declaredBelowExtension(type.getMethod("getBlockPathType", BlockState.class, BlockGetter.class,
-                    BlockPos.class, net.minecraft.world.entity.Mob.class))
-                    || declaredBelowExtension(type.getMethod("getAdjacentBlockPathType", BlockState.class,
-                    BlockGetter.class, BlockPos.class, net.minecraft.world.entity.Mob.class, PathType.class))
-                    || declaredBelowExtension(type.getMethod("isBurning", BlockState.class, BlockGetter.class,
-                    BlockPos.class));
-        } catch (NoSuchMethodException e) {
-            return false;
+    private static final int HOOK_PATH_TYPE = 1;
+    private static final int HOOK_ADJACENT = 1 << 1;
+    private static final int HOOK_BURNING = 1 << 2;
+    private static final int HOOK_LADDER = 1 << 3;
+
+    /**
+     * <b>Which of the position-taking hooks a block class answers itself</b>, worked out once per class.
+     *
+     * <p>A hook counts when the method a call would reach is not the extension's own default — a class
+     * anywhere between the block and {@link IBlockExtension}, or a mod's interface with a default of its
+     * own. Exact signatures, so a mod's unrelated overload of the same name does not count. The one
+     * vanilla override, the trapdoor's ladder hook, is the hatch rule the section builder already knows.
+     *
+     * <p>⚠️ Looking a method up resolves every type in the class's method signatures; a mod class naming
+     * a class its side does not have throws here though it works in play. Such a class counts as
+     * answering nothing itself — its table value stands.
+     */
+    private static final ClassValue<Integer> HOOKS = new ClassValue<>() {
+        @Override
+        protected Integer computeValue(Class<?> type) {
+            try {
+                int hooks = 0;
+                if (answers(type.getMethod("getBlockPathType", BlockState.class, BlockGetter.class, BlockPos.class,
+                        Mob.class))) {
+                    hooks |= HOOK_PATH_TYPE;
+                }
+                if (answers(type.getMethod("getAdjacentBlockPathType", BlockState.class, BlockGetter.class,
+                        BlockPos.class, Mob.class, PathType.class))) {
+                    hooks |= HOOK_ADJACENT;
+                }
+                if (answers(type.getMethod("isBurning", BlockState.class, BlockGetter.class, BlockPos.class))) {
+                    hooks |= HOOK_BURNING;
+                }
+                Method ladder = type.getMethod("isLadder", BlockState.class, LevelReader.class, BlockPos.class,
+                        LivingEntity.class);
+                if (answers(ladder) && ladder.getDeclaringClass() != TrapDoorBlock.class) {
+                    hooks |= HOOK_LADDER;
+                }
+                return hooks;
+            } catch (NoSuchMethodException | LinkageError | SecurityException e) {
+                EntityStudio.LOGGER.warn("[es] navigation could not inspect {}: {}", type.getName(), e.toString());
+                return 0;
+            }
         }
-    }
 
-    private static boolean declaredBelowExtension(java.lang.reflect.Method method) {
-        return !method.getDeclaringClass().isInterface();
-    }
+        private static boolean answers(Method method) {
+            return method.getDeclaringClass() != IBlockExtension.class;
+        }
+    };
 
     /** One block at the origin and air everywhere else: what a state is on its own. */
     private static final class Probe implements BlockGetter {

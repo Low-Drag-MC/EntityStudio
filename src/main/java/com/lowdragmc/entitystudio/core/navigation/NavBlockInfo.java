@@ -31,6 +31,7 @@ package com.lowdragmc.entitystudio.core.navigation;
  *       {@link #FULL}, {@link #DYNAMIC}, {@link #COLLIDES}</td></tr>
  *   <tr><td>34–39</td><td>slowdown: {@code (1 − speed factor) × 64}</td></tr>
  *   <tr><td>40–51</td><td>entry profile ({@link NavEntryProfiles}); 0 = a flat top</td></tr>
+ *   <tr><td>52</td><td>{@link #LADDER}</td></tr>
  *   <tr><td>63</td><td>{@link #UNKNOWN}</td></tr>
  * </table>
  */
@@ -71,6 +72,11 @@ public final class NavBlockInfo {
     public static final int DAMAGING = 15;
     /** Hurts only the careless: a wither rose, pointed dripstone — vanilla's {@code DAMAGE_CAUTIOUS}. */
     public static final int CAUTIOUS = 16;
+    /**
+     * Nothing collides with it, and a mod's path type hook says to keep out of it all the same
+     * ({@code BLOCKED} from {@code getBlockPathType}): neither stood in, stood on, nor walked through.
+     */
+    public static final int AVOID = 17;
 
     // ---- fluids ----
 
@@ -117,6 +123,11 @@ public final class NavBlockInfo {
     public static final long DYNAMIC = 1L << 32;
     /** The collision shape is not empty. */
     public static final long COLLIDES = 1L << 33;
+    /**
+     * A ladder — the one climbable an open trapdoor of the same facing above it makes climbable too
+     * (NeoForge's {@code makesOpenTrapdoorAboveClimbable}); its facing is in the facing bits.
+     */
+    public static final long LADDER = 1L << 52;
     /**
      * Outside anything known — a neighbouring chunk that is not loaded. Never a property of a block
      * state; only a snapshot answers it.
@@ -212,20 +223,24 @@ public final class NavBlockInfo {
      * <b>A body can stand inside this block</b> — its collision, if any, is out of the way or is a
      * door the search decides about.
      *
-     * <p>No collision at all, or one of the kinds a body stands in on purpose: a ladder's panel, a
-     * door or a shut gate (whether this body may pass is the search's question, per agent), an open
-     * trapdoor, scaffolding.
+     * <p>No collision at all, or one of the kinds a body stands in on purpose: a ladder's panel, a door or a
+     * shut gate (whether this body may pass is the search's question, per agent), scaffolding.
+     *
+     * <p>⚠️ Not an open trapdoor: its panel stands full height along one edge, and a body 0.8 wide centred
+     * in the block meets it. Open trapdoors are railings as often as they are hatches; the one hatch a body
+     * does go through — open over a ladder of the same facing — is the builder's special case, not this.
+     * Not a full block either, whatever it says it is: nothing stands inside a full cube.
      */
     public static boolean isBodyPassable(long info) {
         if (isUnknown(info)) {
             return false;
         }
         if ((info & COLLIDES) == 0) {
-            return true;
+            return kind(info) != AVOID;
         }
         return switch (kind(info)) {
-            case DOOR, GATE, CLIMBABLE, SCAFFOLDING -> true;
-            case TRAPDOOR -> (info & OPEN) != 0;
+            case DOOR, GATE -> true;
+            case CLIMBABLE, SCAFFOLDING -> (info & FULL) == 0;
             default -> false;
         };
     }
@@ -243,7 +258,8 @@ public final class NavBlockInfo {
             return -1;
         }
         return switch (kind(info)) {
-            case DOOR, CLIMBABLE, POWDER_SNOW, COBWEB -> -1;
+            case DOOR, POWDER_SNOW, COBWEB -> -1;
+            case CLIMBABLE -> (info & FULL) != 0 ? top(info) : -1;
             case GATE -> (info & OPEN) != 0 ? -1 : top(info);
             case TRAPDOOR -> (info & OPEN) != 0 ? -1 : top(info);
             default -> top(info);
@@ -251,24 +267,36 @@ public final class NavBlockInfo {
     }
 
     /**
-     * <b>A floor inside this block</b>: it collides from its very bottom to somewhere short of its top
-     * — a bottom slab, a carpet, a snow layer, a bed, a chest, a shut bottom trapdoor. A body stands in
-     * this block, on that top.
+     * <b>A floor inside this block</b>: its collision stops short of its top — a bottom slab, a carpet, a
+     * snow layer, a bed, a chest, a shut bottom trapdoor, and the ones that float (a big dripleaf, a hanging
+     * lantern): a body's box rests on whatever top is under it. A body stands in this block, on that top.
      */
     public static boolean isFloorInside(long info) {
         if (isUnknown(info) || (info & COLLIDES) == 0 || isBodyPassable(info)) {
             return false;
         }
         int top = top(info);
-        return bottom(info) == 0 && top > 0 && top < 16;
+        return top > 0 && top < 16;
     }
 
     /**
      * <b>Where this block starts getting in the way of a head</b>, in sixteenths of its height — or −1
      * when it never does.
+     *
+     * <p>A shut gate is passable for the feet of an agent that opens it, and a head still meets it: over a
+     * cell, it is a ceiling.
      */
     public static int obstructionBottom(long info) {
-        if (isUnknown(info) || isBodyPassable(info)) {
+        if (isUnknown(info)) {
+            return -1;
+        }
+        if (kind(info) == GATE && (info & OPEN) == 0 && (info & COLLIDES) != 0) {
+            return bottom(info);
+        }
+        if (kind(info) == AVOID) {
+            return 0;
+        }
+        if (isBodyPassable(info)) {
             return -1;
         }
         return bottom(info);

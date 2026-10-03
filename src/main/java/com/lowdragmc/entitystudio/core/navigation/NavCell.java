@@ -122,4 +122,33 @@ public final class NavCell {
     public static int index(int x, int y, int z) {
         return x | z << 4 | y << 8;
     }
+
+    // ---- what a body meets above its own floor ----
+    //
+    // Kept beside the cells, not in them ({@link NavSection#hazard}), because most sections have none:
+    // a cobweb at head height, lava over a slab, powder snow over a carpet. Whether a body meets it is the
+    // search's question — the hazard is so high, the body is so tall.
+
+    private static final int HAZARD_PRESENT = 1 << 20;
+
+    /**
+     * A hazard {@code height16} above the floor, of ground {@code area}, holding a body back by
+     * {@code slow} (as {@link NavBlockInfo#slow}). Never 0.
+     */
+    public static int hazard(int area, int height16, int slow) {
+        return HAZARD_PRESENT | (area & 63) | (Math.min(Math.max(height16, 0), 255) << 6) | ((slow & 63) << 14);
+    }
+
+    public static int hazardArea(int hazard) {
+        return hazard & 63;
+    }
+
+    /** How far above the floor it starts, in sixteenths. */
+    public static int hazardHeight(int hazard) {
+        return (hazard >>> 6) & 255;
+    }
+
+    public static int hazardSlow(int hazard) {
+        return (hazard >>> 14) & 63;
+    }
 }

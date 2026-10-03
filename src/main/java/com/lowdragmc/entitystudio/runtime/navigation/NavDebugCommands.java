@@ -140,6 +140,7 @@ public final class NavDebugCommands {
         }
         source.sendSuccess(() -> Component.literal("block table #" + table.generation() + ": " + table.states()
                 + " states, " + table.colliding() + " collide, " + table.dynamic() + " worked out per position, "
+                + (table.failed() > 0 ? table.failed() + " could not be classified (solid), " : "")
                 + table.profiles().size() + " entry profiles, built in " + table.buildNanos() / 1_000_000 + " ms"), false);
         int threads = NavWorkers.threads();
         source.sendSuccess(() -> Component.literal(threads <= 0
@@ -150,8 +151,10 @@ public final class NavDebugCommands {
                 + stats.tracked() + " sections tracked, " + stats.published() + " built (" + stats.withCells()
                 + " with cells, " + stats.cells() + " cells), " + stats.dirty() + " to build, " + stats.inFlight()
                 + " building"), false);
-        source.sendSuccess(() -> Component.literal("builds: " + stats.builds() + " published, " + stats.discarded()
-                + " thrown away as stale; one build p50 " + stats.buildP50Nanos() / 1000 + " µs, p99 "
+        source.sendSuccess(() -> Component.literal("builds: " + stats.builds() + " published, " + stats.empties()
+                + " empty without one, " + stats.discarded() + " thrown away"
+                + (stats.failed() > 0 ? ", " + stats.failed() + " failed" : "")
+                + "; one build p50 " + stats.buildP50Nanos() / 1000 + " µs, p99 "
                 + stats.buildP99Nanos() / 1000 + " µs; " + stats.changesSeen() + " block changes seen"), false);
         source.sendSuccess(() -> Component.literal("memory " + stats.memoryBytes() / 1024 + " KiB; last tick "
                 + stats.lastTickNanos() / 1000 + " µs on the server thread (" + stats.lastCopies()

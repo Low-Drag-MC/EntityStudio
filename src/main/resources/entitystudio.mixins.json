@@ -6,6 +6,7 @@
   "mixins": [
     "AbstractArrowMixin",
     "BlockStateNavMixin",
+    "ChunkMapNavMixin",
     "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
@@ -19,7 +20,8 @@
     "ProjectileUtilMixin",
     "ServerInteractReachMixin",
     "ServerLevelPartsAccessor",
-    "ThrowableProjectileMixin"
+    "ThrowableProjectileMixin",
+    "TrapDoorBlockAccessor"
   ],
   "client": [
     "client.CameraAccessor",

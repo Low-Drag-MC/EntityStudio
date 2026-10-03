@@ -16,9 +16,10 @@ package com.lowdragmc.entitystudio.core.navigation;
  *
  * <h2>Version</h2>
  *
- * <p>{@link #version()} counts the changes the server saw in this section's neighbourhood when the
- * copy was taken, and {@link #generation()} which block table the infos came from. A result that
- * depends on a section remembers both and is stale the moment either moves on.
+ * <p>{@link #version()} is the level's change clock when the copy was taken — every change anywhere in the
+ * level moves it on, so a version is never reused, not even by a section dropped and tracked again — and
+ * {@link #generation()} which block table the infos came from. A result that depends on a section
+ * remembers both and is stale the moment either moves on.
  */
 public final class NavSection {
 
@@ -28,12 +29,14 @@ public final class NavSection {
     private final int x;
     private final int y;
     private final int z;
-    private final int version;
+    private final long version;
     private final int generation;
     private final long[] cells;
     private final char[] columns;
+    /** One per cell, {@link NavCell#hazard} or 0; null when no cell has one, which is nearly always. */
+    private final int[] hazards;
 
-    NavSection(int x, int y, int z, int version, int generation, long[] cells, char[] columns) {
+    NavSection(int x, int y, int z, long version, int generation, long[] cells, char[] columns, int[] hazards) {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -41,11 +44,17 @@ public final class NavSection {
         this.generation = generation;
         this.cells = cells;
         this.columns = columns;
+        this.hazards = hazards;
     }
 
     /** A section nothing can stand in — air over air, stone in stone. */
-    public static NavSection empty(int x, int y, int z, int version, int generation) {
-        return new NavSection(x, y, z, version, generation, NO_CELLS, NO_COLUMNS);
+    public static NavSection empty(int x, int y, int z, long version, int generation) {
+        return new NavSection(x, y, z, version, generation, NO_CELLS, NO_COLUMNS, null);
+    }
+
+    /** What a body standing in cell {@code i} meets above its floor ({@link NavCell#hazard}), or 0. */
+    public int hazard(int i) {
+        return hazards == null ? 0 : hazards[i];
     }
 
     /** Section coordinate, in sections. */
@@ -66,7 +75,7 @@ public final class NavSection {
         return key(x, y, z);
     }
 
-    public int version() {
+    public long version() {
         return version;
     }
 
@@ -113,9 +122,12 @@ public final class NavSection {
 
     /** What this section holds on the heap, roughly: its arrays and the object around them. */
     public long memoryBytes() {
-        long bytes = 48;
+        long bytes = 56;
         if (cells != NO_CELLS) {
             bytes += 16 + 8L * cells.length + 16 + 2L * columns.length;
+        }
+        if (hazards != null) {
+            bytes += 16 + 4L * hazards.length;
         }
         return bytes;
     }

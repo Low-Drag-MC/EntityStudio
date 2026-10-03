@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.concurrent.PriorityBlockingQueue;
@@ -47,14 +48,21 @@ public final class NavWorkers {
     private NavWorkers() {
     }
 
-    /** How many threads there are; 0 when work runs on the server thread. */
+    /**
+     * How many threads there are; 0 when work runs on the server thread. Picked, a dedicated server takes
+     * all but two cores, at most six; a singleplayer server shares the machine with the game drawing it
+     * — the render thread and its own chunk builders — and takes half of what is left, at most three.
+     */
     public static int threads() {
         int configured = ESServerConfig.navigationThreads();
         if (configured >= 0) {
             return configured;
         }
         int cores = Runtime.getRuntime().availableProcessors();
-        return cores <= 2 ? 0 : Math.min(cores - 2, 6);
+        if (cores <= 2) {
+            return 0;
+        }
+        return FMLEnvironment.dist.isClient() ? Math.max(1, Math.min((cores - 2) / 2, 3)) : Math.min(cores - 2, 6);
     }
 
     /** The builder this thread uses. */
@@ -72,8 +80,7 @@ public final class NavWorkers {
         if (threads <= 0) {
             return false;
         }
-        if (pool == null || poolThreads != threads) {
-            shutdown();
+        if (pool == null) {
             AtomicInteger count = new AtomicInteger();
             pool = new ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, new PriorityBlockingQueue<>(),
                     runnable -> {
@@ -84,12 +91,27 @@ public final class NavWorkers {
                     });
             pool.allowCoreThreadTimeOut(true);
             poolThreads = threads;
+        } else if (poolThreads != threads) {
+            // ⚠️ Resized, never replaced: replacing drops the work queued on the old pool, and a build that
+            // never comes back leaves its section "building" for good. Core and maximum stay equal; which
+            // moves first is whichever keeps core ≤ maximum on the way.
+            if (threads > poolThreads) {
+                pool.setMaximumPoolSize(threads);
+                pool.setCorePoolSize(threads);
+            } else {
+                pool.setCorePoolSize(threads);
+                pool.setMaximumPoolSize(threads);
+            }
+            poolThreads = threads;
         }
         pool.execute(new Prioritized(priority, SEQUENCE.incrementAndGet(), task));
         return true;
     }
 
-    /** Stops the threads — the server is going away. Work still queued is dropped; it was for that server. */
+    /**
+     * Stops the threads — the server is going away. Work still queued is dropped; it was for that server,
+     * whose navigation is gone with it.
+     */
     public static synchronized void shutdown() {
         if (pool != null) {
             pool.shutdownNow();

@@ -11,9 +11,15 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
 /**
- * <b>Where the game tells navigation what happened</b>: a server level appearing, ticking, loading and
- * unloading chunks; the server going away. Block changes come through {@code LevelChunkNavMixin}; a
- * level unloading, through {@code ESEntityTicker.onLevelUnload} with everything else per level.
+ * <b>Where the game tells navigation what happened</b>: a server level appearing, ticking, a chunk
+ * unloading; the server going away. Block changes come through {@code LevelChunkNavMixin}; chunks
+ * becoming accessible and not, through {@code ChunkMapNavMixin}; a level unloading, through
+ * {@code ESEntityTicker.onLevelUnload} with everything else per level.
+ *
+ * <p>⚠️ Not {@code ChunkEvent.Load}: a chunk loads before it is accessible, and is accessible again,
+ * after a player walks away and back, without loading — the full status is the question, and
+ * {@code ChunkMapNavMixin} answers it. Unloading is kept as a backstop; a chunk is inaccessible before it
+ * unloads, and telling navigation twice costs nothing.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class NavigationEvents {
@@ -22,9 +28,9 @@ public final class NavigationEvents {
     }
 
     /**
-     * Every server level has its navigation from the start, so that it has seen every chunk load: the
-     * spawn chunks load before anything could ask for it, and "build everywhere" needs to know them.
-     * Costs nothing until something wants sections.
+     * Every server level has its navigation from the start, so that it has seen every chunk become
+     * accessible: the spawn chunks do before anything could ask for it, and "build everywhere" needs to
+     * know them. Costs nothing until something wants sections.
      */
     @SubscribeEvent
     public static void onLevelLoad(LevelEvent.Load event) {
@@ -44,22 +50,9 @@ public final class NavigationEvents {
     }
 
     @SubscribeEvent
-    public static void onChunkLoad(ChunkEvent.Load event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk) {
-            NavigationSystem system = NavigationSystem.existing(level);
-            if (system != null) {
-                system.chunkLoaded(chunk.getPos().x, chunk.getPos().z);
-            }
-        }
-    }
-
-    @SubscribeEvent
     public static void onChunkUnload(ChunkEvent.Unload event) {
         if (event.getLevel() instanceof ServerLevel level && event.getChunk() instanceof LevelChunk chunk) {
-            NavigationSystem system = NavigationSystem.existing(level);
-            if (system != null) {
-                system.chunkUnloaded(chunk.getPos().x, chunk.getPos().z);
-            }
+            NavigationSystem.chunkStatusChanged(level, chunk.getPos().x, chunk.getPos().z, false);
         }
     }
 
@@ -67,5 +60,6 @@ public final class NavigationEvents {
     public static void onServerStopped(ServerStoppedEvent event) {
         NavigationSystem.unloadAll();
         NavWorkers.shutdown();
+        NavDebug.reset();
     }
 }

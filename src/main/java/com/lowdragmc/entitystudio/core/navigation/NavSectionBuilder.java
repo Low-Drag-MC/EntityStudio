@@ -12,18 +12,25 @@ import java.util.Arrays;
  * <h2>The rules, per block of the section</h2>
  *
  * <ol>
- *   <li><b>Where is the floor?</b> In the block itself when the block is a floor that stops short of
- *       its top ({@link NavBlockInfo#isFloorInside}: a slab, a carpet, a snow layer). Otherwise, when a
- *       body can stand in the block ({@link NavBlockInfo#isBodyPassable}), on the block below — if that
- *       one's top reaches into this block (a full block: floor 0; a fence: floor 8/16). A block whose
- *       top stops lower holds its own cell instead. No floor and something to hold on to — a ladder,
- *       scaffolding, the surface of deep water — still makes a cell, marked {@link NavCell#NO_FLOOR}.</li>
+ *   <li><b>Where is the floor?</b> In the block itself when the block's collision stops short of its top
+ *       ({@link NavBlockInfo#isFloorInside}: a slab, a carpet, a snow layer, a floating dripleaf) — or
+ *       higher, when the block below reaches into this one (a carpet on a fence stands as high as the
+ *       fence). Otherwise, when a body can stand in the block ({@link NavBlockInfo#isBodyPassable}), on the
+ *       block below — if that one's top reaches into this block (a full block: floor 0; a fence: 8/16). A
+ *       block whose top stops lower holds its own cell instead. No floor and something to hold on to — a
+ *       ladder, scaffolding, an open trapdoor over a ladder of its facing, the surface of deep water —
+ *       still makes a cell, marked {@link NavCell#NO_FLOOR}.</li>
  *   <li><b>How much room is above it?</b> Up to the first thing a head hits
  *       ({@link NavBlockInfo#obstructionBottom}), at most {@link #HEADROOM_REACH} blocks. Less than
- *       {@link #MIN_HEADROOM} and it is no place at all.</li>
- *   <li><b>What ground is it?</b> {@link NavArea}, worst first: lava, fire, thorns, powder snow, honey,
- *       cobweb, the cautious kind, water, rails, a trapdoor underfoot — and only when none of those, the
- *       worst danger among the 24 neighbours (vanilla's {@code checkNeighbourBlocks}, but the worst
+ *       {@link #MIN_HEADROOM} and it is no place at all. On the way up, the first thing that hurts or holds
+ *       a body back — a cobweb at head height, fire, powder snow — is noted with its height
+ *       ({@link NavSection#hazard}); whether a body meets it is the search's question.</li>
+ *   <li><b>What is the body standing in?</b> The fluid from the body's lowest part up: from the floor's own
+ *       block when it holds fluid, otherwise from the block above a floor inside its block — the water over
+ *       a mangrove's mud, the lava over the nether's soul sand.</li>
+ *   <li><b>What ground is it?</b> The worst of everything that applies ({@link #rank}): what the body is in,
+ *       what it stands on — and, under a floor thinner than vanilla's step-on probe, the block under that —
+ *       and the worst danger among the 24 neighbours (vanilla's {@code checkNeighbourBlocks}, but the worst
  *       rather than the first found: doc 50 §4.9 ③).</li>
  * </ol>
  */
@@ -33,20 +40,33 @@ public final class NavSectionBuilder {
     public static final int HEADROOM_REACH = 8;
     /** Less room than this (sixteenths) and nothing fits: half a block. */
     public static final int MIN_HEADROOM = 8;
+    /** Water this deep above a floor (eighths) and the mover swims — Minecraft's 0.6 rounded up (doc 50 R5). */
+    public static final int SWIM_DEPTH = 5;
+    /**
+     * Under a floor this thin (sixteenths) the block below still slows a body: Minecraft takes the speed of
+     * the block half a block under an entity's feet when its own is 1.
+     */
+    private static final int SPEED_PROBE = 8;
+    /** And under one this thin, still burns or pricks it: the step-on probe is 0.2 below. */
+    private static final int STEP_ON_PROBE = 4;
 
     private long[] cells = new long[1024];
+    private int[] hazards = new int[1024];
     private final char[] columns = new char[257];
     /** Whether the danger scan of the cell being built met a block nobody knows. */
     private boolean sawUnknown;
+    /** The hazard the cell being built has over its floor, or 0. */
+    private int hazard;
 
     /**
      * Builds section ({@code sx}, {@code sy}, {@code sz}).
      *
-     * @param version    the change count the copy was taken at
+     * @param version    the change clock the copy was taken at
      * @param generation the block table the infos came from
      */
-    public NavSection build(int sx, int sy, int sz, int version, int generation, NavBlockSource src) {
+    public NavSection build(int sx, int sy, int sz, long version, int generation, NavBlockSource src) {
         int count = 0;
+        boolean anyHazard = false;
         for (int lz = 0; lz < 16; lz++) {
             for (int lx = 0; lx < 16; lx++) {
                 columns[lz << 4 | lx] = (char) count;
@@ -57,7 +77,10 @@ public final class NavSectionBuilder {
                     }
                     if (count == cells.length) {
                         cells = Arrays.copyOf(cells, count * 2);
+                        hazards = Arrays.copyOf(hazards, count * 2);
                     }
+                    hazards[count] = hazard;
+                    anyHazard |= hazard != 0;
                     cells[count++] = cell;
                 }
             }
@@ -66,31 +89,44 @@ public final class NavSectionBuilder {
         if (count == 0) {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
-        return new NavSection(sx, sy, sz, version, generation, Arrays.copyOf(cells, count), columns.clone());
+        return new NavSection(sx, sy, sz, version, generation, Arrays.copyOf(cells, count), columns.clone(),
+                anyHazard ? Arrays.copyOf(hazards, count) : null);
     }
 
     /**
-     * The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}), or 0 when there is none.
+     * The cell whose feet are in block ({@code lx}, {@code ly}, {@code lz}), or 0 when there is none; its
+     * hazard, if any, is left in {@link #hazard}.
      *
      * <p>⚠️ 0 is never a real cell: every real one has headroom of at least {@link #MIN_HEADROOM}, which
      * sets a bit.
      */
     long cellAt(NavBlockSource src, int lx, int ly, int lz) {
+        hazard = 0;
         long feet = src.info(lx, ly, lz);
         if (NavBlockInfo.isUnknown(feet)) {
             return 0L;
         }
+        long below = src.info(lx, ly - 1, lz);
         int kind = NavBlockInfo.kind(feet);
         int floor;
         long support;
         boolean supported;
+        boolean floorInside = false;
         long flags = 0;
-        if (NavBlockInfo.isFloorInside(feet)) {
-            floor = NavBlockInfo.top(feet);
-            support = feet;
+        if (isHatch(feet, below)) {
+            // an open trapdoor over a ladder of its facing: climbed through, as NeoForge's
+            // makesOpenTrapdoorAboveClimbable says, though its panel stops anybody walking in
+            floor = 0;
+            support = 0L;
+            supported = false;
+            flags |= NavCell.NO_FLOOR | NavCell.CLIMB;
+        } else if (NavBlockInfo.isFloorInside(feet)) {
+            int fromBelow = NavBlockInfo.supportTop(below) - 16;
+            floor = Math.max(NavBlockInfo.top(feet), fromBelow);
+            support = fromBelow > NavBlockInfo.top(feet) ? below : feet;
             supported = true;
+            floorInside = support == feet;
         } else if (NavBlockInfo.isBodyPassable(feet)) {
-            long below = src.info(lx, ly - 1, lz);
             int top = NavBlockInfo.supportTop(below);
             if (top >= 16) {
                 floor = top - 16;
@@ -127,6 +163,9 @@ public final class NavSectionBuilder {
                 headroom = y * 16 + obstruction - floorAbs;
                 break;
             }
+            if (hazard == 0) {
+                noteHazard(above, y * 16 - floorAbs);
+            }
         }
         if (headroom < 0) {
             // nothing within reach: at least everything that was looked at, and no more is claimed —
@@ -134,7 +173,11 @@ public final class NavSectionBuilder {
             headroom = (ly + HEADROOM_REACH + 1) * 16 - floorAbs;
         }
         if (headroom < MIN_HEADROOM) {
+            hazard = 0;
             return 0L;
+        }
+        if (hazard != 0 && NavCell.hazardHeight(hazard) >= headroom) {
+            hazard = 0;
         }
 
         switch (kind) {
@@ -147,30 +190,62 @@ public final class NavSectionBuilder {
             }
         }
 
+        // what the body stands in: fluid from its lowest part up
+        int base = floorInside && NavBlockInfo.fluid(feet) == NavBlockInfo.FLUID_NONE ? ly + 1 : ly;
+        int fluid = NavBlockInfo.fluid(src.info(lx, base, lz));
         int water8 = 0;
-        if (NavBlockInfo.fluid(feet) == NavBlockInfo.FLUID_WATER) {
-            int surface = ly * 16 + NavBlockInfo.fluidHeight(feet);
-            for (int y = ly + 1; y <= ly + HEADROOM_REACH; y++) {
-                long above = src.info(lx, y, lz);
-                if (NavBlockInfo.fluid(above) != NavBlockInfo.FLUID_WATER) {
+        if (fluid == NavBlockInfo.FLUID_WATER) {
+            int surface = floorAbs;
+            for (int y = base; y <= ly + HEADROOM_REACH; y++) {
+                long at = src.info(lx, y, lz);
+                if (NavBlockInfo.fluid(at) != NavBlockInfo.FLUID_WATER) {
                     break;
                 }
-                surface = y * 16 + NavBlockInfo.fluidHeight(above);
+                surface = y * 16 + NavBlockInfo.fluidHeight(at);
             }
-            water8 = (surface - floorAbs + 1) / 2;
+            water8 = Math.max(0, (surface - floorAbs + 1) / 2);
+            if (water8 >= SWIM_DEPTH) {
+                flags |= NavCell.SWIM;
+            }
         }
 
         sawUnknown = false;
-        int area = area(src, feet, support, supported, lx, ly, lz);
+        long thinOver = supported && support == feet && floor < STEP_ON_PROBE ? below : 0L;
+        int area = area(src, feet, supported ? support : 0L, thinOver, fluid, lx, ly, lz);
         if (sawUnknown) {
             flags |= NavCell.EDGE_UNKNOWN;
         }
         int slow = NavBlockInfo.slow(feet);
         if (slow == 0 && supported) {
             slow = NavBlockInfo.slow(support);
+            if (slow == 0 && support == feet && floor <= SPEED_PROBE) {
+                slow = NavBlockInfo.slow(below);
+            }
         }
         int profile = supported ? NavBlockInfo.profile(support) : 0;
         return NavCell.of(NavCell.index(lx, ly, lz), floor, headroom, area, profile, water8, slow, flags);
+    }
+
+    /** An open trapdoor right over a ladder that faces the same way. */
+    private static boolean isHatch(long feet, long below) {
+        return NavBlockInfo.kind(feet) == NavBlockInfo.TRAPDOOR && NavBlockInfo.has(feet, NavBlockInfo.OPEN)
+                && NavBlockInfo.has(below, NavBlockInfo.LADDER) && !NavBlockInfo.isUnknown(below)
+                && NavBlockInfo.facing(below) == NavBlockInfo.facing(feet);
+    }
+
+    /** The first thing above the floor that hurts or holds a body back, if it is that. */
+    private void noteHazard(long info, int height16) {
+        int area = switch (NavBlockInfo.kind(info)) {
+            case NavBlockInfo.COBWEB -> NavArea.COBWEB;
+            case NavBlockInfo.POWDER_SNOW -> NavArea.POWDER_SNOW;
+            case NavBlockInfo.BURNING -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavArea.LAVA : NavArea.DAMAGE_FIRE;
+            case NavBlockInfo.DAMAGING -> NavArea.DAMAGE_OTHER;
+            case NavBlockInfo.CAUTIOUS -> NavArea.CAUTIOUS;
+            default -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavArea.LAVA : -1;
+        };
+        if (area >= 0) {
+            hazard = NavCell.hazard(area, height16, NavBlockInfo.slow(info));
+        }
     }
 
     /** A door or gate's open state and the axis a body passes through it along — its facing's axis. */
@@ -184,38 +259,63 @@ public final class NavSectionBuilder {
         return flags;
     }
 
-    private int area(NavBlockSource src, long feet, long support, boolean supported, int lx, int ly, int lz) {
-        if (NavBlockInfo.fluid(feet) == NavBlockInfo.FLUID_LAVA) {
-            return NavArea.LAVA;
+    /**
+     * <b>How bad an area is, to choose the worst of several</b> — by vanilla's malus: what no agent enters by
+     * default first, then the most expensive.
+     */
+    static int rank(int area) {
+        return switch (area) {
+            case NavArea.LAVA -> 100;
+            case NavArea.DAMAGE_OTHER -> 99;
+            case NavArea.POWDER_SNOW -> 98;
+            case NavArea.DAMAGE_FIRE -> 90;
+            case NavArea.DANGER_FIRE -> 80;
+            case NavArea.WATER -> 79;
+            case NavArea.STICKY_HONEY -> 78;
+            case NavArea.DANGER_OTHER -> 77;
+            case NavArea.WATER_BORDER -> 76;
+            case NavArea.COBWEB -> 50;
+            case NavArea.CAUTIOUS -> 40;
+            case NavArea.RAIL -> 20;
+            case NavArea.TRAPDOOR -> 10;
+            default -> 0;
+        };
+    }
+
+    private static int worse(int a, int b) {
+        return rank(b) > rank(a) ? b : a;
+    }
+
+    /** What the body's own blocks make of the ground: the feet's, the support's, a thin floor's underside. */
+    private static int areaOfBlock(long info, boolean feet, boolean underfoot) {
+        if (info == 0L) {
+            return NavArea.DEFAULT;
         }
-        int feetKind = NavBlockInfo.kind(feet);
-        int supportKind = supported ? NavBlockInfo.kind(support) : -1;
-        if (feetKind == NavBlockInfo.BURNING || supportKind == NavBlockInfo.BURNING) {
-            return NavArea.DAMAGE_FIRE;
+        return switch (NavBlockInfo.kind(info)) {
+            case NavBlockInfo.BURNING -> NavArea.DAMAGE_FIRE;
+            case NavBlockInfo.DAMAGING -> NavArea.DAMAGE_OTHER;
+            case NavBlockInfo.HONEY -> NavArea.STICKY_HONEY;
+            case NavBlockInfo.CAUTIOUS -> NavArea.CAUTIOUS;
+            case NavBlockInfo.POWDER_SNOW -> feet ? NavArea.POWDER_SNOW : NavArea.DEFAULT;
+            case NavBlockInfo.COBWEB -> feet ? NavArea.COBWEB : NavArea.DEFAULT;
+            case NavBlockInfo.RAIL -> feet ? NavArea.RAIL : NavArea.DEFAULT;
+            case NavBlockInfo.TRAPDOOR -> underfoot ? NavArea.TRAPDOOR : NavArea.DEFAULT;
+            default -> NavArea.DEFAULT;
+        };
+    }
+
+    private int area(NavBlockSource src, long feet, long support, long thinOver, int fluid, int lx, int ly, int lz) {
+        int area = areaOfBlock(feet, true, support == feet);
+        if (support != feet) {
+            area = worse(area, areaOfBlock(support, false, true));
         }
-        if (feetKind == NavBlockInfo.DAMAGING || supportKind == NavBlockInfo.DAMAGING) {
-            return NavArea.DAMAGE_OTHER;
+        if (thinOver != 0L && !NavBlockInfo.isUnknown(thinOver)) {
+            area = worse(area, areaOfBlock(thinOver, false, false));
         }
-        if (feetKind == NavBlockInfo.POWDER_SNOW) {
-            return NavArea.POWDER_SNOW;
-        }
-        if (feetKind == NavBlockInfo.HONEY || supportKind == NavBlockInfo.HONEY) {
-            return NavArea.STICKY_HONEY;
-        }
-        if (feetKind == NavBlockInfo.COBWEB) {
-            return NavArea.COBWEB;
-        }
-        if (feetKind == NavBlockInfo.CAUTIOUS || supportKind == NavBlockInfo.CAUTIOUS) {
-            return NavArea.CAUTIOUS;
-        }
-        if (NavBlockInfo.fluid(feet) == NavBlockInfo.FLUID_WATER) {
-            return NavArea.WATER;
-        }
-        if (feetKind == NavBlockInfo.RAIL) {
-            return NavArea.RAIL;
-        }
-        if (supportKind == NavBlockInfo.TRAPDOOR) {
-            return NavArea.TRAPDOOR;
+        if (fluid == NavBlockInfo.FLUID_LAVA) {
+            area = worse(area, NavArea.LAVA);
+        } else if (fluid == NavBlockInfo.FLUID_WATER) {
+            area = worse(area, NavArea.WATER);
         }
         int worst = NavBlockInfo.DANGER_NONE;
         for (int dx = -1; dx <= 1; dx++) {
@@ -233,12 +333,13 @@ public final class NavSectionBuilder {
                 }
             }
         }
-        return switch (worst) {
+        int danger = switch (worst) {
             case NavBlockInfo.DANGER_FIRE -> NavArea.DANGER_FIRE;
             case NavBlockInfo.DANGER_OTHER -> NavArea.DANGER_OTHER;
             case NavBlockInfo.DANGER_CAUTIOUS -> NavArea.CAUTIOUS;
             case NavBlockInfo.DANGER_WATER -> NavArea.WATER_BORDER;
             default -> NavArea.DEFAULT;
         };
+        return worse(area, danger);
     }
 }

@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.RedStoneWireBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -69,6 +70,29 @@ public final class NavigationSystemGameTest {
         return cell;
     }
 
+    /** The hazard over the cell whose feet are at {@code relative}, or 0. */
+    private static int hazard(GameTestHelper helper, NavigationSystem system, BlockPos relative) {
+        BlockPos at = helper.absolutePos(relative);
+        NavSection section = system.section(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+        int found = section == null ? -1 : section.find(at.getX() & 15, at.getY() & 15, at.getZ() & 15);
+        return found < 0 ? 0 : section.hazard(found);
+    }
+
+    private static long key(GameTestHelper helper, BlockPos relative) {
+        BlockPos at = helper.absolutePos(relative);
+        return NavSection.key(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+    }
+
+    /** The relative coordinate in [{@code from}, {@code from} + 15] whose absolute one is {@code local} within its section. */
+    private static int whereLocal(int origin, int from, int local) {
+        for (int relative = from; relative < from + 16; relative++) {
+            if (((origin + relative) & 15) == local) {
+                return relative;
+            }
+        }
+        throw new IllegalStateException();
+    }
+
     /**
      * ⭐ <b>A course of the blocks users asked about, built and read back</b> — slab, moss carpet, fence,
      * stairs, door, ladder, water, magma — then a slab placed on the ground, and the cell under it seen to
@@ -99,6 +123,15 @@ public final class NavigationSystemGameTest {
             helper.setBlock(new BlockPos(18, y, 5), Blocks.WATER);
         }
         helper.setBlock(new BlockPos(21, 1, 5), Blocks.MAGMA_BLOCK);
+        // a ladder with an open trapdoor of its facing on top: the hatch
+        for (int y = 2; y <= 4; y++) {
+            helper.setBlock(new BlockPos(23, y, 6), Blocks.STONE);
+            helper.setBlock(new BlockPos(23, y, 5), Blocks.LADDER.defaultBlockState()
+                    .setValue(LadderBlock.FACING, Direction.NORTH));
+        }
+        helper.setBlock(new BlockPos(23, 5, 5), Blocks.OAK_TRAPDOOR.defaultBlockState()
+                .setValue(TrapDoorBlock.FACING, Direction.NORTH).setValue(TrapDoorBlock.OPEN, true));
+        helper.setBlock(new BlockPos(25, 3, 5), Blocks.COBWEB);
 
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
         NavInvoker invoker = invoke(helper, system);
@@ -129,6 +162,12 @@ public final class NavigationSystemGameTest {
                             == NavArea.DAMAGE_FIRE, "on magma");
                     helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(22, 2, 5), "by magma"))
                             == NavArea.DANGER_FIRE, "next to it");
+                    long hatch = need(helper, system, new BlockPos(23, 5, 5), "hatch");
+                    helper.assertTrue(NavCell.has(hatch, NavCell.CLIMB) && NavCell.has(hatch, NavCell.NO_FLOOR),
+                            "an open trapdoor over a ladder of its facing is climbed through");
+                    int web = hazard(helper, system, new BlockPos(25, 2, 5));
+                    helper.assertTrue(web != 0 && NavCell.hazardArea(web) == NavArea.COBWEB
+                            && NavCell.hazardHeight(web) == 16, "a cobweb at head height, kept for the search");
                     long plain = need(helper, system, new BlockPos(25, 2, 25), "plain ground");
                     helper.assertTrue(NavCell.area(plain) == NavArea.DEFAULT && NavCell.floor(plain) == 0,
                             "ordinary ground");
@@ -145,7 +184,9 @@ public final class NavigationSystemGameTest {
 
     /**
      * <b>A change that alters nothing navigation reads costs nothing</b>: a redstone wire's power is no
-     * part of its info, so its section is not rebuilt — the same published object before and after.
+     * part of its info, so its section's version does not move — read in the same tick as the change, so
+     * nothing else that happens to the level in between can make it look otherwise. A slab in the same
+     * place does move it, which says the reading is not blind.
      */
     @GameTest(template = "nav_area", batch = "navigation_quiet", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -155,22 +196,118 @@ public final class NavigationSystemGameTest {
         helper.setBlock(wire, Blocks.REDSTONE_WIRE);
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
         NavInvoker invoker = invoke(helper, system);
-        BlockPos at = helper.absolutePos(wire);
-        NavSection[] before = new NavSection[1];
+        long key = key(helper, wire);
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still building");
-                    before[0] = system.section(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
-                    helper.assertTrue(before[0] != null, "the wire's section is built");
+                    helper.assertTrue(system.section(key) != null, "the wire's section is built");
                 })
-                .thenExecute(() -> helper.setBlock(wire, Blocks.REDSTONE_WIRE.defaultBlockState()
-                        .setValue(RedStoneWireBlock.POWER, 9)))
-                .thenIdle(10)
                 .thenExecute(() -> {
-                    NavSection after = system.section(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
-                    helper.assertTrue(after == before[0], "the wire's power changed and its section was rebuilt anyway");
+                    long before = system.version(key);
+                    helper.setBlock(wire, Blocks.REDSTONE_WIRE.defaultBlockState().setValue(RedStoneWireBlock.POWER, 9));
+                    helper.assertTrue(system.version(key) == before,
+                            "the wire's power changed and its section was marked to rebuild anyway");
+                    helper.setBlock(wire, Blocks.OAK_SLAB);
+                    helper.assertTrue(system.version(key) > before, "a slab in its place is a change");
                     system.removeInvoker(invoker);
                 })
+                .thenSucceed();
+    }
+
+    /**
+     * ⭐ <b>A change reaches the sections whose cells read it</b>, across section borders: magma on the last
+     * column of one section makes the next section's cell beside it dangerous; a block on a section's top
+     * layer is the floor of the section above; a ceiling on a section's bottom layer is the headroom of the
+     * section below. Each is placed after everything has settled, and seen in the other section.
+     */
+    @GameTest(template = "nav_area", batch = "navigation_halo", timeoutTicks = 500)
+    @PrefixGameTestTemplate(false)
+    public static void aChangeOnASectionsBorderRebuildsItsNeighbour(GameTestHelper helper) {
+        floor(helper);
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        // magma on the floor at the last column of a section; the cell beside it is in the next one
+        int edgeX = whereLocal(origin.getX(), 4, 15);
+        BlockPos magma = new BlockPos(edgeX, 1, 10);
+        BlockPos beside = new BlockPos(edgeX + 1, 2, 10);
+        // a lone block on the top layer of a section: what stands on it is in the section above
+        int topY = whereLocal(origin.getY(), 4, 15);
+        BlockPos pillar = new BlockPos(12, topY, 20);
+        BlockPos onPillar = new BlockPos(12, topY + 1, 20);
+        // a ceiling on the bottom layer of a section over a ledge two blocks under it in the section below
+        int bottomY = whereLocal(origin.getY(), 5, 0);
+        BlockPos ceiling = new BlockPos(20, bottomY, 20);
+        BlockPos ledge = new BlockPos(20, bottomY - 3, 20);
+        BlockPos underCeiling = new BlockPos(20, bottomY - 2, 20);
+        helper.setBlock(ledge, Blocks.STONE);
+        helper.setBlock(ceiling, Blocks.STONE);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavInvoker invoker = invoke(helper, system);
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(system.isSettled(), "still building");
+                    helper.assertTrue(key(helper, magma) != key(helper, beside), "the magma and its neighbour straddle a border");
+                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavArea.DEFAULT,
+                            "nothing near before");
+                    helper.assertTrue(cell(helper, system, onPillar) == 0L, "nothing to stand on before");
+                    helper.assertTrue(NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) == 32,
+                            "two blocks of room under the ceiling");
+                })
+                .thenExecute(() -> {
+                    helper.setBlock(magma, Blocks.MAGMA_BLOCK);
+                    helper.setBlock(pillar, Blocks.STONE);
+                    helper.setBlock(ceiling, Blocks.AIR);
+                })
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(system.isSettled(), "still rebuilding");
+                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavArea.DANGER_FIRE,
+                            "the magma across the border is near");
+                    helper.assertTrue(NavCell.floor(need(helper, system, onPillar, "on the pillar")) == 0,
+                            "the pillar's top is the floor of the section above it");
+                    helper.assertTrue(NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) > 32,
+                            "the ceiling in the section above is gone from the headroom below");
+                })
+                .thenExecute(() -> system.removeInvoker(invoker))
+                .thenSucceed();
+    }
+
+    /**
+     * <b>A chunk that stops being accessible takes its sections with it</b>, and they come back when it is
+     * accessible again — what {@code ChunkMapNavMixin} reports as players come and go. Told by hand here: a
+     * GameTest's chunks never leave.
+     */
+    @GameTest(template = "nav_area", batch = "navigation_chunks", timeoutTicks = 500)
+    @PrefixGameTestTemplate(false)
+    public static void aChunkThatStopsBeingAccessibleTakesItsSectionsWithIt(GameTestHelper helper) {
+        floor(helper);
+        ServerLevel level = helper.getLevel();
+        NavigationSystem system = NavigationSystem.of(level);
+        NavInvoker invoker = invoke(helper, system);
+        BlockPos ground = new BlockPos(16, 2, 16);
+        BlockPos at = helper.absolutePos(ground);
+        long key = key(helper, ground);
+        long[] droppedAt = new long[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(system.isSettled(), "still building");
+                    need(helper, system, ground, "the ground");
+                })
+                .thenExecute(() -> {
+                    NavigationSystem.chunkStatusChanged(level, at.getX() >> 4, at.getZ() >> 4, false);
+                    helper.assertTrue(!system.isTracked(key) && system.section(key) == null,
+                            "an inaccessible chunk's sections are dropped at once");
+                    droppedAt[0] = system.clock();
+                    NavigationSystem.chunkStatusChanged(level, at.getX() >> 4, at.getZ() >> 4, false);
+                    helper.assertTrue(system.clock() == droppedAt[0], "told twice, nothing happens twice");
+                    NavigationSystem.chunkStatusChanged(level, at.getX() >> 4, at.getZ() >> 4, true);
+                    helper.assertTrue(system.isTracked(key), "accessible again, it is wanted again at once");
+                })
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(system.isSettled(), "still rebuilding");
+                    helper.assertTrue(system.section(key) != null && system.section(key).version() > droppedAt[0],
+                            "built again, newer than anything before it");
+                    need(helper, system, ground, "the ground again");
+                })
+                .thenExecute(() -> system.removeInvoker(invoker))
                 .thenSucceed();
     }
 }

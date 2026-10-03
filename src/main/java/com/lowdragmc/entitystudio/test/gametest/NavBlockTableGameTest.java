@@ -4,17 +4,28 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.runtime.navigation.NavBlockTable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.LevelReader;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.pathfinder.PathType;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -105,9 +116,19 @@ public final class NavBlockTableGameTest {
                 "from the south (its front): half a block, then half a block");
         is(helper, profiles.entryLow(profile, NavEntryProfiles.NORTH) == 0,
                 "from the north (its back): the whole height at once");
+        is(helper, profiles.maxInnerRise(profile, NavEntryProfiles.NORTH) == 0, "and nothing more after it");
         is(helper, profiles.entryLow(profile, NavEntryProfiles.EAST) == 0
-                        && profiles.entryLow(profile, NavEntryProfiles.WEST) == 0,
-                "from a side the edge already holds the high half");
+                        && profiles.maxInnerRise(profile, NavEntryProfiles.EAST) == 0
+                        && profiles.entryLow(profile, NavEntryProfiles.WEST) == 0
+                        && profiles.maxInnerRise(profile, NavEntryProfiles.WEST) == 0,
+                "from a side the edge already holds the high half: a whole step, as from the back");
+        long east = info(Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING,
+                Direction.EAST));
+        int turned = NavBlockInfo.profile(east);
+        is(helper, profiles.entryLow(turned, NavEntryProfiles.WEST) == 8
+                        && profiles.maxInnerRise(turned, NavEntryProfiles.WEST) == 8
+                        && profiles.entryLow(turned, NavEntryProfiles.SOUTH) == 0,
+                "facing east, the front is its west side");
         long upsideDown = info(Blocks.OAK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HALF, Half.TOP));
         is(helper, NavBlockInfo.profile(upsideDown) == 0, "an upside-down stair is flat on top");
         helper.succeed();
@@ -143,15 +164,20 @@ public final class NavBlockTableGameTest {
                 "an iron door does not");
         long openDoor = info(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, true));
         is(helper, NavBlockInfo.has(openDoor, NavBlockInfo.OPEN), "an open door says so");
-        is(helper, oak != openDoor, "so opening a door is a change navigation sees");
+        long east = info(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST));
+        is(helper, NavBlockInfo.facing(east) == Direction.EAST.get2DDataValue(), "and which way it faces");
         long shutBottom = info(Blocks.OAK_TRAPDOOR.defaultBlockState());
         is(helper, NavBlockInfo.top(shutBottom) == 3 && NavBlockInfo.isFloorInside(shutBottom),
                 "a shut bottom trapdoor: a floor at 3/16");
         long shutTop = info(Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.HALF, Half.TOP));
         is(helper, NavBlockInfo.obstructionBottom(shutTop) == 13, "a shut top trapdoor: a ceiling from 13/16");
         long openTrap = info(Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true));
-        is(helper, NavBlockInfo.isBodyPassable(openTrap) && NavBlockInfo.supportTop(openTrap) < 0,
-                "an open trapdoor is a wall panel: no floor (vanilla calls it one)");
+        is(helper, !NavBlockInfo.isBodyPassable(openTrap) && NavBlockInfo.supportTop(openTrap) < 0,
+                "an open trapdoor is a panel nobody walks into or stands on — over a ladder it is a hatch, which"
+                        + " is the section builder's to see");
+        is(helper, NavBlockInfo.has(shutBottom, NavBlockInfo.BY_HAND)
+                        && !NavBlockInfo.has(info(Blocks.IRON_TRAPDOOR.defaultBlockState()), NavBlockInfo.BY_HAND),
+                "an oak trapdoor opens by hand and an iron one does not");
         helper.succeed();
     }
 
@@ -159,10 +185,15 @@ public final class NavBlockTableGameTest {
     @PrefixGameTestTemplate(false)
     public static void climbablesAreStoodInAndScaffoldingStoodOn(GameTestHelper helper) {
         table(helper);
-        long ladder = info(Blocks.LADDER.defaultBlockState());
+        long ladder = info(Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
         is(helper, NavBlockInfo.kind(ladder) == NavBlockInfo.CLIMBABLE && NavBlockInfo.isBodyPassable(ladder),
                 "a ladder is climbed from inside");
-        is(helper, NavBlockInfo.kind(info(Blocks.VINE.defaultBlockState())) == NavBlockInfo.CLIMBABLE, "a vine too");
+        is(helper, NavBlockInfo.has(ladder, NavBlockInfo.LADDER)
+                        && NavBlockInfo.facing(ladder) == Direction.WEST.get2DDataValue(),
+                "a ladder is a ladder, with its facing — what makes the open trapdoor over it a hatch");
+        long vine = info(Blocks.VINE.defaultBlockState());
+        is(helper, NavBlockInfo.kind(vine) == NavBlockInfo.CLIMBABLE && !NavBlockInfo.has(vine, NavBlockInfo.LADDER),
+                "a vine is climbed too, but makes no hatch");
         long scaffolding = info(Blocks.SCAFFOLDING.defaultBlockState());
         is(helper, NavBlockInfo.kind(scaffolding) == NavBlockInfo.SCAFFOLDING
                         && NavBlockInfo.supportTop(scaffolding) == 16 && NavBlockInfo.isBodyPassable(scaffolding),
@@ -218,6 +249,67 @@ public final class NavBlockTableGameTest {
         helper.succeed();
     }
 
+    /** A mod's block that tells vanilla's pathfinder something of its own. Never registered: only its class is asked. */
+    private static final class PathTypeHook extends Block {
+        private PathTypeHook(Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        public PathType getBlockPathType(BlockState state, BlockGetter level, BlockPos pos, @Nullable Mob mob) {
+            return PathType.BLOCKED;
+        }
+    }
+
+    /** A mod's ladder that is a ladder only sometimes. */
+    private static class LadderHook extends Block {
+        private LadderHook(Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        public boolean isLadder(BlockState state, LevelReader level, BlockPos pos, LivingEntity entity) {
+            return level.getBlockState(pos.below()).isAir();
+        }
+    }
+
+    /** One that inherits its parent's hook and adds nothing. */
+    private static final class InheritedLadderHook extends LadderHook {
+        private InheritedLadderHook(Properties properties) {
+            super(properties);
+        }
+    }
+
+    /** A trapdoor of a mod's that changes the ladder hook vanilla's trapdoor already has. */
+    private static final class TrapdoorLadderHook extends TrapDoorBlock {
+        private TrapdoorLadderHook(Properties properties) {
+            super(BlockSetType.OAK, properties);
+        }
+
+        @Override
+        public boolean isLadder(BlockState state, LevelReader level, BlockPos pos, LivingEntity entity) {
+            return true;
+        }
+    }
+
+    /**
+     * <b>A mod's own path hooks are noticed</b> — the other half of "vanilla has none": a block class that
+     * overrides one is worked out per position, inherited or not; the trapdoor's own ladder hook (the hatch
+     * rule) is not, a mod trapdoor that changes it is.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aModsOwnHooksAreNoticed(GameTestHelper helper) {
+        is(helper, NavBlockTable.answersHooksItself(PathTypeHook.class), "a path type hook");
+        is(helper, NavBlockTable.answersHooksItself(LadderHook.class), "a ladder hook");
+        is(helper, NavBlockTable.answersHooksItself(InheritedLadderHook.class), "a ladder hook, inherited");
+        is(helper, NavBlockTable.answersHooksItself(TrapdoorLadderHook.class), "a trapdoor's ladder hook, changed");
+        is(helper, !NavBlockTable.answersHooksItself(TrapDoorBlock.class), "vanilla's trapdoor: the hatch rule");
+        is(helper, !NavBlockTable.answersHooksItself(Block.class) && !NavBlockTable.answersHooksItself(DoorBlock.class),
+                "a block with the defaults");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void theRestOfVanillaIsWhatItSaysItIs(GameTestHelper helper) {
@@ -232,7 +324,9 @@ public final class NavBlockTableGameTest {
         is(helper, power == info(Blocks.REDSTONE_WIRE.defaultBlockState()),
                 "redstone power is no change to navigation — the reason a block change can be skipped");
         // every vanilla dynamic shape is handled by state, and no vanilla class overrides a path type hook
+        // (the trapdoor's ladder hook is the hatch rule, which the builder knows)
         is(helper, table.dynamic() == 0, "no vanilla state needs working out per position, found " + table.dynamic());
+        is(helper, table.failed() == 0, "every vanilla state classified, " + table.failed() + " not");
         helper.succeed();
     }
 }

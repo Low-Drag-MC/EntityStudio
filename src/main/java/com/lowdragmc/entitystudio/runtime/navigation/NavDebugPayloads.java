@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -45,7 +46,12 @@ public final class NavDebugPayloads {
                     }
                 },
                 buf -> {
-                    int count = Math.min(buf.readVarInt(), MAX_SECTIONS);
+                    int count = buf.readVarInt();
+                    if (count < 0 || count > MAX_SECTIONS) {
+                        // ⚠️ not clamped: reading fewer than were written leaves the rest unread, and the
+                        // connection drops on a message it cannot make sense of anyway
+                        throw new DecoderException("navigation debug: " + count + " sections in one message");
+                    }
                     List<SectionCells> sections = new ArrayList<>(count);
                     for (int i = 0; i < count; i++) {
                         long key = buf.readLong();

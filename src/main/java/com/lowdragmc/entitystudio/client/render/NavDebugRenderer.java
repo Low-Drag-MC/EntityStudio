@@ -12,7 +12,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 
 /**
  * <b>What {@code /es nav show} draws</b>: every cell the server sent, as a square on its floor coloured by
@@ -87,21 +86,27 @@ public final class NavDebugRenderer {
                 float y = (float) (by + NavCell.y(cell) + LIFT - eye.y);
                 float z = (float) (bz + NavCell.z(cell) - eye.z);
                 int argb = NavCell.has(cell, NavCell.SWIM) ? 0xFF40E0FF : 0xFFFFE040;
-                Vector3f a = new Vector3f(x + INSET, y, z + INSET);
-                Vector3f b = new Vector3f(x + 1 - INSET, y, z + INSET);
-                Vector3f c = new Vector3f(x + 1 - INSET, y, z + 1 - INSET);
-                Vector3f d = new Vector3f(x + INSET, y, z + 1 - INSET);
-                ColliderOutlines.segment(lines, pose, a, b, argb);
-                ColliderOutlines.segment(lines, pose, b, c, argb);
-                ColliderOutlines.segment(lines, pose, c, d, argb);
-                ColliderOutlines.segment(lines, pose, d, a, argb);
+                float x0 = x + INSET;
+                float x1 = x + 1 - INSET;
+                float z0 = z + INSET;
+                float z1 = z + 1 - INSET;
+                line(lines, pose, x0, y, z0, x1, y, z0, 1, 0, 0, argb);
+                line(lines, pose, x1, y, z0, x1, y, z1, 0, 0, 1, argb);
+                line(lines, pose, x1, y, z1, x0, y, z1, -1, 0, 0, argb);
+                line(lines, pose, x0, y, z1, x0, y, z0, 0, 0, -1, argb);
                 if (!NavCell.has(cell, NavCell.SWIM)) {
-                    Vector3f post = new Vector3f(x + 0.5f, y, z + 0.5f);
-                    ColliderOutlines.segment(lines, pose, post, new Vector3f(x + 0.5f, y + 0.9f, z + 0.5f), argb);
+                    line(lines, pose, x + 0.5f, y, z + 0.5f, x + 0.5f, y + 0.9f, z + 0.5f, 0, 1, 0, argb);
                 }
             }
         }
         bufferSource.endBatch(RenderType.lines());
+    }
+
+    /** One axis-aligned line, its normal given — every frame, for every cell: nothing allocated. */
+    private static void line(VertexConsumer buffer, Matrix4f pose, float x0, float y0, float z0, float x1, float y1,
+                             float z1, float nx, float ny, float nz, int argb) {
+        buffer.addVertex(pose, x0, y0, z0).setColor(argb).setNormal(nx, ny, nz);
+        buffer.addVertex(pose, x1, y1, z1).setColor(argb).setNormal(nx, ny, nz);
     }
 
     private static boolean near(Vec3 eye, double x, double y, double z, double distance) {
