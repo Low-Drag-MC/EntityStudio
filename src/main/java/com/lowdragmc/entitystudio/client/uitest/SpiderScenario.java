@@ -334,9 +334,10 @@ public class SpiderScenario implements UIScenario {
                 return true;
             });
         });
+        // ⚠️ unmount: "es mount @s body clear" mounted a prefab called "clear" under the body, which is not there
         s.server("take the spider off", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
-                "es mount @s body clear"));
+                "es unmount @s body"));
 
         // ---- and the other way it is driven, which is also the only way to SEE the whole of it ----
         EsUiTest.clearSubjects(s);

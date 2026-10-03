@@ -85,6 +85,13 @@ public final class ESEntityRuntime {
     private final Map<String, ResourceLocation> builtFrom = new LinkedHashMap<>();
     /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
     private final Map<String, Integer> retries = new LinkedHashMap<>();
+    /**
+     * And which prefab it was that did not: the wait is for that one. A mount repointed at another is built at once
+     * — or a prefab named wrongly and then rightly stayed missing for the rest of the wait, on whichever side had
+     * tried first (2026-10-03: {@code es_spider} mounted a prefab called {@code clear}, and the next scenario's mount
+     * reached the server and not its client).
+     */
+    private final Map<String, ResourceLocation> failedFrom = new LinkedHashMap<>();
 
     ESEntityRuntime(Entity entity) {
         this.entity = entity;
@@ -571,7 +578,7 @@ public final class ESEntityRuntime {
             // client-only kind (ESAssets.forServer) — and what each side then does with a
             // component, which is declared where that side lives.
             Integer wait = retries.get(mount.id());
-            if (wait != null && wait > 0) {
+            if (wait != null && wait > 0 && mount.prefab().equals(failedFrom.get(mount.id()))) {
                 retries.put(mount.id(), wait - 1);
                 continue;
             }
@@ -581,9 +588,11 @@ public final class ESEntityRuntime {
                     .instantiate(mount.prefab());
             if (built == null) {
                 retries.put(mount.id(), RETRY_TICKS);
+                failedFrom.put(mount.id(), mount.prefab());
                 continue;
             }
             retries.remove(mount.id());
+            failedFrom.remove(mount.id());
             builtFrom.put(mount.id(), mount.prefab());
             built.setEntity(this);
             instances.put(mount.id(), built);
@@ -638,6 +647,7 @@ public final class ESEntityRuntime {
         }
         builtFrom.keySet().removeIf(id -> mounts.find(id) == null);
         retries.keySet().removeIf(id -> mounts.find(id) == null);
+        failedFrom.keySet().removeIf(id -> mounts.find(id) == null);
         return dropped;
     }
 
@@ -731,6 +741,7 @@ public final class ESEntityRuntime {
             release(id);
         }
         retries.clear();
+        failedFrom.clear();
         ticking.clear();
         replicating = List.of();
         builtShape = Integer.MIN_VALUE;

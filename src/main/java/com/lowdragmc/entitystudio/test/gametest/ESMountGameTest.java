@@ -323,6 +323,36 @@ public final class ESMountGameTest {
     }
 
     /**
+     * <b>A mount named wrongly and then rightly is built at once</b>, not after the wait a missing prefab earns: the
+     * wait is for the prefab that was missing. Taken from {@code es_spider}, which "cleared" its mount by mounting a
+     * prefab called {@code clear} — and the next scenario's mount under the same id reached the server and not its
+     * client, which had tried the missing one last (2026-10-03).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountRepointedFromAMissingPrefabIsBuiltAtOnce(GameTestHelper helper) {
+        ESAssets previous = ESAssets.server();
+        try {
+            ESAssets.installServer(ESAssets.of(MoverPrefabs.source(mover -> {
+            })));
+            Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+            IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, id("no_such_prefab"),
+                    ESMountFlags.ADDITIVE));
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+            assertTrue(helper, "a prefab that is not there builds nothing", com.lowdragmc.entitystudio.runtime.entity
+                    .ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) == null);
+
+            IESEntity.of(pig).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.ADDITIVE));
+            com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+            assertTrue(helper, "named rightly, it is built on the next tick", com.lowdragmc.entitystudio.runtime
+                    .entity.ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT) != null);
+        } finally {
+            ESAssets.installServer(previous);
+        }
+        helper.succeed();
+    }
+
+    /**
      * <b>A reload drops the tree and the next tick builds it again</b> — {@code /es reload}, the
      * authoring loop's "I changed the prefab, show me".
      *
