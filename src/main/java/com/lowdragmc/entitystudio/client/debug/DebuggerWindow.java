@@ -364,7 +364,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         return Component.literal(switch (node.kind()) {
             case ENTITY -> {
                 Entity entity = node.resolveEntity();
-                yield entity == null ? "#" + node.entityId() : entity.getName().getString() + "  #" + node.entityId();
+                yield entity == null ? "#" + node.entityId() : DebugNames.entity(entity) + "  #" + node.entityId();
             }
             case MOUNT -> DebugNames.mount(node.mountId(), node.resolveMount());
             case OBJECT -> {
@@ -495,7 +495,7 @@ public final class DebuggerWindow extends ModularUIWindow {
 
         boolean empty = tabs.isEmpty();
         emptyText.setValue(Component.literal(body == null ? "no body selected"
-                : body.getName().getString() + " has no component with a debugger"));
+                : DebugNames.entity(body) + " has no component with a debugger"));
         if (empty && emptyView.getViewContainer() == null) {
             dock(tabPane, emptyView);
         } else if (!empty && emptyView.getViewContainer() != null) {
@@ -647,6 +647,11 @@ public final class DebuggerWindow extends ModularUIWindow {
     /** The Hierarchy, so a scenario can walk and click it. */
     public TreeList<DebugHierarchyNode> hierarchyForTests() {
         return hierarchy;
+    }
+
+    /** What a Hierarchy row says. */
+    public String rowTextForTests(DebugHierarchyNode node) {
+        return labelOf(node).getString();
     }
 
     /** Whether a row is on screen in the Hierarchy — drawn, not merely in the model. */

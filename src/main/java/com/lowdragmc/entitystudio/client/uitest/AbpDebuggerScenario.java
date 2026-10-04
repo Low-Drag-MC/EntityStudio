@@ -154,7 +154,8 @@ public class AbpDebuggerScenario implements UIScenario {
             }
             String text = all.toString();
             ctx.log(text);
-            return text.contains("Blueprint  ") && text.contains(" Ground ") && text.contains("Pose\n")
+            return text.contains("Looking at: " + prefabName(ctx) + "\n")
+                    && text.contains("Blueprint  ") && text.contains(" Ground ") && text.contains("Pose\n")
                     && text.contains(" joints, ");
         });
         s.screenshot("05_overlay_blueprint_card");
@@ -167,6 +168,10 @@ public class AbpDebuggerScenario implements UIScenario {
      * Stands this client two blocks beside the body with the crosshair on its middle. F3+E reads the entity
      * under the crosshair, which is picked only within the interaction range — and {@code frameSubject}'s
      * picture is taken from further than that, looking over its head. Done on every poll: the body walks.
+     *
+     * <p>⚠️ On the body's own ground, looking down at its middle — not with the eye at its middle. That put
+     * the feet in the grass, which a spectator does not mind; the next three scenarios each stand the player
+     * up in survival where it is, and began stuck in the ground.
      */
     private static void lookAtTheBody(TestContext ctx) {
         var viewer = ctx.mc().player;
@@ -175,9 +180,9 @@ public class AbpDebuggerScenario implements UIScenario {
             return;
         }
         Vec3 centre = body.getBoundingBox().getCenter();
-        Vec3 eye = centre.add(Vec3.directionFromRotation(0, body.getYRot() + 90).scale(2.0));
-        viewer.setPos(eye.x, eye.y - viewer.getEyeHeight(), eye.z);
-        Vec3 d = centre.subtract(eye);
+        Vec3 feet = body.position().add(Vec3.directionFromRotation(0, body.getYRot() + 90).scale(2.0));
+        viewer.setPos(feet.x, feet.y, feet.z);
+        Vec3 d = centre.subtract(viewer.getEyePosition());
         viewer.setYRot((float) Math.toDegrees(Math.atan2(-d.x, d.z)));
         viewer.setXRot((float) -Math.toDegrees(Math.atan2(d.y, Math.sqrt(d.x * d.x + d.z * d.z))));
         viewer.setYHeadRot(viewer.getYRot());
@@ -188,6 +193,21 @@ public class AbpDebuggerScenario implements UIScenario {
     private void theWindow(ScenarioBuilder s) {
         s.step("open the debugger", ctx -> ctx.require("it opened", DebuggerWindow.open()));
         s.teardown("close any debugger", ctx -> DebuggerWindow.closeAll());
+        s.check("⭐ its row in the Hierarchy is named by the prefab it is, not by the entity type", ctx -> {
+            StudioEntity body = EsUiTest.studioEntity(ctx);
+            String row = window().rowTextForTests(DebugHierarchyNode.root().entity(body.getId()));
+            ctx.log("row '" + row + "'");
+            return row.equals(prefabName(ctx) + "  #" + body.getId());
+        });
+        s.step("give it a name, as a name tag does", ctx ->
+                EsUiTest.studioEntity(ctx).setCustomName(net.minecraft.network.chat.Component.literal("Rex")));
+        s.check("and a name given to it wins", ctx -> {
+            StudioEntity body = EsUiTest.studioEntity(ctx);
+            String row = window().rowTextForTests(DebugHierarchyNode.root().entity(body.getId()));
+            ctx.log("row '" + row + "'");
+            return row.equals("Rex  #" + body.getId());
+        });
+        s.step("and take it away again", ctx -> EsUiTest.studioEntity(ctx).setCustomName(null));
         s.step("pick the character in the Hierarchy", ctx ->
                 window().pickForTests(DebugHierarchyNode.root().entity(EsUiTest.studioEntity(ctx).getId())));
         s.step("show its blueprint's tab", ctx -> {
@@ -471,6 +491,12 @@ public class AbpDebuggerScenario implements UIScenario {
     }
 
     // ------------------------------------------------------------------------------------- helpers
+
+    /** What the editor calls the example's prefab — its file's name: {@code entitystudio:abpdebugdemo} → {@code abpdebugdemo}. */
+    private static String prefabName(TestContext ctx) {
+        String path = ((CharacterExample.Installed) ctx.get(BUILT)).prefabRef().getPath();
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
 
     private static DebuggerWindow window() {
         return DebuggerWindow.openDebuggers().getFirst();

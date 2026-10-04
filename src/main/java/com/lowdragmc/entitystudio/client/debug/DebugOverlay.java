@@ -125,7 +125,7 @@ public final class DebugOverlay {
             }
             List<DebugLine> card = sideOf(chain) == ComponentDebugger.Side.RIGHT ? rightCard : leftCard;
             if (card.isEmpty()) {
-                card.add(new DebugLine(role + ": " + entity.getName().getString(), DebugLine.HEADING));
+                card.add(new DebugLine(role + ": " + DebugNames.entity(entity), DebugLine.HEADING));
             }
             card.add(new DebugLine(DebugNames.componentWithPath(component), DebugLine.CATEGORY));
             card.addAll(lines);

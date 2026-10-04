@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.client.debug;
 
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -14,9 +17,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * <b>What the debugger calls things</b> — a component by its type's name, an object by where it sits,
- * a mount by its id and prefab. One place, so the Hierarchy, the tab titles and {@code F3 + E} name a
- * component the same way.
+ * <b>What the debugger calls things</b> — a body by its prefab or its name, a component by its type's name,
+ * an object by where it sits, a mount by its id and prefab. One place, so the Hierarchy, the tab titles and
+ * {@code F3 + E} name a thing the same way.
  */
 public final class DebugNames {
 
@@ -24,6 +27,22 @@ public final class DebugNames {
     public static final String STEP = " › ";
 
     private DebugNames() {
+    }
+
+    /**
+     * A body: one the studio spawned by the prefab it <i>is</i>, named as the editor names that prefab — the
+     * entity type would call every one of them the same thing, and Unreal's debug object picker names the
+     * Actor too. Anything else by its own name (a player's, a pig's), and a name given to it wins over both,
+     * as it does everywhere else in the game.
+     */
+    public static String entity(Entity entity) {
+        if (!entity.hasCustomName() && entity instanceof StudioBodied body) {
+            ResourceLocation prefab = body.prefabRef();
+            if (prefab != null) {
+                return PrefabLoader.displayName(prefab);
+            }
+        }
+        return entity.getName().getString();
     }
 
     /** A component as the Add Component menu calls its type. */
