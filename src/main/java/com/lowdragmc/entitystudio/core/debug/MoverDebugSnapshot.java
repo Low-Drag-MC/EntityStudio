@@ -61,22 +61,20 @@ public record MoverDebugSnapshot(Header header, Mode mode, Motion motion, Input 
     }
 
     /**
-     * @param component what kind of mover, and on which object of its prefab
-     * @param driving   whether it moves the body — false for one that only <b>observes</b> a body
-     *                  something else is moving
-     * @param movers    how many movers the body carries; one drives, the rest observe
-     * @param role      its role on the server
-     * @param driver    how it is run there, written out — simulated by the server, steered by a
-     *                  client's requests, or only observing
-     * @param backlog   requests waiting to be simulated, when a client steers it
+     * Which mover and where it sits are the debugger's to say — it addresses one component — so the
+     * header is only how this one is run.
+     *
+     * @param driving whether it moves the body — false for one that only <b>observes</b> a body
+     *                something else is moving
+     * @param role    its role on the server
+     * @param driver  how it is run there, written out — simulated by the server, steered by a
+     *                client's requests, or only observing
+     * @param backlog requests waiting to be simulated, when a client steers it
      */
-    public record Header(String component, boolean driving, int movers, String role, String driver,
-                         int backlog) {
+    public record Header(boolean driving, String role, String driver, int backlog) {
 
         public static final StreamCodec<ByteBuf, Header> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8, Header::component,
                 ByteBufCodecs.BOOL, Header::driving,
-                ByteBufCodecs.VAR_INT, Header::movers,
                 ByteBufCodecs.STRING_UTF8, Header::role,
                 ByteBufCodecs.STRING_UTF8, Header::driver,
                 ByteBufCodecs.VAR_INT, Header::backlog,

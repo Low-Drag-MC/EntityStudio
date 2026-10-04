@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.runtime.debug;
+package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
@@ -8,10 +8,9 @@ import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
-import net.minecraft.world.entity.Entity;
-import org.jetbrains.annotations.Nullable;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,24 +26,40 @@ import java.util.List;
  * <p>⚠️ <b>A copy, not a view.</b> Every list is built fresh, so the reading can cross a thread
  * (integrated server → render thread) or a wire without anybody holding a reference into a
  * component that is still being ticked.
+ *
+ * <p>The shape Unreal's {@code showdebug abilitysystem} and its Gameplay Debugger's {@code Abilities}
+ * page have, merged: attributes with what is acting on them, the effects, the abilities granted and
+ * the tags held.
  */
-public final class AbilityDebug {
+public final class AbilitySystemReading implements ComponentReading<AbilitySystemComponent, AbilityDebugSnapshot> {
 
-    private AbilityDebug() {
+    public static final AbilitySystemReading INSTANCE = new AbilitySystemReading();
+
+    private AbilitySystemReading() {
     }
 
-    /**
-     * A reading of the ability system on {@code entity} — {@link AbilityDebugCategory}'s half on the
-     * server.
-     *
-     * @return null when the body has no ability system at all, which the panel says in so many words
-     */
-    @Nullable
-    public static AbilityDebugSnapshot of(@Nullable Entity entity) {
-        AbilitySystemComponent system = entity == null ? null : AbilitySystems.of(entity);
-        if (system == null) {
-            return null;
-        }
+    @Override
+    public String id() {
+        return "es:ability_system";
+    }
+
+    @Override
+    public Class<AbilitySystemComponent> target() {
+        return AbilitySystemComponent.class;
+    }
+
+    @Override
+    public StreamCodec<? super RegistryFriendlyByteBuf, AbilityDebugSnapshot> codec() {
+        return AbilityDebugSnapshot.STREAM_CODEC;
+    }
+
+    @Override
+    public AbilityDebugSnapshot read(AbilitySystemComponent system) {
+        return of(system);
+    }
+
+    /** A reading of one ability system — the same thing {@link #read} takes, callable from a test. */
+    public static AbilityDebugSnapshot of(AbilitySystemComponent system) {
         return new AbilityDebugSnapshot(attributes(system), effects(system), abilities(system),
                 tags(system));
     }

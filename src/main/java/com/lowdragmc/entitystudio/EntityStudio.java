@@ -99,9 +99,10 @@ public class EntityStudio {
                     com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags.bootstrap();
                     com.lowdragmc.entitystudio.core.movement.MoverTags.bootstrap();
                     com.lowdragmc.entitystudio.runtime.tags.TagTables.load();
-                    // The debugger's categories: a reading names each by id on the wire, and a
-                    // client that has not registered one cannot show it. See DebugCategories.
-                    com.lowdragmc.entitystudio.runtime.debug.DebugCategories.bootstrap();
+                    // What the debugger reads off components on the server: a reading names each by
+                    // id on the wire, and a client that has not registered one cannot show it. See
+                    // ComponentReadings; what a client draws for them is ComponentDebuggers'.
+                    com.lowdragmc.entitystudio.runtime.debug.ComponentReadings.bootstrap();
                     // Before any level tracks anybody: ServerEntity copies the answer into a final
                     // field in its constructor, so a player tracked before this ran would keep the
                     // vanilla answer for the whole session.

@@ -1,0 +1,121 @@
+package com.lowdragmc.entitystudio.runtime.debug;
+
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
+import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * <b>Every {@link ComponentReading} anyone has registered</b>, and which of them apply to a component.
+ *
+ * <p>Global and append-only; registering an id twice hands back the first registration. Call
+ * {@link #register} at common setup, on both sides — one the client lacks is skipped on the way in
+ * ({@link DebugReadings#STREAM_CODEC}) rather than fatal, but also never shown.
+ *
+ * <p>Which readings apply to a class is worked out once per class and kept
+ * ({@link DebugClassChain}), and forgotten whenever something registers — the same shape as
+ * {@code MemberTargets}.
+ */
+public final class ComponentReadings {
+
+    private static final Map<String, ComponentReading<?, ?>> BY_ID = new LinkedHashMap<>();
+    /** class → the readings registered on exactly that class, in registration order. */
+    private static final Map<Class<?>, List<ComponentReading<?, ?>>> BY_TARGET = new LinkedHashMap<>();
+    /** class → every reading that applies to it, base class first. Cleared by {@link #register}. */
+    private static final Map<Class<?>, List<ComponentReading<?, ?>>> RESOLVED = new ConcurrentHashMap<>();
+    /**
+     * {@link #BY_ID}, replaced whole on registration: the server thread collects and the client thread
+     * decodes, and neither should lock a map that stops changing once setup is over.
+     */
+    private static volatile Map<String, ComponentReading<?, ?>> byIdView = Map.of();
+
+    private ComponentReadings() {
+    }
+
+    /**
+     * Adds a reading. Call it from common setup, on both sides.
+     *
+     * @return what is registered under that id now — {@code reading}, or whatever got there first
+     */
+    @SuppressWarnings("unchecked")
+    public static synchronized <C, R> ComponentReading<C, R> register(
+            ComponentReading<C, R> reading) {
+        ComponentReading<?, ?> existing = BY_ID.get(reading.id());
+        if (existing != null) {
+            return (ComponentReading<C, R>) existing;
+        }
+        BY_ID.put(reading.id(), reading);
+        BY_TARGET.computeIfAbsent(reading.target(), k -> new ArrayList<>()).add(reading);
+        byIdView = Map.copyOf(BY_ID);
+        RESOLVED.clear();
+        return reading;
+    }
+
+    /** The shipped ones — called from {@code EntityStudio}'s common setup. */
+    public static void bootstrap() {
+        register(MoverReading.INSTANCE);
+        register(CharacterMoverReading.INSTANCE);
+        register(AbilitySystemReading.INSTANCE);
+    }
+
+    @Nullable
+    public static ComponentReading<?, ?> byId(String id) {
+        return byIdView.get(id);
+    }
+
+    /** Every reading that applies to a component of {@code type}, base class first. */
+    public static List<ComponentReading<?, ?>> forClass(Class<?> type) {
+        List<ComponentReading<?, ?>> found = RESOLVED.get(type);
+        if (found == null) {
+            found = resolve(type);
+            RESOLVED.put(type, found);
+        }
+        return found;
+    }
+
+    private static synchronized List<ComponentReading<?, ?>> resolve(Class<?> type) {
+        List<ComponentReading<?, ?>> found = new ArrayList<>();
+        for (Class<?> level : DebugClassChain.of(type)) {
+            List<ComponentReading<?, ?>> here = BY_TARGET.get(level);
+            if (here != null) {
+                found.addAll(here);
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    /**
+     * <b>Reads a component</b>, every reading that applies to it — on the server thread.
+     *
+     * <p>⚠️ A reading that throws costs its own entry and nothing else: this runs inside the server
+     * tick, and one mod's broken debugger must not stop the others' or the tick.
+     */
+    public static DebugReadings collect(ComponentAddress address, ESComponent component) {
+        Map<String, Object> readings = new LinkedHashMap<>();
+        for (ComponentReading<?, ?> reading : forClass(component.getClass())) {
+            try {
+                Object value = read(reading, component);
+                if (value != null) {
+                    readings.put(reading.id(), value);
+                }
+            } catch (RuntimeException e) {
+                WarnOnce.warn("debug-read-" + reading.id(),
+                        "the debugger's '{}' reading could not read {}: {}", reading.id(), component, e);
+            }
+        }
+        return new DebugReadings(address, true, readings);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <C> Object read(ComponentReading<C, ?> reading, ESComponent component) {
+        return reading.read((C) component);
+    }
+}

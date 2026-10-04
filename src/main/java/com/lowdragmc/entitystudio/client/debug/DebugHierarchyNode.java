@@ -1,0 +1,296 @@
+package com.lowdragmc.entitystudio.client.debug;
+
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * <b>One row of the debugger's Hierarchy</b>: a body, one of its mounts, an object of that mount's tree,
+ * or a component — pruned to the components that have a {@link ComponentDebugger} and what leads to them,
+ * so a skeleton's hundred bones are not in the way of the two components somebody came for.
+ *
+ * <p>⚠️ <b>A value, compared by what it names</b> — the {@code TreeList} re-asks every expanded row
+ * for its children each tick and diffs them by {@code equals}, so a row is the same row as long as it
+ * names the same thing, however many times it has been built.
+ *
+ * <p>Read live from this client's copies: the tree follows a mount being swapped or a body leaving
+ * without anyone telling it.
+ */
+public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarchyNode> {
+
+    public enum Kind {
+        ROOT, ENTITY, MOUNT, OBJECT, COMPONENT
+    }
+
+    private final Kind kind;
+    @Nullable
+    private final DebugHierarchyNode parent;
+    private final int entityId;
+    private final String mountId;
+    @Nullable
+    private final UUID object;
+    @Nullable
+    private final UUID component;
+
+    private DebugHierarchyNode(Kind kind, @Nullable DebugHierarchyNode parent, int entityId, String mountId,
+                               @Nullable UUID object, @Nullable UUID component) {
+        this.kind = kind;
+        this.parent = parent;
+        this.entityId = entityId;
+        this.mountId = mountId;
+        this.object = object;
+        this.component = component;
+    }
+
+    /** The invisible root: every body worth debugging. */
+    public static DebugHierarchyNode root() {
+        return new DebugHierarchyNode(Kind.ROOT, null, 0, "", null, null);
+    }
+
+    /** The row of one body, under a root. */
+    public DebugHierarchyNode entity(int id) {
+        return new DebugHierarchyNode(Kind.ENTITY, this, id, "", null, null);
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    public int entityId() {
+        return entityId;
+    }
+
+    public String mountId() {
+        return mountId;
+    }
+
+    // --------------------------------------------------------------------------------- resolving
+
+    @Nullable
+    public Entity resolveEntity() {
+        ClientLevel level = Minecraft.getInstance().level;
+        return level == null || kind == Kind.ROOT ? null : level.getEntity(entityId);
+    }
+
+    @Nullable
+    public PrefabInstance resolveMount() {
+        Entity entity = resolveEntity();
+        return entity == null ? null : ESEntityRuntime.instance(entity, mountId);
+    }
+
+    @Nullable
+    public ESObject resolveObject() {
+        PrefabInstance tree = resolveMount();
+        ESObject root = tree == null ? null : tree.root();
+        return root == null || object == null ? null : root.findByUuid(object);
+    }
+
+    @Nullable
+    public ESComponent resolveComponent() {
+        ESObject owner = resolveObject();
+        return owner == null || component == null ? null : owner.componentById(component);
+    }
+
+    // ------------------------------------------------------------------------------------ ITreeNode
+
+    @Override
+    public int getDimension() {
+        return parent == null ? 0 : parent.getDimension() + 1;
+    }
+
+    @Override
+    public String getKey() {
+        return kind + ":" + entityId + ":" + mountId + ":" + object + ":" + component;
+    }
+
+    @Override
+    public DebugHierarchyNode getContent() {
+        return this;
+    }
+
+    @Nullable
+    @Override
+    public DebugHierarchyNode getParent() {
+        return parent;
+    }
+
+    /** ⚠️ Overridden: the default asks for the children, and a component never has any. */
+    @Override
+    public boolean isLeaf() {
+        return kind == Kind.COMPONENT || getChildren().isEmpty();
+    }
+
+    @Override
+    public List<DebugHierarchyNode> getChildren() {
+        return switch (kind) {
+            case ROOT -> bodies();
+            case ENTITY -> mounts();
+            case MOUNT -> {
+                PrefabInstance tree = resolveMount();
+                ESObject root = tree == null ? null : tree.root();
+                yield root == null || !leadsToDebugger(root) ? List.of() : List.of(objectNode(this, root));
+            }
+            case OBJECT -> objectChildren();
+            case COMPONENT -> List.of();
+        };
+    }
+
+    /**
+     * You first, then every body with a debuggable component, in the order the level tracks them — stable
+     * while somebody is reading the list, unlike distance.
+     */
+    private List<DebugHierarchyNode> bodies() {
+        Minecraft minecraft = Minecraft.getInstance();
+        List<DebugHierarchyNode> found = new ArrayList<>();
+        if (minecraft.level == null) {
+            return found;
+        }
+        if (minecraft.player != null && hasDebugger(minecraft.player)) {
+            found.add(entity(minecraft.player.getId()));
+        }
+        for (ESEntityRuntime runtime : ESLevelRuntime.tracked(minecraft.level)) {
+            Entity body = runtime.entity();
+            if (body != null && body.isAlive() && body != minecraft.player && hasDebugger(body)) {
+                found.add(entity(body.getId()));
+            }
+        }
+        return found;
+    }
+
+    private List<DebugHierarchyNode> mounts() {
+        Entity entity = resolveEntity();
+        ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return List.of();
+        }
+        List<DebugHierarchyNode> found = new ArrayList<>();
+        for (String mount : runtime.mountIds()) {
+            PrefabInstance tree = runtime.instance(mount);
+            if (tree != null && tree.root() != null && leadsToDebugger(tree.root())) {
+                found.add(new DebugHierarchyNode(Kind.MOUNT, this, entityId, mount, null, null));
+            }
+        }
+        return found;
+    }
+
+    private List<DebugHierarchyNode> objectChildren() {
+        ESObject owner = resolveObject();
+        if (owner == null) {
+            return List.of();
+        }
+        List<DebugHierarchyNode> found = new ArrayList<>();
+        // the object's own components first, as an Inspector lists them above its children
+        for (ESComponent each : owner.components()) {
+            if (ComponentDebuggers.has(each)) {
+                found.add(new DebugHierarchyNode(Kind.COMPONENT, this, entityId, mountId, object, each.id()));
+            }
+        }
+        for (ESObject child : owner.childObjects()) {
+            if (leadsToDebugger(child)) {
+                found.add(objectNode(this, child));
+            }
+        }
+        return found;
+    }
+
+    private static DebugHierarchyNode objectNode(DebugHierarchyNode parent, ESObject object) {
+        return new DebugHierarchyNode(Kind.OBJECT, parent, parent.entityId, parent.mountId, object.uuid(), null);
+    }
+
+    /** Whether a body carries anything the debugger can show. */
+    public static boolean hasDebugger(Entity entity) {
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return false;
+        }
+        for (PrefabInstance tree : runtime.all()) {
+            if (tree.root() != null && leadsToDebugger(tree.root())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether an object, or anything under it, has a component with a debugger.
+     *
+     * <p>⚠️ Pruned by {@link ESObject#hasComponentsInSubtree()} first — a chain of bones answers
+     * "nothing here" from one boolean, so a skeleton costs nothing.
+     */
+    public static boolean leadsToDebugger(ESObject object) {
+        if (!object.hasComponentsInSubtree()) {
+            return false;
+        }
+        for (ESComponent each : object.components()) {
+            if (ComponentDebuggers.has(each)) {
+                return true;
+            }
+        }
+        for (ESObject child : object.childObjects()) {
+            if (leadsToDebugger(child)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Every component on a body that has a debugger, mount by mount, depth first. */
+    public static List<ESComponent> debuggableComponents(Entity entity) {
+        List<ESComponent> found = new ArrayList<>();
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        if (runtime == null) {
+            return found;
+        }
+        for (PrefabInstance tree : runtime.all()) {
+            if (tree.root() != null) {
+                collect(tree.root(), found);
+            }
+        }
+        return found;
+    }
+
+    private static void collect(ESObject object, List<ESComponent> into) {
+        if (!object.hasComponentsInSubtree()) {
+            return;
+        }
+        for (ESComponent each : object.components()) {
+            if (ComponentDebuggers.has(each)) {
+                into.add(each);
+            }
+        }
+        for (ESObject child : object.childObjects()) {
+            collect(child, into);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------- identity
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof DebugHierarchyNode node && kind == node.kind && entityId == node.entityId
+                && mountId.equals(node.mountId) && Objects.equals(object, node.object)
+                && Objects.equals(component, node.component);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(kind, entityId, mountId, object, component);
+    }
+
+    @Override
+    public String toString() {
+        return getKey();
+    }
+}

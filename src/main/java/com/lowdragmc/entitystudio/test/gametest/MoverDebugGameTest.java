@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.debug.CharacterMoverDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot;
 import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
@@ -9,13 +10,21 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.movement.transitions.EnterFluidTransition;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategories;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReading;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
+import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
+import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.movement.MoverDebugCategory;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -28,16 +37,18 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
- * <b>The debugger's mover reading</b> — {@link MoverDebugCategory} and {@link MoverDebugSnapshot}.
+ * <b>The debugger's mover readings</b> — {@link MoverReading}, {@link CharacterMoverReading} and what
+ * they carry, taken off the one component an address names.
  *
  * <p>A GameTest for the reason {@code AbilityDebugGameTest} is one: the reading is the server's, and
- * half of what it carries — the input the solver ran on, the environment it sampled, the table's
- * rules — exists nowhere a unit test can reach.
+ * half of what it carries — the input the solver ran on, the environment it sampled, the table's rules
+ * — exists nowhere a unit test can reach.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class MoverDebugGameTest {
@@ -61,9 +72,21 @@ public final class MoverDebugGameTest {
         }
     }
 
+    /** Every mover on a body, depth first, every mount. */
+    private static List<MovementComponent> movers(Entity entity) {
+        List<MovementComponent> found = new ArrayList<>();
+        ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+        if (runtime != null) {
+            for (PrefabInstance tree : runtime.all()) {
+                tree.root().getComponentsInChildren(MovementComponent.class, found);
+            }
+        }
+        return found;
+    }
+
     /**
-     * ⭐ The questions asked first: which mode, is it one this mover has, and what could take it out
-     * of it — the table's rules for the mode as well as the mode's own.
+     * ⭐ The questions asked first: which mode, is it one this mover has, and what could take it out of
+     * it — the table's rules for the mode as well as the mode's own.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -71,8 +94,8 @@ public final class MoverDebugGameTest {
         StudioEntity entity = body(helper);
         tick(entity, 10);
 
-        MoverDebugSnapshot reading = MoverDebugCategory.INSTANCE.collect(entity);
-        assertTrue(helper, "a body with a mover has a reading", reading != null);
+        MoverDebugSnapshot reading = MoverReading.INSTANCE.read(entity.movement());
+        assertTrue(helper, "a mover on a body has a reading", reading != null);
         assertEq(helper, "the mode is the mover's", entity.movement().modeId(), reading.mode().current());
         assertEq(helper, "which, stood on the floor, is walking", MovementModes.WALKING,
                 reading.mode().current());
@@ -83,18 +106,15 @@ public final class MoverDebugGameTest {
         assertEq(helper, "it came down into it", MovementModes.FALLING, reading.mode().previous());
         assertTrue(helper, "some ticks ago", reading.mode().ticksIn() >= 0);
 
-        assertTrue(helper, "the header names the component: " + reading.header().component(),
-                reading.header().component().startsWith("character_movement"));
-        assertTrue(helper, "which drives the body", reading.header().driving());
+        assertTrue(helper, "it drives the body", reading.header().driving());
         assertEq(helper, "the server's own copy", "authority", reading.header().role());
         assertEq(helper, "nothing steers it from outside", "simulated here", reading.header().driver());
-        assertEq(helper, "one mover", 1, reading.header().movers());
         helper.succeed();
     }
 
     /**
-     * ⭐ What is carrying the body and what is slowing it — the two answers to "why is it going at
-     * that speed" that its mode cannot give — each with its clock and its tags.
+     * ⭐ What is carrying the body and what is slowing it — the two answers to "why is it going at that
+     * speed" that its mode cannot give — each with its clock and its tags.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -107,7 +127,7 @@ public final class MoverDebugGameTest {
         int handle = mover.queueModifier(ScaledSpeedModifier.of(0.5f, -1f).tagged(SLOW_TAG));
         tick(entity, 2);
 
-        MoverDebugSnapshot reading = MoverDebugCategory.INSTANCE.collect(entity);
+        MoverDebugSnapshot reading = MoverReading.INSTANCE.read(mover);
         MoverDebugSnapshot.Move push = null;
         for (MoverDebugSnapshot.Move move : reading.layered()) {
             if (move.type().equals("es:linear_velocity")) {
@@ -132,23 +152,13 @@ public final class MoverDebugGameTest {
         assertTrue(helper, "running, not queued", !slow.queued());
         assertTrue(helper, "and the body holds both tags: " + reading.tags(),
                 reading.tags().contains(PUSH_TAG.name()) && reading.tags().contains(SLOW_TAG.name()));
-
-        // and the panel says so — the lines both surfaces draw
-        List<DebugLine> lines = new ArrayList<>();
-        MoverDebugCategory.INSTANCE.describe(reading, null, lines);
-        StringBuilder text = new StringBuilder();
-        lines.forEach(line -> text.append(line.text()).append('\n'));
-        assertTrue(helper, "the panel names the mode:\n" + text,
-                text.toString().contains("Mode  " + reading.mode().current()));
-        assertTrue(helper, "and the push:\n" + text, text.toString().contains("es:linear_velocity"));
-        assertTrue(helper, "and the slow:\n" + text, text.toString().contains("es:scaled_speed #" + handle));
         helper.succeed();
     }
 
     /**
-     * ⚠️ Every state block, <b>by the names its schema gives its fields</b> — the walk that shows a
-     * block a mod registers without this reading knowing it exists. Checked against the live block,
-     * so the value is the one the mover holds rather than a plausible one.
+     * ⚠️ Every state block, <b>by the names its schema gives its fields</b> — the walk that shows a block
+     * a mod registers without this reading knowing it exists. Checked against the live block, so the
+     * value is the one the mover holds rather than a plausible one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -156,7 +166,7 @@ public final class MoverDebugGameTest {
         StudioEntity entity = body(helper);
         tick(entity, 10);
 
-        MoverDebugSnapshot reading = MoverDebugCategory.INSTANCE.collect(entity);
+        MoverDebugSnapshot reading = MoverReading.INSTANCE.read(entity.movement());
         MoverDebugSnapshot.Block legs = null;
         for (MoverDebugSnapshot.Block block : reading.state()) {
             if (block.id().equals(CharacterMoveBlock.TYPE.id())) {
@@ -184,10 +194,10 @@ public final class MoverDebugGameTest {
     public static void anObservingMoverSaysItIsOnlyWatching(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
-        MoverPrefabs.observe(pig);
+        CharacterMovementComponent wings = MoverPrefabs.observe(pig);
         tick(pig, 2);
 
-        MoverDebugSnapshot reading = MoverDebugCategory.INSTANCE.collect(pig);
+        MoverDebugSnapshot reading = MoverReading.INSTANCE.read(wings);
         assertTrue(helper, "it has a reading", reading != null);
         assertTrue(helper, "which says it does not drive the body", !reading.header().driving());
         assertTrue(helper, "and says what it does instead: " + reading.header().driver(),
@@ -195,25 +205,216 @@ public final class MoverDebugGameTest {
         helper.succeed();
     }
 
-    /** A body with no mover has no reading, rather than an empty one that looks like a still mover. */
+    // ---- several movers on one body ---------------------------------------------------------------
+
+    /**
+     * ⭐⭐ <b>Two movers on one body are two readings</b> — the thing the old debugger could not do. The
+     * outer prefab's mover drives; the one in the prefab nested on its socket only watches. Each address
+     * reads its own component, and the two readings disagree exactly where the two movers do.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aBodyWithNoMoverHasNoReading(GameTestHelper helper) {
+    public static void aNestedPrefabsMoverIsReadOnItsOwn(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        PrefabInstance tree = MoverPrefabs.giveNesting(entity);
+        assertTrue(helper, "the nesting prefab built", tree != null);
+        tick(entity, 3);
 
-        assertTrue(helper, "no reading", MoverDebugCategory.INSTANCE.collect(pig) == null);
-        assertTrue(helper, "and none in the envelope",
-                DebugCategories.collect(pig).get(MoverDebugCategory.INSTANCE) == null);
+        List<MovementComponent> movers = movers(entity);
+        assertEq(helper, "two movers on the body", 2, movers.size());
+        MovementComponent outer = movers.get(0);
+        MovementComponent nested = movers.get(1);
+        ComponentAddress outerAt = ComponentAddress.of(outer);
+        ComponentAddress nestedAt = ComponentAddress.of(nested);
+        assertTrue(helper, "both have an address", outerAt != null && nestedAt != null);
+        assertTrue(helper, "and they differ: " + outerAt + " / " + nestedAt, !outerAt.equals(nestedAt));
+        assertEq(helper, "on one mount", outerAt.mountId(), nestedAt.mountId());
+
+        List<DebugReadings> read = DebugNetwork.read(helper.getLevel(), List.of(outerAt, nestedAt));
+        MoverDebugSnapshot first = read.get(0).get(MoverReading.INSTANCE);
+        MoverDebugSnapshot second = read.get(1).get(MoverReading.INSTANCE);
+        assertTrue(helper, "both were read", first != null && second != null);
+        assertEq(helper, "the first reading is of the outer mover's address", outerAt, read.get(0).address());
+        assertEq(helper, "the driving one is the outer", outer.ownsTarget(), first.header().driving());
+        assertEq(helper, "and the nested one is read as what it is", nested.ownsTarget(),
+                second.header().driving());
+        assertTrue(helper, "one of them drives and the other does not",
+                first.header().driving() != second.header().driving());
+
+        // and the debugger can say which prefab the second one came in
+        ESObject nestedRoot = nested.owner();
+        assertEq(helper, "the nested mover's object roots the nested prefab", MoverPrefabs.NESTED_REF,
+                PrefabUtility.nestedPrefabOf(nestedRoot));
+        assertTrue(helper, "and the outer root roots none", PrefabUtility.nestedPrefabOf(outer.owner()) == null);
         helper.succeed();
     }
 
-    // ---- the wire ----------------------------------------------------------------------------
+    /**
+     * ⭐ <b>One prefab mounted twice</b> — the same object and component ids on both trees, so the mount is
+     * what tells them apart. A layered move queued on one shows on its reading and not on the other's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePrefabMountedTwiceIsTwoAddresses(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        // ⚠️ ONE template, as a prefab file is: its ids are written down, and every instance copies
+        // them. A library that built the tree afresh on each ask would give the two mounts different
+        // ids, and the test would be about two prefabs rather than one prefab twice.
+        ESObject[] template = new ESObject[1];
+        PrefabInstance body = MoverPrefabs.giveBody(pig,
+                com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.CONTROL_ONLY, () -> {
+                    if (template[0] == null) {
+                        template[0] = new ESObject("Mover");
+                        template[0].addComponent(new CharacterMovementComponent());
+                    }
+                    return template[0];
+                });
+        com.lowdragmc.entitystudio.runtime.entity.IESEntity.of(pig).addESMount(
+                new com.lowdragmc.entitystudio.runtime.entity.ESMount("wings", MoverPrefabs.REF,
+                        com.lowdragmc.entitystudio.runtime.entity.ESMountFlags.ADDITIVE));
+        com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(pig);
+        assertTrue(helper, "the body mount built", body != null);
+        List<MovementComponent> movers = movers(pig);
+        assertEq(helper, "two movers", 2, movers.size());
+        MovementComponent drives = movers.get(0).ownsTarget() ? movers.get(0) : movers.get(1);
+        MovementComponent watches = drives == movers.get(0) ? movers.get(1) : movers.get(0);
+        drives.queueLayeredMove(LinearVelocityMove.push(new Vector3f(0f, 0f, 1f), 5f,
+                MoveMixMode.ADDITIVE_VELOCITY).tagged(PUSH_TAG));
+        tick(pig, 2);
+
+        ComponentAddress a = ComponentAddress.of(drives);
+        ComponentAddress b = ComponentAddress.of(watches);
+        assertEq(helper, "the same object", a.object(), b.object());
+        assertEq(helper, "the same component id", a.component(), b.component());
+        assertTrue(helper, "different mounts", !a.mountId().equals(b.mountId()));
+        assertTrue(helper, "each names its own", a.resolve(helper.getLevel()) == drives
+                && b.resolve(helper.getLevel()) == watches);
+
+        MoverDebugSnapshot pushed = MoverReading.INSTANCE.read(drives);
+        MoverDebugSnapshot quiet = MoverReading.INSTANCE.read(watches);
+        assertTrue(helper, "the push is on the mover it was queued on: " + pushed.layered(),
+                !pushed.layered().isEmpty());
+        assertTrue(helper, "and not on the other: " + quiet.layered(), quiet.layered().isEmpty());
+        helper.succeed();
+    }
+
+    // ---- the class chain ------------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️ <b>Four of the records are written by hand</b>, because {@code StreamCodec.composite} stops
-     * at six fields — and two floats in the wrong order decode into a reading that is plausible rather
-     * than one that throws. The whole envelope, both ways.
+     * ⭐ A character mover is read by the mover's reading <b>and</b> its own, base class first — the
+     * server half of "a subclass shows its parent's section too". A plain mover gets only the base one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCharacterMoverIsReadAsAMoverAndAsACharacter(GameTestHelper helper) {
+        List<ComponentReading<?, ?>> character = ComponentReadings.forClass(CharacterMovementComponent.class);
+        int base = character.indexOf(MoverReading.INSTANCE);
+        int own = character.indexOf(CharacterMoverReading.INSTANCE);
+        // ⚠️ relative, not absolute: another test registers a reading on MovementComponent too, and
+        // GameTests share one registry in whatever order the batch runs them
+        assertTrue(helper, "both readings, base first: " + character, base >= 0 && own > base);
+        List<ComponentReading<?, ?>> plain = ComponentReadings.forClass(MovementComponent.class);
+        assertTrue(helper, "a plain mover has only the mover's: " + plain,
+                plain.contains(MoverReading.INSTANCE) && !plain.contains(CharacterMoverReading.INSTANCE));
+
+        StudioEntity entity = body(helper);
+        tick(entity, 10);
+        ComponentAddress address = ComponentAddress.of(entity.movement());
+        DebugReadings readings = ComponentReadings.collect(address, entity.movement());
+        assertEq(helper, "in that order", List.of(MoverReading.INSTANCE.id(), CharacterMoverReading.INSTANCE.id()),
+                new ArrayList<>(readings.readings().keySet()));
+        CharacterMoverDebugSnapshot standing = readings.get(CharacterMoverReading.INSTANCE);
+        assertTrue(helper, "it stands: " + standing.states(), standing.states().contains("on ground"));
+        assertTrue(helper, "and may jump", standing.canJump());
+        assertTrue(helper, "handling the jump itself", standing.handlesJump());
+        assertEq(helper, "with no multi-jump running", -1, standing.airJumpsLeft());
+        assertTrue(helper, "on a floor facing up: " + standing.groundNormal(), standing.groundNormal().y() > 0.9f);
+        helper.succeed();
+    }
+
+    /**
+     * A character mover given a double jump says how many it has left once it is in the air — and that
+     * the one it had is spent after the jump in the air.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCharacterReadingCountsTheJumpsLeft(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        MoverPrefabs.give(entity, mover -> mover.setMaximumInAirJumps(1));
+        CharacterMovementComponent mover = entity.movement();
+        for (int i = 0; i < 10 && !mover.isGrounded(); i++) {
+            step(entity);
+        }
+        assertTrue(helper, "settled first", mover.isGrounded());
+
+        press(entity);
+        step(entity);
+        CharacterMoverDebugSnapshot up = CharacterMoverReading.INSTANCE.read(mover);
+        assertEq(helper, "one jump in the air given", 1, up.airJumps());
+        assertTrue(helper, "it is off the ground: " + up.states(), up.states().contains("airborne"));
+        assertEq(helper, "and has its one left", 1, up.airJumpsLeft());
+
+        for (int i = 0; i < 3; i++) {
+            step(entity);
+        }
+        press(entity);
+        CharacterMoverDebugSnapshot spent = CharacterMoverReading.INSTANCE.read(mover);
+        assertEq(helper, "the jump in the air spent it", 0, spent.airJumpsLeft());
+        helper.succeed();
+    }
+
+    /**
+     * One tick the way the level runs one — the clock first — as {@code MovementGameTest} does: a
+     * multi-jump jumps once a frame, so on a frozen clock the jump in the air never comes.
+     */
+    private static void step(StudioEntity entity) {
+        entity.tickCount++;
+        ESGameTestHelpers.tick(entity);
+    }
+
+    /** One press: down for a tick, then up. */
+    private static void press(StudioEntity entity) {
+        entity.movement().setJumpHeld(true);
+        step(entity);
+        entity.movement().setJumpHeld(false);
+    }
+
+    // ---- addresses ----------------------------------------------------------------------------------
+
+    /**
+     * An address nothing is at is answered "not found" — said, not dropped, so a panel can tell it from
+     * "waiting" — and the readings around it are unaffected.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAddressNothingIsAtIsAnsweredNotFound(GameTestHelper helper) {
+        StudioEntity entity = body(helper);
+        tick(entity, 2);
+        ComponentAddress real = ComponentAddress.of(entity.movement());
+        ComponentAddress madeUp = new ComponentAddress(real.entityId(), real.mountId(), real.object(),
+                UUID.randomUUID());
+        ComponentAddress noMount = new ComponentAddress(real.entityId(), "nowhere", real.object(), real.component());
+        ComponentAddress noBody = new ComponentAddress(-12345, real.mountId(), real.object(), real.component());
+
+        List<DebugReadings> read = DebugNetwork.read(helper.getLevel(), List.of(madeUp, real, noMount, noBody));
+        assertEq(helper, "one answer per address", 4, read.size());
+        assertTrue(helper, "a component id nobody has: not found", !read.get(0).found());
+        assertTrue(helper, "the real one in the middle is read", read.get(1).found()
+                && read.get(1).get(MoverReading.INSTANCE) != null);
+        assertTrue(helper, "a mount the body does not have: not found", !read.get(2).found());
+        assertTrue(helper, "a body that is not there: not found", !read.get(3).found());
+        helper.succeed();
+    }
+
+    // ---- the wire ---------------------------------------------------------------------------------
+
+    /**
+     * ⚠️⚠️ <b>Four of the records are written by hand</b>, because {@code StreamCodec.composite} stops at
+     * six fields — and two floats in the wrong order decode into a reading that is plausible rather than
+     * one that throws. The whole envelope, both readings, both ways.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -226,12 +427,14 @@ public final class MoverDebugGameTest {
         entity.movement().addInputVector(0f, 0f, 1f);
         tick(entity, 2);
 
-        DebugReading sent = DebugCategories.collect(entity);
-        assertTrue(helper, "the mover's reading is in it", sent.get(MoverDebugCategory.INSTANCE) != null);
+        ComponentAddress address = ComponentAddress.of(entity.movement());
+        DebugReadings sent = ComponentReadings.collect(address, entity.movement());
+        assertTrue(helper, "the mover's reading is in it", sent.get(MoverReading.INSTANCE) != null);
+        assertTrue(helper, "and the character's", sent.get(CharacterMoverReading.INSTANCE) != null);
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
-        DebugReading.STREAM_CODEC.encode(buffer, sent);
-        DebugReading back = DebugReading.STREAM_CODEC.decode(buffer);
+        DebugReadings.STREAM_CODEC.encode(buffer, sent);
+        DebugReadings back = DebugReadings.STREAM_CODEC.decode(buffer);
 
         assertEq(helper, "the whole reading came back", sent, back);
         assertEq(helper, "and nothing was left in the buffer", 0, buffer.readableBytes());
@@ -239,20 +442,22 @@ public final class MoverDebugGameTest {
     }
 
     /**
-     * ⚠️ A reading of a category this side never registered is <b>skipped</b>, and the ones after it
-     * still decode. Without the length in front of each there would be no way past it, and a payload
-     * that fails to decode drops the connection — for a debugging aid.
+     * ⚠️ A reading this side never registered is <b>skipped</b>, and the ones after it still decode.
+     * Without the length in front of each there would be no way past it, and a payload that fails to
+     * decode drops the connection — for a debugging aid.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aCategoryThisSideLacksIsSkippedNotFatal(GameTestHelper helper) {
+    public static void aReadingThisSideLacksIsSkippedNotFatal(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         tick(entity, 3);
-        MoverDebugSnapshot mover = MoverDebugCategory.INSTANCE.collect(entity);
+        MoverDebugSnapshot mover = MoverReading.INSTANCE.read(entity.movement());
+        ComponentAddress address = ComponentAddress.of(entity.movement());
 
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
-        buffer.writeVarInt(entity.getId());
+        ComponentAddress.STREAM_CODEC.encode(buffer, address);
+        buffer.writeBoolean(true);
         buffer.writeVarInt(2);
         buffer.writeUtf("estest:nobody_registered_this");
         buffer.writeVarInt(3);
@@ -260,15 +465,33 @@ public final class MoverDebugGameTest {
         RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
         MoverDebugSnapshot.STREAM_CODEC.encode(body, mover);
-        buffer.writeUtf(MoverDebugCategory.INSTANCE.id());
+        buffer.writeUtf(MoverReading.INSTANCE.id());
         buffer.writeVarInt(body.readableBytes());
         buffer.writeBytes(body);
 
-        DebugReading back = DebugReading.STREAM_CODEC.decode(buffer);
-        assertEq(helper, "the body is still named", entity.getId(), back.entityId());
-        assertEq(helper, "the reading after the unknown one decoded", mover,
-                back.get(MoverDebugCategory.INSTANCE));
+        DebugReadings back = DebugReadings.STREAM_CODEC.decode(buffer);
+        assertEq(helper, "the component is still named", address, back.address());
+        assertEq(helper, "the reading after the unknown one decoded", mover, back.get(MoverReading.INSTANCE));
         assertEq(helper, "and the unknown one was stepped over, not read into", 0, buffer.readableBytes());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ A reading that throws costs its own entry and nothing else — it runs inside the server tick,
+     * and one mod's broken debugger must not take the others' readings, or the tick, with it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReadingThatThrowsCostsOnlyItself(GameTestHelper helper) {
+        ComponentReadings.register(ComponentReading.of("estest:throws_on_movers", MovementComponent.class,
+                MoverDebugSnapshot.STREAM_CODEC, mover -> {
+                    throw new IllegalStateException("a broken debugger");
+                }));
+        StudioEntity entity = body(helper);
+        tick(entity, 2);
+        DebugReadings readings = ComponentReadings.collect(ComponentAddress.of(entity.movement()), entity.movement());
+        assertTrue(helper, "the broken one is absent", !readings.readings().containsKey("estest:throws_on_movers"));
+        assertTrue(helper, "and the mover's own is there", readings.get(MoverReading.INSTANCE) != null);
         helper.succeed();
     }
 }

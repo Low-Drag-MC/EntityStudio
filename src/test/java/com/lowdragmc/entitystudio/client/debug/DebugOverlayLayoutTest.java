@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategory;
 import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import org.junit.jupiter.api.Test;
 
@@ -66,7 +65,7 @@ class DebugOverlayLayoutTest {
         assertEquals(DebugOverlayLayout.MARGIN, you.x(), "yours starts where the overlay always has");
         assertEquals(960 - DebugOverlayLayout.MARGIN, yourMover.x() + yourMover.width(),
                 "your mover is against the right edge");
-        assertEquals(DebugCategory.Side.RIGHT, yourMover.side());
+        assertEquals(ComponentDebugger.Side.RIGHT, yourMover.side());
         assertEquals(yourMover.y(), itsMover.y(), "the two movers side by side, not stacked");
         assertTrue(itsMover.x() < yourMover.x(), "what you look at goes inward from yours");
     }
@@ -92,7 +91,7 @@ class DebugOverlayLayoutTest {
 
         assertSane(placed, 480, 270);
         List<DebugOverlayLayout.Placed> right = placed.stream()
-                .filter(card -> card.side() == DebugCategory.Side.RIGHT).toList();
+                .filter(card -> card.side() == ComponentDebugger.Side.RIGHT).toList();
         assertEquals(2, right.size(), "both movers are there");
         assertEquals("Looking at: Pig", right.get(1).lines().getFirst().text(),
                 "and the second still starts with whose it is");

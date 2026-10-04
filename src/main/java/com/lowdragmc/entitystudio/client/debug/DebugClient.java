@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.DebugPayloads;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import net.minecraft.client.Minecraft;
@@ -38,7 +39,7 @@ public final class DebugClient {
      */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        List<Integer> watch = DebugReceiver.drainWanted();
+        List<ComponentAddress> watch = DebugReceiver.drainWanted();
         if (watch == null) {
             return;
         }

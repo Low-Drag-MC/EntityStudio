@@ -179,7 +179,12 @@ public final class MoverPrefabs {
      */
     @Nullable
     public static com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance giveNesting(Entity entity) {
-        ESAssets.installServer(ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB, MoverPrefabs::nesting)));
+        // ⚠️ One template per prefab, as a library hands out (AssetSource's identity contract): built
+        // afresh on every ask, each would have new ids, and nothing could look an instance's object up
+        // in its own template — which is how a live tree finds which prefab an object was nested from.
+        java.util.Map<String, ESObject> templates = new java.util.HashMap<>();
+        ESAssets.installServer(ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB,
+                ref -> templates.computeIfAbsent(ref, MoverPrefabs::nesting))));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, ESMountFlags.CONTROL_ONLY));
         com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime.tick(entity);
         return com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.instance(entity, MOUNT);

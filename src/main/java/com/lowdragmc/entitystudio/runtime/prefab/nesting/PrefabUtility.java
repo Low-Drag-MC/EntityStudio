@@ -236,6 +236,29 @@ public final class PrefabUtility {
     }
 
     /**
+     * <b>The prefab a live object is the root of a nested copy of</b> — what {@link #isOutermostInstanceRoot}
+     * answers in the editor, for a tree in the world.
+     *
+     * <p>⚠️ A runtime tree cannot answer it itself: instantiating copies the tree and drops the links
+     * ({@link PrefabLink}). Its template still has them — baked with links, and instantiated with the
+     * same ids — so the object is looked up there, by uuid.
+     *
+     * @return the nested prefab, or null when the object roots none, or its tree has no template
+     */
+    @Nullable
+    public static ResourceLocation nestedPrefabOf(ESObject object) {
+        var tree = object.tree();
+        if (tree == null || tree.prefabRef() == null || object.parent() == null) {
+            return null;
+        }
+        ESObject template = tree.assets().get(com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.PREFAB,
+                tree.prefabRef().toString());
+        ESObject inTemplate = template == null ? null : template.findByUuid(object.uuid());
+        PrefabLink link = inTemplate == null ? null : inTemplate.prefabLink();
+        return link != null && link.isRootOf(inTemplate) ? link.instance().prefab() : null;
+    }
+
+    /**
      * The prefabs an override of {@code object} can be applied to, outermost first. An added object
      * applies where it hangs, so it gets its parent's.
      */

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategory;
 import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 
 import java.util.ArrayList;
@@ -11,8 +10,8 @@ import java.util.function.ToIntFunction;
 
 /**
  * <b>Where the {@code F3 + E} overlay's cards go</b> — one card per body per side: the left-hand
- * categories (the ability system) down the left edge, the right-hand ones (the mover) down the right,
- * the way vanilla's own F3 screen splits game from system.
+ * components (an ability system) down the left edge, the right-hand ones (a mover) down the right, the
+ * way vanilla's own F3 screen splits game from system.
  *
  * <p>⚠️⚠️ <b>Measured, never assumed.</b> The first overlay put its second column at a fixed 210
  * pixels, which a long attribute line ran straight through — and a mover card is taller and wider
@@ -65,7 +64,7 @@ public final class DebugOverlayLayout {
      * @param width how wide its text is
      * @param lines what it says, wrapped and clipped — exactly what is drawn
      */
-    public record Placed(int x, int y, int width, List<DebugLine> lines, DebugCategory.Side side) {
+    public record Placed(int x, int y, int width, List<DebugLine> lines, ComponentDebugger.Side side) {
 
         public int boxLeft() {
             return x - PAD;
@@ -137,9 +136,9 @@ public final class DebugOverlayLayout {
 
         int maxLines = Math.max(1, (screenHeight - 2 * MARGIN) / LINE);
         List<Placed> placed = new ArrayList<>();
-        place(leftCards, chosen.left(), DebugCategory.Side.LEFT, screenWidth, screenHeight, maxLines,
+        place(leftCards, chosen.left(), ComponentDebugger.Side.LEFT, screenWidth, screenHeight, maxLines,
                 width, placed);
-        place(rightCards, chosen.right(), DebugCategory.Side.RIGHT, screenWidth, screenHeight, maxLines,
+        place(rightCards, chosen.right(), ComponentDebugger.Side.RIGHT, screenWidth, screenHeight, maxLines,
                 width, placed);
         return placed;
     }
@@ -160,13 +159,13 @@ public final class DebugOverlayLayout {
         return left.isEmpty() || right.isEmpty() ? 0 : 2 * PAD + GAP;
     }
 
-    private static void place(List<List<DebugLine>> cards, Stack stack, DebugCategory.Side side,
+    private static void place(List<List<DebugLine>> cards, Stack stack, ComponentDebugger.Side side,
                               int screenWidth, int screenHeight, int maxLines,
                               ToIntFunction<String> width, List<Placed> into) {
         if (cards.isEmpty()) {
             return;
         }
-        boolean right = side == DebugCategory.Side.RIGHT;
+        boolean right = side == ComponentDebugger.Side.RIGHT;
         if (stack == Stack.COLUMNS || cards.size() == 1) {
             // the first card against the edge, the next one inward from it
             int edge = right ? screenWidth - MARGIN : MARGIN;

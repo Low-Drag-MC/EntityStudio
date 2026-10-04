@@ -1,0 +1,126 @@
+package com.lowdragmc.entitystudio.client.debug.builtin;
+
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
+import com.lowdragmc.entitystudio.core.debug.CharacterMoverDebugSnapshot;
+import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot;
+import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Block;
+import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Field;
+import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Vec;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>What the shipped debuggers say</b> — the lines {@code F3 + E} and the window both draw, from a reading
+ * built by hand. What the readings themselves carry is the GameTests' ({@code MoverDebugGameTest},
+ * {@code AbilityDebugGameTest}): the server has the half a unit test cannot reach.
+ */
+class BuiltInDebuggersTest {
+
+    private static final Vec ZERO = new Vec(0f, 0f, 0f);
+
+    private static String text(List<DebugLine> lines) {
+        StringBuilder text = new StringBuilder();
+        lines.forEach(line -> text.append(line.text()).append('\n'));
+        return text.toString();
+    }
+
+    private static MoverDebugSnapshot mover(boolean driving, List<MoverDebugSnapshot.Move> layered,
+                                            List<MoverDebugSnapshot.Modifier> modifiers) {
+        return new MoverDebugSnapshot(
+                new MoverDebugSnapshot.Header(driving, "authority", "simulated here", 0),
+                new MoverDebugSnapshot.Mode("es:walking", false, "es:falling", 12,
+                        List.of("es:walking", "es:falling"), List.of("es:enter_fluid")),
+                new MoverDebugSnapshot.Motion(new Vec(1f, 0f, 0f), 6f, 0f, 4.3f, new Vec(0f, 0f, 1f), ZERO, ZERO),
+                new MoverDebugSnapshot.Input(42, "move", new Vec(0f, 0f, 1f), MoveFlags.JUMP | MoveFlags.SPRINT, "",
+                        ZERO, List.of()),
+                layered, modifiers, List.of("estest.tag"),
+                List.of(new Block("es:character", List.of(new Field("grounded", "true"),
+                        new Field("airTicks", "0"), new Field("jumpWasHeld", "false")))),
+                new Block("world", List.of(new Field("stance", "standing"))));
+    }
+
+    @Test
+    void aMoverSaysItsModeHowItMovesAndWhatIsCarryingIt() {
+        List<DebugLine> lines = new ArrayList<>();
+        MovementDebugger.lines(mover(true,
+                List.of(new MoverDebugSnapshot.Move("es:linear_velocity", "additive velocity", 1f, 5f, 0,
+                        "maintain", List.of("estest.debug_push"))),
+                List.of(new MoverDebugSnapshot.Modifier("es:scaled_speed", 7, 2f, -1f, false, List.of()))),
+                null, lines);
+        String text = text(lines);
+        assertTrue(text.contains("Mode  es:walking"), text);
+        assertTrue(text.contains("from es:falling, 12 ticks ago"), text);
+        assertTrue(text.contains("leaves by: es:enter_fluid"), text);
+        assertTrue(text.contains("held: jump, sprint"), text);
+        assertTrue(text.contains("es:linear_velocity  additive velocity  1 / 5s  [estest.debug_push]"), text);
+        assertTrue(text.contains("es:scaled_speed #7  2s, until cancelled"), text);
+        assertTrue(text.contains("grounded=true  airTicks=0"), "two fields to a line:\n" + text);
+        assertTrue(!text.contains("[observing]"), "a driving mover does not say it observes:\n" + text);
+        // ⚠️ faster than its mode lets it go is worth a colour — something else is carrying it
+        DebugLine speed = lines.stream().filter(line -> line.text().contains("speed 6.00")).findFirst().orElseThrow();
+        assertEquals(DebugLine.MODIFIED, speed.colour());
+    }
+
+    @Test
+    void anObservingMoverSaysSo() {
+        List<DebugLine> lines = new ArrayList<>();
+        MovementDebugger.lines(mover(false, List.of(), List.of()), null, lines);
+        assertEquals("  [observing]", lines.getFirst().text());
+        assertEquals(DebugLine.BAD, lines.getFirst().colour());
+    }
+
+    /** Nothing from the server yet is nothing to say — the surface says "waiting", not the debugger. */
+    @Test
+    void noReadingIsNoLines() {
+        List<DebugLine> lines = new ArrayList<>();
+        MovementDebugger.lines(null, null, lines);
+        AbilitySystemDebugger.lines(null, lines);
+        CharacterMovementDebugger.lines(null, lines);
+        assertEquals(List.of(), lines);
+    }
+
+    @Test
+    void aCharacterSaysWhatItIsDoingAndItsJumps() {
+        List<DebugLine> lines = new ArrayList<>();
+        CharacterMovementDebugger.lines(new CharacterMoverDebugSnapshot(true, false, 2, 1,
+                List.of("airborne", "falling"), ZERO), lines);
+        String text = text(lines);
+        assertTrue(text.contains("airborne, falling"), text);
+        assertTrue(text.contains("jump not now  air jumps 1 left of 2"), text);
+        assertTrue(!text.contains("floor normal"), "no floor in the air:\n" + text);
+
+        lines.clear();
+        CharacterMovementDebugger.lines(new CharacterMoverDebugSnapshot(false, true, 0, -1,
+                List.of("on ground"), new Vec(0f, 1f, 0f)), lines);
+        text = text(lines);
+        assertTrue(text.contains("jump left to a hook (handle jump off)"), text);
+        assertTrue(text.contains("floor normal 0.00, 1.00, 0.00"), text);
+        assertTrue(!text.contains("air jumps"), "none given, none mentioned:\n" + text);
+    }
+
+    @Test
+    void anAbilitySystemNamesWhatActsOnANumber() {
+        AbilityDebugSnapshot snapshot = new AbilityDebugSnapshot(
+                List.of(new AbilityDebugSnapshot.Attribute("es:max_health", 20f, 25f, 0f, 100f, false, true,
+                        List.of(new AbilityDebugSnapshot.Modifier(3, ModOp.ADD_BASE, 5f)))),
+                List.of(new AbilityDebugSnapshot.Effect(3, "estest:buff", 10f, 30f, 0f, 0f, 2, 1, false, -1)),
+                List.of(new AbilityDebugSnapshot.Ability("estest:swing", 1, true, "")),
+                List.of(new AbilityDebugSnapshot.Tag("state.burning", 1, false)));
+        List<DebugLine> lines = new ArrayList<>();
+        AbilitySystemDebugger.lines(snapshot, lines);
+        String text = text(lines);
+        assertTrue(text.contains("es:max_health  25  (base 20)"), text);
+        assertTrue(text.contains("add_base 5  ← estest:buff"), text);
+        assertTrue(text.contains("estest:buff ×2  10s left"), text);
+        assertTrue(text.contains("estest:swing  ▶ running"), text);
+        assertTrue(text.contains("state.burning  [server only]"), text);
+    }
+}

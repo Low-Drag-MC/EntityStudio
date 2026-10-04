@@ -1,9 +1,11 @@
-package com.lowdragmc.entitystudio.runtime.debug;
+package com.lowdragmc.entitystudio.client.debug.builtin;
 
+import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
-import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.world.entity.Entity;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -19,50 +21,32 @@ import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.shortId;
 
 /**
- * <b>The ability system, as a debug category</b> — attributes with what is acting on them, the
- * effects on the body, the abilities it has been granted and the tags it holds. The shape Unreal's
+ * <b>Every ability system's section</b> — attributes with what is acting on them, the effects, the
+ * abilities it has been granted and the tags it holds. The shape Unreal's
  * {@code showdebug abilitysystem} and its Gameplay Debugger's {@code Abilities} page have, merged: see
- * {@link AbilityDebugSnapshot} for why the reading is the server's and what a client alone could not
- * say.
+ * {@link AbilityDebugSnapshot} for why the reading is the server's ({@link AbilitySystemReading}) and
+ * what a client alone could not say.
  */
-public final class AbilityDebugCategory implements DebugCategory<AbilityDebugSnapshot> {
+public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySystemComponent> {
 
-    public static final AbilityDebugCategory INSTANCE = new AbilityDebugCategory();
+    public static final AbilitySystemDebugger INSTANCE = new AbilitySystemDebugger();
 
-    private AbilityDebugCategory() {
-    }
-
-    @Override
-    public String id() {
-        return "es:abilities";
+    private AbilitySystemDebugger() {
     }
 
     @Override
     public String titleKey() {
-        return "es.debugger.category.abilities";
+        return "es.debugger.section.ability_system";
     }
 
     @Override
-    public Side side() {
-        return Side.LEFT;
+    public void describe(DebugContext<AbilitySystemComponent> context, List<DebugLine> into) {
+        lines(context.reading(AbilitySystemReading.INSTANCE), into);
     }
 
-    @Override
-    public StreamCodec<? super RegistryFriendlyByteBuf, AbilityDebugSnapshot> codec() {
-        return AbilityDebugSnapshot.STREAM_CODEC;
-    }
-
-    @Nullable
-    @Override
-    public AbilityDebugSnapshot collect(Entity body) {
-        return AbilityDebug.of(body);
-    }
-
-    @Override
-    public void describe(@Nullable AbilityDebugSnapshot reading, @Nullable Entity local,
-                         List<DebugLine> into) {
+    /** The lines, from a reading — callable without a context. */
+    public static void lines(@Nullable AbilityDebugSnapshot reading, List<DebugLine> into) {
         if (reading == null) {
-            into.add(new DebugLine("  no ability system on this body", DIM));
             return;
         }
         if (!reading.hasAnything()) {

@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.client.debug;
 
+import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategories;
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategory;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReading;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
-import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.window.OsWindow;
 import com.lowdragmc.lowdraglib2.client.window.OsWindowManager;
 import com.lowdragmc.lowdraglib2.editor.settings.AppearanceSettings;
@@ -16,6 +15,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
@@ -24,6 +24,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import com.lowdragmc.lowdraglib2.gui.ui.window.ModularUIWindow;
@@ -33,13 +34,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.api.distmarker.OnlyIn;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,91 +47,80 @@ import java.util.Set;
  * <b>The debugger, in a window of its own.</b>
  *
  * <pre>
- * ┌──────────────────────── EntityStudio Debugger ──────────────── 👁 🧲 ▣ ✕ ┐
- * │ Bodies     │ Ability System                │ Mover                        │
- * │  ▸ Dev     │  Attributes                   │  Mode  es:walking            │
- * │    Pig     │    es:max_health 25 (base 20) │  Motion                      │
- * │    Pig     │        add_base 5 ← GasBuff   │    speed 4.32  max 4.32      │
- * └────────────┴───────────────────────────────┴──────────────────────────────┘
+ * ┌ EntityStudio Debugger ─────────────────────────────────────────── 👁 📌 ▣ ✕ ┐
+ * │ Hierarchy             │ [Character Movement] [Ability System]                │
+ * │ ▾ Dev                 │  body › Root                                         │
+ * │   ▾ body · gas_demo   │  server reading                                      │
+ * │     ▾ Root            │ ▾ Mover                                              │
+ * │       Character Mov…  │     Mode  es:walking …                               │
+ * │       Ability System  │ ▾ Character Mover                                    │
+ * │ ▸ Pig                 │     on ground  jump ready                            │
+ * └───────────────────────┴──────────────────────────────────────────────────────┘
  * </pre>
  *
- * <p>One pane per {@link DebugCategory}, grouped the way the {@code F3 + E} overlay groups them: the
- * left-hand categories share the middle pane as tabs, the right-hand ones the right pane. A category
- * a mod registers gets a pane here like the shipped ones, and says in it exactly what it says on the
- * overlay — both surfaces draw {@link DebugCategory#describe}'s lines.
+ * <p><b>The target is one body</b> — the crosshair's (👁, on by default; nothing under it means you), or
+ * whichever was picked in the Hierarchy, which turns following off. Every component on it that has a
+ * {@link ComponentDebugger} gets a <b>tab</b> — the way Unity's Inspector shows each component of the
+ * selected object — and picking a component in the Hierarchy brings its tab forward. Several movers or
+ * ability systems on one body are several tabs, each its own, each named by where it sits.
  *
- * <p>⚠️ <b>A second operating-system window</b> — {@link ModularUIWindow}. It can be dragged to
- * another monitor and pinned above the game, which is the whole reason to have it rather than a
- * panel: watching a number change <i>while playing</i> is the use, and a panel over the game hides
- * the thing making it change.
+ * <p>⚠️ <b>Tabs are kept by place, not rebuilt by body.</b> A tab is "the component at this mount, this
+ * object, this id"; when the target moves to another body of the same prefab the tab follows in place
+ * ({@link ComponentTab#retarget}), so a split the author dragged out survives looking from one pig to
+ * the next. Only a place the new body does not have closes, and only a new one opens.
  *
- * <h2>⚠️⚠️ What an undecorated window has to build for itself</h2>
+ * <p>⚠️ Only the tabs <b>showing</b> are updated and subscribed: a tab behind another costs nothing, on
+ * this side or the server's.
  *
- * <p>The OS window is created <b>undecorated</b> on purpose — {@link ModularUIWindow}'s own note
- * explains why: a decorated window's move gesture runs a nested modal loop inside
- * {@code glfwPollEvents}, which Minecraft calls every frame, so dragging one would freeze the game
- * for as long as the mouse is held. The price is that the title bar, the move gesture, the maximise
- * button and the close button are <b>ours to provide</b>:
+ * <p>⚠️ <b>A second operating-system window</b> ({@link ModularUIWindow}), so it can sit on another monitor
+ * above the game — watching a number change <i>while playing</i> is the use. It is undecorated (a
+ * decorated window's move gesture runs a modal loop inside {@code glfwPollEvents}, freezing the game), so
+ * the title bar, the move gesture ({@link #setDragArea}), the pin and the close are ours.
  *
- * <ul>
- *   <li>{@link #setDragArea} is what makes the window movable. Without it there is no way to move
- *       the window at all — which is what the first version of this class shipped.</li>
- *   <li>Resizing needs nothing: the host grabs its own edges ({@code RESIZE_BORDER}).</li>
- *   <li>The pin is {@link #setAlwaysOnTop}, and is hidden outright where the platform will not
- *       honour it ({@link OsWindow#supportsAlwaysOnTop()}) rather than left there doing nothing.</li>
- * </ul>
- *
- * <p>⚠️ The panes are a {@link SplittableWindow}, the same one every document editor in this project
- * uses — so the splits can be dragged, the panes carry tabs, and it behaves like the rest of the
- * application instead of like a thing bolted to the side of it.
- *
- * <p>⚠️ Everything shown is the <b>server's</b> reading and is read-only; see {@link DebugCategory}
- * for why it cannot be otherwise.
+ * <p>Read-only throughout: see {@link ComponentDebugger}.
  */
-@OnlyIn(Dist.CLIENT)
 public final class DebuggerWindow extends ModularUIWindow {
 
     private static final String TITLE = "EntityStudio Debugger";
-    private static final int ROW_HEIGHT = 12;
+    private static final int ROW_HEIGHT = 11;
     private static final int TITLE_BAR_HEIGHT = 16;
     /** So a second window does not land exactly on the first. */
     private static final int CASCADE_STEP = 28;
 
     /**
-     * Where the last one was put, and whether it was pinned.
-     *
-     * <p>⚠️ Remembered for the session rather than saved to disk: a debugger you have to re-place on
-     * your second monitor every time you open it is a debugger you stop opening. Disk would need a
-     * settings hook this has no other reason to want.
+     * Where the last one was put, and whether it was pinned — for the session, not on disk: a debugger
+     * you re-place on your second monitor every time is one you stop opening.
      */
     private record Placement(int x, int y, int width, int height, boolean alwaysOnTop) {
     }
 
-    /** Wide enough by default for three panes, one of them a mover's. */
+    /** Wide enough by default for the Hierarchy and a mover's tab side by side. */
     private static Placement lastPlacement = new Placement(Integer.MIN_VALUE, Integer.MIN_VALUE,
-            880, 500, false);
+            900, 520, false);
 
-    private final UIElement root;
     private final UIElement titleBar = new UIElement();
-    private final UIElement bodyRows = new UIElement();
-    /** Each category's rows, in the order the categories were registered. */
-    private final Map<DebugCategory<?>, UIElement> categoryRows = new LinkedHashMap<>();
+    private final TreeList<DebugHierarchyNode> hierarchy = new TreeList<>(DebugHierarchyNode.root());
     /** Our own panes, so nothing can be docked in or dragged out of this window. */
-    private final Set<View> panes = new HashSet<>();
+    private final Set<View> panes = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Where new tabs go — the right-hand pane, until the author has dragged tabs elsewhere. */
+    private SplittableWindow tabPane;
+    /** Shown in the tab pane while there is no tab — "nothing on this body", said rather than blank. */
+    private final View emptyView = new View("es.debugger.no_components", Icons.INFORMATION);
+    private final Label emptyText = new Label();
+    /** The open tabs, by place, in the order they were opened. */
+    private final Map<ComponentTab.Place, ComponentTab> tabs = new LinkedHashMap<>();
 
-    /** Which body is shown. {@code 0} means "whatever the crosshair is on". */
-    private int selected;
-    private boolean followCrosshair = true;
     private Toggle followToggle;
-    /** What the body list was last built from, so it is only rebuilt when the answer changes. */
-    private List<Integer> listedIds = List.of();
-    /** The reading the category panes were last built from — rebuilt only when a new one arrives. */
+    private boolean followCrosshair = true;
+    /** The picked body, while not following. */
+    private int picked;
+    /** The body the tabs are for. {@code 0} = none. */
+    private int target;
+    /** A component to bring forward once its tab exists — what a Hierarchy click asks for. */
     @Nullable
-    private DebugReading shown;
-    /** Whether the category panes have ever been built — see {@link #update}. */
-    private boolean built;
-    /** Which body they were built for. */
-    private int builtFor;
+    private ComponentTab.Place focusWanted;
+    /** Set while the window itself moves the Hierarchy's selection, so it does not hear itself. */
+    private boolean selecting;
 
     // ------------------------------------------------------------------------------------ opening
 
@@ -151,6 +138,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         Placement at = lastPlacement;
         if (!window.open(offsetBy(at.x(), offset), offsetBy(at.y(), offset),
                 Math.max(MIN_WIDTH, at.width()), Math.max(MIN_HEIGHT, at.height()), false)) {
+            window.disposeTabs();
             return false;
         }
         window.setAlwaysOnTop(at.alwaysOnTop());
@@ -179,16 +167,9 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * <b>The editor's theme, not the debugger's.</b>
-     *
-     * <p>⚠️ LDLib2's own UI debugger deliberately pins itself to {@code MODERN} — it inspects
-     * arbitrary mods' UIs and must stay readable whatever theme they ship. That reasoning does not
-     * transfer: this window is <b>ours</b>, it sits beside our editor, and a tool that does not look
-     * like the rest of the application reads as something bolted on. Copying the debugger's theme
-     * choice along with its window machinery was a mistake.
-     *
-     * <p>So: whatever the editor's {@code AppearanceSettings} says, and {@code ore} — this project
-     * ships its own {@code assets/entitystudio/lss/ore.lss} — when no editor is open to ask.
+     * <b>The editor's theme</b> — whatever its {@code AppearanceSettings} say, or {@code ore} when no
+     * editor is open. This window is ours and sits beside our editor; LDLib2's own UI debugger pins
+     * itself to {@code MODERN} for a reason that does not transfer (it inspects other mods' UIs).
      */
     private static ResourceLocation theme() {
         ESEditor editor = ESEditor.current();
@@ -209,43 +190,30 @@ public final class DebuggerWindow extends ModularUIWindow {
 
     private DebuggerWindow(UIElement root) {
         super(ModularUI.of(UI.of(root, StylesheetManager.INSTANCE.getStylesheet(theme()))), TITLE);
-        this.root = root;
         root.layout(l -> l.flexDirection(FlexDirection.COLUMN));
-
         root.addChild(buildTitleBar());
-        // ⚠️ THE line that makes the window movable. An undecorated window has no platform title
-        // bar, so without this there is no drag gesture at all — see the class note.
+        // ⚠️ THE line that makes the window movable: an undecorated window has no platform title bar
         setDragArea(titleBar);
-
         root.addChild(buildPanes());
 
-        // F3 in here would otherwise open LDLib2's UI debugger on this window, which is a debugger
-        // debugging a debugger and never what anybody meant.
+        // F3 in here would otherwise open LDLib2's UI debugger on this window — a debugger debugging a
+        // debugger, never what anybody meant
         getModularUI().setAllowDebugMode(false);
-        // ⚠️ Follow the editor's UI if there is one, so a live theme change reaches this window too —
-        // the stylesheet handed to UI.of is only the starting point.
+        // follow the editor's UI if there is one, so a live theme change reaches this window too
         ESEditor editor = ESEditor.current();
         if (editor != null && editor.getModularUI() != null) {
             setStyleSource(editor.getModularUI());
         }
 
-        // ⚠️ On TICK and not on a frame: the reading only changes five times a second (the server
-        // pushes on a slow tick), so rebuilding elements per frame would be twelve times the work
-        // for no new information.
+        // ⚠️ On TICK, which rides this window's frame (RenderFrameEvent.Post, low priority — after the
+        // frame's animation is joined, so a section may read a client component's evaluated state).
         root.addEventListener(UIEvents.TICK, e -> update());
-        // ⚠️⚠️ And once now, before any tick. A window whose panes are empty until the first tick is
-        // a window that flashes empty every time it opens — and {@code setTickWhileRending} means
-        // the tick rides the frame, so a window that is not being presented (a headless run, a
-        // minimised window) would stay empty for ever.
+        // ⚠️⚠️ And once now: a window empty until its first tick flashes empty every time it opens, and
+        // one that is never presented (headless, minimised) would stay empty for ever.
         update();
     }
 
-    /**
-     * The title bar: a name, the pin, maximise and close.
-     *
-     * <p>⚠️ Buttons inside the drag area keep working — {@link #isDragBlocker} recognises them — so
-     * the whole row can be the drag handle without the controls becoming undraggable decoration.
-     */
+    /** The title bar: a name, follow, the pin, maximise and close. */
     private UIElement buildTitleBar() {
         Label name = new Label();
         name.setValue(Component.literal(TITLE));
@@ -257,14 +225,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         followToggle = (Toggle) new Toggle()
                 .setText("")
                 .setOn(true, false)
-                .setOnToggleChanged(on -> {
-                    followCrosshair = on;
-                    if (on) {
-                        selected = 0;
-                    }
-                    built = false;
-                    update();
-                })
+                .setOnToggleChanged(this::setFollowCrosshair)
                 .toggleStyle(style -> {
                     style.unmarkTexture(Icons.EYE.copy().setColor(ColorPattern.GRAY.color).scale(0.8f));
                     style.markTexture(Icons.EYE.copy().scale(0.8f));
@@ -288,8 +249,7 @@ public final class DebuggerWindow extends ModularUIWindow {
                     l.setAspectRatio(1f);
                 })
                 .style(style -> style.tooltips("es.debugger.always_on_top"));
-        // ⚠️ Hidden, not disabled, where the platform will not honour it — a control that cannot do
-        // anything is worse than no control.
+        // hidden, not disabled, where the platform will not honour it
         pin.setDisplay(OsWindow.supportsAlwaysOnTop());
 
         Button maximize = (Button) new Button().setOnClick(e -> toggleMaximized())
@@ -315,14 +275,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         return titleBar;
     }
 
-    /**
-     * The panes, as a {@link SplittableWindow} — the same thing every document editor here uses: the
-     * body list, then the left-hand categories, then the right-hand ones.
-     *
-     * <p>⚠️ A hand-rolled row of elements is what the first version had, and it is not the same
-     * thing: the split cannot be dragged, the panes have no tabs, and it looks nothing like the
-     * editor a moment ago.
-     */
+    /** The Hierarchy on the left, the tabs on the right — a {@link SplittableWindow}, like every editor here. */
     private UIElement buildPanes() {
         SplittableWindow windows = new SplittableWindow().setImmortal(true);
         windows.layout(l -> {
@@ -332,47 +285,32 @@ public final class DebuggerWindow extends ModularUIWindow {
         // nothing from anywhere else may be docked in here, and these may not leave
         windows.setViewFilter(panes::contains);
         var columns = windows
-                .splitStyle(style -> style.percentage(22).minPercentage(10).maxPercentage(60))
+                .splitStyle(style -> style.percentage(26).minPercentage(10).maxPercentage(60))
                 .splitNew(YogaEdge.LEFT);
 
-        ScrollerView bodies = new ScrollerView();
-        bodies.layout(l -> l.widthPercent(100).heightPercent(100));
-        bodyRows.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN));
-        bodies.addScrollViewChild(bodyRows);
-        dock(columns.getFirst().setImmortal(true), pane("es.debugger.bodies", Icons.FILE, bodies));
+        hierarchy.setFlattenRoot(true);
+        hierarchy.setNodeUISupplier(TreeList.iconTextTemplate(DebuggerWindow::iconOf, DebuggerWindow::labelOf));
+        hierarchy.setClickToExpand(false);
+        hierarchy.setOnSelectedChanged(selected -> {
+            if (!selecting && selected.size() == 1) {
+                pick(selected.iterator().next());
+            }
+        });
+        hierarchy.reloadList();
+        ScrollerView scroller = new ScrollerView();
+        scroller.layout(l -> l.widthPercent(100).heightPercent(100));
+        scroller.addScrollViewChild(hierarchy);
+        dock(columns.getFirst().setImmortal(true), pane("es.debugger.hierarchy", Icons.FILE, scroller));
 
-        List<DebugCategory<?>> left = DebugCategories.on(DebugCategory.Side.LEFT);
-        List<DebugCategory<?>> right = DebugCategories.on(DebugCategory.Side.RIGHT);
-        SplittableWindow leftPanes = columns.getSecond().setImmortal(true);
-        SplittableWindow rightPanes = leftPanes;
-        if (!left.isEmpty() && !right.isEmpty()) {
-            var sides = leftPanes
-                    .splitStyle(style -> style.percentage(50).minPercentage(15).maxPercentage(85))
-                    .splitNew(YogaEdge.LEFT);
-            leftPanes = sides.getFirst().setImmortal(true);
-            rightPanes = sides.getSecond().setImmortal(true);
-        }
-        for (DebugCategory<?> category : left) {
-            dock(leftPanes, categoryPane(category));
-        }
-        for (DebugCategory<?> category : right) {
-            dock(rightPanes, categoryPane(category));
-        }
+        tabPane = columns.getSecond().setImmortal(true);
+        emptyText.layout(l -> l.height(ROW_HEIGHT).paddingAll(2));
+        emptyText.textStyle(style -> style.textColor(com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM));
+        emptyView.addChild(emptyText);
+        dock(tabPane, emptyView);
         return windows;
     }
 
-    private View categoryPane(DebugCategory<?> category) {
-        ScrollerView scroller = new ScrollerView();
-        scroller.layout(l -> l.widthPercent(100).heightPercent(100));
-        UIElement rows = new UIElement();
-        rows.layout(l -> l.flexDirection(FlexDirection.COLUMN));
-        scroller.addScrollViewChild(rows);
-        categoryRows.put(category, rows);
-        return pane(category.titleKey(), Icons.INFORMATION, scroller);
-    }
-
-    private static View pane(String name, com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture icon,
-                             UIElement content) {
+    private static View pane(String name, IGuiTexture icon, UIElement content) {
         View view = new View(name, icon);
         view.addChild(content);
         return view;
@@ -387,6 +325,38 @@ public final class DebuggerWindow extends ModularUIWindow {
         }
     }
 
+    private static IGuiTexture iconOf(DebugHierarchyNode node) {
+        return switch (node.kind()) {
+            case ENTITY -> Icons.MESH;
+            case MOUNT -> ESIcons.PREFAB;
+            case OBJECT -> Icons.MODEL;
+            case COMPONENT -> {
+                ESComponent component = node.resolveComponent();
+                yield component == null ? IGuiTexture.EMPTY : ComponentIcons.of(ESComponents.of(component.type()));
+            }
+            case ROOT -> IGuiTexture.EMPTY;
+        };
+    }
+
+    private static Component labelOf(DebugHierarchyNode node) {
+        return Component.literal(switch (node.kind()) {
+            case ENTITY -> {
+                Entity entity = node.resolveEntity();
+                yield entity == null ? "#" + node.entityId() : entity.getName().getString() + "  #" + node.entityId();
+            }
+            case MOUNT -> DebugNames.mount(node.mountId(), node.resolveMount());
+            case OBJECT -> {
+                ESObject object = node.resolveObject();
+                yield object == null ? "?" : DebugNames.object(object);
+            }
+            case COMPONENT -> {
+                ESComponent component = node.resolveComponent();
+                yield component == null ? "?" : DebugNames.component(component);
+            }
+            case ROOT -> "";
+        });
+    }
+
     // ---------------------------------------------------------------------------- window bookkeeping
 
     /** Pins the window, and remembers the choice for the next one opened. */
@@ -398,8 +368,9 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * ⚠️ Remembered on the way out, and from {@link #restoredBounds()} rather than the live window:
-     * closing a maximised one should reopen where it was before it was maximised, not full screen.
+     * ⚠️ Remembered from {@link #restoredBounds()} rather than the live window: closing a maximised one
+     * should reopen where it was before it was maximised. And every section let go of — an animation
+     * blueprint's records its instance only while somebody watches.
      */
     @Override
     public void onDestroyed() {
@@ -409,7 +380,15 @@ public final class DebuggerWindow extends ModularUIWindow {
                     Math.max(MIN_WIDTH, bounds.width()), Math.max(MIN_HEIGHT, bounds.height()),
                     lastPlacement.alwaysOnTop());
         }
+        disposeTabs();
         super.onDestroyed();
+    }
+
+    private void disposeTabs() {
+        for (ComponentTab tab : tabs.values()) {
+            tab.dispose();
+        }
+        tabs.clear();
     }
 
     // ------------------------------------------------------------------------------------- update
@@ -419,170 +398,239 @@ public final class DebuggerWindow extends ModularUIWindow {
         if (minecraft.level == null) {
             return;
         }
-        rebuildBodiesIfChanged(candidates(minecraft));
-
-        int watching = watching(minecraft);
-        if (watching != 0) {
-            // ⚠️ Re-declared every tick. A window that stopped saying so is a window that has closed
-            // or gone away, and the subscription expiring on its own is what makes that need no
-            // bookkeeping — see DebugReceiver.
-            DebugReceiver.want(watching);
+        Entity body = targetBody(minecraft);
+        syncTabs(body);
+        for (ComponentTab tab : tabs.values()) {
+            if (tab.isShowing()) {
+                tab.update();
+            }
         }
-        DebugReading reading = watching == 0 ? null : DebugReceiver.latest(watching);
-        // ⚠️⚠️ `built` is not belt and braces. Without it the first update does nothing whenever the
-        // first reading has not arrived — `null != null` is false — so the panes stay empty until
-        // one does, and if the body is never read at all they stay empty for ever.
-        //
-        // ⚠️ And the watched id, not just the reading: switching between two bodies neither of which
-        // has a reading yet is a real change and compares equal on the reading alone.
-        if (!built || reading != shown || watching != builtFor) {
-            built = true;
-            shown = reading;
-            builtFor = watching;
-            rebuildCategories(minecraft, watching, reading);
-        }
+        syncHierarchySelection(body);
     }
 
-    /** Which body this window is showing: the crosshair's, or the one that was clicked. */
-    private int watching(Minecraft minecraft) {
+    /** The body the tabs are for: the crosshair's or yours while following, else the picked one. */
+    @Nullable
+    private Entity targetBody(Minecraft minecraft) {
         if (!followCrosshair) {
-            return selected;
+            return picked == 0 ? null : minecraft.level.getEntity(picked);
         }
         Entity looked = DebugOverlay.lookedAt(minecraft);
-        if (looked != null) {
-            return looked.getId();
+        if (looked != null && DebugHierarchyNode.hasDebugger(looked)) {
+            return looked;
         }
-        return minecraft.player == null ? 0 : minecraft.player.getId();
+        return minecraft.player;
     }
 
     /**
-     * What to offer in the list: the player, and every body with a prefab on it.
-     *
-     * <p>⚠️ Not every entity in the level. A debugger listing four hundred bats is a debugger nobody
-     * scrolls; what has gameplay state is what has an EntityStudio runtime, and the client knows
-     * that much without asking the server — it is which entities exist that replicates, not what is
-     * on them.
+     * Brings the tabs in line with the target's components: carries the ones whose place the target
+     * has, closes the others, opens the missing ones.
      */
-    private static List<Entity> candidates(Minecraft minecraft) {
-        List<Entity> found = new ArrayList<>();
-        if (minecraft.player != null) {
-            found.add(minecraft.player);
-        }
-        for (var runtime : ESLevelRuntime.tracked(minecraft.level)) {
-            Entity entity = runtime.entity();
-            if (entity != null && entity.isAlive() && !found.contains(entity)) {
-                found.add(entity);
+    private void syncTabs(@Nullable Entity body) {
+        List<ESComponent> components = body == null ? List.of() : DebugHierarchyNode.debuggableComponents(body);
+        Map<ComponentTab.Place, ESComponent> wanted = new LinkedHashMap<>();
+        for (ESComponent component : components) {
+            DebugContext<ESComponent> probe = DebugContext.of(component);
+            if (probe != null) {
+                wanted.put(ComponentTab.Place.of(probe.address()), component);
             }
         }
-        return found;
+        int now = body == null ? 0 : body.getId();
+        boolean moved = now != target;
+        target = now;
+
+        var open = new ArrayList<>(tabs.entrySet());
+        for (var entry : open) {
+            ComponentTab tab = entry.getValue();
+            boolean keep = wanted.containsKey(entry.getKey()) && (!moved || tab.retarget(body));
+            if (!keep) {
+                tab.dispose();
+                tab.removeSelf();
+                tabs.remove(entry.getKey());
+            }
+        }
+        for (var entry : wanted.entrySet()) {
+            if (!tabs.containsKey(entry.getKey())) {
+                DebugContext<ESComponent> context = DebugContext.of(entry.getValue());
+                if (context != null) {
+                    ComponentTab tab = new ComponentTab(context);
+                    tabs.put(entry.getKey(), tab);
+                    dock(targetPaneForNewTab(), tab);
+                }
+            }
+        }
+
+        boolean empty = tabs.isEmpty();
+        emptyText.setValue(Component.literal(body == null ? "no body selected"
+                : body.getName().getString() + " has no component with a debugger"));
+        if (empty && emptyView.getViewContainer() == null) {
+            dock(tabPane, emptyView);
+        } else if (!empty && emptyView.getViewContainer() != null) {
+            emptyView.removeSelf();
+        }
+
+        if (focusWanted != null) {
+            ComponentTab tab = tabs.get(focusWanted);
+            if (tab != null && tab.getViewContainer() != null) {
+                tab.getViewContainer().selectView(tab);
+            }
+            focusWanted = null;
+        }
     }
 
-    private void rebuildBodiesIfChanged(List<Entity> candidates) {
-        List<Integer> ids = new ArrayList<>(candidates.size());
-        candidates.forEach(entity -> ids.add(entity.getId()));
-        if (ids.equals(listedIds)) {
+    /** Next to the tabs already open, wherever the author has put them; else the tab pane. */
+    private SplittableWindow targetPaneForNewTab() {
+        for (ComponentTab tab : tabs.values()) {
+            if (tab.getWindow() != null) {
+                return tab.getWindow();
+            }
+        }
+        return tabPane;
+    }
+
+    /** Keeps the Hierarchy's selection on the target while following, and its row unfolded. */
+    private void syncHierarchySelection(@Nullable Entity body) {
+        if (!followCrosshair || body == null) {
             return;
         }
-        listedIds = ids;
-        bodyRows.clearAllChildren();
-        for (Entity entity : candidates) {
-            int id = entity.getId();
-            Button row = (Button) new Button()
-                    .setText(entity.getName().getString())
-                    .setOnClick(e -> select(id))
-                    .layout(l -> l.widthPercent(100).height(ROW_HEIGHT + 2));
-            bodyRows.addChild(row);
-        }
-    }
-
-    /** Every category's pane, from one reading — so the panes side by side show one moment. */
-    private void rebuildCategories(Minecraft minecraft, int watching, @Nullable DebugReading reading) {
-        Entity entity = watching == 0 || minecraft.level == null
-                ? null : minecraft.level.getEntity(watching);
-        for (Map.Entry<DebugCategory<?>, UIElement> pane : categoryRows.entrySet()) {
-            UIElement rows = pane.getValue();
-            rows.clearAllChildren();
-            if (entity == null) {
-                addLine(rows, new DebugLine("nothing selected", DebugLine.DIM));
-                continue;
-            }
-            List<DebugLine> lines = new ArrayList<>();
-            lines.add(new DebugLine(entity.getName().getString(), DebugLine.HEADING));
-            if (reading == null) {
-                lines.add(new DebugLine("  waiting for the server's reading…", DebugLine.DIM));
-            } else {
-                DebugCategories.describe(pane.getKey(), reading, entity, lines);
-            }
-            for (DebugLine line : lines) {
-                addLine(rows, line);
+        DebugHierarchyNode row = DebugHierarchyNode.root().entity(body.getId());
+        if (!hierarchy.isNodeSelected(row)) {
+            selecting = true;
+            try {
+                hierarchy.setSelected(List.of(row), false);
+            } finally {
+                selecting = false;
             }
         }
-    }
-
-    private static void addLine(UIElement rows, DebugLine line) {
-        Label label = new Label();
-        label.setValue(Component.literal(line.text()));
-        label.textStyle(style -> style.textColor(line.colour()));
-        label.layout(l -> l.height(ROW_HEIGHT));
-        rows.addChild(label);
     }
 
     /**
-     * Points the window at one body — what clicking its row does.
+     * What clicking a Hierarchy row does: that row's body becomes the target (following stops), and a
+     * component's row brings its tab forward.
      *
-     * <p>⚠️ Redrawn <b>now</b> rather than on the next tick: a click that changed nothing visible
-     * until a frame later reads as a click that did not land.
+     * <p>⚠️ Redrawn now rather than on the next tick: a click that changed nothing visible until a frame
+     * later reads as a click that did not land.
      */
-    private void select(int entityId) {
-        followCrosshair = false;
-        selected = entityId;
-        built = false;
-        if (followToggle != null) {
-            followToggle.setOn(false, false);
+    private void pick(DebugHierarchyNode node) {
+        if (node.kind() == DebugHierarchyNode.Kind.ROOT) {
+            return;
         }
+        picked = node.entityId();
+        if (node.kind() == DebugHierarchyNode.Kind.COMPONENT) {
+            ESComponent component = node.resolveComponent();
+            DebugContext<ESComponent> context = component == null ? null : DebugContext.of(component);
+            focusWanted = context == null ? null : ComponentTab.Place.of(context.address());
+        }
+        if (followCrosshair) {
+            followCrosshair = false;
+            if (followToggle != null) {
+                followToggle.setOn(false, false);
+            }
+        }
+        update();
+    }
+
+    private void setFollowCrosshair(boolean on) {
+        followCrosshair = on;
         update();
     }
 
     // --------------------------------------------------------------------------------- for a test
 
-    /**
-     * Pumps one update by hand.
-     *
-     * <p>⚠️ Needed because {@link ModularUIWindow} ticks its UI <b>while rendering</b>, and a
-     * headless run never presents a second window — so in the test rig nothing would ever refresh
-     * this one. A property of the rig, not of the feature.
-     */
+    /** Pumps one update by hand — a headless run never presents a second window, so it never ticks. */
     public void refreshForTests() {
         update();
     }
 
-    /** The text of one category's pane, joined — so a scenario can assert what it says. */
-    public String categoryTextForTests(DebugCategory<?> category) {
-        UIElement rows = categoryRows.get(category);
-        if (rows == null) {
-            return "";
-        }
-        StringBuilder text = new StringBuilder();
-        for (UIElement child : rows.getChildren()) {
-            if (child instanceof Label label && label.getValue() != null) {
-                text.append(label.getValue().getString()).append('\n');
-            }
-        }
-        return text.toString();
+    /** The body the tabs are for, or 0. */
+    public int targetForTests() {
+        return target;
     }
 
-    /** How many bodies the list is offering. */
-    public int bodyCountForTests() {
-        return bodyRows.getChildren().size();
+    /** One line per open tab: its name, then where it sits. */
+    public List<String> tabsForTests() {
+        List<String> names = new ArrayList<>();
+        for (ComponentTab tab : tabs.values()) {
+            ESComponent local = tab.address().resolveOn(Minecraft.getInstance().level.getEntity(target));
+            names.add((local == null ? "?" : DebugNames.component(local)) + " — "
+                    + (local == null ? "" : DebugNames.path(local)));
+        }
+        return names;
+    }
+
+    /** The open tab at one place, or null. */
+    @Nullable
+    private ComponentTab tabAt(String mountId, java.util.UUID componentId) {
+        for (var entry : tabs.entrySet()) {
+            if (entry.getKey().mountId().equals(mountId) && entry.getKey().component().equals(componentId)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /** The section titles of the tab at one place, base class first. */
+    public List<String> sectionTitlesForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab == null ? List.of() : tab.sectionTitlesForTests();
+    }
+
+    /** The sections of the tab at one place, base class first. */
+    public List<DebugSection> sectionsForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab == null ? List.of() : tab.sectionsForTests();
+    }
+
+    /** Whether the tab at one place is the one its pane is showing. */
+    public boolean isShowingForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab != null && tab.isShowing();
     }
 
     /**
-     * What the title bar is made of, as a string a scenario can assert on.
-     *
-     * <p>⚠️ Named rather than counted. The first version of this window had <b>no title bar at
-     * all</b> and so could not be moved; a test that counted children would have been satisfied by
-     * any four elements. What matters is that the pin, the maximise and the close are there, and
-     * that the bar itself is attached — {@link #setDragArea} is what it is for.
+     * Brings the tab at one place forward, as clicking its tab does — a tab behind another is not
+     * updated, so a scenario reading a tab shows it first.
+     */
+    public void showForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        if (tab != null && tab.getViewContainer() != null) {
+            tab.getViewContainer().selectView(tab);
+        }
+        update();
+    }
+
+    /** What the tab at one place says — its header and every lines-section. */
+    public String tabTextForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab == null ? "" : tab.textForTests();
+    }
+
+    /** Which object the tab at one place is — the same one before and after a retarget, or not. */
+    public int tabIdentityForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab == null ? 0 : System.identityHashCode(tab);
+    }
+
+    /** The Hierarchy, so a scenario can walk and click it. */
+    public TreeList<DebugHierarchyNode> hierarchyForTests() {
+        return hierarchy;
+    }
+
+    /** Clicks a Hierarchy row. */
+    public void pickForTests(DebugHierarchyNode node) {
+        hierarchy.setSelected(List.of(node), true);
+    }
+
+    /** Turns following on or off, as the eye does. */
+    public void setFollowForTests(boolean on) {
+        if (followToggle != null) {
+            followToggle.setOn(on, false);
+        }
+        setFollowCrosshair(on);
+    }
+
+    /**
+     * What the title bar is made of — named rather than counted: the first version of this window had no
+     * title bar at all and so could not be moved.
      */
     public String titleBarForTests() {
         if (titleBar.getParent() == null) {
@@ -598,15 +646,5 @@ public final class DebuggerWindow extends ModularUIWindow {
             }
         }
         return "attached toggles=" + toggles + " buttons=" + buttons;
-    }
-
-    /** The panes: the body list and one per category. */
-    public int paneCountForTests() {
-        return panes.size();
-    }
-
-    /** Points the window at one body, as clicking its row does. */
-    public void selectForTests(int entityId) {
-        select(entityId);
     }
 }

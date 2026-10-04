@@ -10,10 +10,11 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.debug.AbilityDebug;
-import com.lowdragmc.entitystudio.runtime.debug.AbilityDebugCategory;
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategories;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReading;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
+import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -25,7 +26,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 /**
- * <b>The debugger's ability-system reading</b> — {@link AbilityDebug} and {@link AbilityDebugSnapshot}.
+ * <b>The debugger's ability-system reading</b> — {@link AbilitySystemReading} and {@link AbilityDebugSnapshot}.
  *
  * <p>⚠️⚠️ <b>A GameTest and not a unit test, because the whole point is what only the server has.</b>
  * The three things the debugger exists to show — the terms in an aggregator, an effect's clock, a
@@ -72,7 +73,7 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.applyEffect(EffectSpec.of(buff()), 0);
 
-        AbilityDebugSnapshot snapshot = AbilityDebug.of(system.owner().tree().host());
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
         AbilityDebugSnapshot.Attribute maxHealth = attribute(snapshot, AttributeSets.MAX_HEALTH);
 
         assertTrue(helper, "max health is there", maxHealth != null);
@@ -101,7 +102,7 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.applyEffect(EffectSpec.of(buff()), 0);
 
-        AbilityDebugSnapshot snapshot = AbilityDebug.of(system.owner().tree().host());
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
         assertEq(helper, "one effect", 1, snapshot.effects().size());
         AbilityDebugSnapshot.Effect effect = snapshot.effects().getFirst();
         assertEq(helper, "named", BUFF_REF, effect.id());
@@ -123,7 +124,7 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.applyEffect(EffectSpec.of(buff()), 0);
 
-        AbilityDebugSnapshot snapshot = AbilityDebug.of(system.owner().tree().host());
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
         AbilityDebugSnapshot.Tag burning = null;
         for (AbilityDebugSnapshot.Tag tag : snapshot.tags()) {
             if (tag.name().equals(BURNING)) {
@@ -142,7 +143,7 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.addReplicatedTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.stunned"), 1);
 
-        AbilityDebugSnapshot snapshot = AbilityDebug.of(system.owner().tree().host());
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
         AbilityDebugSnapshot.Tag stunned = null;
         for (AbilityDebugSnapshot.Tag tag : snapshot.tags()) {
             if (tag.name().equals("state.stunned")) {
@@ -163,7 +164,7 @@ public class AbilityDebugGameTest {
     public static void metaAndReplicationAreBothOnTheReading(GameTestHelper helper) {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
 
-        AbilityDebugSnapshot snapshot = AbilityDebug.of(system.owner().tree().host());
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
         AbilityDebugSnapshot.Attribute damage = attribute(snapshot, AttributeSets.DAMAGE);
         AbilityDebugSnapshot.Attribute health = attribute(snapshot, AttributeSets.HEALTH);
 
@@ -176,20 +177,32 @@ public class AbilityDebugGameTest {
     }
 
     /**
-     * A body with no ability system has no reading — which the category is told, and says in so many
-     * words — and the envelope still names the body, so the panel is not left waiting for ever.
+     * ⭐ <b>A reading is of the component it addresses</b>: the ability system's reading comes off the
+     * ability system and nothing else on the body — the blueprint beside it on the same object gets no
+     * ability reading, however ability-shaped its body is. The old debugger read "the body's ability
+     * system", and a second one could never be shown.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aBodyWithNoAbilitySystemHasNoReading(GameTestHelper helper) {
-        buildFloor(helper);
-        var plain = pig(helper, new BlockPos(1, 2, 1));
+    public static void anAbilityReadingIsOfTheAbilitySystemItAddresses(GameTestHelper helper) {
+        AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
+        system.applyEffect(EffectSpec.of(buff()), 0);
+        PoseSourceComponent neighbour = system.owner().getComponent(PoseSourceComponent.class);
+        assertTrue(helper, "the blueprint is on the same object", neighbour != null);
 
-        assertTrue(helper, "no reading of an ability system that is not there", AbilityDebug.of(plain) == null);
-        DebugReading reading = DebugCategories.collect(plain);
-        assertEq(helper, "but the envelope still says which body", plain.getId(), reading.entityId());
-        assertTrue(helper, "and carries nothing for this category",
-                reading.get(AbilityDebugCategory.INSTANCE) == null);
+        ComponentAddress address = ComponentAddress.of(system);
+        assertTrue(helper, "the system has an address", address != null);
+        assertTrue(helper, "which names it back", address.resolve(helper.getLevel()) == system);
+        DebugReadings readings = ComponentReadings.collect(address, system);
+        assertTrue(helper, "found", readings.found());
+        AbilityDebugSnapshot snapshot = readings.get(AbilitySystemReading.INSTANCE);
+        assertTrue(helper, "its reading is there, with the effect on it",
+                snapshot != null && snapshot.effects().size() == 1);
+
+        ComponentAddress beside = ComponentAddress.of(neighbour);
+        DebugReadings other = ComponentReadings.collect(beside, neighbour);
+        assertTrue(helper, "the blueprint's readings have no ability system in them: " + other.readings().keySet(),
+                other.get(AbilitySystemReading.INSTANCE) == null);
         helper.succeed();
     }
 
@@ -208,7 +221,7 @@ public class AbilityDebugGameTest {
         system.applyEffect(EffectSpec.of(buff()), 0);
         system.addReplicatedTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.stunned"), 2);
 
-        AbilityDebugSnapshot sent = AbilityDebug.of(system.owner().tree().host());
+        AbilityDebugSnapshot sent = AbilitySystemReading.of(system);
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
         AbilityDebugSnapshot.STREAM_CODEC.encode(buffer, sent);

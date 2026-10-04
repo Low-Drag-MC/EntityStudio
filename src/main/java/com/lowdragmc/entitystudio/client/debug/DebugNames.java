@@ -1,0 +1,80 @@
+package com.lowdragmc.entitystudio.client.debug;
+
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * <b>What the debugger calls things</b> — a component by its type's name, an object by where it sits,
+ * a mount by its id and prefab. One place, so the Hierarchy, the tab titles and {@code F3 + E} name a
+ * component the same way.
+ */
+public final class DebugNames {
+
+    /** Between the steps of a path. */
+    public static final String STEP = " › ";
+
+    private DebugNames() {
+    }
+
+    /** A component as the Add Component menu calls its type. */
+    public static String component(ESComponent component) {
+        return I18n.get(ESComponents.of(component.type()).displayName());
+    }
+
+    /** {@code body › Root › Arm} — which mount and which object, from the mount down. */
+    public static String path(ESComponent component) {
+        ESObject owner = component.owner();
+        if (owner == null) {
+            return "";
+        }
+        List<String> steps = new ArrayList<>();
+        for (ESObject at = owner; at != null; at = at.parent()) {
+            steps.add(object(at));
+        }
+        String mount = owner.mountId();
+        if (!mount.isEmpty()) {
+            steps.add(mount);
+        }
+        Collections.reverse(steps);
+        return String.join(STEP, steps);
+    }
+
+    /** A component and where it is: {@code Character Movement — body › Root}. */
+    public static String componentWithPath(ESComponent component) {
+        String path = path(component);
+        return path.isEmpty() ? component(component) : component(component) + " — " + path;
+    }
+
+    /** An object by its name, and the prefab it was nested from when it is the root of one. */
+    public static String object(ESObject object) {
+        String name = object.name().isEmpty() ? "(unnamed)" : object.name();
+        ResourceLocation nested = nestedPrefab(object);
+        return nested == null ? name : name + " ⟨" + nested.getPath() + "⟩";
+    }
+
+    /** A mount: its id, and the prefab on it. */
+    public static String mount(String mountId, @Nullable PrefabInstance tree) {
+        ResourceLocation prefab = tree == null ? null : tree.prefabRef();
+        return prefab == null ? mountId : mountId + " · " + prefab;
+    }
+
+    /** The prefab {@code object} is the root of a nested copy of, or null — never throws, it is a label. */
+    @Nullable
+    public static ResourceLocation nestedPrefab(ESObject object) {
+        try {
+            return PrefabUtility.nestedPrefabOf(object);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+}

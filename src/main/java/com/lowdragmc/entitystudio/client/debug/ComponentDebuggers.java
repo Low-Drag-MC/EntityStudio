@@ -1,0 +1,121 @@
+package com.lowdragmc.entitystudio.client.debug;
+
+import com.lowdragmc.entitystudio.client.debug.builtin.AbilitySystemDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.CharacterMovementDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.MovementDebugger;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
+import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * <b>Which {@link ComponentDebugger}s a component class has</b> — Unity's {@code CustomEditor} lookup,
+ * except that a class gets every debugger on its chain rather than the nearest one: see
+ * {@link ComponentDebugger} on inheritance.
+ *
+ * <p>Register from client setup (a debugger is a client thing; what the server reads for one is a
+ * {@code ComponentReading}, registered at common setup). Global and append-only; the chain of each
+ * class is worked out once and kept, and forgotten whenever something registers.
+ */
+public final class ComponentDebuggers {
+
+    /** One registration: a debugger and the class or interface it was registered for. */
+    public record Entry(Class<?> target, ComponentDebugger<?> debugger) {
+    }
+
+    /** class → the debuggers registered on exactly that class, in registration order. */
+    private static final Map<Class<?>, List<Entry>> BY_TARGET = new LinkedHashMap<>();
+    /** class → its whole chain, base first. Cleared by {@link #register}. */
+    private static final Map<Class<?>, List<Entry>> RESOLVED = new ConcurrentHashMap<>();
+
+    private ComponentDebuggers() {
+    }
+
+    /**
+     * Gives every component of {@code target} — and of every subclass, or every implementor when it is
+     * an interface — a section drawn by {@code debugger}. Call it from client setup.
+     */
+    public static synchronized <C> void register(Class<C> target, ComponentDebugger<C> debugger) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(debugger, "debugger");
+        List<Entry> here = BY_TARGET.computeIfAbsent(target, k -> new ArrayList<>());
+        for (Entry entry : here) {
+            if (entry.debugger() == debugger) {
+                return;
+            }
+        }
+        here.add(new Entry(target, debugger));
+        RESOLVED.clear();
+    }
+
+    /** The shipped ones — called from client setup. */
+    public static void bootstrap() {
+        register(MovementComponent.class, MovementDebugger.INSTANCE);
+        register(CharacterMovementComponent.class, CharacterMovementDebugger.INSTANCE);
+        register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
+    }
+
+    /** Every debugger a component of {@code type} shows, base class first; empty for one with none. */
+    public static List<Entry> chain(Class<?> type) {
+        List<Entry> found = RESOLVED.get(type);
+        if (found == null) {
+            found = resolve(type);
+            RESOLVED.put(type, found);
+        }
+        return found;
+    }
+
+    /** Whether a component has anything to show — what decides if the debugger lists it. */
+    public static boolean has(ESComponent component) {
+        return !chain(component.getClass()).isEmpty();
+    }
+
+    /**
+     * <b>One debugger's lines</b> — what both surfaces call.
+     *
+     * <p>⚠️ A debugger that throws writes its failure instead, in its own place: this runs while a frame
+     * is drawn, and the other debuggers — and the frame — must survive it.
+     */
+    public static void describe(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into) {
+        try {
+            debugger.describe(context.as(), into);
+        } catch (RuntimeException e) {
+            WarnOnce.warn("debug-describe-" + debugger.getClass().getName(),
+                    "the debugger '{}' could not describe {}: {}", debugger.titleKey(), context.address(), e);
+            into.add(new DebugLine("  could not describe this: " + e, DebugLine.BAD));
+        }
+    }
+
+    /** One debugger's section, or a section saying why there is none. */
+    public static DebugSection createSection(ComponentDebugger<?> debugger, DebugContext<?> context) {
+        try {
+            return debugger.createSection(context.as());
+        } catch (RuntimeException e) {
+            WarnOnce.warn("debug-section-" + debugger.getClass().getName(),
+                    "the debugger '{}' could not build its section for {}: {}", debugger.titleKey(),
+                    context.address(), e);
+            return LinesSection.failed("could not build this section: " + e);
+        }
+    }
+
+    private static synchronized List<Entry> resolve(Class<?> type) {
+        List<Entry> found = new ArrayList<>();
+        for (Class<?> level : DebugClassChain.of(type)) {
+            List<Entry> here = BY_TARGET.get(level);
+            if (here != null) {
+                found.addAll(here);
+            }
+        }
+        return List.copyOf(found);
+    }
+}

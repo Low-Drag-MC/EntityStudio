@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.core.movement.FloorCheckResult;
 import com.lowdragmc.entitystudio.core.movement.ModeChangeRecord;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
@@ -26,9 +25,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateValues;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.runtime.debug.DebugCategory;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.entity.Entity;
@@ -40,40 +37,30 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.WHITE;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
 
 /**
- * <b>The mover, as a debug category</b> — Unreal's {@code FGameplayDebuggerCategory_Mover}
- * ({@code GameplayDebuggerCategory_Mover.cpp}): which mode and what may take the body out of it, how
- * it is moving against how fast it may, what it was last asked, and every layered move, modifier and
- * tag on it — plus, where Unreal stops at a list of type names, the world the solver sampled and
- * every state block by field name. See {@link MoverDebugSnapshot} for what the reading carries.
+ * <b>What the server reads off a mover for the debugger</b> — the collecting half of Unreal's
+ * {@code FGameplayDebuggerCategory_Mover} ({@code GameplayDebuggerCategory_Mover.cpp}): which mode
+ * and what may take the body out of it, how it is moving against how fast it may, what it was last
+ * asked, and every layered move, modifier and tag on it — plus, where Unreal stops at a list of type
+ * names, the world the solver sampled and every state block by field name. See
+ * {@link MoverDebugSnapshot} for what the reading carries; the client's {@code MovementDebugger} says
+ * it.
  *
  * <p>⚠️ <b>Here, beside {@link MovementComponent}, rather than in {@code runtime.debug}</b>: the
  * table and the sampled environment are not public and should not become public for a diagnosis, and
  * this package is where the movement layer already says things out loud ({@link MoveDebug}).
  *
- * <p>The reading is the server's. {@link #describe} adds one line only this machine can: how its own
- * copy of the body is run, and how often the server has had to correct it — a correction being the
- * one visible symptom of the two simulations disagreeing.
+ * <p>It reads the one mover it is pointed at — every {@link MovementComponent} on a body has a panel
+ * of its own, so nothing here picks a "main" one.
  */
-public final class MoverDebugCategory implements DebugCategory<MoverDebugSnapshot> {
+public final class MoverReading implements ComponentReading<MovementComponent, MoverDebugSnapshot> {
 
-    public static final MoverDebugCategory INSTANCE = new MoverDebugCategory();
+    public static final MoverReading INSTANCE = new MoverReading();
 
-    /**
-     * How many fields of a state block go on one line — two, because three with a vector among them
-     * ran past the overlay's width and wrapped in the middle of a field.
-     */
-    private static final int FIELDS_PER_LINE = 2;
-
-    private MoverDebugCategory() {
+    private MoverReading() {
     }
 
     @Override
@@ -82,13 +69,8 @@ public final class MoverDebugCategory implements DebugCategory<MoverDebugSnapsho
     }
 
     @Override
-    public String titleKey() {
-        return "es.debugger.category.mover";
-    }
-
-    @Override
-    public Side side() {
-        return Side.RIGHT;
+    public Class<MovementComponent> target() {
+        return MovementComponent.class;
     }
 
     @Override
@@ -96,32 +78,21 @@ public final class MoverDebugCategory implements DebugCategory<MoverDebugSnapsho
         return MoverDebugSnapshot.STREAM_CODEC;
     }
 
-    // --------------------------------------------------------------------------- the server's half
-
-    /**
-     * The body's mover — the one driving it, or an observing one when nothing drives it, which is
-     * {@link ESEntityRuntime#mover}'s answer to "what is this entity's movement like".
-     */
+    /** @return null when the mover is on no body — it has nothing to describe moving */
     @Nullable
     @Override
-    public MoverDebugSnapshot collect(Entity body) {
-        MovementComponent mover = ESEntityRuntime.mover(body);
-        return mover == null ? null : read(mover, body);
-    }
-
-    private static MoverDebugSnapshot read(MovementComponent mover, Entity body) {
+    public MoverDebugSnapshot read(MovementComponent mover) {
+        Entity body = mover.hostEntity();
+        if (body == null) {
+            return null;
+        }
         MoveState state = mover.state();
-        return new MoverDebugSnapshot(header(mover, body), mode(mover, state), motion(mover, state),
+        return new MoverDebugSnapshot(header(mover), mode(mover, state), motion(mover, state),
                 input(mover.consumedInput()), layered(state), modifiers(state),
                 names(mover.getGameplayTags()), stateBlocks(state), world(mover, state, body));
     }
 
-    private static MoverDebugSnapshot.Header header(MovementComponent mover, Entity body) {
-        String component = mover.type();
-        if (mover.owner() != null && !mover.owner().name().isEmpty()) {
-            component += " on " + mover.owner().name();
-        }
-        int movers = ESEntityRuntime.findAll(body, MovementComponent.class, new ArrayList<>()).size();
+    private static MoverDebugSnapshot.Header header(MovementComponent mover) {
         ServerPrediction prediction = mover.peekPrediction();
         String driver;
         if (!mover.ownsTarget()) {
@@ -133,8 +104,8 @@ public final class MoverDebugCategory implements DebugCategory<MoverDebugSnapsho
         } else {
             driver = "steered by client requests";
         }
-        return new MoverDebugSnapshot.Header(component, mover.ownsTarget(), movers,
-                lower(mover.role()), driver, prediction == null ? 0 : prediction.backlog());
+        return new MoverDebugSnapshot.Header(mover.ownsTarget(), lower(mover.role()), driver,
+                prediction == null ? 0 : prediction.backlog());
     }
 
     private static MoverDebugSnapshot.Mode mode(MovementComponent mover, MoveState state) {
@@ -321,237 +292,10 @@ public final class MoverDebugCategory implements DebugCategory<MoverDebugSnapsho
         return new Block("world", fields);
     }
 
-    // ------------------------------------------------------------------------------ the client's half
-
-    @Override
-    public void describe(@Nullable MoverDebugSnapshot reading, @Nullable Entity local,
-                         List<DebugLine> into) {
-        MovementComponent own = local == null ? null : ESEntityRuntime.mover(local);
-        if (reading == null) {
-            into.add(new DebugLine("  no mover on this body", DIM));
-            if (own != null) {
-                into.add(new DebugLine("  but this client's copy has one — " + own.type(), BAD));
-            }
-            return;
-        }
-        header(reading.header(), own, into);
-        mode(reading.mode(), into);
-        motion(reading.motion(), into);
-        block("World", reading.world(), WHITE, into);
-        input(reading.input(), into);
-        layered(reading.layered(), into);
-        modifiers(reading.modifiers(), into);
-        if (!reading.tags().isEmpty()) {
-            into.add(new DebugLine("Tags", HEADING));
-            into.add(new DebugLine("  " + String.join(", ", reading.tags()), WHITE));
-        }
-        if (!reading.state().isEmpty()) {
-            into.add(new DebugLine("State", HEADING));
-            for (Block block : reading.state()) {
-                into.add(new DebugLine("  " + block.id(), WHITE));
-                fieldLines("    ", block.fields(), into);
-            }
-        }
-    }
-
-    private static void header(MoverDebugSnapshot.Header header, @Nullable MovementComponent own,
-                               List<DebugLine> into) {
-        into.add(new DebugLine("  " + header.component() + (header.driving() ? "" : "  [observing]"),
-                header.driving() ? WHITE : BAD));
-        String server = "  server: " + header.role() + ", " + header.driver();
-        if (header.backlog() > 0) {
-            server += ", " + header.backlog() + " queued";
-        }
-        into.add(new DebugLine(server, DIM));
-        if (own != null) {
-            // ⚠️ This machine's own copy, not the server's: how it is run here, and how often the
-            // server has had to put it back — the one symptom two simulations disagreeing has.
-            String client = "  this client: " + lower(own.role());
-            if (own.role() == MovementRole.AUTONOMOUS) {
-                // and where the reason is: MoveDebug logs each correction with what the two sides
-                // disagreed about first
-                client += own.correctionsApplied() == 0 ? ", never corrected"
-                        : ", corrected " + own.correctionsApplied() + "× ("
-                        + fixed(own.correctionDistance()) + " blocks) — /es movelog true says why";
-            }
-            into.add(new DebugLine(client, own.correctionsApplied() == 0 ? DIM : MODIFIED));
-        }
-        if (header.movers() > 1) {
-            into.add(new DebugLine("  one of " + header.movers() + " movers on this body", DIM));
-        }
-    }
-
-    private static void mode(MoverDebugSnapshot.Mode mode, List<DebugLine> into) {
-        into.add(new DebugLine("Mode  " + mode.current(), HEADING));
-        StringBuilder since = new StringBuilder();
-        if (!mode.previous().isEmpty()) {
-            since.append("from ").append(mode.previous());
-            if (mode.ticksIn() >= 0) {
-                since.append(", ").append(mode.ticksIn()).append(mode.ticksIn() == 1 ? " tick" : " ticks")
-                        .append(" ago");
-            }
-        }
-        if (mode.requested()) {
-            since.append(since.isEmpty() ? "" : "  ").append("[requested]");
-        }
-        if (!since.isEmpty()) {
-            into.add(new DebugLine("  " + since, mode.requested() ? MODIFIED : WHITE));
-        }
-        if (mode.table().size() > 1) {
-            into.add(new DebugLine("  modes: " + String.join(", ", mode.table()), DIM));
-        }
-        if (!mode.transitions().isEmpty()) {
-            into.add(new DebugLine("  leaves by: " + String.join(", ", mode.transitions()), DIM));
-        }
-    }
-
-    private static void motion(MoverDebugSnapshot.Motion motion, List<DebugLine> into) {
-        into.add(new DebugLine("Motion", HEADING));
-        // ⚠️ Faster than the mode says it goes is worth a colour: a layered move, a modifier or an
-        // outside push is carrying the body, and which one is further down this panel.
-        boolean over = motion.speed() > motion.maxSpeed() + 0.01f;
-        into.add(new DebugLine("  speed " + fixed(motion.speed()) + "  max " + fixed(motion.maxSpeed())
-                + "  vertical " + fixed(motion.verticalSpeed()), over ? MODIFIED : WHITE));
-        into.add(new DebugLine("  velocity " + vec(motion.velocity()), WHITE));
-        into.add(new DebugLine("  intent " + vec(motion.intent()), motion.intent().isZero() ? DIM : WHITE));
-        into.add(new DebugLine("  facing " + degrees(motion.orientation().x()) + "  pitch "
-                + degrees(motion.orientation().y()) + "  roll " + degrees(motion.orientation().z()), WHITE));
-        if (!motion.turnRate().isZero()) {
-            into.add(new DebugLine("  turning " + degrees(motion.turnRate().x()) + ", "
-                    + degrees(motion.turnRate().y()) + ", " + degrees(motion.turnRate().z()) + " °/s", WHITE));
-        }
-    }
-
-    private static void input(MoverDebugSnapshot.Input input, List<DebugLine> into) {
-        into.add(new DebugLine("Input  #" + input.tick(), HEADING));
-        if (input.isEmpty()) {
-            into.add(new DebugLine("  nothing asked", DIM));
-            return;
-        }
-        into.add(new DebugLine("  move " + vec(input.intent()) + "  " + input.type(),
-                input.intent().isZero() ? DIM : WHITE));
-        if (input.flags() != 0) {
-            into.add(new DebugLine("  held: " + flags(input.flags()), WHITE));
-        }
-        if (!input.suggestedMode().isEmpty()) {
-            into.add(new DebugLine("  suggested mode: " + input.suggestedMode(), MODIFIED));
-        }
-        if (!input.orientation().isZero()) {
-            into.add(new DebugLine("  face " + vec(input.orientation()), WHITE));
-        }
-        for (Block block : input.blocks()) {
-            into.add(new DebugLine("  " + block.id(), WHITE));
-            fieldLines("    ", block.fields(), into);
-        }
-    }
-
-    private static void layered(List<MoverDebugSnapshot.Move> moves, List<DebugLine> into) {
-        if (moves.isEmpty()) {
-            return;
-        }
-        into.add(new DebugLine("Layered moves", HEADING));
-        for (MoverDebugSnapshot.Move move : moves) {
-            StringBuilder text = new StringBuilder("  " + move.type() + "  " + move.mix() + "  "
-                    + clock(move.elapsed(), move.duration()));
-            if (move.priority() != 0) {
-                text.append("  p").append(move.priority());
-            }
-            if (!move.finish().equals("maintain")) {
-                text.append("  then ").append(move.finish());
-            }
-            if (!move.tags().isEmpty()) {
-                text.append("  [").append(String.join(", ", move.tags())).append(']');
-            }
-            into.add(new DebugLine(text.toString(), MODIFIED));
-        }
-    }
-
-    private static void modifiers(List<MoverDebugSnapshot.Modifier> modifiers, List<DebugLine> into) {
-        if (modifiers.isEmpty()) {
-            return;
-        }
-        into.add(new DebugLine("Modifiers", HEADING));
-        for (MoverDebugSnapshot.Modifier modifier : modifiers) {
-            StringBuilder text = new StringBuilder("  " + modifier.type() + " #" + modifier.handle()
-                    + "  " + clock(modifier.elapsed(), modifier.duration()));
-            if (modifier.queued()) {
-                text.append("  [queued]");
-            }
-            if (!modifier.tags().isEmpty()) {
-                text.append("  [").append(String.join(", ", modifier.tags())).append(']');
-            }
-            into.add(new DebugLine(text.toString(), modifier.queued() ? DIM : MODIFIED));
-        }
-    }
-
-    /** A block of already-written values under a heading, one name and value to a line. */
-    private static void block(String heading, Block block, int colour, List<DebugLine> into) {
-        into.add(new DebugLine(heading, HEADING));
-        for (Field field : block.fields()) {
-            into.add(new DebugLine("  " + field.name() + "  " + field.value(), colour));
-        }
-    }
-
-    /** A block's fields as {@code name=value}, a few to a line. */
-    private static void fieldLines(String indent, List<Field> fields, List<DebugLine> into) {
-        StringBuilder line = new StringBuilder();
-        int onLine = 0;
-        for (Field field : fields) {
-            if (onLine == FIELDS_PER_LINE) {
-                into.add(new DebugLine(indent + line, DIM));
-                line.setLength(0);
-                onLine = 0;
-            }
-            line.append(onLine == 0 ? "" : "  ").append(field.name()).append('=').append(field.value());
-            onLine++;
-        }
-        if (onLine > 0) {
-            into.add(new DebugLine(indent + line, DIM));
-        }
-    }
-
     // ---------------------------------------------------------------------------------- formatting
-
-    /** The buttons, by the names the input fields give them. */
-    private static String flags(int flags) {
-        List<String> held = new ArrayList<>();
-        for (int bit = 0; bit < Integer.SIZE; bit++) {
-            int flag = 1 << bit;
-            if ((flags & flag) != 0) {
-                held.add(flagName(flag));
-            }
-        }
-        return String.join(", ", held);
-    }
-
-    private static String flagName(int flag) {
-        return switch (flag) {
-            case MoveFlags.JUMP -> "jump";
-            case MoveFlags.SNEAK -> "crouch";
-            case MoveFlags.SPRINT -> "sprint";
-            case MoveFlags.DESCEND -> "descend";
-            case MoveFlags.PRONE -> "prone";
-            case MoveFlags.LOOK -> "look";
-            case MoveFlags.TOGGLE_FLY -> "toggle flight";
-            default -> "bit " + Integer.numberOfTrailingZeros(flag);
-        };
-    }
-
-    /** {@code elapsed / duration s}, and "until cancelled" for a duration that never runs out. */
-    private static String clock(float elapsed, float duration) {
-        return number(elapsed) + (duration < 0f ? "s, until cancelled" : " / " + number(duration) + "s");
-    }
-
-    private static String vec(Vec vector) {
-        return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());
-    }
 
     private static String vec(Vector3fc vector) {
         return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());
-    }
-
-    private static String degrees(float value) {
-        return String.format(Locale.ROOT, "%.1f", value);
     }
 
     private static String lower(Enum<?> value) {

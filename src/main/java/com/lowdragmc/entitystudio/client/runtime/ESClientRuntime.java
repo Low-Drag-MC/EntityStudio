@@ -95,6 +95,9 @@ public final class ESClientRuntime {
                 // and what a component with nothing to look at shows the author in the viewport —
                 // a camera is invisible until something draws its frustum
                 com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos.register();
+                // and what the debugger shows for each component class — the drawing half; what the
+                // server reads for them was registered at common setup (ComponentReadings)
+                com.lowdragmc.entitystudio.client.debug.ComponentDebuggers.bootstrap();
                 // and how a prefab script asks what an action is worth: the component declares the
                 // question, the side with a keyboard answers it
                 com.lowdragmc.entitystudio.client.input.ESClientInput.install();
