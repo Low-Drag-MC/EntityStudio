@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.Locale;
+
 /**
  * Fires on N taps in a row — Unreal's {@code UInputTriggerRepeatedTap}. Set {@link #taps} to 2 and
  * this is a double tap: dash, dodge-roll, sprint-toggle.
@@ -85,6 +87,16 @@ public final class RepeatedTapTrigger extends TimedTrigger {
         tapsSoFar = 0;
         expiresAt = 0f;
         awaiting = false;
+    }
+
+    /**
+     * How many taps of the sequence are in — Unreal's {@code UInputTriggerRepeatedTap::GetDebugState}
+     * ({@code InputTriggers.cpp:331}), which says it always, idle or not; its held time, which the timed base
+     * would say, it leaves out as Unreal's does.
+     */
+    @Override
+    public String debugState() {
+        return String.format(Locale.ROOT, "Repeated Taps:%d/%d", tapsSoFar, taps);
     }
 
     @Override

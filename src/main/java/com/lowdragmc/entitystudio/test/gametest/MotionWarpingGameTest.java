@@ -450,13 +450,13 @@ public class MotionWarpingGameTest {
         onAWarpingPig(helper, montage, false, lunge);   // a mover, and no warping component yet
         MovementComponent mover = ESEntityRuntime.mover(body);
         frameThenTick(body);
-        assertTrue(helper, "nothing to pair with yet", mover.warpComponentForTest() == null);
+        assertTrue(helper, "nothing to pair with yet", mover.warpSource() == null);
 
         // added to a live tree: a structural change, so the shape epoch moves
         MotionWarpingComponent added = new MotionWarpingComponent();
         mover.owner().addComponent(added);
         frameThenTick(body);
-        assertEq(helper, "paired with the one that arrived", added, mover.warpComponentForTest());
+        assertEq(helper, "paired with the one that arrived", added, mover.warpSource());
         // and it is really the one being sampled, not just the one remembered
         added.addOrUpdateWarpTargetFromLocation(TARGET, body.getX() - 3, body.getY(), body.getZ());
         frameThenTick(body);
@@ -466,13 +466,13 @@ public class MotionWarpingGameTest {
         // ⚠️ No structural change whatsoever: the shape epoch is the same before and after
         added.setEnabled(false);
         frameThenTick(body);
-        assertTrue(helper, "a switched-off component is let go of", mover.warpComponentForTest() == null);
+        assertTrue(helper, "a switched-off component is let go of", mover.warpSource() == null);
         assertEq(helper, "and its targets stop reaching the solver", 0,
                 mover.stateEnvWarpTargetsForTest().all().size());
 
         added.setEnabled(true);
         frameThenTick(body);
-        assertEq(helper, "switched back on, it is found again", added, mover.warpComponentForTest());
+        assertEq(helper, "switched back on, it is found again", added, mover.warpSource());
         assertEq(helper, "targets and all", 1, mover.stateEnvWarpTargetsForTest().all().size());
         helper.succeed();
     }
@@ -503,7 +503,7 @@ public class MotionWarpingGameTest {
         frameThenTick(body);
         assertTrue(helper, "two of them says so, naming where they sit", WarnOnce.said(key));
         assertEq(helper, "and the one on the root is still the one used",
-                root.getComponent(MotionWarpingComponent.class), mover.warpComponentForTest());
+                root.getComponent(MotionWarpingComponent.class), mover.warpSource());
         helper.succeed();
     }
 
@@ -528,7 +528,7 @@ public class MotionWarpingGameTest {
         deep.addComponent(onTheChild);
         root.addChild(deep);
         frameThenTick(body);
-        assertEq(helper, "the only one there is, however deep", onTheChild, mover.warpComponentForTest());
+        assertEq(helper, "the only one there is, however deep", onTheChild, mover.warpSource());
 
         MotionWarpingComponent onTheRoot = new MotionWarpingComponent();
         root.addComponent(onTheRoot);
@@ -536,7 +536,7 @@ public class MotionWarpingGameTest {
         assertTrue(helper, "the child's is still running, so nothing about it says to look again",
                 onTheChild.isActive());
         assertEq(helper, "and yet the nearer one is what the search returns now", onTheRoot,
-                mover.warpComponentForTest());
+                mover.warpSource());
         helper.succeed();
     }
 

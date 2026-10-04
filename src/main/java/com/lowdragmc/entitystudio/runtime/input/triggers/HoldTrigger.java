@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.Locale;
+
 /**
  * Fires once the value has been held for {@link #holdSeconds} — Unreal's {@code UInputTriggerHold}.
  *
@@ -65,6 +67,12 @@ public final class HoldTrigger extends TimedTrigger {
     public void reset() {
         super.reset();
         fired = false;
+    }
+
+    /** How far to the threshold — Unreal's {@code UInputTriggerHold::GetDebugState} ({@code InputTriggers.h:340}). */
+    @Override
+    public String debugState() {
+        return heldSeconds != 0f ? String.format(Locale.ROOT, "Hold:%.2f/%.2f", heldSeconds, holdSeconds) : "";
     }
 
     @Override

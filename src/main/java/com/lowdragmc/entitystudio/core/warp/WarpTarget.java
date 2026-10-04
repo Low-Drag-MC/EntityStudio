@@ -285,7 +285,9 @@ public record WarpTarget(String name, double x, double y, double z, float yaw,
     @Override
     public String toString() {
         StringBuilder text = new StringBuilder(name).append('@')
-                .append(String.format("(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));
+                // ⚠️ ROOT: this text is compared between a server and a client (the debugger), which need not
+                // share a locale — one with a decimal comma would disagree with every target
+                .append(String.format(java.util.Locale.ROOT, "(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));
         if (entityId > 0) {
             text.append(follow ? " following " : " from ").append('#').append(entityId);
             if (!bone.isEmpty()) {

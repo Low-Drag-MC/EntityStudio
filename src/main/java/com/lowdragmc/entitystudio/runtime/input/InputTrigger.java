@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.input;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.List;
+
 /**
  * A condition on when an action fires — Unreal's {@code UInputTrigger} ({@code InputTriggers.h:113}).
  *
@@ -88,6 +90,39 @@ public abstract class InputTrigger {
     /** Forgets everything a run accumulated — what removing and re-adding a context does. */
     public void reset() {
         lastValue = InputValue.ZERO;
+    }
+
+    /**
+     * <b>What this instance would tell somebody debugging it</b>, or empty for nothing worth saying —
+     * Unreal's {@code UInputTrigger::GetDebugState} ({@code InputTriggers.h:202}), which
+     * {@code showdebug EnhancedInput} prints after each mapping and after each action. Asked of the
+     * instanced copy a binding owns ({@link #copy}): the asset's own never runs, so it has nothing to say.
+     *
+     * <p>⚠️ Called while a debugger draws, every frame it is open: format what is already here, change
+     * nothing.
+     */
+    public String debugState() {
+        return "";
+    }
+
+    /**
+     * The non-empty {@link #debugState}s of a chain, joined as Unreal joins them
+     * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:296-310}) — empty when none has anything to say.
+     */
+    public static String debugStates(List<? extends InputTrigger> chain) {
+        StringBuilder joined = null;
+        for (int i = 0; i < chain.size(); i++) {
+            String state = chain.get(i).debugState();
+            if (state.isEmpty()) {
+                continue;
+            }
+            if (joined == null) {
+                joined = new StringBuilder(state);
+            } else {
+                joined.append(", ").append(state);
+            }
+        }
+        return joined == null ? "" : joined.toString();
     }
 
     /**

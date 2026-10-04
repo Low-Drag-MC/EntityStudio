@@ -573,9 +573,21 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * calls this hook directly on an authority has to know about the distinction. A tree with no
      * host at all — a document open in the editor — answers no, which is also what
      * {@link #produceInput} does there.
+     *
+     * <p>Public for the debugger, which says "made on somebody else's machine" with the answer the frame hook
+     * acts on rather than a second guess at it.
      */
-    private boolean steeredHere() {
-        Entity host = hostEntity();
+    public boolean steeredHere() {
+        return steeredHere(hostEntity());
+    }
+
+    /**
+     * {@link #steeredHere()} of a body rather than of one of its components — the same answer for every
+     * component on it, since it is a question about the body's driving mover. ⚠️ The one function: the input,
+     * input context and controller debuggers all ask this ({@code InputMadeOn.of}), so they cannot come to
+     * disagree about whether the input is made here.
+     */
+    public static boolean steeredHere(@Nullable Entity host) {
         if (host == null) {
             return false;
         }
@@ -615,6 +627,30 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      */
     private boolean anyScriptListens() {
         return !steeredFrame.isEmpty();
+    }
+
+    // ---- for the debugger: reads of what is already here ----
+
+    /**
+     * How many {@code Input Action} entries are listening — {@link #anyScriptListens} as a count. ⚠️ Zero is the
+     * silent failure the debugger exists to name: {@link #onProduceInput} then says nothing, and the mover is asked
+     * for nothing, unless another object's script writes to this body.
+     */
+    public int inputListenerCount() {
+        return steeredFrame.size();
+    }
+
+    /** The last simulation tick this component asked something for; {@link Integer#MIN_VALUE} before the first. */
+    public int lastProducedTick() {
+        return lastProducedTick;
+    }
+
+    /**
+     * Whether the steering has stopped since {@link #lastProducedTick} — a tick went by that asked for nothing,
+     * and {@link #onSteeringInterrupted} has been told.
+     */
+    public boolean steeringInterrupted() {
+        return interruptionReported;
     }
 
     @Override

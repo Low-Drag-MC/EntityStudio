@@ -254,6 +254,9 @@ public final class ESCommands {
      * <b>Where a body is being warped to</b> — Unreal's {@code a.MotionWarping.Debug} as a listing:
      * the warp targets it carries, the conditions on them, and the windows its montage move has
      * open right now, so "why did the lunge stop short" can be read off rather than guessed.
+     *
+     * <p>Written by {@code WarpListing}, which the debugger's Motion Warping section reads its text from
+     * too ({@code MotionWarpingReading}) — the two say the same thing the same way.
      */
     private static int warp(CommandContext<CommandSourceStack> context)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
@@ -266,19 +269,13 @@ public final class ESCommands {
                 context.getSource().sendSuccess(() -> Component.literal(head + ": no motion warping component"), false);
                 continue;
             }
-            StringBuilder line = new StringBuilder(head).append(" targets ").append(warping.warpTargets());
-            if (!warping.switchOffConditions().isEmpty()) {
-                line.append(" conditions ").append(warping.switchOffConditions());
+            java.util.List<com.lowdragmc.entitystudio.core.warp.MotionWarping> plays = new java.util.ArrayList<>();
+            for (var move : com.lowdragmc.entitystudio.runtime.warp.MotionWarpings.montageMoves(
+                    ESEntityRuntime.drivingMover(target))) {
+                plays.add(move.warping());
             }
-            var mover = ESEntityRuntime.drivingMover(target);
-            if (mover != null) {
-                for (var move : mover.state().layered.moves()) {
-                    if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
-                        line.append(' ').append(montage.warping());
-                    }
-                }
-            }
-            String text = line.toString();
+            String text = head + " " + com.lowdragmc.entitystudio.core.warp.WarpListing.line(
+                    warping.warpTargets(), warping.switchOffConditions(), plays);
             context.getSource().sendSuccess(() -> Component.literal(text), false);
             shown++;
         }

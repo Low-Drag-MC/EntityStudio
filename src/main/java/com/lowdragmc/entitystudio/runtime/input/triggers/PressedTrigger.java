@@ -29,6 +29,15 @@ public final class PressedTrigger extends InputTrigger {
         return edge ? TriggerState.TRIGGERED : TriggerState.NONE;
     }
 
+    /**
+     * That the key is still down — so a press that will not fire again until it comes up says why. Unreal's
+     * {@code UInputTriggerPressed::GetDebugState} ({@code InputTriggers.h:289}).
+     */
+    @Override
+    public String debugState() {
+        return isActuated(lastValue) ? "Pressed:Held" : "";
+    }
+
     @Override
     public InputTrigger copy() {
         PressedTrigger copy = new PressedTrigger();

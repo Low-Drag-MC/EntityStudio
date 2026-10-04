@@ -2,17 +2,35 @@ package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.client.debug.builtin.AbilitySystemDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.AnimationBlueprintDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.AnimationDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.CameraDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.CharacterMoverDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.ColliderDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.ControllerDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.InputContextDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.MotionWarpingDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.MoverDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.PlayerInputDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.PoseSourceDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.ScriptDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.SpringArmDebugger;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -89,6 +107,15 @@ public final class ComponentDebuggers {
         register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
         register(PoseSourceComponent.class, PoseSourceDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
+        register(AnimationComponent.class, AnimationDebugger.INSTANCE);
+        register(ColliderComponent.class, ColliderDebugger.INSTANCE);
+        register(PlayerInputComponent.class, PlayerInputDebugger.INSTANCE);
+        register(InputContextComponent.class, InputContextDebugger.INSTANCE);
+        register(ControllerComponent.class, ControllerDebugger.INSTANCE);
+        register(ScriptComponent.class, ScriptDebugger.INSTANCE);
+        register(MotionWarpingComponent.class, MotionWarpingDebugger.INSTANCE);
+        register(CameraComponent.class, CameraDebugger.INSTANCE);
+        register(SpringArmComponent.class, SpringArmDebugger.INSTANCE);
     }
 
     /** Every debugger a component of {@code type} shows, base class first; empty for one with none. */
@@ -103,14 +130,28 @@ public final class ComponentDebuggers {
     }
 
     /**
-     * <b>One debugger's lines</b> — what both surfaces call.
+     * <b>One debugger's lines</b> — the window's ({@link ComponentDebugger#describe}).
      *
      * <p>⚠️ A debugger that throws writes its failure instead, in its own place: this runs while a frame
      * is drawn, and the other debuggers — and the frame — must survive it.
      */
     public static void describe(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into) {
+        describe(debugger, context, into, false);
+    }
+
+    /** One debugger's lines for {@code F3 + E} ({@link ComponentDebugger#describeBrief}), guarded the same way. */
+    public static void describeBrief(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into) {
+        describe(debugger, context, into, true);
+    }
+
+    private static void describe(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into,
+                                 boolean brief) {
         try {
-            debugger.describe(context.as(), into);
+            if (brief) {
+                debugger.describeBrief(context.as(), into);
+            } else {
+                debugger.describe(context.as(), into);
+            }
         } catch (RuntimeException | LinkageError e) {
             WarnOnce.warn("debug-describe-" + debugger.getClass().getName(),
                     "the debugger '{}' could not describe {}: {}", debugger.titleKey(), context.address(), e);

@@ -72,6 +72,7 @@ public final class ESCameraDriver {
             return;
         }
         CameraComponent camera = active();
+        lastCamera = camera;
         SpringArmComponent arm = camera == null ? null : camera.arm();
         if (arm != lastArm) {
             // an arm nobody is looking through any more hangs its children off its body's own view
@@ -118,8 +119,31 @@ public final class ESCameraDriver {
     private static SpringArmComponent lastArm;
 
     /**
+     * The camera the last setup of the world's camera was placed from, or null — kept for the debugger, which
+     * asks "is it this one" of a camera a body wears: the first one found is in charge and a second is
+     * silently ignored ({@link #active}). One field store a frame.
+     */
+    @Nullable
+    private static CameraComponent lastCamera;
+
+    /**
+     * <b>The camera the frame was placed from</b> — the first on whatever this client looks through — or null
+     * when none of ours placed it. For the debugger.
+     */
+    @Nullable
+    public static CameraComponent placedCamera() {
+        return lastCamera;
+    }
+
+    /** <b>The arm that camera hangs off</b>, placed live for the frame, or null. For the debugger. */
+    @Nullable
+    public static SpringArmComponent placedArm() {
+        return lastArm;
+    }
+
+    /**
      * ⚠️ Leaving a world lets go of its arm: nothing places a camera without a level, so the reference
-     * would otherwise hold the whole torn-down prefab until the next world draws a frame.
+     * would otherwise hold the whole torn-down prefab until the next world draws a frame. The camera too.
      */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
@@ -127,6 +151,7 @@ public final class ESCameraDriver {
             lastArm.unpublish();
             lastArm = null;
         }
+        lastCamera = null;
         viewPoint.invalidate();
         lastSetupNanos = 0L;
     }

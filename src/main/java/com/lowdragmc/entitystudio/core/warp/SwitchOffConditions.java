@@ -4,6 +4,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,14 +21,78 @@ import java.util.Map;
  */
 public final class SwitchOffConditions {
 
-    private final Map<String, List<SwitchOffCondition>> byTarget = new LinkedHashMap<>();
+    /**
+     * <b>What the last pass made of a condition</b> — the {@code TRUE}/{@code FALSE} Unreal's
+     * {@code a.MotionWarping.Debug.SwitchOffCondition} writes beside each one
+     * ({@code MotionWarpingComponent.cpp:642-662}), and the two ways a condition is passed over without an
+     * answer, which Unreal's listing cannot show because it asks {@code Check()} again while it draws.
+     */
+    public enum Verdict {
+        /** The last pass did not reach it: no target of its name, or nothing has judged this side yet. */
+        NOT_JUDGED,
+        /** It measures nothing — neither its warp target nor an entity — and is skipped ({@code IsConditionValid}). */
+        INVALID,
+        /** The entity it measures against was not found, so it was skipped. */
+        NO_ANSWER,
+        FALSE,
+        TRUE;
+
+        private static final Verdict[] VALUES = values();
+
+        public static Verdict byOrdinal(int ordinal) {
+            return ordinal >= 0 && ordinal < VALUES.length ? VALUES[ordinal] : NOT_JUDGED;
+        }
+    }
+
+    /** One condition, the target it sits on, and what the last pass made of it — {@link #judged}. */
+    public record Judged(String target, SwitchOffCondition condition, Verdict verdict) {
+    }
+
+    /** The conditions on one target, and what the last pass that reached them made of each. */
+    private static final class Attached {
+        final List<SwitchOffCondition> conditions = new ArrayList<>(1);
+        /**
+         * {@link Verdict} ordinals, parallel to {@link #conditions}. ⚠️ Kept for the debugger and nobody else:
+         * a condition is immutable and may sit on several bodies, so what it said on this one has to live here.
+         * One byte stored per condition judged — the whole of what remembering costs the tick.
+         */
+        byte[] verdicts = new byte[1];
+        /** The {@link #passes} count of the last pass that reached this target. */
+        int judgedOn = -1;
+
+        /**
+         * ⚠️ Through the field every time rather than a local copy of the array: a script condition's check
+         * runs a script, and one that attaches another condition to this target mid-pass grows it.
+         */
+        void mark(int index, Verdict verdict) {
+            verdicts[index] = (byte) verdict.ordinal();
+        }
+
+        @Override
+        public String toString() {
+            return conditions.toString();
+        }
+    }
+
+    private final Map<String, Attached> byTarget = new LinkedHashMap<>();
+    /**
+     * How many times {@link #evaluate} has run — what a verdict is dated by, so one left over from a pass
+     * that no longer reaches its target (the target went) reads as not judged rather than as a stale answer.
+     */
+    private int passes;
 
     /** Attaches a condition to the target of that name — {@code AddSwitchOffCondition}. */
     public void add(String targetName, SwitchOffCondition condition) {
         if (targetName == null || targetName.isEmpty() || condition == null) {
             return;
         }
-        byTarget.computeIfAbsent(targetName, k -> new ArrayList<>(1)).add(condition);
+        Attached attached = byTarget.computeIfAbsent(targetName, k -> new Attached());
+        attached.conditions.add(condition);
+        if (attached.verdicts.length < attached.conditions.size()) {
+            attached.verdicts = Arrays.copyOf(attached.verdicts, attached.conditions.size() * 2);
+        }
+        // a condition added since the last pass has not been judged by it
+        attached.mark(attached.conditions.size() - 1, Verdict.NOT_JUDGED);
     }
 
     /** Drops every condition of that target — {@code RemoveSwitchOffConditions}. */
@@ -36,8 +101,8 @@ public final class SwitchOffConditions {
     }
 
     public List<SwitchOffCondition> of(String targetName) {
-        List<SwitchOffCondition> found = byTarget.get(targetName);
-        return found == null ? List.of() : Collections.unmodifiableList(found);
+        Attached found = byTarget.get(targetName);
+        return found == null ? List.of() : Collections.unmodifiableList(found.conditions);
     }
 
     public boolean isEmpty() {
@@ -50,6 +115,24 @@ public final class SwitchOffConditions {
 
     public Iterable<String> targetNames() {
         return Collections.unmodifiableSet(byTarget.keySet());
+    }
+
+    /**
+     * <b>Every condition with what the last pass made of it</b>, by target in the order they were attached
+     * — for a debugger, which shows them the way {@code a.MotionWarping.Debug.SwitchOffCondition} does.
+     * A copy; read on the thread that runs {@link #evaluate}.
+     */
+    public List<Judged> judged() {
+        List<Judged> found = new ArrayList<>();
+        for (Map.Entry<String, Attached> entry : byTarget.entrySet()) {
+            Attached attached = entry.getValue();
+            boolean current = attached.judgedOn == passes;
+            for (int i = 0; i < attached.conditions.size(); i++) {
+                found.add(new Judged(entry.getKey(), attached.conditions.get(i),
+                        current ? Verdict.byOrdinal(attached.verdicts[i]) : Verdict.NOT_JUDGED));
+            }
+        }
+        return found;
     }
 
     /**
@@ -67,15 +150,19 @@ public final class SwitchOffConditions {
      */
     public void evaluate(WarpTargetSet targets, Vector3d owner, float ownerYaw, EntityLocator locator,
                          @Nullable ConditionEvaluator scripts) {
+        passes++;
         if (byTarget.isEmpty() || targets.isEmpty()) {
             return;
         }
         double[] other = new double[4];
+        int pass = passes;
         targets.replaceAll(target -> {
-            List<SwitchOffCondition> conditions = byTarget.get(target.name());
-            if (conditions == null || conditions.isEmpty()) {
+            Attached attached = byTarget.get(target.name());
+            if (attached == null || attached.conditions.isEmpty()) {
                 return target;
             }
+            List<SwitchOffCondition> conditions = attached.conditions;
+            attached.judgedOn = pass;
             boolean cancel = false;
             boolean pauseWarping = false;
             boolean pauseRootMotion = false;
@@ -83,10 +170,17 @@ public final class SwitchOffConditions {
             for (int i = 0; i < conditions.size(); i++) {
                 SwitchOffCondition condition = conditions.get(i);
                 if (!condition.isValid()) {
+                    attached.mark(i, Verdict.INVALID);
                     continue;
                 }
                 ConditionContext ctx = contextFor(condition, target, owner, ownerYaw, locator, scripts, other);
-                if (ctx == null || !condition.check(ctx)) {
+                if (ctx == null) {
+                    attached.mark(i, Verdict.NO_ANSWER);
+                    continue;
+                }
+                boolean holds = condition.check(ctx);
+                attached.mark(i, holds ? Verdict.TRUE : Verdict.FALSE);
+                if (!holds) {
                     continue;
                 }
                 switch (condition.effect) {

@@ -79,6 +79,26 @@ public final class MotionWarpings {
         return runtime == null ? null : runtime.find(MotionWarpingComponent.class);
     }
 
+    /**
+     * <b>The montage moves a mover is running</b>, in its order — where a body's warp windows are
+     * ({@link com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove#warping}). What
+     * {@code /es warp} lists and the debugger reads.
+     */
+    public static java.util.List<com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove> montageMoves(
+            @Nullable com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover) {
+        java.util.List<com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove> found =
+                new java.util.ArrayList<>(1);
+        if (mover == null) {
+            return found;
+        }
+        for (var move : mover.state().layered.moves()) {
+            if (move instanceof com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove montage) {
+                found.add(montage);
+            }
+        }
+        return found;
+    }
+
     // ---- switch-off conditions: Unreal's CreateSwitchOff…Condition ----
 
     /**

@@ -609,20 +609,47 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /**
-     * Names each tab by its component, and by where it sits too when another tab would say the same — a body
-     * and its wings each carrying an ability system are two tabs, and two that both said "Ability System" were
-     * told apart only by clicking them.
+     * Names each tab by its component, and — when another tab would say the same — by as little of where it
+     * sits as tells them apart: the mount when they are on different ones, the object within one, a number when
+     * one object carries two. A body and its wings each with an ability system were two tabs that both said
+     * "Ability System"; with the whole path on every one, a dozen of them did not fit the bar. The header of
+     * the tab in front still says the whole path.
      */
     private void retitleTabs() {
-        Map<String, Integer> sameName = new HashMap<>();
+        Map<String, List<ComponentTab>> byName = new LinkedHashMap<>();
         for (ComponentTab tab : tabs.values()) {
             ESComponent local = tab.local();
-            sameName.merge(local == null ? "?" : DebugNames.component(local), 1, Integer::sum);
+            byName.computeIfAbsent(local == null ? "?" : DebugNames.component(local), k -> new ArrayList<>()).add(tab);
         }
-        for (ComponentTab tab : tabs.values()) {
-            ESComponent local = tab.local();
-            String name = local == null ? "?" : DebugNames.component(local);
-            tab.setTitle(sameName.get(name) > 1 && local != null ? DebugNames.componentWithPath(local) : name);
+        for (var group : byName.entrySet()) {
+            List<ComponentTab> same = group.getValue();
+            if (same.size() == 1) {
+                same.getFirst().setTitle(group.getKey());
+                continue;
+            }
+            boolean mountsDiffer = same.stream().map(tab -> tab.address().mountId()).distinct().count() > 1;
+            Map<String, Integer> perPlace = new HashMap<>();
+            for (ComponentTab tab : same) {
+                perPlace.merge(tab.address().mountId(), 1, Integer::sum);
+                perPlace.merge(tab.address().mountId() + "/" + tab.address().object(), 1, Integer::sum);
+            }
+            Map<String, Integer> numbered = new HashMap<>();
+            for (ComponentTab tab : same) {
+                ESComponent local = tab.local();
+                String mount = tab.address().mountId();
+                String object = mount + "/" + tab.address().object();
+                StringBuilder title = new StringBuilder(group.getKey());
+                if (mountsDiffer) {
+                    title.append(" · ").append(mount);
+                }
+                if (perPlace.get(mount) > 1 && local != null && local.owner() != null) {
+                    title.append(" · ").append(DebugNames.object(local.owner()));
+                }
+                if (perPlace.get(object) > 1) {
+                    title.append(" #").append(numbered.merge(object, 1, Integer::sum));
+                }
+                tab.setTitle(title.toString());
+            }
         }
     }
 

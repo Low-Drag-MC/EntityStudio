@@ -362,6 +362,20 @@ public class ControllerComponent extends ESComponent {
     private int ignoreMoveInput;
     private int ignoreLookInput;
 
+    /**
+     * How many locks on walking are held — the counter behind {@link #isMoveInputIgnored}, for the debugger:
+     * "locked twice, released once" is the stuck camera {@code /es lock reset} exists for, and a yes/no cannot
+     * say it.
+     */
+    public int ignoreMoveInputCount() {
+        return ignoreMoveInput;
+    }
+
+    /** How many locks on the view are held — {@link #ignoreMoveInputCount}'s twin. */
+    public int ignoreLookInputCount() {
+        return ignoreLookInput;
+    }
+
     // ---- reaching the player's own copy ----
 
     /**

@@ -287,6 +287,44 @@ public class AnimationComponent extends PoseSourceComponent {
         return skeleton.ref();
     }
 
+    // ---- what the debugger reads (doc 51) ----
+    //
+    // ⚠️ Passive, every one: clip() resolves, and a failed resolve counts against the retry's back-off — a
+    // debugger asking every frame would be what decides when a missing clip is looked for again. Field reads and a
+    // walk of the track map, only when something asks.
+
+    /** The clip as last resolved, without resolving — null while it has not resolved. */
+    @Nullable
+    public Clip resolvedClip() {
+        return resolvedClip;
+    }
+
+    /** Whether the current clip reference has been looked up at all — false is "not yet", not "missing". */
+    public boolean resolveAttempted() {
+        return clip.ref().equals(resolvedFor);
+    }
+
+    /** How many of the resolved clip's tracks found a joint of the skeleton by name; the others are skipped. */
+    public int boundTrackCount() {
+        int bound = 0;
+        for (int joint : trackJoints) {
+            if (joint >= 0) {
+                bound++;
+            }
+        }
+        return bound;
+    }
+
+    /** How many notify-state windows are open — between their begin and their end. */
+    public int openNotifyStateCount() {
+        return notifyDispatcher.activeCount();
+    }
+
+    /** Whether the window of one of the clip's state notifies is open. */
+    public boolean isNotifyStateOpen(com.lowdragmc.entitystudio.core.notify.NotifyEvent event) {
+        return notifyDispatcher.isActive(event);
+    }
+
     public void setSkeletonRef(String skeletonRef) {
         setSkeleton(AssetRef.of(skeletonRef));
     }

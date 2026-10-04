@@ -4285,9 +4285,13 @@ public abstract class MovementComponent extends ESComponent
         return env.warpTargets;
     }
 
-    /** The warping component the last sample paired this mover with — for a test to see the memo. */
+    /**
+     * The warping component the last sample paired this mover with — the one it reads. ⚠️ Remembered, not
+     * found again each tick ({@link #refreshWarpSources}): a debugger asking which component is read has to ask
+     * this, as a fresh find can name another (one switched back on after the memo moved past it).
+     */
     @Nullable
-    public com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpComponentForTest() {
+    public com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent warpSource() {
         return warpComponent;
     }
 

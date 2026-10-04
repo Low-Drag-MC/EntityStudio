@@ -22,8 +22,9 @@ import java.util.List;
  * <b>{@code F3 + E}: the gameplay state of you and of whatever you are looking at.</b>
  *
  * <p>A card per body per side of the screen, and in it a block per component with a debugger: its name
- * and where it sits, then what each {@link ComponentDebugger} on its chain {@link ComponentDebugger#describe
- * says} — the same lines the window shows. Which side a component goes on is said by the most derived
+ * and where it sits, then what each {@link ComponentDebugger} on its chain {@link ComponentDebugger#describeBrief
+ * says} — the window's lines, or a line of them for a component that comes many to a body. Which side a
+ * component goes on is said by the most derived
  * debugger on its chain that has an opinion ({@link ComponentDebugger#overlaySide()}), left when none has:
  * an ability system on the left, a mover — which says more — on the right, the split vanilla's own F3
  * screen taught everybody to read. Where the cards go is {@link DebugOverlayLayout}'s.
@@ -165,7 +166,7 @@ public final class DebugOverlay {
             }
         }
         for (ComponentDebuggers.Entry entry : chain) {
-            ComponentDebuggers.describe(entry.debugger(), context, into);
+            ComponentDebuggers.describeBrief(entry.debugger(), context, into);
         }
     }
 

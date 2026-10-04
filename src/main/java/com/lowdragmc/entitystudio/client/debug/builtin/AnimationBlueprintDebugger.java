@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import org.jetbrains.annotations.Nullable;
 
@@ -154,7 +155,8 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
         if (type.isReference()) {
             int lane = instance.refIndex(params.name(index));
             Object ref = lane < 0 ? null : instance.getRef(lane);
-            return ref == null ? "none" : ref instanceof String text ? shortId(text) : String.valueOf(ref);
+            // a library path by its short name; anything else — a body, an object — as every debugger writes it
+            return ref instanceof String text ? shortId(text) : DebugText.value(ref);
         }
         int slot = params.slotOf(index);
         int width = params.width(index);

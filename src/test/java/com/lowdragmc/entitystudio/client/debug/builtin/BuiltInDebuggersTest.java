@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.line;
+import static com.lowdragmc.entitystudio.client.debug.builtin.DebugLinesForTests.text;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -25,12 +27,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BuiltInDebuggersTest {
 
     private static final Vec ZERO = new Vec(0f, 0f, 0f);
-
-    private static String text(List<DebugLine> lines) {
-        StringBuilder text = new StringBuilder();
-        lines.forEach(line -> text.append(line.text()).append('\n'));
-        return text.toString();
-    }
 
     private static MoverDebugSnapshot mover(boolean driving, List<MoverDebugSnapshot.Move> layered,
                                             List<MoverDebugSnapshot.Modifier> modifiers) {
@@ -64,9 +60,10 @@ class BuiltInDebuggersTest {
         assertTrue(text.contains("es:scaled_speed #7  2s, until cancelled"), text);
         assertTrue(text.contains("grounded=true  airTicks=0"), "two fields to a line:\n" + text);
         assertTrue(!text.contains("[observing]"), "a driving mover does not say it observes:\n" + text);
+        // an angle to a tenth, as every debugger writes one (DebugText.degrees)
+        assertTrue(text.contains("  facing 0.0  pitch 0.0  roll 0.0\n"), text);
         // ⚠️ faster than its mode lets it go is worth a colour — something else is carrying it
-        DebugLine speed = lines.stream().filter(line -> line.text().contains("speed 6.00")).findFirst().orElseThrow();
-        assertEquals(DebugLine.MODIFIED, speed.colour());
+        assertEquals(DebugLine.MODIFIED, line(lines, "speed 6.00").colour());
     }
 
     @Test

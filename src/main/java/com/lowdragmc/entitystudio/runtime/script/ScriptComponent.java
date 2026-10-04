@@ -936,6 +936,43 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 ? entry.rpcKind() : null;
     }
 
+    // ---- what the debugger reads (doc 51): ScriptReading on the server, ScriptDebugger on a client ----
+    //
+    // ⚠️ Passive, every one: none of them resolves. runner() re-resolves when the asset was saved over, and that
+    // retires the graph — End Play, its waits, its tasks — so a debugger that only looks must not be what changes
+    // what it is looking at. Field reads; nothing here costs a tick anything.
+
+    /** The runner as last resolved, without resolving again — null when there is none. */
+    @Nullable
+    public EsScriptRunner resolvedRunner() {
+        return runner;
+    }
+
+    /** Bumped whenever the runner is resolved anew or dropped — what a reader keeps the graph's shape against. */
+    public int runnerEpoch() {
+        return runnerEpoch;
+    }
+
+    /** Whether {@code Begin Play} has run on this copy, so {@code End Play} is owed. */
+    public boolean hasBegun() {
+        return begun;
+    }
+
+    /** The nodes a latent action waits under on this copy — a {@code Delay}, a timer — by node uid. */
+    public Set<UUID> pendingLatentNodes() {
+        return Collections.unmodifiableSet(latentActions.keySet());
+    }
+
+    /** How many of the tasks its graph started still run on this copy — a {@code Play Montage}'s. */
+    public int runningTaskCount() {
+        return tasks.size();
+    }
+
+    /** The {@code Custom Script Event} names as the runner was last indexed — {@link #customScriptEventNames()} without resolving. */
+    public Set<String> indexedCustomScriptEventNames() {
+        return Collections.unmodifiableSet(customScriptEvents.keySet());
+    }
+
     // ---- the runner ----
 
     /** The runner, resolved or re-resolved. Null when there is no script this side can read. */

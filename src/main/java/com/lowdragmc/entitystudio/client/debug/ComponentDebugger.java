@@ -24,9 +24,9 @@ import java.util.List;
  * <h2>The two things it can give</h2>
  *
  * <ul>
- *   <li>{@link #describe}: <b>text</b>. {@code F3 + E} shows it, and the window's default section
- *       ({@link LinesSection}) is the same lines — a debugger that only describes appears in both
- *       places saying the same thing, formatted once.</li>
+ *   <li>{@link #describe}: <b>text</b> — the window's default section ({@link LinesSection}) is these lines,
+ *       and {@code F3 + E} shows {@link #describeBrief}, which is the same lines unless a component that comes
+ *       many to a body keeps the overlay to a line. Formatted once, wherever it is shown.</li>
  *   <li>{@link #createSection}: <b>a UI of its own</b> for the window, when text is not the right shape
  *       (an animation blueprint's graph). Overriding it does not take the text off {@code F3 + E}.</li>
  * </ul>
@@ -65,13 +65,22 @@ public interface ComponentDebugger<C> {
     }
 
     /**
-     * <b>Says what the component is doing</b>, as lines — on the client thread, for {@code F3 + E} and
-     * for {@link LinesSection}.
+     * <b>Says what the component is doing</b>, as lines — on the client thread, for {@link LinesSection} in the
+     * window, and for {@code F3 + E} unless {@link #describeBrief} says less there.
      *
-     * <p>⚠️ Called every frame {@code F3 + E} draws. Read, format, return; anything expensive belongs in
-     * the server's reading or in a section that keeps its own state.
+     * <p>⚠️ Called every frame a surface draws. Read, format, return; anything expensive belongs in the server's
+     * reading or in a section that keeps its own state.
      */
     default void describe(DebugContext<C> context, List<DebugLine> into) {
+    }
+
+    /**
+     * <b>What {@code F3 + E} says of it</b> — all of {@link #describe} unless overridden. A component that
+     * comes many to a body (a collider — a boss carries a dozen — a script, an input context) keeps the
+     * overlay to a line or two and leaves the whole to the window, or a screen of cards buries the game.
+     */
+    default void describeBrief(DebugContext<C> context, List<DebugLine> into) {
+        describe(context, into);
     }
 
     /**

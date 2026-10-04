@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.Locale;
+
 /**
  * Fires every {@link #intervalSeconds} while held — Unreal's {@code UInputTriggerPulse}. Key repeat,
  * an auto-firing weapon, a menu that scrolls while you lean on the stick.
@@ -62,6 +64,21 @@ public final class PulseTrigger extends TimedTrigger {
     public void reset() {
         super.reset();
         fired = 0;
+    }
+
+    /**
+     * How many pulses of how many, and the interval — Unreal's {@code UInputTriggerPulse::GetDebugState}
+     * ({@code InputTriggers.h:483}), its numbers as it writes them: the first after "Interval" is the held time
+     * over (pulses so far + 1) intervals. ⚠️ A zero interval writes zero there, where Unreal divides by it.
+     */
+    @Override
+    public String debugState() {
+        if (heldSeconds == 0f) {
+            return "";
+        }
+        float due = intervalSeconds * (fired + 1);
+        return String.format(Locale.ROOT, "Triggers:%d/%d, Interval:%.2f/%.2f", fired, limit,
+                due > 0f ? heldSeconds / due : 0f, intervalSeconds);
     }
 
     @Override

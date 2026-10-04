@@ -150,8 +150,9 @@ public abstract class RootMotionModifier {
 
         @Override
         public String toString() {
-            return phase + (phase == Phase.ACTIVE ? String.format(" since %.3f", actualStartTime) : "")
-                    + (hasCachedTarget ? String.format(" -> (%.2f, %.2f, %.2f) yaw %.1f",
+            // ROOT: compared between a server and a client by the debugger, which need not share a locale
+            return phase + (phase == Phase.ACTIVE ? String.format(java.util.Locale.ROOT, " since %.3f", actualStartTime) : "")
+                    + (hasCachedTarget ? String.format(java.util.Locale.ROOT, " -> (%.2f, %.2f, %.2f) yaw %.1f",
                     cachedTarget.x, cachedTarget.y, cachedTarget.z, cachedTargetYaw) : "")
                     + (warpingPaused ? " [warping paused]" : "") + (rootMotionPaused ? " [root motion paused]" : "");
         }

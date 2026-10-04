@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 
+import java.util.Locale;
+
 /**
  * Base for triggers that care how long something has been held — Unreal's
  * {@code UInputTriggerTimedBase}.
@@ -34,5 +36,14 @@ public abstract class TimedTrigger extends InputTrigger {
     public void reset() {
         super.reset();
         heldSeconds = 0f;
+    }
+
+    /**
+     * How long it has been held, while it is — Unreal's {@code UInputTriggerTimedBase::GetDebugState}
+     * ({@code InputTriggers.h:247}), which a tap and a hold-and-release say too, having nothing of their own.
+     */
+    @Override
+    public String debugState() {
+        return heldSeconds != 0f ? String.format(Locale.ROOT, "Held:%.2f", heldSeconds) : "";
     }
 }

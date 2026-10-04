@@ -15,12 +15,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
 import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.degrees;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
@@ -280,9 +280,5 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
 
     static String vec(Vec vector) {
         return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());
-    }
-
-    private static String degrees(float value) {
-        return String.format(Locale.ROOT, "%.1f", value);
     }
 }

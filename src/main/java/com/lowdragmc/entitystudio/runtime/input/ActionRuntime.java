@@ -64,6 +64,15 @@ public final class ActionRuntime {
     }
 
     /**
+     * What the action's own triggers — the instanced copies, which hold the timers — say of themselves: the
+     * end of the action's line in Unreal's {@code showdebug EnhancedInput}
+     * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:395}). For the debugger; formats, changes nothing.
+     */
+    public String triggerDebugState() {
+        return InputTrigger.debugStates(triggers);
+    }
+
+    /**
      * Forgets the last evaluation's fold. Called once per <b>frame</b>, before any mapping is fed.
      *
      * <p>⚠️ Named for the tick once, and that was accurate then: evaluation ran on the simulation

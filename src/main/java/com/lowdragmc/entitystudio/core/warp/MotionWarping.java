@@ -349,6 +349,14 @@ public final class MotionWarping {
         return entry == null ? null : entry.state;
     }
 
+    /**
+     * Track seconds where the last tick that had windows to look at ended — the playhead as this warping last
+     * saw it, for a listing; NaN before its first such tick, and after {@link #reset}.
+     */
+    public float lastPosition() {
+        return lastTo;
+    }
+
     /** Whether any window is warping right now — for a listing, and for the move's own turn rule. */
     public boolean isWarping() {
         for (int i = 0; i < active.size(); i++) {
@@ -425,17 +433,14 @@ public final class MotionWarping {
         }
     }
 
+    /** The {@code /es warp} listing's: the window count, then each open window and its state ({@link WarpListing}). */
     @Override
     public String toString() {
         StringBuilder text = new StringBuilder("MotionWarping[").append(windows.size()).append(" window(s)");
         for (int i = 0; i < active.size(); i++) {
             Active entry = active.get(i);
             WarpWindow window = windows.size() > entry.window ? windows.get(entry.window) : null;
-            text.append("; #").append(entry.window);
-            if (window != null) {
-                text.append(' ').append(window.modifier().kind())
-                        .append(String.format(" [%.2f, %.2f)", window.start(), window.end()));
-            }
+            text.append("; ").append(window != null ? WarpListing.window(window) : "#" + entry.window);
             text.append(' ').append(entry.state);
         }
         return text.append(']').toString();

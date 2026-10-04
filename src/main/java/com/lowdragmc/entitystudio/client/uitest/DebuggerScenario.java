@@ -317,17 +317,42 @@ public class DebuggerScenario implements UIScenario {
                     && right.x() + right.width() == width - DebugOverlayLayout.MARGIN
                     && right.lines().stream().anyMatch(line -> line.text().startsWith("Mode  "));
         });
-        s.check("and each block says where it sits, so the two are told apart", ctx -> {
-            int wings = 0;
+        s.check("and each block says where it sits, so the body's and the wings' are told apart", ctx -> {
+            boolean allPlaced = true;
+            int wingsAbility = 0;
+            int wingsMover = 0;
             for (DebugOverlayLayout.Placed card : DebugOverlay.lastLayoutForTests()) {
                 for (var line : card.lines()) {
-                    if (line.colour() == com.lowdragmc.entitystudio.client.debug.DebugLine.COMPONENT
-                            && line.text().contains(WINGS + " › ")) {
-                        wings++;
+                    if (line.colour() != DebugLine.COMPONENT) {
+                        continue;
+                    }
+                    allPlaced &= line.text().contains(" — ") && line.text().contains(" › ");
+                    if (line.text().contains(WINGS + " › ")) {
+                        wingsAbility += line.text().contains("Ability System") ? 1 : 0;
+                        wingsMover += line.text().contains("Movement") ? 1 : 0;
                     }
                 }
             }
-            return wings == 2;
+            return allPlaced && wingsAbility == 1 && wingsMover == 1;
+        });
+        // ⚠️ the reading of the live game itself: the debuggers' own tests feed them made-up records, and a throw
+        // in how one reads its component would show only here, as "could not describe this"
+        s.check("⭐ the other components the body carries — its scripts and its input — each say something, "
+                + "and none could not", ctx -> {
+            java.util.Set<String> kinds = new java.util.HashSet<>();
+            StringBuilder failed = new StringBuilder();
+            for (DebugOverlayLayout.Placed card : DebugOverlay.lastLayoutForTests()) {
+                for (var line : card.lines()) {
+                    if (line.colour() == DebugLine.COMPONENT) {
+                        kinds.add(line.text().split(" — ")[0]);
+                    }
+                    if (line.text().contains("could not describe")) {
+                        failed.append(line.text()).append('\n');
+                    }
+                }
+            }
+            ctx.log("kinds " + kinds + (failed.isEmpty() ? "" : "\nfailed:\n" + failed));
+            return failed.isEmpty() && kinds.containsAll(List.of("Script", "Player Input", "Input Context"));
         });
     }
 
@@ -359,14 +384,18 @@ public class DebuggerScenario implements UIScenario {
             DebuggerWindow window = window();
             window.refreshForTests();
             ctx.log("target " + window.targetForTests() + " tabs " + window.tabsForTests());
-            return window.targetForTests() == ctx.mc().player.getId() && window.tabsForTests().size() == 4;
+            return window.targetForTests() == ctx.mc().player.getId() && tabsAreYourComponents(ctx);
         });
-        s.check("each tab names its component and where it sits", ctx -> {
+        s.check("⭐ each tab names its component, and where it sits when another tab would say the same", ctx -> {
+            // the body and the wings carry the same prefab: every component has a twin on the other mount, so
+            // every title says its mount — and no two say the same
             List<String> tabs = window().tabsForTests();
             ctx.log(String.join("\n", tabs));
-            long body = tabs.stream().filter(tab -> tab.contains("— " + BODY + " › ")).count();
-            long wings = tabs.stream().filter(tab -> tab.contains("— " + WINGS + " › ")).count();
-            return body == 2 && wings == 2;
+            long body = tabs.stream().filter(tab -> tab.contains(" · " + BODY)).count();
+            long wings = tabs.stream().filter(tab -> tab.contains(" · " + WINGS)).count();
+            return body >= 2 && body == wings && body + wings == tabs.size()
+                    && tabs.stream().distinct().count() == tabs.size()
+                    && tabs.contains("Ability System · " + BODY) && tabs.contains("Ability System · " + WINGS);
         });
         s.check("⭐ a character mover's tab is the mover's section and then its own, base first", ctx -> {
             MovementComponent mover = clientMover(ctx, BODY);
@@ -438,6 +467,19 @@ public class DebuggerScenario implements UIScenario {
                     ctx.log("problems " + problems);
                     return problems.isEmpty();
                 });
+        s.check("⭐ every tab on you, brought forward in turn, has sections that built and said something", ctx -> {
+            StringBuilder bad = new StringBuilder();
+            for (ESComponent component : DebugHierarchyNode.debuggableComponents(ctx.mc().player)) {
+                ComponentAddress at = ComponentAddress.of(component);
+                window().showForTests(at.mountId(), at.component());
+                String text = window().tabTextForTests(at.mountId(), at.component());
+                if (text.contains("failed to") || text.contains("could not")) {
+                    bad.append(component.getClass().getSimpleName()).append(":\n").append(text).append('\n');
+                }
+            }
+            ctx.log(bad.isEmpty() ? "all fine" : bad.toString());
+            return bad.isEmpty();
+        });
 
         s.step("pick the wings' ability system in the Hierarchy", ctx -> {
             DebugHierarchyNode row = find(DebugHierarchyNode.root().entity(ctx.mc().player.getId()),
@@ -482,11 +524,15 @@ public class DebuggerScenario implements UIScenario {
         });
         s.step("pick the pig in the Hierarchy", ctx -> window().pickForTests(
                 DebugHierarchyNode.root().entity(pig(ctx).getId())));
-        s.check("⭐ the tabs follow it: its two components, the wings' tabs gone", ctx -> {
+        s.check("⭐ the tabs follow it: its body's components, the wings' tabs gone", ctx -> {
             DebuggerWindow window = window();
             window.refreshForTests();
             ctx.log("target " + window.targetForTests() + " tabs " + window.tabsForTests());
-            return window.targetForTests() == pig(ctx).getId() && window.tabsForTests().size() == 2;
+            // the pig wears the body's prefab and nothing on wings: as many tabs as it has components says the
+            // wings' are gone
+            int pigs = DebugHierarchyNode.debuggableComponents(pig(ctx)).size();
+            return window.targetForTests() == pig(ctx).getId() && pigs >= 2 && window.tabsForTests().size() == pigs
+                    && window.tabsForTests().contains("Ability System");
         });
         s.check("and the tab at the same place carried on in place rather than being rebuilt", ctx -> {
             MovementComponent mover = clientMover(ctx, BODY);
@@ -508,10 +554,10 @@ public class DebuggerScenario implements UIScenario {
         });
 
         s.step("follow the crosshair again", ctx -> window().setFollowForTests(true));
-        s.check("looking at nothing, it is back on you with four tabs", ctx -> {
+        s.check("looking at nothing, it is back on you with a tab per component", ctx -> {
             DebuggerWindow window = window();
             window.refreshForTests();
-            return window.targetForTests() == ctx.mc().player.getId() && window.tabsForTests().size() == 4;
+            return window.targetForTests() == ctx.mc().player.getId() && tabsAreYourComponents(ctx);
         });
 
         aSectionThatThrows(s);
@@ -602,6 +648,18 @@ public class DebuggerScenario implements UIScenario {
 
     private static DebuggerWindow window() {
         return DebuggerWindow.openDebuggers().getFirst();
+    }
+
+    /**
+     * A tab for each of your components with a debugger — the body's and the wings' ability system and mover
+     * among them. Counted off the bodies rather than written down: every debugger another component gains
+     * would otherwise be a number to change here.
+     */
+    private static boolean tabsAreYourComponents(TestContext ctx) {
+        int yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player).size();
+        return yours >= 4 && window().tabsForTests().size() == yours
+                && clientComponents(ctx, AbilitySystemComponent.class).size() == 2
+                && clientComponents(ctx, MovementComponent.class).size() == 2;
     }
 
     /** This client's components of one kind on the player, mount by mount. */

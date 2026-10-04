@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.input.TriggerState;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
+import java.util.Locale;
+
 /**
  * Fires on the Nth <b>press</b> in a row, the moment it goes down — Minecraft's double tap
  * ({@code LocalPlayer.aiStep}: {@code jumpTriggerTime} for flight on space, {@code sprintTriggerTime}
@@ -68,6 +70,12 @@ public final class RepeatedPressTrigger extends InputTrigger {
         super.reset();
         pressesSoFar = 0;
         expiresAt = 0f;
+    }
+
+    /** How many presses of the sequence are in — ours, said the way {@link RepeatedTapTrigger#debugState} says taps. */
+    @Override
+    public String debugState() {
+        return String.format(Locale.ROOT, "Repeated Presses:%d/%d", pressesSoFar, presses);
     }
 
     @Override

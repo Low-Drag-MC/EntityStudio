@@ -620,6 +620,24 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
+     * The switch as it was last written — by a profile, Set Collision Enabled or the editor — without the
+     * leases {@link #isCollisionEnabled()} adds on top. For the debugger ({@link ColliderReading}): "on, because
+     * an attack window borrows it" and "on" are the two answers to "why is this blade hitting", and the switch
+     * alone cannot tell them apart.
+     */
+    public boolean isSwitchedOn() {
+        return collisionEnabled;
+    }
+
+    /**
+     * Whether the switch was written while leases were open, which overrules them until the last is returned
+     * (see Borrow Collision) — the one reason an open lease leaves a volume off, which nothing else here says.
+     */
+    public boolean isLeaseOverridden() {
+        return overridden;
+    }
+
+    /**
      * Gives one lease back. The last one leaves the volume off <b>at its next placement</b>, not now — unlike
      * a write of the switch ({@link #setCollisionEnabled}), which is immediate.
      *
@@ -645,6 +663,7 @@ public class ColliderComponent extends ESComponent {
                 volume.setEnabled(false);
             }
             inWorld = false;
+            outOfWorld = OutOfWorld.SWITCHED_OFF;
             endAllOverlaps();
         }
         Body.volumesChanged(host());
@@ -942,6 +961,11 @@ public class ColliderComponent extends ESComponent {
             out.add(new Overlap(this, contact.self, contact.other, contact.otherVolume));
         }
         return out;
+    }
+
+    /** How many pairs this volume holds — {@link #openOverlaps}'s size without the copies, for a line drawn every frame. */
+    public int openOverlapCount() {
+        return contacts.size();
     }
 
     /** Whether this volume still holds the pair {@code overlap} describes. */
@@ -1475,8 +1499,12 @@ public class ColliderComponent extends ESComponent {
                 == ChannelResponse.OVERLAP;
     }
 
-    /** Whether this volume notices overlaps at all right now. */
-    private boolean reportsOverlaps() {
+    /**
+     * Whether this volume notices overlaps at all right now. Not private only so that the debugger's reading
+     * ({@link ColliderReading}) can say "overlap events on, and noticing nothing" instead of working the
+     * answer out a second way.
+     */
+    boolean reportsOverlaps() {
         return generateOverlapEvents && isCollisionEnabled() && inWorld && live() && Body.enabled(host());
     }
 
@@ -1629,6 +1657,7 @@ public class ColliderComponent extends ESComponent {
         }
         boolean wasInWorld = inWorld;
         inWorld = false;
+        outOfWorld = OutOfWorld.UNTRACKED;
         endAllOverlaps();
         // its part too: left standing in the level's part table, an explosion there hurt the host through it
         dropPart();
@@ -1765,6 +1794,8 @@ public class ColliderComponent extends ESComponent {
         }
         if (wantChannel == 0L) {
             release();
+            // ⚠️ After release, which says "not running": placeOrRemove leaves a missing volume's reason alone
+            outOfWorld = OutOfWorld.UNKNOWN_OBJECT_TYPE;
             WarnOnce.warn("collider-channel-" + channel,
                     "[es] collider's object type '{}' is not a registered channel — it will never "
                             + "be found. Registered: {}", channel, CollisionChannels.ids());
@@ -1890,18 +1921,27 @@ public class ColliderComponent extends ESComponent {
         // find, and a machine without a backend could hit no body of ours at all (doc 41 §3.4)
         if (volume == null || volume.isDead()) {
             inWorld = false;
+            // no volume at all: ensureVolume let it go and said why (an object type nobody registered)
+            if (volume != null) {
+                outOfWorld = OutOfWorld.NO_BACKEND;
+            }
             return;
         }
         // the switch is asked first and apart from the reasons below: "turned off" and "nowhere honest
         // to be" are different facts, and folding them would turn a volume back on when its pose returns
-        if (!isCollisionEnabled() || !Body.enabled(host())) {
+        boolean on = isCollisionEnabled();
+        if (!on || !Body.enabled(host())) {
             volume.setEnabled(false);
             inWorld = false;
+            outOfWorld = on ? OutOfWorld.BODY_OFF : OutOfWorld.SWITCHED_OFF;
             return;
         }
         if (!placeInWorld(world, 1f)) {
             volume.setEnabled(false);
             inWorld = false;
+            // ⚠️ only the pose can refuse here: both callers return before this without a level, and with one
+            // there is a tree and something to follow — so a bone with no pose, and no second look to say so
+            outOfWorld = OutOfWorld.NO_POSE;
             return;
         }
         world.getTranslation(position);
@@ -1916,6 +1956,7 @@ public class ColliderComponent extends ESComponent {
                     + "the volume was taken out of the world for this frame");
             volume.setEnabled(false);
             inWorld = false;
+            outOfWorld = OutOfWorld.NOT_A_NUMBER;
             return;
         }
         // ⚠️ Not moved, not written: the native write is the biggest cost this layer has (doc 41
@@ -2009,6 +2050,67 @@ public class ColliderComponent extends ESComponent {
 
     private transient boolean inWorld;
 
+    /**
+     * <b>Why a volume is out of the world</b> — what {@link ColliderComponent#isInWorld()} alone cannot say, and
+     * the first thing somebody asks of a blade that does not hit. Unreal has no such answer to give: a primitive
+     * there is placed wherever its transform says, while one here stays out rather than stand somewhere it is not.
+     * Read by the debugger ({@link ColliderReading}); one field store where the volume is taken out.
+     */
+    public enum OutOfWorld {
+        /** It has not been placed since it was made — it has not ticked yet. */
+        NOT_PLACED("not placed yet"),
+        /**
+         * Its component is not running: disabled, destroyed, a carried shape discarded — or its tree is in no
+         * level. Taken out with everything it held.
+         */
+        NOT_RUNNING("not running (disabled, destroyed, or in no level)"),
+        /** Its object type is no registered channel, so no query could ask for it; the log says which. */
+        UNKNOWN_OBJECT_TYPE("its object type is not a registered channel"),
+        /**
+         * Nothing on this side can hold a volume: no collision backend for this machine (doc 41 §3.4), or the
+         * level's world closed. The body is met as its own box instead.
+         */
+        NO_BACKEND("no collision backend on this side"),
+        /** Its switch is off, leases and all — Set Collision Enabled, a profile, or the editor. */
+        SWITCHED_OFF("switched off"),
+        /** Its body takes no part in collision: switched off (Set Actor Enable Collision), or a spectator. */
+        BODY_OFF("its body takes no part in collision"),
+        /**
+         * ⚠️ Its bone has no pose this tick — a joint nothing poses, which on a dedicated server is every joint
+         * outside a montage window ({@code ServerPoseEvaluation} defaults to {@code NEVER}), or an attack
+         * window's shape on a bone the pose does not have. Its reference pose is a matrix, not a place.
+         */
+        NO_POSE("its bone has no pose this tick"),
+        /** Its transform came out not-a-number this tick. */
+        NOT_A_NUMBER("its transform came out not-a-number"),
+        /** Its body's level stopped tracking it, so it does not tick ({@link ColliderComponent#leaveWorld()}). */
+        UNTRACKED("its body is not being ticked (untracked)");
+
+        private final String why;
+
+        OutOfWorld(String why) {
+            this.why = why;
+        }
+
+        /** The reason, as the debugger writes it. */
+        public String why() {
+            return why;
+        }
+    }
+
+    /**
+     * Why the last thing to take this volume out did — written beside every {@code inWorld = false}, one field
+     * store on a path that already does more; never written on the way in, which {@link #outOfWorld()} reads
+     * off {@link #inWorld} instead.
+     */
+    private transient OutOfWorld outOfWorld = OutOfWorld.NOT_PLACED;
+
+    /** Why this volume is out of the world, or null when the last placement put it in. */
+    @Nullable
+    public OutOfWorld outOfWorld() {
+        return inWorld ? null : outOfWorld;
+    }
+
     /** Where this volume was last put, <b>measured from its collision world's origin</b>. Live and reused. */
     public Vector3f worldPosition() {
         return position;
@@ -2070,6 +2172,7 @@ public class ColliderComponent extends ESComponent {
         registeredGeneration = -1;
         registeredScale.zero();
         inWorld = false;
+        outOfWorld = OutOfWorld.NOT_RUNNING;
         drawnThisFrame = false;
         if (hadVolume) {
             Body.volumesChanged(host());

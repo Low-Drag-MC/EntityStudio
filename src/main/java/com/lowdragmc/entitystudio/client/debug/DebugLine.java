@@ -5,7 +5,8 @@ package com.lowdragmc.entitystudio.client.debug;
  * Numbers and names in it are written by {@link com.lowdragmc.entitystudio.runtime.debug.DebugText}.
  *
  * <p>⚠️⚠️ <b>Lines, and not widgets, for what both surfaces show.</b> The {@code F3 + E} overlay and the
- * debugger window show the same thing in two places, and this project has been bitten three times by a
+ * debugger window show the same facts in two places — the overlay sometimes fewer of them
+ * ({@link ComponentDebugger#describeBrief}) — and this project has been bitten three times by a
  * picture drawn twice: {@code ColliderGizmo} against {@code ColliderOutlines} came to disagree about
  * how many segments a circle has, and {@code FootPlacementOutline} carries a note saying the editor
  * and the world version "have to draw the <i>same</i> picture or the debug view is lying". A debugger

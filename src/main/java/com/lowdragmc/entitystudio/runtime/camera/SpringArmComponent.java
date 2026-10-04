@@ -209,11 +209,22 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
         dest.position.set(dest.pivot);
         dest.fov = 0f;
         if (!viewer.detached) {
+            if (viewer.live) {
+                lastReach = 0f;
+                lastClearReach = 0f;
+            }
             return dest;
         }
         // back along the aim and across by the socket offset, in the arm's own space: +Z is behind a lens
-        return reachBack(dest, new Vector3f(socketOffset).add(0f, 0f, targetArmLength * viewer.armScale),
-                doCollisionTest ? viewer.sweep : null);
+        Vector3f local = new Vector3f(socketOffset).add(0f, 0f, targetArmLength * viewer.armScale);
+        CameraViewer.Sweep sweep = doCollisionTest ? viewer.sweep : null;
+        float full = viewer.live ? local.length() : 0f;
+        reachBack(dest, local, sweep);
+        if (viewer.live) {
+            lastReach = full;
+            lastClearReach = sweep == null ? Float.NaN : (float) dest.position.distance(dest.pivot);
+        }
+        return dest;
     }
 
     /**
@@ -395,6 +406,62 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
         return pitch;
     }
 
+    // ---- what the last live placement did, for the debugger ----
+    //
+    // Unreal keeps the same two answers on the arm for the same reason (bIsCameraFixed /
+    // UnfixedCameraPosition, SpringArmComponent.h:128-136, written in UpdateDesiredArmLocation,
+    // .cpp:190-206): the sweep's verdict is otherwise gone the moment the end is placed. A field store
+    // or two per live placement, and nothing for any other.
+
+    /** Where the arm was last told to aim, before its lag — what {@link #followTowards} was handed. */
+    private float aimYaw;
+    private float aimPitch;
+    /** How far the arm wanted to reach at the last live placement, blocks; 0 folded in first person. */
+    private float lastReach;
+    /** How far it got before the level was in the way; NaN when nothing was swept (collision test off). */
+    private float lastClearReach = Float.NaN;
+
+    /** The yaw the arm was last told to aim at, degrees — {@link #yaw} is where its lag has got to. */
+    public float aimYaw() {
+        return aimYaw;
+    }
+
+    /** The pitch the arm was last told to aim at, degrees — {@link #pitch} is where its lag has got to. */
+    public float aimPitch() {
+        return aimPitch;
+    }
+
+    /** Whether a live placement has put the arm anywhere yet; before one, the lag has nothing to ease from. */
+    public boolean isPlaced() {
+        return placed;
+    }
+
+    /**
+     * <b>How far the arm wanted to reach</b> at the last live placement — the arm's length times the body's
+     * scale, with the socket offset — in blocks; 0 while it is folded in first person. Unreal's distance to
+     * {@code GetUnfixedCameraPosition}.
+     */
+    public float lastReach() {
+        return lastReach;
+    }
+
+    /**
+     * <b>How far it got</b> before something was in the way, in blocks — less than {@link #lastReach} is
+     * Unreal's {@code IsCollisionFixApplied}; NaN when nothing was swept.
+     */
+    public float lastClearReach() {
+        return lastClearReach;
+    }
+
+    /**
+     * <b>How far the pivot is behind where the body puts it</b>, in blocks — 0 with no position lag; at
+     * {@link #lagMaxDistance} when that is holding it, which is when Unreal's lag markers turn red
+     * ({@code SpringArmComponent.cpp:157-176}).
+     */
+    public double pivotLag() {
+        return pivotPlaced ? pivot.distance(body) : 0.0;
+    }
+
     /**
      * <b>Eases toward where the view is</b>, or jumps there with no lag — {@code FMath::QInterpTo}
      * ({@code UnrealMath.cpp:2752}): a speed at or below zero returns the target, otherwise
@@ -402,6 +469,8 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
      * is two degrees, not 358.
      */
     public void followTowards(float targetYaw, float targetPitch, float deltaSeconds) {
+        aimYaw = targetYaw;
+        aimPitch = targetPitch;
         if (rotationLagSpeed <= 0f || !placed) {
             yaw = targetYaw;
             pitch = targetPitch;

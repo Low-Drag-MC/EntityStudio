@@ -33,6 +33,12 @@ public final class ReleasedTrigger extends InputTrigger {
         return TriggerState.NONE;
     }
 
+    /** That it is held, waiting to be let go — Unreal's {@code UInputTriggerReleased::GetDebugState} ({@code InputTriggers.h:308}). */
+    @Override
+    public String debugState() {
+        return isActuated(lastValue) ? "Released:Held" : "";
+    }
+
     @Override
     public InputTrigger copy() {
         ReleasedTrigger copy = new ReleasedTrigger();

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -147,6 +148,10 @@ public final class ESInputRuntime {
                         List<InputModifier> modifiers) {
     }
 
+    /** Who took a key in a rebuild: the context, and the action of its first binding on it. */
+    private record Claim(String contextRef, String actionId) {
+    }
+
     // ---- contexts ----
 
     /**
@@ -249,6 +254,9 @@ public final class ESInputRuntime {
         suppressed.clear();
         perspective = ViewPerspective.NONE;
         dirty = false;
+        debugContexts = List.of();
+        debugBindings = List.of();
+        debugActions = List.of();
     }
 
     // ---- the view ----
@@ -334,6 +342,151 @@ public final class ESInputRuntime {
     }
 
     private static final ActionInstance SILENT = new ActionInstance();
+
+    // ---- what the debugger reads ----
+    //
+    // Unreal's `showdebug EnhancedInput` (EnhancedInputSubsystemInterfaceDebug.cpp:133-412) works out what each
+    // mapping is — live, overridden by a higher context — again while it draws. Ours is decided once, in
+    // rebuild(), and used to be thrown away there; it is kept now, as it was decided, so the debugger shows the
+    // answer the evaluation is running on rather than a second opinion of it. Built with the binding list, which
+    // already allocates its own: a handful of records per push, pop or perspective change, nothing per frame.
+
+    /** Where one binding of a pushed context stands, as the last rebuild decided. */
+    public enum BindingStatus {
+        /** Its key feeds its action. */
+        LIVE,
+        /** A higher-priority context binds the same key, and this one does not see it — Unreal's "OVERRIDDEN BY". */
+        MASKED,
+        /**
+         * Its action resolves to nothing on this side, so the key does nothing — said once as a log warning, and
+         * here. ⚠️ The key is still <b>taken</b>: a lower-priority context binding it does not see it either.
+         */
+        UNRESOLVED_ACTION,
+        /** Its whole context is not live in the perspective the player is looking through. */
+        CONTEXT_OFF
+    }
+
+    /**
+     * A pushed context as the last rebuild ordered it.
+     *
+     * @param live whether it is live in the perspective of that rebuild — see {@link InputContextDef#perspective}
+     */
+    public record ContextView(String ref, int priority, PerspectiveFilter perspective, boolean live) {
+    }
+
+    /**
+     * <b>One binding of a pushed context, as the last rebuild decided it</b> — and, for a live one, a window onto
+     * the chain this runtime instanced for it, which is where its triggers keep their state.
+     *
+     * <p>⚠️ The status is the rebuild's and holds until the next one. Whether a live binding is still deaf to a
+     * key held through that rebuild ({@link #heldOver}) and what its triggers say ({@link #triggerDebugState})
+     * change frame to frame and are read now.
+     */
+    public final class BindingView {
+        private final String contextRef;
+        private final KeySpec key;
+        private final String actionId;
+        private final BindingStatus status;
+        @Nullable
+        private final Claim maskedBy;
+        @Nullable
+        private final Live live;
+
+        private BindingView(String contextRef, KeySpec key, String actionId, BindingStatus status,
+                            @Nullable Claim maskedBy, @Nullable Live live) {
+            this.contextRef = contextRef;
+            this.key = key;
+            this.actionId = actionId;
+            this.status = status;
+            this.maskedBy = maskedBy;
+            this.live = live;
+        }
+
+        /** The context the binding is in, by the reference it was pushed under. */
+        public String contextRef() {
+            return contextRef;
+        }
+
+        public KeySpec key() {
+            return key;
+        }
+
+        public String actionId() {
+            return actionId;
+        }
+
+        public BindingStatus status() {
+            return status;
+        }
+
+        /** For a {@link BindingStatus#MASKED} binding, the context that took its key; empty otherwise. */
+        public String maskedByContext() {
+            return maskedBy == null ? "" : maskedBy.contextRef();
+        }
+
+        /** And the action that context's own binding of the key feeds; empty when not masked. */
+        public String maskedByAction() {
+            return maskedBy == null ? "" : maskedBy.actionId();
+        }
+
+        /**
+         * Whether it is live but still deaf to a key that was down as it went live — Unreal's
+         * {@code bShouldBeIgnored}, see {@link ESInputRuntime#heldOver}. Cleared when the key comes up.
+         */
+        public boolean heldOver() {
+            return live != null && ESInputRuntime.this.heldOver.contains(live);
+        }
+
+        /** What its instanced triggers say of themselves now ({@link InputTrigger#debugState}); empty when not live. */
+        public String triggerDebugState() {
+            return live == null ? "" : InputTrigger.debugStates(live.triggers());
+        }
+    }
+
+    /** See {@link #contextsForDebug()}. Replaced whole by {@link #rebuild}. */
+    private List<ContextView> debugContexts = List.of();
+    /** See {@link #bindingsForDebug()}. Replaced whole by {@link #rebuild}. */
+    private List<BindingView> debugBindings = List.of();
+    /** See {@link #actionsForDebug()}. Replaced whole by {@link #rebuild}. */
+    private List<String> debugActions = List.of();
+    /** {@link #suppressed}, read-only — made once, so reading it costs nothing. */
+    private final Set<VanillaInteraction> suppressedView = Collections.unmodifiableSet(suppressed);
+
+    /**
+     * Every pushed context, highest priority first — the order the keys were handed out in, and the order
+     * Unreal's debug view lists them in ({@code EnhancedInputSubsystemInterfaceDebug.cpp:134}). How many times
+     * each is pushed is {@link #pushCount}, which can change without a rebuild.
+     */
+    public List<ContextView> contextsForDebug() {
+        return debugContexts;
+    }
+
+    /** Every binding of every pushed context, in the order {@link #contextsForDebug()} lists the contexts. */
+    public List<BindingView> bindingsForDebug() {
+        return debugBindings;
+    }
+
+    /**
+     * Every action being evaluated — the ones a live binding feeds — sorted by reference, as Unreal sorts them
+     * ({@code EnhancedInputSubsystemInterfaceDebug.cpp:253}). What each is worth is {@link #state}.
+     */
+    public List<String> actionsForDebug() {
+        return debugActions;
+    }
+
+    /** What an evaluated action's own triggers say of themselves; empty for one not evaluated. */
+    public String actionTriggerDebugState(String actionId) {
+        Bound bound = actions.get(actionId);
+        return bound == null ? "" : bound.runtime().triggerDebugState();
+    }
+
+    /**
+     * What the live contexts are suppressing, as the last rebuild decided — read-only. The debugger's read: it
+     * does not rebuild, where {@link #suppresses} does.
+     */
+    public Set<VanillaInteraction> suppressedForDebug() {
+        return suppressedView;
+    }
 
     // ---- the tick ----
 
@@ -470,10 +623,13 @@ public final class ESInputRuntime {
 
         // ⚠️ Keyed by the whole spec, not by its id. A key mapping named key.jump and a raw key
         // named key.jump are two different devices, and masking one with the other would have a
-        // context silently disable a binding it does not share a device with.
-        Set<KeySpec> claimedKeys = new HashSet<>();
+        // context silently disable a binding it does not share a device with. Valued by who took it,
+        // which only the debugger reads.
+        Map<KeySpec, Claim> claimedKeys = new HashMap<>();
         Set<String> wantedActions = new HashSet<>();
         List<Live> built = new ArrayList<>();
+        List<ContextView> contextViews = new ArrayList<>(ordered.size());
+        List<BindingView> bindingViews = new ArrayList<>();
         suppressed.clear();
         for (Map.Entry<String, Pushed> entry : ordered) {
             InputContextDef context = entry.getValue().def();
@@ -481,21 +637,33 @@ public final class ESInputRuntime {
             // not mask a lower-priority one either. "Not live" has to mean the same thing to every
             // question, or the third-person context would keep owning the left button in first person
             // while doing nothing with it.
-            if (!context.liveIn(perspective)) {
+            boolean liveHere = context.liveIn(perspective);
+            contextViews.add(new ContextView(entry.getKey(), context.priority(), context.perspective(), liveHere));
+            if (!liveHere) {
+                for (InputBinding binding : context.bindings()) {
+                    bindingViews.add(new BindingView(entry.getKey(), binding.key(), binding.actionId(),
+                            BindingStatus.CONTEXT_OFF, null, null));
+                }
                 continue;
             }
             suppressed.addAll(context.suppressed());
-            Set<KeySpec> claimedHere = new HashSet<>();
+            Map<KeySpec, Claim> claimedHere = new HashMap<>();
             for (InputBinding binding : context.bindings()) {
                 KeySpec key = binding.key();
-                if (claimedKeys.contains(key) && !claimedHere.contains(key)) {
-                    continue;   // a higher-priority context owns this key
+                Claim owner = claimedKeys.get(key);
+                if (owner != null && !claimedHere.containsKey(key)) {
+                    // a higher-priority context owns this key
+                    bindingViews.add(new BindingView(entry.getKey(), key, binding.actionId(),
+                            BindingStatus.MASKED, owner, null));
+                    continue;
                 }
-                claimedHere.add(key);
+                claimedHere.putIfAbsent(key, new Claim(entry.getKey(), binding.actionId()));
                 InputActionDef action = actionDef(binding.actionId());
                 if (action == null) {
                     EntityStudio.LOGGER.warn("[es] input context {} binds {} to an action this side "
                             + "cannot resolve: {}", entry.getKey(), key, binding.actionId());
+                    bindingViews.add(new BindingView(entry.getKey(), key, binding.actionId(),
+                            BindingStatus.UNRESOLVED_ACTION, null, null));
                     continue;
                 }
                 wantedActions.add(binding.actionId());
@@ -511,8 +679,10 @@ public final class ESInputRuntime {
                     }
                 }
                 built.add(kept);
+                bindingViews.add(new BindingView(entry.getKey(), key, binding.actionId(), BindingStatus.LIVE,
+                        null, kept));
             }
-            claimedKeys.addAll(claimedHere);
+            claimedKeys.putAll(claimedHere);
         }
         ignoreHeldOnRebuild = true;
         Set<Live> isLive = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -529,6 +699,12 @@ public final class ESInputRuntime {
 
         actions.keySet().retainAll(wantedActions);
         liveByBinding.keySet().removeIf(binding -> !wantedActions.contains(binding.actionId()));
+
+        debugContexts = List.copyOf(contextViews);
+        debugBindings = List.copyOf(bindingViews);
+        List<String> evaluated = new ArrayList<>(wantedActions);
+        Collections.sort(evaluated);
+        debugActions = List.copyOf(evaluated);
     }
 
     private static Live instantiate(InputBinding binding) {

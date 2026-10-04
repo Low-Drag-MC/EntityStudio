@@ -2,9 +2,13 @@ package com.lowdragmc.entitystudio.runtime.debug;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderReading;
+import com.lowdragmc.entitystudio.runtime.control.ControllerReading;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMoverReading;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptReading;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingReading;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -70,6 +74,10 @@ public final class ComponentReadings {
         register(MoverReading.INSTANCE);
         register(CharacterMoverReading.INSTANCE);
         register(AbilitySystemReading.INSTANCE);
+        register(ColliderReading.INSTANCE);
+        register(ControllerReading.INSTANCE);
+        register(ScriptReading.INSTANCE);
+        register(MotionWarpingReading.INSTANCE);
     }
 
     @Nullable
