@@ -98,7 +98,8 @@ public final class NavigationSystem {
     private static final int MAX_IN_FLIGHT = 256;
     /** Half a section's diagonal: a section is in range when any of it could be. */
     private static final double SECTION_RADIUS = Math.sqrt(3 * 8 * 8);
-    private static final int TIMINGS = 512;
+    /** How many of the latest builds and queries — the level's, whosever — {@link Stats}' percentiles are of. */
+    public static final int TIMINGS = 512;
     /**
      * Dirty sections wait in bands of 16 blocks' distance from the nearest invoker, nearest band first — not
      * sorted: within a band, first come first served. The last band is everything farther, and

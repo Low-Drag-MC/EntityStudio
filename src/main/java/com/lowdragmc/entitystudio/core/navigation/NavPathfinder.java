@@ -125,6 +125,21 @@ public final class NavPathfinder {
     private static final int ACCEPT_HEIGHT = 16;
     /** The most octile distance a point within a disc of radius 1 can be from its centre: 1 / cos 22.5°. */
     private static final double OCTILE_DISC = 1.0824;
+    /**
+     * The estimate a hair over the truth, so that of the many equally short ways across open ground — every order of
+     * diagonal and straight steps costs the same — the one already nearest the goal is taken up first. Without it a
+     * search across open ground expanded the whole parallelogram between start and goal: 2775 nodes for a 115-block
+     * line, 1.2 ms (doc 50 §5.7). The cost is a path at most 1/1024 dearer than the best — Unreal's Detour scales its
+     * estimate by 0.999 the other way, but its nodes are polygons and have no such ties.
+     */
+    private static final float TIE_BREAK = 1f + 1f / 1024f;
+    /**
+     * The largest accept radius whose columns the estimate measures to one by one — a dozen or so, scanned on every
+     * node opened; past it, to the disc's edge.
+     */
+    private static final double LISTED_RADIUS = 2.0;
+    /** Room for them all: the columns within {@link #LISTED_RADIUS}, and the goal node's own. */
+    private static final int MAX_TARGETS = 32;
 
     static final int DRY = 0;
     static final int SURFACE = 1;
@@ -149,6 +164,17 @@ public final class NavPathfinder {
     private float swimTicks;
     private float estimatePerBlock;
     private double acceptReach;
+    /**
+     * Where the estimate measures to: the middles of the columns a search may stop at — the goal's own, or every one
+     * within the accept radius — so it is exact there. Measured to the goal point less the radius instead, every node
+     * on the way was under-estimated by the radius, the goal alone was not, and a search expanded every node within
+     * that much of the best way before it would take the goal: 231 nodes for a 31-step walk across open ground,
+     * 31 without (doc 50 §5.7). And measured to the goal point with a radius of 0, a node beyond the goal's column
+     * was over-estimated by up to 0.7 of a block. Past {@link #LISTED_RADIUS}, to the disc's edge after all.
+     */
+    private final double[] targetX = new double[MAX_TARGETS];
+    private final double[] targetZ = new double[MAX_TARGETS];
+    private int targetCount;
     private float costLimit;
     /** Spreading by distance for a random place rather than searching, within this many blocks across. */
     private boolean flood;
@@ -226,6 +252,7 @@ public final class NavPathfinder {
             if (goal < 0 && query.requireNavigableEndLocation()) {
                 return Result.of(Status.NO_END, metUnknown || goal == UNKNOWN);
             }
+            aimAt(goal, accept);
             open(start, standAt(start), 0f, NONE, NavPath.START);
             int best = start;
             double bestDistance = distanceToGoal(start);
@@ -764,7 +791,7 @@ public final class NavPathfinder {
         stand[slot][index] = standing;
         reached[slot][index] = kind;
         state[slot][index] = OPEN;
-        push(node, cost + estimate(node));
+        push(node, cost + estimate(node) * TIE_BREAK);
     }
 
     private void relax(int from, int to, byte kind, float cost, int standing) {
@@ -794,14 +821,78 @@ public final class NavPathfinder {
         open(to, standing, total, from, kind);
     }
 
+    /**
+     * Sets what {@link #estimate} measures to: the middles of the columns within {@code accept} of the goal, and the
+     * goal node's own ({@code goal}, when it is on the ground) — or, with none of either, the goal point. A radius over
+     * {@link #LISTED_RADIUS} is not listed column by column: the estimate is to the disc's edge instead.
+     */
+    private void aimAt(int goal, double accept) {
+        targetCount = 0;
+        if (accept > LISTED_RADIUS) {
+            return;
+        }
+        double half = agent.footprint() / 2.0;
+        // the goal node, where it is on the ground: a search stops there as well as within the radius
+        int goalColumnX = Integer.MIN_VALUE;
+        int goalColumnZ = Integer.MIN_VALUE;
+        if (goal >= 0) {
+            goalColumnX = columnX(goal);
+            goalColumnZ = columnZ(goal);
+            targetX[0] = goalColumnX + half;
+            targetZ[0] = goalColumnZ + half;
+            targetCount = 1;
+        }
+        if (accept > 0) {
+            int x0 = (int) Math.floor(goalX - half - accept);
+            int x1 = (int) Math.ceil(goalX - half + accept);
+            int z0 = (int) Math.floor(goalZ - half - accept);
+            int z1 = (int) Math.ceil(goalZ - half + accept);
+            for (int x = x0; x <= x1; x++) {
+                for (int z = z0; z <= z1; z++) {
+                    double dx = x + half - goalX;
+                    double dz = z + half - goalZ;
+                    if (dx * dx + dz * dz > accept * accept || x == goalColumnX && z == goalColumnZ) {
+                        continue;
+                    }
+                    targetX[targetCount] = x + half;
+                    targetZ[targetCount] = z + half;
+                    targetCount++;
+                }
+            }
+        }
+        if (targetCount == 0) {
+            // off the ground and with no column within reach of it: the goal point itself
+            targetX[0] = goalX;
+            targetZ[0] = goalZ;
+            targetCount = 1;
+        }
+    }
+
     private float estimate(int node) {
         if (estimatePerBlock == 0f) {
             return 0f;
         }
-        double dx = Math.abs(columnX(node) + agent.footprint() / 2.0 - goalX);
-        double dz = Math.abs(columnZ(node) + agent.footprint() / 2.0 - goalZ);
-        double octile = Math.max(dx, dz) + (SQRT2 - 1) * Math.min(dx, dz);
-        return (float) (Math.max(0, octile - acceptReach) * estimatePerBlock);
+        double x = columnX(node) + agent.footprint() / 2.0;
+        double z = columnZ(node) + agent.footprint() / 2.0;
+        if (targetCount == 0) {
+            // to the disc's edge: two bounds that never overstate — the octile one less the most a radius can be in
+            // octile terms, and the straight one less the radius — the larger kept
+            double dx = x - goalX;
+            double dz = z - goalZ;
+            double edge = Math.max(octile(dx, dz) - acceptReach, Math.sqrt(dx * dx + dz * dz) - acceptReach / OCTILE_DISC);
+            return (float) (Math.max(0, edge) * estimatePerBlock);
+        }
+        double nearest = Double.MAX_VALUE;
+        for (int i = 0; i < targetCount; i++) {
+            nearest = Math.min(nearest, octile(x - targetX[i], z - targetZ[i]));
+        }
+        return (float) (nearest * estimatePerBlock);
+    }
+
+    private static double octile(double dx, double dz) {
+        double ax = Math.abs(dx);
+        double az = Math.abs(dz);
+        return Math.max(ax, az) + (SQRT2 - 1) * Math.min(ax, az);
     }
 
     private double distanceToGoal(int node) {

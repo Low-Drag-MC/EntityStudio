@@ -192,9 +192,10 @@ public final class PathFollower {
      * ...or, walking or swimming, this far below the lower of the segment's two ends — a block's fall off a ledge
      * — or {@link #OFF_PATH_ABOVE} above the higher. Not against the straight line between them: a straightened
      * walk up stairs and on across a floor is a block or two above that line where the stairs end (G3b review S6).
+     * The path's own — straightening holds a line to the same.
      */
-    private static final double OFF_PATH_BELOW = 0.9;
-    private static final double OFF_PATH_ABOVE = 1.5;
+    private static final double OFF_PATH_BELOW = NavPath.BELOW_SEGMENT;
+    private static final double OFF_PATH_ABOVE = NavPath.ABOVE_SEGMENT;
     /** Nearer a point than this across, which way it lies is noise: the facing is left as it is. */
     private static final double FACE_MIN = 0.1;
     /** {@link #preciseCheckFrom} not worked out yet for this path. */

@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -49,9 +50,9 @@ import java.util.List;
  * ones the walked lines, the points and the words, green ones the cells — each where the platform was black before
  * the first press.
  *
- * <p>⚠️ The platform, the player's place, view and game mode, the walker and the view are all put back in the
- * teardown — a viewer is an invoker, and one left behind would have sections built round wherever the next scenario
- * puts the player.
+ * <p>⚠️ The platform, the player's place, view and game mode, the walker and its prefab and the view are all put back
+ * in the teardown — a viewer is an invoker, and one left behind would have sections built round wherever the next
+ * scenario puts the player.
  */
 @LDLRegisterClient(name = "es_nav_debug", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -290,7 +291,16 @@ public class NavDebugScenario implements UIScenario {
                 sc.state().remove(VIEW);
             }
         });
-        s.teardown("forget anything drawn", ctx -> NavDebugView.reset());
+        s.teardown("forget anything drawn, and delete the walker's prefab", ctx -> {
+            NavDebugView.reset();
+            ResourceLocation prefab = ctx.get(PREFAB);
+            if (prefab != null) {
+                java.io.File file = PrefabLoader.fileFor(prefab);
+                if (file.isFile() && !file.delete()) {
+                    ctx.log("could not delete " + file);
+                }
+            }
+        });
     }
 
     /** F3+R — what the combo calls, as a scenario cannot hold F3 — and what it said in the chat. */

@@ -73,6 +73,69 @@ class NavPathSmootherTest {
     }
 
     @Test
+    void aDipABlockDeepBetweenLevelEndsIsNotOneLine() {
+        // a trench a block deep across the way, half-slab steps down into it and up out of it: walked, every step
+        // within a step — but a line straight over it from level ground to level ground has the body a block below
+        // both its ends half way, which path following calls off the path (doc 50 §5.7, the maze on rising ground)
+        NavTestWorld world = new NavTestWorld().ground()
+                .fill(4, 0, -8, 8, 0, 40, 0L).fill(4, -1, -8, 8, -1, 40, STONE)
+                .fill(4, 0, -8, 4, 0, 40, NavTestWorld.BOTTOM_SLAB).fill(8, 0, -8, 8, 0, 40, NavTestWorld.BOTTOM_SLAB);
+        NavPath raw = raw(world, WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 0.5);
+        NavPath path = straightened(world, WALKER, 0.5, 1.0, 0.5, 12.5, 1.0, 0.5);
+        assertEquals(12.5, path.x(path.size() - 1), 1.0E-9, "across the trench");
+        // held, not given up: a check that turned every line down would pass the one below too
+        assertTrue(path.size() < raw.size(), "still straightened where it can be: " + points(path));
+        for (int i = 1; i < path.size(); i++) {
+            double low = Math.min(path.y(i - 1), path.y(i));
+            for (int s = 0; s <= 40; s++) {
+                double x = path.x(i - 1) + (path.x(i) - path.x(i - 1)) * s / 40.0;
+                double ground = x >= 5 && x < 8 ? 0.0 : x >= 4 && x < 9 ? 0.5 : 1.0;
+                assertTrue(ground >= low - NavPath.BELOW_SEGMENT, String.format(Locale.ROOT,
+                        "segment %d over ground at %.1f, its lower end at %.1f: a body walking it is off it", i,
+                        ground, low));
+            }
+        }
+    }
+
+    @Test
+    void aHillTwoBlocksHighBetweenLevelEndsIsNotOneLine() {
+        // half-slab steps up a hill two blocks high and down again: walked, every step within a step — but a line
+        // straight over it from level ground to level ground has the body two blocks above both its ends at the top,
+        // which path following calls off the path as surely as a dip a block deep (maze review: the envelope's other
+        // half had no test)
+        NavTestWorld world = new NavTestWorld().ground()
+                .fill(4, 1, -8, 4, 1, 40, NavTestWorld.BOTTOM_SLAB).fill(5, 1, -8, 10, 1, 40, STONE)
+                .fill(6, 2, -8, 6, 2, 40, NavTestWorld.BOTTOM_SLAB).fill(7, 2, -8, 8, 2, 40, STONE)
+                .fill(9, 2, -8, 9, 2, 40, NavTestWorld.BOTTOM_SLAB).fill(11, 1, -8, 11, 1, 40, NavTestWorld.BOTTOM_SLAB);
+        NavPath raw = raw(world, WALKER, 0.5, 1.0, 0.5, 15.5, 1.0, 0.5);
+        NavPath path = straightened(world, WALKER, 0.5, 1.0, 0.5, 15.5, 1.0, 0.5);
+        assertEquals(15.5, path.x(path.size() - 1), 1.0E-9, "over the hill");
+        assertTrue(path.size() < raw.size(), "still straightened where it can be: " + points(path));
+        for (int i = 1; i < path.size(); i++) {
+            double high = Math.max(path.y(i - 1), path.y(i));
+            for (int s = 0; s <= 40; s++) {
+                double x = path.x(i - 1) + (path.x(i) - path.x(i - 1)) * s / 40.0;
+                // a body 0.8 wide stands on the highest floor under it
+                double standing = Math.max(hill(x - 0.4), hill(x + 0.4));
+                assertTrue(standing <= high + NavPath.ABOVE_SEGMENT, String.format(Locale.ROOT,
+                        "segment %d over a floor at %.1f, its higher end at %.1f: a body walking it is off it", i,
+                        standing, high));
+            }
+        }
+    }
+
+    /** The top of {@link #aHillTwoBlocksHighBetweenLevelEndsIsNotOneLine}'s floor at x. */
+    private static double hill(double x) {
+        return switch ((int) Math.floor(x)) {
+            case 4, 11 -> 1.5;
+            case 5, 10 -> 2.0;
+            case 6, 9 -> 2.5;
+            case 7, 8 -> 3.0;
+            default -> 1.0;
+        };
+    }
+
+    @Test
     void floorsWithinAStepAreOneLineAcross() {
         // a carpet's sixteenth up and a slab's half: walked onto and off without a step of the body's own — a
         // line over them is still one line, along a lane and slantwise over a field of them

@@ -104,14 +104,15 @@ public final class NavigationBenchGameTest {
                     helper.assertTrue(system.isSettled() && system.stats().published() > 0, "still building");
                 })
                 .thenExecute(() -> {
-                    NavigationSystem.Stats stats = system.stats();
                     long millis = (System.nanoTime() - began[0]) / 1_000_000;
-                    EntityStudio.LOGGER.info("[es] nav bench: radius 64 — {} sections ({} with cells, {} cells) built"
-                                    + " and published in {} ms over {} ticks on {} worker(s); one build p50 {} µs, p99 {} µs;"
-                                    + " {} KiB; server thread {} µs last tick",
-                            stats.published(), stats.withCells(), stats.cells(), millis,
-                            level.getGameTime() - began[1], NavWorkers.threads(), stats.buildP50Nanos() / 1000,
-                            stats.buildP99Nanos() / 1000, stats.memoryBytes() / 1024, stats.lastTickNanos() / 1000);
+                    // ⚠️ the round's own: the level's stats are everything any invoker built, and their percentiles
+                    // are of the latest 512 builds, most of them before this round — one build's cost is the lines
+                    // above, on this thread (maze review T4)
+                    EntityStudio.LOGGER.info("[es] nav bench: radius 64 — {}, built and published in {} ms over {}"
+                                    + " ticks on {} worker(s); server thread {} µs last tick",
+                            NavigationMazeBenchGameTest.navigationOver(system, (int) centre.x - 64, (int) centre.z - 64,
+                                    (int) centre.x + 64, (int) centre.z + 64), millis, level.getGameTime() - began[1],
+                            NavWorkers.threads(), system.stats().lastTickNanos() / 1000);
                     system.removeInvoker(invoker);
                 })
                 .thenSucceed();
@@ -120,7 +121,8 @@ public final class NavigationBenchGameTest {
     /**
      * <b>What a search costs</b>: across open ground corner to corner, and through a maze of two-wide
      * corridors that doubles back on itself — the most nodes a 32 × 32 floor makes a search expand. Each on
-     * this thread, warmed up; then the same maze search asked of the workers 32 times at once.
+     * this thread, warmed up; then the same maze search asked of the workers as many times at once as the level's
+     * stats keep timings of ({@link NavigationSystem#TIMINGS}).
      *
      * <p>⚠️ The floor is walled round: it stands a block above the world's ground, and a body that jumps
      * would otherwise drop off its edge and walk round the maze.
@@ -151,6 +153,7 @@ public final class NavigationBenchGameTest {
                 .withFilter(NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 16).build());
         int[] answered = new int[2];
         int[] askedTick = new int[1];
+        long[] askedBefore = new long[1];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
@@ -176,7 +179,8 @@ public final class NavigationBenchGameTest {
                     helper.assertTrue(maze.explored() > 400 && maze.size() >= 10, "the maze is a maze: "
                             + maze.explored() + " nodes, " + maze.size() + " points");
                     askedTick[0] = level.getServer().getTickCount();
-                    for (int i = 0; i < 32; i++) {
+                    askedBefore[0] = system.stats().queries();
+                    for (int i = 0; i < NavigationSystem.TIMINGS; i++) {
                         system.findPathAsync(query, (id, result) -> {
                             answered[0]++;
                             if (result.status() == NavPathfinder.Status.SUCCESS) {
@@ -185,16 +189,22 @@ public final class NavigationBenchGameTest {
                         });
                     }
                 })
-                .thenWaitUntil(() -> helper.assertTrue(answered[0] == 32, "waiting for the workers: " + answered[0]))
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == NavigationSystem.TIMINGS,
+                        "waiting for the workers: " + answered[0]))
                 .thenExecute(() -> {
-                    helper.assertTrue(answered[1] == 32, "every one found the way: " + answered[1] + " of 32");
+                    helper.assertTrue(answered[1] == NavigationSystem.TIMINGS, "every one found the way: "
+                            + answered[1] + " of " + NavigationSystem.TIMINGS);
                     NavigationSystem.Stats stats = system.stats();
+                    helper.assertTrue(stats.queries() - askedBefore[0] == NavigationSystem.TIMINGS,
+                            "nothing but these answered meanwhile: " + (stats.queries() - askedBefore[0]));
                     // timed on the workers, query by query — a wall clock across ticks measures how far behind the
-                    // server happens to be after the searches above, not the searches
-                    EntityStudio.LOGGER.info("[es] nav bench: the maze search 32 times at once on {} worker(s) — one"
+                    // server happens to be after the searches above, not the searches; and as many as the level's
+                    // stats keep, so their percentiles are these searches' alone, not the level's latest whosever
+                    // (maze review T4)
+                    EntityStudio.LOGGER.info("[es] nav bench: the maze search {} times at once on {} worker(s) — one"
                                     + " query p50 {} µs, p99 {} µs on its worker; all answered {} tick(s) after asking",
-                            NavWorkers.threads(), stats.queryP50Nanos() / 1000, stats.queryP99Nanos() / 1000,
-                            level.getServer().getTickCount() - askedTick[0]);
+                            NavigationSystem.TIMINGS, NavWorkers.threads(), stats.queryP50Nanos() / 1000,
+                            stats.queryP99Nanos() / 1000, level.getServer().getTickCount() - askedTick[0]);
                     system.removeInvoker(invoker);
                 })
                 .thenSucceed();

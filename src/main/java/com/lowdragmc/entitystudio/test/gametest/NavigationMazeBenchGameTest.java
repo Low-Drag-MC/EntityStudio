@@ -1,0 +1,394 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
+import com.lowdragmc.entitystudio.runtime.navigation.NavWorkers;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import com.lowdragmc.entitystudio.test.gametest.NavigationMazeGameTest.Mazer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.SplittableRandom;
+
+/**
+ * <b>What navigation costs in a maze</b> — reported, not asserted beyond "it measured what it says" (doc 50 §5.7, the
+ * user: 「我希望有bench」). Each its own batch, so nothing else runs beside it:
+ * <ul>
+ *   <li>a search through mazes a block wide of growing size, with the default node budget and without one;</li>
+ *   <li>a goal nobody can reach — the worst a search does — at three budgets;</li>
+ *   <li>open ground, near and far;</li>
+ *   <li>many searches at once on the workers;</li>
+ *   <li>a block changed: until its section is built again and published;</li>
+ *   <li>bodies following paths: what the server's tick pays for them, against the same bodies standing.</li>
+ * </ul>
+ *
+ * <p>⚠️ What the level's navigation keeps is the level's, whosever: its percentiles are of the latest
+ * {@link NavigationSystem#TIMINGS} builds and queries, and its sections are everything any invoker built. A number
+ * here is this bench's own only where it says so — percentiles of a round that asked that many, and sections over
+ * the bench's own ground (maze review T4).
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class NavigationMazeBenchGameTest {
+
+    private static final String FOLLOWING_BATCH = "navigation_bench_following";
+    private static final int BASE = NavigationMazeGameTest.BASE;
+    private static final NavQueryFilter UNLIMITED = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1 << 20).build();
+    /** Runs before each timing: enough for the JIT to have compiled the search before the first maze is timed. */
+    private static final int WARM = 200;
+
+    private NavigationMazeBenchGameTest() {
+    }
+
+    /** A search through mazes a block wide, 33, 65 and 127 blocks a side; corner to corner; the default budget, and none. */
+    @GameTest(template = "nav_maze", batch = "navigation_bench_maze", timeoutTicks = 2400)
+    @PrefixGameTestTemplate(false)
+    public static void reportsWhatAMazeCostsToSearch(GameTestHelper helper) {
+        int[] sizes = {16, 32, 63};
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavMaze[] maze = new NavMaze[1];
+        helper.startSequence()
+                .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(sizes[0], 1, 0xBE_0001L, 0.2, false)))
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> report(helper, maze[0]))
+                .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(sizes[1], 1, 0xBE_0002L, 0.2, false)))
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> report(helper, maze[0]))
+                .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(sizes[2], 1, 0xBE_0003L, 0.2, false)))
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> {
+                    report(helper, maze[0]);
+                    BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+                    EntityStudio.LOGGER.info("[es] nav bench maze: the navigation over the 127 maze — {}",
+                            navigationOver(system, origin.getX(), origin.getZ(), origin.getX() + maze[0].size - 1,
+                                    origin.getZ() + maze[0].size - 1));
+                })
+                .thenSucceed();
+    }
+
+    private static void report(GameTestHelper helper, NavMaze maze) {
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        int[] from = maze.room(0, 0);
+        int[] to = maze.room(maze.rooms - 1, maze.rooms - 1);
+        int shortest = maze.distance(from[0], from[1], to[0], to[1]);
+        NavPathQuery query = query(helper, from, to);
+        for (NavQueryFilter filter : new NavQueryFilter[]{NavQueryFilter.defaults(), UNLIMITED}) {
+            NavPathQuery asked = query.withFilter(filter);
+            Timed timed = time(system, asked, WARM, 100);
+            NavPath path = timed.result.path();
+            helper.assertTrue(path != null, "a path, whole or partial");
+            EntityStudio.LOGGER.info("[es] nav bench maze: {}×{} a block wide, shortest way {} blocks, budget {} — {}:"
+                            + " {} µs, {} nodes expanded ({} k nodes/s), path {} blocks", maze.size, maze.size,
+                    shortest, filter.maxSearchNodes(), timed.result.status(), format(timed.nanos / 1000.0),
+                    path.explored(), format(path.explored() / (timed.nanos / 1.0E9) / 1000), format(path.length()));
+        }
+    }
+
+    /** A goal on a pillar nobody can climb, in a field 127 blocks a side: every node within reach tried, at three budgets. */
+    @GameTest(template = "nav_maze", batch = "navigation_bench_unreachable", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void reportsWhatAGoalOutOfReachCosts(GameTestHelper helper) {
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        helper.startSequence()
+                .thenExecute(() -> {
+                    field(helper, 127);
+                    for (int y = BASE + 1; y <= BASE + 6; y++) {
+                        place(helper, 120, y, 120, Blocks.STONE.defaultBlockState());
+                    }
+                    NavigationMazeGameTest.cover(helper, 127);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> {
+                    NavPathQuery query = query(helper, new int[]{4, 4}, new int[]{120, 120}).withRequireNavigableEndLocation(false);
+                    for (int budget : new int[]{4096, 16384, 65536}) {
+                        NavPathQuery asked = query.withFilter(NavQueryFilter.defaults().toBuilder()
+                                .maxSearchNodes(budget).build());
+                        Timed timed = time(system, asked, 5, 20);
+                        NavPath path = timed.result.path();
+                        EntityStudio.LOGGER.info("[es] nav bench maze: a goal out of reach in a 127 field, budget {} —"
+                                        + " {}: {} µs, {} nodes expanded", budget, timed.result.status(),
+                                format(timed.nanos / 1000.0), path == null ? 0 : path.explored());
+                    }
+                    // and across the open field to somewhere it can go, near and far
+                    for (int far : new int[]{30, 60, 110}) {
+                        Timed timed = time(system, query(helper, new int[]{4, 4}, new int[]{4 + far, 4 + far / 3}),
+                                WARM, 100);
+                        NavPath path = timed.result.path();
+                        helper.assertTrue(path != null, "a way across the open field: " + timed.result.status());
+                        EntityStudio.LOGGER.info("[es] nav bench maze: open ground, {} blocks — {}: {} µs, {} nodes"
+                                        + " expanded, {} points", format(path.length()), timed.result.status(),
+                                format(timed.nanos / 1000.0), path.explored(), path.size());
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Many searches at once in a maze 127 a side, between random rooms, on the workers: how long until all are
+     * answered; and, for a round that asked as many as the level's stats keep, each search's own time on its worker.
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_bench_concurrent", timeoutTicks = 2400)
+    @PrefixGameTestTemplate(false)
+    public static void reportsManySearchesAtOnce(GameTestHelper helper) {
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavMaze[] maze = new NavMaze[1];
+        int[] asked = new int[1];
+        int[] answered = new int[2];
+        int[] round = {0};
+        long[] askedAt = new long[3];
+        int[] counts = {32, 128, NavigationSystem.TIMINGS};
+        helper.startSequence()
+                .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(63, 1, 0xBE_0004L, 0.3, false)))
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> ask(helper, system, maze[0], counts[0], asked, answered, askedAt))
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
+                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt))
+                .thenExecute(() -> ask(helper, system, maze[0], counts[1], asked, answered, askedAt))
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
+                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt))
+                .thenExecute(() -> ask(helper, system, maze[0], counts[2], asked, answered, askedAt))
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
+                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt))
+                .thenSucceed();
+    }
+
+    private static void ask(GameTestHelper helper, NavigationSystem system, NavMaze maze, int count, int[] asked,
+                            int[] answered, long[] askedAt) {
+        SplittableRandom random = new SplittableRandom(count);
+        asked[0] = count;
+        answered[0] = 0;
+        answered[1] = 0;
+        askedAt[0] = System.nanoTime();
+        askedAt[1] = helper.getLevel().getServer().getTickCount();
+        askedAt[2] = system.stats().queries();
+        for (int i = 0; i < count; i++) {
+            int[] from = maze.room(random.nextInt(maze.rooms), random.nextInt(maze.rooms));
+            int[] to = maze.room(random.nextInt(maze.rooms), random.nextInt(maze.rooms));
+            system.findPathAsync(query(helper, from, to), (id, result) -> {
+                answered[0]++;
+                answered[1] += result.status() == NavPathfinder.Status.SUCCESS ? 1 : 0;
+            });
+        }
+    }
+
+    private static void reportRound(GameTestHelper helper, NavigationSystem system, int count, int[] answered,
+                                    long[] askedAt) {
+        NavigationSystem.Stats stats = system.stats();
+        long since = stats.queries() - askedAt[2];
+        helper.assertTrue(since == count, "nothing but this round's searches answered meanwhile: " + since);
+        // the stats' percentiles are of the latest TIMINGS queries the level answered: this round's alone only when it
+        // asked that many
+        String each = count < NavigationSystem.TIMINGS ? "" : String.format(Locale.ROOT, "; one search p50 %d µs,"
+                + " p99 %d µs on its worker", stats.queryP50Nanos() / 1000, stats.queryP99Nanos() / 1000);
+        EntityStudio.LOGGER.info("[es] nav bench maze: {} searches at once in a 127 maze, {} worker(s) — {} found the"
+                        + " whole way (the rest partial: the default budget); all answered {} tick(s) after asking, {}"
+                        + " ms on the clock{}", count, NavWorkers.threads(), answered[1],
+                helper.getLevel().getServer().getTickCount() - askedAt[1], (System.nanoTime() - askedAt[0]) / 1_000_000,
+                each);
+    }
+
+    /**
+     * A block changed in a built section: ticks until the section is built again and published; and forty bodies
+     * following paths across a maze — what a server tick pays for them, against the same bodies standing still.
+     */
+    @GameTest(template = "nav_maze", batch = FOLLOWING_BATCH, timeoutTicks = 2400)
+    @PrefixGameTestTemplate(false)
+    public static void reportsWhatFollowingCosts(GameTestHelper helper) {
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavMaze maze = buildAndCover(helper, NavMaze.generate(40, 2, 0xBE_0005L, 0.6, false));
+        SplittableRandom random = new SplittableRandom(5);
+        // untracked: nothing of the test's own runs for them each tick, so the difference is theirs
+        List<Mazer> walkers = new ArrayList<>();
+        List<int[]> goals = new ArrayList<>();
+        long[] changed = new long[2];
+        long[] standing = new long[1];
+        int[] released = {0};
+        while (walkers.size() < 40) {
+            int[] from = maze.room(random.nextInt(40), random.nextInt(40));
+            int[] to = maze.room(random.nextInt(40), random.nextInt(40));
+            if (maze.distance(from[0], from[1], to[0], to[1]) < 60) {
+                continue;
+            }
+            walkers.add(Mazer.untracked(helper, maze, from));
+            goals.add(to);
+        }
+        helper.startSequence()
+                .thenWaitUntil(() -> walkers.forEach(Mazer::ready))
+                .thenExecute(() -> {
+                    // a block changed: until the section it is in is published again
+                    int[] room = maze.room(5, 5);
+                    BlockPos at = helper.absolutePos(new BlockPos(room[0], BASE + 1, room[1]));
+                    NavSection before = system.section(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+                    changed[0] = before == null ? -1 : before.version();
+                    changed[1] = helper.getLevel().getGameTime();
+                    helper.setBlock(new BlockPos(room[0], BASE + 1, room[1]), Blocks.OAK_SLAB);
+                })
+                .thenWaitUntil(() -> {
+                    int[] room = maze.room(5, 5);
+                    BlockPos at = helper.absolutePos(new BlockPos(room[0], BASE + 1, room[1]));
+                    NavSection now = system.section(at.getX() >> 4, at.getY() >> 4, at.getZ() >> 4);
+                    helper.assertTrue(now != null && now.version() != changed[0], "rebuilding");
+                })
+                .thenExecute(() -> EntityStudio.LOGGER.info("[es] nav bench maze: a slab put down in a built section —"
+                        + " published again {} tick(s) later", helper.getLevel().getGameTime() - changed[1]))
+                .thenIdle(100)
+                .thenExecute(() -> standing[0] = averageTick(helper))
+                // ⚠️ four at a time, each four once the four before have their paths: this server runs its ticks back
+                // to back, never waiting, and a move's second of waiting for its path (Unreal's WaitingTimeout) is
+                // twenty of them — on a machine with two workers, gone before forty searches are answered (maze
+                // review T5)
+                .thenWaitUntil(() -> {
+                    if (released[0] < walkers.size() && answered(walkers, released[0])) {
+                        for (int k = released[0]; k < Math.min(released[0] + 4, walkers.size()); k++) {
+                            walkers.get(k).go(goals.get(k));
+                        }
+                        released[0] = Math.min(released[0] + 4, walkers.size());
+                    }
+                    helper.assertTrue(released[0] == walkers.size() && answered(walkers, released[0]),
+                            "setting off: " + released[0]);
+                })
+                .thenIdle(100)
+                .thenExecute(() -> {
+                    long walking = averageTick(helper);
+                    int moving = 0;
+                    StringBuilder rest = new StringBuilder();
+                    for (Mazer walker : walkers) {
+                        if (walker.following.status() == PathFollowingStatus.MOVING) {
+                            moving++;
+                        } else {
+                            rest.append(walker.following.status()).append(walker.ended()
+                                    ? " " + walker.results.getLast() : "").append(" at ").append(walker.where())
+                                    .append("; ");
+                        }
+                    }
+                    helper.assertTrue(moving >= 30, "most still on their way while measured: " + moving + " — the"
+                            + " others: " + rest);
+                    EntityStudio.LOGGER.info("[es] nav bench maze: {} bodies — the server's tick {} µs with them"
+                                    + " standing, {} µs with {} following paths: {} µs a body following",
+                            walkers.size(), format(standing[0] / 1000.0), format(walking / 1000.0), moving,
+                            format((walking - standing[0]) / 1000.0 / Math.max(1, moving)));
+                    walkers.forEach(walker -> walker.body.discard());
+                })
+                .thenSucceed();
+    }
+
+    /** Whether the four set off last before {@code released} have their paths — or have ended without. */
+    private static boolean answered(List<Mazer> walkers, int released) {
+        for (int k = Math.max(0, released - 4); k < released; k++) {
+            if (walkers.get(k).following.status() == PathFollowingStatus.WAITING) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @AfterBatch(batch = FOLLOWING_BATCH)
+    public static void discardWalkers(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    // ---- helpers ----
+
+    private record Timed(NavPathfinder.Result result, long nanos) {
+    }
+
+    /** {@code query}, warmed up {@code warm} times then timed over {@code runs}, on this thread, straightened. */
+    private static Timed time(NavigationSystem system, NavPathQuery query, int warm, int runs) {
+        for (int i = 0; i < warm; i++) {
+            system.findPathSync(query);
+        }
+        NavPathfinder.Result result = null;
+        long start = System.nanoTime();
+        for (int i = 0; i < runs; i++) {
+            result = system.findPathSync(query);
+        }
+        return new Timed(result, (System.nanoTime() - start) / runs);
+    }
+
+    private static NavPathQuery query(GameTestHelper helper, int[] from, int[] to) {
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        return NavPathQuery.of(NavAgent.HUMANOID, origin.getX() + from[0] + 0.5, origin.getY() + BASE + 1,
+                origin.getZ() + from[1] + 0.5, origin.getX() + to[0] + 0.5, origin.getY() + BASE + 1,
+                origin.getZ() + to[1] + 0.5);
+    }
+
+    private static NavMaze buildAndCover(GameTestHelper helper, NavMaze maze) {
+        for (int x = 0; x < 128; x++) {
+            for (int z = 0; z < 128; z++) {
+                for (int y = 1; y < 16; y++) {
+                    place(helper, x, y, z, (y < BASE ? Blocks.STONE : Blocks.AIR).defaultBlockState());
+                }
+            }
+        }
+        maze.build((x, y, z, state) -> place(helper, x, BASE + y, z, state));
+        NavigationMazeGameTest.cover(helper, maze.size);
+        return maze;
+    }
+
+    /** An open floor {@code size} a side at the maze's base. */
+    private static void field(GameTestHelper helper, int size) {
+        for (int x = 0; x < size; x++) {
+            for (int z = 0; z < size; z++) {
+                for (int y = 1; y <= BASE; y++) {
+                    place(helper, x, y, z, Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+    }
+
+    private static void place(GameTestHelper helper, int x, int y, int z, BlockState state) {
+        helper.getLevel().setBlock(helper.absolutePos(new BlockPos(x, y, z)), state,
+                Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+    }
+
+    /**
+     * The navigation published over blocks {@code minX..maxX} × {@code minZ..maxZ}, at every height — what the level
+     * keeps for that ground, and nothing built anywhere else.
+     */
+    static String navigationOver(NavigationSystem system, int minX, int minZ, int maxX, int maxZ) {
+        long[] sum = new long[4];
+        system.forEachSection(section -> {
+            int sx = NavSection.keyX(section.key());
+            int sz = NavSection.keyZ(section.key());
+            if (sx >= minX >> 4 && sx <= maxX >> 4 && sz >= minZ >> 4 && sz <= maxZ >> 4) {
+                sum[0]++;
+                if (!section.isEmpty()) {
+                    sum[1]++;
+                    sum[2] += section.size();
+                }
+                sum[3] += section.memoryBytes();
+            }
+        });
+        return sum[0] + " sections (" + sum[1] + " with cells, " + sum[2] + " cells), " + sum[3] / 1024 + " KiB";
+    }
+
+    /** The server's last hundred ticks, on average, in nanoseconds. */
+    private static long averageTick(GameTestHelper helper) {
+        long[] times = helper.getLevel().getServer().getTickTimesNanos();
+        long sum = 0;
+        for (long each : times) {
+            sum += each;
+        }
+        return sum / times.length;
+    }
+
+    private static String format(double value) {
+        return String.format(Locale.ROOT, "%.1f", value);
+    }
+}

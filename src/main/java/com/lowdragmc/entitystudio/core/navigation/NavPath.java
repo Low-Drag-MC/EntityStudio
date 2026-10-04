@@ -26,6 +26,15 @@ public final class NavPath {
     /** Into a doorway whose door or gate is shut: opened first, then walked through. An open one is walked. */
     public static final byte DOOR = 6;
 
+    /**
+     * How far a body walking or swimming a segment may be below the lower of its two ends, and above the higher, and
+     * still be on it — a block's fall off a ledge is off it. Path following holds the body to it (doc 50 §5.5 5), and
+     * so straightening holds a line to it: one over a dip a block deep, between two ends level with each other, is a
+     * body off its path half way along (doc 50 §5.7).
+     */
+    public static final double BELOW_SEGMENT = 0.9;
+    public static final double ABOVE_SEGMENT = 1.5;
+
     private final double[] points;
     private final byte[] kinds;
     private final float[] costs;

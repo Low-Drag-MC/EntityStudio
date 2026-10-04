@@ -544,7 +544,8 @@ class NavPathfinderTest {
         NavPathfinder.Result estimated = find(world, WALKER, cheap, 0.5, 1.0, 0.5, 21.5, 1.0, 0.5);
         NavPathfinder.Result exhaustive = find(world, WALKER, cheap.toBuilder().heuristicScale(0f).build(),
                 0.5, 1.0, 0.5, 21.5, 1.0, 0.5);
-        assertEquals(exhaustive.path().cost(), estimated.path().cost(), 1.0E-3f,
+        // within the search's tie-break of it — an estimate weighed 1/1024 over finds a path at most that much dearer
+        assertEquals(exhaustive.path().cost(), estimated.path().cost(), exhaustive.path().cost() / 1024 + 1.0E-3f,
                 "the cheapest path, as a search that estimates nothing finds it");
         assertTrue(estimated.path().count(NavPath.JUMP) > 0, "and it is the way over");
     }

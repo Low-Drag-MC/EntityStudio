@@ -59,6 +59,9 @@ public final class NavPathSmoother {
     private double reachedY;
     private double reachedZ;
     private float lineCost;
+    /** The lowest and highest floors the last line stood on, in sixteenths. */
+    private int lowestFloor;
+    private int highestFloor;
 
     // the cells under one swept box: their floors and headroom, row by row from its first column
     private int[] coverFloor = new int[9];
@@ -161,6 +164,14 @@ public final class NavPathSmoother {
                 || Math.abs(reachedY - path.y(to)) > 1.0E-6) {
             return false;
         }
+        // a body walking it stays on it as path following has it: not a block down into a dip between level ends,
+        // nor up over a rise (doc 50 §5.7 — a line over a dip had the body off its path half way along)
+        double low = Math.min(path.y(from), path.y(to));
+        double high = Math.max(path.y(from), path.y(to));
+        if (lowestFloor / 16.0 < low - NavPath.BELOW_SEGMENT + 1.0 / 16.0
+                || highestFloor / 16.0 > high + NavPath.ABOVE_SEGMENT - 1.0 / 16.0) {
+            return false;
+        }
         if (swim && path.kind(from) != NavPath.SWIM) {
             // going into the water is still a change of move, as it was on the path
             lineCost += filter.entering(NavQueryFilter.SWIM);
@@ -248,6 +259,8 @@ public final class NavPathSmoother {
         reachedZ = az;
         lineCost = 0f;
         lastArea = -1;
+        lowestFloor = floor;
+        highestFloor = floor;
         double px = ax;
         double pz = az;
         for (int s = 1; s <= steps; s++) {
@@ -263,6 +276,8 @@ public final class NavPathSmoother {
             // the body stands on what is under it here — not on what it swept over on its way, which may be a
             // bump it has already walked off
             floor = floorUnder(x, z, half);
+            lowestFloor = Math.min(lowestFloor, floor);
+            highestFloor = Math.max(highestFloor, floor);
             px = x;
             pz = z;
             reachedX = x;

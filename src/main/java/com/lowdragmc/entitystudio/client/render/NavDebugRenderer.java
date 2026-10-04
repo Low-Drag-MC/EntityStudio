@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebug;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugPayloads;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugView;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -45,8 +46,12 @@ import org.joml.Matrix4f;
  */
 public final class NavDebugRenderer {
 
-    /** Cells and nodes farther than this from the camera are not drawn. */
-    private static final double DRAW_DISTANCE = 64;
+    /**
+     * Cells and nodes farther than this from the camera are not drawn: as far as the farthest cells are sent. What is
+     * sent is bounded already — the cells by the radius asked for, the paths by the viewer's reach — and a camera
+     * high over a maze is farther from it than either.
+     */
+    private static final double DRAW_DISTANCE = NavDebug.MAX_RADIUS + 16;
     private static final float LIFT = 0.02f;
     private static final float INSET = 0.08f;
     /** A search's nodes sit just over the cells, and a path over both. */
