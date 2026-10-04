@@ -10,7 +10,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>The shape is worth understanding before the list: an effect is <b>a bag of modifiers and a bag
  * of components</b>. Grants a tag? A component. Refuses to apply while the target is immune? A
  * component. Removes other effects when it lands? A component. Every one of them is a small class
- * with the same five hooks, which is why a game can add a rule nobody thought of without the effect
+ * with the same six hooks, which is why a game can add a rule nobody thought of without the effect
  * type growing a field.
  *
  * <p>⚠️⚠️ <b>A component holds no runtime state.</b> Unreal's header says it in capitals
@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
  * component object is shared by every application of that effect on every body in the world. What
  * changes per application lives on {@link ActiveEffect}.
  *
- * <p>The five hooks, in the order they can fire:
+ * <p>The six hooks, in the order they can fire:
  * <ol>
  *   <li>{@link #canApply} — before anything happens. False means the application never occurred.</li>
  *   <li>{@link #onAdded} — it is on. ⚠️ Returning <b>false</b> means "on but <b>inhibited</b>", which
@@ -30,6 +30,8 @@ import org.jetbrains.annotations.Nullable;
  *       told nothing until it wakes. So what a component holds for the effect's <i>awake</i> life — a tag, a
  *       blocked ability, a granted one — goes on here and never in {@code onAdded}, which runs before anyone knows
  *       whether it will be awake.</li>
+ *   <li>{@link #onApplied} — the application landed, whatever its duration: after an instant one executed, a lasting
+ *       one went on, a stack landed — and never for one that was refused.</li>
  *   <li>{@link #onRemoved} — it is off, for any reason.</li>
  * </ol>
  */
@@ -58,6 +60,11 @@ public interface EffectComponent {
      * other effects, cancel abilities) belongs here; a rule about the effect's <i>life on the body</i>
      * (hold a tag, be inhibited) belongs there. Putting "remove other effects" in {@code onAdded} is
      * an antidote that only works if it is a lasting antidote, which is a bug a test found.
+     *
+     * <p>⚠️ After the application <b>landed</b> — an instant one executed, a lasting one on, a stack on its effect —
+     * as Unreal's comes after its container took it ({@code AbilitySystemComponent.cpp:1165}): one that was refused,
+     * a sixth hit a full stack turned away, is never told. {@code spec} is what the effect is made of then (Unreal's
+     * {@code OurCopyOfSpec}).
      */
     default void onApplied(EffectTarget target, EffectSpec spec) {
     }

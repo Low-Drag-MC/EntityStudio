@@ -8,10 +8,12 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -84,9 +86,6 @@ public class EffectDocument implements IConfigurable {
                     GameplayTagContainer.of(targetTags.explicit()).immutable());
         }
 
-        public Row copy() {
-            return new Row(toModifier());
-        }
     }
 
     /** One cue line — see {@link EffectCue}. Mutable for the same reason a {@link Row} is. */
@@ -304,9 +303,8 @@ public class EffectDocument implements IConfigurable {
      *
      * <p>This project sets tips in 596 places — colliders, anim dynamics, notifies, the ABP — and on
      * the <b>entire gameplay editor surface</b>, sixty-five rows across four documents, there were
-     * none. "Stacking Expiration Policy" and "Execute On Application" are not self-explanatory, and
-     * {@link #modifierRow}'s own javadoc even said <i>"the tips say which apply to which"</i>, which
-     * was describing code nobody had written.
+     * none. "Stacking Expiration Policy" and "Execute On Application" are not self-explanatory.
+     * {@code es_effect_editor} now asks every row of this editor named by one of our keys for its tip.
      *
      * <p>⚠️⚠️ <b>The whole key is spelled out at the call site, not composed from the row's name.</b>
      * It was composed for one commit — {@code tipped("es.effect.timing", row)} doing
@@ -423,22 +421,22 @@ public class EffectDocument implements IConfigurable {
     /**
      * The rows under the duration policy: how long, for Has Duration; the period, for anything that lasts — a scalable
      * float, as Unreal's {@code Period} is ({@code GameplayEffect.h:2267-2268}); a form Java gave it is kept, not offered —
-     * and what only a period reads, once there is one (Unreal hides both while the period is not above zero,
-     * {@code GameplayEffectDetails.cpp:54-60}; the file keeps them beside the period alone).
+     * and what only a period reads, while its number is above zero, as Unreal shows them
+     * ({@code GameplayEffectDetails.cpp:54-60}), or it is a form Java gave.
      */
-    private void timingRows(EffectDuration chosen, ConfiguratorGroup rows) {
+    private void timingRows(EffectDuration chosen, ConfiguratorGroup under) {
         if (chosen == EffectDuration.HAS_DURATION) {
-            rows.addConfigurator(MagnitudeRow.configurator("es.effect.duration_magnitude",
+            under.addConfigurator(MagnitudeRow.configurator("es.effect.duration_magnitude",
                     "es.effect.duration_magnitude.tips", () -> durationMagnitude, () -> { }, "es_effect_duration"));
         }
         if (!chosen.lasts()) {
             return;
         }
-        rows.addConfigurator(MagnitudeRow.scalableConfigurator("es.effect.period", "es.effect.period.tips",
+        under.addConfigurator(MagnitudeRow.scalableConfigurator("es.effect.period", "es.effect.period.tips",
                 () -> period, () -> { }, "es_effect_period"));
-        var periodic = new com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator(
-                () -> !period.toMagnitude().isNothing(), under -> {
-                    under.addConfigurator(tipped("es.effect.execute_on_application.tips",
+        var periodic = new ConditionalRowsConfigurator(
+                () -> period.type != MagnitudeType.SCALABLE_FLOAT || period.value > 0f, rows -> {
+                    rows.addConfigurator(tipped("es.effect.execute_on_application.tips",
                             new BooleanConfigurator("es.effect.execute_on_application",
                                     () -> executeOnApplication, value -> executeOnApplication = value, true, true)));
                     var inhibition = new SelectorConfigurator<>("es.effect.period_inhibition_policy",
@@ -446,40 +444,40 @@ public class EffectDocument implements IConfigurable {
                             value -> periodInhibitionPolicy = value == null ? PeriodInhibitionPolicy.NEVER_RESET : value,
                             PeriodInhibitionPolicy.NEVER_RESET, true,
                             List.of(PeriodInhibitionPolicy.values()), EnumAccessor::getEnumDisplayKey);
-                    under.addConfigurator(tipped("es.effect.period_inhibition_policy.tips", inhibition));
+                    rows.addConfigurator(tipped("es.effect.period_inhibition_policy.tips", inhibition));
                 });
         periodic.setId("es_effect_periodic_rows");
-        rows.addConfigurator(periodic);
+        under.addConfigurator(periodic);
     }
 
-    /** The rows under a stacking type other than none: the limit, the three policies, the overflow, the count. */
-    private void stackingRows(Stacking.Type chosen, ConfiguratorGroup rows) {
+    /** The rows under a stacking type other than none: the limit, the three policies, the count, the overflow. */
+    private void stackingRows(Stacking.Type chosen, ConfiguratorGroup under) {
         if (chosen == Stacking.Type.NONE) {
             return;
         }
-        rows.addConfigurator(tipped("es.effect.stack_limit.tips",
+        under.addConfigurator(tipped("es.effect.stack_limit.tips",
                 new NumberConfigurator("es.effect.stack_limit",
                         () -> stackLimit, value -> stackLimit = Math.max(0, value.intValue()), 0, true)));
-        rows.addConfigurator(tipped("es.effect.stack_duration.tips",
+        under.addConfigurator(tipped("es.effect.stack_duration.tips",
                 new SelectorConfigurator<>("es.effect.stack_duration",
                         () -> stackDuration,
                         value -> stackDuration = value == null
                                 ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : value,
                         Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, true,
                         List.of(Stacking.DurationPolicy.values()), EnumAccessor::getEnumDisplayKey)));
-        rows.addConfigurator(tipped("es.effect.stack_period.tips",
+        under.addConfigurator(tipped("es.effect.stack_period.tips",
                 new SelectorConfigurator<>("es.effect.stack_period",
                         () -> stackPeriod,
                         value -> stackPeriod = value == null ? Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION : value,
                         Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION, true,
                         List.of(Stacking.PeriodPolicy.values()), EnumAccessor::getEnumDisplayKey)));
-        rows.addConfigurator(tipped("es.effect.stack_expiration.tips",
+        under.addConfigurator(tipped("es.effect.stack_expiration.tips",
                 new SelectorConfigurator<>("es.effect.stack_expiration",
                         () -> stackExpiration,
                         value -> stackExpiration = value == null ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : value,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK, true,
                         List.of(Stacking.ExpirationPolicy.values()), EnumAccessor::getEnumDisplayKey)));
-        rows.addConfigurator(tipped("es.effect.factor_in_stack_count.tips",
+        under.addConfigurator(tipped("es.effect.factor_in_stack_count.tips",
                 new BooleanConfigurator("es.effect.factor_in_stack_count",
                         () -> factorInStackCount, value -> factorInStackCount = value, true, true)));
         // Unreal's Overflow category: what an application past the limit sets off, whether it is turned away, and
@@ -492,14 +490,13 @@ public class EffectDocument implements IConfigurable {
                 new BooleanConfigurator("es.effect.deny_overflow",
                         () -> denyOverflowApplication, value -> denyOverflowApplication = value, false, true)));
         // only under Deny, which it is read with — Unreal's EditCondition (GameplayEffect.h:2309)
-        var clear = new com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator(
-                () -> denyOverflowApplication, under -> under.addConfigurator(tipped(
-                        "es.effect.clear_stack_on_overflow.tips", new BooleanConfigurator(
-                                "es.effect.clear_stack_on_overflow", () -> clearStackOnOverflow,
-                                value -> clearStackOnOverflow = value, false, true))));
+        var clear = new ConditionalRowsConfigurator(() -> denyOverflowApplication, rows -> rows.addConfigurator(tipped(
+                "es.effect.clear_stack_on_overflow.tips", new BooleanConfigurator(
+                        "es.effect.clear_stack_on_overflow", () -> clearStackOnOverflow,
+                        value -> clearStackOnOverflow = value, false, true))));
         clear.setId("es_effect_clear_rows");
         overflow.addConfigurators(clear);
-        rows.addConfigurator(overflow);
+        under.addConfigurator(overflow);
     }
 
     /** One cue's row: its tags, the attribute its raw magnitude reads, and the level range. */

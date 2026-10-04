@@ -266,9 +266,10 @@ public final class EffectSpec {
 
     /**
      * The applier's tags and what this application says about itself — Unreal's
-     * {@code CapturedSourceTags.GetAggregatedTags()}: the actor's, and the spec's own, which are the effect's asset
-     * tags and this application's ({@code GameplayEffect.cpp:1705}, {@code :1966-1976}). What a source tag requirement
-     * is asked of.
+     * {@code CapturedSourceTags.GetAggregatedTags()}: the actor's, and the spec's own ({@link #specTags}: the effect's
+     * asset tags, this application's, and what it carries from an effect that applied it — {@code GameplayEffect.cpp:1705},
+     * {@code :1966-1976}, {@code :1748}). What a formula is handed as the source's tags, and here a modifier's source tag
+     * requirement too (see {@code ActiveEffects.sourceTags}).
      */
     public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer aggregatedSourceTags() {
         var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
@@ -298,7 +299,7 @@ public final class EffectSpec {
     /**
      * Carries over what an effect applied <b>on behalf of</b> {@code original} inherits from it — Unreal's
      * {@code InitializeFromLinkedSpec} ({@code GameplayEffect.cpp:1738-1759}), the way it builds an overflow effect
-     * ({@code :3713-3715}) and an effect a removal brings ({@code AdditionalEffectsGameplayEffectComponent.cpp:111}):
+     * ({@code :3716}) and an effect a removal brings ({@code AdditionalEffectsGameplayEffectComponent.cpp:111}):
      * <ul>
      *   <li>the original's spec tags, less its own asset tags — what was said about the blow carries on to what the
      *       blow sets off, and what the original effect <i>was</i> does not;</li>

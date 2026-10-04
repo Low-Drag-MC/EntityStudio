@@ -43,7 +43,8 @@ import java.util.Locale;
  *                          rather than a number, so a buff can last longer at a higher level or by
  *                          the caller's say-so
  * @param period            seconds between executions; {@code 0} for an effect that does not tick
- * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b>. Unreal's
+ * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b> — and, when a new stack
+ *                          starts its period over, once on the next tick. Unreal's
  *                          {@code bExecutePeriodicEffectOnApplication}: a damage-over-time that does
  *                          nothing for its first second feels broken, and one that does feels right
  * @param periodInhibitionPolicy what a periodic effect's clock does when it stops being inhibited — Unreal's
@@ -59,13 +60,14 @@ import java.util.Locale;
  * @param stackPeriod       what a new stack does to the tick — ⚠️ reset by default, as Unreal's
  *                          {@code StackPeriodResetPolicy} is ({@code GameplayEffect.cpp:193})
  * @param stackExpiration   what happens when the clock runs out
- * @param overflowEffects   ⚠️ applied when a stack arrives at the limit — the "and at five stacks it
- *                          detonates" shape
- * @param denyOverflowApplication whether hitting the limit refuses the application outright
- * @param clearStackOnOverflow whether a refused application at the limit also takes the whole stack off —
- *                          Unreal's {@code bClearStackOnOverflow}, read only with
- *                          {@code denyOverflowApplication} ({@code GameplayEffect.cpp:3722-3725}): "five stacks
- *                          and it bursts", the burst being an overflow effect
+ * @param overflowEffects   ⚠️ applied when an application would take the stack past its limit — the "and the
+ *                          hit after five stacks detonates" shape — linked to that application
+ * @param denyOverflowApplication whether such an application is turned away: at the limit it lands nothing, and
+ *                          short of it only the stacks that fit — Unreal 5.8's {@code ApplyRemainingStacksWhenOverflow}
+ * @param clearStackOnOverflow whether an overflowing application also takes the whole stack off — Unreal's
+ *                          {@code bClearStackOnOverflow}, read only with {@code denyOverflowApplication}
+ *                          ({@code GameplayEffect.cpp:3721-3727}): "five stacks and it bursts", the burst being an
+ *                          overflow effect
  * @param factorInStackCount ⚠️ whether the stack count scales this effect's modifiers — Unreal's
  *                          {@code bFactorInStackCount}, <b>on by default there and here</b>. Off is
  *                          for an effect whose stacks mean something other than "more of it": five

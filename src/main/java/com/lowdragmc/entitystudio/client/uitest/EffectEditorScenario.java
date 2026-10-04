@@ -3,11 +3,20 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadoutConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
@@ -20,7 +29,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -32,27 +45,23 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The effect editor's two things an author actually clicks</b> — and both were broken when one
- * did (doc 33 §14).
+ * <b>The effect editor, through its rows</b> — what an author clicks, types and drops, held to what the document
+ * <b>builds</b> (doc 33 §14, §24–§26, §33.6).
  *
- * <ol>
- *   <li><b>Add on a tag row did nothing.</b> The modifier's {@code Only When} source and target tag
- *       lists are the same widget the ability's Details uses, and a blank row could not survive the
- *       refresh after it — so the button appeared dead.</li>
- *   <li><b>An attribute an author declared themselves was not in the dropdown.</b> The picker listed
- *       {@code AttributeSets.allAttributeIds()}, which is the <b>Java registry</b> — so an
- *       {@code es_attribute_set} asset worked at runtime and was invisible at edit time, which is
- *       the worst possible split: the feature is real and the only place it does not exist is the
- *       one place you would look.</li>
- * </ol>
- *
- * <p>Both had no coverage at all, which is how they shipped. This is that coverage.
+ * <p>It started as the coverage of two defects nothing had covered: Add on a tag row did nothing (a blank row could not
+ * survive the refresh after it), and an attribute an author declared in an {@code es_attribute_set} was not in the
+ * picker (it listed the Java registry alone). It now walks every kind of row the editor has: the magnitude forms and
+ * their level curves, the timing and stacking rows that appear and go with the choices above them, the overflow, the
+ * executions and their scoped modifiers, the components by kind, the ability grants — and asks every row named by one
+ * of our keys for its tip.
  */
 @LDLRegisterClient(name = "es_effect_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -73,6 +82,8 @@ public class EffectEditorScenario implements UIScenario {
     private static final String ABILITY_PATH = "es.effect.ability_path";
     /** Where the scenario's own effect was written — what its overflow row is given by a drop. */
     private static final String EFFECT_PATH = "es.effect.effect_path";
+    /** What the modifier's Set By Caller row is given — nobody declared it, so the picker offers it as typed. */
+    private static final String CALLER_TAG = "data.scenario.amount";
 
     @Override
     public void define(ScenarioBuilder s) {
@@ -144,7 +155,7 @@ public class EffectEditorScenario implements UIScenario {
         // shows, and it is not there until the form is chosen
         s.check("a scalable float shows no Set By Caller row", ctx -> setByCallerPickers(ctx).isEmpty());
         s.step("make the modifier Set By Caller", ctx -> selectorById(ctx, "es_effect_modifier_type")
-                .selector.setSelected(com.lowdragmc.entitystudio.core.effects.MagnitudeType.SET_BY_CALLER));
+                .selector.setSelected(MagnitudeType.SET_BY_CALLER));
         s.settleMs(300).step("bring its tag row on screen", ctx -> EsUiTest.scrollToShow(setByCallerPicker(ctx)))
                 .settleMs(300);
         EsUiTest.clickPoint(s, "open its Set By Caller tag picker", ctx -> visiblePoint(ctx, "the tag field",
@@ -154,12 +165,12 @@ public class EffectEditorScenario implements UIScenario {
                 .settleMs(300);
         EsUiTest.doubleClick(s, "choose it", EsUiTest.at("#es_tag_found_" + CALLER_TAG.replace('.', '_')));
         s.settleMs(300).check("the modifier reads its number under that tag", ctx -> {
-            var tag = com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CALLER_TAG);
+            var tag = GameplayTag.of(CALLER_TAG);
             var magnitude = document(ctx).toDef("estest:scenario").modifiers().getFirst().magnitude();
             ctx.log("row tag: " + firstRow(ctx).magnitude.dataTag + ", built: " + magnitude.type() + " "
                     + magnitude.dataTag());
             return firstRow(ctx).magnitude.dataTag == tag && magnitude.dataTag() == tag
-                    && magnitude.type() == com.lowdragmc.entitystudio.core.effects.MagnitudeType.SET_BY_CALLER;
+                    && magnitude.type() == MagnitudeType.SET_BY_CALLER;
         });
 
         // ---- ⚠️ an attribute set dropped on the field ----
@@ -250,23 +261,22 @@ public class EffectEditorScenario implements UIScenario {
         press(s, "press + on the scoped modifiers", "es_effect_scoped_add");
         s.settleMs(300);
         s.step("make its number Set By Caller", ctx -> selectorById(ctx, "es_effect_scoped_type")
-                .selector.setSelected(com.lowdragmc.entitystudio.core.effects.MagnitudeType.SET_BY_CALLER));
+                .selector.setSelected(MagnitudeType.SET_BY_CALLER));
         s.settleMs(300);
         s.check("the scoped modifier it builds reads its number from the caller", ctx -> {
             var scoped = document(ctx).toDef("estest:scenario").executions().getFirst().scopedModifiers();
             ctx.log("scoped built: " + scoped);
             // a row with no attribute and no name is skipped by the runtime, not by the asset: the asset keeps it
-            return scoped.size() == 1 && scoped.getFirst().magnitude().type()
-                    == com.lowdragmc.entitystudio.core.effects.MagnitudeType.SET_BY_CALLER;
+            return scoped.size() == 1 && scoped.getFirst().magnitude().type() == MagnitudeType.SET_BY_CALLER;
         });
         // what a scoped modifier is matched to the formula's capture by — how the attribute is read, and when
         // (ExecutionContext.keyOf) — through its own two rows
         s.step("read its attribute as a base value, snapshotted", ctx -> {
             var scoped = listWithAdd(ctx, "es_effect_scoped_add");
-            var calculation = selectorIn(scoped, com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.class);
+            var calculation = selectorIn(scoped, AttributeCapture.Calculation.class);
             ctx.require("the scoped modifier has a Capture Value row", calculation != null);
-            calculation.selector.setSelected(com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.BASE_VALUE);
-            var snapshot = booleanIn(scoped, "es.effect.snapshot");
+            calculation.selector.setSelected(AttributeCapture.Calculation.BASE_VALUE);
+            var snapshot = rowIn(scoped, BooleanConfigurator.class, "es.effect.snapshot");
             ctx.require("and a Snapshot row", snapshot != null);
             snapshot.toggle.setOn(true, true);
         });
@@ -275,8 +285,7 @@ public class EffectEditorScenario implements UIScenario {
             var capture = document(ctx).toDef("estest:scenario").executions().getFirst().scopedModifiers().getFirst()
                     .capture();
             ctx.log("scoped capture built: " + capture);
-            return capture.calculation() == com.lowdragmc.entitystudio.core.effects.AttributeCapture.Calculation.BASE_VALUE
-                    && capture.snapshot();
+            return capture.calculation() == AttributeCapture.Calculation.BASE_VALUE && capture.snapshot();
         });
         s.step("open its conditional effects", ctx -> {
             var list = listWithAdd(ctx, "es_effect_conditional_add");
@@ -296,19 +305,20 @@ public class EffectEditorScenario implements UIScenario {
         s.settleMs(300);
         // the period is a scalable float, as Unreal's is (GameplayEffect.h:2267-2268): a number and its level curve, no form
         s.check("now it has a duration magnitude, and a period that is a scalable float", ctx ->
-                hasSelector(ctx, "es_effect_duration_type") && !hasSelector(ctx, "es_effect_period_type")
-                        && EsUiTest.descendantsWithIdPrefix(view(ctx), "es_effect_period_scalable").size() == 1);
+                !selectorsById(ctx, "es_effect_duration_type").isEmpty()
+                        && selectorsById(ctx, "es_effect_period_type").isEmpty() && periodRows(ctx) != null);
         // ⚠️ what only a period reads is not drawn while there is none — Unreal hides both (GameplayEffectDetails.cpp:54-60)
         s.check("with no period, neither Execute On Application nor the inhibition policy", ctx ->
-                policyRow(ctx) == null && booleanIn(view(ctx), "es.effect.execute_on_application") == null);
+                periodOnlyRows(ctx).isEmpty());
         // ⭐ typed into the row, not written into the document: the number's own writer is what is under test
-        s.step("type a period of one second", ctx -> numberIn(ctx,
-                EsUiTest.descendantsWithIdPrefix(view(ctx), "es_effect_period_scalable").getFirst(),
-                "es.effect.period").textField.setText("1", true));
+        s.step("type a period of one second", ctx -> typePeriod(ctx, "1"));
         s.settleMs(300);
         // ---- Unreal's PeriodicInhibitionPolicy, next to the period it is about ----
-        s.check("given a period, the timing group offers both", ctx ->
-                policyRow(ctx) != null && booleanIn(view(ctx), "es.effect.execute_on_application") != null);
+        s.check("given a period, the timing group draws both", ctx -> {
+            var rows = periodOnlyRows(ctx);
+            ctx.log("period-only rows: " + rows.size() + ", heights " + rows.stream().map(UIElement::getSizeHeight).toList());
+            return rows.size() == 2 && rows.stream().allMatch(row -> row.getSizeHeight() > 0);
+        });
         s.step("choose Reset Period in it", ctx ->
                 policyRow(ctx).selector.setValue(PeriodInhibitionPolicy.RESET_PERIOD, true));
         s.settleMs(200);
@@ -317,8 +327,43 @@ public class EffectEditorScenario implements UIScenario {
             ctx.log("period built: " + built.period() + ", inhibition policy " + built.periodInhibitionPolicy());
             return built.period().value() == 1f && built.periodInhibitionPolicy() == PeriodInhibitionPolicy.RESET_PERIOD;
         });
-        s.step("type a duration of seven seconds", ctx -> numberIn(ctx, selectorById(ctx, "es_effect_duration_type"),
-                "es.effect.magnitude").textField.setText("7", true));
+        // and back: typed to nothing, the two go — and what they held is held, as Unreal's EditConditionHides holds it
+        s.step("type the period back to nothing", ctx -> typePeriod(ctx, "0"));
+        s.settleMs(300);
+        s.check("with the period nothing again, both rows go", ctx -> periodOnlyRows(ctx).isEmpty());
+        s.step("and type one second again", ctx -> typePeriod(ctx, "1"));
+        s.settleMs(300);
+        s.check("they come back, the policy still Reset Period", ctx -> {
+            var policy = policyRow(ctx);
+            return periodOnlyRows(ctx).size() == 2 && policy != null
+                    && policy.getValue() == PeriodInhibitionPolicy.RESET_PERIOD;
+        });
+        // ---- a period in a form Java gave it: said so, kept, and a scalable float as soon as one is typed ----
+        s.step("give the period a Set By Caller form, as Java would", ctx -> document(ctx).period().type =
+                MagnitudeType.SET_BY_CALLER);
+        s.settleMs(300);
+        s.check("the period names the form it was given", ctx -> {
+            var given = rowIn(periodRows(ctx), ReadoutConfigurator.class, "es.effect.magnitude_kept_form");
+            String words = Component.translatable(EnumAccessor.getEnumDisplayKey(MagnitudeType.SET_BY_CALLER))
+                    .getString();
+            String shown = given == null ? null : EsUiTest.textOf(given.value).trim();
+            ctx.log("the period says it is given as '" + shown + "'");
+            return words.equals(shown);
+        });
+        s.step("type a period of two seconds", ctx -> typePeriod(ctx, "2"));
+        s.settleMs(300);
+        s.check("typing made it a scalable float of two, and the note went", ctx -> {
+            var period = document(ctx).period();
+            return period.type == MagnitudeType.SCALABLE_FLOAT
+                    && period.value == 2f
+                    && rowIn(periodRows(ctx), ReadoutConfigurator.class, "es.effect.magnitude_kept_form") == null;
+        });
+        s.step("type a duration of seven seconds", ctx -> {
+            var number = rowIn(selectorById(ctx, "es_effect_duration_type"), NumberConfigurator.class,
+                    "es.effect.magnitude");
+            ctx.require("the duration has a number row", number != null);
+            number.textField.setText("7", true);
+        });
         s.settleMs(200);
         s.check("the effect it builds lasts seven seconds", ctx -> {
             var duration = document(ctx).toDef("estest:scenario").durationMagnitude();
@@ -367,7 +412,7 @@ public class EffectEditorScenario implements UIScenario {
         });
         s.settleMs(300);
         s.step("type an application query", ctx -> {
-            var query = queryIn(ctx, "es.effect.application_query");
+            var query = rowIn(view(ctx), GameplayTagQueryConfigurator.class, "es.effect.application_query");
             ctx.require("the requirement has an Application Query row", query != null);
             query.textField.setText("any(" + CALLER_TAG + ")", true);
         });
@@ -381,8 +426,7 @@ public class EffectEditorScenario implements UIScenario {
             if (built.size() != 1) {
                 return false;
             }
-            var tag = com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.of(
-                    com.lowdragmc.entitystudio.core.tags.GameplayTag.of(CALLER_TAG));
+            var tag = GameplayTagContainer.of(GameplayTag.of(CALLER_TAG));
             var requirement = built.getFirst();
             return requirement.application() != null && requirement.application().query().matches(tag)
                     && (requirement.ongoing() == null || requirement.ongoing().query().isEmpty());
@@ -398,103 +442,101 @@ public class EffectEditorScenario implements UIScenario {
         s.screenshot("80_requirements");
     }
 
+    /** What the tip pass saw, between its two steps: every key asked, and the ones whose row showed no tip. */
+    private static final String TIPS_ASKED = "es.effect.tips_asked";
+    private static final String TIPS_MISSING = "es.effect.tips_missing";
+
     /**
      * ⚠️⚠️ <b>Every row the effect editor draws under one of our names shows a tip</b> — asked of the widgets, with every
-     * group open and every kind of row on screen at least once. One row's tip was the only one asserted, and nine rows
-     * the review found untipped had keys sitting in both lang files.
+     * kind of row drawn at least once: a cue row, the second modifier through all four forms (with a Set By Caller name a
+     * Java author gave), the second component through every kind. One row's tip was the only one asserted, and nine
+     * rows the review found untipped had keys sitting in both lang files.
      */
     private static void everyRowIsTipped(ScenarioBuilder s) {
-        s.check("every row with one of our names shows a tip", ctx -> {
-            List<com.lowdragmc.lowdraglib2.configurator.ui.Configurator> rows = new ArrayList<>();
-            collect(view(ctx), com.lowdragmc.lowdraglib2.configurator.ui.Configurator.class, rows);
-            List<String> untipped = new ArrayList<>();
-            int asked = 0;
-            for (var row : rows) {
-                String key = labelKey(row);
-                if (key == null || !key.startsWith("es.")) {
-                    continue;
-                }
-                asked++;
-                if (!row.tip.isDisplayed()) {
-                    untipped.add(key);
-                }
-            }
-            ctx.log(asked + " rows asked, untipped: " + untipped);
-            return asked > 60 && untipped.isEmpty();
+        s.step("open the cues", ctx -> {
+            var cues = rowIn(view(ctx), ConfiguratorGroup.class, "es.effect.cues_group");
+            ctx.require("the Details pane has a cues group", cues != null);
+            cues.setCollapse(false);
         });
+        s.settleMs(200);
+        press(s, "press + on the cues", "es_effect_cue_add");
+        s.settleMs(300);
+        // ⚠️ each choice rebuilds its rows as it is made (ConfiguratorSelectorConfigurator.reloadContainer), so the rows
+        // of every form and every kind are on the pane in turn, within the one step
+        s.step("draw every form and every kind, and ask each row for its tip", ctx -> {
+            java.util.Set<String> asked = new java.util.TreeSet<>();
+            java.util.Set<String> missing = new java.util.TreeSet<>();
+            askTips(ctx, asked, missing);
+            document(ctx).rows().getLast().magnitude.dataName = "legacy_amount";
+            var form = selectorsById(ctx, "es_effect_modifier_type").getLast();
+            for (MagnitudeType type : MagnitudeType.values()) {
+                form.selector.setSelected(type);
+                askTips(ctx, asked, missing);
+            }
+            var kind = kindRows(ctx).getLast();
+            for (String each : EffectComponentRow.KINDS) {
+                kind.selector.setSelected(each);
+                askTips(ctx, asked, missing);
+            }
+            ctx.put(TIPS_ASKED, asked);
+            ctx.put(TIPS_MISSING, missing);
+        });
+        s.check("every row with one of our names shows a tip", ctx -> {
+            java.util.Set<String> asked = ctx.get(TIPS_ASKED);
+            java.util.Set<String> missing = ctx.get(TIPS_MISSING);
+            ctx.log(asked.size() + " keys asked, untipped: " + missing);
+            // the rows only some forms and kinds draw were among them — or this asked nothing new
+            List<String> drawnInTurn = List.of("es.effect.coefficient", "es.effect.capture_attribute",
+                    "es.effect.capture_side", "es.effect.capture_calculation", "es.effect.pre_add", "es.effect.post_add",
+                    "es.effect.custom_calculation", "es.effect.set_by_caller_name", "es.effect.cue_tags",
+                    "es.effect.cue_min_level", "es.effect.component_tags", "es.effect.component_query",
+                    "es.effect.chance", "es.effect.component_refs", "es.effect.component_refs_removal",
+                    "es.effect.component_text", "es.effect.component_description", "es.effect.component_icon",
+                    "es.effect.amplifier", "es.effect.ability_grants", "es.effect.removal_query");
+            List<String> notDrawn = drawnInTurn.stream().filter(key -> !asked.contains(key)).toList();
+            ctx.log("never drawn: " + notDrawn);
+            return missing.isEmpty() && notDrawn.isEmpty();
+        });
+    }
+
+    /** Asks every row on the pane named by one of our keys whether it shows a tip. */
+    private static void askTips(TestContext ctx, java.util.Set<String> asked, java.util.Set<String> missing) {
+        List<Configurator> rows = new ArrayList<>();
+        collect(view(ctx), Configurator.class, rows);
+        for (var row : rows) {
+            String key = labelKey(row);
+            if (key == null || !key.startsWith("es.")) {
+                continue;
+            }
+            asked.add(key);
+            if (!row.tip.isDisplayed()) {
+                missing.add(key);
+            }
+        }
     }
 
     /** The lang key a row's name is, or null for a row named by a plain string. */
     @Nullable
-    private static String labelKey(com.lowdragmc.lowdraglib2.configurator.ui.Configurator row) {
-        return row.label.getText().getContents()
-                instanceof net.minecraft.network.chat.contents.TranslatableContents translatable
+    private static String labelKey(Configurator row) {
+        return row.label.getText().getContents() instanceof TranslatableContents translatable
                 ? translatable.getKey() : null;
     }
 
-    /** Every component's kind row, top to bottom. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator<String>> kindRows(
-            TestContext ctx) {
-        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator> found = new ArrayList<>();
-        collect(view(ctx), com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator.class, found);
-        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator<String>> kinds =
-                new ArrayList<>();
-        for (var row : found) {
-            if ("es_effect_component_kind".equals(row.selector.getId())) {
-                kinds.add(row);
-            }
+    /** Every row of {@code type} under {@code root} named {@code key}, top to bottom. */
+    private static <T extends Configurator> List<T> rowsIn(@Nullable UIElement root, Class<T> type, String key) {
+        List<T> found = new ArrayList<>();
+        if (root != null) {
+            collect(root, type, found);
         }
-        return kinds;
+        found.removeIf(row -> !key.equals(labelKey(row)));
+        return found;
     }
 
-    /** The tag query row named {@code key}. */
+    /** The first row of {@code type} under {@code root} named {@code key}, or null. */
     @Nullable
-    private static com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator queryIn(
-            TestContext ctx, String key) {
-        List<com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator> found =
-                new ArrayList<>();
-        collect(view(ctx), com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator.class,
-                found);
-        for (var row : found) {
-            if (key.equals(labelKey(row))) {
-                return row;
-            }
-        }
-        return null;
-    }
-
-    /** The first checkbox row named {@code key} under {@code root}, or null. */
-    @Nullable
-    private static com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator booleanIn(@Nullable UIElement root,
-                                                                                          String key) {
-        if (root == null) {
-            return null;
-        }
-        List<com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator> found = new ArrayList<>();
-        collect(root, com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator.class, found);
-        for (var row : found) {
-            if (key.equals(labelKey(row))) {
-                return row;
-            }
-        }
-        return null;
-    }
-
-    /** The first number row named {@code key} under {@code root} — required to be there. */
-    private static com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator numberIn(TestContext ctx,
-                                                                                        @Nullable UIElement root,
-                                                                                        String key) {
-        ctx.require("there is somewhere to look for the " + key + " row", root != null);
-        List<com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator> found = new ArrayList<>();
-        collect(root, com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator.class, found);
-        for (var row : found) {
-            if (key.equals(labelKey(row))) {
-                return row;
-            }
-        }
-        ctx.require("there is a " + key + " row", false);
-        return null;
+    private static <T extends Configurator> T rowIn(@Nullable UIElement root, Class<T> type, String key) {
+        List<T> found = rowsIn(root, type, key);
+        return found.isEmpty() ? null : found.getFirst();
     }
 
     /** The first selector row under {@code root} whose value is a {@code type}, or null. */
@@ -514,6 +556,74 @@ public class EffectEditorScenario implements UIScenario {
         return null;
     }
 
+    /** Every selector row whose dropdown is called {@code id} — a magnitude's form, a kind, a policy — top to bottom. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static <T> List<ConfiguratorSelectorConfigurator<T>> selectorsById(TestContext ctx, String id) {
+        List<ConfiguratorSelectorConfigurator> found = new ArrayList<>();
+        collect(view(ctx), ConfiguratorSelectorConfigurator.class, found);
+        List<ConfiguratorSelectorConfigurator<T>> named = new ArrayList<>();
+        for (var row : found) {
+            if (id.equals(row.selector.getId())) {
+                named.add(row);
+            }
+        }
+        return named;
+    }
+
+    /** The first selector row whose dropdown is called {@code id} — required to be there. */
+    private static <T> ConfiguratorSelectorConfigurator<T> selectorById(TestContext ctx, String id) {
+        List<ConfiguratorSelectorConfigurator<T>> found = selectorsById(ctx, id);
+        ctx.require("the Details pane has a " + id + " row", !found.isEmpty());
+        return found.getFirst();
+    }
+
+    /** Every component's kind row, top to bottom. */
+    private static List<ConfiguratorSelectorConfigurator<String>> kindRows(TestContext ctx) {
+        return selectorsById(ctx, "es_effect_component_kind");
+    }
+
+    /** The first component's kind row, or null. */
+    @Nullable
+    private static ConfiguratorSelectorConfigurator<String> kindRow(TestContext ctx) {
+        var kinds = kindRows(ctx);
+        return kinds.isEmpty() ? null : kinds.getFirst();
+    }
+
+    /** The one element whose id starts with {@code id}, or null. */
+    @Nullable
+    private static UIElement byId(TestContext ctx, String id) {
+        var found = EsUiTest.descendantsWithIdPrefix(view(ctx), id);
+        return found.size() == 1 ? found.getFirst() : null;
+    }
+
+    /** The period's rows — its number, its level curve, and what says the form a Java author gave it. */
+    @Nullable
+    private static UIElement periodRows(TestContext ctx) {
+        return byId(ctx, "es_effect_period_scalable");
+    }
+
+    /** What only a period reads — Execute On Application, and the inhibition policy — as the pane draws them now. */
+    private static List<Configurator> periodOnlyRows(TestContext ctx) {
+        UIElement group = byId(ctx, "es_effect_periodic_rows");
+        List<Configurator> rows = new ArrayList<>(rowsIn(group, BooleanConfigurator.class,
+                "es.effect.execute_on_application"));
+        rows.addAll(rowsIn(group, SelectorConfigurator.class, "es.effect.period_inhibition_policy"));
+        return rows;
+    }
+
+    /** The inhibition policy's row, or null while there is no period to draw it under. */
+    @Nullable
+    private static SelectorConfigurator<PeriodInhibitionPolicy> policyRow(TestContext ctx) {
+        return selectorIn(byId(ctx, "es_effect_periodic_rows"), PeriodInhibitionPolicy.class);
+    }
+
+    /** Types {@code text} into the period's number, as a keystroke commits it. */
+    private static void typePeriod(TestContext ctx, String text) {
+        var number = rowIn(periodRows(ctx), NumberConfigurator.class, "es.effect.period");
+        ctx.require("the period has a number row", number != null);
+        number.textField.setText(text, true);
+    }
+
     /**
      * <b>A scalable float's level curve, by its + button</b> — the duration's, which is a scalable float until somebody
      * says otherwise. ⚠️ What the effect BUILDS is asserted, not the rows: a key list that showed a row and never wrote
@@ -523,9 +633,9 @@ public class EffectEditorScenario implements UIScenario {
         s.check("the duration does not scale with level to begin with",
                 ctx -> document(ctx).toDef("estest:scenario").durationMagnitude().curve() == null);
         s.step("open the duration's level curve", ctx -> {
-            var found = EsUiTest.descendantsWithIdPrefix(view(ctx), "es_effect_duration_level_curve");
-            ctx.require("the duration has a level curve group", found.size() == 1);
-            ((ConfiguratorGroup) found.getFirst()).setCollapse(false);
+            var group = byId(ctx, "es_effect_duration_level_curve");
+            ctx.require("the duration has a level curve group", group != null);
+            ((ConfiguratorGroup) group).setCollapse(false);
         });
         s.settleMs(200);
         press(s, "press + on its keys", "es_effect_duration_curve_add");
@@ -551,48 +661,22 @@ public class EffectEditorScenario implements UIScenario {
         // ⚠️ a cubic key has two tangents the others do not: picking Cubic has to redraw the keys with them
         s.check("a linear curve's keys have no tangent rows", ctx -> tangentRows(ctx) == 0);
         s.step("make the duration's curve cubic", ctx -> {
-            var interp = interpolationOf(ctx, "es_effect_duration_level_curve");
+            var interp = selectorIn(byId(ctx, "es_effect_duration_level_curve"), Interpolation.class);
             ctx.require("the curve has an interpolation row", interp != null);
-            interp.selector.setSelected(com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC);
+            interp.selector.setSelected(Interpolation.CUBIC);
         });
         s.settleMs(300);
         s.check("each key now has both tangents, and the curve it builds is cubic", ctx -> {
             var curve = document(ctx).toDef("estest:scenario").durationMagnitude().curve();
             ctx.log("tangent rows: " + tangentRows(ctx) + ", curve: " + (curve == null ? "none" : curve.interp()));
-            return tangentRows(ctx) == 4 && curve != null
-                    && curve.interp() == com.lowdragmc.entitystudio.core.clip.Interpolation.CUBIC;
+            return tangentRows(ctx) == 4 && curve != null && curve.interp() == Interpolation.CUBIC;
         });
     }
 
     /** How many tangent rows the Details pane draws. */
     private static int tangentRows(TestContext ctx) {
-        String in = net.minecraft.network.chat.Component.translatable("es.effect.curve_in_tangent").getString();
-        String out = net.minecraft.network.chat.Component.translatable("es.effect.curve_out_tangent").getString();
-        List<com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator> found = new ArrayList<>();
-        collect(view(ctx), com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator.class, found);
-        int count = 0;
-        for (var row : found) {
-            String label = row.label.getText().getString();
-            if (label.equals(in) || label.equals(out)) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    /** The interpolation row inside the level curve group {@code groupId}. */
-    @Nullable
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator<
-            com.lowdragmc.entitystudio.core.clip.Interpolation> interpolationOf(TestContext ctx, String groupId) {
-        var groups = EsUiTest.descendantsWithIdPrefix(view(ctx), groupId);
-        if (groups.size() != 1) {
-            return null;
-        }
-        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator> found = new ArrayList<>();
-        collect(groups.getFirst(), com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator.class,
-                found);
-        return found.isEmpty() ? null : found.getFirst();
+        return rowsIn(view(ctx), NumberConfigurator.class, "es.effect.curve_in_tangent").size()
+                + rowsIn(view(ctx), NumberConfigurator.class, "es.effect.curve_out_tangent").size();
     }
 
     /**
@@ -604,15 +688,15 @@ public class EffectEditorScenario implements UIScenario {
         s.check("an effect that does not stack shows no overflow", ctx ->
                 EsUiTest.descendantsWithIdPrefix(view(ctx), "es_effect_overflow_add").isEmpty());
         s.step("make it stack", ctx -> selectorById(ctx, "es_effect_stacking_type")
-                .selector.setSelected(com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET));
+                .selector.setSelected(Stacking.Type.AGGREGATE_BY_TARGET));
         s.settleMs(300);
         // ⚠️ Both groups, outer first: a + inside a folded group has no layout, and the point worked out for it is the
         // pane's edge — where the Stacking header's own fold toggle is, so the press opened the group and added nothing
         s.step("open the stacking and its overflow", ctx -> {
             for (String id : List.of("es_effect_stacking_group", "es_effect_overflow_group")) {
-                var found = EsUiTest.descendantsWithIdPrefix(view(ctx), id);
-                ctx.require("the Details pane has a " + id, found.size() == 1);
-                ((ConfiguratorGroup) found.getFirst()).setCollapse(false);
+                var group = byId(ctx, id);
+                ctx.require("the Details pane has a " + id, group != null);
+                ((ConfiguratorGroup) group).setCollapse(false);
             }
             ctx.require("the overflow has an effect list", listWithAdd(ctx, "es_effect_overflow_add") != null);
         });
@@ -632,8 +716,7 @@ public class EffectEditorScenario implements UIScenario {
             String path = ctx.<IResourcePath>get(EFFECT_PATH).getPathWithType();
             var built = document(ctx).toDef("estest:scenario");
             ctx.log("overflow built: " + built.overflowEffects() + ", stacking " + built.stacking());
-            return built.overflowEffects().equals(List.of(path))
-                    && built.stacking() == com.lowdragmc.entitystudio.core.effects.Stacking.Type.AGGREGATE_BY_TARGET;
+            return built.overflowEffects().equals(List.of(path)) && built.stacking() == Stacking.Type.AGGREGATE_BY_TARGET;
         });
         // ⚠️ what the list holds, not what is saved of it — a blank row the save drops would hide one written twice
         s.check("the list holds that effect alone", ctx ->
@@ -641,25 +724,45 @@ public class EffectEditorScenario implements UIScenario {
         s.screenshot("56_overflow");
 
         // ---- Clear Stack On Overflow, under the Deny it is read with (Unreal's EditCondition, GameplayEffect.h:2309) ----
-        s.check("with Deny off, there is no Clear Stack On Overflow row", ctx ->
-                booleanIn(view(ctx), "es.effect.clear_stack_on_overflow") == null);
-        s.step("tick Deny Overflow Application", ctx -> {
-            var deny = booleanIn(view(ctx), "es.effect.deny_overflow");
-            ctx.require("the overflow has a Deny row", deny != null);
-            deny.toggle.setOn(true, true);
-        });
+        s.check("with Deny off, there is no Clear Stack On Overflow row", ctx -> clearRow(ctx) == null);
+        s.step("tick Deny Overflow Application", ctx -> denyRow(ctx).toggle.setOn(true, true));
         s.settleMs(300);
-        s.step("and the Clear Stack On Overflow drawn under it", ctx -> {
-            var clear = booleanIn(view(ctx), "es.effect.clear_stack_on_overflow");
-            ctx.require("Deny ticked, the Clear row is drawn", clear != null);
-            clear.toggle.setOn(true, true);
+        s.check("Deny ticked, the Clear row is drawn", ctx -> {
+            var clear = clearRow(ctx);
+            ctx.log("clear row height: " + (clear == null ? "none" : clear.getSizeHeight()));
+            return clear != null && clear.getSizeHeight() > 0;
         });
+        s.step("tick it", ctx -> clearRow(ctx).toggle.setOn(true, true));
         s.settleMs(200);
         s.check("the effect it builds denies and clears", ctx -> {
             var built = document(ctx).toDef("estest:scenario");
             ctx.log("deny " + built.denyOverflowApplication() + ", clear " + built.clearStackOnOverflow());
             return built.denyOverflowApplication() && built.clearStackOnOverflow();
         });
+        // and Deny taken back: the row goes, what it held stays, and it is back as it was with Deny
+        s.step("untick Deny", ctx -> denyRow(ctx).toggle.setOn(false, true));
+        s.settleMs(300);
+        s.check("the Clear row went, and the document still clears", ctx ->
+                clearRow(ctx) == null && document(ctx).toDef("estest:scenario").clearStackOnOverflow());
+        s.step("tick Deny again", ctx -> denyRow(ctx).toggle.setOn(true, true));
+        s.settleMs(300);
+        s.check("the Clear row is back, still ticked", ctx -> {
+            var clear = clearRow(ctx);
+            return clear != null && Boolean.TRUE.equals(clear.getValue());
+        });
+    }
+
+    /** The overflow's Deny row — required to be there. */
+    private static BooleanConfigurator denyRow(TestContext ctx) {
+        var deny = rowIn(view(ctx), BooleanConfigurator.class, "es.effect.deny_overflow");
+        ctx.require("the overflow has a Deny row", deny != null);
+        return deny;
+    }
+
+    /** The Clear Stack On Overflow row, or null while Deny is off and it is not drawn. */
+    @Nullable
+    private static BooleanConfigurator clearRow(TestContext ctx) {
+        return rowIn(byId(ctx, "es_effect_clear_rows"), BooleanConfigurator.class, "es.effect.clear_stack_on_overflow");
     }
 
     /** The first overflow row's picker. */
@@ -674,13 +777,6 @@ public class EffectEditorScenario implements UIScenario {
         return found.isEmpty() ? null : found.getFirst();
     }
 
-    /** Whether the Details pane draws a selector row whose dropdown is called {@code id}. */
-    @SuppressWarnings("rawtypes")
-    private static boolean hasSelector(TestContext ctx, String id) {
-        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator> found = new ArrayList<>();
-        collect(view(ctx), com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator.class, found);
-        return found.stream().anyMatch(row -> id.equals(row.selector.getId()));
-    }
 
     /**
      * <b>Unreal's Grant Abilities component, built by hand</b> (doc 33 §26) — the one component whose row holds a
@@ -717,8 +813,8 @@ public class EffectEditorScenario implements UIScenario {
                 return false;
             }
             String shown = EsUiTest.textOf(kind.selector.preview).trim();
-            String words = net.minecraft.network.chat.Component.translatable(
-                    EffectComponentRow.kindKey(EffectComponents.GrantTagsToTarget.KIND)).getString();
+            String words = Component.translatable(EffectComponentRow.kindKey(EffectComponents.GrantTagsToTarget.KIND))
+                    .getString();
             ctx.log("the kind row shows '" + shown + "'");
             return shown.equals(words) && !shown.equals(EffectComponents.GrantTagsToTarget.KIND);
         });
@@ -907,59 +1003,16 @@ public class EffectEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The first component's kind row — the selector whose dropdown is {@code es_effect_component_kind}. */
-    @Nullable
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator<String> kindRow(
-            TestContext ctx) {
-        var list = listWithAdd(ctx, "es_effect_component_add");
-        if (list == null) {
-            return null;
-        }
-        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator> found = new ArrayList<>();
-        collect(list, com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator.class, found);
-        for (var row : found) {
-            if ("es_effect_component_kind".equals(row.selector.getId())) {
-                return row;
-            }
-        }
-        return null;
-    }
-
-    /** What the modifier's Set By Caller row is given — nobody declared it, so the picker offers it as typed. */
-    private static final String CALLER_TAG = "data.scenario.amount";
-
     /** The first modifier's Set By Caller tag row. */
-    private static com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator setByCallerPicker(
-            TestContext ctx) {
+    private static GameplayTagConfigurator setByCallerPicker(TestContext ctx) {
         var found = setByCallerPickers(ctx);
         ctx.require("the modifier has a Set By Caller tag row", !found.isEmpty());
         return found.getFirst();
     }
 
     /** Every Set By Caller tag row the Details pane draws. */
-    private static List<com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator> setByCallerPickers(
-            TestContext ctx) {
-        String label = net.minecraft.network.chat.Component.translatable("es.effect.set_by_caller_tag").getString();
-        List<com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator> found = new ArrayList<>();
-        collect(view(ctx), com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator.class, found);
-        found.removeIf(picker -> !picker.label.getText().getString().equals(label));
-        return found;
-    }
-
-    /** The selector row whose dropdown is called {@code id} — a magnitude's form, the duration policy, the stacking type. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    private static <T> com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator<T> selectorById(
-            TestContext ctx, String id) {
-        List<com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator> found = new ArrayList<>();
-        collect(view(ctx), com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator.class, found);
-        for (var row : found) {
-            if (id.equals(row.selector.getId())) {
-                return row;
-            }
-        }
-        ctx.require("the Details pane has a " + id + " row", false);
-        return null;
+    private static List<GameplayTagConfigurator> setByCallerPickers(TestContext ctx) {
+        return rowsIn(view(ctx), GameplayTagConfigurator.class, "es.effect.set_by_caller_tag");
     }
 
     /** The first grant's ability, as the document holds it. */
@@ -994,21 +1047,9 @@ public class EffectEditorScenario implements UIScenario {
 
     /** The first grant's removal policy row. */
     @Nullable
-    @SuppressWarnings("unchecked")
     private static SelectorConfigurator<EffectComponents.GrantAbilities.RemovalPolicy> removalPolicyRow(
             TestContext ctx) {
-        var list = listWithAdd(ctx, "es_effect_grant_add");
-        if (list == null) {
-            return null;
-        }
-        List<SelectorConfigurator<?>> found = new ArrayList<>();
-        collect(list, SelectorConfigurator.class, found);
-        for (SelectorConfigurator<?> row : found) {
-            if (row.getValue() instanceof EffectComponents.GrantAbilities.RemovalPolicy) {
-                return (SelectorConfigurator<EffectComponents.GrantAbilities.RemovalPolicy>) row;
-            }
-        }
-        return null;
+        return selectorIn(listWithAdd(ctx, "es_effect_grant_add"), EffectComponents.GrantAbilities.RemovalPolicy.class);
     }
 
     /**
@@ -1181,24 +1222,6 @@ public class EffectEditorScenario implements UIScenario {
         List<Menu<?, ?>> found = new ArrayList<>();
         collect(EsUiTest.editor(ctx).getModularUI().ui.rootElement, Menu.class, found);
         return found;
-    }
-
-    /** The period inhibition policy's row — the one selector whose value is a policy. */
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private static SelectorConfigurator<PeriodInhibitionPolicy> policyRow(TestContext ctx) {
-        UIElement root = view(ctx);
-        if (root == null) {
-            return null;
-        }
-        List<SelectorConfigurator<?>> found = new ArrayList<>();
-        collect(root, SelectorConfigurator.class, found);
-        for (SelectorConfigurator<?> row : found) {
-            if (row.getValue() instanceof PeriodInhibitionPolicy) {
-                return (SelectorConfigurator<PeriodInhibitionPolicy>) row;
-            }
-        }
-        return null;
     }
 
     @Nullable

@@ -348,6 +348,16 @@ public final class ActiveEffect {
         return removalAsked;
     }
 
+    /**
+     * Whether it is off, or asked to come off as soon as it is whole — what a search for an effect to stack onto, or
+     * for an immunity, passes over, as Unreal's iterator passes over one pending removal
+     * ({@code ActiveGameplayEffectIterator.h:125-129}): an application in that moment is a new effect, not a stack on
+     * one about to go.
+     */
+    boolean comingOff() {
+        return removed || removalAsked;
+    }
+
     boolean removalPremature() {
         return removalPremature;
     }

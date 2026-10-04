@@ -9,7 +9,9 @@ import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadoutConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -18,11 +20,15 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -64,9 +70,14 @@ public final class MagnitudeRow {
     /** What the curve was called, which the asset keeps; an author never sees it. */
     public String curveName = "level";
     public String captureAttribute = "";
-    public AttributeCapture.Side captureSide = AttributeCapture.Side.TARGET;
+    /**
+     * Whose — the source's to begin with, as Unreal's capture is ({@code FGameplayEffectAttributeCaptureDefinition},
+     * {@code GameplayEffectAttributeCaptureDefinition.h:27-31}).
+     */
+    public AttributeCapture.Side captureSide = AttributeCapture.Side.SOURCE;
     public AttributeCapture.Calculation captureCalculation = AttributeCapture.Calculation.MAGNITUDE;
-    public boolean snapshot = true;
+    /** Read once, as the spec is made — off to begin with, as Unreal's {@code bSnapshot} is (the same constructor). */
+    public boolean snapshot;
     public float preAdd;
     public float postAdd;
     /** Set By Caller: the tag the caller passes the number under — the one an author picks. */
@@ -177,22 +188,11 @@ public final class MagnitudeRow {
         return new ClipCurve(curveName, curveInterp, times, values);
     }
 
-    public MagnitudeRow copy() {
-        MagnitudeRow copy = of(toMagnitude());
-        // the form not chosen keeps its number too: the magnitude carries one of the two
-        if (type == MagnitudeType.ATTRIBUTE_BASED) {
-            copy.value = value;
-        } else {
-            copy.coefficient = coefficient;
-        }
-        return copy;
-    }
-
     /**
-     * Switches how the level curve reads between keys. ⚠️ Going to Cubic gives keys that have no tangents of their own
+     * Switches how the level curve reads between keys. ⚠️ Going to Cubic when no key has a tangent yet gives them all
      * automatic ones, as the clip editor does ({@code KeyedDocument.setInterpolation}) — Unreal's {@code RCTM_Auto}:
-     * left at zero, every key is a flat spot and the curve a row of plateaus. Going away from Cubic keeps them, so coming
-     * back is not a fresh guess.
+     * left at zero, every key is a flat spot and the curve a row of plateaus. A curve with any tangent of an author's is
+     * left as it is; going away from Cubic keeps them, so coming back is not a fresh guess.
      */
     public void setCurveInterp(@Nullable Interpolation mode) {
         Interpolation to = mode == null ? Interpolation.LINEAR : mode;
@@ -261,16 +261,28 @@ public final class MagnitudeRow {
 
     /**
      * A scalable float alone — the number and its level curve, with no form to choose: Unreal's {@code FScalableFloat},
-     * which is all a grant's level is ({@code AbilitiesGameplayEffectComponent.h:23}). A form a Java author gave is
-     * kept, as everywhere, and not offered.
+     * which is all an effect's period ({@code GameplayEffect.h:2267-2268}) and a grant's level
+     * ({@code AbilitiesGameplayEffectComponent.h:23}) are.
+     *
+     * <p>⚠️ A form a Java author gave it is kept, and said so: the number and curve drawn are a scalable float's, which
+     * that form does not read, so a row above names the form it has — and typing into either makes it a scalable float,
+     * the only form Unreal gives these.
      */
     public static Configurator scalableConfigurator(String nameKey, String tipKey, Supplier<MagnitudeRow> get,
                                                     Runnable changed, String idPrefix) {
         // two rows that are one field: no title of their own, as a form's rows have none under its selector
         ConfiguratorGroup rows = new ConfiguratorGroup("", false).hideTitle();
         rows.setId(idPrefix + "_scalable");
-        rows.addConfigurator(number(nameKey, get, changed, r -> r.value, (r, v) -> r.value = v).setTips(tipKey));
-        rows.addConfigurator(levelCurve(get, changed, idPrefix));
+        rows.addConfigurator(new ConditionalRowsConfigurator(() -> get.get().type != MagnitudeType.SCALABLE_FLOAT,
+                under -> under.addConfigurator(new ReadoutConfigurator("es.effect.magnitude_kept_form",
+                        () -> Component.translatable(EnumAccessor.getEnumDisplayKey(get.get().type)).getString())
+                        .setTips("es.effect.magnitude_kept_form.tips"))));
+        Runnable asScalable = () -> {
+            get.get().type = MagnitudeType.SCALABLE_FLOAT;
+            changed.run();
+        };
+        rows.addConfigurator(number(nameKey, get, asScalable, r -> r.value, (r, v) -> r.value = v).setTips(tipKey));
+        rows.addConfigurator(levelCurve(get, asScalable, idPrefix));
         return rows;
     }
 
@@ -295,9 +307,9 @@ public final class MagnitudeRow {
                 rows.addConfigurator(new SelectorConfigurator<>("es.effect.capture_side",
                         () -> get.get().captureSide,
                         side -> {
-                            get.get().captureSide = side == null ? AttributeCapture.Side.TARGET : side;
+                            get.get().captureSide = side == null ? AttributeCapture.Side.SOURCE : side;
                             changed.run();
-                        }, AttributeCapture.Side.TARGET, true,
+                        }, AttributeCapture.Side.SOURCE, true,
                         List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
                         .setTips("es.effect.capture_side.tips"));
                 rows.addConfigurator(captureCalculationRow(get, changed));
@@ -322,8 +334,7 @@ public final class MagnitudeRow {
                 // only when a Java author gave one: without it, a name-keyed number opened with an empty tag row and read
                 // as unset. Not drawn when empty, which Unreal draws: nobody here can fill it in
                 if (!get.get().dataName.isEmpty()) {
-                    rows.addConfigurator(new com.lowdragmc.entitystudio.gui.editor.configurator.ReadoutConfigurator(
-                            "es.effect.set_by_caller_name", () -> get.get().dataName)
+                    rows.addConfigurator(new ReadoutConfigurator("es.effect.set_by_caller_name", () -> get.get().dataName)
                             .setTips("es.effect.set_by_caller_name.tips"));
                 }
             }
@@ -349,7 +360,7 @@ public final class MagnitudeRow {
     }
 
     /** How an attribute-based magnitude's capture is read. */
-    static Configurator captureCalculationRow(Supplier<MagnitudeRow> get, Runnable changed) {
+    private static Configurator captureCalculationRow(Supplier<MagnitudeRow> get, Runnable changed) {
         return new SelectorConfigurator<>("es.effect.capture_calculation",
                 () -> get.get().captureCalculation,
                 value -> {
@@ -361,13 +372,13 @@ public final class MagnitudeRow {
     }
 
     /** And when — once as the spec is made, or every time it is asked. */
-    static Configurator snapshotRow(Supplier<MagnitudeRow> get, Runnable changed) {
+    private static Configurator snapshotRow(Supplier<MagnitudeRow> get, Runnable changed) {
         return new BooleanConfigurator("es.effect.snapshot",
                 () -> get.get().snapshot,
                 value -> {
                     get.get().snapshot = value;
                     changed.run();
-                }, true, true).setTips("es.effect.snapshot.tips");
+                }, false, true).setTips("es.effect.snapshot.tips");
     }
 
     /**
@@ -420,8 +431,7 @@ public final class MagnitudeRow {
         return keys;
     }
 
-    private static Configurator keyRow(Supplier<CurveKey> get, java.util.function.Consumer<CurveKey> set,
-                                       boolean cubic) {
+    private static Configurator keyRow(Supplier<CurveKey> get, Consumer<CurveKey> set, boolean cubic) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         // ⚠️ never below 0: a curve's keys cannot be, and a negative level typed here would be dropped on save, silently
         row.addConfigurator(keyNumber("es.effect.curve_level", get, set, k -> k.level, (k, v) -> k.level = v, 1f)
@@ -437,9 +447,9 @@ public final class MagnitudeRow {
         return row;
     }
 
-    private static NumberConfigurator keyNumber(String key, Supplier<CurveKey> get, java.util.function.Consumer<CurveKey> set,
-                                          java.util.function.Function<CurveKey, Float> read,
-                                          java.util.function.BiConsumer<CurveKey, Float> write, float defaultValue) {
+    private static NumberConfigurator keyNumber(String key, Supplier<CurveKey> get, Consumer<CurveKey> set,
+                                                Function<CurveKey, Float> read, BiConsumer<CurveKey, Float> write,
+                                                float defaultValue) {
         return new NumberConfigurator(key, () -> read.apply(get.get()),
                 value -> {
                     write.accept(get.get(), value.floatValue());
@@ -448,8 +458,7 @@ public final class MagnitudeRow {
     }
 
     private static NumberConfigurator number(String key, Supplier<MagnitudeRow> get, Runnable changed,
-                                             java.util.function.Function<MagnitudeRow, Float> read,
-                                             java.util.function.BiConsumer<MagnitudeRow, Float> write) {
+                                             Function<MagnitudeRow, Float> read, BiConsumer<MagnitudeRow, Float> write) {
         return new NumberConfigurator(key, () -> read.apply(get.get()),
                 value -> {
                     write.accept(get.get(), value.floatValue());

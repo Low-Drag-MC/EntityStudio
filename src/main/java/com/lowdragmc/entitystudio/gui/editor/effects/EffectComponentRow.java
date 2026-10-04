@@ -140,11 +140,10 @@ public class EffectComponentRow {
                     row.ignoreOngoing.set(c.ongoing().ignore());
                     row.ongoingQuery = queryText(c.ongoing().query());
                 }
-                row.removalQuery = c.removal() == null ? "" : c.removal().toString();
+                row.removalQuery = queryText(c.removal());
             }
-            case EffectComponents.Immunity c -> row.query = c.query() == null ? "" : c.query().toString();
-            case EffectComponents.RemoveOtherEffects c ->
-                    row.query = c.query() == null ? "" : c.query().toString();
+            case EffectComponents.Immunity c -> row.query = queryText(c.query());
+            case EffectComponents.RemoveOtherEffects c -> row.query = queryText(c.query());
             case EffectComponents.ChanceToApply c -> row.chance = c.chance();
             case EffectComponents.AdditionalEffects c -> {
                 row.onApplication.addAll(c.onApplication());
@@ -177,11 +176,6 @@ public class EffectComponentRow {
     /** A query as the row holds it — its text, none for an empty one. */
     private static String queryText(@Nullable GameplayTagQuery query) {
         return query == null || query.isEmpty() ? "" : query.toString();
-    }
-
-    public EffectComponentRow copy() {
-        EffectComponent built = toComponent();
-        return built == null ? new EffectComponentRow() : of(built);
     }
 
     /** @return the component this row describes, or null for a kind this build has not got */

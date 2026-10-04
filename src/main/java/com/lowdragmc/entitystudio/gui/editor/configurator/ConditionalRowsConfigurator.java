@@ -12,9 +12,9 @@ import java.util.function.Consumer;
  * a number ({@code bExecutePeriodicEffectOnApplication} and the period inhibition policy only for an effect with a
  * period, {@code GameplayEffectDetails.cpp:54-60}).
  *
- * <p>Asked every frame, as a row that updates itself reads its value: the condition changes wherever it is written —
- * its own row, an undo, a paste — and the rows follow. Built afresh each time they come back, so they read what they
- * edit as it is then. What they hold is not touched when they go: the value stays, as Unreal's does.
+ * <p>Asked every screen tick, as a row that updates itself reads its value: the condition changes wherever it is
+ * written — its own row, an undo, a paste — and the rows follow. Built afresh each time they come back, so they read
+ * what they edit as it is then. What they hold is not touched when they go: the value stays, as Unreal's does.
  */
 public class ConditionalRowsConfigurator extends ConfiguratorGroup {
 
@@ -23,7 +23,7 @@ public class ConditionalRowsConfigurator extends ConfiguratorGroup {
     private boolean built;
 
     /**
-     * @param shown whether the rows are drawn — asked every frame
+     * @param shown whether the rows are drawn — asked every screen tick
      * @param rows  adds the rows to the group it is handed
      */
     public ConditionalRowsConfigurator(BooleanSupplier shown, Consumer<ConfiguratorGroup> rows) {

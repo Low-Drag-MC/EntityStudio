@@ -3519,21 +3519,9 @@ public class AbilitySystemComponent extends ESComponent
         return applyEffect(spec, 0) >= 0;
     }
 
+    /** What Remove Other Effects asks — {@link #removeEffectsMatching}, sparing every instance of {@code sparedId}. */
     @Override
     public int removeMatching(GameplayTagQuery query, @Nullable String sparedId) {
-        return removeEffectsMatching(query, sparedId);
-    }
-
-    /**
-     * Takes off every effect whose asset tags match {@code query} — a cure, a dispel. Unreal's
-     * {@code RemoveActiveEffects(Query)}; authority only, as every removal is.
-     */
-    public int removeEffectsMatching(GameplayTagQuery query) {
-        return removeEffectsMatching(query, null);
-    }
-
-    /** As {@link #removeEffectsMatching(GameplayTagQuery)}, sparing every instance of the effect {@code sparedId}. */
-    public int removeEffectsMatching(GameplayTagQuery query, @Nullable String sparedId) {
         if (!isAuthority()) {
             return 0;
         }
@@ -3542,6 +3530,14 @@ public class AbilitySystemComponent extends ESComponent
             markStateDirty();
         }
         return removed;
+    }
+
+    /**
+     * Takes off every effect whose asset tags match {@code query} — a cure, a dispel. Unreal's
+     * {@code RemoveActiveEffects(Query)}; authority only, as every removal is.
+     */
+    public int removeEffectsMatching(GameplayTagQuery query) {
+        return removeMatching(query, null);
     }
 
     /**
@@ -4191,9 +4187,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Takes off every active effect whose asset tags match a query — what a cure is made of. Asked of the effect's own
-     * asset tags, not of what it grants the body: "cure poison" is about which effects are poisons. Unreal's
-     * {@code RemoveActiveEffects} with an asset tag query.
+     * Takes off every active effect whose asset tags match a query — what a cure is made of. Asked of the effect's asset
+     * tags, its own and the ones its application was given, not of what it grants the body: "cure poison" is about
+     * which effects are poisons. Unreal's {@code RemoveActiveEffects} with an asset tag query.
      *
      * @param query the query
      * @return how many came off

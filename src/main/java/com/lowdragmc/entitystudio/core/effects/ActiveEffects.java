@@ -27,13 +27,15 @@ import java.util.function.LongSupplier;
  * <ol>
  *   <li><b>Immunity</b> — anything already on the body may turn this away.</li>
  *   <li><b>canApply</b> — every component may refuse. Chance-to-apply is rolled here.</li>
- *   <li><b>Instant?</b> Execute against the <b>base</b> values and stop. There is no active entry:
+ *   <li><b>Instant?</b> Execute against the <b>base</b> values, then step 6. There is no active entry:
  *       an instant effect has no existence after the moment it lands.</li>
- *   <li><b>Stacking</b> — is this "the same effect" as one already here? If so, add a stack and
- *       apply the three stack policies rather than making a second entry.</li>
+ *   <li><b>Stacking</b> — is this "the same effect" as one already here? If so, ask the overflow when it would take
+ *       the stack past its limit, add a stack, take the application that landed and apply the three stack
+ *       policies, rather than making a second entry.</li>
  *   <li><b>Add</b> — components' {@code onAdded}; any of them returning false makes it
  *       <b>inhibited</b> rather than removed. Modifiers go into the aggregators unless it is.</li>
- *   <li><b>Additional effects</b> — anything this effect brings with it.</li>
+ *   <li><b>OnApplied</b> — every component, in the order the effect lists them, Additional Effects among them: for
+ *       an instant effect, a lasting one and a stack alike, and never for one that was refused.</li>
  * </ol>
  *
  * <p>⚠️⚠️ <b>Modifiers are keyed by handle.</b> Every modifier this effect puts into the target's
@@ -240,9 +242,8 @@ public final class ActiveEffects {
             float duration = effect.durationSeconds();
             boolean moved = effect.stacks() != effect.replicatedStacks();
             effect.restoreReplicated();
-            if (moved && !effect.isInhibited()) {
-                removeModifiers(effect);
-                addModifiers(effect);
+            if (moved) {
+                reinstallModifiers(effect);
             }
             tellStacks(effect, before);
             if (effect.startTick() != startTick || Float.compare(effect.durationSeconds(), duration) != 0) {
@@ -255,10 +256,7 @@ public final class ActiveEffects {
             return;
         }
         effect.setStacks(Math.max(1, count));
-        if (!effect.isInhibited()) {
-            removeModifiers(effect);
-            addModifiers(effect);
-        }
+        reinstallModifiers(effect);
         tellStacks(effect, before);
     }
 
@@ -329,14 +327,12 @@ public final class ActiveEffects {
         // HandleOverflowingStacksAlways (GameplayEffect.cpp:79-90, :4356-4364). Not Unreal's call on EVERY first
         // application, which fires the overflow effects on the first hit and refuses a first Deny + Clear outright.
         if (def.stacking() != Stacking.Type.NONE && def.stackLimit() > 0 && spec.stacks() > def.stackLimit()) {
-            for (String ref : def.overflowEffects()) {
-                applyByRef(ref, spec, true);
-            }
+            applyOverflow(spec);
             if (def.denyOverflowApplication() && def.clearStackOnOverflow()) {
-                return -1;   // short of the limit Unreal applies what fits — unless the stack is to burst (:3711-3730)
+                return -1;   // short of the limit Unreal applies what fits — unless the stack is to burst (:3704-3730)
             }
             // ⚠️ What the overflow set off may have put this same effect on. Unreal's entry exists before its overflow
-            // is asked (:4300-4364), so an application nested in the overflow stacks onto it; this one lands on what
+            // is asked (:4310-4364), so an application nested in the overflow stacks onto it; this one lands on what
             // the nested one made the same way, its overflow asked already — not as a second entry beside it
             existing = findStack(def, sourceId);
             if (existing != null) {
@@ -418,8 +414,8 @@ public final class ActiveEffects {
             return -1;
         }
         // what the stack is made of now — Unreal's OurCopyOfSpec, the effect's own spec with the count it has now
-        // (:1087). A client's prediction does not swap its own (see stackOnto), so it is told the application that
-        // landed, at the count it made — what Unreal's swapped spec would say
+        // (:1087). A client's prediction does not swap its own (see land), so it is told the application that landed,
+        // at the count it made — what Unreal's swapped spec would say
         EffectSpec landed = predicting != null ? spec.copy().withStacks(existing.stacks()) : existing.spec();
         // the cues again, as the stack lands — Unreal's re-trigger (:1123-1143): the copies have no way to see it, so
         // it is sent. Not for one that came off as it landed: its Removed has played, and a While Active after it would
@@ -460,8 +456,8 @@ public final class ActiveEffects {
     @Nullable
     private ActiveEffect immunityTo(EffectSpec incoming) {
         for (ActiveEffect effect : active) {
-            if (effect.isInhibited()) {
-                continue;   // a dormant immunity does not protect
+            if (effect.isInhibited() || effect.comingOff()) {
+                continue;   // a dormant immunity does not protect, nor one that is on its way off
             }
             for (var immunity : EffectComponents.of(effect.def(), EffectComponents.Immunity.class)) {
                 if (immunity.blocks(incoming)) {
@@ -640,11 +636,14 @@ public final class ActiveEffects {
      * ({@code GameplayEffect.cpp:3690}): an asset edited while its effect is on a body makes the next application an
      * effect of its own, rather than a stack that swaps the definition under what the old one granted. By value — a
      * definition read again from an unchanged file, or built again by the same Java, is the same definition.
+     *
+     * <p>⚠️ Not one on its way off ({@link ActiveEffect#comingOff}): an application in that moment — a "consume it and
+     * start again" — is an effect of its own, as Unreal's is, not a stack that goes off with the one it landed on.
      */
     @Nullable
     private ActiveEffect findStack(EffectDef def, int sourceId) {
         for (ActiveEffect effect : active) {
-            if (effect.isRemoved() || !effect.def().id().equals(def.id())
+            if (effect.comingOff() || !effect.def().id().equals(def.id())
                     || effect.def() != def && !effect.def().equals(def)) {
                 continue;
             }
@@ -660,7 +659,7 @@ public final class ActiveEffects {
      * A second application landing on one that is already here — Unreal's stacking half of
      * {@code ApplyGameplayEffectSpec} ({@code GameplayEffect.cpp:4225-4290}).
      *
-     * @param predicted    whether a client is predicting this stack — see the spec swap below
+     * @param predicted    whether a client is predicting this stack — see the spec swap in {@link #land}
      * @param askOverflow  whether this application's overflow is still to be asked; not for one whose overflow was asked
      *                     as it arrived, and whose stack its overflow effects put on (see {@link #apply})
      * @return the existing handle, or {@code -1} when the limit refused it or what its overflow set off took the stack
@@ -670,20 +669,15 @@ public final class ActiveEffects {
         EffectDef def = spec.def();
         int before = effect.stacks();
         int limit = def.stackLimit();
-        boolean atLimit = limit > 0 && before >= limit;
         // ⚠️⚠️ Asked whenever this application would take the stack past its limit, not only when it already stands
         // there — Unreal 5.8's overflow behaviour (EActiveGameplayEffectOverflowBehavior::Current,
-        // GameplayEffect.cpp:79-90 and :4236-4251): a hit worth two stacks onto a body one short of five overflows.
-        if (limit > 0 && (atLimit || before + spec.stacks() > limit)) {
+        // GameplayEffect.cpp:79-90 and :4236-4251): a hit worth two stacks onto a body one short of five overflows. An
+        // application is worth one stack at least, so one onto a full stack always is.
+        if (limit > 0 && before + spec.stacks() > limit) {
             if (askOverflow) {
-                // ⚠️ Overflow fires whether or not the application is denied — "at five stacks it detonates" has to
-                // happen on the sixth hit even if the sixth stack is refused. Each one linked to the stack that
-                // overflowed, as Unreal's is (:3711-3719): the hit's Set By Caller numbers are what the detonation reads
-                for (String ref : def.overflowEffects()) {
-                    applyByRef(ref, spec, true);
-                }
-                if (effect.isRemoved()) {
-                    return -1;   // what the overflow set off took the stack off: there is nothing left to land on
+                applyOverflow(spec);
+                if (effect.comingOff()) {
+                    return -1;   // what the overflow set off takes the stack off: there is nothing left to land on
                 }
                 // the stack bursts with it — never on a client's prediction, as Unreal does not let a client predict
                 // this removal (:3721-3727)
@@ -695,26 +689,65 @@ public final class ActiveEffects {
                 }
             }
             // short of the limit, what fits lands — Unreal's ApplyRemainingStacksWhenOverflow (:3708-3709)
-            if (def.denyOverflowApplication() && atLimit) {
+            if (def.denyOverflowApplication() && before >= limit) {
                 return -1;
             }
         }
-        // ⚠️⚠️ From here the stack has landed, and nothing takes the effect off part-way: a removal asked for while it
-        // lands — by a listener to its new tags, to the attributes its modifiers move, to its new count — is done once
-        // it is whole, as one asked for while an effect goes on is (wake). Done at once, the rest went on regardless:
-        // modifiers installed under a handle nobody holds any more, there for good. Unreal's container is locked for the
-        // whole application, and its removal waits the same way (GAMEPLAYEFFECT_SCOPE_LOCK, GameplayEffect.cpp:4175).
+        // ⚠️⚠️ From here the stack has landed, and nothing takes the effect off part-way — see whileGoingOn
+        whileGoingOn(effect, () -> land(effect, spec, predicted, before));
+        return effect.handle();
+    }
+
+    /**
+     * Applies {@code spec}'s overflow effects — fired whether or not the application is then denied: "at five stacks it
+     * detonates" has to happen on the sixth hit even if the sixth stack is refused. Each one linked to the application
+     * that overflowed, as Unreal's is ({@code GameplayEffect.cpp:3711-3719}): its Set By Caller numbers are what the
+     * detonation reads.
+     */
+    private void applyOverflow(EffectSpec spec) {
+        for (String ref : spec.def().overflowEffects()) {
+            applyByRef(ref, spec, true);
+        }
+    }
+
+    /**
+     * Runs {@code change} with nothing able to take {@code effect} off part-way: a removal asked for meanwhile — by a
+     * listener to the tags it grants, to the attributes its modifiers move, to its count — is done once {@code change}
+     * is done, or by whoever was already doing this when it is nested in them.
+     *
+     * <p>⚠️ Done at once, the rest went on regardless: modifiers installed under a handle nobody holds any more, there
+     * for good, or tags released that were never taken. ⚠️ A deviation, for the reason {@link #wake} gives: Unreal undoes
+     * an effect at once even inside its container's lock ({@code InternalOnActiveGameplayEffectRemoved},
+     * {@code GameplayEffect.cpp:4868}) and only frees its slot later ({@code :4886-4890}) — its tag changes go on in one
+     * batch, ours one at a time. Meanwhile the effect is {@linkplain ActiveEffect#comingOff on its way off}: nothing
+     * stacks onto it and it shields nothing.
+     */
+    private void whileGoingOn(ActiveEffect effect, Runnable change) {
         boolean wasGoingOn = effect.isGoingOn();
         effect.setGoingOn(true);
         try {
-            land(effect, spec, predicted, before);
+            change.run();
         } finally {
             effect.setGoingOn(wasGoingOn);
         }
         if (!wasGoingOn && effect.removalAsked()) {
             remove(effect, effect.removalPremature(), effect.removalRejected());
         }
-        return effect.handle();
+    }
+
+    /**
+     * Takes the effect's modifiers out and puts them back, worth what they are worth now — a count, a level, a live
+     * capture that moved — unless it is asleep, when it holds none. ⚠️ With nothing able to take it off part-way
+     * ({@link #whileGoingOn}): an attribute listener that removes the effect on the dip between the two would leave the
+     * second half installing under a handle nobody holds.
+     */
+    private void reinstallModifiers(ActiveEffect effect) {
+        whileGoingOn(effect, () -> {
+            if (!effect.isInhibited()) {
+                removeModifiers(effect);
+                addModifiers(effect);
+            }
+        });
     }
 
     /** What a stack that is let through does to the effect it lands on — see {@link #stackOnto}. */
@@ -756,10 +789,7 @@ public final class ActiveEffects {
             }
         }
         // the stack count and the spec changed, so every modifier this effect owns is worth a different amount
-        if (!effect.isInhibited()) {
-            removeModifiers(effect);
-            addModifiers(effect);
-        }
+        reinstallModifiers(effect);
         // the clock first, then the count — Unreal's OnDurationChange (GameplayEffect.cpp:4478) before its
         // OnStackCountChange (:4549-4552)
         if (clockMoved) {
@@ -779,24 +809,16 @@ public final class ActiveEffects {
      * them and cause a removal and add of only the ones that have changed") — see {@link #holdDynamicTags}, which is
      * also what keeps a swap that a tag here starts from tangling with this one.
      *
-     * <p>⚠️ Nothing takes the effect off part-way: a removal asked for while this runs is done after it, as one asked
-     * for while it goes on is ({@link #wake}) — unless whoever called this is still putting it on, and does it then.
+     * <p>⚠️ Nothing takes the effect off part-way ({@link #whileGoingOn}) — a half-swapped effect taken off would release
+     * the wrong tags.
      */
     private void adopt(ActiveEffect effect, EffectSpec latest) {
-        boolean wasGoingOn = effect.isGoingOn();
-        effect.setGoingOn(true);
-        try {
+        whileGoingOn(effect, () -> {
             effect.adoptSpec(latest);
             if (!effect.isInhibited() && !effect.isRemoved()) {
                 holdDynamicTags(effect, true);
             }
-        } finally {
-            effect.setGoingOn(wasGoingOn);
-        }
-        // whoever was putting it on does this when it is whole — see wake
-        if (!wasGoingOn && effect.removalAsked()) {
-            remove(effect, effect.removalPremature(), effect.removalRejected());
-        }
+        });
     }
 
     /** {@code count}, never above the effect's limit and never below one. {@code 0} means no limit. */
@@ -872,7 +894,7 @@ public final class ActiveEffects {
         // ⚠️ The applier's tags as the original captured them. Unreal captures them again, from the context's
         // instigator, for every spec it makes (Initialize → CaptureDataFromSource → RecaptureSourceActorTags,
         // GameplayEffect.cpp:1838-1863) — the same thing in the frame the original lands in; not for an effect a removal
-        // brings long after. Doc 33 §32: the third batch's, with the rest of Additional Effects
+        // brings long after. Doc 33 §33.4: the third batch's, with the rest of Additional Effects
         if (from.hasCapturedSourceTags()) {
             derived.captureSourceTags(from.capturedSourceTags());
         }
@@ -1002,7 +1024,7 @@ public final class ActiveEffects {
             effect.setPeriodicExecutionOwed(false);
             return moved;
         }
-        // the first tick a stack's restarted period owes — see stackOnto. Skipped for an inhibited effect, as every
+        // the first tick a stack's restarted period owes — see land. Skipped for an inhibited effect, as every
         // periodic execution is (Unreal's :4765)
         boolean owed = false;
         if (effect.periodicExecutionOwed()) {
@@ -1084,10 +1106,7 @@ public final class ActiveEffects {
                 effect.setStacks(effect.stacks() - 1);
                 effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
                 // an inhibited effect's clock runs out too, and has nothing installed to re-scale
-                if (!effect.isInhibited()) {
-                    removeModifiers(effect);
-                    addModifiers(effect);
-                }
+                reinstallModifiers(effect);
                 tellTime(effect);
                 tellStacks(effect, before);
             }
@@ -1301,10 +1320,7 @@ public final class ActiveEffects {
         if (numbers) {
             effect.setStacks(stacks);
             effect.setEvaluatedMagnitudes(evaluated);
-            if (!effect.isInhibited()) {
-                removeModifiers(effect);
-                addModifiers(effect);
-            }
+            reinstallModifiers(effect);
         }
         // what the copy saw move, as Unreal's PostReplicatedChange tells it (GameplayEffect.cpp:2891-2940)
         if (started) {
@@ -1535,8 +1551,7 @@ public final class ActiveEffects {
                 // the one that moved: a source's modifiers are held by source id, not per row, so
                 // there is no "replace row i". Reinstalling the set is the operation the container
                 // has, and it is the one apply already uses.
-                removeModifiers(effect);
-                addModifiers(effect);
+                reinstallModifiers(effect);
                 return true;
             }
         }

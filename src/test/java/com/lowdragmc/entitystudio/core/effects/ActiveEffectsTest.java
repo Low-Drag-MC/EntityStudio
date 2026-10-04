@@ -476,7 +476,7 @@ class ActiveEffectsTest {
 
     /**
      * ⚠️⚠️ An overflow effect is linked to the stack that overflowed (Unreal's {@code InitializeFromLinkedSpec},
-     * {@code GameplayEffect.cpp:3709-3716}): it reads that stack's Set By Caller numbers — "at five stacks it bursts
+     * {@code GameplayEffect.cpp:3711-3719}): it reads that stack's Set By Caller numbers — "at five stacks it bursts
      * for the hit's damage" — where it used to read nothing and burst for zero.
      */
     @Test
@@ -494,7 +494,8 @@ class ActiveEffectsTest {
 
     /**
      * And what the overflowing application said about itself carries on as source tags — Unreal copies its
-     * {@code CapturedSourceTags} — while the overflow effect's own asset tags stay its own.
+     * {@code CapturedSourceTags}. That they stay out of the overflow effect's asset tags is
+     * {@link #anInheritedTagIsNotWhatImmunityOrACureSees}'s.
      */
     @Test
     void anOverflowEffectCarriesTheOverflowingApplicationsTagsAsSourceTags() {
@@ -573,13 +574,16 @@ class ActiveEffectsTest {
     @Test
     void anEffectOnApplicationIsMadeAfreshAndReadsNoSetByCaller() {
         Body body = new Body();
-        body.library.put("es:follow", EffectDef.instant("es:follow",
-                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
+        // a row of its own beside the caller's: it ran, and read nothing from the caller
+        body.library.put("es:follow", EffectDef.builder("es:follow")
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build());
         EffectDef strike = EffectDef.builder("es:strike").lasting(5f)
                 .component(new EffectComponents.AdditionalEffects(List.of("es:follow"), List.of()))
                 .build();
         body.effects.apply(EffectSpec.of(strike).setByCaller(AMOUNT, -2f), 0);
-        assertEquals(20f, body.health(), EPS, "a missing Set By Caller reads as zero, as in Unreal");
+        assertEquals(19f, body.health(), EPS, "its own −1, and the missing Set By Caller as zero, as in Unreal");
     }
 
     // ---- an application's own asset tags count ------------------------------------------------
@@ -675,22 +679,27 @@ class ActiveEffectsTest {
         assertEquals(16f, body.health(), EPS, "the application's bite, then one a tick");
     }
 
-    /** Never Reset keeps the rhythm and does not bite as the stack lands. */
+    /** Never Reset keeps the rhythm: no bite for the stack — not as it lands, not on the next tick — until its own. */
     @Test
-    void aStackThatKeepsThePeriodDoesNotExecuteAsItLands() {
+    void aStackThatKeepsThePeriodBitesOnlyOnItsOldRhythm() {
         Body body = new Body();
         EffectDef venom = venom("es:venom_keep", Stacking.PeriodPolicy.NEVER_RESET).build();
         body.effects.apply(EffectSpec.of(venom), 0);
         body.effects.tick(0.5f);
         body.effects.apply(EffectSpec.of(venom), 0);
         assertEquals(19f, body.health(), EPS);
-        body.effects.tick(0.6f);
+        body.effects.tick(0.45f);
+        assertEquals(19f, body.health(), EPS, "no tick owed — Reset's would have bitten here");
+        body.effects.tick(0.1f);
         assertEquals(18f, body.health(), EPS, "on its old rhythm");
     }
 
-    /** Nor does an inhibited one — the periodic execution skips it (Unreal's {@code :4765}). */
+    /**
+     * Nor does an inhibited one, as it lands or on the tick it would have owed — the periodic execution skips it
+     * (Unreal's {@code :4765}) — and waking does not pay it.
+     */
     @Test
-    void anInhibitedStackDoesNotExecuteAsItLands() {
+    void anInhibitedStackNeitherBitesAsItLandsNorOnItsOwedTick() {
         Body body = new Body();
         EffectDef venom = venom("es:venom_asleep", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
                 .component(new EffectComponents.TargetTagRequirements(null,
@@ -859,14 +868,26 @@ class ActiveEffectsTest {
                 "⚠️ a first application that fits lands — Unreal 5.8 refuses even this one, not copied");
     }
 
-    /** Clearing is the authority's: a client predicting the overflow does not take the stack off. */
+    /**
+     * Clearing is the authority's: a client predicting the overflow does not take the stack off, as Unreal's does not
+     * ({@code :3721-3727}) — it is refused, and the authority's answer clears it.
+     */
     @Test
     void onlyTheAuthorityClearsAnOverflowingStack() {
         Body body = new Body();
         body.authority = false;
         EffectDef sunder = sunder("es:sunder_predicted", 1).overflow(List.of(), true).clearStackOnOverflow(true).build();
         body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
-        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0, "refused");
+        ActiveEffects.PredictionSink sink = new ActiveEffects.PredictionSink() {
+            @Override
+            public void added(ActiveEffect effect) {
+            }
+
+            @Override
+            public void stacked(ActiveEffect effect, int stacks) {
+            }
+        };
+        assertTrue(body.effects.applyPredicted(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0, sink) < 0, "refused");
         assertEquals(1, body.effects.list().size(), "but not cleared");
     }
 
@@ -1027,7 +1048,7 @@ class ActiveEffectsTest {
     /**
      * ⚠️ An overflow effect that puts this same effect on — a first application worth more than the limit, whose burst
      * applies a stack of it — leaves one entry, not two side by side: Unreal's entry is there before its overflow is
-     * asked ({@code GameplayEffect.cpp:4300-4364}), so the nested application stacks, and so does this one.
+     * asked ({@code GameplayEffect.cpp:4310-4364}), so the nested application stacks, and so does this one.
      */
     @Test
     void anOverflowThatPutsTheSameEffectOnLeavesOneEntry() {
@@ -1097,7 +1118,8 @@ class ActiveEffectsTest {
     /**
      * ⚠️ A stack that lands is an application that landed, even when what hears its new count takes the effect off —
      * "consumed at two stacks": it is told and brings what it brings, as a first application taken off as it lands is,
-     * and as Unreal's is (its removal waits for the application's lock, {@code GameplayEffect.cpp:4175}).
+     * and as Unreal's is (its container hands back the effect the removal is pending on, and its OnApplied and
+     * applied follow, {@code AbilitySystemComponent.cpp:1165-1170}).
      */
     @Test
     void aStackTakenOffAsItLandsStillLanded() {
@@ -1213,7 +1235,87 @@ class ActiveEffectsTest {
     }
 
     /**
-     * A client's predicted stack keeps the authority's spec (the deviation in stackOnto), and is told what landed as
+     * ⚠️⚠️ "Consume it at two stacks and start again": an application while the effect is on its way off is an effect of
+     * its own, as Unreal's is — its iterator passes over one pending removal
+     * ({@code ActiveGameplayEffectIterator.h:125-129}). It landed on the one about to go, went with it, and — with no
+     * limit — heard its own count again, for ever.
+     */
+    @Test
+    // a stack that lands on the one going off hears its count again — failed, not hung, if that comes back
+    @org.junit.jupiter.api.Timeout(value = 10,
+            threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    void anApplicationWhileTheEffectComesOffIsAnEffectOfItsOwn() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_restart", 0).build();
+        int first = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        body.effects.byHandle(first).events().onStackChanged.add(change -> {
+            if (change.newStackCount() >= 2) {
+                body.effects.remove(change.activeHandle());
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+            }
+        });
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+
+        assertEquals(1, body.effects.list().size(), "the consumed one went, and a fresh one is on");
+        ActiveEffect fresh = body.effects.list().getFirst();
+        assertTrue(fresh.handle() != first);
+        assertEquals(1, fresh.stacks());
+        assertEquals(1f, body.armour(), EPS, "worth its one stack, and nothing of the one that went");
+    }
+
+    /** Nor does an immunity on its way off turn anything away — a ward its own tag ends lets in what comes after. */
+    @Test
+    void anImmunityOnItsWayOffShieldsNothing() {
+        Body body = new Body();
+        EffectDef ward = EffectDef.builder("es:ward").lasting(10f)
+                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MARKED))).build();
+        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build();
+        // the ward's own tag ends it, and a poison comes in the same moment
+        body.onTagAdded = tag -> {
+            if (tag == MARKED) {
+                body.effects.list().stream().filter(effect -> effect.def() == ward).findFirst()
+                        .ifPresent(effect -> body.effects.remove(effect.handle()));
+                body.effects.apply(EffectSpec.of(poison), 0);
+            }
+        };
+
+        body.effects.apply(EffectSpec.of(ward), 0);
+
+        assertEquals(List.of("es:poison"), body.effects.list().stream().map(effect -> effect.def().id()).toList());
+    }
+
+    /**
+     * ⚠️ Every reinstall of the modifiers is one nothing takes the effect off part-way through — here a stack running
+     * out on its own (Remove Single Stack): a listener that ends the effect on the dip ends it once the stack is
+     * reinstalled, and leaves nothing installed under its handle.
+     */
+    @Test
+    void anEffectTakenOffAsAStackRunsOutLeavesNothingBehind() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_fading", 0)
+                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION).build();
+        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        assertEquals(4f, body.armour(), EPS);
+        body.attributes.addListener((owner, def, before, after) -> {
+            if (def.id().equals(AttributeSets.ARMOR) && after == 0f) {
+                body.effects.remove(handle);   // heard as the stack's modifiers come off to go back on
+            }
+        });
+
+        body.effects.tick(10.1f);   // it lasts ten seconds: one stack runs out
+
+        assertTrue(body.effects.list().isEmpty());
+        assertEquals(0f, body.armour(), EPS, "no modifier under the gone handle");
+    }
+
+    /**
+     * A client's predicted stack keeps the authority's spec (the deviation in land), and is told what landed as
      * Unreal's swapped spec would say it: a Wait Effect Applied filtered on the heavy hit hears the heavy hit.
      */
     @Test

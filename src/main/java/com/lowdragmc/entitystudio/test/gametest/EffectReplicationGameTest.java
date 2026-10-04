@@ -240,10 +240,10 @@ public class EffectReplicationGameTest {
     private static final GameplayTag HEAVY = GameplayTag.of("rep.heavy");
 
     /**
-     * <b>A copy is re-made of the application only when what crossed the wire says it changed</b> — each of the three
-     * on its own (the tags it was given, the tags it grants, the context), and not at all for a stack that came as the
-     * last one did. ⚠️ What a copy is compared with is what it was sent: a context is compared as its bytes, so one that
-     * decodes to a new hit each time does not re-make every copy on every list.
+     * <b>A copy is re-made of the application only when what crossed the wire says it changed</b> — each of the four
+     * on its own (the tags it was given, the tags it grants, the context, the level), and not at all for a stack that
+     * came as the last one did, nor for a list that says again what it was last sent. ⚠️ A context is compared as the
+     * bytes it was sent — see {@link #aHitInTheContextDoesNotReMakeTheCopyEveryList}.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

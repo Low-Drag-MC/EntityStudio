@@ -160,20 +160,6 @@ class EffectDocumentTest {
     }
 
     /**
-     * ⚠️ An effect saved without a period carries no Execute On Application at all (the file keeps it beside the
-     * period), so opening it must not invent a "no": an author who gives it a period finds Unreal's default ticked.
-     */
-    @Test
-    void aPeriodGivenToAnEffectThatHadNoneExecutesOnApplicationByDefault() {
-        var written = EffectCodec.write(EffectDef.builder("estest:lasting").lasting(3f).build());
-        EffectDocument document = EffectDocument.of(EffectCodec.read("estest:lasting", written));
-
-        document.period().value = 1f;
-
-        assertTrue(document.toDef("estest:lasting").executeOnApplication());
-    }
-
-    /**
      * ⚠️ An effect without a duration carries no length at all (the file keeps one for Has Duration alone), so opening
      * it must not invent a zero: an author who makes it last finds the editor's default, not an effect that ends as it
      * lands. The editor opens every effect through a round trip, so a new one is exactly this case.
@@ -213,8 +199,9 @@ class EffectDocumentTest {
     }
 
     /**
-     * An effect whose period is nothing says nothing about Execute On Application, whatever its builder was told — the
-     * file keeps the flag beside the period alone — so a period given after opening executes on application by default.
+     * ⚠️ An effect whose period is nothing says nothing about Execute On Application, whatever its builder was told —
+     * the file keeps the flag beside the period alone — so opening it must not invent a "no": a period given after
+     * opening executes on application, Unreal's default.
      */
     @Test
     void aPeriodGivenToAnEffectBuiltWithNoneExecutesOnApplicationByDefault() {
@@ -254,11 +241,12 @@ class EffectDocumentTest {
     }
 
     /**
-     * Going to Cubic gives keys without tangents automatic ones — the central difference through the neighbours by
-     * level, flat at both ends ({@code FRichCurve::AutoSetTangents}, as the clip editor does) — and keeps an author's.
+     * Going to Cubic while no key has a tangent gives them all automatic ones — the central difference through the
+     * neighbours by level, flat at both ends ({@code FRichCurve::AutoSetTangents}, as the clip editor does) — and a curve
+     * with any tangent of an author's is left as it is, every key of it.
      */
     @Test
-    void switchingToCubicGivesKeysWithoutTangentsAutomaticOnes() {
+    void switchingToCubicGivesAutomaticTangentsWhenNoKeyHasAny() {
         MagnitudeRow row = new MagnitudeRow();
         row.curve.add(key(3f, 4f));
         row.curve.add(key(1f, 1f));
@@ -273,12 +261,16 @@ class EffectDocumentTest {
         assertEquals(0f, row.curve.get(0).inTangent, 1e-4f, "flat at the ends");
         assertEquals(0f, row.curve.get(1).outTangent, 1e-4f);
 
+        // one tangent of an author's, on an end key: the middle one, which would have had an automatic one, keeps its 0
         MagnitudeRow authored = new MagnitudeRow();
         authored.curve.add(key(1f, 1f));
-        authored.curve.add(key(2f, 3f));
+        authored.curve.add(key(2f, 2f));
+        authored.curve.add(key(3f, 4f));
         authored.curve.getFirst().outTangent = 7f;
         authored.setCurveInterp(Interpolation.CUBIC);
         assertEquals(7f, authored.curve.getFirst().outTangent, 1e-4f, "an author's tangent stays");
+        assertEquals(0f, authored.curve.get(1).inTangent, 1e-4f, "and no key is given one");
+        assertEquals(0f, authored.curve.get(1).outTangent, 1e-4f);
     }
 
     /**
@@ -296,6 +288,21 @@ class EffectDocumentTest {
 
         row.type = com.lowdragmc.entitystudio.core.effects.MagnitudeType.SCALABLE_FLOAT;
         assertEquals(-5f, row.toMagnitude().value(), 1e-4f);
+    }
+
+    /**
+     * A capture an author starts reads the source's attribute, live — Unreal's
+     * {@code FGameplayEffectAttributeCaptureDefinition} defaults ({@code GameplayEffectAttributeCaptureDefinition.h:27-31}),
+     * for a magnitude's and a scoped modifier's alike.
+     */
+    @Test
+    void aNewCaptureIsTheSourcesAndLive() {
+        MagnitudeRow row = new MagnitudeRow();
+        assertEquals(AttributeCapture.Side.SOURCE, row.captureSide);
+        assertFalse(row.snapshot);
+        EffectExecutionRow.ScopedRow scoped = new EffectExecutionRow.ScopedRow();
+        assertEquals(AttributeCapture.Side.SOURCE, scoped.side);
+        assertFalse(scoped.snapshot);
     }
 
     private static MagnitudeRow.CurveKey key(float level, float multiplier) {

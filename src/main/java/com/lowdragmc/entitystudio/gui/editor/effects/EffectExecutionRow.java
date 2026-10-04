@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -65,7 +67,8 @@ public class EffectExecutionRow {
         public boolean isTransient;
         public String transientName = "";
         public AttributeRef attribute = AttributeRef.of("");
-        public AttributeCapture.Side side = AttributeCapture.Side.TARGET;
+        /** Whose — the source's to begin with, as Unreal's captured attribute is (see {@link MagnitudeRow#captureSide}). */
+        public AttributeCapture.Side side = AttributeCapture.Side.SOURCE;
         /**
          * ⚠️ Which reading of the attribute it adjusts — part of what a scoped modifier is matched to the formula's
          * capture by ({@code ExecutionContext.keyOf}: side, calculation, attribute). It was always written as the
@@ -237,12 +240,12 @@ public class EffectExecutionRow {
         row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_side",
                 () -> get.get().side,
                 value -> {
-                    get.get().side = value == null ? AttributeCapture.Side.TARGET : value;
+                    get.get().side = value == null ? AttributeCapture.Side.SOURCE : value;
                     set.accept(get.get());
-                }, AttributeCapture.Side.TARGET, true,
+                }, AttributeCapture.Side.SOURCE, true,
                 List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.scoped_side.tips"));
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.capture_calculation",
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_calculation",
                 () -> get.get().calculation,
                 value -> {
                     get.get().calculation = value == null ? AttributeCapture.Calculation.MAGNITUDE : value;
@@ -272,8 +275,7 @@ public class EffectExecutionRow {
     private static Configurator conditionalRow(Supplier<ConditionalRow> get, Consumer<ConditionalRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         // a picker over the library, as every other reference row is (doc 33 §24.1)
-        row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers.row(
-                "es.effect.conditional_effect", com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.EFFECT,
+        row.addConfigurators(AssetPickers.row("es.effect.conditional_effect", ESAssetKinds.EFFECT,
                 () -> get.get().effect,
                 value -> {
                     get.get().effect = value == null ? "" : value;
