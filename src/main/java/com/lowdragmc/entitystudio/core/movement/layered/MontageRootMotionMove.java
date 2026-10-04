@@ -38,14 +38,23 @@ import java.util.List;
  * track, through {@link MontageRootMotion#accumulate} — the same extraction the player uses, so a
  * body carried by this and a mesh posed by the graph travel the same distance.
  *
- * <h2>⭐⭐⭐ The simulation owns the clock, not the mesh</h2>
+ * <h2>⭐⭐⭐ The simulation owns the travel's clock, not the mesh</h2>
  *
- * <p>Unreal's {@code FLayeredMove_AnimRootMotion_SimDriven} ({@code AnimRootMotionLayeredMove.h:79})
- * exists for one sentence in its own header — "use this variant when you need <b>the simulation to
- * be authoritative over root motion position and blend-out timing</b>" — and this move is that
- * variant. Everything that decides how far it carries a body and when it stops is in its own
- * replicated state: {@link #startPosition}, {@link #playRate}, {@link #elapsed}, {@link #duration}.
- * Nothing is read off the mesh.
+ * <p>Everything that decides how far it carries a body and when it stops is in its own replicated
+ * state: {@link #startPosition}, {@link #playRate}, {@link #elapsed}, {@link #duration}. Nothing is
+ * read off the mesh. Unreal's synchronous move reads its time off the simulation the same way
+ * ({@code BaseSimTimeMs - StartSimTimeMs}, {@code AnimRootMotionLayeredMove.cpp:83}).
+ *
+ * <p>⚠️⚠️ <b>The travel's clock, not the montage's.</b> The montage still plays on its own clock —
+ * the frame on a client, the tick on a server — exactly as it does in Unreal on a synchronous
+ * backend, which is what this project's mover is. Only Mover's <b>async</b> backend makes the
+ * simulation the master of the montage itself: the proxy picks
+ * {@code FLayeredMove_AnimRootMotion_SimDriven} only when {@code IsBackendAsync()}
+ * ({@code PlayMoverMontageCallbackProxy.cpp:81-83}), which is false but for ChaosMover on async
+ * physics ({@code MoverBackendLiaison.h:33}, {@code ChaosMoverBackend.cpp:491}), and only there does
+ * the game thread drive the montage to the simulation's position ({@code MoverComponent.cpp:3075-3180}).
+ * So a server's montage may run a tick or two ahead of the body a client's moves carry — Unreal's
+ * synchronous path has the same two clocks (doc 24 §4.4).
  *
  * <p>⚠️⚠️⚠️ <b>It used to ask the mesh, and that was the bug.</b> Every tick it checked whether its
  * montage was still on the body's {@code MontagePlayer} and ended itself when it was not. That
@@ -97,9 +106,10 @@ import java.util.List;
  *   <li><b>Section links.</b> The position is linear, so it cannot follow one: it reads the section
  *       it was anchored in and <b>stops at that section's edge</b> ({@link #sectionEnd}), and a
  *       chain that continues is given a fresh move at the boundary by
- *       {@code AnimationBlueprintComponent.onMontageSectionChanged}. Unreal's game-thread move has
- *       the same limit; its simulation-driven variant is the fix, and doc 24 §4.4 lists it as the
- *       second step.</li>
+ *       {@code AnimationBlueprintComponent.onMontageSectionChanged}. Unreal's moves have the same
+ *       limit, the simulation-driven one included: it is linear over the whole asset and only
+ *       guesses its blend-out from whether the last section links anywhere
+ *       ({@code PlayMoverMontageCallbackProxy.cpp:89-92}).</li>
  * </ul>
  *
  * <p><b>Blend weight it does know about</b>, and on its own clock rather than the mesh's: a montage
@@ -592,8 +602,8 @@ public final class MontageRootMotionMove extends LayeredMove {
 
     /**
      * <b>Whether the montage has started blending itself out</b> by the end of this step — Unreal's
-     * {@code FLayeredMove_AnimRootMotion_SimDriven} (the variant this move is: it is the montage's
-     * clock), which works it out from the asset rather than asking the mesh: the position has
+     * {@code FLayeredMove_AnimRootMotion_SimDriven} (whose rule this borrows: it keeps the travel's
+     * own clock), which works it out from the asset rather than asking the mesh: the position has
      * reached the end less the blend-out time, and only when there is a blend-out to have
      * ({@code BlendOutTimeSeconds > 0}, {@code AnimRootMotionLayeredMove.cpp:346-384}) — an instant
      * one keeps the height to the last tick.
