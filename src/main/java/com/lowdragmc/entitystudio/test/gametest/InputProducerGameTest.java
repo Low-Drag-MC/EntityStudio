@@ -144,6 +144,15 @@ public final class InputProducerGameTest {
         private float strafe;
         @Persisted
         private int flags;
+        /** A world velocity asked for instead of the push — what a path follower asks with ({@link #movingAt}). */
+        @Persisted
+        private boolean byVelocity;
+        @Persisted
+        private float velocityX;
+        @Persisted
+        private float velocityY;
+        @Persisted
+        private float velocityZ;
         /**
          * Where this producer claims to be looking, and whether it claims at all.
          *
@@ -175,6 +184,15 @@ public final class InputProducerGameTest {
             this.forward = forward;
             this.strafe = strafe;
             this.flags = flags;
+            return this;
+        }
+
+        /** Asks for a world velocity, blocks a second, instead of a push. */
+        public ScriptedProducer movingAt(float x, float y, float z) {
+            this.byVelocity = true;
+            this.velocityX = x;
+            this.velocityY = y;
+            this.velocityZ = z;
             return this;
         }
 
@@ -229,7 +247,11 @@ public final class InputProducerGameTest {
             if (hasLook) {
                 out.look(lookYaw, lookPitch);
             }
-            out.move(forward, strafe);
+            if (byVelocity) {
+                out.moveVelocity(velocityX, velocityY, velocityZ);
+            } else {
+                out.move(forward, strafe);
+            }
             out.flag(flags, true);
             if (parrying) {
                 ParryIntentBlock parry = out.block(ParryIntentBlock.TYPE);
@@ -244,7 +266,8 @@ public final class InputProducerGameTest {
 
     private static boolean registered;
 
-    private static void registerTestTypes() {
+    /** Also for other tests that steer with {@link ScriptedProducer}. */
+    static void registerTestTypes() {
         if (!registered) {
             registered = true;
             ESComponents.register(ScriptedProducer.TYPE, ScriptedProducer::new);

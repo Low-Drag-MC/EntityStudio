@@ -50,6 +50,11 @@ final class LocationTracker implements MoveExecutor {
     }
 
     @Override
+    public boolean isFree(Vector3f offset) {
+        return delegate.isFree(offset);
+    }
+
+    @Override
     public void putDown(float distance, SweepResult out) {
         delegate.putDown(distance, out);
         state.moveByWorld(out.moved.x, out.moved.y, out.moved.z);

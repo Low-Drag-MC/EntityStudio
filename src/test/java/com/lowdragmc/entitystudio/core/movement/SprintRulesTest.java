@@ -81,7 +81,8 @@ class SprintRulesTest {
         float length = (float) Math.sqrt(forward * forward + strafe * strafe);
         float scale = length > 1f ? 1f / length : 1f;
         input.intent.set((strafe * cos - forward * sin) * scale, 0f, (forward * cos + strafe * sin) * scale);
-        input.flags = flags;
+        // keys a person presses — what PlayerInputComponent says of every request (MoveFlags.TAPPED)
+        input.flags = flags | MoveFlags.TAPPED;
         MoveSolver.step(state, input, env, settings, modes, ground, scratch);
     }
 

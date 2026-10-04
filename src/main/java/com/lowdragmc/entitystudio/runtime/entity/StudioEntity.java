@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
+import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import net.minecraft.nbt.CompoundTag;
@@ -260,15 +261,21 @@ public class StudioEntity extends Entity implements StudioBodied {
 
 
     /**
-     * Half a block, so the entity can walk up a slab or a stair like anything else.
+     * The body's own step when its shape says one ({@code BodyShapeComponent.overridesStepHeight}), otherwise half a
+     * block and a bit, so the entity can walk up a slab or a stair like anything else.
      *
      * <p>{@code Entity} returns 0 and only {@code LivingEntity} overrides it, so without this a
      * StudioEntity is stopped dead by a single step — which reads as "the movement component is
-     * broken" rather than as "this class is not a LivingEntity".
+     * broken" rather than as "this class is not a LivingEntity". A living host takes the shape's step through
+     * its {@code STEP_HEIGHT} attribute ({@code BodyShapes.applyStepHeight}); this one has no attributes, so it
+     * reads the shape itself — before, it said 0.6 whatever the shape said, and a spider's 1.0 never reached it
+     * (doc 50 §4.10 ①).
      */
     @Override
     public float maxUpStep() {
-        return 0.6f;
+        MovementComponent mover = DrivenEntities.drivingMover(this);
+        BodyShapeComponent shape = mover == null ? null : mover.bodyShape();
+        return shape != null && shape.isActive() && shape.overridesStepHeight() ? shape.stepHeight() : 0.6f;
     }
 
     /**

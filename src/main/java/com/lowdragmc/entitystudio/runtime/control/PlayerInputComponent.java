@@ -285,7 +285,18 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         out.look(controlYaw(), controlPitch());
         // Unreal's OnProduceInput spending what the handlers cached: the last frame's levels, every
         // frame's buttons (IntentFrames)
+        var character = out.peekCharacter();
+        float forwardBefore = character == null ? 0f : character.forward;
+        float strafeBefore = character == null ? 0f : character.strafe;
         own.drainInto(out);
+        // what this body's own handlers pushed is a person's keys, and a quick release and press of them is the
+        // double tap vanilla sprints on (MoveFlags.TAPPED) — not the look stated every tick, not what another
+        // object's script pushes through the outside channel, not another producer on the same body: a path
+        // follower's stop and go is no double tap (G3a review M1)
+        character = out.peekCharacter();
+        if (character != null && (character.forward != forwardBefore || character.strafe != strafeBefore)) {
+            out.tapped();
+        }
         if (external) {
             // after the body's own handlers, so a script that reaches in from outside has the
             // last word on the levels; the buttons union either way. Then forgotten: an outside

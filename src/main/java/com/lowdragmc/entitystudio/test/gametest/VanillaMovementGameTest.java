@@ -107,6 +107,35 @@ public final class VanillaMovementGameTest {
     }
 
     /**
+     * <b>A body with no {@code onClimbable} climbs what the ladder hook calls a ladder</b> — here an open trapdoor
+     * over a ladder of its facing, a hatch (doc 50 §5.3). A {@code StudioEntity} is not living, so the sampler used
+     * to ask only the {@code CLIMBABLE} tag, which a trapdoor is not in, while navigation asked NeoForge's
+     * {@code isLadder} — and would have planned it up a hatch it then fell back down.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlainBodyClimbsAHatchAsTheLadderHookSays(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        buildLadder(helper, 4);
+        helper.setBlock(new BlockPos(2, 5, 1), Blocks.STONE);
+        helper.setBlock(new BlockPos(1, 5, 1), Blocks.OAK_TRAPDOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.TrapDoorBlock.FACING, Direction.WEST)
+                .setValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN, true));
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 5, 1));
+        CharacterMovementComponent mover = MoverPrefabs.give(entity);
+        standOnTheLadder(helper, entity, new BlockPos(1, 5, 1));
+
+        // ⚠️ the sampler itself, with the feet in the hatch: a body that slips out of it is in the ladder below in a
+        // tick or two, climbing by the tag — which the old sampler said too, so the mode alone proves nothing here
+        com.lowdragmc.entitystudio.core.movement.MoveEnv env = new com.lowdragmc.entitystudio.core.movement.MoveEnv();
+        com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler.sample(entity, env, mover.settings());
+        assertTrue(helper, "a body standing in a hatch over a ladder is on something it can climb", env.climbable);
+        ESGameTestHelpers.tick(entity);
+        assertEq(helper, "and climbs it", MovementModes.CLIMBING, mover.modeId());
+        helper.succeed();
+    }
+
+    /**
      * <b>A body inside a ladder climbs it.</b>
      *
      * <p>The whole chain, none of which existed: a real {@code minecraft:ladder} → the sampler's

@@ -217,8 +217,8 @@ class NavPathfinderTest {
     @Test
     void deepWaterIsSwumBySwimmersOnly() {
         NavTestWorld world = new NavTestWorld().ground();
-        // a channel across the whole map, two blocks of water deep; its far bank is level with the water's
-        // own block, the shore a swimmer can leave by until the mover can climb out of water (doc 50 §4.10 ②)
+        // a channel across the whole map, two blocks of water deep; its far bank lies a block lower, level with
+        // the floor of the water's own block — a beach, walked out onto
         world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE)
                 .fill(8, 0, -8, 40, 0, 40, 0L).fill(8, -1, -8, 40, -1, 40, STONE);
         NavPath swum = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 0.0, 0.5).path();
@@ -229,14 +229,56 @@ class NavPathfinderTest {
     }
 
     @Test
-    void aBankAboveTheWaterIsNotClimbedOutOntoYet() {
-        // the same channel with both banks a block up: the near one is jumped down from, the far one would
-        // need vanilla's hop out of water, which the mover does not do yet — the search says so rather than
-        // send a body into water it cannot leave
+    void aSwimmerClimbsOutOntoABankLevelWithTheWaterButNotOneHigher() {
+        // the same channel with both banks level with the water (their tops the water block's top): the near one is
+        // dropped from, the far one climbed out onto as vanilla's swimmer does (SwimmingMode.climbOut, doc 50
+        // §4.10 ②) — a walk out of the water, sixteen up, that costs a jump's air time; PARTIAL until the mover could
         NavTestWorld world = new NavTestWorld().ground();
         world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE);
-        NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
-        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPathfinder.Result across = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, across.status(), "out onto the far bank");
+        NavPath path = across.path();
+        assertTrue(path.count(NavPath.SWIM) > 0, "having swum the channel");
+        int out = -1;
+        for (int i = 1; i < path.size(); i++) {
+            if (path.kind(i - 1) == NavPath.SWIM && path.kind(i) != NavPath.SWIM) {
+                out = i;
+            }
+        }
+        assertTrue(out > 0, "a move out of the water");
+        assertEquals(NavPath.WALK, path.kind(out), "climbed out is walked — the follower swims on at the bank and up");
+        assertEquals(16.0, (path.y(out) - path.y(out - 1)) * 16.0, 1.0E-6, "sixteen up, from the floor of the water's block");
+        // the bank beside the water is the water's border, which costs nine times (vanilla's malus 8)
+        assertEquals(9f * 20f / 4.317f + 6f, path.costAt(out) - path.costAt(out - 1), 1.0E-3f,
+                "a block's walk on the water's border and a jump's air time");
+        assertEquals(NavPathfinder.Status.PARTIAL,
+                find(world, WALKER.withSwimExit(NavAgent.NO_SWIM_EXIT), 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "a body that does not climb out of water does not get out there");
+        // a bank a block above the water is more than the climb out reaches
+        world.fill(8, 1, -8, 40, 1, 40, STONE);
+        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 2.0, 0.5).status(),
+                "not onto one a block higher");
+    }
+
+    @Test
+    void aVineOverTheWaterIsNeitherABankNorAWall() {
+        // the same channel with vines hanging over all of it, their lowest a block above the water (G3a review N1):
+        // no bank to climb out onto, and nothing at all to a body that cannot hold on to them — it drops through them
+        // into the water from the near bank, swims under them, and climbs out onto the far one
+        long vine = NavBlockInfo.of(NavBlockInfo.CLIMBABLE, 0, 0);
+        NavTestWorld world = new NavTestWorld().ground();
+        world.fill(5, -1, -8, 7, 0, 40, WATER).fill(5, -2, -8, 7, -2, 40, STONE).fill(5, 1, -8, 7, 1, 40, vine);
+        NavAgent swimsOnly = WALKER.withAbilities(NavAgent.SWIM);
+        NavPathfinder.Result across = find(world, swimsOnly, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, across.status(), "in under the vines and across");
+        assertTrue(across.path().count(NavPath.SWIM) > 0, "swum");
+        assertEquals(NavPathfinder.Status.SUCCESS, find(world, swimsOnly, 6.5, 0.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "and from the water under them");
+        // a body that does climb sees the vines — but a vine hanging over the next column is no bank to climb out
+        // onto: grabbing one from the water is nothing the mover does
+        NavPathfinder.Result climber = find(world, WALKER, 6.5, 0.0, 0.5, 10.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, climber.status(), "a climber swims out from under them too");
+        assertEquals(0, climber.path().count(NavPath.CLIMB), "out onto the far bank, not up a hanging vine");
     }
 
     @Test

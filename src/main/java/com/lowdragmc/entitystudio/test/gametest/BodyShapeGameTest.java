@@ -4,9 +4,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
@@ -316,6 +318,61 @@ public final class BodyShapeGameTest {
                     .append(level.getBlockState(at).getBlock().getName().getString());
         }
         return out.toString();
+    }
+
+    /**
+     * <b>The same on a body with no attributes</b> (doc 50 §4.10 ①). A living host takes the shape's step through
+     * {@code STEP_HEIGHT}; a {@code StudioEntity} answered 0.6 whatever its shape said, so a spider-like body of
+     * ours never climbed what its shape promised — and navigation, which builds its agent from the same number,
+     * would have planned steps the mover then refused.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStudioEntityClimbsWithItsShapesStepHeightToo(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (int x = -1; x <= 8; x++) {
+            for (int z = 3; z <= 7; z++) {
+                helper.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
+            }
+        }
+        StudioEntity climber = studioWalker(helper, new BlockPos(3, 2, 1), 1.0f, true);
+        StudioEntity stopped = studioWalker(helper, new BlockPos(6, 2, 1), 1.0f, false);
+        double floor = climber.getY();
+        double stepFace = stopped.getZ() + 1.5;
+        for (int i = 0; i < 40; i++) {
+            ESGameTestHelpers.tick(climber);
+            ESGameTestHelpers.tick(stopped);
+        }
+        assertTrue(helper, "the shape's step height climbs the block, rose " + (climber.getY() - floor),
+                climber.getY() > floor + 0.9);
+        assertTrue(helper, "without the shape's say, 0.6 does not, rose " + (stopped.getY() - floor)
+                        + " and stands at z=" + stopped.getZ() + " against a step face at " + stepFace,
+                stopped.getY() < floor + 0.1 && stopped.getZ() < stepFace);
+        for (int x = -1; x <= 8; x++) {
+            for (int z = 3; z <= 7; z++) {
+                helper.setBlock(new BlockPos(x, 2, z), Blocks.AIR);
+            }
+        }
+        climber.discard();
+        stopped.discard();
+        helper.succeed();
+    }
+
+    /** {@link #walker}, on a {@code StudioEntity}. */
+    private static StudioEntity studioWalker(GameTestHelper helper, BlockPos at, float stepHeight, boolean override) {
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        body.setYRot(0f);
+        MoverPrefabs.giveBody(body, () -> {
+            BodyShapeComponent shape = new BodyShapeComponent()
+                    .set(Stance.STANDING, 0.9f, 0.9f, 0.7f);
+            shape.setStepHeight(stepHeight, override);
+            ESObject root = body(shape);
+            WalkForwardComponent walk = new WalkForwardComponent();
+            walk.setSpeed(3f);
+            root.addComponent(walk);
+            return root;
+        });
+        return body;
     }
 
     /** A pig walking +Z under a mover, with a shape whose step height may or may not be its own. */

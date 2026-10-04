@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -134,9 +133,13 @@ public final class MoveEnvSampler {
             env.climbable = upright ? living.onClimbable()
                     : CommonHooks.isLivingOnLadder(at, entity.level(), feet, living).isPresent();
         }
-        // scaffolding and ladders are climbable for anything, not just living entities
+        // scaffolding and ladders are climbable for anything, not just living entities — by the same ladder hook a
+        // living one is asked through (the CLIMBABLE tag, a mod's own isLadder, an open trapdoor over a ladder), which
+        // is also what navigation plans its climbs by (doc 50 §5.3): the tag alone left a plain body planned up a
+        // hatch it could not climb
         if (!env.climbable) {
-            env.climbable = at.is(Blocks.SCAFFOLDING) || at.is(BlockTags.CLIMBABLE);
+            env.climbable = at.is(Blocks.SCAFFOLDING)
+                    || at.isLadder(entity.level(), feet, entity instanceof LivingEntity living ? living : null);
         }
         env.scaffolding = env.climbable && at.is(Blocks.SCAFFOLDING);
     }

@@ -605,6 +605,11 @@ public final class MoveSolver {
         }
 
         @Override
+        public boolean isFree(Vector3f offset) {
+            return inner.isFree(MovementUtils.localToWorld(up, world.set(offset)));
+        }
+
+        @Override
         public void putDown(float distance, SweepResult out) {
             inner.putDown(distance, up, out);
             MovementUtils.worldToLocal(up, out.moved);

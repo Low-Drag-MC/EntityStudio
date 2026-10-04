@@ -59,6 +59,17 @@ public interface MoveExecutor {
     }
 
     /**
+     * <b>Whether the body would be free</b> moved by {@code offset} — no block in its way and no fluid in it — moving
+     * nothing: vanilla's {@code Entity.isFree}, which its swimmers ask before they climb out of the water.
+     *
+     * @param offset world space, as for {@link #sweep(Vector3f, SweepResult)}
+     * @return false for an executor that cannot look, so a body it moves stays where it always did
+     */
+    default boolean isFree(Vector3f offset) {
+        return false;
+    }
+
+    /**
      * <b>Puts the body down onto the floor {@link #floorBelow} found</b>, {@code distance} down —
      * Unreal's {@code TryMoveToAdjustHeightAboveFloor}: a correction of where the move left it and not
      * a move of its own, so the motion the move reported for the tick stands.

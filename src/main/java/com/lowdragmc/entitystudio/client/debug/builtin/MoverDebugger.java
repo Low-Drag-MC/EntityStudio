@@ -269,6 +269,7 @@ public final class MoverDebugger implements ComponentDebugger<MovementComponent>
             case MoveFlags.PRONE -> "prone";
             case MoveFlags.LOOK -> "look";
             case MoveFlags.TOGGLE_FLY -> "toggle flight";
+            case MoveFlags.TAPPED -> "tapped";
             default -> "bit " + Integer.numberOfTrailingZeros(flag);
         };
     }

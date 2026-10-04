@@ -158,8 +158,16 @@ public class SwimmingMode implements MovementMode {
         if (MovementUtils.takesVelocityOutright(input, state.velocity.length(),
                 (float) Math.sqrt(targetX * targetX + targetY * targetY + targetZ * targetZ),
                 accelerate)) {
-            // ⚠️ "accelerate to it" is the water's drag here, as it is flight's — see FlyingMode
-            out.velocity.set(targetX, targetY, targetZ);
+            // ⚠️ "accelerate to it" is the water's drag here, as it is flight's — see FlyingMode.
+            // But not over a climb out of water: going up faster than swimming ever does is the bank's (climbOut), and
+            // vanilla's carries on up the bank's face whatever is asked — taken outright, a velocity request (a path
+            // follower's) would throw it away every tick and leave the body under the lip (G3a review M2). The water
+            // still drags it.
+            float upY = targetY;
+            if (state.velocity.y > vertical) {
+                upY = Math.max(targetY, state.velocity.y * Math.max(0f, 1f - water.waterDrag * thickness * input.dt));
+            }
+            out.velocity.set(targetX, upY, targetZ);
         } else {
             // One model, all three axes: shed a fraction of whatever speed there is, and add a
             // fraction of what was asked for. Steady state is exactly the target, and the faster the
@@ -190,6 +198,7 @@ public class SwimmingMode implements MovementMode {
 
         if (scratch.horizontalCollision) {
             MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
+            climbOut(state, input, settings.get(SwimmingSettings.TYPE), executor, scratch);
         }
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
@@ -210,6 +219,37 @@ public class SwimmingMode implements MovementMode {
         // for the next slice
         if (!env.inFluid()) {
             proposed.requestMode(settings.airMode(), 0f);
+        }
+    }
+
+    /** How much higher there must be room for the body, out of the water, for it to climb out — vanilla's. */
+    private static final float CLIMB_OUT_ROOM = 0.6f;
+
+    /**
+     * <b>Up and out onto a bank</b> — vanilla's swimmer ({@code LivingEntity.travel}): stopped by something
+     * across its way, with room for it {@link #CLIMB_OUT_ROOM} higher where its velocity would take it next and no
+     * water there, it is given {@link SwimmingSettings#outOfWaterSpeed} up. Asked every tick it is still stopped,
+     * so it rises up the bank's face until it is over it (doc 50 §4.10 ②). The probe is vanilla's too: this tick's
+     * velocity, plus the room, less what the move already rose.
+     *
+     * <p>A local probe, not a field: one mode object can serve many movers, on the server's thread and a client's at
+     * once in a single-player world — and this runs only on the ticks a swimmer is stopped by something.
+     *
+     * <p>⚠️ The probe is out of the water only once the body is within 0.6 of the water's top: a body that keeps its
+     * depth under the bank's lip never climbs out, here as in vanilla — a path follower swims on at the bank and up.
+     * And the climb comes out a little lower than vanilla's (its probe uses the velocity after drag, its drag comes
+     * after the move, and leaving the water the falling mode takes gravity off first) — a bank level with the water,
+     * and a layer of snow on it, as measured; not a block higher.
+     */
+    private static void climbOut(MoveState state, MoveInput input, SwimmingSettings water, MoveExecutor executor,
+                                 MoveExecutor.SweepResult moved) {
+        if (water == null || water.outOfWaterSpeed <= 0f) {
+            return;
+        }
+        org.joml.Vector3f probe = new org.joml.Vector3f(state.velocity).mul(input.dt);
+        probe.y += CLIMB_OUT_ROOM - moved.moved.y;
+        if (executor.isFree(probe)) {
+            state.velocity.y = water.outOfWaterSpeed;
         }
     }
 }

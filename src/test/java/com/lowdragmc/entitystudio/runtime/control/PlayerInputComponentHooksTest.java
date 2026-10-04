@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
@@ -12,7 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What a Java subclass of the player's input component can change, and what it cannot break.</b>
@@ -58,6 +61,29 @@ class PlayerInputComponentHooksTest {
         assertEquals(0f, yawOf(asked.orientationIntent), 1e-3f, "the subclass's facing");
         assertEquals(1f, asked.strafe, 0f, "and the push it did not touch is still there");
         assertEquals(90f, asked.yaw, 0f, "and the look");
+    }
+
+    /**
+     * ⭐ <b>A push this body's own handlers wrote is a person's keys</b> ({@code MoveFlags.TAPPED}), and a quick
+     * release and press of them is vanilla's double tap to sprint. A push another object's script wrote through the
+     * outside channel is not, and neither is a tick that only states the look (G3a review M1, M3). A component of its
+     * own for each, since a JUnit tick begins no frame and the handlers' last push would be gathered again.
+     */
+    @Test
+    void onlyThisBodysOwnPushIsAPersonsKeys() {
+        PlayerInputComponent keys = new PlayerInputComponent();
+        keys.intent().move(1f, 0f);
+        // with no script listening, a write from outside is what has it gather at all
+        keys.externalIntent().look(0f, 0f);
+        assertTrue(produce(keys, 0).has(MoveFlags.TAPPED), "the body's own push");
+
+        PlayerInputComponent reachedInto = new PlayerInputComponent();
+        reachedInto.externalIntent().look(0f, 0f).move(1f, 0f);
+        assertFalse(produce(reachedInto, 0).has(MoveFlags.TAPPED), "another script's push is not a person's keys");
+
+        PlayerInputComponent looking = new PlayerInputComponent();
+        looking.externalIntent().look(0f, 0f);
+        assertFalse(produce(looking, 0).has(MoveFlags.TAPPED), "nor a tick that only looks");
     }
 
     /** And without an override, the flags decide — the control for the one above. */

@@ -71,8 +71,21 @@ public final class MoveFlags {
      */
     public static final int TOGGLE_FLY = 1 << 6;
 
+    /**
+     * <b>The push comes from keys a person taps</b> — so letting go and pressing again within seven ticks is the
+     * double tap vanilla sprints on ({@code LocalPlayer.aiStep}, {@code CharacterMoveBlock.observeSprint}).
+     *
+     * <p>A producer that steers — an AI following a path, a script — stops and starts again as a matter of course,
+     * and on a body whose mover follows vanilla's rule that read as a double tap: an NPC that paused at a door and
+     * walked on did so at a sprint (doc 50 §4.10 ⑤). Vanilla only ever applies the rule to the local player's
+     * keyboard, never to a mob; so does this. {@code PlayerInputComponent} raises it; nothing an author sets.
+     *
+     * <p>In the input, like {@link #LOOK}, so that a replay reaches the same answer.
+     */
+    public static final int TAPPED = 1 << 7;
+
     /** Every bit that means something — what a request arriving from outside is masked to. */
-    public static final int ALL = JUMP | SNEAK | SPRINT | DESCEND | PRONE | LOOK | TOGGLE_FLY;
+    public static final int ALL = JUMP | SNEAK | SPRINT | DESCEND | PRONE | LOOK | TOGGLE_FLY | TAPPED;
 
     private MoveFlags() {
     }

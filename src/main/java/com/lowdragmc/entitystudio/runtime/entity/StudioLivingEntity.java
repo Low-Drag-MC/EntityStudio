@@ -127,18 +127,6 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
         }
     }
 
-    /**
-     * Half a block, so it can walk up a slab or a stair.
-     *
-     * <p>⚠️ {@code LivingEntity} already returns 0.6, so this is here only to say that the number is
-     * deliberate and matches {@link StudioEntity}'s — which had to override it because {@code Entity}
-     * returns zero.
-     */
-    @Override
-    public float maxUpStep() {
-        return 0.6f;
-    }
-
     @Override
     public boolean isPickable() {
         return !isRemoved();

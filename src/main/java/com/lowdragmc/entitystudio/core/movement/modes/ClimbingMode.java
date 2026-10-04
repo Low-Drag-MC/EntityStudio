@@ -83,6 +83,16 @@ public class ClimbingMode implements MovementMode {
     @ConfigNumber(range = {0, 20}, wheel = 0.1)
     protected float slideSpeed = 3f;
 
+    /** The speed a press into the climbable, or a held jump, assigns — not the rate it climbs at, which loses gravity. */
+    public float climbUpSpeed() {
+        return climbUpSpeed;
+    }
+
+    /** The fastest a body slides down. */
+    public float slideSpeed() {
+        return slideSpeed;
+    }
+
     /** It stands on floors and counts jumps — see {@link CharacterMoveBlock}. */
     @Override
     public List<MoveStateBlockType<?>> stateBlocks() {

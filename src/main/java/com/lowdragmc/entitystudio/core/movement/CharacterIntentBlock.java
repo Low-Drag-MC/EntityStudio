@@ -29,7 +29,8 @@ public final class CharacterIntentBlock implements MoveIntentBlock {
      * reproduce a simulation the client already ran, so a field it was not told about is a field the
      * two ends quietly disagree about.
      *
-     * <p>Flags are a {@code varInt}: the seven bits {@link MoveFlags} names fit in one byte.
+     * <p>Flags are a {@code varInt}: two bytes once {@link MoveFlags#TAPPED} (bit 7) is set, which a person's push
+     * always has — one more byte on a player's request and on each of its redundant copies.
      */
     public static final ESStateSchema<CharacterIntentBlock> SCHEMA =
             ESStateSchema.<CharacterIntentBlock>builder()

@@ -227,6 +227,20 @@ public final class MoveIntentBuilder {
     }
 
     /**
+     * Says the push comes from keys a person taps ({@link MoveFlags#TAPPED}): letting go and pressing again quickly
+     * is then vanilla's double tap to sprint. A producer that steers never says it. Says nothing when nothing has
+     * written a character request yet — it would make one, and a request of only its own blocks would then reset the
+     * body's facing and flags every tick.
+     */
+    public MoveIntentBuilder tapped() {
+        CharacterIntentBlock block = peekCharacter();
+        if (block != null) {
+            block.flags |= MoveFlags.TAPPED;
+        }
+        return this;
+    }
+
+    /**
      * Which way the body should try to face — a world-space direction, normalised here. See
      * {@code MoveInput.orientationIntent}. A zero direction is {@link #orientToNothing()}.
      */

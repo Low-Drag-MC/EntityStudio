@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.ModeTable;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveExecutor;
+import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -24,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.nbt.CompoundTag;
@@ -143,6 +145,155 @@ public final class MovementGameTest {
         assertTrue(helper, "out of the water it must not still be swimming, got "
                 + movement.modeId(), !MovementModes.SWIMMING.equals(movement.modeId()));
         helper.succeed();
+    }
+
+    /**
+     * <b>A swimmer climbs out onto a bank level with the water — and not onto one a block higher</b> (doc 50
+     * §4.10 ②). Vanilla's climb out ({@code LivingEntity.travel}), which this mover did not have: a body that went
+     * into a pond could not leave it, and navigation could plan no way out of water but a beach.
+     *
+     * <p>Four swim at the far bank of a pool two deep, each at its own stretch of it: pushing and holding Jump, as a
+     * person swims for a bank, at a bank level with the water (its top the water block's top) and at the same with two
+     * layers of snow on it (the 2/16 navigation allows on top, {@code NavAgent.SWIM_EXIT}); asking a velocity that
+     * rises, as a path follower does, at a level bank (G3a review M2: a velocity request took the climb's speed
+     * away); and pushing and holding Jump at a bank a block higher, which is not climbed.
+     *
+     * <p>Alone in its batch: its pool and bank fill ten blocks by ten, and the grid puts the next test six away.
+     */
+    @GameTest(template = "empty", batch = "swim_out")
+    @PrefixGameTestTemplate(false)
+    public static void aSwimmerClimbsOutOntoABankLevelWithTheWater(GameTestHelper helper) {
+        InputProducerGameTest.registerTestTypes();
+        ESGameTestHelpers.buildFloor(helper);
+        // a pool two deep at x 1..8, z 1..4, walled to the water's top; beyond it a bank (z 5..8) level with the water
+        // — snow on it at x 3..4, a block higher at x 7..9 — and a wall behind it, so a body that climbs out stays on it
+        var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        for (int y = 2; y <= 3; y++) {
+            for (int x = 0; x <= 9; x++) {
+                helper.setBlock(new BlockPos(x, y, 0), stone);
+                for (int z = 5; z <= 8; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), stone);
+                }
+            }
+            for (int z = 0; z <= 4; z++) {
+                helper.setBlock(new BlockPos(0, y, z), stone);
+                helper.setBlock(new BlockPos(9, y, z), stone);
+            }
+        }
+        var snow = net.minecraft.world.level.block.Blocks.SNOW.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS, 2);
+        for (int z = 5; z <= 8; z++) {
+            for (int x = 3; x <= 4; x++) {
+                helper.setBlock(new BlockPos(x, 4, z), snow);
+            }
+            for (int x = 7; x <= 9; x++) {
+                helper.setBlock(new BlockPos(x, 4, z), stone);
+            }
+        }
+        for (int x = 0; x <= 9; x++) {
+            for (int y = 4; y <= 6; y++) {
+                helper.setBlock(new BlockPos(x, y, 9), stone);
+            }
+        }
+        fill(helper, 1, 2, 1, 8, 3, 4, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
+        StudioEntity level = swimmingAshore(helper, new BlockPos(1, 3, 3), 0f);
+        StudioEntity snowy = swimmingAshore(helper, new BlockPos(3, 3, 3), 0f);
+        // ⚠️ asking to rise only slowly: a request that rises well gets it out anyway, the climb's speed carried into
+        // the fall out of the water; slowly, only the climb's own speed up the bank's face gets it out in time
+        StudioEntity steered = swimmingAshore(helper, new BlockPos(5, 3, 3), 0.3f);
+        StudioEntity higher = swimmingAshore(helper, new BlockPos(7, 3, 3), 0f);
+        double bankTop = helper.absolutePos(new BlockPos(0, 4, 0)).getY();
+        double bankFace = helper.absolutePos(new BlockPos(0, 0, 5)).getZ();
+        for (int i = 0; i < 80; i++) {
+            ESGameTestHelpers.tick(level);
+            ESGameTestHelpers.tick(snowy);
+            ESGameTestHelpers.tick(steered);
+            ESGameTestHelpers.tick(higher);
+            if (i == 39) {
+                // rising at 0.3 a second it would still be a second and more short of the water's top
+                assertOnTheBank(helper, steered, bankTop, bankFace,
+                        "asked by a velocity, as a path follower asks, it climbs at the climb's speed — out in two seconds");
+            }
+        }
+        assertOnTheBank(helper, level, bankTop, bankFace, "out onto the bank level with the water");
+        assertOnTheBank(helper, snowy, bankTop + 2.0 / 16.0, bankFace, "and onto it with two layers of snow on it");
+        assertTrue(helper, "but not up a bank a block higher: at z " + (higher.getZ() - bankFace) + " from its face",
+                higher.getZ() < bankFace);
+        level.discard();
+        snowy.discard();
+        steered.discard();
+        higher.discard();
+        helper.succeed();
+    }
+
+    /**
+     * <b>And out of a pool a block deep</b>, the body standing on its bottom — asked by a velocity that rises, as a
+     * path follower asks (G3a review N3: the climb's probe is out of the water only near its top, so a body on the
+     * bottom has to come up first).
+     */
+    @GameTest(template = "empty", batch = "swim_out_shallow")
+    @PrefixGameTestTemplate(false)
+    public static void aSwimmerClimbsOutOfAPoolABlockDeep(GameTestHelper helper) {
+        InputProducerGameTest.registerTestTypes();
+        ESGameTestHelpers.buildFloor(helper);
+        // a pool a block deep at x 1..3, z 1..3, a bank level with it beyond (z 4..6) and a wall behind that
+        var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+        for (int x = 0; x <= 4; x++) {
+            helper.setBlock(new BlockPos(x, 2, 0), stone);
+            for (int z = 4; z <= 6; z++) {
+                helper.setBlock(new BlockPos(x, 2, z), stone);
+            }
+            for (int y = 3; y <= 5; y++) {
+                helper.setBlock(new BlockPos(x, y, 7), stone);
+            }
+        }
+        for (int z = 0; z <= 3; z++) {
+            helper.setBlock(new BlockPos(0, 2, z), stone);
+            helper.setBlock(new BlockPos(4, 2, z), stone);
+        }
+        fill(helper, 1, 2, 1, 3, 2, 3, net.minecraft.world.level.block.Blocks.WATER.defaultBlockState());
+        StudioEntity swimmer = swimmingAshore(helper, new BlockPos(2, 2, 2), 1.5f);
+        double bankTop = helper.absolutePos(new BlockPos(0, 3, 0)).getY();
+        double bankFace = helper.absolutePos(new BlockPos(0, 0, 4)).getZ();
+        for (int i = 0; i < 80; i++) {
+            ESGameTestHelpers.tick(swimmer);
+        }
+        assertOnTheBank(helper, swimmer, bankTop, bankFace, "out of the shallow pool onto its bank");
+        swimmer.discard();
+        helper.succeed();
+    }
+
+    private static void assertOnTheBank(GameTestHelper helper, StudioEntity body, double top, double face, String what) {
+        assertTrue(helper, what + ": at y " + (body.getY() - top) + " from the bank's top, z " + (body.getZ() - face)
+                + " from its face", body.getY() >= top - 1.0E-3 && body.getZ() > face);
+    }
+
+    private static void fill(GameTestHelper helper, int x0, int y0, int z0, int x1, int y1, int z1,
+                             net.minecraft.world.level.block.state.BlockState state) {
+        for (int x = x0; x <= x1; x++) {
+            for (int y = y0; y <= y1; y++) {
+                for (int z = z0; z <= z1; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), state);
+                }
+            }
+        }
+    }
+
+    /**
+     * A body swimming for a bank at +Z: pushing forward with Jump held, as a person swims, when {@code rising} is 0;
+     * otherwise asking for a world velocity forward and {@code rising} up, as a path follower does.
+     */
+    private static StudioEntity swimmingAshore(GameTestHelper helper, BlockPos at, float rising) {
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        body.setYRot(0f);
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Swimmer");
+            root.addComponent(new CharacterMovementComponent());
+            InputProducerGameTest.ScriptedProducer asks = new InputProducerGameTest.ScriptedProducer();
+            root.addComponent(rising > 0f ? asks.movingAt(0f, rising, 2.2f) : asks.asking(1f, 0f, MoveFlags.JUMP));
+            return root;
+        });
+        return body;
     }
 
     /** Two blocks deep, so {@code getFluidHeight} clears the default threshold comfortably. */

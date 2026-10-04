@@ -36,6 +36,10 @@ import java.util.random.RandomGenerator;
  *       ladder, <b>climbing</b> up and over onto one up to a block and a step up.</li>
  * </ol>
  *
+ * <p>Swimming, the walk reaches higher: onto dry ground with a floor up to the body's {@link NavAgent#swimExit16} —
+ * <b>climbing out</b> onto a bank, a walk that costs a jump's air time. A follower does it by swimming on at the
+ * bank and up.
+ *
  * <p>Climbing is also vertical, between a ladder's cells, and down into one from the cell above it (the top
  * of a scaffolding tower).
  *
@@ -44,8 +48,9 @@ import java.util.random.RandomGenerator;
  * <p>Water deep enough to swim in is <b>at the surface</b> for a body whose head is out of it and
  * <b>under it</b> for one whose head is not (G2 review S4). A swimmer swims at the surface — entering deep
  * water low down it comes up there; a body that walks underwater walks the bottom; one that does neither
- * keeps out. A swimmer leaves water only onto ground no higher than {@link #SWIM_EXIT} above it, until the
- * mover can climb out (doc 50 §4.10 ②).
+ * keeps out. A swimmer leaves water onto dry ground up to its {@link NavAgent#swimExit16} above it — a bank level
+ * with the water, climbed out of it as vanilla's swimmer does (doc 50 §4.10 ②). A body wider than a block does not
+ * leave water at all: some of its footprint is always still in it (G3a review N2).
  *
  * <h2>Doors</h2>
  *
@@ -100,11 +105,6 @@ public final class NavPathfinder {
     static final int DOORWAY = 13;
     /** Our mover's gravity, blocks per second squared (doc 50 R5). */
     private static final float GRAVITY = 32f;
-    /**
-     * How far above the water's surface a swimmer climbs out — almost nowhere, until the mover can climb out
-     * of water (doc 50 §4.10 ②).
-     */
-    private static final int SWIM_EXIT = 2;
     /** Near enough the goal: within the acceptance radius across, and within this much up or down. */
     private static final int ACCEPT_HEIGHT = 16;
     /** The most octile distance a point within a disc of radius 1 can be from its centre: 1 / cos 22.5°. */
@@ -784,11 +784,14 @@ public final class NavPathfinder {
         int step = agent.step16();
         int gx = columnX(from) + dx;
         int gz = columnZ(from) + dz;
-        // down as far as a fall it takes — and a step down is a walk, whatever falls it takes
-        column(gx, gz, standing + Math.max(16 + step, agent.jump16()), standing - Math.max(agent.drop16(), step));
+        // up as far as a jump, a climb over or a climb out of water reaches; down as far as a fall it takes — and a
+        // step down is a walk, whatever falls it takes
+        column(gx, gz, standing + Math.max(16 + step, Math.max(agent.jump16(), agent.swimExit16())),
+                standing - Math.max(agent.drop16(), step));
         int walk = NONE;
         int jump = NONE;
         int hold = NONE;
+        boolean swimming = swimsIn(fromCell);
         for (int c = 0; c < colCount; c++) {
             int node = colNode[c];
             long cell = cellOf(node);
@@ -796,8 +799,21 @@ public final class NavPathfinder {
                 // a surface a body that does not swim sinks through, to what is under it
                 continue;
             }
+            if (NavCell.has(cell, NavCell.NO_FLOOR) && NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)
+                    && !agent.can(NavAgent.CLIMB)) {
+                // and a rung hanging over nothing, one that does not climb falls through — a vine over a pond is no
+                // wall to a body that cannot hold on to it (G3a review N1)
+                continue;
+            }
             int rise = floorOf(node) - standing;
             if (rise > step) {
+                if (swimming && rise <= agent.swimExit16() && waterState(cell, agent) == DRY
+                        && !NavCell.has(cell, NavCell.NO_FLOOR)) {
+                    // out of the water onto the bank: the mover climbs out, as vanilla's swimmer does. Ground, not a
+                    // rung hanging over the water — that is no bank, and it would hide the water under it (review N1)
+                    walk = node;
+                    break;
+                }
                 if (rise <= 16 + step && waterState(cell, agent) == DRY && stairWalked(node, cell, rise, dx, dz)) {
                     walk = node;
                     break;
@@ -906,7 +922,7 @@ public final class NavPathfinder {
         if (swims) {
             kind = NavPath.SWIM;
         } else {
-            if (fromSwims && rise > SWIM_EXIT) {
+            if (fromSwims && rise > agent.swimExit16()) {
                 return false;
             }
             if (rise > 0 || descentWalked(from, fromCell, -rise, dx, dz, false)) {
@@ -939,6 +955,10 @@ public final class NavPathfinder {
         int area = areaOf(landCell, hazardOf(landing), reach);
         int slow = slowOf(landCell, hazardOf(landing), reach);
         float cost = cost(from, kind, false, landFloor - standing, area, slow, true);
+        if (fromSwims && rise > agent.step16() && cost >= 0f) {
+            // climbing out up the bank's face takes about a jump's air time — not a jump, the swim lifts it
+            cost += JUMP_EXTRA;
+        }
         relax(from, landing, kind, cost, landFloor);
         boolean level = Math.abs(rise) <= agent.step16() && !NavCell.has(landCell, NavCell.NO_FLOOR | NavCell.DOOR)
                 && door == FREE && !NavCell.has(landCell, NavCell.GATE) && landing == target
@@ -1209,7 +1229,7 @@ public final class NavPathfinder {
             byte kind;
             if (toFoot.swims) {
                 kind = NavPath.SWIM;
-            } else if (fromSwims && rise > SWIM_EXIT) {
+            } else if (fromSwims && rise > agent.swimExit16()) {
                 kind = 0;
             } else if (-rise <= step) {
                 kind = NavPath.WALK;

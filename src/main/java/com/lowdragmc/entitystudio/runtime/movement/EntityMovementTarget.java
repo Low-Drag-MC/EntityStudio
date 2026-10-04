@@ -210,6 +210,12 @@ public final class EntityMovementTarget implements IMovementTarget {
         return (float) -(result.mx * up.x() + result.my * up.y() + result.mz * up.z());
     }
 
+    /** {@inheritDoc} Vanilla's own question, about the box the entity wears. */
+    @Override
+    public boolean isFree(Vector3f offset) {
+        return !entity.noPhysics && entity.isFree(offset.x, offset.y, offset.z);
+    }
+
     @Override
     public void putDown(float distance, SweepResult out) {
         putDown(distance, com.lowdragmc.entitystudio.core.movement.MovementUtils.WORLD_UP, out);

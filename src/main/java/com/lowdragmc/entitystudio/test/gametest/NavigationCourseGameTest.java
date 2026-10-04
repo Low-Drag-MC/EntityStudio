@@ -290,9 +290,10 @@ public final class NavigationCourseGameTest {
                     course.fits(NO_SWIM, pads, "over the lily pads");
                     course.expect(course.along(NO_SWIM, FILTER, 26, DECK, DECK), NavPathfinder.Status.PARTIAL,
                             "without them the water is in its way");
-                    course.expect(course.along(WALKER, FILTER, 26, DECK, DECK), NavPathfinder.Status.PARTIAL,
-                            "and in a swimmer's too, until the mover climbs out of water onto a bank a block higher "
-                                    + "(doc 50 §4.10 ②, G3)");
+                    NavPathfinder.Result swum = course.along(WALKER, FILTER, 26, DECK, DECK);
+                    course.expect(swum, NavPathfinder.Status.SUCCESS,
+                            "a swimmer swims it and climbs out onto the bank a block above the water (doc 50 §4.10 ②)");
+                    course.moves(swum, NavPath.SWIM, -1, "swum");
 
                     NavPathfinder.Result leaves = course.along(WALKER, FILTER, 29, DECK + 1, DECK + 1);
                     course.expect(leaves, NavPathfinder.Status.SUCCESS, "over a big dripleaf's flat leaves");
@@ -386,8 +387,10 @@ public final class NavigationCourseGameTest {
 
                     course.expect(course.along(NO_SWIM, FILTER, 14, DECK + 1, DECK + 1), NavPathfinder.Status.PARTIAL,
                             "deep water is in the way of a body that cannot swim");
-                    course.expect(course.along(WALKER, FILTER, 14, DECK + 1, DECK + 1), NavPathfinder.Status.PARTIAL,
-                            "and of a swimmer, until the mover climbs out of water (doc 50 §4.10 ②, G3)");
+                    NavPathfinder.Result deep = course.along(WALKER, FILTER, 14, DECK + 1, DECK + 1);
+                    course.expect(deep, NavPathfinder.Status.SUCCESS,
+                            "a swimmer swims it and climbs out onto the bank (doc 50 §4.10 ②)");
+                    course.moves(deep, NavPath.SWIM, -1, "swum");
 
                     course.expect(course.along(WALKER, FILTER, 17, DECK + 1, DECK + 1), NavPathfinder.Status.PARTIAL,
                             "lava is never crossed");

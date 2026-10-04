@@ -93,6 +93,22 @@ public class SwimmingSettings implements MovementSettings {
     @ScriptProperty
     public float startImmersionDepth = 0.6f;
 
+    /**
+     * <b>How fast a swimmer climbs out onto a bank</b>, blocks per second up — vanilla's 0.3 a tick
+     * ({@code LivingEntity.travel}), Unreal's character's {@code OutofWaterZ}; zero, it never does.
+     *
+     * <p>A swimmer pushed against something, with room for it 0.6 higher and out of the water there, is given
+     * this upward speed — every tick it is still pushed against it, so it climbs the bank's face while in the water
+     * and then carries on up out of it, onto a bank level with the water (its top the water block's top). Not one a
+     * block higher, which vanilla's swimmer cannot climb either. Unreal's Mover has no such thing; neither did this
+     * mover, and a body that went into a pond could not get out (doc 50 §4.10 ②). The number is vanilla's; the climb
+     * comes out a little lower than vanilla's (see {@code SwimmingMode.climbOut}).
+     */
+    @Configurable(name = "es.movement.out_of_water_speed", tips = "es.movement.out_of_water_speed.tips")
+    @ConfigNumber(range = {0, 20}, wheel = 0.5)
+    @ScriptProperty
+    public float outOfWaterSpeed = 6f;
+
     @Override
     public MovementSettingsType<?> type() {
         return TYPE;
@@ -112,5 +128,6 @@ public class SwimmingSettings implements MovementSettings {
         waterDrag = from.waterDrag;
         lavaFactor = from.lavaFactor;
         startImmersionDepth = from.startImmersionDepth;
+        outOfWaterSpeed = from.outOfWaterSpeed;
     }
 }

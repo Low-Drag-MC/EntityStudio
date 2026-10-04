@@ -144,6 +144,11 @@ public final class ImpactRecorder implements MoveExecutor {
     }
 
     @Override
+    public boolean isFree(org.joml.Vector3f offset) {
+        return delegate != null && delegate.isFree(offset);
+    }
+
+    @Override
     public float floorBelow(float maxDistance, org.joml.Vector3fc up) {
         return delegate == null ? Float.POSITIVE_INFINITY : delegate.floorBelow(maxDistance, up);
     }

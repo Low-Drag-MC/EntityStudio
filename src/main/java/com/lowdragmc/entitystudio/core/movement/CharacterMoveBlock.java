@@ -248,8 +248,10 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         boolean key = input.has(MoveFlags.SPRINT);
         boolean canStart = !sprinting && enough && env.fedEnoughToSprint && !env.usingItem
                 && !env.blind && !env.gliding;
-        // the double tap: the push rising on the ground (or under water) while it was not a tick ago
-        if ((grounded || env.underWater) && !sneakBefore && !enoughBefore && canStart) {
+        // the double tap: the push rising on the ground (or under water) while it was not a tick ago — from keys a
+        // person taps only, as vanilla's is the local player's alone; a steering producer stops and goes as a matter
+        // of course (MoveFlags.TAPPED)
+        if ((grounded || env.underWater) && !sneakBefore && !enoughBefore && canStart && input.has(MoveFlags.TAPPED)) {
             if (sprintTriggerTime <= 0 && !key) {
                 sprintTriggerTime = 7;
             } else {

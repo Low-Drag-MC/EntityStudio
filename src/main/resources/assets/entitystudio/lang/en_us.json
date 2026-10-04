@@ -999,6 +999,8 @@
   "es.movement.lava_factor.tips": "Everything about swimming, multiplied by this while the fluid is lava.",
   "es.movement.swim_depth": "Swim Depth",
   "es.movement.swim_depth.tips": "Fluid overlapping the body, in blocks, above which it swims. Measured against the body's own box, so ankle-deep on something tall and waist-deep on something short are the same number.",
+  "es.movement.out_of_water_speed": "Out of Water Speed",
+  "es.movement.out_of_water_speed.tips": "How fast a swimmer climbs out onto a bank, blocks per second up. Pushed against something with room 0.6 higher and out of the water, it is given this speed up every tick it is still pushed — enough to get onto a bank level with the water, not one a block higher. 6 is vanilla's speed. Zero never climbs out.",
   "es.movement.climb_speed": "Climb Speed",
   "es.movement.climb_speed.tips": "Sideways speed on a ladder, a vine or a scaffold, blocks per second. Vanilla clamps to 3.",
   "es.movement.climb_up_speed": "Climb Lift",
