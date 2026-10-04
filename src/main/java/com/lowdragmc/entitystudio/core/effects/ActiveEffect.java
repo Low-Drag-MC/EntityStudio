@@ -24,7 +24,13 @@ import org.jetbrains.annotations.Nullable;
 public final class ActiveEffect {
 
     private final int handle;
-    private final EffectSpec spec;
+    /**
+     * The application it is made of — <b>the latest one</b> for a stacked effect: Unreal replaces it with every
+     * stack that lands ({@code ExistingStackableGE->Spec = Spec}, {@code GameplayEffect.cpp:4280}), so a second
+     * application at a higher level or with a new Set By Caller number is what the effect is worth from then on.
+     * Always the same effect: a stack only ever lands on one of its own.
+     */
+    private EffectSpec spec;
     /** Who applied it, for {@link Stacking.Type#AGGREGATE_BY_SOURCE}; {@code 0} for nobody. */
     private final int sourceId;
 
@@ -85,6 +91,12 @@ public final class ActiveEffect {
     /** A copy's cues, waiting for the rest of the list it came in — Unreal's {@code bPendingRep…GC}. */
     private boolean pendingOnActiveCue;
     private boolean pendingWhileActiveCue;
+    /**
+     * The tags its application grants on top of its effect's ({@link EffectSpec#dynamicGrantedTags}) that this effect
+     * holds on the body right now — what it lets go of is what it took, whichever application it is made of by then.
+     */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer heldDynamicTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
 
     public ActiveEffect(int handle, EffectSpec spec, int sourceId, float durationSeconds, float periodSeconds) {
         this.handle = handle;
@@ -102,6 +114,57 @@ public final class ActiveEffect {
 
     public EffectSpec spec() {
         return spec;
+    }
+
+    /**
+     * Takes {@code latest} as what this effect is made of — see {@link #spec}. Package-private: only the container
+     * swaps it, because what the old spec granted has to come off and the new one's go on.
+     *
+     * <p>⚠️ The same <b>definition</b>, as Unreal's stack search compares the definition itself
+     * ({@code GameplayEffect.cpp:3690}): an asset edited while its effect is on a body is a new definition, and the tags
+     * and components the old one put on came off under the old one. By value, as the search does. And the stack count
+     * stays this effect's — the application that landed says how many it adds, not how many there are
+     * ({@code OurCopyOfSpec}'s count).
+     */
+    void adoptSpec(EffectSpec latest) {
+        if (latest.def() != spec.def() && !latest.def().equals(spec.def())) {
+            throw new IllegalArgumentException("a stack of " + latest.def().id() + " cannot land on another definition");
+        }
+        latest.withStacks(stacks);
+        this.spec = latest;
+    }
+
+    /**
+     * Whether the period's first tick is owed on the next tick — Unreal's {@code SetTimerForNextTick} for an effect that
+     * executes on application whose period a stack started over ({@code GameplayEffect.cpp:4494-4507}). Not run where
+     * the stack lands: the stack's cues and the body's {@code applied} come first, and an execution that applies the
+     * same effect again would otherwise recurse.
+     */
+    private boolean periodicExecutionOwed;
+
+    boolean periodicExecutionOwed() {
+        return periodicExecutionOwed;
+    }
+
+    void setPeriodicExecutionOwed(boolean owed) {
+        this.periodicExecutionOwed = owed;
+    }
+
+    /**
+     * The context as it last crossed the wire, on a copy — what a new list is compared with to see whether a stack brought
+     * a context of its own. ⚠️ Bytes, not the decoded context: a context holding a hit decodes to a new hit each time,
+     * which compares unequal, and every list would re-make every copy.
+     */
+    @Nullable
+    private byte[] replicatedContext;
+
+    @Nullable
+    public byte[] replicatedContext() {
+        return replicatedContext;
+    }
+
+    public void setReplicatedContext(@Nullable byte[] bytes) {
+        this.replicatedContext = bytes;
     }
 
     public EffectDef def() {
@@ -291,6 +354,11 @@ public final class ActiveEffect {
 
     boolean removalRejected() {
         return removalRejected;
+    }
+
+    /** See the field — the container's to keep, one tag at a time. */
+    com.lowdragmc.entitystudio.core.tags.GameplayTagContainer heldDynamicTags() {
+        return heldDynamicTags;
     }
 
     boolean isCueless() {

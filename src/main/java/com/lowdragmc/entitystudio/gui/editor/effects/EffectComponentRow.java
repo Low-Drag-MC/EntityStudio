@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -26,11 +27,10 @@ import java.util.function.Supplier;
  * <b>One component of an effect, while an author is editing it</b> — the mutable, uniform form of
  * the twelve {@link EffectComponents} records.
  *
- * <p>⚠️ <b>One row type with every field rather than twelve row types.</b> The components are
- * records of different shapes and an inspector cannot swap a row's controls as a dropdown moves
- * without the row losing whatever was typed into the previous shape. One row that shows all of the
- * fields, with a kind at the top and tips saying which fields that kind reads, keeps an author's
- * work when they change their mind — and makes what a kind ignores visible rather than hidden.
+ * <p>⚠️ <b>One row type that holds every field rather than twelve row types</b>, and shows only the fields its kind
+ * reads. The row object keeps what was typed for another kind, so an author who changes their mind and back finds it
+ * where they left it; what is drawn is only what this kind does something with — a row of fifteen controls, most of
+ * them ignored, was the opposite of telling an author what matters (and the same rule {@link MagnitudeRow} follows).
  */
 public class EffectComponentRow {
 
@@ -61,18 +61,25 @@ public class EffectComponentRow {
     public final GameplayTagContainer tags = new GameplayTagContainer();
     /** The query the immunity and removal kinds read. ⚠️ Text by nature — a query is an expression. */
     public String query = "";
-    /** Application requirement — the tag-requirements kind only. */
+    /**
+     * Application requirement — the tag-requirements kind only: Unreal's {@code FGameplayTagRequirements}, the two
+     * lists and the query beside them. ⚠️ The query used to be dropped on the way out, so an application requirement
+     * written as a query was gone after one Save.
+     */
     public final GameplayTagContainer requireApplication = new GameplayTagContainer();
     public final GameplayTagContainer ignoreApplication = new GameplayTagContainer();
+    public String applicationQuery = "";
     /** Ongoing requirement: failing it <b>inhibits</b> rather than removes. */
     public final GameplayTagContainer requireOngoing = new GameplayTagContainer();
     public final GameplayTagContainer ignoreOngoing = new GameplayTagContainer();
+    public String ongoingQuery = "";
     /** Removal query: meeting it removes the effect for good. */
     public String removalQuery = "";
     public float chance = 1f;
-    /** Effect or ability references, {@code ;}-separated, for the kinds that carry a list. */
-    public String refs = "";
-    public String refsOnRemoval = "";
+    /** The effects an Additional Effects component brings on application, each picked from the library. */
+    public final List<String> onApplication = new ArrayList<>();
+    /** And on removal. */
+    public final List<String> onRemoval = new ArrayList<>();
     public String text = "";
     public String description = "";
     public String icon = "";
@@ -87,8 +94,11 @@ public class EffectComponentRow {
      */
     public static final class GrantRow {
         public String ability = "";
-        /** Kept whole so a level curve an author gave in Java survives; the row edits its number. */
-        public EffectMagnitude level = EffectMagnitude.constant(1f);
+        /**
+         * The level it is granted at — Unreal's {@code LevelScalableFloat}, a number and its level curve. Held whole, as
+         * every magnitude here is ({@link MagnitudeRow}), so a form given in Java survives being opened.
+         */
+        public MagnitudeRow level = MagnitudeRow.of(EffectMagnitude.constant(1f));
         public int inputId = -1;
         public EffectComponents.GrantAbilities.RemovalPolicy removalPolicy =
                 EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
@@ -96,14 +106,15 @@ public class EffectComponentRow {
         static GrantRow of(EffectComponents.GrantAbilities.AbilityGrant grant) {
             GrantRow row = new GrantRow();
             row.ability = grant.ability();
-            row.level = grant.level();
+            row.level = MagnitudeRow.of(grant.level());
             row.inputId = grant.inputId();
             row.removalPolicy = grant.removalPolicy();
             return row;
         }
 
         EffectComponents.GrantAbilities.AbilityGrant toGrant() {
-            return new EffectComponents.GrantAbilities.AbilityGrant(ability, level, inputId, removalPolicy);
+            return new EffectComponents.GrantAbilities.AbilityGrant(ability, level.toMagnitude(), inputId,
+                    removalPolicy);
         }
     }
 
@@ -122,10 +133,12 @@ public class EffectComponentRow {
                 if (c.application() != null) {
                     row.requireApplication.set(c.application().require());
                     row.ignoreApplication.set(c.application().ignore());
+                    row.applicationQuery = queryText(c.application().query());
                 }
                 if (c.ongoing() != null) {
                     row.requireOngoing.set(c.ongoing().require());
                     row.ignoreOngoing.set(c.ongoing().ignore());
+                    row.ongoingQuery = queryText(c.ongoing().query());
                 }
                 row.removalQuery = c.removal() == null ? "" : c.removal().toString();
             }
@@ -134,8 +147,8 @@ public class EffectComponentRow {
                     row.query = c.query() == null ? "" : c.query().toString();
             case EffectComponents.ChanceToApply c -> row.chance = c.chance();
             case EffectComponents.AdditionalEffects c -> {
-                row.refs = String.join(";", c.onApplication());
-                row.refsOnRemoval = String.join(";", c.onRemoval());
+                row.onApplication.addAll(c.onApplication());
+                row.onRemoval.addAll(c.onRemoval());
             }
             case EffectComponents.GrantAbilities c -> {
                 for (EffectComponents.GrantAbilities.AbilityGrant grant : c.abilities()) {
@@ -161,6 +174,11 @@ public class EffectComponentRow {
         return GameplayTagContainer.of(container.explicit()).immutable();
     }
 
+    /** A query as the row holds it — its text, none for an empty one. */
+    private static String queryText(@Nullable GameplayTagQuery query) {
+        return query == null || query.isEmpty() ? "" : query.toString();
+    }
+
     public EffectComponentRow copy() {
         EffectComponent built = toComponent();
         return built == null ? new EffectComponentRow() : of(built);
@@ -183,17 +201,17 @@ public class EffectComponentRow {
                     new EffectComponents.CancelAbilityTags(copyOf(tags));
             case EffectComponents.TargetTagRequirements.KIND -> new EffectComponents.TargetTagRequirements(
                     new GameplayTagRequirements(copyOf(requireApplication), copyOf(ignoreApplication),
-                            GameplayTagQuery.EMPTY),
+                            GameplayTagQuery.parse(applicationQuery)),
                     new GameplayTagRequirements(copyOf(requireOngoing), copyOf(ignoreOngoing),
-                            GameplayTagQuery.EMPTY),
+                            GameplayTagQuery.parse(ongoingQuery)),
                     GameplayTagQuery.parse(removalQuery));
             case EffectComponents.Immunity.KIND ->
                     new EffectComponents.Immunity(GameplayTagQuery.parse(query));
             case EffectComponents.RemoveOtherEffects.KIND ->
                     new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse(query));
             case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance);
-            case EffectComponents.AdditionalEffects.KIND ->
-                    new EffectComponents.AdditionalEffects(split(refs), split(refsOnRemoval));
+            case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
+                    EffectRefList.filled(onApplication), EffectRefList.filled(onRemoval));
             case EffectComponents.GrantAbilities.KIND ->
                     new EffectComponents.GrantAbilities(grants.stream().map(GrantRow::toGrant).toList());
             case EffectComponents.UIData.KIND ->
@@ -204,55 +222,111 @@ public class EffectComponentRow {
         };
     }
 
-    private static List<String> split(String text) {
-        if (text == null || text.isBlank()) {
-            return List.of();
-        }
-        return List.of(text.split(";")).stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
-    }
-
-    /** The row's controls. */
+    /** The row's controls: its kind, and under it what that kind reads. */
     public static Configurator configurator(Supplier<EffectComponentRow> get,
                                             Consumer<EffectComponentRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(new SelectorConfigurator<>("es.effect.component_kind",
+        var kind = new ConfiguratorSelectorConfigurator<String>("es.effect.component_kind",
                 () -> get.get().kind,
                 value -> {
                     get.get().kind = value == null ? EffectComponents.GrantTagsToTarget.KIND : value;
                     set.accept(get.get());
                 },
-                EffectComponents.GrantTagsToTarget.KIND, true, KINDS, id -> id));
-        // ⚠️ Pickers, not text boxes. Every one of these was a box an author had to know the syntax
-        // for, with no list of what exists, no add, no remove and no complaint about a typo.
-        tagRow(row, "es.effect.component_tags", get, set, r -> r.tags);
-        tagRow(row, "es.effect.require_application", get, set, r -> r.requireApplication);
-        tagRow(row, "es.effect.ignore_application", get, set, r -> r.ignoreApplication);
-        tagRow(row, "es.effect.require_ongoing", get, set, r -> r.requireOngoing);
-        tagRow(row, "es.effect.ignore_ongoing", get, set, r -> r.ignoreOngoing);
-        // ⚠️ The two queries stay text, because a query IS an expression — but through the query
-        // editor, which refuses to commit something that does not parse.
-        queryRow(row, "es.effect.component_query", get, set, r -> r.query, (r, v) -> r.query = v);
-        queryRow(row, "es.effect.removal_query", get, set, r -> r.removalQuery, (r, v) -> r.removalQuery = v);
-        row.addConfigurators(new NumberConfigurator("es.effect.chance",
-                () -> get.get().chance,
-                value -> {
-                    get.get().chance = value.floatValue();
-                    set.accept(get.get());
-                }, 1f, true));
-        text(row, "es.effect.component_refs", get, set, r -> r.refs, (r, v) -> r.refs = v);
-        text(row, "es.effect.component_refs_removal", get, set,
-                r -> r.refsOnRemoval, (r, v) -> r.refsOnRemoval = v);
-        row.addConfigurators(grantList(get, set));
-        text(row, "es.effect.component_text", get, set, r -> r.text, (r, v) -> r.text = v);
-        text(row, "es.effect.component_description", get, set, r -> r.description, (r, v) -> r.description = v);
-        text(row, "es.effect.component_icon", get, set, r -> r.icon, (r, v) -> r.icon = v);
-        row.addConfigurators(new NumberConfigurator("es.effect.amplifier",
-                () -> get.get().amplifier,
-                value -> {
-                    get.get().amplifier = value.intValue();
-                    set.accept(get.get());
-                }, 0, true));
+                EffectComponents.GrantTagsToTarget.KIND, true, KINDS, EffectComponentRow::kindKey,
+                (chosen, rows) -> kindRows(chosen, rows, get, set));
+        kind.setTips("es.effect.component_kind.tips");
+        kind.selector.setId("es_effect_component_kind");
+        row.addConfigurators(kind);
         return row;
+    }
+
+    /**
+     * What the kind dropdown calls a kind — Unreal's component display names ({@code UCLASS(DisplayName=…)} on each
+     * {@code UGameplayEffectComponent}), not the id the file keeps. ⚠️ Spelt out, each key a literal, so that
+     * {@code LangCoverageTest} sees them; a kind this build has not got shows its id.
+     */
+    public static String kindKey(String kind) {
+        return switch (kind) {
+            case EffectComponents.GrantTagsToTarget.KIND -> "es.effect.component_kind.grant_tags";
+            case EffectComponents.AssetTags.KIND -> "es.effect.component_kind.asset_tags";
+            case EffectComponents.TargetTagRequirements.KIND -> "es.effect.component_kind.target_tag_requirements";
+            case EffectComponents.BlockAbilityTags.KIND -> "es.effect.component_kind.block_abilities";
+            case EffectComponents.CancelAbilityTags.KIND -> "es.effect.component_kind.cancel_abilities";
+            case EffectComponents.Immunity.KIND -> "es.effect.component_kind.immunity";
+            case EffectComponents.RemoveOtherEffects.KIND -> "es.effect.component_kind.remove_others";
+            case EffectComponents.ChanceToApply.KIND -> "es.effect.component_kind.chance";
+            case EffectComponents.AdditionalEffects.KIND -> "es.effect.component_kind.additional_effects";
+            case EffectComponents.GrantAbilities.KIND -> "es.effect.component_kind.grant_abilities";
+            case EffectComponents.UIData.KIND -> "es.effect.component_kind.ui";
+            case EffectComponents.ApplyVanillaMobEffect.KIND -> "es.effect.component_kind.vanilla_mob_effect";
+            default -> kind;
+        };
+    }
+
+    /**
+     * What one kind reads. ⚠️ Pickers, not text boxes, wherever a thing exists to be picked: every one of these was a
+     * box an author had to know the syntax for, with no list of what exists and no complaint about a typo. The queries
+     * stay text, because a query IS an expression — through the query editor, which refuses what does not parse.
+     */
+    private static void kindRows(String chosen, ConfiguratorGroup rows, Supplier<EffectComponentRow> get,
+                                 Consumer<EffectComponentRow> set) {
+        switch (chosen) {
+            case EffectComponents.GrantTagsToTarget.KIND, EffectComponents.AssetTags.KIND,
+                 EffectComponents.BlockAbilityTags.KIND, EffectComponents.CancelAbilityTags.KIND ->
+                    tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
+            case EffectComponents.TargetTagRequirements.KIND -> {
+                tagRow(rows, "es.effect.require_application", "es.effect.require_application.tips", get, set,
+                        r -> r.requireApplication);
+                tagRow(rows, "es.effect.ignore_application", "es.effect.ignore_application.tips", get, set,
+                        r -> r.ignoreApplication);
+                queryRow(rows, "es.effect.application_query", "es.effect.application_query.tips", get, set,
+                        r -> r.applicationQuery, (r, v) -> r.applicationQuery = v);
+                tagRow(rows, "es.effect.require_ongoing", "es.effect.require_ongoing.tips", get, set,
+                        r -> r.requireOngoing);
+                tagRow(rows, "es.effect.ignore_ongoing", "es.effect.ignore_ongoing.tips", get, set,
+                        r -> r.ignoreOngoing);
+                queryRow(rows, "es.effect.ongoing_query", "es.effect.ongoing_query.tips", get, set,
+                        r -> r.ongoingQuery, (r, v) -> r.ongoingQuery = v);
+                queryRow(rows, "es.effect.removal_query", "es.effect.removal_query.tips", get, set,
+                        r -> r.removalQuery, (r, v) -> r.removalQuery = v);
+            }
+            case EffectComponents.Immunity.KIND, EffectComponents.RemoveOtherEffects.KIND ->
+                    queryRow(rows, "es.effect.component_query", "es.effect.component_query.tips", get, set,
+                            r -> r.query, (r, v) -> r.query = v);
+            case EffectComponents.ChanceToApply.KIND -> rows.addConfigurator(new NumberConfigurator("es.effect.chance",
+                    () -> get.get().chance,
+                    value -> {
+                        get.get().chance = value.floatValue();
+                        set.accept(get.get());
+                    }, 1f, true).setRange(0f, 1f).setTips("es.effect.chance.tips"));
+            case EffectComponents.AdditionalEffects.KIND -> {
+                rows.addConfigurator(EffectRefList.of("es.effect.component_refs", "es.effect.component_refs.tips",
+                        () -> get.get().onApplication, () -> set.accept(get.get()), "es_effect_additional_add"));
+                rows.addConfigurator(EffectRefList.of("es.effect.component_refs_removal",
+                        "es.effect.component_refs_removal.tips",
+                        () -> get.get().onRemoval, () -> set.accept(get.get()), "es_effect_additional_removal_add"));
+            }
+            case EffectComponents.GrantAbilities.KIND -> rows.addConfigurator(grantList(get, set));
+            case EffectComponents.UIData.KIND -> {
+                text(rows, "es.effect.component_text", "es.effect.component_text.tips", get, set,
+                        r -> r.text, (r, v) -> r.text = v);
+                text(rows, "es.effect.component_description", "es.effect.component_description.tips", get, set,
+                        r -> r.description, (r, v) -> r.description = v);
+                text(rows, "es.effect.component_icon", "es.effect.component_icon.tips", get, set,
+                        r -> r.icon, (r, v) -> r.icon = v);
+            }
+            case EffectComponents.ApplyVanillaMobEffect.KIND -> {
+                text(rows, "es.effect.component_text", "es.effect.component_text.tips", get, set,
+                        r -> r.text, (r, v) -> r.text = v);
+                rows.addConfigurator(new NumberConfigurator("es.effect.amplifier",
+                        () -> get.get().amplifier,
+                        value -> {
+                            get.get().amplifier = value.intValue();
+                            set.accept(get.get());
+                        }, 0, true).setRange(0, 255).setTips("es.effect.amplifier.tips"));
+            }
+            default -> { }   // a kind this build has not got: nothing it could read is known
+        }
     }
 
     /**
@@ -283,13 +357,10 @@ public class EffectComponentRow {
                 ref -> {
                     get.get().ability = ref == null ? "" : ref;
                     set.accept(get.get());
-                }));
-        row.addConfigurators(new NumberConfigurator("es.effect.grant_level",
-                () -> get.get().level.value(),
-                value -> {
-                    get.get().level = get.get().level.withValue(value.floatValue());
-                    set.accept(get.get());
-                }, 1f, true).setTips("es.effect.grant_level.tips"));
+                }).setTips("es.effect.grant_ability.tips"));
+        // Unreal's LevelScalableFloat (AbilitiesGameplayEffectComponent.h:23): a number and its level curve
+        row.addConfigurators(MagnitudeRow.scalableConfigurator("es.effect.grant_level", "es.effect.grant_level.tips",
+                () -> get.get().level, () -> set.accept(get.get()), "es_effect_grant_level"));
         row.addConfigurators(new NumberConfigurator("es.effect.grant_input_id",
                 () -> get.get().inputId,
                 value -> {
@@ -309,16 +380,17 @@ public class EffectComponentRow {
     }
 
     /** One tag list on the row — the picker, editing the container in place. */
-    private static void tagRow(ConfiguratorGroup row, String key, Supplier<EffectComponentRow> get,
+    private static void tagRow(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectComponentRow> get,
                                Consumer<EffectComponentRow> set,
                                java.util.function.Function<EffectComponentRow, GameplayTagContainer> read) {
         row.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator
                 .GameplayTagContainerConfigurator.of(key,
-                        () -> read.apply(get.get()), edited -> set.accept(get.get()), true));
+                        () -> read.apply(get.get()), edited -> set.accept(get.get()), true)
+                .setTips(tipKey));
     }
 
     /** One tag query on the row — text, but refused when it does not parse. */
-    private static void queryRow(ConfiguratorGroup row, String key, Supplier<EffectComponentRow> get,
+    private static void queryRow(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectComponentRow> get,
                                  Consumer<EffectComponentRow> set,
                                  java.util.function.Function<EffectComponentRow, String> read,
                                  java.util.function.BiConsumer<EffectComponentRow, String> write) {
@@ -328,10 +400,10 @@ public class EffectComponentRow {
                         value -> {
                             write.accept(get.get(), value == null ? "" : value);
                             set.accept(get.get());
-                        }, true));
+                        }, true).setTips(tipKey));
     }
 
-    private static void text(ConfiguratorGroup row, String key, Supplier<EffectComponentRow> get,
+    private static void text(ConfiguratorGroup row, String key, String tipKey, Supplier<EffectComponentRow> get,
                              Consumer<EffectComponentRow> set,
                              java.util.function.Function<EffectComponentRow, String> read,
                              java.util.function.BiConsumer<EffectComponentRow, String> write) {
@@ -340,6 +412,6 @@ public class EffectComponentRow {
                 value -> {
                     write.accept(get.get(), value == null ? "" : value);
                     set.accept(get.get());
-                }, "", true));
+                }, "", true).setTips(tipKey));
     }
 }

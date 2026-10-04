@@ -44,13 +44,18 @@ public final class Stacking {
 
     /** What a new stack does to a periodic effect's tick — {@code EGameplayEffectStackingPeriodPolicy}. */
     public enum PeriodPolicy {
-        /** ⚠️ Progress towards the next tick is <b>discarded</b>. Reapply fast enough and it never ticks. */
+        /**
+         * The period starts over: progress towards the next tick is <b>discarded</b>, and an effect that executes on
+         * application executes again on the next tick, as the period's first (Unreal's {@code SetTimerForNextTick},
+         * {@code GameplayEffect.cpp:4494-4507}). ⚠️ Without that, reapplied fast enough it never ticks.
+         * <b>Unreal's default</b> ({@code :193}).
+         */
         RESET_ON_SUCCESSFUL_APPLICATION,
         /** The tick keeps its own rhythm whatever arrives. */
         NEVER_RESET;
 
         public static PeriodPolicy byName(String name) {
-            return named(values(), name, NEVER_RESET);
+            return named(values(), name, RESET_ON_SUCCESSFUL_APPLICATION);
         }
     }
 

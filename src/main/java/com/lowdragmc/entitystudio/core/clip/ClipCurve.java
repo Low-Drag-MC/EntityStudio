@@ -61,4 +61,19 @@ public final class ClipCurve {
         sample(t, -1, out);
         return out[0];
     }
+
+    /**
+     * By value — the keys, how they are read and the name: a curve is a value, and a definition holding one (an effect's
+     * level curve) is the same definition when it is read again from an unchanged file.
+     */
+    @Override
+    public boolean equals(Object o) {
+        return this == o || o instanceof ClipCurve other && name.equals(other.name) && interp == other.interp
+                && java.util.Arrays.equals(times, other.times) && java.util.Arrays.equals(values, other.values);
+    }
+
+    @Override
+    public int hashCode() {
+        return 31 * (31 * name.hashCode() + interp.hashCode()) + java.util.Arrays.hashCode(times);
+    }
 }

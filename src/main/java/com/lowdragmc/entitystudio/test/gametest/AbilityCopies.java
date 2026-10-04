@@ -20,6 +20,9 @@ final class AbilityCopies {
     /** A client's copy: the owner's, or somebody else's — and it may stop being the owner's. */
     static final class Copy extends AbilitySystemComponent {
         private boolean owner;
+        /** A body in a world, to read what crosses the wire against — a hit in a context; none by default. */
+        @org.jetbrains.annotations.Nullable
+        private net.minecraft.world.entity.Entity host;
 
         Copy(boolean owner) {
             this.owner = owner;
@@ -27,6 +30,17 @@ final class AbilityCopies {
 
         void setOwner(boolean owner) {
             this.owner = owner;
+        }
+
+        /** Gives the copy a world: a hit sent to a copy with none is dropped, as there is nothing to read it against. */
+        Copy hostedBy(net.minecraft.world.entity.Entity host) {
+            this.host = host;
+            return this;
+        }
+
+        @Override
+        public net.minecraft.world.entity.Entity hostEntity() {
+            return host != null ? host : super.hostEntity();
         }
 
         @Override

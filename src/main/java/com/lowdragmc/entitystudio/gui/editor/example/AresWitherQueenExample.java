@@ -1771,8 +1771,8 @@ public final class AresWitherQueenExample {
         EffectDocument.Row still = new EffectDocument.Row();
         still.attribute = AttributeRef.of(AttributeSets.KNOCKBACK);
         still.op = ModOp.ADD_BASE;
-        still.magnitudeType = MagnitudeType.SCALABLE_FLOAT;
-        still.value = 0f;
+        still.magnitude.type = MagnitudeType.SCALABLE_FLOAT;
+        still.magnitude.value = 0f;
         document.rows().add(still);
         return document;
     }
@@ -1787,8 +1787,8 @@ public final class AresWitherQueenExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.HEALING);
         row.op = ModOp.ADD_BASE;
-        row.magnitudeType = MagnitudeType.SET_BY_CALLER;
-        row.dataTag = GameplayTag.of(AresMoves.HEAL_AMOUNT);
+        row.magnitude.type = MagnitudeType.SET_BY_CALLER;
+        row.magnitude.dataTag = GameplayTag.of(AresMoves.HEAL_AMOUNT);
         document.rows().add(row);
         return document;
     }
@@ -1808,7 +1808,7 @@ public final class AresWitherQueenExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.STAMINA);
         row.op = ModOp.ADD_BASE;
-        row.value = AresMoves.GUARD_RECOVERY_STEP;
+        row.magnitude.value = AresMoves.GUARD_RECOVERY_STEP;
         document.rows().add(row);
         EffectComponentRow paused = new EffectComponentRow();
         paused.kind = EffectComponents.TargetTagRequirements.KIND;
@@ -1882,8 +1882,8 @@ public final class AresWitherQueenExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.STAMINA);
         row.op = ModOp.ADD_BASE;
-        row.magnitudeType = MagnitudeType.SET_BY_CALLER;
-        row.dataTag = GameplayTag.of(AresMoves.GUARD_COST);
+        row.magnitude.type = MagnitudeType.SET_BY_CALLER;
+        row.magnitude.dataTag = GameplayTag.of(AresMoves.GUARD_COST);
         document.rows().add(row);
         return document;
     }

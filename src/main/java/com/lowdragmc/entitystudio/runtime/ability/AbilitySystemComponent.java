@@ -336,8 +336,14 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<Integer, ActiveEffect> ownerMirrored = new HashMap<>(0);
     /** Whether this client's copy was the owner's at the last tick — losing it drops {@link #ownerMirrored}. */
     private boolean wasOwnerCopy;
-    /** Each effect's context as it crosses the wire, made once: a context is fixed when its spec is made. */
-    private final Map<Integer, byte[]> contextWire = new HashMap<>(0);
+    /**
+     * Each effect's context as it crosses the wire, made once per context: fixed when its spec is made, and new only
+     * when a stack lands with a spec of its own — which is why the context it was made from is kept beside it.
+     */
+    private final Map<Integer, EncodedContext> contextWire = new HashMap<>(0);
+
+    private record EncodedContext(EffectContext context, byte[] bytes) {
+    }
     /** For a chance-to-apply — rolled where {@code canApply} runs, the authority's and a predicting client's. */
     private static final java.util.Random RANDOM = new java.util.Random();
 
@@ -2486,13 +2492,14 @@ public class AbilitySystemComponent extends ESComponent
         return best == null ? EffectTime.NONE : best;
     }
 
-    /** What Unreal calls an effect's owning tags: its own, and the ones it grants. */
+    /**
+     * What Unreal calls an effect's owning tags: its asset tags and all it grants — the effect's and the ones its
+     * application was given ({@code GetAllAssetTags} + {@code GetAllGrantedTags}, {@code GameplayEffect.cpp:6124-6125}).
+     */
     private static GameplayTagContainer owningTags(ActiveEffect effect) {
         GameplayTagContainer owning = new GameplayTagContainer();
         owning.addAll(effect.spec().allAssetTags());
-        for (var granted : EffectComponents.of(effect.def(), EffectComponents.GrantTagsToTarget.class)) {
-            owning.addAll(granted.tags());
-        }
+        owning.addAll(effect.spec().allGrantedTags());
         return owning;
     }
 
@@ -3513,8 +3520,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     @Override
-    public int removeMatching(GameplayTagQuery query) {
-        return removeEffectsMatching(query);
+    public int removeMatching(GameplayTagQuery query, @Nullable String sparedId) {
+        return removeEffectsMatching(query, sparedId);
     }
 
     /**
@@ -3522,10 +3529,15 @@ public class AbilitySystemComponent extends ESComponent
      * {@code RemoveActiveEffects(Query)}; authority only, as every removal is.
      */
     public int removeEffectsMatching(GameplayTagQuery query) {
+        return removeEffectsMatching(query, null);
+    }
+
+    /** As {@link #removeEffectsMatching(GameplayTagQuery)}, sparing every instance of the effect {@code sparedId}. */
+    public int removeEffectsMatching(GameplayTagQuery query, @Nullable String sparedId) {
         if (!isAuthority()) {
             return 0;
         }
-        int removed = effects.removeMatching(query);
+        int removed = effects.removeMatching(query, sparedId);
         if (removed > 0) {
             markStateDirty();
         }
@@ -5803,9 +5815,14 @@ public class AbilitySystemComponent extends ESComponent
             // a copy holds them as the authority does, as it holds the effect's own granted tags
             // (DynamicGrantedTags is replicated, GameplayEffect.h:1238-1240)
             TagWire.write(out, effect.spec().dynamicGrantedTags());
-            byte[] context = contextWire.computeIfAbsent(effect.handle(),
-                    handle -> encodeContext(effect.spec().context()));
-            out.bytes(context, 0, context.length);
+            EffectContext made = effect.spec().context();
+            EncodedContext encoded = contextWire.get(effect.handle());
+            // ⚠️ by identity: a stack that landed brought a spec of its own, and its context with it
+            if (encoded == null || encoded.context() != made) {
+                encoded = new EncodedContext(made, encodeContext(made));
+                contextWire.put(effect.handle(), encoded);
+            }
+            out.bytes(encoded.bytes(), 0, encoded.bytes().length);
         }
     }
 
@@ -5836,10 +5853,25 @@ public class AbilitySystemComponent extends ESComponent
             TagWire.read(in, assetTags);
             GameplayTagContainer grantedTags = new GameplayTagContainer();
             TagWire.read(in, grantedTags);
-            byte[] context = in.bytes();
+            byte[] contextBytes = in.bytes();
 
             ActiveEffect copy = copies.remove(handle);
-            if (copy != null && copy.def().id().equals(id) && copy.spec().level() == level) {
+            if (copy != null && copy.def().id().equals(id)) {
+                // a stack that landed with a spec of its own — another level, other tags, another context — is the
+                // same effect made of a new application, taken in place: removed and added again, the copy would play
+                // its cues as if it had just gone on.
+                //
+                // ⚠️ The context compared as the bytes that crossed the wire, not decoded: a context holding a hit
+                // decodes to a new hit every time, which compares unequal, and every list would re-make every copy
+                EffectSpec held = copy.spec();
+                if (held.level() != level || !held.dynamicAssetTags().equals(assetTags)
+                        || !held.dynamicGrantedTags().equals(grantedTags)
+                        || !java.util.Arrays.equals(copy.replicatedContext(), contextBytes)) {
+                    effects.respecMirror(copy, new EffectSpec(copy.def(), level, decodeContext(contextBytes), null)
+                            .addDynamicAssetTags(assetTags)
+                            .addDynamicGrantedTags(grantedTags));
+                    copy.setReplicatedContext(contextBytes);
+                }
                 effects.updateMirror(copy, stacks, duration, startTick, period, single);
                 kept.put(handle, copy);
                 continue;
@@ -5854,10 +5886,12 @@ public class AbilitySystemComponent extends ESComponent
                         def == null ? "does not have" : "has with different modifiers");
                 continue;
             }
-            EffectSpec spec = new EffectSpec(def, level, decodeContext(context), null)
+            EffectSpec spec = new EffectSpec(def, level, decodeContext(contextBytes), null)
                     .addDynamicAssetTags(assetTags)
                     .addDynamicGrantedTags(grantedTags);
-            kept.put(handle, effects.addMirror(handle, spec, sourceId, stacks, duration, startTick, period, single));
+            ActiveEffect added = effects.addMirror(handle, spec, sourceId, stacks, duration, startTick, period, single);
+            added.setReplicatedContext(contextBytes);
+            kept.put(handle, added);
         }
         for (ActiveEffect gone : copies.values()) {
             effects.removeMirror(gone);

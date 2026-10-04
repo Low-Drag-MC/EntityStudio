@@ -133,8 +133,15 @@ public interface EffectComponent {
         /** Applies another effect to this body — what Additional Effects and overflow need. */
         boolean apply(EffectSpec spec);
 
-        /** Takes off every active effect matching the query. @return how many went */
-        int removeMatching(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery query);
+        /**
+         * Takes off every active effect matching the query — but none of the effect {@code sparedId} names, which is
+         * the one doing the removing: Unreal's Remove Other Effects never takes off its own
+         * ({@code RemoveOtherGameplayEffectComponent.cpp:25-48}, the handles of its own definition ignored).
+         *
+         * @param sparedId the effect whose instances stay, or null for none
+         * @return how many went
+         */
+        int removeMatching(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery query, @Nullable String sparedId);
 
         /** Cancels every running ability whose asset tags match — what Cancel Ability Tags needs. */
         int cancelAbilities(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags);

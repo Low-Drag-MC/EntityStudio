@@ -191,6 +191,167 @@ public class EffectReplicationGameTest {
         helper.succeed();
     }
 
+    private static final GameplayTag FROSTED = GameplayTag.of("rep.frosted");
+    private static final GameplayTag SCORCHED = GameplayTag.of("rep.scorched");
+
+    /**
+     * ⭐⭐ <b>A stack that lands with an application of its own reaches the copy in place</b> — Unreal replaces the
+     * active effect's spec with every stack ({@code GameplayEffect.cpp:4280}) and replicates it with the effect. So
+     * the copy takes the new level, the new tags it grants and the new context; and it is the same copy, updated:
+     * a copy removed and added again would play its cues as if the effect had just gone on, which is what a new level
+     * used to do.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aStackWithANewApplicationReachesTheCopyInPlace(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{1f, 2f}, new float[]{1f, 3f});
+        EffectDef rally = GameplayEffects.define(EffectDef.builder("estest:rep_rally").lasting(30f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0).factorInStackCount(false)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.scalable(2f, byLevel)))
+                .build());
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        Copy copy = loaded(new Copy(false));
+        server.applyEffect(new EffectSpec(rally, 1, com.lowdragmc.entitystudio.core.effects.EffectContext.NONE, null)
+                .addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)), 0);
+        tell(server, copy);
+        ActiveEffect held = copy.active().getFirst();
+        assertEq(helper, "the copy works out the first level", 2f, copy.attribute(AttributeSets.ARMOR), EPS);
+        assertTrue(helper, "and holds the tag its application grants", copy.hasTag(FROSTED));
+
+        server.applyEffect(new EffectSpec(rally, 2,
+                com.lowdragmc.entitystudio.core.effects.EffectContext.NONE.withAbility("estest:rally_ability", 2), null)
+                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        tell(server, copy);
+        assertTrue(helper, "still one copy, the same one", copy.active().size() == 1 && copy.active().getFirst() == held);
+        assertEq(helper, "made of the second application: its level", 2, held.spec().level());
+        assertEq(helper, "and its context", "estest:rally_ability", held.spec().context().abilityId());
+        assertEq(helper, "worth what the server's level-two stack is", 6f, copy.attribute(AttributeSets.ARMOR), EPS);
+        assertTrue(helper, "holding the second application's tag and not the first's",
+                copy.hasTag(SCORCHED) && !copy.hasTag(FROSTED));
+
+        assertTrue(helper, "the server takes it off", server.removeEffect(server.active().getFirst().handle()));
+        tell(server, copy);
+        assertTrue(helper, "and the copy lets go of the tag with it", !copy.hasTag(SCORCHED) && !copy.hasTag(FROSTED));
+        helper.succeed();
+    }
+
+    private static final GameplayTag HEAVY = GameplayTag.of("rep.heavy");
+
+    /**
+     * <b>A copy is re-made of the application only when what crossed the wire says it changed</b> — each of the three
+     * on its own (the tags it was given, the tags it grants, the context), and not at all for a stack that came as the
+     * last one did. ⚠️ What a copy is compared with is what it was sent: a context is compared as its bytes, so one that
+     * decodes to a new hit each time does not re-make every copy on every list.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCopyIsReMadeOnlyWhenItsApplicationChanged(GameTestHelper helper) {
+        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_mark").lasting(30f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                .build());
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        Copy copy = loaded(new Copy(false));
+        var none = com.lowdragmc.entitystudio.core.effects.EffectContext.NONE;
+        server.applyEffect(new EffectSpec(mark, 1, none, null), 0);
+        tell(server, copy);
+        ActiveEffect held = copy.active().getFirst();
+        EffectSpec first = held.spec();
+
+        tell(server, copy);
+        assertTrue(helper, "told again, nothing changed: the same spec", held.spec() == first);
+        server.applyEffect(new EffectSpec(mark, 1, none, null), 0);
+        tell(server, copy);
+        assertTrue(helper, "a stack made as the last one was: still the same spec", held.spec() == first);
+        assertEq(helper, "with the second stack", 2, held.stacks());
+
+        server.applyEffect(new EffectSpec(mark, 1, none, null).addDynamicAssetTags(GameplayTagContainer.of(HEAVY)), 0);
+        tell(server, copy);
+        assertTrue(helper, "a stack said to be heavy: a new spec, saying so",
+                held.spec() != first && held.spec().dynamicAssetTags().hasTagExact(HEAVY));
+        EffectSpec heavy = held.spec();
+
+        server.applyEffect(new EffectSpec(mark, 1, none, null).addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
+                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        tell(server, copy);
+        assertTrue(helper, "one granting a tag besides: a new spec, and the copy holds the tag",
+                held.spec() != heavy && copy.hasTag(SCORCHED));
+        EffectSpec scorching = held.spec();
+
+        server.applyEffect(new EffectSpec(mark, 1, none.withAbility("estest:rep_ability"), null)
+                .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
+                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        tell(server, copy);
+        assertTrue(helper, "one from another ability and nothing else: a new spec, with that context",
+                held.spec() != scorching && "estest:rep_ability".equals(held.spec().context().abilityId()));
+        EffectSpec contexted = held.spec();
+        tell(server, copy);
+        assertTrue(helper, "told that again, it is kept: what it is compared with is what it was last sent",
+                held.spec() == contexted);
+
+        server.applyEffect(new EffectSpec(mark, 2, none.withAbility("estest:rep_ability"), null)
+                .addDynamicAssetTags(GameplayTagContainer.of(HEAVY))
+                .addDynamicGrantedTags(GameplayTagContainer.of(SCORCHED)), 0);
+        tell(server, copy);
+        assertTrue(helper, "one at another level and nothing else: a new spec, at that level",
+                held.spec() != contexted && held.spec().level() == 2);
+        assertTrue(helper, "and still the one copy", copy.active().size() == 1 && copy.active().getFirst() == held);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A hit in the context does not re-make the copy on every list</b>: it decodes to a new hit each time, which
+     * no comparison of decoded contexts calls equal — the copy compares the bytes it was sent. A copy re-made on every
+     * list takes off and puts back what its application grants, every list, on every client.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aHitInTheContextDoesNotReMakeTheCopyEveryList(GameTestHelper helper) {
+        var host = helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(1, 2, 1));
+        var struck = helper.spawn(net.minecraft.world.entity.EntityType.SHEEP, new net.minecraft.core.BlockPos(2, 2, 1));
+        try {
+            EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_struck").lasting(30f)
+                    .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
+                    .build());
+            AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+            Copy copy = loaded(new Copy(false)).hostedBy(host);
+            var hit = com.lowdragmc.entitystudio.runtime.collision.HitResult.found(struck, null,
+                    new net.minecraft.world.phys.Vec3(0, 1, 0), null, true);
+            server.applyEffect(new EffectSpec(mark, 1, com.lowdragmc.entitystudio.core.effects.EffectContext
+                    .from(host, host).withKeptHit(com.lowdragmc.entitystudio.runtime.combat.KeptHit.of(hit), true),
+                    null), 0);
+            tell(server, copy);
+            ActiveEffect held = copy.active().getFirst();
+            assertTrue(helper, "the copy's context carries the hit", held.spec().context().hit() != null);
+            EffectSpec first = held.spec();
+
+            tell(server, copy);
+            assertTrue(helper, "told again, the hit decoded anew — and still the same spec", held.spec() == first);
+        } finally {
+            host.discard();
+            struck.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An effect is found by the tags its application grants as well as its own — Unreal's owning tags,
+     * {@code GetAllGrantedTags} ({@code GameplayEffect.cpp:6124-6125}): one cooldown effect each ability gives a tag
+     * of its own at runtime, as Unreal's samples do, is a cooldown with time left under that tag.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEffectIsFoundByTheTagsItsApplicationGrants(GameTestHelper helper) {
+        EffectDef cooldown = GameplayEffects.define(EffectDef.builder("estest:rep_shared_cooldown").lasting(3f).build());
+        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+        server.applyEffect(EffectSpec.of(cooldown).addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)), 0);
+        assertEq(helper, "the time left of the effect that grants it", 3f,
+                server.longestEffectTime(GameplayTagContainer.of(FROSTED)).remaining(), EPS);
+        helper.succeed();
+    }
+
     /**
      * <b>A client that stops owning the body lets go of what only the owner was sent</b> — under Mixed, a rider who
      * dismounts is sent none of the owner's fields again, not even that the effects ended.

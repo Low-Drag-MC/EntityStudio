@@ -51,7 +51,9 @@ public final class TagNbt {
 
     public static CompoundTag writeRequirements(GameplayTagRequirements requirements) {
         CompoundTag tag = new CompoundTag();
-        if (requirements == null) {
+        // ⚠️ none and an empty one are the same requirement, written the same: none was written as nothing and read back
+        // as an empty one, which then wrote three empty fields — a file that changed every time it was saved
+        if (requirements == null || requirements.isEmpty()) {
             return tag;
         }
         tag.put("require", writeTags(requirements.require()));

@@ -400,6 +400,31 @@ class ExecutionsTest {
     }
 
     /**
+     * ⚠️ The applier's <b>own</b> tags — Unreal's {@code CapturedSourceTags.GetActorTags()} ({@code GameplayEffect.cpp:3315}),
+     * not what the spec says about itself: a blow an ability tagged {@code state.enraged} does not make the caster enraged.
+     */
+    @Test
+    void aConditionalEffectReadsTheAppliersOwnTagsNotTheSpecs() {
+        Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        ExecutionDef def = new ExecutionDef("test:hit", GameplayTagContainer.EMPTY, List.of(),
+                List.of(new ConditionalEffect("es:ignite", GameplayTagContainer.of(ENRAGED))));
+        EffectDef strike = EffectDef.builder("es:fire_strike").execution(def).build();
+        EffectDef ignite = EffectDef.builder("es:ignite").infinite()
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING))).build();
+
+        Body said = new Body();
+        said.library.put("es:ignite", ignite);
+        said.effects.apply(EffectSpec.of(strike).captureSourceTags(GameplayTagContainer.EMPTY)
+                .addDynamicAssetTags(GameplayTagContainer.of(ENRAGED)), 0);
+        assertFalse(said.tags.hasTag(BURNING), "the spec saying so is not the caster being so");
+
+        Body enraged = new Body();
+        enraged.library.put("es:ignite", ignite);
+        enraged.effects.apply(EffectSpec.of(strike).captureSourceTags(GameplayTagContainer.of(ENRAGED)), 0);
+        assertTrue(enraged.tags.hasTag(BURNING), "a caster who is");
+    }
+
+    /**
      * ⚠️⚠️⚠️ <b>The applier's library, not the victim's.</b> A conditional effect is named by an
      * asset that belongs to whoever swung, so a victim with no library of their own — a vanilla
      * zombie, a mob from another mod — must still catch fire.

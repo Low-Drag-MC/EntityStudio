@@ -229,8 +229,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     /** Curing works here too — it is what a parked plague is removed by. */
     @Override
-    public int removeMatching(GameplayTagQuery query) {
-        return effects.removeMatching(query);
+    public int removeMatching(GameplayTagQuery query, @org.jetbrains.annotations.Nullable String sparedId) {
+        return effects.removeMatching(query, sparedId);
     }
 
     @Override

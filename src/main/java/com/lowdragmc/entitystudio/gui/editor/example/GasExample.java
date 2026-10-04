@@ -427,7 +427,7 @@ public final class GasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(MANA);
         row.op = ModOp.ADD_BASE;
-        row.value = -MANA_PER_CAST;
+        row.magnitude.value = -MANA_PER_CAST;
         document.rows().add(row);
         EffectDocument.CueRow cue = new EffectDocument.CueRow();
         cue.tags.set(GameplayTagContainer.parse(ARCANE_CAST_CUE));
@@ -538,7 +538,7 @@ public final class GasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.HEALTH);
         row.op = ModOp.ADD_BASE;
-        row.value = -DAMAGE;
+        row.magnitude.value = -DAMAGE;
         document.rows().add(row);
         return document;
     }
@@ -563,7 +563,7 @@ public final class GasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.HEALTH);
         row.op = ModOp.ADD_BASE;
-        row.value = -DAMAGE;
+        row.magnitude.value = -DAMAGE;
         document.rows().add(row);
 
         EffectComponentRow granted = new EffectComponentRow();
@@ -582,7 +582,7 @@ public final class GasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.STAMINA);
         row.op = ModOp.ADD_BASE;
-        row.value = -STAMINA_PER_SWING;
+        row.magnitude.value = -STAMINA_PER_SWING;
         document.rows().add(row);
         return document;
     }

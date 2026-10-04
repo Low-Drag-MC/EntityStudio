@@ -108,6 +108,18 @@ public final class EffectSpec {
             new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
 
     /**
+     * <b>What this application says about itself beyond its own asset tags</b> — the rest of Unreal's
+     * {@code CapturedSourceTags.GetSpecTags()}: the spec tags an effect that applied this one carried, which a
+     * linked spec keeps ({@link #linkFrom}).
+     *
+     * <p>⚠️ Source tags, not asset tags: what a source tag requirement on this effect's modifiers sees, and what no
+     * immunity or removal query does — Unreal copies the originating spec's {@code CapturedSourceTags} and leaves its
+     * {@code DynamicAssetTags} field behind ({@code GameplayEffect.cpp:1738-1759}).
+     */
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceSpecTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
+    /**
      * What the receiver held when this was applied, before the effect's own tags went on — Unreal's
      * {@code CapturedTargetTags} ({@code GameplayEffect.cpp:4382}, before the add at {@code :4557}). Written by each
      * application: a spec applied to several bodies holds the last one's.
@@ -154,6 +166,7 @@ public final class EffectSpec {
         copy.dynamicGrantedTags.addAll(dynamicGrantedTags);
         copy.capturedSourceTags.set(capturedSourceTags);
         copy.sourceTagsCaptured = sourceTagsCaptured;
+        copy.sourceSpecTags.set(sourceSpecTags);
         copy.capturedTargetTags.set(capturedTargetTags);
         copy.duration = duration;
         return copy;
@@ -260,9 +273,49 @@ public final class EffectSpec {
     public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer aggregatedSourceTags() {
         var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
         all.addAll(capturedSourceTags);
+        all.addAll(specTags());
+        return all;
+    }
+
+    /**
+     * What this application says about itself — Unreal's {@code CapturedSourceTags.GetSpecTags()}: its effect's asset
+     * tags, the ones it was given ({@link #dynamicAssetTags}), and the ones it carries from an effect that applied it
+     * ({@link #sourceSpecTags}). The source half of every tag requirement, with or without an applier's own tags.
+     */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer specTags() {
+        var all = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
         all.addAll(def.assetTags());
         all.addAll(dynamicAssetTags);
+        all.addAll(sourceSpecTags);
         return all;
+    }
+
+    /** The spec tags this application carries beyond its own asset tags — see the field. */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceSpecTags() {
+        return sourceSpecTags;
+    }
+
+    /**
+     * Carries over what an effect applied <b>on behalf of</b> {@code original} inherits from it — Unreal's
+     * {@code InitializeFromLinkedSpec} ({@code GameplayEffect.cpp:1738-1759}), the way it builds an overflow effect
+     * ({@code :3713-3715}) and an effect a removal brings ({@code AdditionalEffectsGameplayEffectComponent.cpp:111}):
+     * <ul>
+     *   <li>the original's spec tags, less its own asset tags — what was said about the blow carries on to what the
+     *       blow sets off, and what the original effect <i>was</i> does not;</li>
+     *   <li>every Set By Caller number ({@code CopySetByCallerMagnitudes}), so a "detonates for the stacks' damage"
+     *       overflow reads the damage the stack was applied with.</li>
+     * </ul>
+     *
+     * <p>The level and the context are the caller's to pass, as Unreal's {@code Initialize} takes them. The applier's
+     * own tags are whatever whoever built this spec captured — ⚠️ the original's capture, where the container builds it
+     * (see {@code ActiveEffects.resolve}), and Unreal's {@code CaptureDataFromSource} captures them again.
+     */
+    public EffectSpec linkFrom(EffectSpec original) {
+        sourceSpecTags.addAll(original.dynamicAssetTags);
+        sourceSpecTags.addAll(original.sourceSpecTags);
+        sourceSpecTags.removeAll(original.def.assetTags());
+        setByCaller.putAll(original.setByCaller);
+        return this;
     }
 
     /** The applier's attributes as they were when this spec was made. */
