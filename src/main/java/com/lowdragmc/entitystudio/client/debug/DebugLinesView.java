@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import dev.vfyjxf.taffy.style.FlexDirection;

@@ -85,9 +85,4 @@ public record ComponentAddress(int entityId, String mountId, UUID object, UUID c
     public ComponentAddress onEntity(int otherEntityId) {
         return otherEntityId == entityId ? this : new ComponentAddress(otherEntityId, mountId, object, component);
     }
-
-    /** Whether the two name the same place, whatever body each is on. */
-    public boolean samePlace(ComponentAddress other) {
-        return mountId.equals(other.mountId) && object.equals(other.object) && component.equals(other.component);
-    }
 }

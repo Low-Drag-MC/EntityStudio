@@ -135,7 +135,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         }).style(style -> style.backgroundTexture(DynamicTexture.of(() -> previewOf.apply(getValue())))));
         // the left button only: the right one is the row's menu (copy, paste, none)
         preview.addEventListener(UIEvents.MOUSE_DOWN, event -> {
-            if (event.button == 0) {
+            // ⚠️ not in a read-only panel (an inactive one, as the debugger's Details are): the dialog's pick
+            // writes the reference — the way LDLib2's own pickers refuse there
+            if (event.button == 0 && isActiveInHierarchy()) {
                 showSelectorDialog(event);
             }
         });
@@ -173,7 +175,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         setCopiable(ref -> ref == null ? "" : ref);
         addMenuContributor((clicked, menu) -> {
             String ref = getValue();
-            if (clicked == this && ref != null && !ref.isEmpty()) {
+            if (clicked == this && ref != null && !ref.isEmpty() && isActiveInHierarchy()) {
                 menu.leaf(Icons.REMOVE, Component.translatable("es.asset_ref.none"), () -> updateValueActively(""));
             }
         });

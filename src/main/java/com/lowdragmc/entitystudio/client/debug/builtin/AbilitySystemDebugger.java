@@ -2,23 +2,23 @@ package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
 
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.SERVER_ONLY;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.shortId;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.SERVER_ONLY;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
 
 /**
  * <b>Every ability system's section</b> — attributes with what is acting on them, the effects, the

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
@@ -9,21 +10,20 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CompiledStateMachine;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
 
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.fixed;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.shortId;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
 
 /**
  * <b>An animation blueprint's debugger</b> — Unreal's Animation Blueprint debugging, read only: in the

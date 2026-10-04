@@ -4,7 +4,12 @@ import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
 import com.lowdragmc.entitystudio.client.debug.DebugOverlay;
 import com.lowdragmc.entitystudio.client.debug.DebugOverlayLayout;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
+import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
+import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
@@ -20,7 +25,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
@@ -168,7 +173,7 @@ public class DebuggerScenario implements UIScenario {
         });
         s.timeoutMs(20_000).waitUntil("and a reading of each arrives", ctx -> {
             for (ComponentAddress address : addresses(ctx)) {
-                DebugReadings readings = DebugReceiver.latest(address);
+                ComponentReport readings = DebugReceiver.latest(address);
                 if (readings == null || !readings.found()) {
                     ctx.log("still waiting on " + address);
                     return false;
@@ -292,7 +297,7 @@ public class DebuggerScenario implements UIScenario {
                     fine &= !card.overlaps(cards.get(j));
                 }
                 for (var line : card.lines()) {
-                    if (line.colour() != com.lowdragmc.entitystudio.runtime.debug.DebugLine.CATEGORY) {
+                    if (line.colour() != com.lowdragmc.entitystudio.client.debug.DebugLine.COMPONENT) {
                         continue;
                     }
                     where.append("\n    ").append(line.text());
@@ -316,7 +321,7 @@ public class DebuggerScenario implements UIScenario {
             int wings = 0;
             for (DebugOverlayLayout.Placed card : DebugOverlay.lastLayoutForTests()) {
                 for (var line : card.lines()) {
-                    if (line.colour() == com.lowdragmc.entitystudio.runtime.debug.DebugLine.CATEGORY
+                    if (line.colour() == com.lowdragmc.entitystudio.client.debug.DebugLine.COMPONENT
                             && line.text().contains(WINGS + " › ")) {
                         wings++;
                     }
@@ -407,6 +412,13 @@ public class DebuggerScenario implements UIScenario {
             return text.contains("debug_scenario_buff") && text.contains("es:max_health")
                     && text.contains(BURNING) && text.contains("server reading");
         });
+        // ⚠️ asked of the server's own table: "only what shows costs" was claimed and never checked there
+        s.timeoutMs(5_000).waitUntil("⭐ the server is asked for the tab in front only — the three behind ask nothing",
+                ctx -> {
+                    var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
+                    ctx.log("watched " + watched);
+                    return watched.equals(List.of(ComponentAddress.of(clientSystem(ctx, BODY))));
+                });
         s.settleMs(300).screenshotSurface("40_window_ability_system", ctx -> window().surface());
         s.check("⭐ its lines are inside their foldout, and scroll when they are taller than the tab", ctx -> {
             List<String> problems = window().layoutProblemsForTests(BODY, clientSystem(ctx, BODY).id());
@@ -502,10 +514,89 @@ public class DebuggerScenario implements UIScenario {
             return window.targetForTests() == ctx.mc().player.getId() && window.tabsForTests().size() == 4;
         });
 
+        aSectionThatThrows(s);
+
         s.step("close it", ctx -> DebuggerWindow.closeAll());
         s.settleMs(300);
         s.check("and it is gone", ctx -> DebuggerWindow.openDebuggers().isEmpty());
     }
+
+    /**
+     * ⭐ <b>A section that throws</b> is replaced by a line saying so — and is let go of as if its tab had
+     * closed: told it went out of sight, then disposed. Replaced without that, a section that started
+     * something when it came into sight (the blueprint's switches its instance's recording on) kept it going
+     * for as long as the body lived. Another mod's debugger, added beside the shipped one: the shipped one
+     * carries on.
+     */
+    private void aSectionThatThrows(ScenarioBuilder s) {
+        s.step("another mod adds a debugger to the ability system whose section throws on its first update",
+                ctx -> ComponentDebuggers.register(AbilitySystemComponent.class, THROWING));
+        s.teardown("and takes it away again", ctx -> ComponentDebuggers.removeForTests(AbilitySystemComponent.class, THROWING));
+        s.step("reopen the window, so the tabs are built with it", ctx -> {
+            THROWING_STATE.clear();
+            DebuggerWindow.closeAll();
+            ctx.require("it opened", DebuggerWindow.open());
+        });
+        s.step("show the body's ability system", ctx -> window().showForTests(BODY, clientSystem(ctx, BODY).id()));
+        s.timeoutMs(5_000).waitUntil("its section came into sight, threw, and was let go of", ctx -> {
+            window().refreshForTests();
+            ctx.log("calls " + THROWING_STATE);
+            return THROWING_STATE.containsAll(List.of("shown", "threw", "hidden", "disposed"));
+        });
+        s.check("⭐ told it went out of sight before it was disposed, once each", ctx ->
+                THROWING_STATE.equals(List.of("shown", "threw", "hidden", "disposed")));
+        s.check("its place says why, and the shipped section above it carries on", ctx -> {
+            String text = window().tabTextForTests(BODY, clientSystem(ctx, BODY).id());
+            ctx.log(text);
+            return text.contains("this section failed to update") && text.contains("Attributes");
+        });
+    }
+
+    /** What the throwing section was asked, in order. */
+    private static final List<String> THROWING_STATE = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private static final ComponentDebugger<AbilitySystemComponent> THROWING = new ComponentDebugger<>() {
+        @Override
+        public String titleKey() {
+            return "estest.debugger.throwing";
+        }
+
+        @Override
+        public void describe(DebugContext<AbilitySystemComponent> context, List<DebugLine> into) {
+        }
+
+        @Override
+        public DebugSection createSection(DebugContext<AbilitySystemComponent> context) {
+            return new DebugSection() {
+                private final UIElement element = new UIElement();
+
+                @Override
+                public UIElement element() {
+                    return element;
+                }
+
+                @Override
+                public void onShown() {
+                    THROWING_STATE.add("shown");
+                }
+
+                @Override
+                public void update() {
+                    THROWING_STATE.add("threw");
+                    throw new IllegalStateException("a broken section");
+                }
+
+                @Override
+                public void onHidden() {
+                    THROWING_STATE.add("hidden");
+                }
+
+                @Override
+                public void dispose() {
+                    THROWING_STATE.add("disposed");
+                }
+            };
+        }
+    };
 
     // ------------------------------------------------------------------------------------- helpers
 
@@ -594,13 +685,13 @@ public class DebuggerScenario implements UIScenario {
     }
 
     private static AbilityDebugSnapshot abilities(TestContext ctx, String mount) {
-        DebugReadings readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
+        ComponentReport readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
                 AbilitySystemComponent.class)));
         return readings.get(AbilitySystemReading.INSTANCE);
     }
 
     private static MoverDebugSnapshot movers(TestContext ctx, String mount) {
-        DebugReadings readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
+        ComponentReport readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
                 MovementComponent.class)));
         return readings.get(MoverReading.INSTANCE);
     }

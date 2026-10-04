@@ -26,15 +26,15 @@ import java.util.Map;
  *                 such component over there" — and not the same as "nothing to say about it"
  * @param readings reading id → that reading; one that found nothing is absent
  */
-public record DebugReadings(ComponentAddress address, boolean found, Map<String, Object> readings) {
+public record ComponentReport(ComponentAddress address, boolean found, Map<String, Object> readings) {
 
-    public DebugReadings {
+    public ComponentReport {
         readings = Collections.unmodifiableMap(new LinkedHashMap<>(readings));
     }
 
     /** What the server says about an address it could not resolve. */
-    public static DebugReadings notFound(ComponentAddress address) {
-        return new DebugReadings(address, false, Map.of());
+    public static ComponentReport notFound(ComponentAddress address) {
+        return new ComponentReport(address, false, Map.of());
     }
 
     /** One reading, or null when the server had nothing of that kind to say. */
@@ -50,15 +50,15 @@ public record DebugReadings(ComponentAddress address, boolean found, Map<String,
      * payload that fails to decode is not a blank panel — it is the connection dropped, for a debugging
      * aid.
      */
-    public static final StreamCodec<RegistryFriendlyByteBuf, DebugReadings> STREAM_CODEC =
-            StreamCodec.of(DebugReadings::write, DebugReadings::read);
+    public static final StreamCodec<RegistryFriendlyByteBuf, ComponentReport> STREAM_CODEC =
+            StreamCodec.of(ComponentReport::write, ComponentReport::read);
 
     /**
      * ⚠️ Every reading is encoded on its own <b>before</b> anything is written — and one that throws is
      * left out. Written as it went, a codec that threw half way (a null in a record) escaped the packet
      * encoder, and on a remote connection that is the operator disconnected, for a debugging aid.
      */
-    private static void write(RegistryFriendlyByteBuf buffer, DebugReadings value) {
+    private static void write(RegistryFriendlyByteBuf buffer, ComponentReport value) {
         List<Map.Entry<String, RegistryFriendlyByteBuf>> encoded = new ArrayList<>(value.readings().size());
         try {
             for (Map.Entry<String, Object> entry : value.readings().entrySet()) {
@@ -71,7 +71,7 @@ public record DebugReadings(ComponentAddress address, boolean found, Map<String,
                 try {
                     encode(reading, body, entry.getValue());
                     encoded.add(Map.entry(entry.getKey(), body));
-                } catch (RuntimeException e) {
+                } catch (RuntimeException | LinkageError e) {
                     body.release();
                     WarnOnce.warn("debug-encode-" + entry.getKey(),
                             "could not encode the debugger's '{}' reading: {}", entry.getKey(), e);
@@ -95,7 +95,7 @@ public record DebugReadings(ComponentAddress address, boolean found, Map<String,
         reading.codec().encode(into, (R) value);
     }
 
-    private static DebugReadings read(RegistryFriendlyByteBuf buffer) {
+    private static ComponentReport read(RegistryFriendlyByteBuf buffer) {
         ComponentAddress address = ComponentAddress.STREAM_CODEC.decode(buffer);
         boolean found = buffer.readBoolean();
         int count = buffer.readVarInt();
@@ -112,11 +112,11 @@ public record DebugReadings(ComponentAddress address, boolean found, Map<String,
             try {
                 readings.put(id, reading.codec().decode(new RegistryFriendlyByteBuf(bytes,
                         buffer.registryAccess())));
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 // one reading's mistake costs that section, not the others and not the connection
                 WarnOnce.warn("debug-decode-" + id, "could not decode the debugger's '{}' reading: {}", id, e);
             }
         }
-        return new DebugReadings(address, found, readings);
+        return new ComponentReport(address, found, readings);
     }
 }

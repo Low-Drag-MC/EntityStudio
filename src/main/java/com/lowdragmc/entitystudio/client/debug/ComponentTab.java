@@ -3,9 +3,6 @@ package com.lowdragmc.entitystudio.client.debug;
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -52,6 +49,8 @@ final class ComponentTab extends View {
         final ComponentDebugger<?> debugger;
         final ConfiguratorGroup group;
         DebugSection section;
+        /** Whether the section was last told it is in sight: the tab in front and its foldout open. */
+        boolean shown;
 
         Built(ComponentDebugger<?> debugger, ConfiguratorGroup group, DebugSection section) {
             this.debugger = debugger;
@@ -64,6 +63,8 @@ final class ComponentTab extends View {
     private final Class<?> componentClass;
     private final Label where = new Label();
     private final Label status = new Label();
+    private String titleText = "";
+    private Component title = Component.empty();
     private String whereText = "";
     private String statusText = "";
     private int statusColour;
@@ -81,14 +82,14 @@ final class ComponentTab extends View {
         this.context = context;
         ESComponent local = context.local();
         this.componentClass = local == null ? ESComponent.class : local.getClass();
-        String name = local == null ? "?" : DebugNames.component(local);
-        setDynamicName(() -> Component.literal(name));
+        setTitle(local == null ? "?" : DebugNames.component(local));
+        setDynamicName(() -> title);
         setFloatable(false);
         layout(l -> l.flexDirection(FlexDirection.COLUMN));
 
-        where.layout(l -> l.height(LinesSection.ROW_HEIGHT).paddingHorizontal(2));
+        where.layout(l -> l.height(DebugLinesView.ROW_HEIGHT).paddingHorizontal(2));
         where.textStyle(style -> style.textColor(DebugLine.DIM));
-        status.layout(l -> l.height(LinesSection.ROW_HEIGHT).paddingHorizontal(2));
+        status.layout(l -> l.height(DebugLinesView.ROW_HEIGHT).paddingHorizontal(2));
         addChildren(where, status);
 
         sectionColumn.layout(l -> l.widthPercent(100).flexDirection(FlexDirection.COLUMN).gapAll(2));
@@ -151,8 +152,18 @@ final class ComponentTab extends View {
         return context.address();
     }
 
-    Place place() {
-        return Place.of(context.address());
+    /** This client's copy of the component, or null when it is gone. */
+    @Nullable
+    ESComponent local() {
+        return context.local();
+    }
+
+    /** What the tab says — the window decides, as only it knows which other tabs would say the same. */
+    void setTitle(String text) {
+        if (!text.equals(titleText)) {
+            titleText = text;
+            title = Component.literal(text);
+        }
     }
 
     /** Whether this is the tab its container is showing. */
@@ -160,62 +171,41 @@ final class ComponentTab extends View {
         return getViewContainer() != null && getViewContainer().isViewSelected(this);
     }
 
-    /** Tells the sections when the tab comes to the front and when it goes behind — every tick, cheaply. */
+    /**
+     * Tells each section whether it is in sight — every tick, cheaply. In sight = the tab in front <b>and</b>
+     * its own foldout open: ⚠️ a folded section is as out of sight as a tab behind another, and the blueprint's
+     * went on recording its instance folded away.
+     */
     void setShowing(boolean now) {
-        if (now == showing) {
-            return;
-        }
         showing = now;
         for (Built built : sections) {
-            run(built, now ? "come forward" : "go behind", now ? built.section::onShown : built.section::onHidden);
+            boolean inSight = now && !built.group.isCollapse();
+            if (inSight != built.shown) {
+                built.shown = inSight;
+                run(built, inSight ? "come forward" : "go behind",
+                        inSight ? built.section::onShown : built.section::onHidden);
+            }
         }
     }
 
-    /** One tick's worth: ask the server again, say where things stand, bring every section up to date. */
+    /** One tick's worth: ask the server again, say where things stand, bring every section in sight up to date. */
     void update() {
         context.want();
         writeHeader();
         for (Built built : sections) {
-            run(built, "update", built.section::update);
+            if (built.shown) {
+                run(built, "update", built.section::update);
+            }
         }
     }
 
     private void writeHeader() {
         ESComponent local = context.local();
-        String text;
-        int colour;
-        if (local == null) {
-            text = "this client has no such component any more";
-            colour = DebugLine.BAD;
-        } else {
-            switch (context.serverState()) {
-                case WAITING -> {
-                    text = "waiting for the server's reading…";
-                    colour = DebugLine.DIM;
-                }
-                case NOT_FOUND -> {
-                    // see ComponentAddress: something built at runtime has a different id on each side
-                    text = "the server has no such component — only this client's copy is shown";
-                    colour = DebugLine.BAD;
-                }
-                case REFUSED -> {
-                    text = "the server will not say: debugging needs a singleplayer world or operator permission";
-                    colour = DebugLine.BAD;
-                }
-                case FOUND -> {
-                    DebugReadings readings = DebugReceiver.latest(context.address());
-                    boolean said = readings != null && !readings.readings().isEmpty();
-                    // ⚠️ found, with nothing in it: every reading threw or had nothing to say — not the
-                    // same as a reading of something quiet, and the server's log has the why
-                    text = said ? "server reading" : "the server found it, but no reading had anything to say";
-                    colour = said ? DebugLine.SERVER_ONLY : DebugLine.DIM;
-                }
-                default -> {
-                    text = "this client's copy";
-                    colour = DebugLine.DIM;
-                }
-            }
-        }
+        DebugLine state = local == null
+                ? new DebugLine("this client has no such component any more", DebugLine.BAD)
+                : context.serverStateLine();
+        String text = state.text();
+        int colour = state.colour();
         String path = local == null ? "" : DebugNames.path(local);
         // ⚠️ written only when they change: setting a label re-lays the tab out, and this runs every tick
         if (!path.equals(whereText)) {
@@ -242,10 +232,10 @@ final class ComponentTab extends View {
         for (Built built : sections) {
             Boolean carried = guarded(built, "move to another body", () -> built.section.retarget());
             if (!Boolean.TRUE.equals(carried)) {
-                run(built, "let go", built.section::dispose);
+                release(built, built.section);
                 built.section = ComponentDebuggers.createSection(built.debugger, context);
                 place(built);
-                if (showing) {
+                if (built.shown) {
                     run(built, "come forward", built.section::onShown);
                 }
             }
@@ -257,10 +247,8 @@ final class ComponentTab extends View {
     /** Every section let go of — each on its own, so one that fails cannot keep the rest holding on. */
     void dispose() {
         for (Built built : sections) {
-            if (showing) {
-                run(built, "go behind", built.section::onHidden);
-            }
-            run(built, "let go", built.section::dispose);
+            release(built, built.section);
+            built.shown = false;
         }
         showing = false;
     }
@@ -277,21 +265,53 @@ final class ComponentTab extends View {
     /**
      * Calls into a section; on a throw, replaces it with a line saying what failed and carries on. The
      * failure line is a plain lines section, which has nothing left to throw.
+     *
+     * <p>⚠️ <b>And lets go of the one that threw</b>, as if the tab had closed on it: a section that started
+     * something (the blueprint's switches its instance's recording on when it first shows) and then threw
+     * would otherwise keep it going for as long as the body lives, with nobody left to stop it.
+     *
+     * <p>⚠️ {@link LinkageError} too: a section is another mod's code, and one that reaches for a class this
+     * install lacks would otherwise escape into the window manager, which closes the window after a few.
      */
     @Nullable
     private <T> T guarded(Built built, String doing, Supplier<T> call) {
         try {
             return call.get();
-        } catch (RuntimeException e) {
-            WarnOnce.warn("debug-section-" + built.debugger.getClass().getName() + "-" + doing,
-                    "the debugger '{}' failed to {} for {}: {}", built.debugger.titleKey(), doing,
-                    context.address(), e);
-            DebugSection failed = LinesSection.failed("this section failed to " + doing + ": " + e);
-            built.section = failed;
-            built.group.configuratorContainer.clearAllChildren();
-            built.group.configuratorContainer.addChild(failed.element());
+        } catch (RuntimeException | LinkageError e) {
+            warn(built, doing, e);
+            DebugSection broken = built.section;
+            built.section = LinesSection.failed("this section failed to " + doing + ": " + e);
+            place(built);
+            release(built, broken);
             return null;
         }
+    }
+
+    /**
+     * Lets go of a section the way the tab's end does — told it went behind if it was in front, then disposed
+     * — whether the tab is closing, moving to a body the section cannot follow to, or replacing one that
+     * threw. One way, so a section that pairs its work on {@code onShown}/{@code onHidden} is stopped on all
+     * three. Each call guarded on its own and nothing replaced: the section is going anyway.
+     */
+    private void release(Built built, DebugSection section) {
+        if (built.shown) {
+            quietly(built, "go behind", section::onHidden);
+        }
+        quietly(built, "let go", section::dispose);
+    }
+
+    private void quietly(Built built, String doing, Runnable call) {
+        try {
+            call.run();
+        } catch (RuntimeException | LinkageError e) {
+            warn(built, doing, e);
+        }
+    }
+
+    private void warn(Built built, String doing, Throwable e) {
+        WarnOnce.warn("debug-section-" + built.debugger.getClass().getName() + "-" + doing,
+                "the debugger '{}' failed to {} for {}: {}", built.debugger.titleKey(), doing,
+                context.address(), e);
     }
 
     // -------------------------------------------------------------------------------- for a test
@@ -303,6 +323,17 @@ final class ComponentTab extends View {
             titles.add(built.debugger.titleKey());
         }
         return titles;
+    }
+
+    /** The title row of one debugger's foldout — what a click folds — or null when it has none here. */
+    @Nullable
+    UIElement foldoutForTests(String titleKey) {
+        for (Built built : sections) {
+            if (built.debugger.titleKey().equals(titleKey)) {
+                return built.group.lineContainer;
+            }
+        }
+        return null;
     }
 
     /** The sections themselves, in the order shown. */

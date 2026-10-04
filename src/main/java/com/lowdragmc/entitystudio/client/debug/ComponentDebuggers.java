@@ -2,13 +2,12 @@ package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.client.debug.builtin.AbilitySystemDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.AnimationBlueprintDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.CharacterMovementDebugger;
-import com.lowdragmc.entitystudio.client.debug.builtin.MovementDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.CharacterMoverDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.MoverDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.PoseSourceDebugger;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -57,15 +56,36 @@ public final class ComponentDebuggers {
             if (entry.debugger() == debugger) {
                 return;
             }
+            if (entry.debugger().titleKey().equals(debugger.titleKey())) {
+                // two sections under one title on one class are one debugger registered twice — and, as with
+                // two readings under one id, the second not being added should not be silent. (By title, not
+                // by class: one class made into several debuggers, as ComponentReading.of makes readings, is
+                // several debuggers.)
+                WarnOnce.warn("debugger-twice-" + target.getName() + "-" + debugger.titleKey(),
+                        "a debugger titled '{}' is already registered for {}; {} was not added",
+                        debugger.titleKey(), target.getSimpleName(), debugger);
+                return;
+            }
         }
         here.add(new Entry(target, debugger));
         RESOLVED.clear();
     }
 
+    /**
+     * Takes a debugger out again — for a scenario that registers one of its own: the registry outlives the
+     * scenario, and every later one would show it.
+     */
+    public static synchronized void removeForTests(Class<?> target, ComponentDebugger<?> debugger) {
+        List<Entry> here = BY_TARGET.get(target);
+        if (here != null && here.removeIf(entry -> entry.debugger() == debugger)) {
+            RESOLVED.clear();
+        }
+    }
+
     /** The shipped ones — called from client setup. */
     public static void bootstrap() {
-        register(MovementComponent.class, MovementDebugger.INSTANCE);
-        register(CharacterMovementComponent.class, CharacterMovementDebugger.INSTANCE);
+        register(MovementComponent.class, MoverDebugger.INSTANCE);
+        register(CharacterMovementComponent.class, CharacterMoverDebugger.INSTANCE);
         register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
         register(PoseSourceComponent.class, PoseSourceDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
@@ -91,7 +111,7 @@ public final class ComponentDebuggers {
     public static void describe(ComponentDebugger<?> debugger, DebugContext<?> context, List<DebugLine> into) {
         try {
             debugger.describe(context.as(), into);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             WarnOnce.warn("debug-describe-" + debugger.getClass().getName(),
                     "the debugger '{}' could not describe {}: {}", debugger.titleKey(), context.address(), e);
             into.add(new DebugLine("  could not describe this: " + e, DebugLine.BAD));
@@ -102,7 +122,7 @@ public final class ComponentDebuggers {
     public static DebugSection createSection(ComponentDebugger<?> debugger, DebugContext<?> context) {
         try {
             return debugger.createSection(context.as());
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             WarnOnce.warn("debug-section-" + debugger.getClass().getName(),
                     "the debugger '{}' could not build its section for {}: {}", debugger.titleKey(),
                     context.address(), e);

@@ -29,6 +29,11 @@ public final class PlayheadTexture implements IGuiTexture {
         this.ratio = ratio;
     }
 
+    /** Where it would draw the playhead now — what a test reads off the node, through the node's own lookup. */
+    public double ratioForTests() {
+        return ratio.getAsDouble();
+    }
+
     @Override
     public IGuiTexture copy() {
         return this;

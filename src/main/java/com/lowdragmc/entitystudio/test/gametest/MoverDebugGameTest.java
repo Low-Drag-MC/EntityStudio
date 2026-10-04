@@ -14,7 +14,7 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
 import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -231,7 +231,7 @@ public final class MoverDebugGameTest {
         assertTrue(helper, "and they differ: " + outerAt + " / " + nestedAt, !outerAt.equals(nestedAt));
         assertEq(helper, "on one mount", outerAt.mountId(), nestedAt.mountId());
 
-        List<DebugReadings> read = DebugNetwork.read(helper.getLevel(), List.of(outerAt, nestedAt));
+        List<ComponentReport> read = DebugNetwork.read(helper.getLevel(), List.of(outerAt, nestedAt));
         MoverDebugSnapshot first = read.get(0).get(MoverReading.INSTANCE);
         MoverDebugSnapshot second = read.get(1).get(MoverReading.INSTANCE);
         assertTrue(helper, "both were read", first != null && second != null);
@@ -322,7 +322,7 @@ public final class MoverDebugGameTest {
         StudioEntity entity = body(helper);
         tick(entity, 10);
         ComponentAddress address = ComponentAddress.of(entity.movement());
-        DebugReadings readings = ComponentReadings.collect(address, entity.movement());
+        ComponentReport readings = ComponentReadings.collect(address, entity.movement());
         assertEq(helper, "in that order", List.of(MoverReading.INSTANCE.id(), CharacterMoverReading.INSTANCE.id()),
                 new ArrayList<>(readings.readings().keySet()));
         CharacterMoverDebugSnapshot standing = readings.get(CharacterMoverReading.INSTANCE);
@@ -399,7 +399,7 @@ public final class MoverDebugGameTest {
         ComponentAddress noMount = new ComponentAddress(real.entityId(), "nowhere", real.object(), real.component());
         ComponentAddress noBody = new ComponentAddress(-12345, real.mountId(), real.object(), real.component());
 
-        List<DebugReadings> read = DebugNetwork.read(helper.getLevel(), List.of(madeUp, real, noMount, noBody));
+        List<ComponentReport> read = DebugNetwork.read(helper.getLevel(), List.of(madeUp, real, noMount, noBody));
         assertEq(helper, "one answer per address", 4, read.size());
         assertTrue(helper, "a component id nobody has: not found", !read.get(0).found());
         assertTrue(helper, "the real one in the middle is read", read.get(1).found()
@@ -428,13 +428,13 @@ public final class MoverDebugGameTest {
         tick(entity, 2);
 
         ComponentAddress address = ComponentAddress.of(entity.movement());
-        DebugReadings sent = ComponentReadings.collect(address, entity.movement());
+        ComponentReport sent = ComponentReadings.collect(address, entity.movement());
         assertTrue(helper, "the mover's reading is in it", sent.get(MoverReading.INSTANCE) != null);
         assertTrue(helper, "and the character's", sent.get(CharacterMoverReading.INSTANCE) != null);
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
-        DebugReadings.STREAM_CODEC.encode(buffer, sent);
-        DebugReadings back = DebugReadings.STREAM_CODEC.decode(buffer);
+        ComponentReport.STREAM_CODEC.encode(buffer, sent);
+        ComponentReport back = ComponentReport.STREAM_CODEC.decode(buffer);
 
         assertEq(helper, "the whole reading came back", sent, back);
         assertEq(helper, "and nothing was left in the buffer", 0, buffer.readableBytes());
@@ -469,7 +469,7 @@ public final class MoverDebugGameTest {
         buffer.writeVarInt(body.readableBytes());
         buffer.writeBytes(body);
 
-        DebugReadings back = DebugReadings.STREAM_CODEC.decode(buffer);
+        ComponentReport back = ComponentReport.STREAM_CODEC.decode(buffer);
         assertEq(helper, "the component is still named", address, back.address());
         assertEq(helper, "the reading after the unknown one decoded", mover, back.get(MoverReading.INSTANCE));
         assertEq(helper, "and the unknown one was stepped over, not read into", 0, buffer.readableBytes());
@@ -488,7 +488,7 @@ public final class MoverDebugGameTest {
         tick(entity, 2);
         BROKEN.set(entity.movement());
         int thrownBefore = THROWN.get();
-        DebugReadings readings;
+        ComponentReport readings;
         try {
             readings = ComponentReadings.collect(ComponentAddress.of(entity.movement()), entity.movement());
         } finally {
@@ -516,7 +516,7 @@ public final class MoverDebugGameTest {
         StudioEntity entity = body(helper);
         tick(entity, 2);
         BROKEN_ON_THE_WIRE.set(entity.movement());
-        DebugReadings sent;
+        ComponentReport sent;
         try {
             sent = ComponentReadings.collect(ComponentAddress.of(entity.movement()), entity.movement());
         } finally {
@@ -525,8 +525,8 @@ public final class MoverDebugGameTest {
         assertTrue(helper, "the unencodable reading was taken", sent.readings().containsKey(UNENCODABLE.id()));
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
-        DebugReadings.STREAM_CODEC.encode(buffer, sent);
-        DebugReadings back = DebugReadings.STREAM_CODEC.decode(buffer);
+        ComponentReport.STREAM_CODEC.encode(buffer, sent);
+        ComponentReport back = ComponentReport.STREAM_CODEC.decode(buffer);
         assertTrue(helper, "it is not in what arrived", !back.readings().containsKey(UNENCODABLE.id()));
         assertEq(helper, "the mover's own arrived whole", sent.get(MoverReading.INSTANCE), back.get(MoverReading.INSTANCE));
         assertEq(helper, "and nothing was left in the buffer", 0, buffer.readableBytes());

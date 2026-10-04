@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

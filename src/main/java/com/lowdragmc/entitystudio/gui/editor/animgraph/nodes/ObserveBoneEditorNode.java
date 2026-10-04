@@ -119,8 +119,8 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
     }
 
     /**
-     * What the live preview's node last read, or {@code null} when there is no preview, the graph
-     * has not been compiled with debug info, or the node has not evaluated since its last reset.
+     * What the live preview's node last read — or the debugged body's — or {@code null} when there is
+     * neither, or the node has not evaluated since its last reset.
      */
     @Nullable
     public ObserveBoneNode.Observed observed() {
@@ -138,32 +138,37 @@ public class ObserveBoneEditorNode extends SkeletalControlEditorNode {
     }
 
     private CompiledAnimGraph liveGraph;
-    @Nullable
-    private ObserveBoneNode liveNode;
+    private List<ObserveBoneNode> liveNodes = List.of();
 
     /**
-     * The compiled node this editor node became, found through the debug slot the compiler filed
-     * it under — and kept, because this is asked every screen tick and a subtree walk per tick per
-     * readout is the kind of cost that never shows up as itself. Re-found when the graph is
-     * recompiled, which is when the slot table changes.
+     * The compiled node this editor node became — the graph's own record of it, kept per compile because
+     * this is asked every screen tick. ⚠️ Of its copies (a layer called from two places compiles it twice),
+     * the one carrying the most weight this frame, as the playhead and the state popup choose: the first
+     * copy is frozen whenever its branch is not the one running.
      */
     @Nullable
     private ObserveBoneNode liveNode(AnimGraphInstance instance, java.util.UUID uid) {
         CompiledAnimGraph graph = instance.binding().graph();
         if (graph != liveGraph) {
             liveGraph = graph;
-            liveNode = null;
-            int slot = graph.debugSlot(uid);
-            if (slot >= 0) {
-                for (ObserveBoneNode candidate : instance.nodesOf(ObserveBoneNode.class)) {
-                    if (candidate.debugSlot() == slot) {
-                        liveNode = candidate;
-                        break;
-                    }
+            List<ObserveBoneNode> found = new java.util.ArrayList<>();
+            for (var node : graph.debugNodes(uid)) {
+                if (node instanceof ObserveBoneNode observe) {
+                    found.add(observe);
                 }
             }
+            liveNodes = List.copyOf(found);
         }
-        return liveNode;
+        ObserveBoneNode best = null;
+        float bestWeight = -1f;
+        for (ObserveBoneNode candidate : liveNodes) {
+            float weight = instance.debugWeightOf(candidate);
+            if (weight > bestWeight) {
+                best = candidate;
+                bestWeight = weight;
+            }
+        }
+        return best;
     }
 
     @Override

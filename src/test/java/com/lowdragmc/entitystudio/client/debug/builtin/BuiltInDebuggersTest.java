@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Block;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Field;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Vec;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -50,7 +50,7 @@ class BuiltInDebuggersTest {
     @Test
     void aMoverSaysItsModeHowItMovesAndWhatIsCarryingIt() {
         List<DebugLine> lines = new ArrayList<>();
-        MovementDebugger.lines(mover(true,
+        MoverDebugger.lines(mover(true,
                 List.of(new MoverDebugSnapshot.Move("es:linear_velocity", "additive velocity", 1f, 5f, 0,
                         "maintain", List.of("estest.debug_push"))),
                 List.of(new MoverDebugSnapshot.Modifier("es:scaled_speed", 7, 2f, -1f, false, List.of()))),
@@ -72,7 +72,7 @@ class BuiltInDebuggersTest {
     @Test
     void anObservingMoverSaysSo() {
         List<DebugLine> lines = new ArrayList<>();
-        MovementDebugger.lines(mover(false, List.of(), List.of()), null, lines);
+        MoverDebugger.lines(mover(false, List.of(), List.of()), null, lines);
         assertEquals("  [observing]", lines.getFirst().text());
         assertEquals(DebugLine.BAD, lines.getFirst().colour());
     }
@@ -81,16 +81,16 @@ class BuiltInDebuggersTest {
     @Test
     void noReadingIsNoLines() {
         List<DebugLine> lines = new ArrayList<>();
-        MovementDebugger.lines(null, null, lines);
+        MoverDebugger.lines(null, null, lines);
         AbilitySystemDebugger.lines(null, lines);
-        CharacterMovementDebugger.lines(null, lines);
+        CharacterMoverDebugger.lines(null, lines);
         assertEquals(List.of(), lines);
     }
 
     @Test
     void aCharacterSaysWhatItIsDoingAndItsJumps() {
         List<DebugLine> lines = new ArrayList<>();
-        CharacterMovementDebugger.lines(new CharacterMoverDebugSnapshot(true, false, 2, 1,
+        CharacterMoverDebugger.lines(new CharacterMoverDebugSnapshot(true, false, 2, 1,
                 List.of("airborne", "falling"), ZERO), lines);
         String text = text(lines);
         assertTrue(text.contains("airborne, falling"), text);
@@ -98,7 +98,7 @@ class BuiltInDebuggersTest {
         assertTrue(!text.contains("floor normal"), "no floor in the air:\n" + text);
 
         lines.clear();
-        CharacterMovementDebugger.lines(new CharacterMoverDebugSnapshot(false, true, 0, -1,
+        CharacterMoverDebugger.lines(new CharacterMoverDebugSnapshot(false, true, 0, -1,
                 List.of("on ground"), new Vec(0f, 1f, 0f)), lines);
         text = text(lines);
         assertTrue(text.contains("jump left to a hook (handle jump off)"), text);

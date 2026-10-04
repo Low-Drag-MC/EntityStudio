@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
@@ -193,14 +193,14 @@ public class AbilityDebugGameTest {
         ComponentAddress address = ComponentAddress.of(system);
         assertTrue(helper, "the system has an address", address != null);
         assertTrue(helper, "which names it back", address.resolve(helper.getLevel()) == system);
-        DebugReadings readings = ComponentReadings.collect(address, system);
+        ComponentReport readings = ComponentReadings.collect(address, system);
         assertTrue(helper, "found", readings.found());
         AbilityDebugSnapshot snapshot = readings.get(AbilitySystemReading.INSTANCE);
         assertTrue(helper, "its reading is there, with the effect on it",
                 snapshot != null && snapshot.effects().size() == 1);
 
         ComponentAddress beside = ComponentAddress.of(neighbour);
-        DebugReadings other = ComponentReadings.collect(beside, neighbour);
+        ComponentReport other = ComponentReadings.collect(beside, neighbour);
         assertTrue(helper, "the blueprint's readings have no ability system in them: " + other.readings().keySet(),
                 other.get(AbilitySystemReading.INSTANCE) == null);
         helper.succeed();

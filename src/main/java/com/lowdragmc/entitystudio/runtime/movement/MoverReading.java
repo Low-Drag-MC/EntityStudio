@@ -35,10 +35,10 @@ import org.joml.Vector3fc;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.fixed;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 
 /**
  * <b>What the server reads off a mover for the debugger</b> — the collecting half of Unreal's
@@ -46,7 +46,7 @@ import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
  * and what may take the body out of it, how it is moving against how fast it may, what it was last
  * asked, and every layered move, modifier and tag on it — plus, where Unreal stops at a list of type
  * names, the world the solver sampled and every state block by field name. See
- * {@link MoverDebugSnapshot} for what the reading carries; the client's {@code MovementDebugger} says
+ * {@link MoverDebugSnapshot} for what the reading carries; the client's {@code MoverDebugger} says
  * it.
  *
  * <p>⚠️ <b>Here, beside {@link MovementComponent}, rather than in {@code runtime.debug}</b>: the
@@ -296,10 +296,6 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
 
     private static String vec(Vector3fc vector) {
         return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());
-    }
-
-    private static String lower(Enum<?> value) {
-        return value.name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 
     private static List<String> names(GameplayTagContainer tags) {

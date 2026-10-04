@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,9 +12,7 @@ import java.util.List;
  */
 public final class LinesSection<C> implements DebugSection {
 
-    /** One line's height. */
-    public static final int ROW_HEIGHT = DebugLinesView.ROW_HEIGHT;
-
+    /** Null only in a {@link #failed} section, which has nothing to describe. */
     @Nullable
     private final ComponentDebugger<C> debugger;
     @Nullable
@@ -26,14 +23,19 @@ public final class LinesSection<C> implements DebugSection {
      * The lines {@code debugger} describes — public, so a debugger with a section of its own can put its
      * text in it too rather than formatting it twice.
      */
-    public LinesSection(@Nullable ComponentDebugger<C> debugger, @Nullable DebugContext<C> context) {
+    public LinesSection(ComponentDebugger<C> debugger, DebugContext<C> context) {
         this.debugger = debugger;
         this.context = context;
     }
 
+    private LinesSection() {
+        this.debugger = null;
+        this.context = null;
+    }
+
     /** A section that only says why it is not the one that should be here. */
     public static LinesSection<Object> failed(String why) {
-        LinesSection<Object> section = new LinesSection<>(null, null);
+        LinesSection<Object> section = new LinesSection<>();
         section.rows.show(List.of(new DebugLine("  " + why, DebugLine.BAD)));
         return section;
     }

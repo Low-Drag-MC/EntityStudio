@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -59,7 +59,7 @@ public interface ComponentDebugger<C> {
      * debugger another mod adds on a base class (or on {@code ESComponent} itself) cannot move every card
      * on the screen.
      */
-    @org.jetbrains.annotations.Nullable
+    @Nullable
     default Side overlaySide() {
         return null;
     }

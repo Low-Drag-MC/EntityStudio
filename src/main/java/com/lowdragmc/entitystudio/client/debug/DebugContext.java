@@ -3,9 +3,10 @@ package com.lowdragmc.entitystudio.client.debug;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
-import com.lowdragmc.entitystudio.runtime.debug.DebugReadings;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -94,7 +95,7 @@ public final class DebugContext<C> {
             // LocalPlayer replaces the old one on respawn and on changing dimension, with the same id) —
             // is not looked through: resolving goes via its level's runtime, and asking for an unloaded
             // level's runtime puts one back for it, holding the whole world.
-            if (entity.isRemoved() || entity.level() != net.minecraft.client.Minecraft.getInstance().level) {
+            if (entity.isRemoved() || entity.level() != Minecraft.getInstance().level) {
                 local = null;
                 return null;
             }
@@ -112,7 +113,7 @@ public final class DebugContext<C> {
      */
     @Nullable
     public <R> R reading(ComponentReading<? super C, R> reading) {
-        DebugReadings readings = DebugReceiver.latest(address);
+        ComponentReport readings = DebugReceiver.latest(address);
         return readings == null ? null : readings.get(reading);
     }
 
@@ -124,11 +125,36 @@ public final class DebugContext<C> {
         if (DebugReceiver.refused()) {
             return ServerState.REFUSED;
         }
-        DebugReadings readings = DebugReceiver.latest(address);
+        ComponentReport readings = DebugReceiver.latest(address);
         if (readings == null) {
             return ServerState.WAITING;
         }
         return readings.found() ? ServerState.FOUND : ServerState.NOT_FOUND;
+    }
+
+    /**
+     * {@link #serverState()} said as a line — the one both surfaces show, so they cannot come to say it two
+     * ways. "Waiting" and "nothing to show" are different answers, and one blank for both is how a tool that
+     * works looks broken.
+     */
+    public DebugLine serverStateLine() {
+        return switch (serverState()) {
+            case NOT_ASKED -> new DebugLine("this client's copy", DebugLine.DIM);
+            case WAITING -> new DebugLine("waiting for the server's reading…", DebugLine.DIM);
+            // see ComponentAddress: something built at runtime has a different id on each side
+            case NOT_FOUND -> new DebugLine("the server has no such component — only this client's copy is shown",
+                    DebugLine.BAD);
+            case REFUSED -> new DebugLine("the server will not say: debugging needs a singleplayer world or "
+                    + "operator permission", DebugLine.BAD);
+            case FOUND -> {
+                ComponentReport readings = DebugReceiver.latest(address);
+                // ⚠️ found, with nothing in it: every reading threw or had nothing to say — not the same as a
+                // reading of something quiet, and the server's log has the why
+                yield readings != null && !readings.readings().isEmpty()
+                        ? new DebugLine("server reading", DebugLine.SERVER_ONLY)
+                        : new DebugLine("the server found it, but no reading had anything to say", DebugLine.DIM);
+            }
+        };
     }
 
     // --------------------------------------------------------------------------- for the surfaces

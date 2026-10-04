@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugLinesView;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -13,7 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpGraphEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -127,7 +128,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     /** ⚠️ {@code null} too: the selector draws its value before one is chosen, while it is being set up. */
     private static Component instanceLabel(@Nullable String ref) {
         return ref == null || ref.isEmpty() ? Component.translatable("es.debugger.abp.main_instance")
-                : Component.literal(DebugLine.shortId(ref));
+                : Component.literal(DebugText.shortId(ref));
     }
 
     private static View pane(String name, UIElement content) {
@@ -386,10 +387,5 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     @Nullable
     public AnimGraphInstance acquiredForTests() {
         return acquired;
-    }
-
-    /** Picks an instance, as the picker does. */
-    public void pickForTests(String ref) {
-        pick(ref);
     }
 }

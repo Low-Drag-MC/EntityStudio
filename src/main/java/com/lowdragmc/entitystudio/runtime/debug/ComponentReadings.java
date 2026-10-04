@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Global and append-only; registering an id twice hands back the first registration. Call
  * {@link #register} at common setup, on both sides — one the client lacks is skipped on the way in
- * ({@link DebugReadings#STREAM_CODEC}) rather than fatal, but also never shown.
+ * ({@link ComponentReport#STREAM_CODEC}) rather than fatal, but also never shown.
  *
  * <p>Which readings apply to a class is worked out once per class and kept
  * ({@link DebugClassChain}), and forgotten whenever something registers — the same shape as
@@ -110,7 +110,7 @@ public final class ComponentReadings {
      * <p>⚠️ A reading that throws costs its own entry and nothing else: this runs inside the server
      * tick, and one mod's broken debugger must not stop the others' or the tick.
      */
-    public static DebugReadings collect(ComponentAddress address, ESComponent component) {
+    public static ComponentReport collect(ComponentAddress address, ESComponent component) {
         Map<String, Object> readings = new LinkedHashMap<>();
         for (ComponentReading<?, ?> reading : forClass(component.getClass())) {
             try {
@@ -118,12 +118,14 @@ public final class ComponentReadings {
                 if (value != null) {
                     readings.put(reading.id(), value);
                 }
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
+                // ⚠️ LinkageError too: this is the server tick, and another mod's reading that reaches for a
+                // class this side lacks (a client one, on a dedicated server) must cost its entry, not the tick
                 WarnOnce.warn("debug-read-" + reading.id(),
                         "the debugger's '{}' reading could not read {}: {}", reading.id(), component, e);
             }
         }
-        return new DebugReadings(address, true, readings);
+        return new ComponentReport(address, true, readings);
     }
 
     @SuppressWarnings("unchecked")

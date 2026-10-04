@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.debug;
 
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 
 import java.util.ArrayList;
 import java.util.Arrays;

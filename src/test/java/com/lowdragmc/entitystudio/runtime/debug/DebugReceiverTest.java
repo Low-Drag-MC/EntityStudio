@@ -8,8 +8,10 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link DebugReceiver}: which readings the client keeps, and what it tells the server. */
 class DebugReceiverTest {
@@ -27,8 +29,8 @@ class DebugReceiverTest {
         return new ComponentAddress(entity, mount, OBJECT, component);
     }
 
-    private static DebugReadings reading(ComponentAddress address) {
-        return new DebugReadings(address, true, Map.of());
+    private static ComponentReport reading(ComponentAddress address) {
+        return new ComponentReport(address, true, Map.of());
     }
 
     /**
@@ -69,8 +71,8 @@ class DebugReceiverTest {
         DebugReceiver.want(wingsMover);
         assertEquals(List.of(mover, abilities, wingsMover), DebugReceiver.drainWanted());
 
-        DebugReadings fromBody = new DebugReadings(mover, true, Map.of());
-        DebugReadings fromWings = new DebugReadings(wingsMover, false, Map.of());
+        ComponentReport fromBody = new ComponentReport(mover, true, Map.of());
+        ComponentReport fromWings = new ComponentReport(wingsMover, false, Map.of());
         DebugReceiver.accept(fromBody);
         DebugReceiver.accept(fromWings);
         assertEquals(fromBody, DebugReceiver.latest(mover));
@@ -100,6 +102,53 @@ class DebugReceiverTest {
         assertEquals(List.of(mover), DebugReceiver.drainWanted(), "one fewer is a new set");
         assertNotNull(DebugReceiver.latest(mover));
         assertNull(DebugReceiver.latest(abilities), "and the one let go of is forgotten");
+    }
+
+    /**
+     * ⚠️ <b>Not on the first quiet tick</b>, nor the ninth: a tick with no draw is ordinary (focus lost, a screen
+     * over the window), and dropping on it made the panel flicker. Pinned to the tick, where the first version
+     * of this looped up to twenty and would have passed on any number.
+     */
+    @Test
+    void theSubscriptionIsGivenUpOnTheTenthQuietTickAndNotBefore() {
+        ComponentAddress mover = at(7, "body", MOVER);
+        DebugReceiver.want(mover);
+        assertEquals(List.of(mover), DebugReceiver.drainWanted());
+        for (int tick = 1; tick < DebugReceiver.IDLE_TICKS_BEFORE_DROP; tick++) {
+            assertNull(DebugReceiver.drainWanted(), "still subscribed after " + tick + " quiet ticks");
+        }
+        assertEquals(List.of(), DebugReceiver.drainWanted(), "given up on the tenth");
+    }
+
+    /**
+     * ⭐ <b>Refused mid-session</b> (an operator deopped while watching): the readings kept are dropped, so
+     * nothing goes on being drawn as live; and the same subscription is asked again every two seconds, not
+     * every tick and not never — so being made an operator again recovers on its own.
+     */
+    @Test
+    void aRefusalDropsWhatWasKeptAndIsAskedAgainEveryTwoSeconds() {
+        ComponentAddress mover = at(7, "body", MOVER);
+        DebugReceiver.want(mover);
+        assertEquals(List.of(mover), DebugReceiver.drainWanted());
+        DebugReceiver.take(new DebugPayloads.Readings(List.of(reading(mover)), false));
+        assertNotNull(DebugReceiver.latest(mover));
+
+        DebugReceiver.take(DebugPayloads.Readings.refusal());
+        assertTrue(DebugReceiver.refused());
+        assertNull(DebugReceiver.latest(mover), "a refusal drops the reading it had");
+
+        for (int tick = 1; tick < DebugReceiver.REFUSED_RETRY_TICKS; tick++) {
+            DebugReceiver.want(mover);
+            assertNull(DebugReceiver.drainWanted(), "not asked again on tick " + tick);
+        }
+        DebugReceiver.want(mover);
+        assertEquals(List.of(mover), DebugReceiver.drainWanted(), "asked again after two seconds");
+
+        DebugReceiver.take(new DebugPayloads.Readings(List.of(reading(mover)), false));
+        assertFalse(DebugReceiver.refused(), "and an answer that is not a refusal ends it");
+        assertNotNull(DebugReceiver.latest(mover));
+        DebugReceiver.want(mover);
+        assertNull(DebugReceiver.drainWanted(), "after which an unchanged set is quiet again");
     }
 
     /** ⚠️ The cap is the codec's: more than it may send are cut to it, not sent and refused. */

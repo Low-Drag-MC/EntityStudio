@@ -327,6 +327,11 @@ public class BlendCurveConfigurator extends Configurator {
         // ---- interaction
 
         private void onMouseDown(UIEvent event) {
+            // ⚠️ a read-only panel (the debugger's Details) shows the curve and takes no edit of it — as
+            // LDLib2's own value widgets refuse inside an inactive element
+            if (!isActiveInHierarchy()) {
+                return;
+            }
             Integer key = keyAt(event.x, event.y);
             if (event.button == 1) {
                 // right-click a key deletes it; the curve refuses below two, so there is always one
@@ -351,7 +356,7 @@ public class BlendCurveConfigurator extends Configurator {
          * mean an author who missed a key by two pixels gets a new one instead of moving it.
          */
         private void onDoubleClick(UIEvent event) {
-            if (event.button != 0 || keyAt(event.x, event.y) != null) {
+            if (!isActiveInHierarchy() || event.button != 0 || keyAt(event.x, event.y) != null) {
                 return;
             }
             write(curve().withKeyAdded(clamp01(curveXAt(event.x)), clamp01(curveYAt(event.y))));
@@ -360,7 +365,7 @@ public class BlendCurveConfigurator extends Configurator {
 
         private void onDragUpdate(UIEvent event) {
             Object dragging = event.dragHandler == null ? null : event.dragHandler.getDraggingObject();
-            if (dragging instanceof KeyDrag drag && drag.index() < curve().keyCount()) {
+            if (isActiveInHierarchy() && dragging instanceof KeyDrag drag && drag.index() < curve().keyCount()) {
                 moveKey(drag.index(), curveXAt(event.x), curveYAt(event.y));
             }
         }

@@ -94,19 +94,28 @@ public final class AnimGraphDebug {
 
     /**
      * The copy of the machine a state belongs to that <b>ran this frame</b> — a machine in a layer called
-     * from two places is two machines, and the one on the branch not showing is frozen in an old state.
+     * from two places is two machines, and the one on the branch not showing is frozen in an old state. Of
+     * two that both ran, the one carrying more weight — the rule {@link #playheadOf} follows, so a popup and
+     * a playhead on one graph read the same copy.
      */
     @Nullable
     private static StateMachineNode machineOf(@Nullable AnimGraphInstance instance, @Nullable UUID stateUid) {
         if (instance == null || stateUid == null) {
             return null;
         }
+        StateMachineNode best = null;
+        float bestWeight = -1f;
         for (StateMachineNode machine : instance.binding().graph().machinesOfState(stateUid)) {
             if (machine.updatedThisFrame(instance)) {
-                return machine;
+                // 0 for every copy while nothing records (F3+E reads without switching recording on): the first
+                float weight = instance.debugWeightOf(machine);
+                if (weight > bestWeight) {
+                    best = machine;
+                    bestWeight = weight;
+                }
             }
         }
-        return null;
+        return best;
     }
 
     /**

@@ -15,6 +15,9 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.WeakHashMap;
 
 /**
  * <b>What the debugger calls things</b> — a body by its prefab or its name, a component by its type's name,
@@ -78,13 +81,16 @@ public final class DebugNames {
     public static String object(ESObject object) {
         String name = object.name().isEmpty() ? "(unnamed)" : object.name();
         ResourceLocation nested = nestedPrefab(object);
-        return nested == null ? name : name + " ⟨" + nested.getPath() + "⟩";
+        return nested == null ? name : name + " ⟨" + PrefabLoader.displayName(nested) + "⟩";
     }
 
-    /** A mount: its id, and the prefab on it. */
+    /**
+     * A mount: its id, and the prefab on it — named as {@link #entity} and {@link #object} name one, the
+     * editor's way ({@link PrefabLoader#displayName}), so one prefab is not spelled three ways in one tree.
+     */
     public static String mount(String mountId, @Nullable PrefabInstance tree) {
         ResourceLocation prefab = tree == null ? null : tree.prefabRef();
-        return prefab == null ? mountId : mountId + " · " + prefab;
+        return prefab == null ? mountId : mountId + " · " + PrefabLoader.displayName(prefab);
     }
 
     /**
@@ -103,14 +109,13 @@ public final class DebugNames {
         return NESTED.computeIfAbsent(object, DebugNames::lookUpNested).orElse(null);
     }
 
-    private static final java.util.Map<ESObject, java.util.Optional<ResourceLocation>> NESTED =
-            new java.util.WeakHashMap<>();
+    private static final Map<ESObject, Optional<ResourceLocation>> NESTED = new WeakHashMap<>();
 
-    private static java.util.Optional<ResourceLocation> lookUpNested(ESObject object) {
+    private static Optional<ResourceLocation> lookUpNested(ESObject object) {
         try {
-            return java.util.Optional.ofNullable(PrefabUtility.nestedPrefabOf(object));
+            return Optional.ofNullable(PrefabUtility.nestedPrefabOf(object));
         } catch (RuntimeException e) {
-            return java.util.Optional.empty();
+            return Optional.empty();
         }
     }
 }

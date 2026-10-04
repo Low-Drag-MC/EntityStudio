@@ -19,7 +19,7 @@ import java.util.List;
  * describes.
  *
  * <p>Neither message knows what is in a reading: that is each {@link ComponentReading}'s, carried in a
- * {@link DebugReadings}.
+ * {@link ComponentReport}.
  */
 public final class DebugPayloads {
 
@@ -66,14 +66,14 @@ public final class DebugPayloads {
      * {@code refused} is the server declining the subscription (see {@code DebugNetwork}), so a surface can
      * say so instead of waiting for readings that will never come.
      */
-    public record Readings(List<DebugReadings> readings, boolean refused) implements CustomPacketPayload {
+    public record Readings(List<ComponentReport> readings, boolean refused) implements CustomPacketPayload {
 
         public static final Type<Readings> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_readings"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Readings> STREAM_CODEC =
                 StreamCodec.composite(
-                        DebugReadings.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)), Readings::readings,
+                        ComponentReport.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)), Readings::readings,
                         ByteBufCodecs.BOOL, Readings::refused,
                         Readings::new);
 

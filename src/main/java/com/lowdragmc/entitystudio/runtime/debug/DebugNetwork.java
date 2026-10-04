@@ -12,16 +12,19 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * <b>The server half of the debugger</b>: who is watching which components, and the slow tick that
- * answers them — a {@link DebugReadings} of each watched component, every {@link ComponentReading}
+ * answers them — a {@link ComponentReport} of each watched component, every {@link ComponentReading}
  * that applies to it in it.
  *
  * <h2>⚠️⚠️ Gated, because a reading is information</h2>
@@ -45,10 +48,13 @@ public final class DebugNetwork {
     /** Four ticks — five readings a second, which is faster than anybody reads a number. */
     public static final int PERIOD_TICKS = 4;
 
-    /** Who is watching what. Empty almost always; this costs nothing when nobody is debugging. */
-    private static final Map<UUID, List<ComponentAddress>> WATCHERS = new LinkedHashMap<>();
+    /**
+     * Who is watching what. Empty almost always; this costs nothing when nobody is debugging. Concurrent so a
+     * test on the client thread of a singleplayer world may ask it while the server thread ticks.
+     */
+    private static final Map<UUID, List<ComponentAddress>> WATCHERS = new ConcurrentHashMap<>();
     /** Who has been told in chat that they may not debug here, so they are told once. */
-    private static final java.util.Set<UUID> TOLD = new java.util.HashSet<>();
+    private static final Set<UUID> TOLD = new HashSet<>();
 
     private DebugNetwork() {
     }
@@ -63,27 +69,45 @@ public final class DebugNetwork {
     }
 
     private static void watch(DebugPayloads.Watch payload, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer asker)) {
-            return;
+        if (context.player() instanceof ServerPlayer asker) {
+            DebugPayloads.Readings refusal = subscribe(asker, payload.components());
+            if (refusal != null) {
+                ESPackets.sendTo(asker, refusal);
+            }
         }
-        if (payload.components().isEmpty()) {
+    }
+
+    /**
+     * Takes a player's subscription — the whole of it, replacing the last; empty ends it.
+     *
+     * @return the refusal to send them, or null when it was taken
+     */
+    @Nullable
+    public static DebugPayloads.Readings subscribe(ServerPlayer asker, List<ComponentAddress> components) {
+        if (components.isEmpty()) {
             WATCHERS.remove(asker.getUUID());
-            return;
+            return null;
         }
         if (!mayDebug(asker)) {
-            // ⚠️ Said to them, not swallowed: somebody who opened the debugger and got an empty
-            // window deserves to know it was refused rather than broken. The panels are told every time
-            // (they would otherwise wait for ever); the chat once a session — the subscription changes
-            // whenever F3+E's crosshair moves, and a line per change is spam.
-            if (TOLD.add(asker.getUUID())) {
-                asker.sendSystemMessage(Component.literal(
-                        "[es] the debugger needs a singleplayer world or operator permission"));
-            }
-            ESPackets.sendTo(asker, DebugPayloads.Readings.refusal());
             WATCHERS.remove(asker.getUUID());
-            return;
+            return refuse(asker);
         }
-        WATCHERS.put(asker.getUUID(), List.copyOf(payload.components()));
+        WATCHERS.put(asker.getUUID(), List.copyOf(components));
+        return null;
+    }
+
+    /**
+     * ⚠️ Said to them, not swallowed: somebody who opened the debugger and got an empty window deserves to
+     * know it was refused rather than broken. The panels are told every time (they would otherwise wait for
+     * ever — or, refused mid-session, go on showing the last numbers as live); the chat once a session — the
+     * subscription changes whenever F3+E's crosshair moves, and a line per change is spam.
+     */
+    private static DebugPayloads.Readings refuse(ServerPlayer asker) {
+        if (TOLD.add(asker.getUUID())) {
+            asker.sendSystemMessage(Component.literal(
+                    "[es] the debugger needs a singleplayer world or operator permission"));
+        }
+        return DebugPayloads.Readings.refusal();
     }
 
     /**
@@ -108,11 +132,13 @@ public final class DebugNetwork {
         List<UUID> gone = null;
         for (Map.Entry<UUID, List<ComponentAddress>> entry : WATCHERS.entrySet()) {
             ServerPlayer asker = event.getServer().getPlayerList().getPlayer(entry.getKey());
-            if (asker == null || !mayDebug(asker)) {
+            DebugPayloads.Readings answer = asker == null ? null : answer(asker, entry.getValue());
+            if (answer == null || answer.refused()) {
                 (gone == null ? gone = new ArrayList<>() : gone).add(entry.getKey());
-                continue;
             }
-            ESPackets.sendTo(asker, new DebugPayloads.Readings(read(asker.level(), entry.getValue()), false));
+            if (answer != null) {
+                ESPackets.sendTo(asker, answer);
+            }
         }
         if (gone != null) {
             gone.forEach(WATCHERS::remove);
@@ -120,16 +146,24 @@ public final class DebugNetwork {
     }
 
     /**
+     * What one watcher is sent this round: what they watch, read — or, when they may no longer debug (an
+     * operator {@code /deop}ed mid-session), a refusal, which also ends the subscription.
+     */
+    public static DebugPayloads.Readings answer(ServerPlayer asker, List<ComponentAddress> watched) {
+        return mayDebug(asker) ? new DebugPayloads.Readings(read(asker.level(), watched), false) : refuse(asker);
+    }
+
+    /**
      * Reads every component one player watches, in the level given — which the tick makes the
      * asker's <b>own</b>. An entity id is a number a client can make up, and "read me entity 412 in
      * the nether" is not a question this answers — it answers "not found".
      */
-    public static List<DebugReadings> read(Level level, List<ComponentAddress> watched) {
-        List<DebugReadings> readings = new ArrayList<>(watched.size());
+    public static List<ComponentReport> read(Level level, List<ComponentAddress> watched) {
+        List<ComponentReport> readings = new ArrayList<>(watched.size());
         for (ComponentAddress address : watched) {
             ESComponent component = address.resolve(level);
             readings.add(component == null
-                    ? DebugReadings.notFound(address)
+                    ? ComponentReport.notFound(address)
                     : ComponentReadings.collect(address, component));
         }
         return readings;
@@ -146,19 +180,13 @@ public final class DebugNetwork {
         TOLD.remove(player);
     }
 
-    /** For a test: how many players are subscribed right now. */
+    /** For a test: how many players are subscribed right now. Server thread. */
     public static int watcherCount() {
         return WATCHERS.size();
     }
 
-    /** For a test: what one player is subscribed to. */
+    /** For a test: what one player is subscribed to. Server thread. */
     public static List<ComponentAddress> watchedBy(UUID player) {
         return WATCHERS.getOrDefault(player, List.of());
-    }
-
-    /** For a test, and for a server shutting a world down. */
-    public static void clearForTests() {
-        WATCHERS.clear();
-        TOLD.clear();
     }
 }

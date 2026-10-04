@@ -9,11 +9,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
  *
  * <p>Lifecycle: built when the tab is — <b>cheaply</b>: a tab is built behind others as often as in
  * front, and following the crosshair across a crowd builds and drops tabs by the dozen, so anything
- * heavy waits for {@link #onShown}. Then {@link #update} on the window's tick while the tab is showing,
- * {@link #onHidden} when it goes behind another (stop anything that costs while nobody looks),
+ * heavy waits for {@link #onShown}. Then {@link #update} on the window's tick while it is in sight,
+ * {@link #onHidden} when it goes out of sight (stop anything that costs while nobody looks),
  * {@link #retarget} when the tab moves to the same place on another body, {@link #dispose} when it goes.
+ * In sight = its tab in front, its own foldout open and the window not minimised.
  *
- * <p>Every call is guarded by the tab: a section that throws is replaced by a line saying so, and the
+ * <p>Every call is guarded by the tab: a section that throws is replaced by a line saying so — and is let
+ * go of as if the tab had closed ({@link #onHidden} if it was in sight, then {@link #dispose}) — and the
  * window and its other sections carry on.
  */
 public interface DebugSection {
@@ -39,11 +41,14 @@ public interface DebugSection {
         return false;
     }
 
-    /** The tab came to the front; {@link #update} runs from now until {@link #onHidden}. */
+    /** It came into sight; {@link #update} runs from now until {@link #onHidden}. */
     default void onShown() {
     }
 
-    /** The tab went behind another, or the window is going: let go of anything that costs while unseen. */
+    /**
+     * It went out of sight — its tab behind another, its foldout folded, the window minimised or going: let
+     * go of anything that costs while unseen.
+     */
     default void onHidden() {
     }
 

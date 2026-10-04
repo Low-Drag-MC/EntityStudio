@@ -7,10 +7,6 @@ public final class CompiledStateMachine {
     /** What its author called it — the state machine node's title — for a debugger to name it by. */
     final String name;
 
-    public CompiledStateMachine(CompiledState[] states, int entryState) {
-        this(states, entryState, "State Machine");
-    }
-
     public CompiledStateMachine(CompiledState[] states, int entryState, String name) {
         if (entryState < 0 || entryState >= states.length) {
             throw new IllegalArgumentException("entry state " + entryState + " outside states array");

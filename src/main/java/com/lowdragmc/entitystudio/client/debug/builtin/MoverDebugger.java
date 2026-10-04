@@ -2,12 +2,12 @@ package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Block;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Field;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Vec;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
@@ -17,12 +17,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.WHITE;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.fixed;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.fixed;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.lower;
+import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 
 /**
  * <b>Every mover's section</b> — the drawing half of Unreal's {@code FGameplayDebuggerCategory_Mover};
@@ -33,9 +34,9 @@ import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.number;
  * symptom of the two simulations disagreeing. (The old category found "the body's mover" again on the
  * client, which could be a different one from the one the server had read.)
  */
-public final class MovementDebugger implements ComponentDebugger<MovementComponent> {
+public final class MoverDebugger implements ComponentDebugger<MovementComponent> {
 
-    public static final MovementDebugger INSTANCE = new MovementDebugger();
+    public static final MoverDebugger INSTANCE = new MoverDebugger();
 
     /**
      * How many fields of a state block go on one line — two, because three with a vector among them
@@ -43,7 +44,7 @@ public final class MovementDebugger implements ComponentDebugger<MovementCompone
      */
     private static final int FIELDS_PER_LINE = 2;
 
-    private MovementDebugger() {
+    private MoverDebugger() {
     }
 
     @Override
@@ -283,9 +284,5 @@ public final class MovementDebugger implements ComponentDebugger<MovementCompone
 
     private static String degrees(float value) {
         return String.format(Locale.ROOT, "%.1f", value);
-    }
-
-    private static String lower(Enum<?> value) {
-        return value.name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
 }

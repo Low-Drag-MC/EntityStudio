@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import org.junit.jupiter.api.Test;
 

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.client.debug.builtin.AbpDebugSection;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphDebug;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.PlayheadTexture;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineCanvas;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
@@ -19,7 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -76,6 +77,7 @@ public class AbpDebuggerScenario implements UIScenario {
     private static final String FIRST_BODY = "es.abp_debug.first_body";
     private static final String TAB_BEFORE = "es.abp_debug.tab_before";
     private static final String DOC_OBJECT = "es.abp_debug.doc_object";
+    private static final String OVERLAYS = "es.abp_debug.overlays";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -96,12 +98,28 @@ public class AbpDebuggerScenario implements UIScenario {
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
+        // ⭐ opened before there is anything here to debug, following nothing: its World row then has no
+        // children, cannot be expanded — and a row never expanded is never re-read, so the body spawned next
+        // never appeared in it. Following nothing, it has no tab either, so it records nothing meanwhile.
+        s.step("open the debugger while nothing here has a debugger, and stop it following", ctx -> {
+            ctx.require("it opened", DebuggerWindow.open());
+            window().setFollowForTests(false);
+            ctx.require("the World has nothing under it yet", window().hierarchyForTests().getRoot().isLeaf());
+        });
+        s.teardown("close any debugger", ctx -> DebuggerWindow.closeAll());
         s.setGameMode(GameType.SPECTATOR)
                 .server("spawn it", sc -> sc.server().getCommands().performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es spawn " + ((CharacterExample.Installed) sc.get(BUILT)).prefabRef()))
                 .timeoutMs(20_000)
                 .waitUntil("the body reaches this client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        s.timeoutMs(5_000).waitUntil("⭐ the World row opened by itself once a body arrived under it, and draws its row",
+                ctx -> {
+                    window().refreshForTests();
+                    var hierarchy = window().hierarchyForTests();
+                    return hierarchy.isNodeExpanded(hierarchy.getRoot()) && window().showsRowForTests(
+                            DebugHierarchyNode.root().entity(EsUiTest.studioEntity(ctx).getId()));
+                });
         s.server("give it something to walk it", sc -> {
             MovementComponent found = EsUiTest.mover(sc);
             found.owner().addComponent(new com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent());
@@ -191,17 +209,20 @@ public class AbpDebuggerScenario implements UIScenario {
     }
 
     private void theWindow(ScenarioBuilder s) {
-        s.step("open the debugger", ctx -> ctx.require("it opened", DebuggerWindow.open()));
-        s.teardown("close any debugger", ctx -> DebuggerWindow.closeAll());
-        s.check("⭐ its row in the Hierarchy is named by the prefab it is, not by the entity type", ctx -> {
-            StudioEntity body = EsUiTest.studioEntity(ctx);
-            String row = window().rowTextForTests(DebugHierarchyNode.root().entity(body.getId()));
-            ctx.log("row '" + row + "'");
-            return row.equals(prefabName(ctx) + "  #" + body.getId());
-        });
+        // the window has been open since before the body came — see define
+        s.timeoutMs(3_000).waitUntil("⭐ its row in the Hierarchy is named by the prefab it is, not by the entity type",
+                ctx -> {
+                    window().refreshForTests();
+                    StudioEntity body = EsUiTest.studioEntity(ctx);
+                    String row = window().rowTextForTests(DebugHierarchyNode.root().entity(body.getId()));
+                    ctx.log("row '" + row + "'");
+                    return row.equals(prefabName(ctx) + "  #" + body.getId());
+                });
         s.step("give it a name, as a name tag does", ctx ->
                 EsUiTest.studioEntity(ctx).setCustomName(net.minecraft.network.chat.Component.literal("Rex")));
-        s.check("and a name given to it wins", ctx -> {
+        // ⚠️ the row as drawn: a row's text was set once, when it was made, and a check of the model passed
+        s.timeoutMs(3_000).waitUntil("⭐ and the row already drawn says the name given to it", ctx -> {
+            window().refreshForTests();
             StudioEntity body = EsUiTest.studioEntity(ctx);
             String row = window().rowTextForTests(DebugHierarchyNode.root().entity(body.getId()));
             ctx.log("row '" + row + "'");
@@ -266,6 +287,47 @@ public class AbpDebuggerScenario implements UIScenario {
         s.step("press it again", ctx -> ctx.input(window()).moveTo(currentView(ctx).inspectorFoldForTests()).mouseDown(0));
         s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
         s.settleMs(100).check("and folds away again", ctx -> currentView(ctx).isInspectorCollapsed());
+
+        // ⭐ out of sight is out of sight however it got there — each of these used to go on recording
+        // ⚠️ in one step: a headless run still draws this window, whose next tick would bring the tab back
+        s.check("⭐ minimised, the blueprint's section stops recording", ctx -> {
+            window().goQuietForTests();
+            return !blueprint(ctx).instance().isDebugEnabled();
+        });
+        s.step("and brought back", ctx -> window().refreshForTests());
+        s.check("brought back, it records again", ctx -> blueprint(ctx).instance().isDebugEnabled());
+        s.step("press the blueprint section's title, folding it", ctx -> ctx.input(window())
+                .moveTo(window().foldoutForTests(abpPlace(ctx).mountId(), abpPlace(ctx).component(),
+                        "es.debugger.section.animation_blueprint")).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.step("a tick", ctx -> window().refreshForTests());
+        s.check("⭐ folded away, it stops recording", ctx -> !blueprint(ctx).instance().isDebugEnabled());
+        s.step("press it again, unfolding it", ctx -> ctx.input(window())
+                .moveTo(window().foldoutForTests(abpPlace(ctx).mountId(), abpPlace(ctx).component(),
+                        "es.debugger.section.animation_blueprint")).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.step("a tick", ctx -> window().refreshForTests());
+        s.check("unfolded, it records again", ctx -> blueprint(ctx).instance().isDebugEnabled());
+    }
+
+    private static ComponentAddress abpPlace(TestContext ctx) {
+        return ComponentAddress.of(blueprint(ctx));
+    }
+
+    /** An asset reference picker on show in the current graph view's Details, or null. */
+    @Nullable
+    private static UIElement assetPicker(TestContext ctx) {
+        for (UIElement pick : EsUiTest.descendantsWithIdPrefix(currentView(ctx), "es_asset_pick")) {
+            if (pick.isDisplayed() && pick.getSizeWidth() > 0) {
+                return pick;
+            }
+        }
+        return null;
+    }
+
+    /** How many things lie on the window's root — a dialog or a menu opened over it is one more. */
+    private static int overlays(TestContext ctx) {
+        return window().getModularUI().ui.rootElement.getChildren().size();
     }
 
     private void theStateMachine(ScenarioBuilder s) {
@@ -298,28 +360,32 @@ public class AbpDebuggerScenario implements UIScenario {
             float speed = instance.getParam(instance.paramIndex(CharacterExample.SPEED));
             int velocity = instance.binding().graph().params().slotOf(CharacterExample.VELOCITY);
             String text = section(ctx).textForTests();
-            String expectedSpeed = "  " + CharacterExample.SPEED + "  " + DebugLine.number(speed);
-            String expectedVelocity = "  " + CharacterExample.VELOCITY + "  " + DebugLine.fixed(instance.getParam(velocity))
-                    + ", " + DebugLine.fixed(instance.getParam(velocity + 1)) + ", "
-                    + DebugLine.fixed(instance.getParam(velocity + 2));
+            String expectedSpeed = "  " + CharacterExample.SPEED + "  " + DebugText.number(speed);
+            String expectedVelocity = "  " + CharacterExample.VELOCITY + "  " + DebugText.fixed(instance.getParam(velocity))
+                    + ", " + DebugText.fixed(instance.getParam(velocity + 1)) + ", "
+                    + DebugText.fixed(instance.getParam(velocity + 2));
             ctx.log("instance speed " + speed + "; pane:\n" + text);
             return speed > 1.5f && text.contains(expectedSpeed) && text.contains(expectedVelocity);
         });
         s.step("dive into the Ground state", ctx -> {
             canvas(ctx).diveIntoState(stateNode(ctx, CharacterExample.GROUND));
         });
-        s.timeoutMs(10_000).waitUntil("⭐ its player's playhead is somewhere along it", ctx -> {
+        // ⚠️ read off the texture the node carries, which finds its instance up the UI tree itself: asking
+        // AnimGraphDebug with the body's instance in hand passed without the texture installed, or with the
+        // node failing to find the section above it
+        s.timeoutMs(10_000).waitUntil("⭐ its player's playhead is drawn somewhere along it", ctx -> {
             window().refreshForTests();
-            UUID player = playerIn(ctx);
-            float at = AnimGraphDebug.playheadOf(blueprint(ctx).instance(), player);
+            float at = playheadDrawn(ctx);
             ctx.put(PLAYHEAD, at);
-            ctx.log("player " + player + " playhead " + at);
+            ctx.log("playhead drawn at " + at);
             return at >= 0f && at <= 1f;
         });
+        s.check("and the node found the body's own instance to draw it from", ctx ->
+                AnimGraphDebug.instanceOf(elementOf(ctx, playerModel(ctx))) == blueprint(ctx).instance());
         s.settleMs(400).screenshotSurface("20_abp_debugger_ground_state", ctx -> window().surface());
         s.timeoutMs(10_000).waitUntil("and it moves", ctx -> {
             window().refreshForTests();
-            float now = AnimGraphDebug.playheadOf(blueprint(ctx).instance(), playerIn(ctx));
+            float now = playheadDrawn(ctx);
             Float before = ctx.get(PLAYHEAD);
             ctx.log("playhead " + before + " → " + now);
             return now >= 0f && Math.abs(now - before) > 1e-3f;
@@ -346,7 +412,12 @@ public class AbpDebuggerScenario implements UIScenario {
             List<String> popups = ctx.get(SEEN_POPUP);
             if (canvas != null) {
                 for (AnimGraphDebug.LiveTransition transition : canvas.liveTransitions()) {
-                    crossfades.add(transition.alpha() + "");
+                    // what the line from one state to the other is drawn with, and the line back
+                    AbstractNodeModel from = stateByUid(ctx, transition.from());
+                    AbstractNodeModel to = stateByUid(ctx, transition.to());
+                    float forward = from == null || to == null ? -2f : canvas.liveAlphaForTests(from, to);
+                    float back = from == null || to == null ? -2f : canvas.liveAlphaForTests(to, from);
+                    crossfades.add(transition.alpha() + ":" + forward + ":" + back);
                 }
                 for (String state : List.of(CharacterExample.JUMP_START, CharacterExample.IN_AIR, CharacterExample.LAND)) {
                     String popup = popupOf(ctx, state);
@@ -363,7 +434,19 @@ public class AbpDebuggerScenario implements UIScenario {
             ctx.log(crossfades.size() + " crossfade frames, alphas " + crossfades.subList(0, Math.min(6, crossfades.size()))
                     + "; popups " + popups.subList(0, Math.min(6, popups.size())));
             return AnimGraphDebug.instanceOf(canvas(ctx)) == blueprint(ctx).instance()
-                    && crossfades.stream().allMatch(alpha -> Float.parseFloat(alpha) >= 0f && Float.parseFloat(alpha) <= 1f);
+                    && crossfades.stream().allMatch(seen -> {
+                        float alpha = Float.parseFloat(seen.split(":")[0]);
+                        return alpha >= 0f && alpha <= 1f;
+                    });
+        });
+        // ⚠️ the matching the highlight is drawn by, not only the data under it: drawn backwards it lights the
+        // line from the state being gone to, and every check of the data above would still pass
+        s.check("⭐ each lit the line from the state it left to the one it went to, and not the line back", ctx -> {
+            List<String> crossfades = ctx.get(SEEN_CROSSFADE);
+            return crossfades.stream().allMatch(seen -> {
+                String[] parts = seen.split(":");
+                return Float.parseFloat(parts[1]) >= 0f && Float.parseFloat(parts[2]) == -1f;
+            });
         });
         s.timeoutMs(15_000).waitUntil("and it lands back in Ground", ctx -> {
             window().refreshForTests();
@@ -455,6 +538,30 @@ public class AbpDebuggerScenario implements UIScenario {
             ctx.log("focused " + focused + ", text '" + firstField(ctx).getRawText() + "' was '" + before + "'");
             return !(focused instanceof TextField) && before.equals(firstField(ctx).getRawText());
         });
+        // ⭐ the Details: where a value is set without touching the graph — a reference picker, a curve, a bone
+        // dropped on a header. Each had to refuse on its own; the picker did not
+        s.step("unfold the Details", ctx -> ctx.input(window()).moveTo(currentView(ctx).inspectorFoldForTests()).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.step("press the Blend Space player, selecting it", ctx ->
+                ctx.input(window()).moveTo(elementOf(ctx, playerModel(ctx))).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.settleMs(200).screenshotSurface("35_abp_debugger_details", ctx -> window().surface());
+        s.timeoutMs(3_000).waitUntil("its Details show its blend space's picker", ctx -> {
+            ctx.log("selected " + currentView(ctx).isSelected(playerModel(ctx)) + ", details folded "
+                    + currentView(ctx).isInspectorCollapsed() + ", pickers "
+                    + EsUiTest.descendantsWithIdPrefix(currentView(ctx), "es_asset_pick").size());
+            return assetPicker(ctx) != null;
+        });
+        s.step("count what lies over the window", ctx -> ctx.put(OVERLAYS, overlays(ctx)));
+        s.step("press the picker", ctx -> ctx.input(window()).moveTo(assetPicker(ctx)).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.settleMs(200).check("⭐ no library dialog opened — a pick in it would have written the reference", ctx -> {
+            ctx.log("over the window: " + ctx.get(OVERLAYS) + " → " + overlays(ctx));
+            return overlays(ctx) == (int) ctx.get(OVERLAYS);
+        });
+        s.step("fold the Details away again", ctx -> ctx.input(window()).moveTo(currentView(ctx).inspectorFoldForTests()).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+
         s.check("⭐⭐ and the document is exactly the one that was opened", ctx -> {
             CompoundTag before = ctx.get(DOCUMENT_BEFORE);
             CompoundTag now = AnimationBlueprintResource.INSTANCE.serializeBlueprint(section(ctx).documentForTests());
@@ -598,17 +705,34 @@ public class AbpDebuggerScenario implements UIScenario {
         throw new IllegalStateException("no state " + title);
     }
 
+    @Nullable
+    private static AbstractNodeModel stateByUid(TestContext ctx, UUID uid) {
+        for (var node : stateMachineNode(ctx).getSubgraphModel().getNodeModels()) {
+            if (uid.equals(node.getUid())) {
+                return node;
+            }
+        }
+        return null;
+    }
+
     /** The first player in the Ground state's body — the node a playhead is drawn on. */
     @Nullable
-    private static UUID playerIn(TestContext ctx) {
+    private static AbstractNodeModel playerModel(TestContext ctx) {
         GraphModel body = stateNode(ctx, CharacterExample.GROUND).getSubgraphModel();
         for (var node : body.getNodeModels()) {
             if (node instanceof ICustomNodeModel custom && (custom.getNode() instanceof BlendSpacePlayerEditorNode
                     || custom.getNode() instanceof SequencePlayerEditorNode)) {
-                return node.getUid();
+                return node;
             }
         }
         return null;
+    }
+
+    /** Where the Ground player's node draws its playhead, read off the texture it carries; -2 when it has none. */
+    private static float playheadDrawn(TestContext ctx) {
+        UIElement element = elementOf(ctx, playerModel(ctx));
+        return element != null && element.getStyle().overlayTexture() instanceof PlayheadTexture playhead
+                ? (float) playhead.ratioForTests() : -2f;
     }
 
     private static ESAnimGraphView currentView(TestContext ctx) {

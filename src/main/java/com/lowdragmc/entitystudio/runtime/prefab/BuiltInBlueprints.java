@@ -52,7 +52,7 @@ public final class BuiltInBlueprints {
      * Declares a built-in.
      *
      * <p>⚠️ The source is kept and asked for a graph <b>per rebuild</b>, not once — a host may ask
-     * again with a different root motion mode, or with debug info, and those are different graphs.
+     * again with a different root motion mode, and that is a different graph.
      * Registering twice under one id keeps the first, so a class initialiser that runs twice cannot
      * leave two different blueprints under one name.
      */

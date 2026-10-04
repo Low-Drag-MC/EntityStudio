@@ -24,7 +24,7 @@ import java.util.Set;
 public final class DebugReceiver {
 
     /** component → the newest reading of it. */
-    private static final Map<ComponentAddress, DebugReadings> LATEST = new LinkedHashMap<>();
+    private static final Map<ComponentAddress, ComponentReport> LATEST = new LinkedHashMap<>();
     /** What the open surfaces want, together. */
     private static final Set<ComponentAddress> WANTED = new LinkedHashSet<>();
     /** What the server was last told, so an unchanged set is not re-sent every tick. */
@@ -34,19 +34,33 @@ public final class DebugReceiver {
     /** How many ticks running nothing has asked for a reading — see {@link #drainWanted}. */
     private static int idleTicks;
     /** Half a second of nobody looking before the subscription is given up. */
-    private static final int IDLE_TICKS_BEFORE_DROP = 10;
+    static final int IDLE_TICKS_BEFORE_DROP = 10;
 
     private DebugReceiver() {
     }
 
     /** Whether the server declined the last subscription — every surface says so rather than waiting. */
     private static boolean refused;
+    /** Ticks of being refused while still wanting — see {@link #drainWanted}. */
+    private static int refusedTicks;
+    /** Two seconds: how often a refused subscription is asked again, as an operator may have been made since. */
+    static final int REFUSED_RETRY_TICKS = 40;
 
     static void receive(DebugPayloads.Readings payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            refused = payload.refused();
-            payload.readings().forEach(DebugReceiver::accept);
-        });
+        context.enqueueWork(() -> take(payload));
+    }
+
+    /**
+     * One answer from the server. ⚠️ A refusal clears what was kept: refused mid-session (deopped), the last
+     * readings would otherwise go on being drawn as if they were live.
+     */
+    static void take(DebugPayloads.Readings payload) {
+        refused = payload.refused();
+        if (refused) {
+            LATEST.clear();
+            refusedTicks = 0;
+        }
+        payload.readings().forEach(DebugReceiver::accept);
     }
 
     /** Whether the server declined this client's subscription — it may not debug here. */
@@ -59,7 +73,7 @@ public final class DebugReceiver {
      * heard the subscription change arrives after {@link #drainWanted} has let go of it, and kept, it
      * would stay for good: nothing clears an empty subscription a second time.
      */
-    static void accept(DebugReadings reading) {
+    static void accept(ComponentReport reading) {
         if (sentSet.contains(reading.address())) {
             LATEST.put(reading.address(), reading);
         }
@@ -67,7 +81,7 @@ public final class DebugReceiver {
 
     /** The newest reading of one component, or null when none has arrived yet. */
     @Nullable
-    public static DebugReadings latest(ComponentAddress address) {
+    public static ComponentReport latest(ComponentAddress address) {
         return LATEST.get(address);
     }
 
@@ -117,6 +131,13 @@ public final class DebugReceiver {
             wanted = new ArrayList<>(wanted.subList(0, DebugPayloads.MAX_WATCHED));
         }
         if (wanted.equals(sent)) {
+            // ⚠️ Unchanged, but refused: asked again now and then. The server says no to a set and keeps
+            // nothing, so without this a player made an operator after being refused would stay refused
+            // until they happened to look at something else.
+            if (refused && ++refusedTicks >= REFUSED_RETRY_TICKS) {
+                refusedTicks = 0;
+                return sent;
+            }
             return null;
         }
         setSent(wanted);
@@ -130,11 +151,6 @@ public final class DebugReceiver {
         sentSet = new HashSet<>(sent);
     }
 
-    /** What the server was last told — for a test. */
-    public static List<ComponentAddress> subscribed() {
-        return sent;
-    }
-
     /** ⚠️ Leaving a world must not leave a subscription or a reading behind. */
     public static void reset() {
         LATEST.clear();
@@ -142,5 +158,6 @@ public final class DebugReceiver {
         setSent(List.of());
         idleTicks = 0;
         refused = false;
+        refusedTicks = 0;
     }
 }

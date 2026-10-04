@@ -39,6 +39,7 @@ public final class DebugClient {
      */
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
+        DebuggerWindow.quietTheUnseen();
         List<ComponentAddress> watch = DebugReceiver.drainWanted();
         if (watch == null) {
             return;

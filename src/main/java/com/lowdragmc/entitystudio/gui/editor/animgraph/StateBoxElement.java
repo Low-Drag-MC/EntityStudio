@@ -168,6 +168,10 @@ public class StateBoxElement extends UIElement {
         Style.importantPipeline(popup.getLayout(), l -> l.positionType(TaffyPosition.ABSOLUTE)
                 .left(0).top(-POPUP_H - 2).width(width).height(POPUP_H));
         popup.style(popupStyle -> popupStyle.backgroundTexture(new ColorRectTexture(POPUP_FILL)));
+        // ⚠️ drawn, never pressed — Unreal's is a tooltip-like overlay too. A press on it would bubble to the box
+        // outside the box's content, read as the transition ring, and start a transition drag in the editor;
+        // and it would hide whatever is under it from the pointer
+        popup.setAllowHitTest(false);
         popup.setDisplay(false);
         // ⚠️ On the box's tick, not the popup's: a hidden element is not ticked, so a popup that
         // switched itself off could never switch itself back on. And only on a change — setting the
@@ -248,9 +252,12 @@ public class StateBoxElement extends UIElement {
             return;
         }
         canvas.selectState(entry ? null : node);
+        // selecting is reading; moving a state and pulling a transition are not
         if (canvas.isReadOnly()) {
-            // selecting is reading; moving a state and pulling a transition are not
-        } else if (inRing(event)) {
+            event.stopPropagation(); // and the canvas behind would clear the selection just made
+            return;
+        }
+        if (inRing(event)) {
             canvas.beginTransitionDrag(node, event);
         } else {
             Vector2f world = canvas.mouseToWorld(event);

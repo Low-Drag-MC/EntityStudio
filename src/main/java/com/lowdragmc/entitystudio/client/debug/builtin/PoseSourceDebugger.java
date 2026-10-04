@@ -2,17 +2,17 @@ package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
+import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 
 import java.util.List;
 
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.BAD;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.HEADING;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.MODIFIED;
-import static com.lowdragmc.entitystudio.runtime.debug.DebugLine.WHITE;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.BAD;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.DIM;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.HEADING;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.MODIFIED;
+import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 
 /**
  * <b>Every pose source's section</b> — an animation component, an animation blueprint: whether it is

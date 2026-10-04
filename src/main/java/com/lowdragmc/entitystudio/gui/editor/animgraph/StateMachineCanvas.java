@@ -1110,12 +1110,6 @@ public class StateMachineCanvas extends GraphView {
 
     // ---- live preview feedback (states glow with the pose weight flowing through them)
 
-    /** Pose weight currently flowing through a state, or 0 when nothing is previewing. */
-    public float liveWeight(AbstractNodeModel node) {
-        AnimGraphInstance instance = AnimGraphDebug.instanceOf(this);
-        return instance == null ? 0f : AnimGraphDebug.weightOf(instance, node.getUid());
-    }
-
     /** Every state's box on the canvas — for a test reading their popups. */
     public java.util.Collection<StateBoxElement> stateBoxesForTests() {
         return java.util.List.copyOf(boxes.values());
@@ -1150,11 +1144,18 @@ public class StateMachineCanvas extends GraphView {
      * light up together (Unreal lights the one transition node; we draw the pair as one line).
      */
     private float liveAlpha(WireModel wire, List<AnimGraphDebug.LiveTransition> live) {
+        return liveAlpha(wire.getFromPort().getNodeModel().getUid(), wire.getToPort().getNodeModel().getUid(), live);
+    }
+
+    /** {@link #liveAlpha(WireModel, List)} for the line from one state to another — what a test asks of it. */
+    public float liveAlphaForTests(AbstractNodeModel from, AbstractNodeModel to) {
+        return liveAlpha(from.getUid(), to.getUid(), liveTransitions());
+    }
+
+    private static float liveAlpha(java.util.UUID from, java.util.UUID to, List<AnimGraphDebug.LiveTransition> live) {
         if (live.isEmpty()) {
             return -1f;
         }
-        java.util.UUID from = wire.getFromPort().getNodeModel().getUid();
-        java.util.UUID to = wire.getToPort().getNodeModel().getUid();
         float alpha = -1f;
         for (AnimGraphDebug.LiveTransition transition : live) {
             if (transition.from().equals(from) && transition.to().equals(to)) {

@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -23,10 +23,10 @@ import java.util.List;
  *
  * <p>A card per body per side of the screen, and in it a block per component with a debugger: its name
  * and where it sits, then what each {@link ComponentDebugger} on its chain {@link ComponentDebugger#describe
- * says} — the same lines the window shows. Which side a component goes on is its base-most debugger's
- * ({@link ComponentDebugger#overlaySide()}): an ability system on the left, a mover — which says more —
- * on the right, the split vanilla's own F3 screen taught everybody to read. Where the cards go is
- * {@link DebugOverlayLayout}'s.
+ * says} — the same lines the window shows. Which side a component goes on is said by the most derived
+ * debugger on its chain that has an opinion ({@link ComponentDebugger#overlaySide()}), left when none has:
+ * an ability system on the left, a mover — which says more — on the right, the split vanilla's own F3
+ * screen taught everybody to read. Where the cards go is {@link DebugOverlayLayout}'s.
  *
  * <p>Two movers on one body are two blocks, each read off its own component: nothing here picks a
  * "main" one.
@@ -81,7 +81,7 @@ public final class DebugOverlay {
         // workers that advance a blueprint's state machines may still be running — in first person
         // nothing draws your own body, so nothing has joined them. An animation blueprint's lines read
         // those machines; read mid-update they are torn, or an index out of bounds in a GUI handler.
-        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
+        ESAnimParallel.await();
 
         List<List<DebugLine>> left = new ArrayList<>();
         List<List<DebugLine>> right = new ArrayList<>();
@@ -127,7 +127,7 @@ public final class DebugOverlay {
             if (card.isEmpty()) {
                 card.add(new DebugLine(role + ": " + DebugNames.entity(entity), DebugLine.HEADING));
             }
-            card.add(new DebugLine(DebugNames.componentWithPath(component), DebugLine.CATEGORY));
+            card.add(new DebugLine(DebugNames.componentWithPath(component), DebugLine.COMPONENT));
             card.addAll(lines);
         }
         if (!leftCard.isEmpty()) {
@@ -150,17 +150,17 @@ public final class DebugOverlay {
     }
 
     /**
-     * Every debugger's lines for one component, after a line saying where the server's answer stands
-     * when it has not given one — "waiting" and "nothing to show" are different answers, and one blank
-     * for both is how a tool that works looks broken.
+     * Every debugger's lines for one component, after the line saying where the server's answer stands when
+     * it has not given one ({@link DebugContext#serverStateLine}) — the window's tab says the same in its
+     * header.
      */
     static void describe(DebugContext<ESComponent> context, List<ComponentDebuggers.Entry> chain,
                          List<DebugLine> into) {
         switch (context.serverState()) {
-            case WAITING -> into.add(new DebugLine("  waiting for the server's reading…", DebugLine.DIM));
-            case NOT_FOUND -> into.add(new DebugLine("  the server has no such component", DebugLine.BAD));
-            case REFUSED -> into.add(new DebugLine("  the server will not say: debugging needs a singleplayer "
-                    + "world or operator permission", DebugLine.BAD));
+            case WAITING, NOT_FOUND, REFUSED -> {
+                DebugLine state = context.serverStateLine();
+                into.add(new DebugLine("  " + state.text(), state.colour()));
+            }
             default -> {
             }
         }

@@ -56,7 +56,7 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         this.component = component;
     }
 
-    /** The invisible root: every body worth debugging. */
+    /** The root — the Hierarchy's "World" row: every body worth debugging. */
     public static DebugHierarchyNode root() {
         return new DebugHierarchyNode(Kind.ROOT, null, 0, "", null, null);
     }

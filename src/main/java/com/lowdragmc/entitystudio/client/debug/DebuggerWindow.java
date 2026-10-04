@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
@@ -23,6 +24,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -38,10 +40,14 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * <b>The debugger, in a window of its own.</b>
@@ -82,7 +88,6 @@ import java.util.Set;
 public final class DebuggerWindow extends ModularUIWindow {
 
     private static final String TITLE = "EntityStudio Debugger";
-    private static final int ROW_HEIGHT = 11;
     private static final int TITLE_BAR_HEIGHT = 16;
     /** So a second window does not land exactly on the first. */
     private static final int CASCADE_STEP = 28;
@@ -108,7 +113,7 @@ public final class DebuggerWindow extends ModularUIWindow {
     private final UIElement titleBar = new UIElement();
     private final TreeList<DebugHierarchyNode> hierarchy = new TreeList<>(DebugHierarchyNode.root());
     /** Our own panes, so nothing can be docked in or dragged out of this window. */
-    private final Set<View> panes = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final Set<View> panes = Collections.newSetFromMap(new WeakHashMap<>());
     /** Where new tabs go — the right-hand pane, until the author has dragged tabs elsewhere. */
     private SplittableWindow tabPane;
     /** Shown in the tab pane while there is no tab — "nothing on this body", said rather than blank. */
@@ -131,6 +136,11 @@ public final class DebuggerWindow extends ModularUIWindow {
     private ComponentTab.Place focusWanted;
     /** Set while the window itself moves the Hierarchy's selection, so it does not hear itself. */
     private boolean selecting;
+    /** Whether the World row has been opened once — see {@link #keepWorldOpen}. */
+    private boolean worldOpened;
+    /** When the rows were last relabelled — see {@link #relabelRows}. */
+    private long lastRelabel;
+    private static final long RELABEL_NANOS = 250_000_000L;
 
     // ------------------------------------------------------------------------------------ opening
 
@@ -312,18 +322,17 @@ public final class DebuggerWindow extends ModularUIWindow {
                 pick(selected.iterator().next());
             }
         });
+        // and expanded by keepWorldOpen, on the first update that finds anything in it
         hierarchy.reloadList();
-        if (hierarchy.getRoot() != null) {
-            hierarchy.expandNode(hierarchy.getRoot());
-        }
         ScrollerView scroller = new ScrollerView();
         scroller.layout(l -> l.widthPercent(100).heightPercent(100));
         scroller.addScrollViewChild(hierarchy);
         dock(columns.getFirst().setImmortal(true), pane("es.debugger.hierarchy", Icons.FILE, scroller));
 
         tabPane = columns.getSecond().setImmortal(true);
-        emptyText.layout(l -> l.height(ROW_HEIGHT).paddingAll(2));
-        emptyText.textStyle(style -> style.textColor(com.lowdragmc.entitystudio.runtime.debug.DebugLine.DIM));
+        emptyText.layout(l -> l.height(DebugLinesView.ROW_HEIGHT).paddingAll(2));
+        emptyText.textStyle(style -> style.textColor(DebugLine.DIM));
+        emptyText.setValue(Component.literal("no body selected"));
         emptyView.addChild(emptyText);
         dock(tabPane, emptyView);
         return windows;
@@ -419,6 +428,34 @@ public final class DebuggerWindow extends ModularUIWindow {
 
     // ------------------------------------------------------------------------------------- update
 
+    /**
+     * Once a tick, from outside every window: one that is minimised tells its tabs they are out of sight,
+     * and lets go of a body that left this level.
+     *
+     * <p>⚠️ From outside because a minimised window is not drawn, and the tick {@link #update} rides is part
+     * of drawing it — so nothing in it ran: an animation blueprint's tab went on recording for as long as the
+     * window sat in the taskbar, and a respawn or a dimension change while it was there left the old level
+     * reachable from its tabs.
+     */
+    static void quietTheUnseen() {
+        for (DebuggerWindow debugger : openDebuggers()) {
+            OsWindow os = debugger.window();
+            if (os == null || os.isIconified()) {
+                debugger.goQuiet();
+            }
+        }
+    }
+
+    private void goQuiet() {
+        for (ComponentTab tab : tabs.values()) {
+            tab.setShowing(false);
+        }
+        Entity body = targetEntity;
+        if (body != null && (body.isRemoved() || body.level() != Minecraft.getInstance().level)) {
+            syncTabs(null);
+        }
+    }
+
     private void update() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
@@ -427,7 +464,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         // ⚠️ Joined before anything is read. The window's own tick is after the frame's join, but this is
         // also called by hand (a scenario, a click handled mid-frame), and a section reading a state
         // machine while a worker advances it reads a torn crossfade
-        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
+        ESAnimParallel.await();
         Entity body = targetBody(minecraft);
         syncTabs(body);
         for (ComponentTab tab : tabs.values()) {
@@ -438,6 +475,60 @@ public final class DebuggerWindow extends ModularUIWindow {
             }
         }
         syncHierarchySelection(body);
+        keepWorldOpen();
+        relabelRows();
+    }
+
+    /**
+     * Opens the World row the first time it has anything under it. ⚠️ Not only when the window opens: a
+     * window opened with no body in reach has a World with no children, which cannot be expanded — and a row
+     * never expanded is never re-read, so the bodies that came afterwards never appeared. Once: a World the
+     * author folds stays folded.
+     */
+    private void keepWorldOpen() {
+        DebugHierarchyNode root = hierarchy.getRoot();
+        if (!worldOpened && root != null && !root.isLeaf()) {
+            hierarchy.expandNode(root);
+            worldOpened = hierarchy.isNodeExpanded(root);
+        }
+    }
+
+    /**
+     * Rewrites what the drawn rows say, a few times a second. ⚠️ A row's text is set when the row is made, and
+     * a row is remade only when its parent's children change — so a body given a name, a mount repointed at
+     * another prefab, or a body whose prefab arrived after its row went on showing what they said first.
+     */
+    private void relabelRows() {
+        long now = System.nanoTime();
+        if (now - lastRelabel < RELABEL_NANOS) {
+            return;
+        }
+        lastRelabel = now;
+        for (var row : hierarchy.getNodeUIs().entrySet()) {
+            TextElement label = rowLabel(row.getValue());
+            if (label != null) {
+                label.setText(labelOf(row.getKey()));
+            }
+        }
+    }
+
+    /**
+     * The text in a drawn row. ⚠️ Searched for, not taken from a fixed place: what the Hierarchy holds per node
+     * is its own row — the fold arrow, then the {@link TreeList#iconTextTemplate} row with the text inside —
+     * and the first version of this looked one level down, found nothing, and relabelled nothing.
+     */
+    @Nullable
+    private static TextElement rowLabel(UIElement row) {
+        for (UIElement child : row.getChildren()) {
+            if (child instanceof TextElement text) {
+                return text;
+            }
+            TextElement deeper = rowLabel(child);
+            if (deeper != null) {
+                return deeper;
+            }
+        }
+        return null;
     }
 
     /** The body the tabs are for: the crosshair's or yours while following, else the picked one. */
@@ -472,6 +563,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         targetEntity = body;
         target = body == null ? 0 : body.getId();
 
+        boolean changed = moved;
         var open = new ArrayList<>(tabs.entrySet());
         for (var entry : open) {
             ComponentTab tab = entry.getValue();
@@ -480,6 +572,7 @@ public final class DebuggerWindow extends ModularUIWindow {
                 tab.dispose();
                 tab.removeSelf();
                 tabs.remove(entry.getKey());
+                changed = true;
             }
         }
         for (var entry : wanted.entrySet()) {
@@ -489,13 +582,17 @@ public final class DebuggerWindow extends ModularUIWindow {
                     ComponentTab tab = new ComponentTab(context);
                     tabs.put(entry.getKey(), tab);
                     dock(targetPaneForNewTab(), tab);
+                    changed = true;
                 }
             }
         }
+        if (changed) {
+            retitleTabs();
+            emptyText.setValue(Component.literal(body == null ? "no body selected"
+                    : DebugNames.entity(body) + " has no component with a debugger"));
+        }
 
         boolean empty = tabs.isEmpty();
-        emptyText.setValue(Component.literal(body == null ? "no body selected"
-                : DebugNames.entity(body) + " has no component with a debugger"));
         if (empty && emptyView.getViewContainer() == null) {
             dock(tabPane, emptyView);
         } else if (!empty && emptyView.getViewContainer() != null) {
@@ -511,6 +608,24 @@ public final class DebuggerWindow extends ModularUIWindow {
         }
     }
 
+    /**
+     * Names each tab by its component, and by where it sits too when another tab would say the same — a body
+     * and its wings each carrying an ability system are two tabs, and two that both said "Ability System" were
+     * told apart only by clicking them.
+     */
+    private void retitleTabs() {
+        Map<String, Integer> sameName = new HashMap<>();
+        for (ComponentTab tab : tabs.values()) {
+            ESComponent local = tab.local();
+            sameName.merge(local == null ? "?" : DebugNames.component(local), 1, Integer::sum);
+        }
+        for (ComponentTab tab : tabs.values()) {
+            ESComponent local = tab.local();
+            String name = local == null ? "?" : DebugNames.component(local);
+            tab.setTitle(sameName.get(name) > 1 && local != null ? DebugNames.componentWithPath(local) : name);
+        }
+    }
+
     /** Next to the tabs already open, wherever the author has put them; else the tab pane. */
     private SplittableWindow targetPaneForNewTab() {
         for (ComponentTab tab : tabs.values()) {
@@ -521,7 +636,7 @@ public final class DebuggerWindow extends ModularUIWindow {
         return tabPane;
     }
 
-    /** Keeps the Hierarchy's selection on the target while following, and its row unfolded. */
+    /** Keeps the Hierarchy's selection on the target while following. */
     private void syncHierarchySelection(@Nullable Entity body) {
         if (!followCrosshair || body == null) {
             return;
@@ -584,16 +699,16 @@ public final class DebuggerWindow extends ModularUIWindow {
     public List<String> tabsForTests() {
         List<String> names = new ArrayList<>();
         for (ComponentTab tab : tabs.values()) {
-            ESComponent local = tab.address().resolveOn(Minecraft.getInstance().level.getEntity(target));
-            names.add((local == null ? "?" : DebugNames.component(local)) + " — "
-                    + (local == null ? "" : DebugNames.path(local)));
+            // ⚠️ the title the tab carries, not one made up here: the first version of this composed its own
+            // "component — path" and passed while two tabs on screen both said only "Ability System"
+            names.add(tab.getViewNameComponent().getString());
         }
         return names;
     }
 
     /** The open tab at one place, or null. */
     @Nullable
-    private ComponentTab tabAt(String mountId, java.util.UUID componentId) {
+    private ComponentTab tabAt(String mountId, UUID componentId) {
         for (var entry : tabs.entrySet()) {
             if (entry.getKey().mountId().equals(mountId) && entry.getKey().component().equals(componentId)) {
                 return entry.getValue();
@@ -603,19 +718,19 @@ public final class DebuggerWindow extends ModularUIWindow {
     }
 
     /** The section titles of the tab at one place, base class first. */
-    public List<String> sectionTitlesForTests(String mountId, java.util.UUID componentId) {
+    public List<String> sectionTitlesForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         return tab == null ? List.of() : tab.sectionTitlesForTests();
     }
 
     /** The sections of the tab at one place, base class first. */
-    public List<DebugSection> sectionsForTests(String mountId, java.util.UUID componentId) {
+    public List<DebugSection> sectionsForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         return tab == null ? List.of() : tab.sectionsForTests();
     }
 
     /** Whether the tab at one place is the one its pane is showing. */
-    public boolean isShowingForTests(String mountId, java.util.UUID componentId) {
+    public boolean isShowingForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         return tab != null && tab.isShowing();
     }
@@ -624,7 +739,7 @@ public final class DebuggerWindow extends ModularUIWindow {
      * Brings the tab at one place forward, as clicking its tab does — a tab behind another is not
      * updated, so a scenario reading a tab shows it first.
      */
-    public void showForTests(String mountId, java.util.UUID componentId) {
+    public void showForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         if (tab != null && tab.getViewContainer() != null) {
             tab.getViewContainer().selectView(tab);
@@ -632,20 +747,35 @@ public final class DebuggerWindow extends ModularUIWindow {
         update();
     }
 
+    /** The title row of one debugger's foldout in the tab at one place — what a click folds. */
+    @Nullable
+    public UIElement foldoutForTests(String mountId, UUID componentId, String titleKey) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab == null ? null : tab.foldoutForTests(titleKey);
+    }
+
+    /**
+     * What {@link #quietTheUnseen} does to a minimised window, done to this one — a minimised window cannot be
+     * made in a headless run, which never shows one.
+     */
+    public void goQuietForTests() {
+        goQuiet();
+    }
+
     /** What is wrong with how the tab at one place lays its sections out — empty when nothing is. */
-    public List<String> layoutProblemsForTests(String mountId, java.util.UUID componentId) {
+    public List<String> layoutProblemsForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         return tab == null ? List.of("no tab there") : tab.layoutProblemsForTests();
     }
 
     /** What the tab at one place says — its header and every lines-section. */
-    public String tabTextForTests(String mountId, java.util.UUID componentId) {
+    public String tabTextForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         return tab == null ? "" : tab.textForTests();
     }
 
     /** Which object the tab at one place is — the same one before and after a retarget, or not. */
-    public int tabIdentityForTests(String mountId, java.util.UUID componentId) {
+    public int tabIdentityForTests(String mountId, UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);
         return tab == null ? 0 : System.identityHashCode(tab);
     }
@@ -657,7 +787,11 @@ public final class DebuggerWindow extends ModularUIWindow {
 
     /** What a Hierarchy row says. */
     public String rowTextForTests(DebugHierarchyNode node) {
-        return labelOf(node).getString();
+        // ⚠️ the drawn row's text, not labelOf again: rows were labelled once and went stale while a check
+        // of the model passed
+        UIElement row = hierarchy.getNodeUIs().get(node);
+        TextElement label = row == null ? null : rowLabel(row);
+        return label == null ? "(not drawn)" : label.getText().getString();
     }
 
     /** Whether a row is on screen in the Hierarchy — drawn, not merely in the model. */

@@ -66,7 +66,8 @@ public class BranchFilterConfigurator extends ArrayConfiguratorGroup<BranchFilte
         lineContainer.addEventListener(UIEvents.DRAG_PERFORM, event -> {
             String dropped = event.dragHandler == null ? null
                     : RigDrop.boneOf(event.dragHandler.getDraggingObject());
-            if (dropped != null) {
+            // not into a read-only graph's Details, which are inactive — as LDLib2's own drop targets refuse
+            if (dropped != null && isActiveInHierarchy()) {
                 var entries = new java.util.ArrayList<>(get.get());
                 entries.add(new BranchFilters.Entry(dropped, BranchFilters.INCLUDE));
                 set.accept(entries);
