@@ -162,6 +162,14 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
+     * What the world was like around the body at its last move — the speed factors under it, the fluid, the ground.
+     * Read only: the mover samples it afresh every move, and what is read between two of them is the last one's.
+     */
+    public MoveEnv sampledEnv() {
+        return env;
+    }
+
+    /**
      * Wraps this tick's executor so that a sweep the world refused becomes something a script can
      * answer — see {@link ImpactRecorder}. One per mover, re-armed each tick, so a body that never
      * hits anything allocates nothing.
@@ -608,6 +616,15 @@ public abstract class MovementComponent extends ESComponent
      */
     @Nullable
     private ServerPrediction prediction;
+
+    /**
+     * Whether a client's recorded moves drive this copy — a server replaying somebody's input, which asks no
+     * producer of its own (see {@link #updateTick}). Something on the server that would steer it, a path follower,
+     * would never be asked.
+     */
+    public boolean isDrivenByAClient() {
+        return role == MovementRole.AUTHORITY && prediction != null;
+    }
 
     /** The queue, making one if this is the first request. Only a server should call this. */
     public ServerPrediction prediction() {

@@ -1,0 +1,821 @@
+package com.lowdragmc.entitystudio.runtime.navigation;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * <b>Follows a path</b> — Unreal's {@code UPathFollowingComponent} (doc 50 §5.4, §5.5), around the world-free
+ * {@link PathFollower}: the request a move was asked with, finding its path on a worker and finding it again when the
+ * ground it lies on changes, when the goal body walks off or when the body leaves its way, opening the doors on it
+ * and closing them behind, and lining the body up with a doorway's — or a ladder's — clear middle.
+ *
+ * <p>It is ticked by {@link NavMoverComponent}, inside the mover's own tick and before it moves — so what it asks for
+ * is what the mover does that very tick (Unreal leaves the two components' order to chance). It takes no request that
+ * nothing would carry out: without a running {@code nav_mover} and mover, or on a body a client steers (whose mover
+ * on the server replays that client's moves and asks no producer). A move whose mover stops asking part way — switched
+ * off, taken over — ends {@code ABORTED | MOVEMENT_STOP} a second later rather than hanging.
+ *
+ * <p><b>Navigation is built around it</b>: while it runs, its body is a {@link NavInvoker} (doc 50 §4.13 ③: by
+ * default only the places near something that finds paths are built). Unreal's invoker is a component of its own;
+ * a body that follows paths is exactly the thing the data has to be there for, so here it comes with this one.
+ *
+ * <p>Server only: an AI body is the server's (doc 50 §5.3), and its copies on clients are told where it went. On a
+ * client every request is refused.
+ */
+public class PathFollowingComponent extends ESComponent {
+
+    public static final String TYPE = "path_following";
+
+    /** How often the path's ground and the goal body are looked at, in ticks — Unreal's 0.5 s. */
+    private static final int OBSERVE_TICKS = 10;
+    /** A goal body this far from where the path was found to is followed with a new one — Unreal's tether, 100. */
+    private static final double GOAL_TETHER = 1.0;
+    /** How many times a search that could not start (its section not built, the body on no floor) is asked again. */
+    private static final int START_RETRIES = 20;
+    /** A door this far away is forgotten rather than closed — vanilla's villager. */
+    private static final double DOOR_FORGET_DISTANCE = 3.0;
+    /** A move nothing has carried on for this many ticks is over: its mover stopped asking. */
+    private static final int STALL_TICKS = 20;
+    /** A tick, in seconds: the mover's fixed step. */
+    private static final float TICK = 0.05f;
+
+    // ---- authored: Unreal's names and defaults ----
+
+    @Configurable(name = "es.path_following.use_block_detection", tips = "es.path_following.use_block_detection.tips")
+    private boolean useBlockDetection = true;
+
+    @Configurable(name = "es.path_following.block_detection_distance",
+            tips = "es.path_following.block_detection_distance.tips")
+    @ConfigNumber(range = {0f, 4f}, wheel = 0.05f)
+    private float blockDetectionDistance = 0.1f;
+
+    @Configurable(name = "es.path_following.block_detection_interval",
+            tips = "es.path_following.block_detection_interval.tips")
+    @ConfigNumber(range = {0.05f, 10f}, wheel = 0.05f)
+    private float blockDetectionInterval = 0.5f;
+
+    @Configurable(name = "es.path_following.block_detection_sample_count",
+            tips = "es.path_following.block_detection_sample_count.tips")
+    @ConfigNumber(range = {1, 64})
+    private int blockDetectionSampleCount = 10;
+
+    @Configurable(name = "es.path_following.waiting_timeout", tips = "es.path_following.waiting_timeout.tips")
+    @ConfigNumber(range = {0.05f, 30f}, wheel = 0.5f)
+    private float waitingTimeout = 1f;
+
+    @Configurable(name = "es.path_following.close_doors", tips = "es.path_following.close_doors.tips")
+    private boolean closeDoorsBehind = true;
+
+    @Configurable(name = "es.path_following.generation_radius", tips = "es.path_following.generation_radius.tips")
+    @ConfigNumber(range = {0f, 256f}, wheel = 8f)
+    private float generationRadius = 32f;
+
+    @Configurable(name = "es.path_following.removal_radius", tips = "es.path_following.removal_radius.tips")
+    @ConfigNumber(range = {0f, 256f}, wheel = 8f)
+    private float removalRadius = 48f;
+
+    // ---- running ----
+
+    private final PathFollower follower = new PathFollower();
+    private final PathFollower.Command command = new PathFollower.Command();
+    private final List<PathFollower.Listener> listeners = new ArrayList<>();
+    /** The move under way, as it was asked for — a copy, never handed out. */
+    @Nullable
+    private MoveRequest request;
+    @Nullable
+    private NavAgent agent;
+    private NavQueryFilter filter = NavQueryFilter.defaults();
+    /** The search out for this move, or {@link NavigationSystem#INVALID_QUERY}; what it asked, and for which body. */
+    private long queryId = NavigationSystem.INVALID_QUERY;
+    @Nullable
+    private NavPathQuery queryAsked;
+    @Nullable
+    private Entity queryGoalActor;
+    /** Another search wanted while one was out: asked for when it answers. */
+    private boolean queryAgain;
+    /** How many more times a search that could not start is asked again. */
+    private int startRetries;
+    /** A request is replacing the move under way: the notice that ends that one leaves the search out alone. */
+    private boolean replacing;
+    private int observeCountdown = OBSERVE_TICKS;
+    /** Ticks since the nav mover last carried the move on. */
+    private int ticksUnfollowed;
+    /** Where a goal body was when its path was last asked for. */
+    @Nullable
+    private Vec3 goalWhenFound;
+    /** The agent this tick — worked out once a tick, however many times it is asked for. */
+    @Nullable
+    private NavAgent agentNow;
+    private long agentTick = Long.MIN_VALUE;
+    /** Doors this body opened or went through, to close behind it. */
+    private final List<BlockPos> doorsToClose = new ArrayList<>();
+    /** The path whose doorways {@link #doorAt} marks. */
+    @Nullable
+    private NavPath doorsOf;
+    private boolean[] doorAt = new boolean[0];
+    /** The path whose ladder points {@link #ladderAt} holds the clear middles of, two per point; NaN not yet known. */
+    @Nullable
+    private NavPath laddersOf;
+    private double[] ladderAt = new double[0];
+    @Nullable
+    private NavInvoker invoker;
+    /** The navigation the invoker was added to — the body may be in another level by the time it goes. */
+    @Nullable
+    private NavigationSystem invokerSystem;
+
+    public PathFollowingComponent() {
+        follower.setListener(this::onFinished);
+        follower.setPointAdjuster(this::alignWithDoorway);
+    }
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    // ---- lifecycle ----
+
+    @Override
+    public void onEnable() {
+        applySettings();
+        Entity host = hostEntity();
+        if (level() instanceof ServerLevel server && host != null && generationRadius > 0f) {
+            invoker = NavInvoker.following(host::position, generationRadius, removalRadius,
+                    () -> isActive() && !host.isRemoved());
+            invokerSystem = NavigationSystem.of(server);
+            invokerSystem.addInvoker(invoker);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        // the one that asked is going: the move ends, and the body stops
+        follower.abortMove(PathFollowingResult.OWNER_FINISHED, PathFollower.ANY_REQUEST);
+        cancelQuery();
+        if (invoker != null && invokerSystem != null) {
+            invokerSystem.removeInvoker(invoker);
+        }
+        invoker = null;
+        invokerSystem = null;
+        doorsToClose.clear();
+    }
+
+    /**
+     * A move nothing carries on is ended: the nav mover asks the follower every tick it runs, so a second without
+     * being asked means its mover stopped asking — switched off, or the body taken over by a client. Unreal's ticks
+     * itself and would end it {@code Blocked} five seconds later; this says why, sooner.
+     */
+    @Override
+    public void updateTick(float deltaSeconds) {
+        if (follower.status() == PathFollowingStatus.IDLE || !(level() instanceof ServerLevel)) {
+            ticksUnfollowed = 0;
+            return;
+        }
+        if (++ticksUnfollowed > STALL_TICKS) {
+            ticksUnfollowed = 0;
+            follower.abortMove(PathFollowingResult.MOVEMENT_STOP, PathFollower.ANY_REQUEST);
+        }
+    }
+
+    private void applySettings() {
+        follower.useBlockDetection = useBlockDetection;
+        follower.blockDetectionDistance = blockDetectionDistance;
+        follower.blockDetectionInterval = blockDetectionInterval;
+        follower.blockDetectionSampleCount = blockDetectionSampleCount;
+        follower.waitingTimeout = waitingTimeout;
+    }
+
+    // ---- the API: Unreal's ----
+
+    /** Where it is: idle, waiting for a path, paused or moving. */
+    public PathFollowingStatus status() {
+        return follower.status();
+    }
+
+    /** The move under way, or {@link PathFollower#INVALID_REQUEST}. */
+    public long currentRequestId() {
+        return follower.requestId();
+    }
+
+    /** The move under way as it was asked for — a copy — or null. */
+    @Nullable
+    public MoveRequest currentRequest() {
+        return follower.status() == PathFollowingStatus.IDLE || request == null ? null : request.copy();
+    }
+
+    /** The body the move under way goes to, or null — for a place, or with no move. */
+    @Nullable
+    public Entity goalActor() {
+        return follower.status() == PathFollowingStatus.IDLE || request == null ? null : request.goalActor();
+    }
+
+    /** Whether the move under way keeps looking at its goal body as it goes ({@link MoveRequest#canStrafe}). */
+    public boolean isStrafing() {
+        return follower.status() != PathFollowingStatus.IDLE && request != null && request.canStrafe();
+    }
+
+    /** The path being followed, or null — while a move waits for its own, the one it replaced. */
+    @Nullable
+    public NavPath path() {
+        return follower.path();
+    }
+
+    /** Whether the path being followed stops short of its goal — Unreal's {@code HasPartialPath}. */
+    public boolean hasPartialPath() {
+        NavPath path = follower.path();
+        return path != null && follower.followingOwnPath() && path.isPartial();
+    }
+
+    /** Whether the last move to end got to its goal — Unreal's {@code DidMoveReachGoal}. */
+    public boolean didMoveReachGoal() {
+        return follower.lastMoveReachedGoal();
+    }
+
+    /** The agent the move under way plans for, or null. */
+    @Nullable
+    public NavAgent agent() {
+        return follower.status() == PathFollowingStatus.IDLE ? null : agent;
+    }
+
+    /** The point being walked to — Unreal's {@code GetCurrentTargetLocation} — or null when nothing is followed. */
+    @Nullable
+    public Vec3 currentTargetLocation() {
+        NavPath path = follower.path();
+        if (path == null) {
+            return null;
+        }
+        int index = Math.min(follower.segmentEnd(), path.size() - 1);
+        return new Vec3(path.x(index), path.y(index), path.z(index));
+    }
+
+    /** Told when a move ends, on the server thread, at once — Unreal's {@code OnRequestFinished}. */
+    public void addListener(PathFollower.Listener listener) {
+        if (!listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+    }
+
+    public void removeListener(PathFollower.Listener listener) {
+        listeners.remove(listener);
+    }
+
+    /**
+     * Whether a move asked for now would be carried out: on the server, by a running {@code nav_mover} and mover the
+     * server itself drives — not one replaying a client's moves.
+     */
+    public boolean canFollow() {
+        NavMoverComponent navMover = navMover();
+        return level() instanceof ServerLevel && isActive() && navMover != null && navMover.canMove();
+    }
+
+    /**
+     * <b>The agent this body is, now</b> ({@link NavMoverComponent#agent()}) — worked out once a tick: asking for a
+     * move reads it, the search reads it, and a chase asks every tick. Null without a nav mover or a mover.
+     */
+    @Nullable
+    public NavAgent agentNow() {
+        Level level = level();
+        NavMoverComponent navMover = navMover();
+        if (level == null || navMover == null) {
+            return null;
+        }
+        long now = level.getGameTime();
+        if (now != agentTick) {
+            agentNow = navMover.agent();
+            agentTick = now;
+        }
+        return agentNow;
+    }
+
+    /**
+     * <b>Starts a move</b> — Unreal's {@code RequestMove}: follows {@code path}, or with none finds one on a worker
+     * and waits for it. A move under way ends {@code ABORTED | NEW_REQUEST} (and {@code replacedFlags}).
+     *
+     * <p>A move that asks for what the search already out asks — the same body, or a place within a block of it —
+     * takes that search over: an answer lands a tick after its asking at the soonest, so a chase that asks again every
+     * tick, as Unreal's synchronous one may, would otherwise cancel every answer before it came (G3b review R1).
+     *
+     * <p>Not the place a move is usually asked for — {@code AIControllerComponent.moveTo} checks the goal, puts it on
+     * the ground and sees whether the body is there already first.
+     *
+     * @return the move's id, or {@link PathFollower#INVALID_REQUEST} when it is refused: when it would not be
+     *         carried out ({@link #canFollow()}), with no goal or a negative acceptance radius other than the default,
+     *         or asked from inside the notice of a move being replaced
+     */
+    public long requestMove(MoveRequest request, @Nullable NavPath path, int replacedFlags) {
+        if (!canFollow() || hostEntity() == null || !request.isValid() || request.acceptanceRadius() < 0f
+                && request.acceptanceRadius() != PathFollower.DEFAULT_ACCEPTANCE_RADIUS) {
+            return PathFollower.INVALID_REQUEST;
+        }
+        NavAgent agent = agentNow();
+        if (agent == null) {
+            return PathFollower.INVALID_REQUEST;
+        }
+        MoveRequest asked = request.copy();
+        NavQueryFilter filter = asked.filter() != null ? asked.filter() : NavQueryFilter.defaults();
+        boolean takeOver = path == null && takesOver(asked, agent, filter);
+        applySettings();
+        long id;
+        replacing = true;
+        try {
+            id = follower.requestMove(path, goalOf(asked), replacedFlags);
+        } finally {
+            replacing = false;
+        }
+        if (id == PathFollower.INVALID_REQUEST) {
+            return id;
+        }
+        if (!takeOver) {
+            // the move is this one from here: whatever was out for the one it replaced is of no use
+            cancelQuery();
+        } else {
+            // its answer is this move's now; another one asked for the move it replaced is not
+            queryAgain = false;
+        }
+        this.request = asked;
+        this.agent = agent;
+        this.filter = filter;
+        this.observeCountdown = OBSERVE_TICKS;
+        this.ticksUnfollowed = 0;
+        if (!takeOver) {
+            this.goalWhenFound = asked.goalPosition();
+            if (path == null) {
+                startRetries = START_RETRIES;
+                startQuery();
+            }
+        }
+        return id;
+    }
+
+    /** Whether {@code asked} asks the search out what it already asks, near enough to take its answer. */
+    private boolean takesOver(MoveRequest asked, NavAgent agent, NavQueryFilter filter) {
+        NavPathQuery out = queryAsked;
+        if (queryId == NavigationSystem.INVALID_QUERY || out == null || !asked.usePathfinding()
+                || !asked.asyncPathfinding() || asked.applyCostLimitFromHeuristic()
+                || out.costLimit() != Float.MAX_VALUE || !out.agent().equals(agent) || out.filter() != filter
+                || out.allowPartialPaths() != asked.allowPartialPath()
+                || out.requireNavigableEndLocation() != asked.requireNavigableEndLocation()) {
+            return false;
+        }
+        Entity actor = asked.goalActor();
+        if (actor != null || queryGoalActor != null) {
+            return actor == queryGoalActor;
+        }
+        Vec3 to = asked.goalLocation();
+        return to.distanceToSqr(out.goalX(), out.goalY(), out.goalZ()) <= GOAL_TETHER * GOAL_TETHER;
+    }
+
+    /**
+     * <b>A move that ends as soon as it starts</b> — Unreal's {@code RequestMoveWithImmediateFinish}: a body already
+     * at its goal. The move under way, if any, ends {@code ABORTED | NEW_REQUEST} and the body stops.
+     */
+    public long requestMoveWithImmediateFinish(PathFollowingResult result) {
+        if (!(level() instanceof ServerLevel) || !isActive()) {
+            return PathFollower.INVALID_REQUEST;
+        }
+        return follower.requestMoveWithImmediateFinish(result);
+    }
+
+    /** <b>Stops the move</b> and the body — Unreal's {@code AbortMove}; {@link PathFollower#ANY_REQUEST} for whichever. */
+    public boolean abortMove(int flags, long requestId) {
+        return follower.abortMove(flags, requestId);
+    }
+
+    /** {@link #abortMove(int, long)}, leaving the body its velocity. */
+    public boolean abortMoveKeepVelocity(int flags, long requestId) {
+        return follower.abortMove(flags, requestId, true);
+    }
+
+    /** Pauses the move, keeping it — Unreal's {@code PauseMove}. */
+    public boolean pauseMove(long requestId) {
+        return follower.pauseMove(requestId);
+    }
+
+    /** Takes a paused move up again — Unreal's {@code ResumeMove}. */
+    public boolean resumeMove(long requestId) {
+        return follower.resumeMove(requestId);
+    }
+
+    /**
+     * Whether {@code body} is where {@code request} goes — Unreal's {@code HasReached}, by the same test the move ends
+     * by: Unreal's own asks first with the goal body's half height added, and so counts a body on a ledge above it as
+     * there — and then stands it there (G3b review S2).
+     */
+    public static boolean hasReached(Entity body, MoveRequest request) {
+        if (!request.isValid()) {
+            return false;
+        }
+        PathFollower.Goal goal = goalOf(request);
+        double radius = body.getBbWidth() / 2.0;
+        double reach = (goal.acceptanceRadius() < 0f ? radius * 0.1 : goal.acceptanceRadius()) + goal.goalRadius()
+                + (goal.reachIncludesAgentRadius() ? radius * PathFollower.AGENT_RADIUS_PCT : 0.0);
+        double dx = goal.x() - body.getX();
+        double dz = goal.z() - body.getZ();
+        double height = goal.goalHalfHeight() + body.getBbHeight() / 2.0 * PathFollower.AGENT_HALF_HEIGHT_PCT;
+        return dx * dx + dz * dz <= reach * reach && Math.abs(goal.y() - body.getY()) <= height;
+    }
+
+    /** A straight path from {@code from} to {@code to}: a move with no pathfinding (Unreal's {@code bUsePathfinding} off). */
+    public static NavPath straightPath(Vec3 from, Vec3 to) {
+        return new NavPath(new double[]{from.x, from.y, from.z, to.x, to.y, to.z}, new byte[]{NavPath.START, NavPath.WALK},
+                new float[]{0f, 0f}, false, 0, new long[0], new long[0]);
+    }
+
+    /**
+     * The reach test's goal for {@code request}: a place, or a body's feet — as Unreal's measures to a character's
+     * navigation location while following ({@code GetNavAgentLocation}, half height not added: G3b review S2) — with
+     * that body's radius when the request counts it.
+     */
+    static PathFollower.Goal goalOf(MoveRequest request) {
+        Entity actor = request.goalActor();
+        if (actor != null) {
+            float radius = request.reachTestIncludesGoalRadius() ? actor.getBbWidth() / 2f : 0f;
+            return new PathFollower.Goal(actor.getX(), actor.getY(), actor.getZ(), request.acceptanceRadius(),
+                    request.reachTestIncludesAgentRadius(), radius, 0f);
+        }
+        Vec3 at = request.goalLocation();
+        return new PathFollower.Goal(at.x, at.y, at.z, request.acceptanceRadius(),
+                request.reachTestIncludesAgentRadius(), 0f, 0f);
+    }
+
+    // ---- each tick, from the nav mover ----
+
+    /**
+     * <b>One tick of following</b>, from {@link NavMoverComponent} before the mover moves: the goal body's place, the
+     * path's ground every half second, the follower, then what it asked of the world — a search, a door.
+     */
+    PathFollower.Command followTick(PathFollower.Body body) {
+        Entity host = hostEntity();
+        if (host == null) {
+            command.clear();
+            return command;
+        }
+        ticksUnfollowed = 0;
+        if (follower.status() != PathFollowingStatus.IDLE && request != null) {
+            Entity actor = request.goalActor();
+            if (actor != null && !actor.isRemoved()) {
+                follower.setGoalLocation(actor.getX(), actor.getY(), actor.getZ());
+            }
+            if (--observeCountdown <= 0) {
+                observeCountdown = OBSERVE_TICKS;
+                observe();
+            }
+        }
+        follower.follow(body, TICK, command);
+        if (command.repath) {
+            repath();
+        }
+        if (command.door >= 0) {
+            openDoor(host, command.door);
+        }
+        closeDoorsBehind(host);
+        return command;
+    }
+
+    /**
+     * Unreal's path observation and goal tether, every half second: a section the path was found through has been
+     * published anew since — or is not kept any more — or a goal body has gone more than a block from where the path
+     * was asked for to. Either way a new path is found, and the old one followed until it comes.
+     *
+     * <p>⚠️ Against what a search can read — the published section's version — not the level's own clock, which moves
+     * the moment a change is seen: asked before the rebuild lands, a search reads the same old cells, and the path it
+     * gives is out of date again at the next look, every half second for as long as the rebuild is behind (G3b
+     * review R6).
+     */
+    private void observe() {
+        if (follower.status() != PathFollowingStatus.MOVING || !follower.followingOwnPath() || request == null
+                || !(level() instanceof ServerLevel server)) {
+            return;
+        }
+        Entity actor = request.goalActor();
+        if (actor != null && !actor.isRemoved() && goalWhenFound != null
+                && actor.position().distanceToSqr(goalWhenFound) > GOAL_TETHER * GOAL_TETHER) {
+            repath();
+            return;
+        }
+        NavPath path = follower.path();
+        if (path == null || path.size() < 2 || !request.usePathfinding()) {
+            return;
+        }
+        NavigationSystem system = NavigationSystem.of(server);
+        for (int i = 0; i < path.sectionCount(); i++) {
+            NavSection published = system.section(path.sectionKey(i));
+            if ((published == null ? -1L : published.version()) != path.sectionVersion(i)) {
+                repath();
+                return;
+            }
+        }
+    }
+
+    // ---- finding paths ----
+
+    private void repath() {
+        if (request == null) {
+            return;
+        }
+        if (!request.usePathfinding()) {
+            // nothing to find: a straight walk is what it is
+            follower.setPath(straightPath(hostEntity().position(), request.goalPosition()));
+            return;
+        }
+        follower.repathRequested();
+        if (queryId != NavigationSystem.INVALID_QUERY) {
+            queryAgain = true;
+            return;
+        }
+        startRetries = START_RETRIES;
+        startQuery();
+    }
+
+    /** Asks a worker for a path from where the body stands to where the goal is now. */
+    private void startQuery() {
+        Entity host = hostEntity();
+        MoveRequest request = this.request;
+        if (request == null || host == null || !(level() instanceof ServerLevel server)) {
+            return;
+        }
+        Vec3 goal = request.goalPosition();
+        NavAgent fresh = agentNow();
+        if (goal == null || fresh == null) {
+            follower.pathNotFound();
+            return;
+        }
+        agent = fresh;
+        follower.repathRequested();
+        goalWhenFound = goal;
+        NavPathQuery query = queryFor(request, fresh, filter, host.position(), goal);
+        queryId = NavigationSystem.of(server).findPathAsync(query, this::onPathFound);
+        if (queryId == NavigationSystem.INVALID_QUERY) {
+            queryAsked = null;
+            queryGoalActor = null;
+            follower.pathNotFound();
+            return;
+        }
+        queryAsked = query;
+        queryGoalActor = request.goalActor();
+    }
+
+    /**
+     * The search for {@code request}: to the goal itself, as Unreal's — near enough is the follower's to judge, with
+     * the radii the search does not know; partial paths as the request allows, also when finding a path again
+     * (Unreal's re-finding takes partial paths regardless, §5.4 ⑨③).
+     */
+    public static NavPathQuery queryFor(MoveRequest request, NavAgent agent, NavQueryFilter filter, Vec3 from,
+                                        Vec3 goal) {
+        NavPathQuery query = NavPathQuery.of(agent, from.x, from.y, from.z, goal.x, goal.y, goal.z)
+                .withFilter(filter)
+                .withAcceptRadius(0)
+                .withAllowPartialPaths(request.allowPartialPath())
+                .withRequireNavigableEndLocation(request.requireNavigableEndLocation());
+        if (request.applyCostLimitFromHeuristic()) {
+            // Unreal's ComputeCostLimitFromHeuristic: the straight estimate's cost, scaled, and never under the least
+            double estimate = from.distanceTo(goal) * 20.0 / Math.max(0.01f, agent.walkSpeed());
+            query = query.withCostLimit((float) Math.max(estimate * request.costLimitFactor(), request.minimumCostLimit()));
+        }
+        return query;
+    }
+
+    private void onPathFound(long id, NavPathfinder.Result result) {
+        if (id != queryId) {
+            return;   // asked for a move since replaced, or withdrawn
+        }
+        queryId = NavigationSystem.INVALID_QUERY;
+        queryAsked = null;
+        queryGoalActor = null;
+        if (follower.status() == PathFollowingStatus.IDLE) {
+            return;
+        }
+        switch (result.status()) {
+            case SUCCESS, PARTIAL -> {
+                if (result.path() != null) {
+                    follower.setPath(result.path());
+                } else {
+                    follower.pathNotFound();
+                }
+            }
+            case START_UNKNOWN, NO_START -> {
+                // its own section not built yet, or the body on no floor this tick (in the air, mid-step): asked again
+                // at once — answered next tick — for a while
+                if (startRetries-- > 0) {
+                    startQuery();
+                } else {
+                    follower.pathNotFound();
+                }
+            }
+            default -> follower.pathNotFound();
+        }
+        if (queryAgain && follower.status() != PathFollowingStatus.IDLE && queryId == NavigationSystem.INVALID_QUERY) {
+            queryAgain = false;
+            startRetries = START_RETRIES;
+            startQuery();
+        }
+        queryAgain = false;
+    }
+
+    private void cancelQuery() {
+        if (queryId != NavigationSystem.INVALID_QUERY && level() instanceof ServerLevel server) {
+            NavigationSystem.of(server).abortAsyncFindPath(queryId);
+        }
+        queryId = NavigationSystem.INVALID_QUERY;
+        queryAsked = null;
+        queryGoalActor = null;
+        queryAgain = false;
+    }
+
+    // ---- the end of a move ----
+
+    private void onFinished(long id, PathFollowingResult result) {
+        if (!replacing) {
+            // a request replacing the move decides for itself whether the search out is any use to it
+            cancelQuery();
+        }
+        request = null;
+        goalWhenFound = null;
+        for (PathFollower.Listener listener : List.copyOf(listeners)) {
+            try {
+                listener.onRequestFinished(id, result);
+            } catch (RuntimeException e) {
+                warnListenerThrew("path following", listener, e);
+            }
+        }
+    }
+
+    /** A listener that threw, said once per listener class and exception, with where it threw. */
+    public static void warnListenerThrew(String what, Object listener, RuntimeException e) {
+        String key = "listener-" + what + "-" + listener.getClass().getName() + "-" + e.getClass().getName();
+        if (!WarnOnce.said(key)) {
+            WarnOnce.warn(key, "[es] a {} listener threw; the other listeners were still told", what);
+            EntityStudio.LOGGER.warn("[es] where it threw", e);
+        }
+    }
+
+    // ---- doors ----
+
+    /** The block a path point stands in: the one at its feet. */
+    private static BlockPos blockAt(NavPath path, int index) {
+        return BlockPos.containing(path.x(index), path.y(index) + 1.0E-3, path.z(index));
+    }
+
+    /** Opens the door of point {@code index}, or asks for a way round when it cannot. */
+    private void openDoor(Entity host, int index) {
+        NavPath path = follower.path();
+        Level level = level();
+        if (path == null || level == null || agent == null) {
+            return;
+        }
+        BlockPos pos = blockAt(path, index);
+        if (!NavDoors.isDoorway(level.getBlockState(pos))) {
+            // nothing there to open any more: walk on
+            follower.doorOpened(index);
+            return;
+        }
+        if (NavDoors.open(level, pos, host, agent)) {
+            if (!doorsToClose.contains(pos)) {
+                doorsToClose.add(pos);
+            }
+            follower.doorOpened(index);
+        } else {
+            // locked to this body now (an iron door put in, the ability taken away): find another way
+            repath();
+        }
+    }
+
+    /**
+     * Closes the doors it went through once it is clear of them and past them, as a villager does
+     * ({@code InteractWithDoor}); one somebody else is in, or that it has walked far from, is left as it is.
+     */
+    private void closeDoorsBehind(Entity host) {
+        if (doorsToClose.isEmpty()) {
+            return;
+        }
+        Level level = level();
+        if (level == null) {
+            return;
+        }
+        NavPath path = follower.path();
+        AABB box = host.getBoundingBox();
+        for (int i = doorsToClose.size() - 1; i >= 0; i--) {
+            BlockPos pos = doorsToClose.get(i);
+            if (!closeDoorsBehind || !NavDoors.isDoorway(level.getBlockState(pos))
+                    || !pos.getCenter().closerThan(host.position(), DOOR_FORGET_DISTANCE)) {
+                doorsToClose.remove(i);
+                continue;
+            }
+            if (box.intersects(new AABB(pos)) || stillAhead(path, pos)) {
+                continue;
+            }
+            if (!NavDoors.othersInDoorway(level, pos, host)) {
+                NavDoors.close(level, pos, host);
+            }
+            doorsToClose.remove(i);
+        }
+    }
+
+    /** Whether the doorway at {@code pos} is still to be gone through, or is the point being walked to. */
+    private boolean stillAhead(@Nullable NavPath path, BlockPos pos) {
+        if (path == null || follower.status() == PathFollowingStatus.IDLE) {
+            return false;
+        }
+        for (int i = Math.max(0, follower.segmentEnd() - 1); i < path.size(); i++) {
+            if (blockAt(path, i).equals(pos)) {
+                return i >= follower.segmentEnd();
+            }
+        }
+        return false;
+    }
+
+    /**
+     * <b>The follower's point adjuster</b>: a doorway — and the point before it, the body's approach — lie on the
+     * doorway's clear middle across the way through, read from the door as it is now. An open door's panel lies along
+     * one side, so that middle is 3/32 off the column's, and a body 13/16 wide has 1/80 to spare (doc 50 §5.3).
+     *
+     * <p>A point on a ladder is a doorway standing up: the ladder's plate takes 3/16 of its column, and a body centred
+     * there rubs it all the way up — and, come to it from above, stands on it and never drops in (G3b, the ladder
+     * walked down). Its points lie on the clear middle of the column too, both ways across — worked out once a path:
+     * a ladder changed is a section changed, and a new path.
+     */
+    private void alignWithDoorway(NavPath path, int index, double[] xyz) {
+        Level level = level();
+        Entity host = hostEntity();
+        if (level == null || host == null) {
+            return;
+        }
+        if (path.kind(index) == NavPath.CLIMB) {
+            if (laddersOf != path) {
+                laddersOf = path;
+                ladderAt = new double[path.size() * 2];
+                Arrays.fill(ladderAt, Double.NaN);
+            }
+            if (Double.isNaN(ladderAt[index * 2])) {
+                BlockPos pos = blockAt(path, index);
+                ladderAt[index * 2] = NavDoors.gapOffset(level, pos, host, Direction.Axis.Z);
+                ladderAt[index * 2 + 1] = NavDoors.gapOffset(level, pos, host, Direction.Axis.X);
+            }
+            xyz[0] = Math.floor(path.x(index)) + 0.5 + ladderAt[index * 2];
+            xyz[2] = Math.floor(path.z(index)) + 0.5 + ladderAt[index * 2 + 1];
+            return;
+        }
+        if (doorsOf != path) {
+            doorsOf = path;
+            doorAt = new boolean[path.size()];
+            for (int i = 1; i < path.size(); i++) {
+                doorAt[i] = level.getBlockState(blockAt(path, i)).getBlock() instanceof DoorBlock;
+            }
+        }
+        int door = doorAt[index] ? index : index + 1 < path.size() && doorAt[index + 1] ? index + 1 : -1;
+        if (door <= 0) {
+            return;
+        }
+        double ax = path.x(door - 1);
+        double az = path.z(door - 1);
+        double dx = path.x(door) - ax;
+        double dz = path.z(door) - az;
+        Direction.Axis along = Math.abs(dx) >= Math.abs(dz) ? Direction.Axis.X : Direction.Axis.Z;
+        if (index != door && (along == Direction.Axis.X ? Math.abs(dz) : Math.abs(dx)) > 1.0E-6) {
+            return;   // the approach is not straight along the doorway's axis: leave it be
+        }
+        double offset = NavDoors.gapOffset(level, blockAt(path, door), host, along);
+        if (along == Direction.Axis.X) {
+            xyz[2] = Math.floor(path.z(door)) + 0.5 + offset;
+        } else {
+            xyz[0] = Math.floor(path.x(door)) + 0.5 + offset;
+        }
+    }
+
+    // ---- siblings ----
+
+    @Nullable
+    NavMoverComponent navMover() {
+        return owner() == null ? null : owner().getComponentInParent(NavMoverComponent.class);
+    }
+
+    /** The follower itself, for the mover's side of the same tick. */
+    PathFollower follower() {
+        return follower;
+    }
+}

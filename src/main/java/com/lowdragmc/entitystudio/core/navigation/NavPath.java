@@ -108,6 +108,19 @@ public final class NavPath {
         return versions.clone();
     }
 
+    /** How many sections it depends on — {@link #sectionKey} and {@link #sectionVersion} without the copies. */
+    public int sectionCount() {
+        return sections.length;
+    }
+
+    public long sectionKey(int i) {
+        return sections[i];
+    }
+
+    public long sectionVersion(int i) {
+        return versions[i];
+    }
+
     /** The number of points reached by {@code kind}. */
     public int count(byte kind) {
         int n = 0;

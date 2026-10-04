@@ -191,6 +191,26 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.control.ControllerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.control.ControllerComponent::new)
                 .category(ESComponentType.CONTROL));
+        // Unreal's AAIController, UPathFollowingComponent and UNavMoverComponent (doc 50 §5.5): an AI asks for a
+        // move, path following follows the path, and the nav mover — an input producer, asked inside the mover's
+        // tick like the two above — moves the body along it. Each brings the others: none of them moves a body
+        // alone, and nothing on screen would say which one is missing.
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent::new)
+                .category(ESComponentType.CONTROL)
+                .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent::new)
+                .category(ESComponentType.CONTROL)
+                .companions(com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE));
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent::new)
+                .category(ESComponentType.CONTROL)
+                .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE));
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
         // the body, driven by the player input component above (see ScriptComponent).
