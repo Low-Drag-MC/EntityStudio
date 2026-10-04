@@ -1223,12 +1223,27 @@ public class WitheredScenario implements UIScenario {
             click(g, "light one of three");
             g.timeoutMs(10_000).waitUntil("stage 1 is playing", ctx -> "1".equals(lightSection(ctx)));
             click(g, "light two of three");
-            // ⚠️ Waited for rather than assumed: the third click can only buy stage 3 once the
-            // playhead is IN stage 2 — canAdvance reads the section, so a click made while stage 1
-            // is still running links 1 → 2 a second time and buys nothing.
-            g.timeoutMs(10_000).waitUntil("the chain has reached stage 2",
-                    ctx -> "2".equals(lightSection(ctx)));
+            // ⚠️ Aimed by stage 1's own clock, not by seeing stage 2. Stage 2's window is 0.325 s —
+            // six or seven ticks — and a loaded client runs up to ten ticks in a frame: the first
+            // frame that shows stage 2 can already be past its window, and a click aimed at "stage 2
+            // is playing" then buys nothing (red in a full parallel sweep only, 2026-10-04). A press
+            // in stage 1's last quarter second comes after stage 1's own window has shut (0.06 +
+            // 0.25 × 1.30 = 0.385 s before its end, WitheredExample), so it does not link 1 → 2 a
+            // second time: it is kept for ATTACK_BUFFER_SECONDS (0.4 s) and spent the instant stage
+            // 2's window opens, 0.05 s into the stage — the press a player aims at the end of a
+            // stage, which is what the buffer is for. From there to the end of stage 2's window is
+            // 0.625 s, twelve ticks and more, so no frame steps over all of it.
+            float stageOneEnds = stageEndTrackTime(0);
+            g.timeoutMs(10_000).waitUntil("the chain is in stage 1's last moments, or past them", ctx -> {
+                String section = lightSection(ctx);
+                return "2".equals(section)
+                        || "1".equals(section) && lightPosition(ctx) > stageOneEnds - 0.25f;
+            });
             click(g, "light three of three");
+            g.timeoutMs(10_000).waitUntil("the chain has reached stage 2", ctx -> {
+                String section = lightSection(ctx);
+                return "2".equals(section) || "3".equals(section);
+            });
             g.timeoutMs(10_000).waitUntil("and stage 3", ctx -> "3".equals(lightSection(ctx)));
             heavyOutOf(g, 2);
             g.check("it is the finisher of a full chain", ctx -> {
