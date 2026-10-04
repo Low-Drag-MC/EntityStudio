@@ -38,7 +38,6 @@ import java.util.List;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.whenEntitiesTick;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
@@ -287,14 +286,14 @@ public final class CollisionSettingsNodesGameTest {
     // ---- the tests ----
 
     /** ⭐ Each setting node writes what its Java writes, and its reading node says so. */
-    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theSettingsNodesWriteWhatTheirJavaWrites(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> settingsNodesWriteWhatTheirJavaWrites(helper));
+        settingsNodesWriteWhatTheirJavaWrites(helper);
     }
 
     private static void settingsNodesWriteWhatTheirJavaWrites(GameTestHelper helper) {
@@ -333,14 +332,14 @@ public final class CollisionSettingsNodesGameTest {
      * ⭐⭐ The actor-level overlap nodes answer for the whole body; and a body that stops generating
      * overlap events leaves the trigger on the spot and stays out.
      */
-    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theActorNodesAnswerForTheWholeBody(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> actorNodesAnswerForTheWholeBody(helper));
+        actorNodesAnswerForTheWholeBody(helper);
     }
 
     private static void actorNodesAnswerForTheWholeBody(GameTestHelper helper) {
@@ -365,14 +364,14 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** Ignore Actor When Moving ends the pair it has with the body and keeps it ended. */
-    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void ignoreActorWhenMovingEndsThePairAndKeepsItOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> ignoreActorWhenMovingEndsThePair(helper));
+        ignoreActorWhenMovingEndsThePair(helper);
     }
 
     private static void ignoreActorWhenMovingEndsThePair(GameTestHelper helper) {
@@ -392,14 +391,14 @@ public final class CollisionSettingsNodesGameTest {
      * Actors, Ignore Component When Moving with Get / Clear Move Ignore Components, Is Overlapping Component
      * and Get Overlapping Components — and an overlap entry's Other Comp, which is what they take.
      */
-    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theMoveIgnoreAndComponentNodesAnswer(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> moveIgnoreAndComponentNodesAnswer(helper));
+        moveIgnoreAndComponentNodesAnswer(helper);
     }
 
     private static void moveIgnoreAndComponentNodesAnswer(GameTestHelper helper) {
@@ -444,14 +443,14 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** Is Allied is Minecraft's own answer: nobody on no team, and yes on one. */
-    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void isAlliedIsMinecraftsAnswer(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> isAlliedIsMinecrafts(helper));
+        isAlliedIsMinecrafts(helper);
     }
 
     private static void isAlliedIsMinecrafts(GameTestHelper helper) {
@@ -473,14 +472,14 @@ public final class CollisionSettingsNodesGameTest {
     }
 
     /** Set Actor Enable Collision takes the body out, and what it was overlapping is told at once. */
-    @GameTest(template = "empty", timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void setActorEnableCollisionTakesTheBodyOut(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> setActorEnableCollisionTakesTheBody(helper));
+        setActorEnableCollisionTakesTheBody(helper);
     }
 
     private static void setActorEnableCollisionTakesTheBody(GameTestHelper helper) {

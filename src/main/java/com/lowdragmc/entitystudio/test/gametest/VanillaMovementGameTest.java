@@ -486,14 +486,11 @@ public final class VanillaMovementGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDrivenBodysLegsSwingAsItWalks(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
-        // the chunks it stands and walks in, ticked — see tickEntitiesIn
-        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(4, 2, 2), new BlockPos(4, 2, 6));
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 2));
         CharacterMovementComponent mover = MoverPrefabs.give(pig);
         double startZ = pig.getZ();
         helper.onEachTick(() -> mover.addInputVector(0f, 0f, 1f));
-        // fifteen of the PIG's ticks, not of the test's: a chunk forced now is ticked from a tick or
-        // two later
+        // fifteen of the PIG's ticks, not of the test's: the level ticks it on its own schedule
         helper.succeedWhen(() -> {
             if (pig.tickCount < 15) {
                 throw new net.minecraft.gametest.framework.GameTestAssertException(

@@ -599,8 +599,6 @@ public final class WallWalkGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPigWalkingUpAWallSwingsItsLegs(GameTestHelper helper) {
         buildWall(helper, 0, 3, Blocks.STONE);
-        // the chunk it stands in, ticked — see ESGameTestHelpers.tickEntitiesIn
-        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(0, 4, 3), new BlockPos(3, 4, 3));
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(3, 4, 3));
         MovementComponent mover = MoverPrefabs.give(pig);
         mover.setGravityOverride(true, new Vector3f(-MoveEnv.VANILLA_GRAVITY, 0f, 0f));

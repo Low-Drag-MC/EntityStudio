@@ -343,20 +343,6 @@ public final class TargetActorGameTest {
         return new PredictionKey(key, 0, false);
     }
 
-    /**
-     * Whether the test must wait: its sheep stand a few blocks off a one-block structure, in chunks GameTest does
-     * not force — far out, the level can neither tick nor count them yet, and a radius finds nobody ("who was
-     * inside: []", 2026-10-03 at eleven million blocks; see {@code ESGameTestHelpers.sceneEntitiesTick}). Then
-     * {@code again} — the test itself, which has done nothing yet — runs a tick later.
-     */
-    private static boolean notYet(GameTestHelper helper, Runnable again) {
-        if (ESGameTestHelpers.sceneEntitiesTick(helper)) {
-            return false;
-        }
-        helper.runAfterDelay(1, again);
-        return true;
-    }
-
     private static Sheep sheep(GameTestHelper helper, BlockPos at) {
         return helper.spawnWithNoFreeWill(EntityType.SHEEP, at);
     }
@@ -465,12 +451,9 @@ public final class TargetActorGameTest {
      * {@code ShouldProduceTargetDataOnServer}: the player's copy only confirms, the server's searches, at the
      * moment the confirm arrives. Who was inside the circle is the answer; who was outside is not.
      */
-    @GameTest(template = "empty", batch = MOCK_PLAYER, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
     @PrefixGameTestTemplate(false)
     public static void aRadiusIsPutUpOnTheServerAndAnswersThePlayersConfirm(GameTestHelper helper) {
-        if (notYet(helper, () -> aRadiusIsPutUpOnTheServerAndAnswersThePlayersConfirm(helper))) {
-            return;
-        }
         register();
         Fixture f = driven(helper);
         Sheep inside = sheep(helper, new BlockPos(3, 2, 2));
@@ -611,12 +594,9 @@ public final class TargetActorGameTest {
      * <b>An instant radius answers at once, and counts its caster</b> — Unreal's default: a radius searches for
      * every pawn, and the one casting is one; a filter leaves it out.
      */
-    @GameTest(template = "empty", batch = NET, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void anInstantRadiusAnswersAtOnceAndCountsItsCaster(GameTestHelper helper) {
-        if (notYet(helper, () -> anInstantRadiusAnswersAtOnceAndCountsItsCaster(helper))) {
-            return;
-        }
         register();
         Fixture f = mob(helper);
         Sheep inside = sheep(helper, new BlockPos(2, 2, 2));
@@ -771,12 +751,9 @@ public final class TargetActorGameTest {
      * skipped for that, which a spot-on-a-body rule taken away would not change — the first version of this test
      * passed both ways.
      */
-    @GameTest(template = "empty", batch = NET, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void aGroundTraceDoesNotStandOnABody(GameTestHelper helper) {
-        if (notYet(helper, () -> aGroundTraceDoesNotStandOnABody(helper))) {
-            return;
-        }
         register();
         Fixture f = mob(helper);
         Sheep inTheWay = sheep(helper, new BlockPos(1, 2, 4));
@@ -1539,12 +1516,9 @@ public final class TargetActorGameTest {
     }
 
     /** <b>Target Confirm and Target Cancel</b> — Unreal's {@code TargetConfirm} / {@code TargetCancel} on every actor up. */
-    @GameTest(template = "empty", batch = NET, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void targetConfirmAndTargetCancelReachEveryActorUp(GameTestHelper helper) {
-        if (notYet(helper, () -> targetConfirmAndTargetCancelReachEveryActorUp(helper))) {
-            return;
-        }
         register();
         Fixture f = mob(helper);
         Sheep inside = sheep(helper, new BlockPos(2, 2, 2));
@@ -1601,12 +1575,9 @@ public final class TargetActorGameTest {
      * CDO and its {@code ExposeOnSpawn} pins: a radius whose class says three blocks takes the sheep beside it; the
      * same class spawned with half a block does not.
      */
-    @GameTest(template = "empty", batch = NET, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void theClassValueIsTheDefaultAndASpawnValueWins(GameTestHelper helper) {
-        if (notYet(helper, () -> theClassValueIsTheDefaultAndASpawnValueWins(helper))) {
-            return;
-        }
         register();
         Fixture f = mob(helper);
         Sheep beside = sheep(helper, new BlockPos(3, 2, 1));

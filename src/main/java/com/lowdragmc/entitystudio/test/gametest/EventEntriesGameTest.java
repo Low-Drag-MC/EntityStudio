@@ -36,7 +36,6 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameTh
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.tick;
-import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.whenEntitiesTick;
 
 /**
  * <b>An event entry is a subscription</b> (doc 41 §6.6) — the new entries run on the body they are
@@ -360,14 +359,14 @@ public final class EventEntriesGameTest {
      * begin, told after Begin Play, and its end strikes it off. Told the end alone, a script counting what it
      * stands in went below zero; Unreal has no such case, nothing overlapping before BeginPlay.
      */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = ESGameTestHelpers.SCENE_TIMEOUT)
+    @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anOverlapEndedDuringBeginPlayIsHeardNeitherWay(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.succeed();
             return;
         }
-        whenEntitiesTick(helper, () -> overlapEndedDuringBeginPlay(helper));
+        overlapEndedDuringBeginPlay(helper);
     }
 
     private static void overlapEndedDuringBeginPlay(GameTestHelper helper) {

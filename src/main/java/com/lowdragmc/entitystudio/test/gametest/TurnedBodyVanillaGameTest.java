@@ -43,9 +43,6 @@ public final class TurnedBodyVanillaGameTest {
                 helper.setBlock(new BlockPos(x, 7, z), Blocks.STONE);
             }
         }
-        // the tests on it run real ticks: the chunk it stands in, ticked — see
-        // ESGameTestHelpers.tickEntitiesIn
-        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(4, 4, 4), new BlockPos(4, 4, 4));
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 4, 4));
         MovementComponent mover = MoverPrefabs.give(pig);
         mover.setGravityOverride(true, new Vector3f(0f, MoveEnv.VANILLA_GRAVITY, 0f));
@@ -85,9 +82,8 @@ public final class TurnedBodyVanillaGameTest {
 
     /**
      * ⚠️ Waits for the <b>body's</b> tick, not the test's: {@code isEyeInFluid} is only looked up in {@code baseTick},
-     * and a chunk {@link ESGameTestHelpers#tickEntitiesIn} forced this tick is ticked from a few ticks later — later
-     * still wherever the layout put the test beside chunks not yet generated. Three test ticks read a body the level
-     * had not ticked yet, and went red wherever that was.
+     * which the level runs on its own schedule. Three test ticks once read a body the level had not ticked yet, and
+     * went red wherever the batch's layout put the test.
      */
     private static void tickedSince(net.minecraft.world.entity.Entity body, int placed) {
         if (body.tickCount <= placed) {
@@ -112,8 +108,6 @@ public final class TurnedBodyVanillaGameTest {
                 helper.setBlock(new BlockPos(0, y, z), Blocks.STONE);
             }
         }
-        // real ticks below: the chunk it stands in, ticked — see ESGameTestHelpers.tickEntitiesIn
-        ESGameTestHelpers.tickEntitiesIn(helper, new BlockPos(0, 4, 3), new BlockPos(3, 4, 3));
         var body = helper.spawn(com.lowdragmc.entitystudio.runtime.entity.ESEntities.STUDIO_ENTITY.get(),
                 new BlockPos(3, 4, 3));
         MovementComponent mover = MoverPrefabs.give(body);

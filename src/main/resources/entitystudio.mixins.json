@@ -10,6 +10,7 @@
     "EntityInvoker",
     "EntityMixin",
     "EntityTypeAccessor",
+    "GameTestInfoMixin",
     "LivingEntityDamageContainerMixin",
     "LivingEntityInvoker",
     "LevelChunkNavMixin",
