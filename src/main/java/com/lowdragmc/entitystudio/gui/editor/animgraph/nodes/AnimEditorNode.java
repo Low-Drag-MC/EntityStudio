@@ -171,16 +171,30 @@ public abstract class AnimEditorNode extends Node {
      */
     @org.jetbrains.annotations.Nullable
     protected com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance previewInstance() {
+        var blueprint = blueprint();
+        var debugged = blueprint == null ? null
+                : com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource.forBlueprint(blueprint);
+        if (debugged != null) {
+            // which instance, not just which component: a debugger can be on a linked layer's
+            return debugged.debugInstance();
+        }
         var driver = previewDriver();
         return driver == null ? null : driver.instance();
     }
 
-    /** The preview viewport's blueprint component, when this node's blueprint is open in one. */
+    /**
+     * The component this node's blueprint is being debugged on: a debugger window's body when the
+     * document is the debugger's, else the preview viewport's, when this node's blueprint is open in one.
+     */
     @org.jetbrains.annotations.Nullable
     private com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
         var blueprint = blueprint();
         if (blueprint == null) {
             return null;
+        }
+        var debugged = com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource.forBlueprint(blueprint);
+        if (debugged != null) {
+            return debugged.debugComponent();
         }
         // ⚠️ Every open editor, not the one on screen: the question is which editor has THIS blueprint
         // open. Asking only the current one turned the other editor's bone fields into plain text

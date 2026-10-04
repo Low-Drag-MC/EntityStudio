@@ -64,7 +64,7 @@ import java.util.function.Consumer;
  * protected per-element hook with no external listener seam, so unifying the two would mean
  * subclassing the selection choke point — deferred (doc 14 Q17).
  */
-public class ABPEditorView extends View {
+public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource {
 
     private static final String VIEW_NAME = "entitystudio.view.abp";
 
@@ -270,6 +270,13 @@ public class ABPEditorView extends View {
     /** The preview viewport's blueprint driver — used by the client autotest harness. */
     @Nullable
     public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
+        return preview.driver();
+    }
+
+    /** The blueprint editor debugs its own preview — what every live overlay in its graphs reads. */
+    @Nullable
+    @Override
+    public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent debugComponent() {
         return preview.driver();
     }
 

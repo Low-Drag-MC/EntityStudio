@@ -1480,6 +1480,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return animator == null ? null : animator.instance();
     }
 
+    /**
+     * The instances of the linked layer blueprints running inside this one, by the blueprint they run —
+     * what Unreal's debug filter lists under an instance as its linked anim instances. Read only, for a
+     * debugger; they come and go as the layer set changes.
+     */
+    public java.util.Map<String, AnimGraphInstance> linkedInstances() {
+        return java.util.Collections.unmodifiableMap(layerInstances);
+    }
+
     public String blueprintRef() {
         return blueprint.ref();
     }
@@ -2240,14 +2249,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             releaseBones();
             return;
         }
-        // a preview compiles its own private variant (debug slots, in-place root motion), so only
+        // a preview compiles its own private variant (the live IR, in-place root motion), so only
         // the plain case may share a binding with every other entity playing the same blueprint
         boolean shareable = liveIr == null && rootMotionOverride == null;
         resolvedSkeletonKey = skeleton.ref();
         AnimGraphBinding binding = shareable
                 ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey,
-                        () -> buildBinding(irTag, rig, false))
-                : buildBinding(irTag, rig, true);
+                        () -> buildBinding(irTag, rig))
+                : buildBinding(irTag, rig);
         if (binding == null) {
             return;   // keep the last good instance (Stale); the failure was logged once
         }
@@ -2288,8 +2297,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean shareable = rootMotionOverride == null && explicitSource == null;
         AnimGraphBinding binding = shareable
                 ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey,
-                        () -> bindSource(source, rig, false))
-                : bindSource(source, rig, true);
+                        () -> bindSource(source, rig))
+                : bindSource(source, rig);
         if (binding == null) {
             return;   // keep the last good instance; the source logged its own reason
         }
@@ -2297,10 +2306,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     @Nullable
-    private AnimGraphBinding bindSource(AnimBlueprintSource source, Skeleton rig, boolean debug) {
+    private AnimGraphBinding bindSource(AnimBlueprintSource source, Skeleton rig) {
         CompiledAnimGraph graph;
         try {
-            graph = source.compile(debug, rootMotionOverride);
+            graph = source.compile(rootMotionOverride);
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("java blueprint '{}' failed to build", blueprint.ref(), e);
             return null;
@@ -2346,7 +2355,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // afterwards, and it costs nothing per frame.
         applyVariableOverrides();
         if (liveIr != null) {
-            animator.instance().enableDebug();
+            // the blueprint editor's preview is always being debugged — its overlay is the editor's;
+            // never released, because the instance goes with the preview
+            animator.instance().acquireDebug();
         }
         // parameter rows follow the blueprint's variable table: rebuild the inspector on a shape change
         StringBuilder signature = new StringBuilder();
@@ -2592,7 +2603,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     @Nullable
-    private AnimGraphBinding buildBinding(CompoundTag irTag, Skeleton skeleton, boolean debug) {
+    private AnimGraphBinding buildBinding(CompoundTag irTag, Skeleton skeleton) {
         IRGraph ir;
         CompileResult result;
         try {
@@ -2600,9 +2611,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (rootMotionOverride != null) {
                 ir = ir.withRootMotionMode(rootMotionOverride);
             }
-            // debug info (per-node weight slots) only for the blueprint editor's own preview — it
-            // is what drives the data-flow overlay on the wires; a prefab component pays nothing
-            result = AnimGraphCompiler.compile(ir, debug);
+            // ⚠️ every binding carries the map back to the editor graph — a body in the world can be
+            // debugged (the debugger window), and what costs, the recording, is off until it is
+            result = AnimGraphCompiler.compile(ir);
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("blueprint '{}' failed to load", blueprint.ref(), e);
             return null;

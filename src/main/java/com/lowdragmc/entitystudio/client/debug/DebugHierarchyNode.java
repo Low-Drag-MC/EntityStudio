@@ -12,7 +12,9 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -132,8 +134,35 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         return kind == Kind.COMPONENT || getChildren().isEmpty();
     }
 
+    /**
+     * Children, worked out once a twentieth of a second. ⚠️ Not just for the re-diff: every visible row's
+     * expand arrow asks {@link #isLeaf} each <b>frame</b>, and the answer is a walk of the body's trees — a
+     * skeleton's worth of objects, per row, per frame, without this. Wall clock rather than game time, so a
+     * paused game still sees a mount appear.
+     */
+    private static final Map<DebugHierarchyNode, List<DebugHierarchyNode>> CHILDREN = new HashMap<>();
+    private static long childrenTick = Long.MIN_VALUE;
+    private static final long CHILDREN_PERIOD_NANOS = 50_000_000L;
+
     @Override
     public List<DebugHierarchyNode> getChildren() {
+        if (Minecraft.getInstance().level == null) {
+            return List.of();
+        }
+        long tick = System.nanoTime() / CHILDREN_PERIOD_NANOS;
+        if (tick != childrenTick) {
+            CHILDREN.clear();
+            childrenTick = tick;
+        }
+        List<DebugHierarchyNode> cached = CHILDREN.get(this);
+        if (cached == null) {
+            cached = List.copyOf(computeChildren());
+            CHILDREN.put(this, cached);
+        }
+        return cached;
+    }
+
+    private List<DebugHierarchyNode> computeChildren() {
         return switch (kind) {
             case ROOT -> bodies();
             case ENTITY -> mounts();

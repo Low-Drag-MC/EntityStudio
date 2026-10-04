@@ -147,11 +147,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private final float[] cacheLastMax;
     private final float[] cacheThisMax;
     /**
-     * Per-node update weights for tooling, indexed by {@link AnimNode#debugSlot()}. Null until
-     * {@link #enableDebug()} — nothing but the editor preview ever turns this on, so a graph
-     * running in the game allocates nothing and records nothing.
+     * Per-node update weights for tooling, indexed by {@link AnimNode#debugSlot()}. Null while nothing
+     * debugs this instance ({@link #acquireDebug}), so a graph running in the game allocates nothing and
+     * records nothing.
      */
     private float[] debugWeights;
+    /** Per-node update weights by state slot — one per compiled copy, unlike {@link #debugWeights}. */
+    private float[] debugNodeWeights;
+    /** How many tools are debugging this instance — an editor preview, debugger tabs. */
+    private int debugUsers;
     /**
      * Root motion accumulated this frame: {@code [dx, dy, dz, dyaw]}, already weighted.
      *
@@ -263,16 +267,30 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return pool;
     }
 
-    // ---- debug weights (editor data-flow overlay)
+    // ---- debug weights (the data-flow overlay, in the editor and the debugger)
 
     /**
-     * Turns on per-node weight recording for this instance. Call once, right after creation;
-     * the editor preview does, a prefab/game component never does.
+     * <b>Starts recording per-node weights</b> for one more tool — Unreal's {@code bIsBeingDebugged}
+     * ({@code AnimInstanceProxy.cpp:538}): the tables are on every compiled graph, but only an instance
+     * somebody is looking at pays for filling them ({@code GetAnimBlueprintDebugData}, {@code :3693}).
+     *
+     * <p>Counted, because two tools can look at one body — a debugger window each — and the first to
+     * stop must not switch the other off. Pair every call with {@link #releaseDebug}.
+     *
+     * <p>⚠️ Between frames, on the render thread: the workers that record are not running then.
      */
-    public void enableDebug() {
-        int count = binding.graph().debugSlotCount();
-        if (count > 0 && debugWeights == null) {
-            debugWeights = new float[count];
+    public void acquireDebug() {
+        if (debugUsers++ == 0) {
+            debugNodeWeights = new float[binding.graph().stateSlotCount()];
+            debugWeights = new float[binding.graph().debugSlotCount()];
+        }
+    }
+
+    /** One tool has stopped looking; the last one to stop ends the recording. */
+    public void releaseDebug() {
+        if (debugUsers > 0 && --debugUsers == 0) {
+            debugWeights = null;
+            debugNodeWeights = null;
         }
     }
 
@@ -280,12 +298,31 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return debugWeights != null;
     }
 
-    /** Keeps the largest weight seen this frame — a node reached twice is as hot as its hottest path. */
-    public void recordDebugWeight(int slot, float weight) {
+    /**
+     * Records a node's update weight this frame: into its editor element's slot, where every copy of the
+     * element shares one and the hottest wins, and — for a node with state of its own — into the node's
+     * own state slot, so a tool can tell the copy that ran from the copy that is frozen.
+     */
+    public void recordDebugWeight(int slot, int nodeStateSlot, float weight) {
         float[] weights = debugWeights;
-        if (weights != null && slot < weights.length && weight > weights[slot]) {
+        if (weights != null && slot >= 0 && slot < weights.length && weight > weights[slot]) {
             weights[slot] = weight;
         }
+        float[] nodeWeights = debugNodeWeights;
+        if (nodeWeights != null && nodeStateSlot >= 0 && nodeStateSlot < nodeWeights.length
+                && weight > nodeWeights[nodeStateSlot]) {
+            nodeWeights[nodeStateSlot] = weight;
+        }
+    }
+
+    /**
+     * The weight this very node — this copy, of an element compiled more than once — was updated with this
+     * frame, or {@code 0} when it did not run (or nothing debugs this instance, or it keeps no state).
+     */
+    public float debugWeightOf(AnimNode node) {
+        float[] nodeWeights = debugNodeWeights;
+        int slot = node.stateSlot();
+        return nodeWeights == null || slot < 0 || slot >= nodeWeights.length ? 0f : nodeWeights[slot];
     }
 
     /**
@@ -853,9 +890,15 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         java.util.Arrays.fill(drivenRootMotion, 0f);
         System.arraycopy(curveValues, 0, previousCurveValues, 0, curveCount);
         java.util.Arrays.fill(curveValues, 0, curveCount, 0f);
-        if (debugWeights != null) {
-            // pruned branches are simply never recorded, so the array has to start from zero
-            java.util.Arrays.fill(debugWeights, 0f);
+        // pruned branches are simply never recorded, so the arrays have to start from zero. Read once
+        // into a local: a tool switching debugging off nulls the field, and two reads could straddle it
+        float[] weights = debugWeights;
+        if (weights != null) {
+            java.util.Arrays.fill(weights, 0f);
+        }
+        float[] nodeWeights = debugNodeWeights;
+        if (nodeWeights != null) {
+            java.util.Arrays.fill(nodeWeights, 0f);
         }
         beginSyncFrame(dt);
         // Linked layers open their frame before ANY of our tree walks into them — and that means

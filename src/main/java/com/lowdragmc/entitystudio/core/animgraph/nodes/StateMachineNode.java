@@ -264,6 +264,51 @@ public final class StateMachineNode extends AnimNode {
         return 0f;
     }
 
+    // ---- for a debugger: read-only, between frames
+
+    /**
+     * One crossfade in flight, as a tool sees it — Unreal's {@code FAnimationActiveTransitionEntry}, read
+     * only. {@code from} and {@code to} are state indices ({@link CompiledStateMachine#state}).
+     */
+    public record ActiveTransition(int from, int to, float alpha, float elapsed, float duration) {
+    }
+
+    /** The index of the state the machine is in — the target of the newest crossfade while any run. */
+    public int currentState(AnimGraphInstance instance) {
+        return state(instance).current;
+    }
+
+    /** How much of the machine's pose a state is right now, by index — {@link #stateWeight(AnimGraphInstance, String)}. */
+    public float stateWeight(AnimGraphInstance instance, int index) {
+        return index < 0 || index >= sm.states.length ? 0f : stateWeight(state(instance), index);
+    }
+
+    /**
+     * How long a state has been active, in seconds — Unreal's {@code ElapsedTime} on a state's debug
+     * record ({@code RecordStateData}), what the state's popup says as "Active for Ns".
+     */
+    public float stateTime(AnimGraphInstance instance, int index) {
+        State s = state(instance);
+        return index < 0 || index >= s.stateTime.length ? 0f : s.stateTime[index];
+    }
+
+    /**
+     * The crossfades in flight, oldest first — what a state machine canvas lights up, Unreal's
+     * {@code IsTransitionActive} ({@code SGraphNodeAnimTransition.cpp:411}).
+     */
+    public java.util.List<ActiveTransition> activeTransitions(AnimGraphInstance instance) {
+        State s = state(instance);
+        if (s.transitionCount == 0) {
+            return java.util.List.of();
+        }
+        java.util.List<ActiveTransition> active = new java.util.ArrayList<>(s.transitionCount);
+        for (int i = 0; i < s.transitionCount; i++) {
+            Transition t = s.transitions[i];
+            active.add(new ActiveTransition(t.previous, t.next, t.alpha, t.elapsed, t.duration));
+        }
+        return active;
+    }
+
     private static float stateWeight(State s, int index) {
         if (s.transitionCount == 0) {
             return index == s.current ? 1f : 0f;

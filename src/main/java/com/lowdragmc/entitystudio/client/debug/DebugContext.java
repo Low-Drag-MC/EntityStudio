@@ -30,7 +30,9 @@ public final class DebugContext<C> {
         /** The server read it. */
         FOUND,
         /** The server has no such component — see {@link ComponentAddress} for when that happens. */
-        NOT_FOUND
+        NOT_FOUND,
+        /** The server will not say: debugging needs a singleplayer world or operator permission. */
+        REFUSED
     }
 
     private Entity entity;
@@ -88,7 +90,15 @@ public final class DebugContext<C> {
         ESComponent component = local;
         if (component == null || component.owner() == null || component.owner().tree() == null
                 || component.owner().tree().host() != entity) {
-            // gone from its tree — the mount was rebuilt, or the body unloaded: look again, once
+            // ⚠️ A body that is gone — removed, or left behind in a level this client has left (a new
+            // LocalPlayer replaces the old one on respawn and on changing dimension, with the same id) —
+            // is not looked through: resolving goes via its level's runtime, and asking for an unloaded
+            // level's runtime puts one back for it, holding the whole world.
+            if (entity.isRemoved() || entity.level() != net.minecraft.client.Minecraft.getInstance().level) {
+                local = null;
+                return null;
+            }
+            // gone from its tree — the mount was rebuilt: look again
             component = address.resolveOn(entity);
             local = component;
         }
@@ -110,6 +120,9 @@ public final class DebugContext<C> {
     public ServerState serverState() {
         if (!asksServer) {
             return ServerState.NOT_ASKED;
+        }
+        if (DebugReceiver.refused()) {
+            return ServerState.REFUSED;
         }
         DebugReadings readings = DebugReceiver.latest(address);
         if (readings == null) {

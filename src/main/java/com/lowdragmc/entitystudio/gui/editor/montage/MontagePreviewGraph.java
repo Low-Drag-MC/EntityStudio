@@ -34,7 +34,7 @@ public final class MontagePreviewGraph {
 
     /** A blueprint playing whatever the montage player puts into {@code slot}. */
     public static AnimBlueprintSource source(String slot) {
-        return (debugInfo, override) -> build(slot, override);
+        return override -> build(slot, override);
     }
 
     /** The graph {@link #source} hands over, exposed so a test can ask it what it is. */

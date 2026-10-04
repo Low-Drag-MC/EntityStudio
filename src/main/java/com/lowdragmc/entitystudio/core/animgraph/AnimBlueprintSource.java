@@ -18,8 +18,6 @@ public interface AnimBlueprintSource {
     /**
      * The pose graph.
      *
-     * @param debugInfo per-node weight slots for the blueprint editor's overlay; a Java source has
-     *                  no editor nodes and ignores it
      * @param rootMotionOverride the viewport's "Process Root Motion" toggle, or null.
      *                  ⚠️ Honouring it is not optional — the host decides whether the binding may
      *                  be <i>shared</i> from whether an override is in play, so ignoring it hands a
@@ -28,7 +26,7 @@ public interface AnimBlueprintSource {
      *         that returns null must log its own reason; the host has nothing to add.
      */
     @Nullable
-    CompiledAnimGraph compile(boolean debugInfo, @Nullable RootMotionMode rootMotionOverride);
+    CompiledAnimGraph compile(@Nullable RootMotionMode rootMotionOverride);
 
     /**
      * A fresh Event Graph runner for one entity, or {@code null} when this blueprint derives no

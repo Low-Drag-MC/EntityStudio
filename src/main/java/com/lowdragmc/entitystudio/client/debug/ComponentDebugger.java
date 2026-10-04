@@ -54,11 +54,14 @@ public interface ComponentDebugger<C> {
     String titleKey();
 
     /**
-     * Where {@code F3 + E} puts the component. Only the base-most debugger of a component decides, so a
-     * subclass's section stays under its parent's.
+     * Where {@code F3 + E} puts the component, or null for no opinion. The most derived debugger on a
+     * component's chain that has one decides, and a component nobody has an opinion about goes left — so a
+     * debugger another mod adds on a base class (or on {@code ESComponent} itself) cannot move every card
+     * on the screen.
      */
+    @org.jetbrains.annotations.Nullable
     default Side overlaySide() {
-        return Side.LEFT;
+        return null;
     }
 
     /**

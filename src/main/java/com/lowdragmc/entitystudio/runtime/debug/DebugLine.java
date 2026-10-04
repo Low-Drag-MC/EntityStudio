@@ -3,15 +3,16 @@ package com.lowdragmc.entitystudio.runtime.debug;
 import java.util.Locale;
 
 /**
- * <b>One line a debug surface draws</b> — the only thing a {@link DebugCategory} hands a surface.
+ * <b>One line a debug surface draws</b> — what a component's debugger says ({@code ComponentDebugger.describe}).
  *
- * <p>⚠️⚠️ <b>Lines, and not widgets, on purpose.</b> The {@code F3 + E} overlay and the debugger
- * window show the same thing in two places, and this project has been bitten three times by a
+ * <p>⚠️⚠️ <b>Lines, and not widgets, for what both surfaces show.</b> The {@code F3 + E} overlay and the
+ * debugger window show the same thing in two places, and this project has been bitten three times by a
  * picture drawn twice: {@code ColliderGizmo} against {@code ColliderOutlines} came to disagree about
  * how many segments a circle has, and {@code FootPlacementOutline} carries a note saying the editor
- * and the world version "have to draw the <i>same</i> picture or the debug view is lying". A category
+ * and the world version "have to draw the <i>same</i> picture or the debug view is lying". A debugger
  * says what it has to say once, as text; where the text goes is the surface's business, and two
- * surfaces cannot disagree about a number neither of them formatted.
+ * surfaces cannot disagree about a number neither of them formatted. (A debugger whose answer is not
+ * text — a graph — builds a window section of its own, and still says its text for the overlay.)
  *
  * <p>Indentation is in the text, because every surface draws it the same way.
  */

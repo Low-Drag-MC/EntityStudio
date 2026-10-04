@@ -89,26 +89,21 @@ public final class AnimGraphCompiler {
     /** Layer names on the instantiation stack — the recursion check. */
     private final java.util.ArrayDeque<String> layerStack = new java.util.ArrayDeque<>();
 
-    private AnimGraphCompiler(boolean debugInfo) {
-        this.builder = new AnimGraphBuilder(debugInfo);
-    }
-
-    public static CompileResult compile(IRGraph root) {
-        return compile(root, false);
+    private AnimGraphCompiler() {
+        this.builder = new AnimGraphBuilder();
     }
 
     /**
-     * @param debugInfo when true the compiled graph carries an editor-node uuid → debug slot
-     *                  table and every compiled pose node gets a slot, so a running instance can
-     *                  report per-node weights back to the editor. Off for anything that is not
-     *                  an editor preview: no table, no slots, no per-frame recording.
+     * Compiles a blueprint's graph. The result always carries the tables that map it back to the editor
+     * graph ({@link com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph.DebugInfo}); recording
+     * into them is per instance and off until something debugs one.
      */
-    public static CompileResult compile(IRGraph root, boolean debugInfo) {
-        AnimGraphCompiler compiler = new AnimGraphCompiler(debugInfo);
+    public static CompileResult compile(IRGraph root) {
+        AnimGraphCompiler compiler = new AnimGraphCompiler();
         return compiler.run(root);
     }
 
-    /** Binds a compiled node to the editor element it came from (debug compiles only). */
+    /** Binds a compiled node to the editor element it came from. */
     private void registerDebugNode(UUID editorNodeUid, AnimNode node) {
         builder.assignDebugSlot(editorNodeUid, node);
     }
@@ -939,16 +934,25 @@ public final class AnimGraphCompiler {
             report.error(node.id(), "nested graph of a state machine node must be a state_machine graph");
             return new BindPoseNode();
         }
-        CompiledStateMachine machine = compileStateMachine(nested, node.id());
+        CompiledStateMachine machine = compileStateMachine(nested, node.id(),
+                node.stringOption("name", "State Machine"));
         if (machine == null) {
             return new BindPoseNode();
         }
-        return new StateMachineNode(machine, nextStateSlot());
+        StateMachineNode compiled = new StateMachineNode(machine, nextStateSlot());
+        // so a state machine canvas finds its machine from any state it draws
+        for (int i = 0; i < machine.stateCount(); i++) {
+            java.util.UUID uid = machine.state(i).uid();
+            if (uid != null) {
+                builder.assignDebugMachine(uid, compiled);
+            }
+        }
+        return compiled;
     }
 
     // ---- state machine graphs
 
-    private CompiledStateMachine compileStateMachine(IRGraph graph, UUID ownerNode) {
+    private CompiledStateMachine compileStateMachine(IRGraph graph, UUID ownerNode, String machineName) {
         GraphIndex index = new GraphIndex(graph, report);
         List<IRNode> stateNodes = new ArrayList<>();
         IRNode entry = null;
@@ -1051,9 +1055,10 @@ public final class AnimGraphCompiler {
                     players.add(player);
                 }
             });
-            states[i] = new CompiledState(name, poseRoot, transitions, players.toArray(new PhasedPlayer[0]));
+            states[i] = new CompiledState(name, poseRoot, transitions, players.toArray(new PhasedPlayer[0]),
+                    stateNode.id());
         }
-        return new CompiledStateMachine(states, entryTarget);
+        return new CompiledStateMachine(states, entryTarget, machineName);
     }
 
     private record TransitionDraft(int priority, CompiledTransition transition) {

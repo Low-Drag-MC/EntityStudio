@@ -56,20 +56,19 @@ public final class AnimGraphBuilder {
     private int stateSlots;
     private int maxExprRegs;
     private RootMotionMode rootMotionMode = RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY;
-    private final boolean debugInfo;
-
-    public AnimGraphBuilder() {
-        this(false);
-    }
+    /** Editor-node uuid → every node compiled from it; see {@link CompiledAnimGraph.DebugInfo}. */
+    private final Map<UUID, List<AnimNode>> debugNodes = new LinkedHashMap<>();
+    /** Editor state uuid → every machine it is a state of; see {@link CompiledAnimGraph.DebugInfo}. */
+    private final Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> debugMachines =
+            new LinkedHashMap<>();
 
     /**
-     * @param debugInfo when true, {@link #assignDebugSlot} records an editor-node uuid → slot table
-     *                  so a running instance can report per-node weights back to the editor. Off for
-     *                  anything that is not an editor preview: no table, no slots, no per-frame
-     *                  recording.
+     * ⚠️ Every graph carries its debug tables. They were an editor-preview option, which meant a body in
+     * the world could never be debugged: its shared binding had no way back to the graph it came from.
+     * Unreal keeps the same tables on every generated class; what costs is <b>recording</b>, and that is
+     * per instance and off until something debugs it ({@link AnimGraphInstance#acquireDebug}).
      */
-    public AnimGraphBuilder(boolean debugInfo) {
-        this.debugInfo = debugInfo;
+    public AnimGraphBuilder() {
     }
 
     // ---- variables -------------------------------------------------------------------------
@@ -186,11 +185,15 @@ public final class AnimGraphBuilder {
         maxExprRegs = Math.max(maxExprRegs, regCount);
     }
 
-    /** Binds a compiled node to the editor element it came from; a no-op unless {@link #debugInfo}. */
+    /**
+     * Binds a compiled node to the editor element it came from. The same element compiled twice (an
+     * inline layer called from two places) shares one slot, whose weight is the larger of the two.
+     */
     public void assignDebugSlot(UUID editorNodeUid, @Nullable AnimNode node) {
-        if (!debugInfo || node == null) {
+        if (node == null) {
             return;
         }
+        debugNodes.computeIfAbsent(editorNodeUid, uid -> new ArrayList<>()).add(node);
         Integer existing = debugSlots.get(editorNodeUid);
         if (existing != null) {
             node.assignDebugSlot(existing);
@@ -199,6 +202,12 @@ public final class AnimGraphBuilder {
         int slot = debugSlots.size();
         debugSlots.put(editorNodeUid, slot);
         node.assignDebugSlot(slot);
+    }
+
+    /** Says which machine an editor state became a state of — every one, when it was compiled twice. */
+    public void assignDebugMachine(UUID editorStateUid,
+                                   com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode machine) {
+        debugMachines.computeIfAbsent(editorStateUid, uid -> new ArrayList<>()).add(machine);
     }
 
     // ---- structure -------------------------------------------------------------------------
@@ -253,7 +262,7 @@ public final class AnimGraphBuilder {
         }
         CompiledAnimGraph graph = new CompiledAnimGraph(roots, layers, syncGroupNames, parameterTable(),
                 clipNames, profileSlots.toArray(new BlendProfileSlot[0]), caches, stateSlots, maxExprRegs,
-                debugSlots, rootMotionMode);
+                new CompiledAnimGraph.DebugInfo(debugSlots, debugNodes, debugMachines), rootMotionMode);
         checkStateSlots(graph);
         return graph;
     }

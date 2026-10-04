@@ -44,12 +44,42 @@ public final class CompiledAnimGraph {
     private final int stateSlotCount;
     private final int maxExprRegs;
     /**
-     * Editor-node uuid → debug-weight slot, empty unless the graph was compiled with debug info
-     * (see {@code AnimGraphCompiler.compile(ir, debugInfo)}). This is the only bridge from an
-     * edit-time graph element back to its compiled node, and it is what the data-flow overlay
-     * on the wires reads.
+     * <b>The bridge from an edit-time graph element back to what it compiled into</b> — Unreal's
+     * {@code FAnimBlueprintDebugData} maps ({@code NodeGuidToIndexMap} and friends,
+     * {@code AnimBlueprintGeneratedClass.h:162}), kept on every compiled graph as Unreal keeps them on
+     * every generated class: a table and an int per node, which costs nothing until somebody debugs an
+     * instance ({@link AnimGraphInstance#acquireDebug}).
+     *
+     * @param slots    editor-node uuid → debug-weight slot: what the data-flow overlay on the wires reads
+     *                 (one per uuid, however many copies — its weight is the hottest copy's)
+     * @param nodes    editor-node uuid → <b>every</b> node compiled from it, for a readout of a node's own
+     *                 state (a sequence player's playhead)
+     * @param machines editor state uuid → every state machine it is a state of, so a state machine canvas
+     *                 can find its machine from any state it draws
+     *
+     * <p>⚠️ <b>Every copy, not the first.</b> A layer is compiled once per place that calls it (a Main graph
+     * calling its own layer, and the layer's own root a host links), and only the copy on the branch that
+     * runs has anything to say: the first copy is often the one that is not running, and its frozen state
+     * is the wrong answer. Readers pick the copy that ran this frame.
      */
-    private final Map<UUID, Integer> debugSlots;
+    public record DebugInfo(Map<UUID, Integer> slots, Map<UUID, List<AnimNode>> nodes,
+                            Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> machines) {
+
+        public static final DebugInfo NONE = new DebugInfo(Map.of(), Map.of(), Map.of());
+
+        public DebugInfo {
+            slots = Map.copyOf(slots);
+            Map<UUID, List<AnimNode>> nodeCopies = new LinkedHashMap<>();
+            nodes.forEach((uid, list) -> nodeCopies.put(uid, List.copyOf(list)));
+            nodes = Map.copyOf(nodeCopies);
+            Map<UUID, List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode>> machineCopies =
+                    new LinkedHashMap<>();
+            machines.forEach((uid, list) -> machineCopies.put(uid, List.copyOf(list)));
+            machines = Map.copyOf(machineCopies);
+        }
+    }
+
+    private final DebugInfo debug;
     /** How clip root motion is treated by every player in this graph (blueprint-level). */
     private final RootMotionMode rootMotionMode;
 
@@ -57,7 +87,7 @@ public final class CompiledAnimGraph {
                              ParameterTable params, String[] clipNames,
                              BlendProfileSlot[] profileSlots, CachedPoseDef[] caches, int stateSlotCount,
                              int maxExprRegs,
-                             Map<UUID, Integer> debugSlots, RootMotionMode rootMotionMode) {
+                             DebugInfo debug, RootMotionMode rootMotionMode) {
         if (!roots.containsKey(MAIN_ROOT)) {
             throw new IllegalArgumentException("compiled graph must contain the '" + MAIN_ROOT + "' root");
         }
@@ -71,7 +101,7 @@ public final class CompiledAnimGraph {
         this.caches = caches.clone();
         this.stateSlotCount = stateSlotCount;
         this.maxExprRegs = maxExprRegs;
-        this.debugSlots = Map.copyOf(debugSlots);
+        this.debug = debug;
         this.rootMotionMode = rootMotionMode;
     }
 
@@ -81,12 +111,22 @@ public final class CompiledAnimGraph {
 
     /** @return the debug-weight slot of the node compiled from that editor element, or {@code -1}. */
     public int debugSlot(UUID editorNodeUid) {
-        Integer slot = debugSlots.get(editorNodeUid);
+        Integer slot = debug.slots().get(editorNodeUid);
         return slot == null ? -1 : slot;
     }
 
     public int debugSlotCount() {
-        return debugSlots.size();
+        return debug.slots().size();
+    }
+
+    /** Every node compiled from that editor element, in compile order; empty for none. */
+    public List<AnimNode> debugNodes(UUID editorNodeUid) {
+        return debug.nodes().getOrDefault(editorNodeUid, List.of());
+    }
+
+    /** Every state machine with a state compiled from that editor state node, in compile order. */
+    public List<com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode> machinesOfState(UUID editorStateUid) {
+        return debug.machines().getOrDefault(editorStateUid, List.of());
     }
 
     public AnimNode mainRoot() {

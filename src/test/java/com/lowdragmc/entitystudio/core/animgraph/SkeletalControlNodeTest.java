@@ -624,8 +624,8 @@ class SkeletalControlNodeTest {
             CompiledAnimGraph graph = new CompiledAnimGraph(
                     Map.of(CompiledAnimGraph.MAIN_ROOT, new OutputPoseNode(chain, -1)), Map.of(), new String[0],
                     new ParameterTable(new String[0], new VarType[0], new float[0]), new String[0],
-                    new BlendProfileSlot[0], new CachedPoseDef[0], makers.length, 0, Map.of(),
-                    RootMotionMode.DEFAULT);
+                    new BlendProfileSlot[0], new CachedPoseDef[0], makers.length, 0,
+                    CompiledAnimGraph.DebugInfo.NONE, RootMotionMode.DEFAULT);
             instance = AnimGraphBinding.bind(graph, rig, name -> null).newInstance();
             out = new LocalPose(rig.jointCount());
         }

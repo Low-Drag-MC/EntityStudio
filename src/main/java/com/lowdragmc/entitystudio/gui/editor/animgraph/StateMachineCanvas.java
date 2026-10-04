@@ -72,6 +72,8 @@ public class StateMachineCanvas extends GraphView {
     private static final float ENTRY_ARROW_OFFSET = 6;
     private static final float ARROW_HIT = 5;
     private static final int ARROW_COLOR = 0xFFB8B8B8;
+    /** A crossfade running along the line — the state boxes' live green, so the two read as one thing. */
+    private static final int ACTIVE_TRANSITION_COLOR = 0xFF50C878;
     private static final int ENTRY_ARROW_COLOR = 0xFF8A8A8A;
     private static final int SELECTED_COLOR = 0xFFFF8800;
     /** A transition that is switched off: dimmer than the entry arrow, which is already quiet. */
@@ -456,7 +458,20 @@ public class StateMachineCanvas extends GraphView {
         return true;
     }
 
+    /**
+     * Whether the graph may not be changed from here — the graph view's flag, which this canvas (a plain
+     * canvas, not the framework's graph view) does not carry itself. Every gesture below that would edit
+     * asks it: the framework refuses commands, but a state's position and a created state are written
+     * straight to the model.
+     */
+    public boolean isReadOnly() {
+        return host.isReadOnly();
+    }
+
     public void beginTransitionDrag(AbstractNodeModel fromNode, UIEvent event) {
+        if (isReadOnly()) {
+            return;   // the ghost line would promise a transition the command will never make
+        }
         activeTransition = new TransitionDrag(fromNode);
         Vector2f world = mouseToWorld(event);
         ghostWorldX = world.x;
@@ -493,7 +508,7 @@ public class StateMachineCanvas extends GraphView {
      */
     private void onCanvasDragPerform(UIEvent event) {
         var model = model();
-        if (model == null || event.dragHandler == null) {
+        if (model == null || event.dragHandler == null || isReadOnly()) {
             return;
         }
         Object payload = event.dragHandler.getDraggingObject();
@@ -555,10 +570,13 @@ public class StateMachineCanvas extends GraphView {
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         if (marker != null) {
             WireModel target = marker.wire;
+            // read-only still looks at a rule; it only offers nothing that would change one
             menu.leaf("es.menu.edit_rule", () -> host.diveIntoRule(target));
-            menu.leaf("es.menu.delete_transition", () ->
-                    host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(target))));
-        } else if (boxAt(world.x, world.y) == null) {
+            if (!isReadOnly()) {
+                menu.leaf("es.menu.delete_transition", () ->
+                        host.dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(target))));
+            }
+        } else if (!isReadOnly() && boxAt(world.x, world.y) == null) {
             float wx = world.x, wy = world.y;
             menu.leaf("es.menu.add_state", () -> host.addStateAt(new Vector2f(wx, wy)));
         }
@@ -569,6 +587,9 @@ public class StateMachineCanvas extends GraphView {
     }
 
     public void showStateMenu(AbstractNodeModel node, UIEvent event) {
+        if (isReadOnly()) {
+            return;   // rename and delete, both of which a read-only graph refuses
+        }
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         menu.leaf("es.menu.rename_state", () -> renameState(node));
         menu.leaf("es.menu.delete_state", () ->
@@ -826,8 +847,10 @@ public class StateMachineCanvas extends GraphView {
             return;
         }
         GuiGraphics graphics = guiContext.graphics;
+        // read once a frame, not per pair: the same answer for every line on the canvas
+        List<AnimGraphDebug.LiveTransition> live = liveTransitions();
         for (List<WireModel> pair : transitionPairs().values()) {
-            drawPair(graphics, pair);
+            drawPair(graphics, pair, live);
         }
         for (WireModel wire : wires()) {
             if (!isTransition(wire)) {
@@ -843,8 +866,12 @@ public class StateMachineCanvas extends GraphView {
         }
     }
 
-    /** One shared line for the pair, an arrowhead per travelled direction, a marker per transition. */
-    private void drawPair(GuiGraphics graphics, List<WireModel> pair) {
+    /**
+     * One shared line for the pair, an arrowhead per travelled direction, a marker per transition — and,
+     * while a crossfade along it runs, Unreal's active-transition highlight
+     * ({@code SGraphNodeAnimTransition.cpp:366-417}) with a dot at how far it has got.
+     */
+    private void drawPair(GuiGraphics graphics, List<WireModel> pair, List<AnimGraphDebug.LiveTransition> live) {
         Vector2f[] line = pairLine(pair.getFirst());
         if (line == null) {
             return;
@@ -869,6 +896,23 @@ public class StateMachineCanvas extends GraphView {
         }
         if (forwardCount < pair.size()) {
             drawArrowHead(graphics, line[0], new Vector2f(dir).negate(), lineColor);
+        }
+        // over the neutral line, under the markers: a crossfade in flight is the line lit along its
+        // direction, with a dot at how far it has got
+        for (WireModel wire : pair) {
+            float alpha = liveAlpha(wire, live);
+            if (alpha < 0f) {
+                continue;
+            }
+            // line[0] sits on the pair's first wire's source; a wire the other way runs line[1] → line[0]
+            boolean forward = wire.getFromPort().getNodeModel() == pair.getFirst().getFromPort().getNodeModel();
+            Vector2f start = forward ? line[0] : line[1];
+            Vector2f end = forward ? line[1] : line[0];
+            drawLine(graphics, start.x, start.y, end.x, end.y, ACTIVE_TRANSITION_COLOR, LINE_THICKNESS * 2.5f);
+            float px = start.x + (end.x - start.x) * alpha;
+            float py = start.y + (end.y - start.y) * alpha;
+            float radius = MARKER_RADIUS * 0.45f * getScale();
+            drawCircle(graphics, viewX(px), viewY(py), radius, ACTIVE_TRANSITION_COLOR, 0, 0);
         }
         for (Marker marker : markersOf(pair)) {
             drawMarker(graphics, marker);
@@ -1070,5 +1114,53 @@ public class StateMachineCanvas extends GraphView {
     public float liveWeight(AbstractNodeModel node) {
         AnimGraphInstance instance = AnimGraphDebug.instanceOf(this);
         return instance == null ? 0f : AnimGraphDebug.weightOf(instance, node.getUid());
+    }
+
+    /** Every state's box on the canvas — for a test reading their popups. */
+    public java.util.Collection<StateBoxElement> stateBoxesForTests() {
+        return java.util.List.copyOf(boxes.values());
+    }
+
+    /** A state's share of its machine and how long it has run, or null — what its popup says. */
+    @Nullable
+    public AnimGraphDebug.LiveState liveState(AbstractNodeModel node) {
+        return AnimGraphDebug.stateOf(AnimGraphDebug.instanceOf(this), node.getUid());
+    }
+
+    /**
+     * The crossfades in flight in this machine, oldest first — read off any of its states, since the
+     * compiled graph knows each state's machine.
+     */
+    public List<AnimGraphDebug.LiveTransition> liveTransitions() {
+        AnimGraphInstance instance = AnimGraphDebug.instanceOf(this);
+        if (instance == null || model() == null) {
+            return List.of();
+        }
+        for (BoxHit box : boxHits()) {
+            if (!box.entry) {
+                return AnimGraphDebug.transitionsOf(instance, box.node.getUid());
+            }
+        }
+        return List.of();
+    }
+
+    /**
+     * How far a transition wire's crossfade has got, or {@code -1} when it is not running — matched by
+     * the two states it joins and its direction, so two transitions between the same pair the same way
+     * light up together (Unreal lights the one transition node; we draw the pair as one line).
+     */
+    private float liveAlpha(WireModel wire, List<AnimGraphDebug.LiveTransition> live) {
+        if (live.isEmpty()) {
+            return -1f;
+        }
+        java.util.UUID from = wire.getFromPort().getNodeModel().getUid();
+        java.util.UUID to = wire.getToPort().getNodeModel().getUid();
+        float alpha = -1f;
+        for (AnimGraphDebug.LiveTransition transition : live) {
+            if (transition.from().equals(from) && transition.to().equals(to)) {
+                alpha = Math.max(alpha, transition.alpha());
+            }
+        }
+        return alpha;
     }
 }

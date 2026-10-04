@@ -54,6 +54,9 @@ public class StateBoxElement extends UIElement {
     private static final IGuiTexture HOVER_OVERLAY = new ColorRectTexture(0x22FFFFFF);
     /** The frame's own fill while the cursor is on it — "let go here and you pull a transition". */
     private static final IGuiTexture FRAME_ARMED = new ColorRectTexture(0xFF2E6B4A);
+    private static final float POPUP_H = 11;
+    private static final int POPUP_FILL = 0xD0101418;
+    private static final int POPUP_TEXT = 0xFFE8C46A;
 
     private record MoveDrag(StateBoxElement box, float grabDx, float grabDy) {
     }
@@ -95,9 +98,12 @@ public class StateBoxElement extends UIElement {
                     return HOVER_OVERLAY;
                 }
                 if (!entry) {
-                    float weight = canvas.liveWeight(node);
-                    if (weight > AnimGraphDebug.ACTIVE_EPS) {
-                        return new ColorBorderTexture(2, activeColor(weight));
+                    // the state's share of ITS machine, as Unreal lerps the border
+                    // (SGraphNodeAnimState.cpp:144-150) — the same number the popup says, so a machine in
+                    // a half-blended branch glows full on its current state rather than at half
+                    AnimGraphDebug.LiveState live = canvas.liveState(node);
+                    if (live != null) {
+                        return new ColorBorderTexture(2, activeColor(live.weight()));
                     }
                 }
                 return ColorPattern.GRAY.borderTexture(1);
@@ -136,6 +142,9 @@ public class StateBoxElement extends UIElement {
         });
         body.addChildren(icon, label);
         addChild(body);
+        if (!entry) {
+            addChild(buildPopup(width));
+        }
         syncPosition();
 
         addEventListener(UIEvents.MOUSE_MOVE, this::onMouseMove);
@@ -143,6 +152,54 @@ public class StateBoxElement extends UIElement {
         addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::onDragUpdate);
         addEventListener(UIEvents.DOUBLE_CLICK, this::onDoubleClick);
         addEventListener(UIEvents.MOUSE_UP, this::onMouseUp);
+    }
+
+    /**
+     * <b>Unreal's state popup</b> ({@code SGraphNodeAnimState::GetStateInfoPopup},
+     * {@code SGraphNodeAnimState.cpp:82-100}): while the state carries weight, above it, its share of the
+     * machine and how long it has been active. Shown only while something is being debugged — the
+     * editor's preview or a body in the debugger.
+     */
+    private UIElement buildPopup(float width) {
+        Label popup = new Label();
+        popup.bindDataSource(SupplierDataSource.of(() -> Component.literal(popupText())));
+        popup.textStyle(textStyle -> textStyle.textAlignHorizontal(Horizontal.CENTER)
+                .textAlignVertical(Vertical.CENTER).textColor(POPUP_TEXT));
+        Style.importantPipeline(popup.getLayout(), l -> l.positionType(TaffyPosition.ABSOLUTE)
+                .left(0).top(-POPUP_H - 2).width(width).height(POPUP_H));
+        popup.style(popupStyle -> popupStyle.backgroundTexture(new ColorRectTexture(POPUP_FILL)));
+        popup.setDisplay(false);
+        // ⚠️ On the box's tick, not the popup's: a hidden element is not ticked, so a popup that
+        // switched itself off could never switch itself back on. And only on a change — setting the
+        // display every tick re-lays out the canvas for nothing.
+        addEventListener(UIEvents.TICK, e -> {
+            boolean show = !popupText().isEmpty();
+            if (show != popup.isDisplayed()) {
+                popup.setDisplay(show);
+            }
+        });
+        return popup;
+    }
+
+    /** The state's title as drawn — for a test finding a state by name. */
+    public String titleText() {
+        return title().getString();
+    }
+
+    /**
+     * {@code 73% · 1.2s} for the state the machine is in, {@code 27%} for one fading out, or empty while
+     * the state carries no weight or nothing is being debugged — Unreal's format, which leaves the time
+     * out when there is none to say ({@code SGraphNodeAnimState.cpp:93-100}).
+     */
+    public String popupText() {
+        AnimGraphDebug.LiveState live = canvas.liveState(node);
+        if (live == null) {
+            return "";
+        }
+        String weight = Math.round(live.weight() * 100f) + "%";
+        return live.current() && live.seconds() > 0f
+                ? weight + " · " + String.format(java.util.Locale.ROOT, "%.1fs", live.seconds())
+                : weight;
     }
 
     /** Green, faint at a sliver of weight and solid at full — the crossfade is readable as it runs. */
@@ -191,7 +248,9 @@ public class StateBoxElement extends UIElement {
             return;
         }
         canvas.selectState(entry ? null : node);
-        if (inRing(event)) {
+        if (canvas.isReadOnly()) {
+            // selecting is reading; moving a state and pulling a transition are not
+        } else if (inRing(event)) {
             canvas.beginTransitionDrag(node, event);
         } else {
             Vector2f world = canvas.mouseToWorld(event);
@@ -202,7 +261,8 @@ public class StateBoxElement extends UIElement {
     }
 
     private void onDragUpdate(UIEvent event) {
-        if (!(event.dragHandler.getDraggingObject() instanceof MoveDrag drag) || drag.box != this) {
+        if (!(event.dragHandler.getDraggingObject() instanceof MoveDrag drag) || drag.box != this
+                || canvas.isReadOnly()) {
             return;
         }
         Vector2f world = canvas.mouseToWorld(event);

@@ -92,7 +92,9 @@ public final class AnimGraphFrontend {
             }
             // subgraph-backed nodes: translate the node plus its nested graph (keyed by node uuid)
             if (nodeModel instanceof StateMachineNodeModel smNode) {
-                nodes.add(new IRNode(smNode.getUid(), "anim.state_machine", Map.of()));
+                // its title travels so a debugger can say which machine is in which state
+                String machineName = smNode.getTitle() == null ? "State Machine" : smNode.getTitle().getString();
+                nodes.add(new IRNode(smNode.getUid(), "anim.state_machine", Map.of("name", machineName)));
                 translated.add(smNode.getUid());
                 GraphModel inner = smNode.getSubgraphModel();
                 if (inner != null) {

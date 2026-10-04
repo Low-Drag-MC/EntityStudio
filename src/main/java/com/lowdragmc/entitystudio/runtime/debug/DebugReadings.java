@@ -53,27 +53,40 @@ public record DebugReadings(ComponentAddress address, boolean found, Map<String,
     public static final StreamCodec<RegistryFriendlyByteBuf, DebugReadings> STREAM_CODEC =
             StreamCodec.of(DebugReadings::write, DebugReadings::read);
 
+    /**
+     * ⚠️ Every reading is encoded on its own <b>before</b> anything is written — and one that throws is
+     * left out. Written as it went, a codec that threw half way (a null in a record) escaped the packet
+     * encoder, and on a remote connection that is the operator disconnected, for a debugging aid.
+     */
     private static void write(RegistryFriendlyByteBuf buffer, DebugReadings value) {
-        List<Map.Entry<String, Object>> known = new ArrayList<>(value.readings().size());
-        for (Map.Entry<String, Object> entry : value.readings().entrySet()) {
-            if (ComponentReadings.byId(entry.getKey()) != null) {
-                known.add(entry);
+        List<Map.Entry<String, RegistryFriendlyByteBuf>> encoded = new ArrayList<>(value.readings().size());
+        try {
+            for (Map.Entry<String, Object> entry : value.readings().entrySet()) {
+                ComponentReading<?, ?> reading = ComponentReadings.byId(entry.getKey());
+                if (reading == null) {
+                    continue;
+                }
+                RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(Unpooled.buffer(),
+                        buffer.registryAccess());
+                try {
+                    encode(reading, body, entry.getValue());
+                    encoded.add(Map.entry(entry.getKey(), body));
+                } catch (RuntimeException e) {
+                    body.release();
+                    WarnOnce.warn("debug-encode-" + entry.getKey(),
+                            "could not encode the debugger's '{}' reading: {}", entry.getKey(), e);
+                }
             }
-        }
-        ComponentAddress.STREAM_CODEC.encode(buffer, value.address());
-        buffer.writeBoolean(value.found());
-        buffer.writeVarInt(known.size());
-        for (Map.Entry<String, Object> entry : known) {
-            RegistryFriendlyByteBuf body = new RegistryFriendlyByteBuf(Unpooled.buffer(),
-                    buffer.registryAccess());
-            try {
-                encode(ComponentReadings.byId(entry.getKey()), body, entry.getValue());
+            ComponentAddress.STREAM_CODEC.encode(buffer, value.address());
+            buffer.writeBoolean(value.found());
+            buffer.writeVarInt(encoded.size());
+            for (Map.Entry<String, RegistryFriendlyByteBuf> entry : encoded) {
                 buffer.writeUtf(entry.getKey());
-                buffer.writeVarInt(body.readableBytes());
-                buffer.writeBytes(body);
-            } finally {
-                body.release();
+                buffer.writeVarInt(entry.getValue().readableBytes());
+                buffer.writeBytes(entry.getValue());
             }
+        } finally {
+            encoded.forEach(entry -> entry.getValue().release());
         }
     }
 

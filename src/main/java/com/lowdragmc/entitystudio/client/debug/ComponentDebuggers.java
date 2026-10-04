@@ -1,15 +1,19 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.client.debug.builtin.AbilitySystemDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.AnimationBlueprintDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.CharacterMovementDebugger;
 import com.lowdragmc.entitystudio.client.debug.builtin.MovementDebugger;
+import com.lowdragmc.entitystudio.client.debug.builtin.PoseSourceDebugger;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
 import com.lowdragmc.entitystudio.runtime.debug.DebugLine;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -63,16 +67,14 @@ public final class ComponentDebuggers {
         register(MovementComponent.class, MovementDebugger.INSTANCE);
         register(CharacterMovementComponent.class, CharacterMovementDebugger.INSTANCE);
         register(AbilitySystemComponent.class, AbilitySystemDebugger.INSTANCE);
+        register(PoseSourceComponent.class, PoseSourceDebugger.INSTANCE);
+        register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
     }
 
     /** Every debugger a component of {@code type} shows, base class first; empty for one with none. */
     public static List<Entry> chain(Class<?> type) {
         List<Entry> found = RESOLVED.get(type);
-        if (found == null) {
-            found = resolve(type);
-            RESOLVED.put(type, found);
-        }
-        return found;
+        return found != null ? found : resolve(type);
     }
 
     /** Whether a component has anything to show — what decides if the debugger lists it. */
@@ -108,7 +110,12 @@ public final class ComponentDebuggers {
         }
     }
 
+    /** Resolves and stores under the lock — see {@code ComponentReadings.resolve} for why both. */
     private static synchronized List<Entry> resolve(Class<?> type) {
+        List<Entry> cached = RESOLVED.get(type);
+        if (cached != null) {
+            return cached;
+        }
         List<Entry> found = new ArrayList<>();
         for (Class<?> level : DebugClassChain.of(type)) {
             List<Entry> here = BY_TARGET.get(level);
@@ -116,6 +123,8 @@ public final class ComponentDebuggers {
                 found.addAll(here);
             }
         }
-        return List.copyOf(found);
+        List<Entry> result = List.copyOf(found);
+        RESOLVED.put(type, result);
+        return result;
     }
 }

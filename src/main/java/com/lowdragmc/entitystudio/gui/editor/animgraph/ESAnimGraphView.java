@@ -130,7 +130,22 @@ public class ESAnimGraphView extends GraphView {
             }
             return element;
         }
-        return super.createAndAddModelElement(model);
+        ModelElement element = super.createAndAddModelElement(model);
+        // a player node shows where its playhead is while it is being debugged (see PlayheadTexture)
+        if (element != null && model instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node
+                && isPlayer(node)) {
+            java.util.UUID uid = node.getUid();
+            element.style(style -> style.overlayTexture(new PlayheadTexture(
+                    () -> AnimGraphDebug.playheadOf(AnimGraphDebug.instanceOf(element), uid))));
+        }
+        return element;
+    }
+
+    /** Whether a node plays an animation over time — a Sequence Player or a Blend Space Player. */
+    private static boolean isPlayer(com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel node) {
+        return node instanceof com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel custom
+                && (custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode
+                || custom.getNode() instanceof com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode);
     }
 
     /** The bespoke state machine canvas, when this level is one — used by the autotest harness. */
@@ -149,7 +164,9 @@ public class ESAnimGraphView extends GraphView {
     @Override
     protected TreeBuilder.Menu createMenu(float mouseX, float mouseY) {
         TreeBuilder.Menu menu = super.createMenu(mouseX, mouseY);
-        if (getGraph() instanceof AnimGraph) {
+        // ⚠️ Read-only is checked here as well as by the framework: the framework's menu comes back
+        // empty, and appending to it would open a menu whose one entry edits the graph directly
+        if (!isReadOnly() && getGraph() instanceof AnimGraph) {
             var localPosition = snapPosition(
                     getContentViewContainer().worldToLocalLayoutOffset(new Vector2f(mouseX, mouseY)));
             menu.leaf("es.menu.add_state_machine", () -> addStateMachine(localPosition));
@@ -168,7 +185,8 @@ public class ESAnimGraphView extends GraphView {
         super.onGraphViewDragPerform(event);
         Object payload = event.dragHandler.getDraggingObject();
         Graph graph = getGraph();
-        if (!graphView.isMouseOverContent(event.x, event.y)) {
+        // every drop below creates nodes directly, not through a command the framework would refuse
+        if (isReadOnly() || !graphView.isMouseOverContent(event.x, event.y)) {
             return;
         }
         // ⚠️ A bone or a table dropped on the canvas does NOTHING here, deliberately. It used to
@@ -225,7 +243,7 @@ public class ESAnimGraphView extends GraphView {
     public void createGetterAtCenter(
             com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase variable) {
         Graph graph = getGraph();
-        if (!(graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
+        if (isReadOnly() || !(graph instanceof AnimGraph || graph instanceof TransitionRuleGraph)) {
             return;
         }
         var center = new Vector2f(graphView.getContentX() + graphView.getContentWidth() / 2f,
@@ -246,7 +264,7 @@ public class ESAnimGraphView extends GraphView {
 
     /** Creates a state (plus its ANIMGRAPH body) at the given canvas-world position. */
     public void addStateAt(Vector2f position) {
-        if (!(getGraph() instanceof AnimStateMachineGraph)) {
+        if (isReadOnly() || !(getGraph() instanceof AnimStateMachineGraph)) {
             return;
         }
         var model = getGraph().graphModel;
@@ -263,7 +281,9 @@ public class ESAnimGraphView extends GraphView {
                 || !(getGraph().graphModel instanceof AnimStateMachineGraphModel smModel)) {
             return;
         }
-        var ruleModel = smModel.getOrCreateRuleGraph(wire.getUid());
+        // ⚠️ read-only looks a rule up and never makes one: diving into a transition without a rule
+        // used to give it one, an edit nobody asked for
+        var ruleModel = isReadOnly() ? smModel.ruleGraphFor(wire.getUid()) : smModel.getOrCreateRuleGraph(wire.getUid());
         var editorView = getFirstAncestorOfType(GraphEditorView.class);
         if (editorView == null || ruleModel == null) {
             return;

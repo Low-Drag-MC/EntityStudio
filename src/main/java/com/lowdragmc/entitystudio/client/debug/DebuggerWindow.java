@@ -94,9 +94,16 @@ public final class DebuggerWindow extends ModularUIWindow {
     private record Placement(int x, int y, int width, int height, boolean alwaysOnTop) {
     }
 
-    /** Wide enough by default for the Hierarchy and a mover's tab side by side. */
+    /** A size of {@code 0} = not placed yet: sized from the game window, see {@link #open()}. */
     private static Placement lastPlacement = new Placement(Integer.MIN_VALUE, Integer.MIN_VALUE,
-            900, 520, false);
+            0, 0, false);
+    /**
+     * The first window's share of the game window, each way. ⚠️ A share, not pixels: the GUI scale is the
+     * game window's, so a fixed 900×520 was 450×260 at scale 2 and a postage stamp at the 4 a 4K screen
+     * picks — too small for a blueprint's graph beside its Live pane, whose floating Details and minimap
+     * then covered the graph and took the presses meant for it. The editor's window opens at 0.8.
+     */
+    private static final double DEFAULT_SHARE = 0.6;
 
     private final UIElement titleBar = new UIElement();
     private final TreeList<DebugHierarchyNode> hierarchy = new TreeList<>(DebugHierarchyNode.root());
@@ -116,6 +123,9 @@ public final class DebuggerWindow extends ModularUIWindow {
     private int picked;
     /** The body the tabs are for. {@code 0} = none. */
     private int target;
+    /** That body — what "has the target moved" compares, since an id can come back on a new object. */
+    @Nullable
+    private Entity targetEntity;
     /** A component to bring forward once its tab exists — what a Hierarchy click asks for. */
     @Nullable
     private ComponentTab.Place focusWanted;
@@ -136,8 +146,11 @@ public final class DebuggerWindow extends ModularUIWindow {
         int offset = CASCADE_STEP * openDebuggers().size();
         DebuggerWindow window = new DebuggerWindow();
         Placement at = lastPlacement;
+        var game = Minecraft.getInstance().getWindow();
+        int width = at.width() > 0 ? at.width() : (int) (game.getScreenWidth() * DEFAULT_SHARE);
+        int height = at.height() > 0 ? at.height() : (int) (game.getScreenHeight() * DEFAULT_SHARE);
         if (!window.open(offsetBy(at.x(), offset), offsetBy(at.y(), offset),
-                Math.max(MIN_WIDTH, at.width()), Math.max(MIN_HEIGHT, at.height()), false)) {
+                Math.max(MIN_WIDTH, width), Math.max(MIN_HEIGHT, height), false)) {
             window.disposeTabs();
             return false;
         }
@@ -288,7 +301,10 @@ public final class DebuggerWindow extends ModularUIWindow {
                 .splitStyle(style -> style.percentage(26).minPercentage(10).maxPercentage(60))
                 .splitNew(YogaEdge.LEFT);
 
-        hierarchy.setFlattenRoot(true);
+        // ⚠️ The root is a row of its own ("World"), expanded, rather than flattened away: TreeList
+        // re-diffs the children of EXPANDED rows every tick, and a flattened root is never one — its
+        // children were read once, when the window opened, so a body spawned afterwards never appeared.
+        hierarchy.setFlattenRoot(false);
         hierarchy.setNodeUISupplier(TreeList.iconTextTemplate(DebuggerWindow::iconOf, DebuggerWindow::labelOf));
         hierarchy.setClickToExpand(false);
         hierarchy.setOnSelectedChanged(selected -> {
@@ -297,6 +313,9 @@ public final class DebuggerWindow extends ModularUIWindow {
             }
         });
         hierarchy.reloadList();
+        if (hierarchy.getRoot() != null) {
+            hierarchy.expandNode(hierarchy.getRoot());
+        }
         ScrollerView scroller = new ScrollerView();
         scroller.layout(l -> l.widthPercent(100).heightPercent(100));
         scroller.addScrollViewChild(hierarchy);
@@ -334,11 +353,14 @@ public final class DebuggerWindow extends ModularUIWindow {
                 ESComponent component = node.resolveComponent();
                 yield component == null ? IGuiTexture.EMPTY : ComponentIcons.of(ESComponents.of(component.type()));
             }
-            case ROOT -> IGuiTexture.EMPTY;
+            case ROOT -> Icons.GLOBAL;
         };
     }
 
     private static Component labelOf(DebugHierarchyNode node) {
+        if (node.kind() == DebugHierarchyNode.Kind.ROOT) {
+            return Component.translatable("es.debugger.world");
+        }
         return Component.literal(switch (node.kind()) {
             case ENTITY -> {
                 Entity entity = node.resolveEntity();
@@ -380,10 +402,14 @@ public final class DebuggerWindow extends ModularUIWindow {
                     Math.max(MIN_WIDTH, bounds.width()), Math.max(MIN_HEIGHT, bounds.height()),
                     lastPlacement.alwaysOnTop());
         }
-        disposeTabs();
-        super.onDestroyed();
+        try {
+            disposeTabs();
+        } finally {
+            super.onDestroyed();
+        }
     }
 
+    /** Every tab let go of — each on its own, so one that fails cannot keep the rest holding on. */
     private void disposeTabs() {
         for (ComponentTab tab : tabs.values()) {
             tab.dispose();
@@ -398,10 +424,16 @@ public final class DebuggerWindow extends ModularUIWindow {
         if (minecraft.level == null) {
             return;
         }
+        // ⚠️ Joined before anything is read. The window's own tick is after the frame's join, but this is
+        // also called by hand (a scenario, a click handled mid-frame), and a section reading a state
+        // machine while a worker advances it reads a torn crossfade
+        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
         Entity body = targetBody(minecraft);
         syncTabs(body);
         for (ComponentTab tab : tabs.values()) {
-            if (tab.isShowing()) {
+            boolean showing = tab.isShowing();
+            tab.setShowing(showing);
+            if (showing) {
                 tab.update();
             }
         }
@@ -434,9 +466,11 @@ public final class DebuggerWindow extends ModularUIWindow {
                 wanted.put(ComponentTab.Place.of(probe.address()), component);
             }
         }
-        int now = body == null ? 0 : body.getId();
-        boolean moved = now != target;
-        target = now;
+        // ⚠️ The body itself, not its id: on respawn and on changing dimension the client makes a new
+        // player with the same id, and tabs left on the old one read a body that is no longer there
+        boolean moved = body != targetEntity;
+        targetEntity = body;
+        target = body == null ? 0 : body.getId();
 
         var open = new ArrayList<>(tabs.entrySet());
         for (var entry : open) {
@@ -613,6 +647,11 @@ public final class DebuggerWindow extends ModularUIWindow {
     /** The Hierarchy, so a scenario can walk and click it. */
     public TreeList<DebugHierarchyNode> hierarchyForTests() {
         return hierarchy;
+    }
+
+    /** Whether a row is on screen in the Hierarchy — drawn, not merely in the model. */
+    public boolean showsRowForTests(DebugHierarchyNode node) {
+        return hierarchy.getNodeUIs().containsKey(node);
     }
 
     /** Clicks a Hierarchy row. */

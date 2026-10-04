@@ -77,6 +77,11 @@ public final class DebugOverlay {
         if (minecraft.getDebugOverlay().showDebugScreen()) {
             return;
         }
+        // ⚠️⚠️ Joined first. This runs inside GameRenderer.render, before the frame's own join, and the
+        // workers that advance a blueprint's state machines may still be running — in first person
+        // nothing draws your own body, so nothing has joined them. An animation blueprint's lines read
+        // those machines; read mid-update they are torn, or an index out of bounds in a GUI handler.
+        com.lowdragmc.entitystudio.client.runtime.ESAnimParallel.await();
 
         List<List<DebugLine>> left = new ArrayList<>();
         List<List<DebugLine>> right = new ArrayList<>();
@@ -118,8 +123,7 @@ public final class DebugOverlay {
                 // a debugger with a section and nothing to say in text — the window's, not this
                 continue;
             }
-            List<DebugLine> card = chain.getFirst().debugger().overlaySide() == ComponentDebugger.Side.RIGHT
-                    ? rightCard : leftCard;
+            List<DebugLine> card = sideOf(chain) == ComponentDebugger.Side.RIGHT ? rightCard : leftCard;
             if (card.isEmpty()) {
                 card.add(new DebugLine(role + ": " + entity.getName().getString(), DebugLine.HEADING));
             }
@@ -134,6 +138,17 @@ public final class DebugOverlay {
         }
     }
 
+    /** The side of the most derived debugger that has an opinion; left when none has. */
+    static ComponentDebugger.Side sideOf(List<ComponentDebuggers.Entry> chain) {
+        for (int i = chain.size() - 1; i >= 0; i--) {
+            ComponentDebugger.Side side = chain.get(i).debugger().overlaySide();
+            if (side != null) {
+                return side;
+            }
+        }
+        return ComponentDebugger.Side.LEFT;
+    }
+
     /**
      * Every debugger's lines for one component, after a line saying where the server's answer stands
      * when it has not given one — "waiting" and "nothing to show" are different answers, and one blank
@@ -144,6 +159,8 @@ public final class DebugOverlay {
         switch (context.serverState()) {
             case WAITING -> into.add(new DebugLine("  waiting for the server's reading…", DebugLine.DIM));
             case NOT_FOUND -> into.add(new DebugLine("  the server has no such component", DebugLine.BAD));
+            case REFUSED -> into.add(new DebugLine("  the server will not say: debugging needs a singleplayer "
+                    + "world or operator permission", DebugLine.BAD));
             default -> {
             }
         }

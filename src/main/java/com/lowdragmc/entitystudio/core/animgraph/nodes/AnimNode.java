@@ -37,9 +37,9 @@ public abstract class AnimNode {
     /** Index into the instance's node-state array, or {@code -1} for stateless nodes. */
     protected final int stateSlot;
     /**
-     * Slot in the instance's debug-weight array, or {@code -1} when this node carries no
-     * tooling identity. Only ever assigned by the compiler when it was asked for debug info
-     * (editor preview); a production compile leaves every node at {@code -1}.
+     * Slot in the instance's debug-weight array, or {@code -1} when this node carries no tooling
+     * identity (built in Java rather than compiled from an editor graph). Every compile assigns one;
+     * whether anything is <i>recorded</i> into it is the instance's ({@link AnimGraphInstance#acquireDebug}).
      */
     private int debugSlot = -1;
 
@@ -82,13 +82,13 @@ public abstract class AnimNode {
 
     /**
      * The single choke point every parent calls — records this node's update weight for the
-     * editor's data-flow overlay, then runs the node. The recording branch is one boolean read
-     * on an instance that never has debug enabled outside the editor preview, so a production
-     * graph pays nothing measurable for it.
+     * data-flow overlay (the editor's preview, the debugger), then runs the node. The instance is
+     * asked first: every compiled node has a slot now, and an instance nobody is debugging answers
+     * with one field read, so a graph in the game pays nothing measurable for it.
      */
     public final void update(AnimGraphInstance instance, float weight, float dt) {
-        if (debugSlot >= 0 && instance.isDebugEnabled()) {
-            instance.recordDebugWeight(debugSlot, weight);
+        if (instance.isDebugEnabled()) {
+            instance.recordDebugWeight(debugSlot, stateSlot, weight);
         }
         updateNode(instance, weight, dt);
     }

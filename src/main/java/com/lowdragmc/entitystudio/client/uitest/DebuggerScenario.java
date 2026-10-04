@@ -375,15 +375,25 @@ public class DebuggerScenario implements UIScenario {
             ctx.log("sections: " + titles);
             return titles.equals(List.of("es.debugger.section.ability_system"));
         });
-        s.check("the Hierarchy lists you, with both mounts under you", ctx -> {
+        // ⚠️ On the rows DRAWN, not on the model: the first version of this check asked
+        // DebugHierarchyNode for its children and passed while the TreeList showed a list frozen at
+        // the moment the window opened
+        s.timeoutMs(5_000).waitUntil("the Hierarchy draws a row for you", ctx -> {
+            window().refreshForTests();
+            return window().showsRowForTests(DebugHierarchyNode.root().entity(ctx.mc().player.getId()));
+        });
+        s.step("unfold your row", ctx -> window().hierarchyForTests()
+                .expandNode(DebugHierarchyNode.root().entity(ctx.mc().player.getId())));
+        s.timeoutMs(5_000).waitUntil("with both mounts drawn under you", ctx -> {
             DebugHierarchyNode you = DebugHierarchyNode.root().entity(ctx.mc().player.getId());
             List<String> mounts = new ArrayList<>();
             for (DebugHierarchyNode mount : you.getChildren()) {
-                mounts.add(mount.mountId());
+                if (window().showsRowForTests(mount)) {
+                    mounts.add(mount.mountId());
+                }
             }
-            boolean listed = DebugHierarchyNode.root().getChildren().contains(you);
-            ctx.log("listed=" + listed + " mounts " + mounts);
-            return listed && mounts.equals(List.of(BODY, WINGS));
+            ctx.log("drawn mounts " + mounts);
+            return mounts.equals(List.of(BODY, WINGS));
         });
 
         s.step("show the body's ability system", ctx -> {
@@ -430,6 +440,11 @@ public class DebuggerScenario implements UIScenario {
         });
         s.timeoutMs(20_000).waitUntil("this client has the pig's tree", ctx -> pig(ctx) != null
                 && DebugHierarchyNode.hasDebugger(pig(ctx)));
+        // ⭐ a body that arrived after the window opened gets a row — the list is not a snapshot
+        s.timeoutMs(5_000).waitUntil("⭐ and the open window's Hierarchy draws a row for it", ctx -> {
+            window().refreshForTests();
+            return window().showsRowForTests(DebugHierarchyNode.root().entity(pig(ctx).getId()));
+        });
         s.step("remember the body mover's tab", ctx -> {
             MovementComponent mover = clientMover(ctx, BODY);
             ctx.put(TAB_BEFORE, window().tabIdentityForTests(BODY, mover.id()));

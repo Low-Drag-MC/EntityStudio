@@ -50,6 +50,12 @@ public final class ComponentReadings {
             ComponentReading<C, R> reading) {
         ComponentReading<?, ?> existing = BY_ID.get(reading.id());
         if (existing != null) {
+            if (existing != reading) {
+                // two mods choosing one id: the second is not shown, and that should not be silent
+                WarnOnce.warn("debug-reading-id-" + reading.id(),
+                        "a debugger reading '{}' is already registered ({}); {} was not added",
+                        reading.id(), existing, reading);
+            }
             return (ComponentReading<C, R>) existing;
         }
         BY_ID.put(reading.id(), reading);
@@ -74,14 +80,18 @@ public final class ComponentReadings {
     /** Every reading that applies to a component of {@code type}, base class first. */
     public static List<ComponentReading<?, ?>> forClass(Class<?> type) {
         List<ComponentReading<?, ?>> found = RESOLVED.get(type);
-        if (found == null) {
-            found = resolve(type);
-            RESOLVED.put(type, found);
-        }
-        return found;
+        return found != null ? found : resolve(type);
     }
 
+    /**
+     * ⚠️ Resolves <b>and stores</b> under the registry's lock: stored outside it, a {@link #register} that
+     * cleared the cache between the two would have the stale list put straight back, for good.
+     */
     private static synchronized List<ComponentReading<?, ?>> resolve(Class<?> type) {
+        List<ComponentReading<?, ?>> cached = RESOLVED.get(type);
+        if (cached != null) {
+            return cached;
+        }
         List<ComponentReading<?, ?>> found = new ArrayList<>();
         for (Class<?> level : DebugClassChain.of(type)) {
             List<ComponentReading<?, ?>> here = BY_TARGET.get(level);
@@ -89,7 +99,9 @@ public final class ComponentReadings {
                 found.addAll(here);
             }
         }
-        return List.copyOf(found);
+        List<ComponentReading<?, ?>> result = List.copyOf(found);
+        RESOLVED.put(type, result);
+        return result;
     }
 
     /**

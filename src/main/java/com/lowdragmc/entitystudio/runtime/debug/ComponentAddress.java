@@ -31,9 +31,9 @@ import java.util.UUID;
  * <p>⚠️ <b>Not a replication slot.</b> Slots number only what replicates, are positional, and can
  * disagree for a tick while a tree is rebuilt; this has to name a mover nobody replicates as well.
  *
- * <p>⚠️ An object a script built at runtime with {@code new ESObject()} has a random uuid on each side,
- * so its components cannot be addressed across them — the server answers "not found", which the
- * debugger says rather than guessing.
+ * <p>⚠️ An object a script built at runtime with {@code new ESObject()}, and a component a script added at
+ * runtime ({@code addComponent} gives it a fresh id), have a random id on each side, so they cannot be
+ * addressed across them — the server answers "not found", which the debugger says rather than guessing.
  */
 public record ComponentAddress(int entityId, String mountId, UUID object, UUID component) {
 

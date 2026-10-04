@@ -483,15 +483,81 @@ public final class MoverDebugGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aReadingThatThrowsCostsOnlyItself(GameTestHelper helper) {
-        ComponentReadings.register(ComponentReading.of("estest:throws_on_movers", MovementComponent.class,
-                MoverDebugSnapshot.STREAM_CODEC, mover -> {
-                    throw new IllegalStateException("a broken debugger");
-                }));
+        ComponentReadings.register(THROWS);
         StudioEntity entity = body(helper);
         tick(entity, 2);
-        DebugReadings readings = ComponentReadings.collect(ComponentAddress.of(entity.movement()), entity.movement());
-        assertTrue(helper, "the broken one is absent", !readings.readings().containsKey("estest:throws_on_movers"));
+        BROKEN.set(entity.movement());
+        int thrownBefore = THROWN.get();
+        DebugReadings readings;
+        try {
+            readings = ComponentReadings.collect(ComponentAddress.of(entity.movement()), entity.movement());
+        } finally {
+            BROKEN.set(null);
+        }
+        // ⚠️ that it RAN, not only that it is absent: absent is also what a reading that never applied
+        // (a stale cache, a wrong target) looks like
+        assertTrue(helper, "the broken reading applies to the mover",
+                ComponentReadings.forClass(CharacterMovementComponent.class).contains(THROWS));
+        assertTrue(helper, "and was asked, and threw", THROWN.get() > thrownBefore);
+        assertTrue(helper, "it is absent", !readings.readings().containsKey(THROWS.id()));
         assertTrue(helper, "and the mover's own is there", readings.get(MoverReading.INSTANCE) != null);
         helper.succeed();
     }
+
+    /**
+     * ⚠️ A reading whose <b>codec</b> throws is left out of the message, and the rest of it is whole. Written
+     * as it went, the exception escaped the packet encoder — on a remote connection, the operator
+     * disconnected.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReadingThatCannotBeEncodedIsLeftOut(GameTestHelper helper) {
+        ComponentReadings.register(UNENCODABLE);
+        StudioEntity entity = body(helper);
+        tick(entity, 2);
+        BROKEN_ON_THE_WIRE.set(entity.movement());
+        DebugReadings sent;
+        try {
+            sent = ComponentReadings.collect(ComponentAddress.of(entity.movement()), entity.movement());
+        } finally {
+            BROKEN_ON_THE_WIRE.set(null);
+        }
+        assertTrue(helper, "the unencodable reading was taken", sent.readings().containsKey(UNENCODABLE.id()));
+        RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
+                helper.getLevel().registryAccess());
+        DebugReadings.STREAM_CODEC.encode(buffer, sent);
+        DebugReadings back = DebugReadings.STREAM_CODEC.decode(buffer);
+        assertTrue(helper, "it is not in what arrived", !back.readings().containsKey(UNENCODABLE.id()));
+        assertEq(helper, "the mover's own arrived whole", sent.get(MoverReading.INSTANCE), back.get(MoverReading.INSTANCE));
+        assertEq(helper, "and nothing was left in the buffer", 0, buffer.readableBytes());
+        helper.succeed();
+    }
+
+    private static final java.util.concurrent.atomic.AtomicReference<MovementComponent> BROKEN_ON_THE_WIRE =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private static final ComponentReading<MovementComponent, String> UNENCODABLE = ComponentReading.of(
+            "estest:unencodable", MovementComponent.class,
+            net.minecraft.network.codec.StreamCodec.of(
+                    (net.minecraft.network.RegistryFriendlyByteBuf buf, String value) -> {
+                        throw new IllegalStateException("a codec that cannot write");
+                    },
+                    buf -> ""),
+            mover -> mover == BROKEN_ON_THE_WIRE.get() ? "taken" : null);
+
+    /** Which mover {@link #THROWS} breaks on — every other it has nothing to say about. */
+    private static final java.util.concurrent.atomic.AtomicReference<MovementComponent> BROKEN =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private static final java.util.concurrent.atomic.AtomicInteger THROWN = new java.util.concurrent.atomic.AtomicInteger();
+    /**
+     * ⚠️ Throws for one mover only: the registry is global and GameTests share it, so a reading that threw
+     * for every mover would be in every other mover test's readings — absent only because it throws.
+     */
+    private static final ComponentReading<MovementComponent, MoverDebugSnapshot> THROWS = ComponentReading.of(
+            "estest:throws_on_one_mover", MovementComponent.class, MoverDebugSnapshot.STREAM_CODEC, mover -> {
+                if (mover != BROKEN.get()) {
+                    return null;
+                }
+                THROWN.incrementAndGet();
+                throw new IllegalStateException("a broken debugger");
+            });
 }

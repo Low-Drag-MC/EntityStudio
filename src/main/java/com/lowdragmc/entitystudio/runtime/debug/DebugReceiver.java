@@ -39,8 +39,19 @@ public final class DebugReceiver {
     private DebugReceiver() {
     }
 
+    /** Whether the server declined the last subscription — every surface says so rather than waiting. */
+    private static boolean refused;
+
     static void receive(DebugPayloads.Readings payload, IPayloadContext context) {
-        context.enqueueWork(() -> payload.readings().forEach(DebugReceiver::accept));
+        context.enqueueWork(() -> {
+            refused = payload.refused();
+            payload.readings().forEach(DebugReceiver::accept);
+        });
+    }
+
+    /** Whether the server declined this client's subscription — it may not debug here. */
+    public static boolean refused() {
+        return refused;
     }
 
     /**
@@ -130,5 +141,6 @@ public final class DebugReceiver {
         WANTED.clear();
         setSent(List.of());
         idleTicks = 0;
+        refused = false;
     }
 }

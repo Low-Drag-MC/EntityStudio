@@ -163,6 +163,21 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
     }
 
+    /**
+     * How many of its bones are bound to objects right now — what a debugger compares with the skeleton's
+     * joint count: a bone that found no object is a part of the body that will not move, and nothing else
+     * says so.
+     */
+    public int boundBoneCount() {
+        int bound = 0;
+        for (ESObject bone : driven) {
+            if (bone != null) {
+                bound++;
+            }
+        }
+        return bound;
+    }
+
     /** Hands the bones back their own transforms — what "nothing is animating this" looks like. */
     protected void releaseBones() {
         for (ESObject bone : driven) {

@@ -68,7 +68,7 @@ public final class JavaBlueprintGameTest {
     }
 
     private static AnimBlueprintSource blendSource() {
-        return (debugInfo, override) -> blendGraph(override);
+        return override -> blendGraph(override);
     }
 
     /** Swaps a fixture component off its live IR and onto a Java blueprint. */
@@ -147,7 +147,7 @@ public final class JavaBlueprintGameTest {
 
     /** {@code SequencePlayer(clip) → Output} — two of these differ only in the clip they name. */
     private static AnimBlueprintSource singleClipSource(String clip) {
-        return (debugInfo, override) -> {
+        return override -> {
             AnimGraphBuilder builder = new AnimGraphBuilder();
             if (override != null) {
                 builder.rootMotionMode(override);
@@ -268,7 +268,7 @@ public final class JavaBlueprintGameTest {
         // update produced rather than one the test wrote
         useJava(abp, new AnimBlueprintSource() {
             @Override
-            public CompiledAnimGraph compile(boolean debugInfo, @Nullable RootMotionMode override) {
+            public CompiledAnimGraph compile(@Nullable RootMotionMode override) {
                 return blendGraph(override);
             }
 
@@ -306,7 +306,7 @@ public final class JavaBlueprintGameTest {
         assertTrue(helper, "the fixture resolved first", abp != null);
 
         abp.setPreviewInPlace(true);   // what the viewport's Process Root Motion toggle drives
-        useJava(abp, (debugInfo, override) -> {
+        useJava(abp, override -> {
             seen[0] = override;
             return blendGraph(override);
         });

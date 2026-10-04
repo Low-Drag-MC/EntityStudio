@@ -11,17 +11,26 @@ public final class CompiledState {
     final AnimNode poseRoot;
     final CompiledTransition[] transitions;
     final PhasedPlayer[] players;
+    /** The editor state node it was compiled from — what a debugger matches a state box by — or null. */
+    @org.jetbrains.annotations.Nullable
+    final java.util.UUID uid;
 
     public CompiledState(String name, AnimNode poseRoot, CompiledTransition[] transitions,
-                         PhasedPlayer[] players) {
+                         PhasedPlayer[] players, @org.jetbrains.annotations.Nullable java.util.UUID uid) {
         this.name = name;
         this.poseRoot = poseRoot;
         this.transitions = transitions.clone();
         this.players = players.clone();
+        this.uid = uid;
     }
 
     public String name() {
         return name;
+    }
+
+    @org.jetbrains.annotations.Nullable
+    public java.util.UUID uid() {
+        return uid;
     }
 
     public AnimNode poseRoot() {

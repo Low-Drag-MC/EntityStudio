@@ -37,8 +37,8 @@ import java.util.List;
  * making this one writable would mean a permission model, a rollback story and an argument with
  * prediction — for a window whose job is to answer "why is this number 17".
  *
- * <p>Which body it is of is not here: it travels in the envelope every category's reading shares
- * ({@code DebugReading}).
+ * <p>Which component it is of is not here: it travels in the envelope every reading of one component
+ * shares ({@code DebugReadings}).
  *
  * @param attributes every attribute, with what is acting on it
  * @param effects    every active effect

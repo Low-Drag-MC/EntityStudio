@@ -68,13 +68,30 @@ public final class DebugNames {
         return prefab == null ? mountId : mountId + " · " + prefab;
     }
 
-    /** The prefab {@code object} is the root of a nested copy of, or null — never throws, it is a label. */
+    /**
+     * The prefab {@code object} is the root of a nested copy of, or null — never throws, it is a label.
+     *
+     * <p>⚠️ Kept per object: the answer is a library lookup and a search of the template, and a path is
+     * written every frame {@code F3 + E} draws and every tick a tab shows. An object's answer cannot change
+     * while it lives (a rebuilt mount is new objects); weakly, so a dropped tree goes.
+     *
+     * <p>Only the <b>outermost</b> nested copy is named: a prefab nested inside a nested prefab is marked
+     * on the template by a step of its outer occurrence's link ({@code PrefabLink.inner}), which this does
+     * not unpick.
+     */
     @Nullable
     public static ResourceLocation nestedPrefab(ESObject object) {
+        return NESTED.computeIfAbsent(object, DebugNames::lookUpNested).orElse(null);
+    }
+
+    private static final java.util.Map<ESObject, java.util.Optional<ResourceLocation>> NESTED =
+            new java.util.WeakHashMap<>();
+
+    private static java.util.Optional<ResourceLocation> lookUpNested(ESObject object) {
         try {
-            return PrefabUtility.nestedPrefabOf(object);
+            return java.util.Optional.ofNullable(PrefabUtility.nestedPrefabOf(object));
         } catch (RuntimeException e) {
-            return null;
+            return java.util.Optional.empty();
         }
     }
 }

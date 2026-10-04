@@ -61,8 +61,12 @@ public final class DebugPayloads {
         }
     }
 
-    /** <b>"Here they are"</b> — every component a client watches, read in the same tick. */
-    public record Readings(List<DebugReadings> readings) implements CustomPacketPayload {
+    /**
+     * <b>"Here they are"</b> — every component a client watches, read in the same tick — or <b>"no"</b>:
+     * {@code refused} is the server declining the subscription (see {@code DebugNetwork}), so a surface can
+     * say so instead of waiting for readings that will never come.
+     */
+    public record Readings(List<DebugReadings> readings, boolean refused) implements CustomPacketPayload {
 
         public static final Type<Readings> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "debug_readings"));
@@ -70,7 +74,12 @@ public final class DebugPayloads {
         public static final StreamCodec<RegistryFriendlyByteBuf, Readings> STREAM_CODEC =
                 StreamCodec.composite(
                         DebugReadings.STREAM_CODEC.apply(ByteBufCodecs.list(MAX_WATCHED)), Readings::readings,
+                        ByteBufCodecs.BOOL, Readings::refused,
                         Readings::new);
+
+        public static Readings refusal() {
+            return new Readings(List.of(), true);
+        }
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

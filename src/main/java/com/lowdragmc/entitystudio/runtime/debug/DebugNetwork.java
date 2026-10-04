@@ -47,6 +47,8 @@ public final class DebugNetwork {
 
     /** Who is watching what. Empty almost always; this costs nothing when nobody is debugging. */
     private static final Map<UUID, List<ComponentAddress>> WATCHERS = new LinkedHashMap<>();
+    /** Who has been told in chat that they may not debug here, so they are told once. */
+    private static final java.util.Set<UUID> TOLD = new java.util.HashSet<>();
 
     private DebugNetwork() {
     }
@@ -70,9 +72,14 @@ public final class DebugNetwork {
         }
         if (!mayDebug(asker)) {
             // ⚠️ Said to them, not swallowed: somebody who opened the debugger and got an empty
-            // window deserves to know it was refused rather than broken.
-            asker.sendSystemMessage(Component.literal(
-                    "[es] the debugger needs a singleplayer world or operator permission"));
+            // window deserves to know it was refused rather than broken. The panels are told every time
+            // (they would otherwise wait for ever); the chat once a session — the subscription changes
+            // whenever F3+E's crosshair moves, and a line per change is spam.
+            if (TOLD.add(asker.getUUID())) {
+                asker.sendSystemMessage(Component.literal(
+                        "[es] the debugger needs a singleplayer world or operator permission"));
+            }
+            ESPackets.sendTo(asker, DebugPayloads.Readings.refusal());
             WATCHERS.remove(asker.getUUID());
             return;
         }
@@ -105,7 +112,7 @@ public final class DebugNetwork {
                 (gone == null ? gone = new ArrayList<>() : gone).add(entry.getKey());
                 continue;
             }
-            ESPackets.sendTo(asker, new DebugPayloads.Readings(read(asker.level(), entry.getValue())));
+            ESPackets.sendTo(asker, new DebugPayloads.Readings(read(asker.level(), entry.getValue()), false));
         }
         if (gone != null) {
             gone.forEach(WATCHERS::remove);
@@ -136,6 +143,7 @@ public final class DebugNetwork {
 
     public static void forget(UUID player) {
         WATCHERS.remove(player);
+        TOLD.remove(player);
     }
 
     /** For a test: how many players are subscribed right now. */
@@ -151,5 +159,6 @@ public final class DebugNetwork {
     /** For a test, and for a server shutting a world down. */
     public static void clearForTests() {
         WATCHERS.clear();
+        TOLD.clear();
     }
 }
