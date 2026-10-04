@@ -7,12 +7,13 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
  * The window puts it under a foldable title (the debugger's {@link ComponentDebugger#titleKey}), base
  * class's section first.
  *
- * <p>Lifecycle: built when the tab is — <b>cheaply</b>: a tab is built behind others as often as in
- * front, and following the crosshair across a crowd builds and drops tabs by the dozen, so anything
- * heavy waits for {@link #onShown}. Then {@link #update} on the window's tick while it is in sight,
- * {@link #onHidden} when it goes out of sight (stop anything that costs while nobody looks),
- * {@link #retarget} when the tab moves to the same place on another body, {@link #dispose} when it goes.
- * In sight = its tab in front, its own foldout open and the window not minimised.
+ * <p>Lifecycle: built when its tab is opened — <b>cheaply</b>, as a tab may be opened behind others and a
+ * section folded away, so anything heavy waits for {@link #onShown}. Then {@link #update} on the window's tick
+ * while it is in sight, {@link #onHidden} when it goes out of sight (stop anything that costs while nobody
+ * looks), {@link #dispose} when it goes — the tab closed, by hand or because its component is gone. In sight =
+ * its tab in front, its own foldout open and the window not minimised. A section is for one component: when
+ * that is replaced at the same place — its mount rebuilt (the prefab saved), its body replaced under its id (a
+ * respawn) — the section is disposed and built again against the new one.
  *
  * <p>Every call is guarded by the tab: a section that throws is replaced by a line saying so — and is let
  * go of as if the tab had closed ({@link #onHidden} if it was in sight, then {@link #dispose}) — and the
@@ -50,17 +51,6 @@ public interface DebugSection {
      * go of anything that costs while unseen.
      */
     default void onHidden() {
-    }
-
-    /**
-     * The tab now shows the same place on another body (a debugger following the crosshair from one
-     * pig to the next). The {@link DebugContext} is already pointing at the new one. Possibly while
-     * hidden — so carry the change over, but do not start anything that costs.
-     *
-     * @return true when it carried on in place; false to be rebuilt
-     */
-    default boolean retarget() {
-        return false;
     }
 
     /** It is going: undo anything it switched on. */

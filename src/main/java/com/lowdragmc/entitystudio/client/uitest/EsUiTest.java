@@ -2,6 +2,10 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
+import com.lowdragmc.entitystudio.client.debug.DebugHierarchyNode;
+import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -886,6 +890,39 @@ public final class EsUiTest {
             total += countComponents(child);
         }
         return total;
+    }
+
+    // ---- the debugger window ----
+
+    /**
+     * Opens a component's tab in the (first) debugger window as an author does: unfolds the Hierarchy down to
+     * its row and double-clicks it — a real double-click, pressed and released twice into the window.
+     */
+    public static void openInDebugger(ScenarioBuilder s, String what, Function<TestContext, ESComponent> component) {
+        s.step("unfold the Hierarchy down to " + what, ctx -> {
+            DebugHierarchyNode row = DebugHierarchyNode.of(component.apply(ctx));
+            ctx.require(what + " has a row", row != null);
+            DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
+            window.refreshForTests();
+            window.hierarchyForTests().expandNodeAlongPath(row);
+        });
+        s.timeoutMs(3_000).waitUntil(what + "'s row is drawn", ctx -> {
+            DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
+            window.refreshForTests();
+            UIElement drawn = window.rowForTests(DebugHierarchyNode.of(component.apply(ctx)));
+            return drawn != null && drawn.isDisplayed() && drawn.getSizeHeight() > 0;
+        });
+        s.step("double-click " + what, ctx -> {
+            DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
+            UIElement drawn = window.rowForTests(DebugHierarchyNode.of(component.apply(ctx)));
+            ctx.input(window).moveTo(drawn).mouseDown(0).mouseUp(0).mouseDown(0).mouseUp(0);
+        });
+        s.timeoutMs(3_000).waitUntil(what + "'s tab opened, in front", ctx -> {
+            DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
+            window.refreshForTests();
+            ComponentAddress address = ComponentAddress.of(component.apply(ctx));
+            return window.isOpenForTests(address) && window.isShowingForTests(address);
+        });
     }
 
     // ---- the world ----

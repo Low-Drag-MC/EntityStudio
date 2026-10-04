@@ -55,12 +55,6 @@ public final class LinesSection<C> implements DebugSection {
         rows.show(lines);
     }
 
-    @Override
-    public boolean retarget() {
-        // nothing of its own to carry over — the next update reads the new body
-        return true;
-    }
-
     /** The text it shows, one line to a line — for a test. */
     public String textForTests() {
         return rows.text();

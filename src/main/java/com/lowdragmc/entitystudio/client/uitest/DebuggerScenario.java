@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.DebugNames;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -28,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -76,6 +78,14 @@ public class DebuggerScenario implements UIScenario {
     private static final String PREFAB = "es.debug.prefab";
     private static final String WINDOW_OPENED = "es.debug.window_opened";
     private static final String TAB_BEFORE = "es.debug.tab_before";
+    private static final String TABS_BEFORE = "es.debug.tabs_before";
+    private static final String SECTIONS_BEFORE = "es.debug.sections_before";
+    private static final String SYSTEM_BEFORE = "es.debug.system_before";
+    private static final String PIG_SYSTEM = "es.debug.pig_system";
+    private static final String WINGS_TABS = "es.debug.wings_tabs";
+    private static final String ROW_BEFORE = "es.debug.row_before";
+    private static final String WINGS_ROW = "es.debug.wings_row";
+    private static final String PIG_TICK = "es.debug.pig_tick";
     private static final String BUFF = "estest:debug_scenario_buff";
     private static final String BURNING = "state.burning";
     private static final String BODY = "body";
@@ -357,8 +367,9 @@ public class DebuggerScenario implements UIScenario {
     }
 
     /**
-     * <b>The debugger in a window of its own</b> — the Hierarchy, a tab per component, sections by
-     * class, picking, and moving to another body.
+     * <b>The debugger in a window of its own</b> — the Hierarchy, a tab per component opened from it by a
+     * double-click, sections by class, tabs of two bodies side by side, and tabs closing: by their ×, and by
+     * themselves when what they show is gone — but not while their prefab is merely being rebuilt.
      *
      * <p>⚠️⚠️ Headless is the case the suite runs in, and the window is redrawn by hand each poll:
      * {@code ModularUIWindow} ticks its UI while rendering, and a headless run never presents a second
@@ -374,40 +385,18 @@ public class DebuggerScenario implements UIScenario {
             ctx.log("opened=" + opened + " windows=" + DebuggerWindow.openDebuggers().size());
             return opened && DebuggerWindow.openDebuggers().size() == 1;
         });
-        s.check("with a title bar carrying follow, the pin, maximise and close", ctx -> {
+        s.check("with a title bar carrying the pin, maximise and close", ctx -> {
             String bar = window().titleBarForTests();
             ctx.log("title bar: " + bar);
-            return bar.equals("attached toggles=2 buttons=2");
+            return bar.equals("attached toggles=1 buttons=2");
         });
-
-        s.timeoutMs(10_000).waitUntil("following the crosshair at nothing, it shows you: a tab per component", ctx -> {
-            DebuggerWindow window = window();
-            window.refreshForTests();
-            ctx.log("target " + window.targetForTests() + " tabs " + window.tabsForTests());
-            return window.targetForTests() == ctx.mc().player.getId() && tabsAreYourComponents(ctx);
-        });
-        s.check("⭐ each tab names its component, and where it sits when another tab would say the same", ctx -> {
-            // the body and the wings carry the same prefab: every component has a twin on the other mount, so
-            // every title says its mount — and no two say the same
-            List<String> tabs = window().tabsForTests();
-            ctx.log(String.join("\n", tabs));
-            long body = tabs.stream().filter(tab -> tab.contains(" · " + BODY)).count();
-            long wings = tabs.stream().filter(tab -> tab.contains(" · " + WINGS)).count();
-            return body >= 2 && body == wings && body + wings == tabs.size()
-                    && tabs.stream().distinct().count() == tabs.size()
-                    && tabs.contains("Ability System · " + BODY) && tabs.contains("Ability System · " + WINGS);
-        });
-        s.check("⭐ a character mover's tab is the mover's section and then its own, base first", ctx -> {
-            MovementComponent mover = clientMover(ctx, BODY);
-            List<String> titles = window().sectionTitlesForTests(BODY, mover.id());
-            ctx.log("sections: " + titles);
-            return titles.equals(List.of("es.debugger.section.mover", "es.debugger.section.character_mover"));
-        });
-        s.check("and an ability system's tab is its one section", ctx -> {
-            AbilitySystemComponent system = clientSystem(ctx, BODY);
-            List<String> titles = window().sectionTitlesForTests(BODY, system.id());
-            ctx.log("sections: " + titles);
-            return titles.equals(List.of("es.debugger.section.ability_system"));
+        // ⚠️ asked of the server's own table as well: a window that opened a tab per component it could see was
+        // the version before this one, and every one of them was a subscription
+        s.check("⭐ no tab open until one is asked for: it says how, and asks the server for nothing", ctx -> {
+            window().refreshForTests();
+            var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
+            ctx.log("tabs " + window().tabsForTests() + " watched " + watched);
+            return window().tabsForTests().isEmpty() && window().showsHintForTests() && watched.isEmpty();
         });
         // ⚠️ On the rows DRAWN, not on the model: the first version of this check asked
         // DebugHierarchyNode for its children and passed while the TreeList showed a list frozen at
@@ -430,74 +419,215 @@ public class DebuggerScenario implements UIScenario {
             return mounts.equals(List.of(BODY, WINGS));
         });
 
-        s.step("show the body's ability system", ctx -> {
-            AbilitySystemComponent system = clientSystem(ctx, BODY);
-            window().showForTests(BODY, system.id());
-        });
+        // ---- opening tabs, by double-clicking the Hierarchy ------------------------------------------
+        EsUiTest.openInDebugger(s, "the body's ability system", ctx -> clientSystem(ctx, BODY));
         s.timeoutMs(20_000).waitUntil("its tab shows the effect, the modifier and the tag", ctx -> {
-            AbilitySystemComponent system = clientSystem(ctx, BODY);
             window().refreshForTests();
-            String text = window().tabTextForTests(BODY, system.id());
+            String text = window().tabTextForTests(at(ctx, BODY, AbilitySystemComponent.class));
             return text.contains("debug_scenario_buff") && text.contains("es:max_health")
                     && text.contains(BURNING) && text.contains("server reading");
         });
-        // ⚠️ asked of the server's own table: "only what shows costs" was claimed and never checked there
-        s.timeoutMs(5_000).waitUntil("⭐ the server is asked for the tab in front only — the three behind ask nothing",
-                ctx -> {
-                    var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
-                    ctx.log("watched " + watched);
-                    return watched.equals(List.of(ComponentAddress.of(clientSystem(ctx, BODY))));
-                });
+        s.timeoutMs(5_000).waitUntil("⭐ and the server is asked for that one component", ctx -> {
+            var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
+            ctx.log("watched " + watched);
+            return watched.equals(List.of(at(ctx, BODY, AbilitySystemComponent.class)));
+        });
+        s.check("an ability system's tab is its one section", ctx -> {
+            List<String> titles = window().sectionTitlesForTests(at(ctx, BODY, AbilitySystemComponent.class));
+            ctx.log("sections: " + titles);
+            return titles.equals(List.of("es.debugger.section.ability_system"));
+        });
         s.settleMs(300).screenshotSurface("40_window_ability_system", ctx -> window().surface());
         s.check("⭐ its lines are inside their foldout, and scroll when they are taller than the tab", ctx -> {
-            List<String> problems = window().layoutProblemsForTests(BODY, clientSystem(ctx, BODY).id());
+            List<String> problems = window().layoutProblemsForTests(at(ctx, BODY, AbilitySystemComponent.class));
             ctx.log("problems " + problems);
             return problems.isEmpty();
         });
-        s.step("show the body's character mover", ctx -> window().showForTests(BODY, clientMover(ctx, BODY).id()));
+
+        EsUiTest.openInDebugger(s, "the body's character mover", ctx -> clientMover(ctx, BODY));
         s.timeoutMs(20_000).waitUntil("its tab has the mover's lines and the character's", ctx -> {
             window().refreshForTests();
-            String text = window().tabTextForTests(BODY, clientMover(ctx, BODY).id());
+            String text = window().tabTextForTests(at(ctx, BODY, MovementComponent.class));
             return text.contains("Mode  ") && text.contains("jump ");
+        });
+        s.check("⭐ a character mover's tab is the mover's section and then its own, base first", ctx -> {
+            List<String> titles = window().sectionTitlesForTests(at(ctx, BODY, MovementComponent.class));
+            ctx.log("sections: " + titles);
+            return titles.equals(List.of("es.debugger.section.mover", "es.debugger.section.character_mover"));
+        });
+        // ⚠️ asked of the server's own table: "only what shows costs" was claimed and never checked there
+        s.timeoutMs(5_000).waitUntil("⭐ only the mover is asked for now — the ability system's tab is behind it", ctx -> {
+            var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
+            ctx.log("watched " + watched);
+            return watched.equals(List.of(at(ctx, BODY, MovementComponent.class)));
         });
         s.settleMs(300).screenshotSurface("41_window_character_mover", ctx -> window().surface());
         s.check("⭐ the mover's foldout and then the character's, one under the other, neither drawn over the other",
                 ctx -> {
-                    List<String> problems = window().layoutProblemsForTests(BODY, clientMover(ctx, BODY).id());
+                    List<String> problems = window().layoutProblemsForTests(at(ctx, BODY, MovementComponent.class));
                     ctx.log("problems " + problems);
                     return problems.isEmpty();
                 });
-        s.check("⭐ every tab on you, brought forward in turn, has sections that built and said something", ctx -> {
-            StringBuilder bad = new StringBuilder();
-            for (ESComponent component : DebugHierarchyNode.debuggableComponents(ctx.mc().player)) {
-                ComponentAddress at = ComponentAddress.of(component);
-                window().showForTests(at.mountId(), at.component());
-                String text = window().tabTextForTests(at.mountId(), at.component());
-                if (text.contains("failed to") || text.contains("could not")) {
-                    bad.append(component.getClass().getSimpleName()).append(":\n").append(text).append('\n');
-                }
-            }
-            ctx.log(bad.isEmpty() ? "all fine" : bad.toString());
-            return bad.isEmpty();
+        s.check("two tabs, each named by its component alone — no other tab says the same", ctx -> {
+            List<String> tabs = window().tabsForTests();
+            ctx.log("tabs " + tabs);
+            return tabs.equals(List.of("Ability System", DebugNames.component(clientMover(ctx, BODY))));
         });
 
-        s.step("pick the wings' ability system in the Hierarchy", ctx -> {
-            DebugHierarchyNode row = find(DebugHierarchyNode.root().entity(ctx.mc().player.getId()),
-                    clientSystem(ctx, WINGS));
-            ctx.log("row " + row);
-            window().pickForTests(row);
-        });
-        s.check("picking brings its tab forward", ctx -> {
-            AbilitySystemComponent wings = clientSystem(ctx, WINGS);
-            AbilitySystemComponent body = clientSystem(ctx, BODY);
-            return window().isShowingForTests(WINGS, wings.id()) && !window().isShowingForTests(BODY, body.id());
+        EsUiTest.openInDebugger(s, "the wings' ability system", ctx -> clientSystem(ctx, WINGS));
+        s.check("⭐ a third tab beside them, and the two ability systems' now say which mount each is on", ctx -> {
+            List<String> tabs = window().tabsForTests();
+            ctx.log("tabs " + tabs);
+            return tabs.equals(List.of("Ability System · " + BODY, DebugNames.component(clientMover(ctx, BODY)),
+                    "Ability System · " + WINGS));
         });
         s.timeoutMs(20_000).waitUntil("and it shows the wings' own reading — no effect on it", ctx -> {
-            AbilitySystemComponent wings = clientSystem(ctx, WINGS);
             window().refreshForTests();
-            String text = window().tabTextForTests(WINGS, wings.id());
+            String text = window().tabTextForTests(at(ctx, WINGS, AbilitySystemComponent.class));
             ctx.log(text);
             return text.contains("server reading") && !text.contains("debug_scenario_buff");
+        });
+        EsUiTest.openInDebugger(s, "the body's ability system again", ctx -> clientSystem(ctx, BODY));
+        // ⚠️ counted off the panes as well: the window keeps its tabs by component, so a second one opened over the
+        // first would replace it there — and stay docked, never let go of — while the window's own count said 3
+        s.check("⭐ double-clicking one already open brings it forward rather than opening it twice", ctx -> {
+            ctx.log("tabs " + window().tabsForTests() + ", docked " + window().dockedTabsForTests());
+            return window().tabsForTests().size() == 3 && window().dockedTabsForTests() == 3
+                    && !window().isShowingForTests(at(ctx, WINGS, AbilitySystemComponent.class));
+        });
+
+        // ---- closing one by hand -------------------------------------------------------------------
+        s.step("press the × on the wings' ability system's tab", ctx -> {
+            UIElement close = window().closeButtonForTests(at(ctx, WINGS, AbilitySystemComponent.class));
+            ctx.require("its tab has a ×", close != null && close.isDisplayed());
+            ctx.input(window()).moveTo(close).mouseDown(0).mouseUp(0);
+        });
+        s.check("⭐ its tab is gone — no \"close this view?\" — and the body's is called just that again", ctx -> {
+            window().refreshForTests();
+            List<String> tabs = window().tabsForTests();
+            ctx.log("tabs " + tabs);
+            return !window().isOpenForTests(at(ctx, WINGS, AbilitySystemComponent.class))
+                    && tabs.equals(List.of("Ability System", DebugNames.component(clientMover(ctx, BODY))));
+        });
+
+        // ⚠️ the reading of the live game itself, each debugger's in turn: the debuggers' own tests feed them
+        // made-up records, and a throw in how one reads its component would show only here
+        s.step("open every component on you that has a debugger", ctx -> {
+            for (ESComponent component : DebugHierarchyNode.debuggableComponents(ctx.mc().player)) {
+                window().openForTests(component);
+            }
+        });
+        // ⚠️ waited for: a tab just opened on a component the server reads says nothing until its first reading
+        // comes. Each poll brings every tab forward in turn, and what one tick asked for is one subscription, so
+        // the server is asked for all of them
+        s.timeoutMs(20_000).waitUntil("⭐ every one, brought forward in turn, has sections that built and said "
+                + "something — and no two of their tabs say the same", ctx -> {
+            StringBuilder bad = new StringBuilder();
+            List<ESComponent> yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player);
+            for (ESComponent component : yours) {
+                ComponentAddress at = ComponentAddress.of(component);
+                window().showForTests(at);
+                String text = window().tabTextForTests(at);
+                // its header is two lines — where and the server's state; anything said is below them
+                boolean said = text.strip().split("\n").length > 2;
+                String hidden = window().notShowingBecauseForTests(at);
+                if (!hidden.isEmpty() || !said || text.contains("failed to") || text.contains("could not")) {
+                    bad.append(component.getClass().getSimpleName()).append(hidden.isEmpty() ? "" : " (" + hidden + ")")
+                            .append(":\n").append(text).append('\n');
+                }
+            }
+            List<String> tabs = window().tabsForTests();
+            ctx.log(String.join("\n", tabs) + (bad.isEmpty() ? "" : "\nbad:\n" + bad));
+            return bad.isEmpty() && yours.size() >= 4 && tabs.size() == yours.size()
+                    && window().dockedTabsForTests() == yours.size() && tabs.stream().distinct().count() == tabs.size();
+        });
+
+        // ---- the prefab saved in the editor: every tree dropped, and built again on the next tick ----
+        s.step("remember the body's ability system, its tab, that tab's sections and every tab open", ctx -> {
+            ComponentAddress at = at(ctx, BODY, AbilitySystemComponent.class);
+            window().showForTests(at);
+            ctx.put(SYSTEM_BEFORE, clientSystem(ctx, BODY));
+            ctx.put(TAB_BEFORE, window().tabIdentityForTests(at));
+            ctx.put(SECTIONS_BEFORE, List.copyOf(window().sectionsForTests(at)));
+            ctx.put(TABS_BEFORE, window().tabsForTests());
+        });
+        // ⚠️ and the window ticked in the gap, before the next game tick builds them: the first version of closing
+        // a tab whose component is gone closed every tab on every save, and the Hierarchy, finding nothing under
+        // the body, dropped its rows — and with them which were unfolded, so it folded shut on every save
+        s.step("⭐ reload this client's prefabs, as saving one in the editor does, and tick the window before "
+                + "they are built again", ctx -> {
+            DebugHierarchyNode row = DebugHierarchyNode.of(clientSystem(ctx, BODY));
+            ctx.put(ROW_BEFORE, row);
+            // a frame of the window as it is before the save, as there always is one in play
+            window().getModularUI().tick();
+            ctx.require("the body's ability system's row is drawn", window().showsRowForTests(row));
+            ESLevelRuntime.reloadPrefabs(ctx.mc().level);
+            ctx.require("the trees are down", clientSystem(ctx, BODY) == null);
+            // the window's own tick, a fresh read of the Hierarchy, and the titles rewritten — all inside the gap
+            DebugHierarchyNode.nextPeriodForTests();
+            window().getModularUI().tick();
+            window().relabelForTests();
+            ctx.log("tabs " + window().tabsForTests());
+            ctx.require("not one tab closed or renamed while they are",
+                    window().tabsForTests().equals(ctx.get(TABS_BEFORE)));
+            ctx.require("the Hierarchy says what is there: no rows under the body while it has no trees",
+                    !window().showsRowForTests(row));
+        });
+        s.timeoutMs(10_000).waitUntil("this client built the body again — a new ability system at the same place",
+                ctx -> {
+                    AbilitySystemComponent now = clientSystem(ctx, BODY);
+                    return now != null && now != ctx.get(SYSTEM_BEFORE);
+                });
+        s.timeoutMs(5_000).waitUntil("⭐ and the Hierarchy unfolded itself back down to its row, as it was", ctx -> {
+            window().getModularUI().tick();
+            DebugHierarchyNode row = ctx.get(ROW_BEFORE);
+            return window().showsRowForTests(row) && window().hierarchyForTests().isNodeExpanded(row.getParent());
+        });
+        s.check("⭐ the same tab, still open, its sections built again against the new one", ctx -> {
+            window().refreshForTests();
+            ComponentAddress at = at(ctx, BODY, AbilitySystemComponent.class);
+            List<DebugSection> before = ctx.get(SECTIONS_BEFORE);
+            List<DebugSection> now = window().sectionsForTests(at);
+            boolean allNew = before.size() == now.size();
+            for (int i = 0; allNew && i < now.size(); i++) {
+                allNew = before.get(i) != now.get(i);
+            }
+            int tab = ctx.get(TAB_BEFORE);
+            ctx.log("tab " + tab + " -> " + window().tabIdentityForTests(at) + ", sections " + before + " -> " + now
+                    + ", tabs " + window().tabsForTests());
+            return tab == window().tabIdentityForTests(at) && allNew
+                    && window().tabsForTests().equals(ctx.get(TABS_BEFORE));
+        });
+        s.timeoutMs(20_000).waitUntil("and it reads the server's again", ctx -> {
+            window().refreshForTests();
+            String text = window().tabTextForTests(at(ctx, BODY, AbilitySystemComponent.class));
+            return text.contains("server reading") && text.contains("debug_scenario_buff");
+        });
+        // ⚠️ and what is unfolded again is only what went away unfolded: a row folded by hand stays folded
+        s.step("fold the wings' row by its arrow", ctx -> {
+            DebugHierarchyNode wings = mountRow(DebugHierarchyNode.of(clientSystem(ctx, WINGS)));
+            ctx.put(WINGS_ROW, wings);
+            ctx.require("it is unfolded", window().hierarchyForTests().isNodeExpanded(wings));
+            UIElement arrow = window().rowForTests(wings).getChildren().getFirst();
+            ctx.input(window()).moveTo(arrow).mouseDown(0).mouseUp(0);
+        });
+        s.step("a frame of the window", ctx -> window().getModularUI().tick());
+        s.check("it folded", ctx -> !window().hierarchyForTests().isNodeExpanded(ctx.get(WINGS_ROW)));
+        s.step("reload this client's prefabs again, and tick the window before they are built", ctx -> {
+            ESLevelRuntime.reloadPrefabs(ctx.mc().level);
+            DebugHierarchyNode.nextPeriodForTests();
+            window().getModularUI().tick();
+            ctx.require("both rows went away meanwhile", !window().showsRowForTests(ctx.get(ROW_BEFORE))
+                    && !window().showsRowForTests(ctx.get(WINGS_ROW)));
+        });
+        s.timeoutMs(10_000).waitUntil("⭐ built again: the body's rows unfold themselves back, the wings' row folded by "
+                + "hand stays folded", ctx -> {
+            window().getModularUI().tick();
+            DebugHierarchyNode row = ctx.get(ROW_BEFORE);
+            DebugHierarchyNode wings = ctx.get(WINGS_ROW);
+            var tree = window().hierarchyForTests();
+            return window().showsRowForTests(row) && tree.isNodeExpanded(row.getParent())
+                    && window().showsRowForTests(wings) && !tree.isNodeExpanded(wings);
         });
 
         // ---- another body of the same prefab -------------------------------------------------------
@@ -518,53 +648,102 @@ public class DebuggerScenario implements UIScenario {
             window().refreshForTests();
             return window().showsRowForTests(DebugHierarchyNode.root().entity(pig(ctx).getId()));
         });
-        s.step("remember the body mover's tab", ctx -> {
-            MovementComponent mover = clientMover(ctx, BODY);
-            ctx.put(TAB_BEFORE, window().tabIdentityForTests(BODY, mover.id()));
-        });
-        s.step("pick the pig in the Hierarchy", ctx -> window().pickForTests(
-                DebugHierarchyNode.root().entity(pig(ctx).getId())));
-        s.check("⭐ the tabs follow it: its body's components, the wings' tabs gone", ctx -> {
-            DebuggerWindow window = window();
-            window.refreshForTests();
-            ctx.log("target " + window.targetForTests() + " tabs " + window.tabsForTests());
-            // the pig wears the body's prefab and nothing on wings: as many tabs as it has components says the
-            // wings' are gone
-            int pigs = DebugHierarchyNode.debuggableComponents(pig(ctx)).size();
-            return window.targetForTests() == pig(ctx).getId() && pigs >= 2 && window.tabsForTests().size() == pigs
-                    && window.tabsForTests().contains("Ability System");
-        });
-        s.check("and the tab at the same place carried on in place rather than being rebuilt", ctx -> {
-            MovementComponent mover = clientMover(ctx, BODY);
-            int now = window().tabIdentityForTests(BODY, mover.id());
-            Integer before = ctx.get(TAB_BEFORE);
-            ctx.log("before " + before + " now " + now);
-            return before != null && before != 0 && before == now;
-        });
-        s.step("show the pig's ability system", ctx -> {
-            AbilitySystemComponent system = clientSystem(ctx, BODY);
-            window().showForTests(BODY, system.id());
+        EsUiTest.openInDebugger(s, "the pig's ability system", ctx -> onPig(ctx, AbilitySystemComponent.class));
+        s.step("remember which it is", ctx -> ctx.put(PIG_SYSTEM, ComponentAddress.of(onPig(ctx, AbilitySystemComponent.class))));
+        s.check("⭐ tabs of two bodies side by side, and each ability system's says whose it is", ctx -> {
+            List<String> tabs = window().tabsForTests();
+            Entity pig = pig(ctx);
+            Entity you = ctx.mc().player;
+            String yours = "Ability System · " + DebugNames.entity(you) + " #" + you.getId();
+            ctx.log(String.join("\n", tabs));
+            return tabs.contains("Ability System · " + DebugNames.entity(pig) + " #" + pig.getId())
+                    && tabs.contains(yours + " · " + BODY) && tabs.contains(yours + " · " + WINGS);
         });
         s.timeoutMs(20_000).waitUntil("which reads the pig's system — not the player's buff", ctx -> {
-            AbilitySystemComponent system = clientSystem(ctx, BODY);
             window().refreshForTests();
-            String text = window().tabTextForTests(BODY, system.id());
+            String text = window().tabTextForTests(ctx.get(PIG_SYSTEM));
             ctx.log(text);
             return text.contains("server reading") && !text.contains("debug_scenario_buff");
         });
-
-        s.step("follow the crosshair again", ctx -> window().setFollowForTests(true));
-        s.check("looking at nothing, it is back on you with a tab per component", ctx -> {
-            DebuggerWindow window = window();
-            window.refreshForTests();
-            return window.targetForTests() == ctx.mc().player.getId() && tabsAreYourComponents(ctx);
+        s.timeoutMs(5_000).waitUntil("⭐ and only the pig's is asked for — every tab of yours is behind it", ctx -> {
+            var watched = DebugNetwork.watchedBy(ctx.mc().player.getUUID());
+            ctx.log("watched " + watched);
+            return watched.equals(List.of(ctx.<ComponentAddress>get(PIG_SYSTEM)));
         });
+
+        // ---- closing by themselves ------------------------------------------------------------------
+        // a mount that will not build: still on the pig, so not gone at once — but not for ever either
+        s.server("point the pig's body at a prefab nobody has", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es mount @e[type=minecraft:pig,limit=1,sort=nearest] " + BODY + " estest:no_such_prefab replace"));
+        s.timeoutMs(10_000).waitUntil("this client dropped the pig's tree, and has none to build in its place",
+                ctx -> pig(ctx) != null && ESEntityRuntime.instance(pig(ctx), BODY) == null);
+        s.step("note the pig's tick", ctx -> {
+            window().refreshForTests();
+            ctx.put(PIG_TICK, pig(ctx).tickCount);
+        });
+        s.check("⭐ its tab stays meanwhile — the mount is still on the pig — and says why", ctx -> {
+            String text = window().tabTextForTests(ctx.get(PIG_SYSTEM));
+            ctx.log(text);
+            return window().isOpenForTests(ctx.get(PIG_SYSTEM)) && text.contains("being built again");
+        });
+        s.timeoutMs(20_000).waitUntil("⭐ and closes itself once the pig has ticked its hundred without it building",
+                ctx -> {
+                    window().refreshForTests();
+                    return !window().isOpenForTests(ctx.get(PIG_SYSTEM));
+                });
+        // counted in the pig's own ticks, so a paused or frozen game, which builds nothing, does not run it out
+        s.check("not before", ctx -> {
+            int ticks = pig(ctx).tickCount - ctx.<Integer>get(PIG_TICK);
+            ctx.log("closed after " + ticks + " of the pig's ticks");
+            return ticks >= 90;
+        });
+        s.server("and take the pig away", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "kill @e[type=minecraft:pig]"));
+        s.check("and every tab of yours stayed, no longer saying whose", ctx -> {
+            List<String> tabs = window().tabsForTests();
+            ctx.log(String.join("\n", tabs));
+            return tabs.size() == DebugHierarchyNode.debuggableComponents(ctx.mc().player).size()
+                    && tabs.contains("Ability System · " + BODY)
+                    && tabs.stream().noneMatch(tab -> tab.contains(" #" + ctx.mc().player.getId()));
+        });
+        s.step("remember the tabs on the wings", ctx -> {
+            List<ComponentAddress> wings = new ArrayList<>();
+            for (ESComponent component : DebugHierarchyNode.debuggableComponents(ctx.mc().player)) {
+                ComponentAddress at = ComponentAddress.of(component);
+                if (at != null && at.mountId().equals(WINGS)) {
+                    wings.add(at);
+                }
+            }
+            ctx.require("there are some", wings.size() >= 2 && wings.stream().allMatch(window()::isOpenForTests));
+            ctx.put(WINGS_TABS, wings);
+        });
+        s.server("take the wings off", sc -> sc.server().getCommands().performPrefixedCommand(
+                sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
+                "es unmount @s " + WINGS));
+        s.timeoutMs(10_000).waitUntil("⭐ every tab on the wings closed itself once the mount came off — and only those",
+                ctx -> {
+                    window().refreshForTests();
+                    List<ComponentAddress> wings = ctx.get(WINGS_TABS);
+                    int yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player).size();
+                    ctx.log("tabs " + window().tabsForTests() + ", yours " + yours);
+                    return wings.stream().noneMatch(window()::isOpenForTests) && yours >= 2
+                            && window().tabsForTests().size() == yours;
+                });
 
         aSectionThatThrows(s);
 
         s.step("close it", ctx -> DebuggerWindow.closeAll());
         s.settleMs(300);
         s.check("and it is gone", ctx -> DebuggerWindow.openDebuggers().isEmpty());
+        // ⚠️ "no debugger open costs nothing": the window's half is that nothing it started outlives it
+        s.timeoutMs(20_000).waitUntil("⭐ and nothing of it is left running: no subscription on the server, nothing "
+                + "held for its Hierarchy", ctx -> {
+            ctx.log("watchers " + DebugNetwork.watcherCount() + ", rows remembered "
+                    + DebugHierarchyNode.rememberedForTests());
+            return DebugNetwork.watcherCount() == 0 && DebugHierarchyNode.rememberedForTests() == 0;
+        });
     }
 
     /**
@@ -583,7 +762,7 @@ public class DebuggerScenario implements UIScenario {
             DebuggerWindow.closeAll();
             ctx.require("it opened", DebuggerWindow.open());
         });
-        s.step("show the body's ability system", ctx -> window().showForTests(BODY, clientSystem(ctx, BODY).id()));
+        EsUiTest.openInDebugger(s, "the body's ability system", ctx -> clientSystem(ctx, BODY));
         s.timeoutMs(5_000).waitUntil("its section came into sight, threw, and was let go of", ctx -> {
             window().refreshForTests();
             ctx.log("calls " + THROWING_STATE);
@@ -592,9 +771,19 @@ public class DebuggerScenario implements UIScenario {
         s.check("⭐ told it went out of sight before it was disposed, once each", ctx ->
                 THROWING_STATE.equals(List.of("shown", "threw", "hidden", "disposed")));
         s.check("its place says why, and the shipped section above it carries on", ctx -> {
-            String text = window().tabTextForTests(BODY, clientSystem(ctx, BODY).id());
+            String text = window().tabTextForTests(at(ctx, BODY, AbilitySystemComponent.class));
             ctx.log(text);
             return text.contains("this section failed to update") && text.contains("Attributes");
+        });
+        s.step("close the tab with its ×", ctx -> {
+            UIElement close = window().closeButtonForTests(at(ctx, BODY, AbilitySystemComponent.class));
+            ctx.require("its tab has a ×", close != null && close.isDisplayed());
+            ctx.input(window()).moveTo(close).mouseDown(0).mouseUp(0);
+        });
+        s.check("⭐ the last tab gone, its pane says again how to open one", ctx -> {
+            window().refreshForTests();
+            return window().tabsForTests().isEmpty() && window().dockedTabsForTests() == 0
+                    && window().showsHintForTests();
         });
     }
 
@@ -650,18 +839,6 @@ public class DebuggerScenario implements UIScenario {
         return DebuggerWindow.openDebuggers().getFirst();
     }
 
-    /**
-     * A tab for each of your components with a debugger — the body's and the wings' ability system and mover
-     * among them. Counted off the bodies rather than written down: every debugger another component gains
-     * would otherwise be a number to change here.
-     */
-    private static boolean tabsAreYourComponents(TestContext ctx) {
-        int yours = DebugHierarchyNode.debuggableComponents(ctx.mc().player).size();
-        return yours >= 4 && window().tabsForTests().size() == yours
-                && clientComponents(ctx, AbilitySystemComponent.class).size() == 2
-                && clientComponents(ctx, MovementComponent.class).size() == 2;
-    }
-
     /** This client's components of one kind on the player, mount by mount. */
     private static <T extends ESComponent> List<T> clientComponents(TestContext ctx, Class<T> type) {
         List<T> found = new ArrayList<>();
@@ -683,35 +860,39 @@ public class DebuggerScenario implements UIScenario {
         return tree == null ? null : tree.root().getComponentInChildren(type);
     }
 
-    /**
-     * The client's copy of the ability system in the {@link #BODY} mount — of the subject the window is
-     * on: the player, or the pig once it has been picked.
-     */
+    /** This client's copy of the player's ability system on one mount. */
     @Nullable
     private static AbilitySystemComponent clientSystem(TestContext ctx, String mount) {
-        Entity subject = subject(ctx);
-        PrefabInstance tree = subject == null ? null : ESEntityRuntime.instance(subject, mount);
-        return tree == null ? null : tree.root().getComponentInChildren(AbilitySystemComponent.class);
+        return clientOn(ctx, mount, AbilitySystemComponent.class);
     }
 
     @Nullable
     private static MovementComponent clientMover(TestContext ctx, String mount) {
-        Entity subject = subject(ctx);
-        PrefabInstance tree = subject == null ? null : ESEntityRuntime.instance(subject, mount);
-        return tree == null ? null : tree.root().getComponentInChildren(MovementComponent.class);
+        return clientOn(ctx, mount, MovementComponent.class);
     }
 
-    /** Whoever the open window is on, else the player. */
+    /** Where one of the player's components is — what the window's tabs are kept by. */
     @Nullable
-    private static Entity subject(TestContext ctx) {
-        var windows = DebuggerWindow.openDebuggers();
-        if (!windows.isEmpty() && windows.getFirst().targetForTests() != 0 && ctx.mc().level != null) {
-            Entity target = ctx.mc().level.getEntity(windows.getFirst().targetForTests());
-            if (target != null) {
-                return target;
-            }
+    private static ComponentAddress at(TestContext ctx, String mount, Class<? extends ESComponent> type) {
+        ESComponent component = clientOn(ctx, mount, type);
+        return component == null ? null : ComponentAddress.of(component);
+    }
+
+    /** The mount row a Hierarchy row is under. */
+    private static DebugHierarchyNode mountRow(DebugHierarchyNode row) {
+        DebugHierarchyNode at = row;
+        while (at.kind() != DebugHierarchyNode.Kind.MOUNT) {
+            at = at.getParent();
         }
-        return ctx.mc().player;
+        return at;
+    }
+
+    /** This client's copy of one of the pig's components. */
+    @Nullable
+    private static <T extends ESComponent> T onPig(TestContext ctx, Class<T> type) {
+        Entity pig = pig(ctx);
+        PrefabInstance tree = pig == null ? null : ESEntityRuntime.instance(pig, BODY);
+        return tree == null ? null : tree.root().getComponentInChildren(type);
     }
 
     @Nullable
@@ -752,21 +933,6 @@ public class DebuggerScenario implements UIScenario {
         ComponentReport readings = DebugReceiver.latest(ComponentAddress.of(clientOn(ctx, mount,
                 MovementComponent.class)));
         return readings.get(MoverReading.INSTANCE);
-    }
-
-    /** The Hierarchy row of one component, found the way a person would: unfolding from the body. */
-    @Nullable
-    private static DebugHierarchyNode find(DebugHierarchyNode from, @Nullable ESComponent component) {
-        if (from.kind() == DebugHierarchyNode.Kind.COMPONENT) {
-            return from.resolveComponent() == component ? from : null;
-        }
-        for (DebugHierarchyNode child : from.getChildren()) {
-            DebugHierarchyNode found = find(child, component);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
     }
 
     @Nullable

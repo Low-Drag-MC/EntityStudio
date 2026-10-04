@@ -51,8 +51,8 @@ import java.util.UUID;
  * blueprint opened in the debugger window, read only: the pose flowing through the graph, the state
  * machine's states lit with their popups, the crossfades of a jump caught in flight, a player's playhead,
  * the variables' live values beside it — every way of editing the graph tried and refused — and the
- * costs: recording only while the tab is in front, the graphs kept when the tab moves to a second body
- * playing the same blueprint.
+ * costs: recording only while the tab is in front, two bodies' blueprints each in a tab of its own, and a
+ * tab closing itself, recording and all, when its body goes.
  *
  * <p>⚠️ The graph is the blueprint editor's own (the same elements, bound to the body through
  * {@code AnimDebugSource}), so what is asserted here about the live overlays holds for the editor's preview
@@ -75,8 +75,9 @@ public class AbpDebuggerScenario implements UIScenario {
     private static final String NODE_BEFORE = "es.abp_debug.node_before";
     private static final String PLAYHEAD = "es.abp_debug.playhead";
     private static final String FIRST_BODY = "es.abp_debug.first_body";
-    private static final String TAB_BEFORE = "es.abp_debug.tab_before";
-    private static final String DOC_OBJECT = "es.abp_debug.doc_object";
+    private static final String SECOND_ID = "es.abp_debug.second_id";
+    private static final String SECOND_PLACE = "es.abp_debug.second_place";
+    private static final String SECOND_BODY = "es.abp_debug.second_body";
     private static final String OVERLAYS = "es.abp_debug.overlays";
 
     @Override
@@ -98,12 +99,10 @@ public class AbpDebuggerScenario implements UIScenario {
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
-        // ⭐ opened before there is anything here to debug, following nothing: its World row then has no
-        // children, cannot be expanded — and a row never expanded is never re-read, so the body spawned next
-        // never appeared in it. Following nothing, it has no tab either, so it records nothing meanwhile.
-        s.step("open the debugger while nothing here has a debugger, and stop it following", ctx -> {
+        // ⭐ opened before there is anything here to debug: its World row then has no children, cannot be
+        // expanded — and a row never expanded is never re-read, so the body spawned next never appeared in it
+        s.step("open the debugger while nothing here has a debugger", ctx -> {
             ctx.require("it opened", DebuggerWindow.open());
-            window().setFollowForTests(false);
             ctx.require("the World has nothing under it yet", window().hierarchyForTests().getRoot().isLeaf());
         });
         s.teardown("close any debugger", ctx -> DebuggerWindow.closeAll());
@@ -138,7 +137,10 @@ public class AbpDebuggerScenario implements UIScenario {
             ctx.log("instance " + (instance != null) + " state " + (instance == null ? "" : instance.activeStateName()));
             return instance != null && CharacterExample.GROUND.equals(instance.activeStateName());
         });
-        s.check("nothing debugs it yet, so nothing is recorded", ctx -> !blueprint(ctx).instance().isDebugEnabled());
+        s.check("⭐ a body with a blueprint in the Hierarchy, and no tab opened for it: nothing is recorded", ctx -> {
+            window().refreshForTests();
+            return window().tabsForTests().isEmpty() && !blueprint(ctx).instance().isDebugEnabled();
+        });
 
         theOverlay(s);
         theWindow(s);
@@ -150,9 +152,11 @@ public class AbpDebuggerScenario implements UIScenario {
         s.step("close the window", ctx -> DebuggerWindow.closeAll());
         s.settleMs(300);
         s.check("⭐ closing it stops every recording it started", ctx -> {
-            AnimGraphInstance second = blueprint(ctx).instance();
+            AnimGraphInstance now = blueprint(ctx).instance();
             AnimGraphInstance first = ctx.get(FIRST_BODY);
-            return !second.isDebugEnabled() && (first == null || !first.isDebugEnabled());
+            AnimGraphInstance second = ctx.get(SECOND_BODY);
+            return !now.isDebugEnabled() && (first == null || !first.isDebugEnabled())
+                    && (second == null || !second.isDebugEnabled());
         });
     }
 
@@ -229,15 +233,9 @@ public class AbpDebuggerScenario implements UIScenario {
             return row.equals("Rex  #" + body.getId());
         });
         s.step("and take it away again", ctx -> EsUiTest.studioEntity(ctx).setCustomName(null));
-        s.step("pick the character in the Hierarchy", ctx ->
-                window().pickForTests(DebugHierarchyNode.root().entity(EsUiTest.studioEntity(ctx).getId())));
-        s.step("show its blueprint's tab", ctx -> {
-            ComponentAddress at = ComponentAddress.of(blueprint(ctx));
-            window().showForTests(at.mountId(), at.component());
-        });
+        EsUiTest.openInDebugger(s, "the character's blueprint", AbpDebuggerScenario::blueprint);
         s.check("⭐ its tab is the pose source's section and then the blueprint's", ctx -> {
-            ComponentAddress at = ComponentAddress.of(blueprint(ctx));
-            List<String> titles = window().sectionTitlesForTests(at.mountId(), at.component());
+            List<String> titles = window().sectionTitlesForTests(abpPlace(ctx));
             ctx.log("sections " + titles);
             return titles.equals(List.of("es.debugger.section.pose_source",
                     "es.debugger.section.animation_blueprint"));
@@ -273,8 +271,7 @@ public class AbpDebuggerScenario implements UIScenario {
         });
         s.screenshotSurface("10_abp_debugger_anim_graph", ctx -> window().surface());
         s.check("⭐ the pose source's foldout sits above the blueprint's, neither drawn over the other", ctx -> {
-            ComponentAddress at = ComponentAddress.of(blueprint(ctx));
-            List<String> problems = window().layoutProblemsForTests(at.mountId(), at.component());
+            List<String> problems = window().layoutProblemsForTests(abpPlace(ctx));
             ctx.log("problems " + problems);
             return problems.isEmpty();
         });
@@ -297,17 +294,44 @@ public class AbpDebuggerScenario implements UIScenario {
         s.step("and brought back", ctx -> window().refreshForTests());
         s.check("brought back, it records again", ctx -> blueprint(ctx).instance().isDebugEnabled());
         s.step("press the blueprint section's title, folding it", ctx -> ctx.input(window())
-                .moveTo(window().foldoutForTests(abpPlace(ctx).mountId(), abpPlace(ctx).component(),
-                        "es.debugger.section.animation_blueprint")).mouseDown(0));
+                .moveTo(window().foldoutForTests(abpPlace(ctx), "es.debugger.section.animation_blueprint")).mouseDown(0));
         s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
         s.step("a tick", ctx -> window().refreshForTests());
         s.check("⭐ folded away, it stops recording", ctx -> !blueprint(ctx).instance().isDebugEnabled());
         s.step("press it again, unfolding it", ctx -> ctx.input(window())
-                .moveTo(window().foldoutForTests(abpPlace(ctx).mountId(), abpPlace(ctx).component(),
-                        "es.debugger.section.animation_blueprint")).mouseDown(0));
+                .moveTo(window().foldoutForTests(abpPlace(ctx), "es.debugger.section.animation_blueprint")).mouseDown(0));
         s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
         s.step("a tick", ctx -> window().refreshForTests());
         s.check("unfolded, it records again", ctx -> blueprint(ctx).instance().isDebugEnabled());
+        // ⚠️ a pane folded by its own button keeps its selected tab selected — "in front" was all that was asked
+        s.step("press the collapse button of the pane its tab is in", ctx -> {
+            UIElement collapse = window().paneCollapseForTests(abpPlace(ctx));
+            ctx.require("the pane has one", collapse != null && collapse.isDisplayed());
+            ctx.input(window()).moveTo(collapse).mouseDown(0);
+        });
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.step("a tick", ctx -> window().refreshForTests());
+        s.check("⭐ its pane folded away, it stops recording", ctx -> !window().isShowingForTests(abpPlace(ctx))
+                && !blueprint(ctx).instance().isDebugEnabled());
+        // ⚠️ and double-clicking its row while the pane is folded opens the pane: it used to open the tab where
+        // nobody could see it, which looked like a double-click that did nothing
+        EsUiTest.openInDebugger(s, "the character's blueprint, its pane folded", AbpDebuggerScenario::blueprint);
+        s.check("⭐ the pane opened again, and it records again", ctx -> window().isShowingForTests(abpPlace(ctx))
+                && blueprint(ctx).instance().isDebugEnabled());
+        // and the same behind the Hierarchy maximised — the only other pane a double-click can come from
+        s.step("double-click the Hierarchy's tab, maximising it", ctx -> {
+            UIElement header = window().hierarchyHeaderForTests();
+            ctx.require("it has one", header != null);
+            ctx.input(window()).moveTo(header).mouseDown(0).mouseUp(0).mouseDown(0).mouseUp(0);
+        });
+        s.step("a tick", ctx -> window().refreshForTests());
+        s.check("the Hierarchy fills the window: the blueprint's tab is behind it, and records nothing", ctx ->
+                window().hierarchyMaximisedForTests() && !window().isShowingForTests(abpPlace(ctx))
+                        && !blueprint(ctx).instance().isDebugEnabled());
+        EsUiTest.openInDebugger(s, "the character's blueprint, from the maximised Hierarchy", AbpDebuggerScenario::blueprint);
+        s.check("⭐ the Hierarchy was put back beside it, and it records again", ctx ->
+                !window().hierarchyMaximisedForTests() && window().isShowingForTests(abpPlace(ctx))
+                        && blueprint(ctx).instance().isDebugEnabled());
     }
 
     private static ComponentAddress abpPlace(TestContext ctx) {
@@ -571,47 +595,65 @@ public class AbpDebuggerScenario implements UIScenario {
     }
 
     /**
-     * ⭐ What it costs: a tab behind another records nothing, and a tab moved to a second body playing the
-     * same blueprint keeps its graphs and lets go of the first body.
+     * ⭐ What it costs: a tab behind another records nothing — another component's, or another body's blueprint
+     * open beside it — and a tab whose body goes closes itself and stops what it recorded.
      */
     private void hiddenAndMoved(ScenarioBuilder s) {
-        s.step("show the mover's tab instead", ctx -> {
-            MovementComponent mover = (MovementComponent) componentOf(ctx, MovementComponent.class);
-            ComponentAddress at = ComponentAddress.of(mover);
-            window().showForTests(at.mountId(), at.component());
-        });
-        s.check("⭐ the blueprint's tab, now behind, stopped the recording", ctx -> !blueprint(ctx).instance().isDebugEnabled());
-        s.step("and back", ctx -> {
-            ComponentAddress at = ComponentAddress.of(blueprint(ctx));
-            window().showForTests(at.mountId(), at.component());
-        });
+        EsUiTest.openInDebugger(s, "the character's mover", ctx -> componentOf(ctx, MovementComponent.class));
+        s.check("⭐ the blueprint's tab, now behind the mover's, stopped the recording",
+                ctx -> !blueprint(ctx).instance().isDebugEnabled());
+        s.step("bring the blueprint's forward again", ctx -> window().showForTests(abpPlace(ctx)));
         s.check("which starts again", ctx -> blueprint(ctx).instance().isDebugEnabled());
 
-        s.step("remember the first body, its tab and its graphs", ctx -> {
-            ctx.put(FIRST_BODY, blueprint(ctx).instance());
-            ComponentAddress at = ComponentAddress.of(blueprint(ctx));
-            ctx.put(TAB_BEFORE, window().tabIdentityForTests(at.mountId(), at.component()));
-            ctx.put(DOC_OBJECT, section(ctx).documentForTests());
-        });
+        // ⭐ the case asked for by name: two bodies' blueprints, each in a tab of its own
+        s.step("remember the first body's instance", ctx -> ctx.put(FIRST_BODY, blueprint(ctx).instance()));
         s.server("spawn a second one", sc -> sc.server().getCommands().performPrefixedCommand(
                 sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                 "es spawn " + ((CharacterExample.Installed) sc.get(BUILT)).prefabRef()));
         s.timeoutMs(20_000).waitUntil("it reaches this client, playing", ctx -> second(ctx) != null
                 && blueprintOn(second(ctx)) != null && blueprintOn(second(ctx)).instance() != null);
-        s.step("pick it", ctx -> window().pickForTests(DebugHierarchyNode.root().entity(second(ctx).getId())));
-        s.timeoutMs(5_000).waitUntil("⭐ the same tab moved to it, with the same graphs, now on its instance", ctx -> {
+        EsUiTest.openInDebugger(s, "the second character's blueprint", ctx -> blueprintOn(second(ctx)));
+        s.step("remember which it is", ctx -> {
+            ctx.put(SECOND_ID, second(ctx).getId());
+            ctx.put(SECOND_PLACE, ComponentAddress.of(blueprintOn(second(ctx))));
+            ctx.put(SECOND_BODY, blueprintOn(second(ctx)).instance());
+        });
+        s.timeoutMs(10_000).waitUntil("⭐ a tab of its own beside the first's, its graphs open on its own instance", ctx -> {
             window().refreshForTests();
             AnimationBlueprintComponent abp = blueprintOn(second(ctx));
-            ComponentAddress at = ComponentAddress.of(abp);
-            Integer before = ctx.get(TAB_BEFORE);
-            AbpDebugSection section = sectionOf(at);
-            ctx.log("tab " + before + " → " + window().tabIdentityForTests(at.mountId(), at.component())
-                    + " acquired " + (section == null ? null : section.acquiredForTests()));
-            return section != null && before == window().tabIdentityForTests(at.mountId(), at.component())
-                    && section.documentForTests() == ctx.get(DOC_OBJECT)
-                    && section.acquiredForTests() == abp.instance() && abp.instance().isDebugEnabled();
+            AbpDebugSection mine = sectionOf(ctx.get(SECOND_PLACE));
+            AbpDebugSection first = section(ctx);
+            ctx.log("tabs " + window().tabsForTests() + ", acquired " + (mine == null ? null : mine.acquiredForTests()));
+            return mine != null && first != null && mine != first && mine.documentForTests() != null
+                    && mine.acquiredForTests() == abp.instance() && abp.instance().isDebugEnabled();
         });
-        s.check("⭐ and let go of the first body's", ctx -> !((AnimGraphInstance) ctx.get(FIRST_BODY)).isDebugEnabled());
+        s.check("⭐ the two blueprints' tabs say whose each is", ctx -> {
+            List<String> tabs = window().tabsForTests();
+            String name = prefabName(ctx);
+            ctx.log("tabs " + tabs);
+            return tabs.contains("Animation Blueprint · " + name + " #" + EsUiTest.studioEntity(ctx).getId())
+                    && tabs.contains("Animation Blueprint · " + name + " #" + second(ctx).getId());
+        });
+        s.check("⭐ and the first's, behind it, records nothing", ctx -> !((AnimGraphInstance) ctx.get(FIRST_BODY)).isDebugEnabled());
+        s.step("bring the first's forward", ctx -> window().showForTests(abpPlace(ctx)));
+        s.check("which records again, and the second's stops", ctx -> ((AnimGraphInstance) ctx.get(FIRST_BODY)).isDebugEnabled()
+                && !((AnimGraphInstance) ctx.get(SECOND_BODY)).isDebugEnabled());
+        s.step("bring the second's forward", ctx -> window().showForTests(ctx.get(SECOND_PLACE)));
+        s.check("and back", ctx -> ((AnimGraphInstance) ctx.get(SECOND_BODY)).isDebugEnabled());
+
+        s.server("take the second body away", sc -> {
+            var body = sc.level().getEntity((int) sc.get(SECOND_ID));
+            if (body != null) {
+                body.discard();
+            }
+        });
+        s.timeoutMs(10_000).waitUntil("⭐ its tab closed itself once it was gone", ctx -> {
+            window().refreshForTests();
+            ctx.log("tabs " + window().tabsForTests());
+            return !window().isOpenForTests(ctx.get(SECOND_PLACE));
+        });
+        s.check("⭐ letting go of its recording as it went", ctx -> !((AnimGraphInstance) ctx.get(SECOND_BODY)).isDebugEnabled());
+        s.check("and the first's tab is still there", ctx -> window().isOpenForTests(abpPlace(ctx)));
     }
 
     // ------------------------------------------------------------------------------------- helpers
@@ -671,7 +713,7 @@ public class AbpDebuggerScenario implements UIScenario {
 
     @Nullable
     private static AbpDebugSection sectionOf(ComponentAddress at) {
-        for (DebugSection section : window().sectionsForTests(at.mountId(), at.component())) {
+        for (DebugSection section : window().sectionsForTests(at)) {
             if (section instanceof AbpDebugSection abp) {
                 return abp;
             }

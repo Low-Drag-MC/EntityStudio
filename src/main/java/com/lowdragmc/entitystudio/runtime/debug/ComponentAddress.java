@@ -80,9 +80,4 @@ public record ComponentAddress(int entityId, String mountId, UUID object, UUID c
         ESObject owner = root == null ? null : root.findByUuid(object);
         return owner == null ? null : owner.componentById(component);
     }
-
-    /** The same place on another body — what a debugger following the crosshair moves along. */
-    public ComponentAddress onEntity(int otherEntityId) {
-        return otherEntityId == entityId ? this : new ComponentAddress(otherEntityId, mountId, object, component);
-    }
 }

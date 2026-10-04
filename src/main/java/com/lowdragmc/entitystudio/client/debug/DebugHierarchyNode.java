@@ -66,6 +66,30 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         return new DebugHierarchyNode(Kind.ENTITY, this, id, "", null, null);
     }
 
+    /**
+     * The row a component sits on, with every row above it — its body, its mount, each object from the mount's
+     * root down to its own — so the Hierarchy can be unfolded down to it; null for one on no body.
+     */
+    @Nullable
+    public static DebugHierarchyNode of(ESComponent component) {
+        ESObject owner = component.owner();
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        Entity host = tree == null ? null : tree.host();
+        if (host == null) {
+            return null;
+        }
+        DebugHierarchyNode node = root().entity(host.getId());
+        node = new DebugHierarchyNode(Kind.MOUNT, node, host.getId(), owner.mountId(), null, null);
+        List<ESObject> chain = new ArrayList<>();
+        for (ESObject at = owner; at != null; at = at.parent()) {
+            chain.add(at);
+        }
+        for (int i = chain.size() - 1; i >= 0; i--) {
+            node = objectNode(node, chain.get(i));
+        }
+        return new DebugHierarchyNode(Kind.COMPONENT, node, host.getId(), owner.mountId(), owner.uuid(), component.id());
+    }
+
     public Kind kind() {
         return kind;
     }
@@ -143,6 +167,22 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
     private static final Map<DebugHierarchyNode, List<DebugHierarchyNode>> CHILDREN = new HashMap<>();
     private static long childrenTick = Long.MIN_VALUE;
     private static final long CHILDREN_PERIOD_NANOS = 50_000_000L;
+
+    /** Lets the memo go — the last debugger window closed, and nothing will ask it until one opens. */
+    static void forgetAll() {
+        CHILDREN.clear();
+        childrenTick = Long.MIN_VALUE;
+    }
+
+    /** How many rows' children the memo holds — for a test that everything is let go of. */
+    public static int rememberedForTests() {
+        return CHILDREN.size();
+    }
+
+    /** Ends the memo's period now, so the next question is answered afresh — what a twentieth of a second does. */
+    public static void nextPeriodForTests() {
+        childrenTick = Long.MIN_VALUE;
+    }
 
     @Override
     public List<DebugHierarchyNode> getChildren() {

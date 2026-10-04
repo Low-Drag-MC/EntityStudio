@@ -343,21 +343,6 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         document = null;
     }
 
-    /**
-     * The same place on another body. The graphs stay when it plays the same blueprint — the next update,
-     * when the tab shows, binds them to the new body's instance; the old body's is let go of now, since
-     * this may be a tab behind others. A linked layer's instance was the old body's, so that is a rebuild.
-     */
-    @Override
-    public boolean retarget() {
-        AnimationBlueprintComponent component = context.local();
-        if (component == null || !picked.isEmpty() || !Objects.equals(component.blueprintRef(), openedRef)) {
-            return false;
-        }
-        release();
-        return true;
-    }
-
     @Override
     public void dispose() {
         release();

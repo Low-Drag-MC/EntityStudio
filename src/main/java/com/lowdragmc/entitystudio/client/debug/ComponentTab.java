@@ -18,31 +18,24 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * <b>One component's tab</b> in the debugger window: where it is, whether the server has answered, and
- * then every {@link ComponentDebugger} on its class chain, base class first, each under a foldable title —
- * the way Unity's Inspector shows a component whose editor extends another's.
+ * <b>One component's tab</b> in the debugger window — one component on one body, opened from the Hierarchy:
+ * which body and where on it, whether the server has answered, and then every {@link ComponentDebugger} on
+ * its class chain, base class first, each under a foldable title — the way Unity's Inspector shows a
+ * component whose editor extends another's.
  *
  * <p>⚠️ Built once and then <b>updated</b>, not rebuilt: a reading arrives five times a second, and a
- * section may be a whole graph. Following the crosshair to another body of the same prefab
- * {@link #retarget retargets} the tab in place; only a section that cannot carry on is rebuilt.
+ * section may be a whole graph. It asks every tick whether its component is still there ({@link #check}) and
+ * the window closes it when not; the component replaced at the same place (its mount rebuilt, its body
+ * respawned) it follows, rebuilding its sections against the new one.
  *
  * <p>⚠️ <b>Every call into a section is guarded.</b> Sections are other mods' code, and this runs in the
  * window's tick: one that threw used to escape into the window manager, which closes a window after a few
  * failures — every other tab with it. A section that throws is replaced by a line saying why, once.
  */
 final class ComponentTab extends View {
-
-    /** Where a tab sits on a body, whatever body that is — what makes a tab "the same tab" on the next. */
-    record Place(String mountId, UUID object, UUID component) {
-
-        static Place of(ComponentAddress address) {
-            return new Place(address.mountId(), address.object(), address.component());
-        }
-    }
 
     /** One debugger's part of the tab: its foldout, and the section in it (replaced if it fails). */
     private static final class Built {
@@ -61,6 +54,9 @@ final class ComponentTab extends View {
 
     private final DebugContext<ESComponent> context;
     private final Class<?> componentClass;
+    /** What its kind of component is called — fixed by its class, so said while its mount is being rebuilt too. */
+    private final String componentName;
+    private String objectName = "?";
     private final Label where = new Label();
     private final Label status = new Label();
     private String titleText = "";
@@ -77,14 +73,19 @@ final class ComponentTab extends View {
     /** Whether the tab was in front at the last tick — what {@link DebugSection#onShown} is told against. */
     private boolean showing;
 
-    ComponentTab(DebugContext<ESComponent> context) {
+    ComponentTab(DebugContext<ESComponent> context, Runnable onClosed) {
         super("", iconOf(context.local()));
         this.context = context;
         ESComponent local = context.local();
         this.componentClass = local == null ? ESComponent.class : local.getClass();
-        setTitle(local == null ? "?" : DebugNames.component(local));
+        this.componentName = local == null ? "?" : DebugNames.component(local);
+        objectName();
+        setTitle(componentName);
         setDynamicName(() -> title);
         setFloatable(false);
+        // its × closes it; the window lets go of it (onRemove runs before it leaves the pane)
+        setCanRemove(true);
+        setOnRemove(onClosed);
         layout(l -> l.flexDirection(FlexDirection.COLUMN));
 
         where.layout(l -> l.height(DebugLinesView.ROW_HEIGHT).paddingHorizontal(2));
@@ -152,10 +153,29 @@ final class ComponentTab extends View {
         return context.address();
     }
 
+    /** The body it is on — this client's copy, followed onto a replacement under the same id. */
+    Entity entity() {
+        return context.entity();
+    }
+
     /** This client's copy of the component, or null when it is gone. */
     @Nullable
     ESComponent local() {
         return context.local();
+    }
+
+    /** What its kind of component is called. */
+    String componentName() {
+        return componentName;
+    }
+
+    /** What the object it sits on is called — the last name seen, so said while its mount is being rebuilt too. */
+    String objectName() {
+        ESComponent local = context.local();
+        if (local != null && local.owner() != null) {
+            objectName = DebugNames.object(local.owner());
+        }
+        return objectName;
     }
 
     /** What the tab says — the window decides, as only it knows which other tabs would say the same. */
@@ -166,9 +186,69 @@ final class ComponentTab extends View {
         }
     }
 
-    /** Whether this is the tab its container is showing. */
+    /**
+     * Closed at once, without the editor's "close this view?" — a tab here holds nothing that could be lost, and
+     * reopening it is a double-click.
+     */
+    @Override
+    protected void onClose() {
+        closeImmediately();
+    }
+
+    /** Closes it as its × does — what the window does to a tab whose component is gone. */
+    void close() {
+        closeImmediately();
+    }
+
+    /**
+     * Whether its component is still there — asked every tick. Replaced at the same place, the tab follows:
+     * every section is let go of and built again against the new one.
+     *
+     * @return false when it is gone, and the tab should close
+     */
+    boolean check() {
+        return switch (context.hold()) {
+            case SAME, BUILDING -> true;
+            case REBOUND -> {
+                rebuild();
+                yield true;
+            }
+            case GONE -> false;
+        };
+    }
+
+    private void rebuild() {
+        for (Built built : sections) {
+            release(built, built.section);
+            built.section = ComponentDebuggers.createSection(built.debugger, context);
+            place(built);
+            if (built.shown) {
+                run(built, "come forward", built.section::onShown);
+            }
+        }
+        writeHeader();
+    }
+
+    /**
+     * Whether this tab is on screen: the one its pane is showing, and that pane not hidden. ⚠️ Not only "selected":
+     * a pane folded by its collapse button, or hidden behind another pane maximised, keeps its selected tab — which
+     * went on updating, being read by the server and recording a blueprint with nobody able to see it. Both hide by
+     * {@code display: none} somewhere above the tab.
+     *
+     * <p>⚠️ Above it, not the tab itself: {@code isDisplayed} answers from the last layout pass, and a tab selected
+     * this moment is shown from the next one — asked in between, a tab just brought forward read as hidden and was
+     * not updated. Being selected is the tab's own answer; its pane folding or another maximising happened frames ago.
+     */
     boolean isShowing() {
-        return getViewContainer() != null && getViewContainer().isViewSelected(this);
+        if (getViewContainer() == null || !getViewContainer().isViewSelected(this)) {
+            return false;
+        }
+        for (UIElement at = getParent(); at != null; at = at.getParent()) {
+            if (!at.isDisplayed()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -188,10 +268,16 @@ final class ComponentTab extends View {
         }
     }
 
-    /** One tick's worth: ask the server again, say where things stand, bring every section in sight up to date. */
+    /**
+     * One tick's worth: ask the server again, say where things stand, bring every section in sight up to date —
+     * but not while its mount is being built again: there is nothing for them to read until it is.
+     */
     void update() {
         context.want();
         writeHeader();
+        if (context.local() == null) {
+            return;
+        }
         for (Built built : sections) {
             if (built.shown) {
                 run(built, "update", built.section::update);
@@ -201,12 +287,16 @@ final class ComponentTab extends View {
 
     private void writeHeader() {
         ESComponent local = context.local();
+        // without its component only while its mount is being built again: gone, the tab is closed
         DebugLine state = local == null
-                ? new DebugLine("this client has no such component any more", DebugLine.BAD)
+                ? new DebugLine("its mount is being built again on this client…", DebugLine.DIM)
                 : context.serverStateLine();
         String text = state.text();
         int colour = state.colour();
-        String path = local == null ? "" : DebugNames.path(local);
+        // which body as well as where on it: tabs of several bodies are open at once
+        Entity body = context.entity();
+        String path = local == null ? whereText : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP
+                + DebugNames.path(local);
         // ⚠️ written only when they change: setting a label re-lays the tab out, and this runs every tick
         if (!path.equals(whereText)) {
             whereText = path;
@@ -218,30 +308,6 @@ final class ComponentTab extends View {
             status.setValue(Component.literal(text));
             status.textStyle(style -> style.textColor(colour));
         }
-    }
-
-    /**
-     * Moves the tab to the same place on another body.
-     *
-     * @return false when that body has nothing there, and the tab should go
-     */
-    boolean retarget(Entity other) {
-        if (!context.retarget(other)) {
-            return false;
-        }
-        for (Built built : sections) {
-            Boolean carried = guarded(built, "move to another body", () -> built.section.retarget());
-            if (!Boolean.TRUE.equals(carried)) {
-                release(built, built.section);
-                built.section = ComponentDebuggers.createSection(built.debugger, context);
-                place(built);
-                if (built.shown) {
-                    run(built, "come forward", built.section::onShown);
-                }
-            }
-        }
-        writeHeader();
-        return true;
     }
 
     /** Every section let go of — each on its own, so one that fails cannot keep the rest holding on. */
@@ -315,6 +381,22 @@ final class ComponentTab extends View {
     }
 
     // -------------------------------------------------------------------------------- for a test
+
+    /** Why it is not showing — not in a pane, not the pane's selected tab, or what above it is hidden; "" if it is. */
+    String notShowingBecauseForTests() {
+        if (getViewContainer() == null) {
+            return "in no pane";
+        }
+        if (!getViewContainer().isViewSelected(this)) {
+            return "not its pane's selected tab";
+        }
+        for (UIElement at = getParent(); at != null; at = at.getParent()) {
+            if (!at.isDisplayed()) {
+                return "hidden: " + at.getClass().getSimpleName();
+            }
+        }
+        return "";
+    }
 
     /** Each section's title key, in the order shown. */
     List<String> sectionTitlesForTests() {

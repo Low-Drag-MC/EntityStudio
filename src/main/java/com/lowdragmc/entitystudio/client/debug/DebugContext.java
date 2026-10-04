@@ -5,18 +5,22 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>What a {@link ComponentDebugger} is looking at</b>: one component on one body, this client's copy
  * of it, and the newest reading the server took of it.
  *
- * <p>A window's tab keeps one for as long as it is open and {@link #retarget retargets} it when it
- * follows the crosshair to another body; {@code F3 + E} makes one per component per frame. Both are
- * cheap — the client copy is found once and kept while it is still on its tree.
+ * <p>A window's tab keeps one for as long as it is open and asks it every tick whether its component is
+ * still there ({@link #hold}); {@code F3 + E} makes one per component per frame. Both are cheap — the
+ * client copy is found once and kept while it is still on its tree.
  *
  * @param <C> the component class — or interface — the debugger was registered for
  */
@@ -37,9 +41,13 @@ public final class DebugContext<C> {
     }
 
     private Entity entity;
-    private ComponentAddress address;
+    private final ComponentAddress address;
     @Nullable
     private ESComponent local;
+    /** The component {@link #hold} last answered for — what a tab's sections were built against. */
+    private ESComponent held;
+    /** The component's class — what a rebuilt mount or a replacement body has to carry there to be followed. */
+    private final Class<?> componentClass;
     /** Whether any server reading applies — fixed by the component's class. */
     private final boolean asksServer;
 
@@ -47,7 +55,9 @@ public final class DebugContext<C> {
         this.entity = entity;
         this.address = address;
         this.local = local;
-        this.asksServer = !ComponentReadings.forClass(local.getClass()).isEmpty();
+        this.held = local;
+        this.componentClass = local.getClass();
+        this.asksServer = !ComponentReadings.forClass(componentClass).isEmpty();
     }
 
     /**
@@ -169,23 +179,104 @@ public final class DebugContext<C> {
         }
     }
 
+    /** Whether a context still has its component — what an open tab asks every tick. */
+    enum Hold {
+        /** Still the one it was. */
+        SAME,
+        /**
+         * Replaced by another at the same place: its mount was rebuilt (the prefab saved in the editor, a
+         * remount), or its body was replaced under the same id (a respawn, a change of dimension, where the
+         * client makes a new player). What was built against the old one has to be built again.
+         */
+        REBOUND,
+        /**
+         * Not there this moment, but its body still says it carries the mount: the tree is being built again —
+         * see {@link #building}.
+         */
+        BUILDING,
+        /** Gone: the body left, or no longer carries it there. */
+        GONE
+    }
+
     /**
-     * Points it at the same place on another body.
-     *
-     * @return false when that body has no component there, and nothing changed
+     * How many of its body's ticks a mount may be "being built" before it is taken as gone: a reload rebuilds on
+     * the next and a respawned body's mounts arrive within a few, so anything longer is a mount that will not
+     * build. ⚠️ The body's ticks, not the clock's: trees are built in the body's tick, and a paused game or a
+     * frozen one ({@code /tick freeze}) builds nothing however long it waits — every tab closed after five
+     * seconds of it.
      */
-    boolean retarget(Entity other) {
-        if (other == entity) {
-            return true;
+    private static final int BUILDING_GRACE_TICKS = 100;
+    /** The body {@link #hold} has been answering {@link Hold#BUILDING} about, and its tick count then; null if not. */
+    @Nullable
+    private Entity buildingOn;
+    private int buildingSince;
+
+    /**
+     * Whether this still has its component, following it onto a rebuilt mount and its body onto a replacement
+     * under the same id.
+     *
+     * <p>⚠️ Compared against what was last answered here, not against {@link #local()}'s own memo: anything
+     * may call that (the window naming its tabs between two ticks), and the swap it found would then never be
+     * reported.
+     *
+     * <p>⚠️ Asked of this client's own level: a body in a level this client has left is not looked through
+     * ({@link #local()}), and the one under its id in the level it is in now is the replacement, if any.
+     */
+    Hold hold() {
+        ESComponent now = (ESComponent) local();
+        if (now == null) {
+            Level level = Minecraft.getInstance().level;
+            Entity body = level == null ? null : level.getEntity(address.entityId());
+            if (body == null) {
+                return Hold.GONE;
+            }
+            now = body == entity ? null : address.resolveOn(body);
+            if (now == null) {
+                return building(body) ? Hold.BUILDING : Hold.GONE;
+            }
+            entity = body;
+            local = now;
         }
-        ComponentAddress moved = address.onEntity(other.getId());
-        ESComponent found = moved.resolveOn(other);
-        if (found == null || local == null || found.getClass() != local.getClass()) {
+        buildingOn = null;
+        // the same id on another class: a different prefab mounted there, not this component rebuilt
+        if (now.getClass() != componentClass) {
+            return Hold.GONE;
+        }
+        if (now == held) {
+            return Hold.SAME;
+        }
+        held = now;
+        return Hold.REBOUND;
+    }
+
+    /**
+     * Whether a body that does not have the component right now is about to: it declares the mount (or, a
+     * replacement body, has not been told its mounts yet) and has no tree for it. ⚠️ Not "gone" — saving the prefab
+     * in the editor drops every tree and the next tick builds them again, a respawned player's mounts arrive a
+     * few ticks after it does, and the window draws in between: tabs closed themselves on every save.
+     */
+    private boolean building(Entity body) {
+        // a replacement body that has not been told its mounts yet may still be about to carry it
+        boolean pending = body.getExistingDataOrNull(ESAttachments.MOUNTS) == null
+                ? body != entity && ESEntityRuntime.instance(body, address.mountId()) == null
+                : mountPending(body, address.mountId());
+        if (!pending) {
+            buildingOn = null;
             return false;
         }
-        entity = other;
-        address = moved;
-        local = found;
-        return true;
+        if (buildingOn != body) {
+            buildingOn = body;
+            buildingSince = body.tickCount;
+        }
+        return body.tickCount - buildingSince < BUILDING_GRACE_TICKS;
+    }
+
+    /**
+     * Whether a body declares a mount it has no tree for right now — the tree is being built again: the prefab
+     * was saved in the editor (every tree dropped, built on the next tick), or the mount was put on a moment ago.
+     */
+    private static boolean mountPending(Entity body, String mountId) {
+        ESMounts mounts = body.getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts != null && mounts.find(mountId) != null && ESEntityRuntime.instance(body, mountId) == null;
     }
 }

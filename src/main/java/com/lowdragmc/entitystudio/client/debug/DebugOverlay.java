@@ -49,7 +49,7 @@ public final class DebugOverlay {
 
     /** Called by {@code KeyboardHandlerMixin} — {@code F3 + E}. */
     public static void toggle() {
-        enabled = !enabled;
+        setEnabled(!enabled);
     }
 
     public static boolean isEnabled() {
