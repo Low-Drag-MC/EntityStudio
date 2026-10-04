@@ -434,6 +434,24 @@ class NavPathfinderTest {
     }
 
     @Test
+    void aDoorwayIsOnlyAsWideAsWhatItsPanelLeaves() {
+        // a door's panel is 3/16 thick, shut or open (open, it lies along one side): 13/16 of the doorway is clear
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, STONE)
+                .set(5, 1, 0, oakDoor(3, true)).set(5, 2, 0, oakDoor(3, true) | NavBlockInfo.UPPER);
+        NavAgent fits = WALKER.withSize(13 / 16f, 1.9f);
+        NavAgent tooWide = WALKER.withSize(14 / 16f, 1.9f);
+        assertEquals(NavPathfinder.Status.SUCCESS, find(world, fits, 0.5, 0.5, 10.5, 0.5).status(),
+                "a body 13/16 wide goes through an open door");
+        assertEquals(NavPathfinder.Status.PARTIAL, find(world, tooWide, 0.5, 0.5, 10.5, 0.5).status(),
+                "one 14/16 wide does not");
+        world.set(5, 1, 0, oakDoor(3, false)).set(5, 2, 0, oakDoor(3, false) | NavBlockInfo.UPPER);
+        assertEquals(NavPathfinder.Status.PARTIAL, find(world, tooWide, 0.5, 0.5, 10.5, 0.5).status(),
+                "nor through a shut one it would open");
+        assertEquals(1, find(world, fits, 0.5, 0.5, 10.5, 0.5).path().count(NavPath.DOOR),
+                "the narrow one opens it and goes through");
+    }
+
+    @Test
     void aStaircaseIsWalkedDownAsWellAsUp() {
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
         int[] tops = new int[256];

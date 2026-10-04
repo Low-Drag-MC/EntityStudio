@@ -20,9 +20,11 @@ import java.util.Arrays;
  * <p>The body's centre moves along the line in quarter blocks, and the box it sweeps from one sample to the
  * next — its real width, not its footprint — may lie over several columns (G2 review S15: checking each
  * sample's own square let a wall's corner slip between two of them). Walking, every one of them must hold a
- * cell the body can be on: a floor within a step of the last, nothing to hold on to, no doorway, water it
- * walks in or none, room for the body at the highest of their floors — it stands on that one, as a box does.
- * Swimming, every one must be water it swims in, at the same level.
+ * cell the body can be on: a floor within a step of where the body stands, nothing to hold on to, no doorway,
+ * water it walks in or none, room for the body at the highest of their floors. Where it then stands is the
+ * highest floor under its own square at the sample — not under the box it swept, which may still reach back
+ * over a bump it has walked off (G2 course: a line broke at every carpet, and measured from a slab already
+ * behind it, took a full block as a step). Swimming, every one must be water it swims in, at the same level.
  *
  * <h2>Straightening</h2>
  *
@@ -58,9 +60,12 @@ public final class NavPathSmoother {
     private double reachedZ;
     private float lineCost;
 
-    // the cells under one swept box: their floors and headroom
+    // the cells under one swept box: their floors and headroom, row by row from its first column
     private int[] coverFloor = new int[9];
     private int[] coverHeadroom = new int[9];
+    private int coverX0;
+    private int coverZ0;
+    private int coverWidth;
     // the ground the line lies over now, and what a block of it costs as a multiple of the body's pace
     private int lastArea;
     private float lastFactor;
@@ -250,13 +255,14 @@ public final class NavPathSmoother {
             double x = ax + dx * t;
             double z = az + dz * t;
             // the box swept from the last sample to this one
-            int next = stand(Math.min(px, x) - half, Math.max(px, x) + half, Math.min(pz, z) - half,
-                    Math.max(pz, z) + half, floor, swim);
-            if (next == NONE) {
+            if (stand(Math.min(px, x) - half, Math.max(px, x) + half, Math.min(pz, z) - half,
+                    Math.max(pz, z) + half, floor, swim) == NONE) {
                 return false;
             }
             lineCost += (float) (stepLength * perBlock) * lastFactor;
-            floor = next;
+            // the body stands on what is under it here — not on what it swept over on its way, which may be a
+            // bump it has already walked off
+            floor = floorUnder(x, z, half);
             px = x;
             pz = z;
             reachedX = x;
@@ -282,6 +288,9 @@ public final class NavPathSmoother {
             coverFloor = Arrays.copyOf(coverFloor, count);
             coverHeadroom = Arrays.copyOf(coverHeadroom, count);
         }
+        coverX0 = cx0;
+        coverZ0 = cz0;
+        coverWidth = cx1 - cx0 + 1;
         int step = agent.step16();
         int top = NONE;
         int worst = -1;
@@ -322,6 +331,20 @@ public final class NavPathSmoother {
         lastArea = worst;
         lastFactor = worstFactor;
         return top;
+    }
+
+    /**
+     * The floor under the body's square centred at ({@code x}, {@code z}) — the highest of its columns' — read
+     * from what {@link #stand} last covered, a box the square lies in.
+     */
+    private int floorUnder(double x, double z, double half) {
+        int floor = NONE;
+        for (int cz = (int) Math.floor(z - half); cz <= (int) Math.floor(z + half); cz++) {
+            for (int cx = (int) Math.floor(x - half); cx <= (int) Math.floor(x + half); cx++) {
+                floor = Math.max(floor, coverFloor[(cz - coverZ0) * coverWidth + (cx - coverX0)]);
+            }
+        }
+        return floor;
     }
 
     /** Ground a straight line may cross, walking or swimming. */

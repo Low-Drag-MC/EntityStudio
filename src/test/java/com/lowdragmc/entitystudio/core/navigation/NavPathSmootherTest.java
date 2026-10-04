@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.navigation;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.function.BiPredicate;
@@ -69,6 +70,56 @@ class NavPathSmootherTest {
         assertEquals(6.5, path.z(1), 1.0E-9);
         assertEquals(Math.hypot(10, 6) * 20f / 4.317f, path.cost(), 0.01, "the line's own cost, at walking pace");
         assertTrue(path.cost() <= raw.cost(), "never more than the search's path it replaces: " + raw.cost());
+    }
+
+    @Test
+    void floorsWithinAStepAreOneLineAcross() {
+        // a carpet's sixteenth up and a slab's half: walked onto and off without a step of the body's own — a
+        // line over them is still one line, along a lane and slantwise over a field of them
+        long carpet = NavBlockInfo.of(NavBlockInfo.SOLID, 1, 0) | NavBlockInfo.COLLIDES;
+        NavTestWorld lane = new NavTestWorld().ground().set(3, 1, 0, carpet).set(5, 1, 0, NavTestWorld.BOTTOM_SLAB)
+                .set(7, 1, 0, carpet);
+        NavPath along = straightened(lane, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
+        assertEquals(2, along.size(), "along the lane: " + points(along));
+        // where a straight walk gets to, it stands on what is under it there — off the carpet, on the ground
+        double[] under = {1.0, 1.0, 1.0625, 1.0, 1.5, 1.0, 1.0625, 1.0, 1.0, 1.0};
+        for (int x = 1; x <= 10; x++) {
+            NavPathSmoother.Raycast ray = new NavPathSmoother().raycast(lane, WALKER, NavQueryFilter.defaults(),
+                    0.5, 1.0, 0.5, x + 0.5, 0.5);
+            assertFalse(ray.hit());
+            assertEquals(under[x - 1], ray.y(), 1.0E-9, "standing at x = " + (x + 0.5));
+        }
+        NavTestWorld field = new NavTestWorld().ground();
+        for (int x = 1; x <= 12; x++) {
+            for (int z = 1; z <= 12; z++) {
+                if ((x + z) % 3 == 0) {
+                    field.set(x, 1, z, carpet);
+                }
+            }
+        }
+        NavPath across = straightened(field, WALKER, 0.5, 1.0, 0.5, 13.5, 1.0, 9.5);
+        assertEquals(2, across.size(), "across the field: " + points(across));
+    }
+
+    @Test
+    void aStepIsMeasuredFromWhereTheBodyStandsNotFromWhatItWalkedOver() {
+        // ground, a slab, ground, a full block: off the slab the body is back on the ground, and the block is a
+        // whole block above that — measured from the slab it walked over a moment ago it would be half of one
+        NavTestWorld lane = new NavTestWorld().ground().set(3, 1, 0, NavTestWorld.BOTTOM_SLAB).set(5, 1, 0, STONE);
+        NavPathSmoother.Raycast ray = new NavPathSmoother().raycast(lane, WALKER, NavQueryFilter.defaults(),
+                0.5, 1.0, 0.5, 10.5, 0.5);
+        assertTrue(ray.hit(), "the block stops the walk: " + ray);
+        assertEquals(4.5, ray.x(), 1.0E-9, "just before it");
+        assertEquals(1.0, ray.y(), 1.0E-9, "on the ground, not on top of it");
+    }
+
+    private static String points(NavPath path) {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < path.size(); i++) {
+            text.append(String.format(Locale.ROOT, " %s(%.2f %.4f %.2f)@%.2f",
+                    NavPath.kindName(path.kind(i)), path.x(i), path.y(i), path.z(i), path.costAt(i)));
+        }
+        return text.toString();
     }
 
     @Test

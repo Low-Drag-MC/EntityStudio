@@ -119,6 +119,7 @@ public final class NavigationQueryGameTest {
         Vec3 inside = at(helper, 24.5, 2, 21.5);
         NavPathfinder.Result[] async = new NavPathfinder.Result[1];
         long[] asyncId = new long[2];
+        long[] answeredId = new long[1];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "still building"))
                 .thenExecute(() -> {
@@ -162,8 +163,10 @@ public final class NavigationQueryGameTest {
                     helper.assertTrue(ray.hit() && Math.abs(ray.x() - at(helper, 19.5, 0, 0).x) < 1.0E-6,
                             "a straight walk at the room's wall stops before it: " + ray);
 
+                    // the listener only notes what it got: an assertion thrown in it would be caught and logged by
+                    // the delivery, and the test would only time out
                     asyncId[0] = system.findPathAsync(query(NavAgent.HUMANOID, outside, inside), (id, result) -> {
-                        helper.assertTrue(id == asyncId[0], "the answer says which question it answers");
+                        answeredId[0] = id;
                         async[0] = result;
                     });
                     asyncId[1] = system.findPathAsync(query(NavAgent.HUMANOID, outside, inside), (id, result) -> {
@@ -174,11 +177,12 @@ public final class NavigationQueryGameTest {
                 })
                 .thenWaitUntil(() -> helper.assertTrue(async[0] != null, "waiting for the asynchronous answer"))
                 .thenExecute(() -> {
+                    helper.assertTrue(answeredId[0] == asyncId[0], "the answer says which question it answers");
                     helper.assertTrue(async[0].status() == NavPathfinder.Status.SUCCESS
                             && async[0].path().count(NavPath.DOOR) == 1, "the same answer, from a worker");
-                    // an iron door: no way in
-                    door(helper, Blocks.IRON_DOOR, doorway);
                 })
+                // its own step: a failed assertion above leaves the rest of its step undone, and the sequence goes on
+                .thenExecute(() -> door(helper, Blocks.IRON_DOOR, doorway))
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "rebuilding"))
                 .thenExecute(() -> {
                     // with workers, the abort may have come after a worker took it: then it is answered (Unreal's

@@ -96,6 +96,8 @@ public final class NavPathfinder {
     private static final float JUMP_EXTRA = 6f;
     /** Opening a door. */
     private static final float DOOR_EXTRA = 5f;
+    /** How wide a doorway is clear, in sixteenths: a door's panel is 3 thick. */
+    static final int DOORWAY = 13;
     /** Our mover's gravity, blocks per second squared (doc 50 R5). */
     private static final float GRAVITY = 32f;
     /**
@@ -1000,11 +1002,15 @@ public final class NavPathfinder {
     /**
      * Whether a door or gate in {@code cell} lets this agent through along ({@code dx}, {@code dz}), and
      * whether it must be opened first. Leaving a doorway, only the axis matters.
+     *
+     * <p>A door's panel takes {@code 16 − DOORWAY} of its block across, shut or open — open, it lies along one
+     * side of the doorway — so a body wider than {@link #DOORWAY} never fits through (G2 course review). An open
+     * gate has nothing to collide with.
      */
     private int doorway(long cell, int dx, int dz, boolean leaving) {
         boolean alongAxis = NavCell.has(cell, NavCell.AXIS_X) ? dz == 0 : dx == 0;
         if (NavCell.has(cell, NavCell.DOOR)) {
-            if (!alongAxis) {
+            if (!alongAxis || agent.width16() > DOORWAY) {
                 return BLOCKED;
             }
             if (leaving) {
