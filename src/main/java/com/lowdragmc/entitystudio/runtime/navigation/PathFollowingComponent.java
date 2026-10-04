@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
@@ -147,6 +148,25 @@ public class PathFollowingComponent extends ESComponent {
     /** The navigation the invoker was added to — the body may be in another level by the time it goes. */
     @Nullable
     private NavigationSystem invokerSystem;
+    // ---- for the debug view (doc 50 §5.6) ----
+    /** Somebody's F3+R is on this body: its searches keep what they went through. */
+    private boolean recordSearches;
+    @Nullable
+    private SearchRecord lastSearch;
+    @Nullable
+    private PathFollowingResult lastResult;
+    private long lastResultTick;
+
+    /**
+     * <b>The last search this body asked for, as the debug view draws it</b>: what it went through, how it ended, the
+     * path it gave — kept only while {@link #setRecordingSearches recording}.
+     *
+     * @param from where it was asked from, the body's feet then
+     * @param to   where to
+     */
+    public record SearchRecord(NavSearchTrace explored, NavPathfinder.Status status, @Nullable NavPath path,
+                               Vec3 from, Vec3 to) {
+    }
 
     public PathFollowingComponent() {
         follower.setListener(this::onFinished);
@@ -262,15 +282,89 @@ public class PathFollowingComponent extends ESComponent {
         return follower.status() == PathFollowingStatus.IDLE ? null : agent;
     }
 
-    /** The point being walked to — Unreal's {@code GetCurrentTargetLocation} — or null when nothing is followed. */
+    /**
+     * Where the body is steered now — Unreal's {@code GetCurrentTargetLocation}: the point walked to as it is really
+     * aimed for (a doorway's or a ladder's clear middle; on the last segment of a whole path, the goal) — or null when
+     * nothing is followed.
+     */
     @Nullable
     public Vec3 currentTargetLocation() {
-        NavPath path = follower.path();
-        if (path == null) {
-            return null;
+        double[] aim = follower.aim();
+        return aim == null ? null : new Vec3(aim[0], aim[1], aim[2]);
+    }
+
+    // ---- the debug view's (doc 50 §5.6) ----
+
+    /** Keeps what this body's searches go through while {@code record} — somebody's F3+R is on it. */
+    public void setRecordingSearches(boolean record) {
+        this.recordSearches = record;
+        if (!record) {
+            lastSearch = null;
         }
-        int index = Math.min(follower.segmentEnd(), path.size() - 1);
-        return new Vec3(path.x(index), path.y(index), path.z(index));
+    }
+
+    public boolean isRecordingSearches() {
+        return recordSearches;
+    }
+
+    /** {@code query}, keeping what its search goes through when this body is being watched. */
+    public NavPathQuery recordedIfWatched(NavPathQuery query) {
+        return recordSearches ? query.withRecordExplored(true) : query;
+    }
+
+    /**
+     * A search for this body ended — kept for the debug view when it was asked to be. One that went through nothing —
+     * its start or its end on no cell, or a failure — is kept too, empty: it is the latest, and the one before it
+     * shown in its place would say the body has a way it does not (G3c review S1).
+     */
+    public void noteSearch(NavPathQuery query, NavPathfinder.Result result) {
+        if (recordSearches && query.recordExplored()) {
+            NavSearchTrace explored = result.explored() != null ? result.explored()
+                    : NavSearchTrace.empty(query.agent().footprint());
+            lastSearch = new SearchRecord(explored, result.status(), result.path(),
+                    new Vec3(query.startX(), query.startY(), query.startZ()),
+                    new Vec3(query.goalX(), query.goalY(), query.goalZ()));
+        }
+    }
+
+    /** The last recorded search, or null. */
+    @Nullable
+    public SearchRecord lastSearch() {
+        return lastSearch;
+    }
+
+    /** How the last move ended, or null before any has. */
+    @Nullable
+    public PathFollowingResult lastResult() {
+        return lastResult;
+    }
+
+    /** The game time the last move ended at. */
+    public long lastResultTick() {
+        return lastResultTick;
+    }
+
+    /** The index of the point being walked to on {@link #path()}. */
+    public int currentSegmentEnd() {
+        return follower.segmentEnd();
+    }
+
+    /** Whether {@link #path()} is the move's own, not the one it replaced carried on along. */
+    public boolean isFollowingOwnPath() {
+        return follower.followingOwnPath();
+    }
+
+    /** Where the move under way is going, as the reach test measures it, or null. */
+    @Nullable
+    public PathFollower.Goal goal() {
+        return follower.goal();
+    }
+
+    /** How near {@link #goal()} the body has to be, across the ground, to be there — the reach test's own radius. */
+    public double reachRadius() {
+        PathFollower.Goal goal = follower.goal();
+        Entity host = hostEntity();
+        return goal == null || host == null ? 0.0 : PathFollower.reachRadius(goal, host.getBbWidth() / 2.0);
     }
 
     /** Told when a move ends, on the server thread, at once — Unreal's {@code OnRequestFinished}. */
@@ -431,9 +525,7 @@ public class PathFollowingComponent extends ESComponent {
             return false;
         }
         PathFollower.Goal goal = goalOf(request);
-        double radius = body.getBbWidth() / 2.0;
-        double reach = (goal.acceptanceRadius() < 0f ? radius * 0.1 : goal.acceptanceRadius()) + goal.goalRadius()
-                + (goal.reachIncludesAgentRadius() ? radius * PathFollower.AGENT_RADIUS_PCT : 0.0);
+        double reach = PathFollower.reachRadius(goal, body.getBbWidth() / 2.0);
         double dx = goal.x() - body.getX();
         double dz = goal.z() - body.getZ();
         double height = goal.goalHalfHeight() + body.getBbHeight() / 2.0 * PathFollower.AGENT_HALF_HEIGHT_PCT;
@@ -568,7 +660,7 @@ public class PathFollowingComponent extends ESComponent {
         agent = fresh;
         follower.repathRequested();
         goalWhenFound = goal;
-        NavPathQuery query = queryFor(request, fresh, filter, host.position(), goal);
+        NavPathQuery query = recordedIfWatched(queryFor(request, fresh, filter, host.position(), goal));
         queryId = NavigationSystem.of(server).findPathAsync(query, this::onPathFound);
         if (queryId == NavigationSystem.INVALID_QUERY) {
             queryAsked = null;
@@ -603,6 +695,9 @@ public class PathFollowingComponent extends ESComponent {
     private void onPathFound(long id, NavPathfinder.Result result) {
         if (id != queryId) {
             return;   // asked for a move since replaced, or withdrawn
+        }
+        if (queryAsked != null) {
+            noteSearch(queryAsked, result);
         }
         queryId = NavigationSystem.INVALID_QUERY;
         queryAsked = null;
@@ -656,6 +751,9 @@ public class PathFollowingComponent extends ESComponent {
         }
         request = null;
         goalWhenFound = null;
+        lastResult = result;
+        Level level = level();
+        lastResultTick = level == null ? 0L : level.getGameTime();
         for (PathFollower.Listener listener : List.copyOf(listeners)) {
             try {
                 listener.onRequestFinished(id, result);

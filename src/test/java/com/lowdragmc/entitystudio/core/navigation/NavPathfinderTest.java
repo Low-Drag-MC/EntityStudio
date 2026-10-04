@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -685,5 +687,115 @@ class NavPathfinderTest {
         world.fill(5, 1, 10, 5, 3, 11, 0L);
         NavPathfinder.Result through = find(world, wide, 1.0, 1.0, 10.0, 1.0);
         assertEquals(NavPathfinder.Status.SUCCESS, through.status(), "through the two-wide gap instead");
+    }
+
+    // ---- what a search went through, for the debug view (doc 50 §5.6) ----
+
+    @Test
+    void aSearchKeepsWhatItWentThroughOnlyWhenAsked() {
+        NavTestWorld world = new NavTestWorld().ground();
+        NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
+        assertNull(new NavPathfinder().find(world, query).explored(), "not asked: nothing kept");
+        NavSearchTrace trace = new NavPathfinder().find(world, query.withRecordExplored(true)).explored();
+        assertNotNull(trace);
+        assertTrue(trace.count() > 0);
+        assertFalse(trace.truncated());
+    }
+
+    @Test
+    void theExpandedNodesAreTheOnesTheSearchCountedAndThePathRunsThroughThem() {
+        // a wall to go round, so the search spreads wider than its path
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -3, 5, 3, 6, STONE);
+        NavPathfinder.Result result = new NavPathfinder().find(world,
+                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).withRecordExplored(true));
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status());
+        NavSearchTrace trace = result.explored();
+        int closed = trace.closed().cardinality();
+        NavPath path = result.path();
+        assertEquals(path.explored(), closed, "every node it expanded, and only those");
+        assertEquals(closed, trace.expanded());
+        assertEquals(trace.count(), trace.reached(), "nothing left out");
+        assertTrue(trace.count() > closed, "and the ones still waiting in its open list besides");
+        assertEquals(1, trace.footprint());
+        for (int p = 0; p < path.size(); p++) {
+            int at = nodeAt(trace, path, p);
+            assertTrue(at >= 0, "point " + p + " of the path is one of the nodes");
+            assertTrue(trace.closed().get(at), "and was expanded on the way");
+            assertEquals(path.costAt(p), trace.cost()[at], 1.0E-4f, "costing what the path says it had by then");
+        }
+        assertEquals(0f, trace.cost()[nodeAt(trace, path, 0)], "the start cost nothing");
+        for (int i = 0; i < trace.count(); i++) {
+            assertTrue(trace.cost()[i] >= 0f && trace.cost()[i] <= trace.maxCost());
+        }
+    }
+
+    @Test
+    void aBigBodysNodesAreTheCornersOfTheSquaresItStandsOver() {
+        NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
+        NavTestWorld world = new NavTestWorld().ground().fill(6, 1, -8, 6, 3, 6, STONE);
+        NavPathfinder.Result result = new NavPathfinder().find(world,
+                NavPathQuery.of(wide, 1.0, 1.0, 1.0, 12.0, 1.0, 1.0).withRecordExplored(true));
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status());
+        NavSearchTrace trace = result.explored();
+        assertEquals(2, trace.footprint(), "two columns a side");
+        NavPath path = result.path();
+        for (int p = 0; p < path.size(); p++) {
+            int at = nodeAt(trace, path, p);
+            assertTrue(at >= 0 && trace.closed().get(at),
+                    "point " + p + " is its node's square's middle: the corner column and a column in");
+        }
+    }
+
+    @Test
+    void aSearchThatWentThroughMoreThanIsKeptKeepsWhatItExpandedFirst() {
+        // a field 140 blocks square, searched for a goal on a pillar nobody can climb until 16300 nodes are expanded —
+        // a few hundred more still open round them (measured 290 at 16000), so more are reached than are kept
+        NavTestWorld world = new NavTestWorld();
+        world.minSx = -4;
+        world.maxSx = 5;
+        world.minSz = -4;
+        world.maxSz = 5;
+        world.fill(-60, 0, -60, 79, 0, 79, STONE).fill(75, 1, 75, 75, 5, 75, STONE);
+        NavQueryFilter budget = NavQueryFilter.defaults().toBuilder().maxSearchNodes(16_300).build();
+        NavPathfinder.Result result = new NavPathfinder().find(world,
+                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 75.5, 6.0, 75.5).withFilter(budget).withRecordExplored(true));
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavSearchTrace trace = result.explored();
+        assertTrue(trace.truncated(), "more nodes than are kept: " + trace.reached());
+        assertEquals(NavSearchTrace.MAX_NODES, trace.count());
+        assertEquals(NavSearchTrace.MAX_NODES, trace.x().length, "and no more room than that taken");
+        assertEquals(16_300, trace.expanded(), "the search's own count, not what is kept");
+        assertEquals(16_300, trace.closed().cardinality(), "every expanded node kept, before any open one");
+        assertTrue(trace.reached() > NavSearchTrace.MAX_NODES);
+    }
+
+    @Test
+    void aSecondSearchByTheSameFinderKeepsNothingOfTheFirst() {
+        // the workers reuse one finder a thread, its arrays and all
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -3, 5, 3, 6, STONE);
+        NavPathfinder finder = new NavPathfinder();
+        NavSearchTrace wide = finder.find(world,
+                NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).withRecordExplored(true)).explored();
+        NavPathfinder.Result near = finder.find(world,
+                NavPathQuery.of(PLAIN, 20.5, 1.0, 20.5, 23.5, 1.0, 20.5).withRecordExplored(true));
+        NavSearchTrace fresh = new NavPathfinder().find(world,
+                NavPathQuery.of(PLAIN, 20.5, 1.0, 20.5, 23.5, 1.0, 20.5).withRecordExplored(true)).explored();
+        assertTrue(wide.count() > fresh.count(), "the first went far wider");
+        assertEquals(fresh.count(), near.explored().count(), "the second as many as a new finder's");
+        assertEquals(fresh.expanded(), near.explored().expanded());
+        assertEquals(near.path().explored(), near.explored().expanded());
+    }
+
+    /** The node under point {@code p} of {@code path}, or −1: the corner column of the square the point is in the middle of. */
+    private static int nodeAt(NavSearchTrace trace, NavPath path, int p) {
+        int x = (int) Math.floor(path.x(p) - trace.footprint() / 2.0);
+        int z = (int) Math.floor(path.z(p) - trace.footprint() / 2.0);
+        int stand = (int) Math.round(path.y(p) * 16.0);
+        for (int i = 0; i < trace.count(); i++) {
+            if (trace.x()[i] == x && trace.z()[i] == z && trace.stand16()[i] == stand) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

@@ -2,8 +2,10 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.random.RandomGenerator;
 
 /**
@@ -88,11 +90,25 @@ public final class NavPathfinder {
         ERROR
     }
 
-    /** A search's answer: how it ended, and the path (null when there is none). */
-    public record Result(Status status, NavPath path, boolean metUnknown) {
+    /**
+     * A search's answer: how it ended, and the path (null when there is none).
+     *
+     * @param explored what the search went through, when the query asked ({@link NavPathQuery#recordExplored}); null
+     *                 otherwise, and for a search that never started
+     */
+    public record Result(Status status, NavPath path, boolean metUnknown, @Nullable NavSearchTrace explored) {
+
+        public Result(Status status, NavPath path, boolean metUnknown) {
+            this(status, path, metUnknown, null);
+        }
 
         public static Result of(Status status, boolean metUnknown) {
             return new Result(status, null, metUnknown);
+        }
+
+        /** The same answer with another path — straightened — and what the search went through kept. */
+        public Result withPath(NavPath path) {
+            return new Result(status, path, metUnknown, explored);
         }
     }
 
@@ -224,7 +240,8 @@ public final class NavPathfinder {
                 state[slot][index] = CLOSED;
                 expanded++;
                 if (node == goal || accepted(node, accept)) {
-                    return new Result(Status.SUCCESS, build ? path(node, false, expanded) : null, metUnknown);
+                    return new Result(Status.SUCCESS, build ? path(node, false, expanded) : null, metUnknown,
+                            explored(query));
                 }
                 double distance = distanceToGoal(node);
                 if (distance < bestDistance) {
@@ -237,9 +254,9 @@ public final class NavPathfinder {
                 expand(node);
             }
             if (!query.allowPartialPaths()) {
-                return Result.of(Status.FAIL, metUnknown);
+                return new Result(Status.FAIL, null, metUnknown, explored(query));
             }
-            return new Result(Status.PARTIAL, build ? path(best, true, expanded) : null, metUnknown);
+            return new Result(Status.PARTIAL, build ? path(best, true, expanded) : null, metUnknown, explored(query));
         } finally {
             finish();
         }
@@ -479,6 +496,57 @@ public final class NavPathfinder {
 
     private float cheaper(float per, int slot, float base) {
         return filter.excludes(slot) ? per : Math.min(per, base * filter.cost(slot));
+    }
+
+    /**
+     * <b>What this search went through</b>, when {@code query} asked — every node it closed and every one still open,
+     * copied out of its arrays now it has finished, so the search itself is not slowed (doc 50 §5.6). Past what is
+     * kept, the expanded ones go in first: they are what the search went through; the open ones only where it might
+     * have gone next. Null when it did not ask.
+     */
+    @Nullable
+    private NavSearchTrace explored(NavPathQuery query) {
+        if (!query.recordExplored()) {
+            return null;
+        }
+        int reached = 0;
+        int expanded = 0;
+        for (int slot = 0; slot < slotCount; slot++) {
+            byte[] states = state[slot];
+            int cells = sectionOf[slot].size();
+            for (int i = 0; i < cells; i++) {
+                if (states[i] != UNSEEN) {
+                    reached++;
+                    expanded += states[i] == CLOSED ? 1 : 0;
+                }
+            }
+        }
+        int count = Math.min(reached, NavSearchTrace.MAX_NODES);
+        int[] xs = new int[count];
+        int[] zs = new int[count];
+        int[] stands = new int[count];
+        float[] costs = new float[count];
+        BitSet closed = new BitSet(count);
+        int n = 0;
+        for (byte wanted : new byte[]{CLOSED, OPEN}) {
+            for (int slot = 0; slot < slotCount && n < count; slot++) {
+                byte[] states = state[slot];
+                int cells = sectionOf[slot].size();
+                for (int i = 0; i < cells && n < count; i++) {
+                    if (states[i] != wanted) {
+                        continue;
+                    }
+                    int node = slot << 12 | i;
+                    xs[n] = columnX(node);
+                    zs[n] = columnZ(node);
+                    stands[n] = stand[slot][i];
+                    costs[n] = g[slot][i];
+                    closed.set(n, wanted == CLOSED);
+                    n++;
+                }
+            }
+        }
+        return new NavSearchTrace(xs, zs, stands, costs, closed, count, agent.footprint(), reached, expanded);
     }
 
     /** Lets go of everything the question read — the source holds a level. */

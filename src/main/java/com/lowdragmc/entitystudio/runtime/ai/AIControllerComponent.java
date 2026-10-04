@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ai;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
@@ -261,8 +262,10 @@ public class AIControllerComponent extends ControllerComponent {
         if (!asked.usePathfinding()) {
             path = PathFollowingComponent.straightPath(host.position(), asked.goalPosition());
         } else if (!asked.asyncPathfinding()) {
-            NavPathfinder.Result found = system.findPathSync(PathFollowingComponent.queryFor(asked, agent,
+            NavPathQuery query = following.recordedIfWatched(PathFollowingComponent.queryFor(asked, agent,
                     asked.filter(), host.position(), asked.goalPosition()));
+            NavPathfinder.Result found = system.findPathSync(query);
+            following.noteSearch(query, found);
             if (found.path() == null) {
                 return failed(following, replacedFlags);
             }

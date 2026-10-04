@@ -9,6 +9,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -812,5 +813,38 @@ class PathFollowerTest {
         follower.requestMove(path(true, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK), PathFollower.Goal.at(9.5, 0, 9.5), 0);
         follower.follow(body(2.5, 0, 0.5), DT, out);
         assertEquals(0.0, out.vz, 1.0E-9, "a partial path's end is where it ends");
+    }
+
+    @Test
+    void itIsSteeredAtThePointItWalksToAndOnTheLastStretchAtTheGoal() {
+        PathFollower follower = new PathFollower();
+        assertNull(follower.aim(), "nothing followed: nowhere");
+        follower.requestMove(path(false, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK, 8.5, 0, 0.5, WALK),
+                PathFollower.Goal.at(8.3, 0, 0.7), 0);
+        PathFollower.Command out = new PathFollower.Command();
+        follower.follow(body(0.5, 0, 0.5), DT, out);
+        double[] aim = follower.aim();
+        assertEquals(4.5, aim[0], 1.0E-9, "the point walked to");
+        assertEquals(0.5, aim[2], 1.0E-9);
+        follower.follow(body(4.5, 0, 0.5), DT, out);
+        aim = follower.aim();
+        assertEquals(8.3, aim[0], 1.0E-9, "on the last stretch of a whole path, the goal itself, as Unreal's");
+        assertEquals(0.7, aim[2], 1.0E-9);
+        aim[0] = 99;
+        assertEquals(8.3, follower.aim()[0], 1.0E-9, "a copy each time");
+    }
+
+    @Test
+    void aResultReadsAsUnrealsDoes() {
+        assertEquals("Success[Success]", PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, 0).toString());
+        assertEquals("Aborted[UserAbort NewRequest]", PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
+                PathFollowingResult.NEW_REQUEST).toString());
+        assertEquals("Blocked[Blocked PartialPath]", PathFollowingResult.of(PathFollowingResult.Code.BLOCKED,
+                PathFollowingResult.PARTIAL_PATH).toString());
+        assertEquals("Invalid[]", PathFollowingResult.of(PathFollowingResult.Code.INVALID, 0).toString());
+        assertEquals("Aborted[UserAbort Game0 Game2]", PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
+                1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT
+                        | 1 << PathFollowingResult.FIRST_GAMEPLAY_FLAG_SHIFT + 2).toString(),
+                "a game's own flags, numbered from its first as Unreal's are");
     }
 }

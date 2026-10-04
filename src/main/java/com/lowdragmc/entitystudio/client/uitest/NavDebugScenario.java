@@ -1,0 +1,420 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.debug.NavDebugToggle;
+import com.lowdragmc.entitystudio.core.navigation.NavCell;
+import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebug;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebugPayloads;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebugView;
+import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>F3+R shows the navigation: each press the next setting, said in the chat</b> (doc 50 §5.6) — the paths being
+ * followed and the search of the body looked at; those and the cells; nothing — going on from what is shown, cells a
+ * command put up included.
+ *
+ * <p>{@code PathFollowingGameTest} proves what a body's reading and its search hold; this proves they reach the
+ * client and the frame. A walker on a black platform in the sky is sent round a stone wall and paused part way —
+ * paused, so its path stays and the frames hold still — under a player hanging above, looking straight down. Over
+ * black, what the view draws is the only light on the platform: lit pixels count everything it draws, near-white
+ * ones the walked lines, the points and the words, green ones the cells — each where the platform was black before
+ * the first press.
+ *
+ * <p>⚠️ The platform, the player's place, view and game mode, the walker and the view are all put back in the
+ * teardown — a viewer is an invoker, and one left behind would have sections built round wherever the next scenario
+ * puts the player.
+ */
+@LDLRegisterClient(name = "es_nav_debug", group = "entitystudio", registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class NavDebugScenario implements UIScenario {
+
+    private static final String PLATFORM = "es.navdebug.platform";
+    private static final String MODE = "es.navdebug.mode";
+    private static final String VIEW = "es.navdebug.view";
+    private static final String PREFAB = "es.navdebug.prefab";
+    private static final String WALKER = "es.navdebug.walker";
+    private static final String SET_OFF = "es.navdebug.set_off";
+    private static final String SAID = "es.navdebug.said";
+    private static final String BASELINE = "es.navdebug.baseline";
+    private static final String WITH_PATHS = "es.navdebug.with_paths";
+    private static final int SIZE = 17;
+    private static final int HALF = SIZE / 2;
+    /** Above the player's spawn: sky, whatever the world's terrain is. */
+    private static final int LIFT = 40;
+    /** How high over the platform the player hangs. */
+    private static final int CAMERA = 12;
+    /** The wall runs across the platform from one edge to {@code WALL_END}, leaving a way round at the other. */
+    private static final int WALL_END = 3;
+    /** How far the cells are shown by the command at the end. */
+    private static final int COMMAND_RADIUS = 24;
+
+    private record Platform(BlockPos centre, List<BlockPos> at, List<BlockState> was) {
+    }
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "navigation").guiScale(2).scenarioTimeoutMs(150_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
+        EsUiTest.clearSubjects(s);
+        s.step("author a walker: a mover, an AI controller, path following and a nav mover",
+                ctx -> ctx.put(PREFAB, EsFixtures.writePrefab("NavDebugWalker", walker())));
+        s.server("remember the game mode and where the player looks", sc -> {
+            sc.put(MODE, sc.player().gameMode.getGameModeForPlayer());
+            sc.put(VIEW, new float[]{sc.player().getYRot(), sc.player().getXRot()});
+        });
+        s.setGameMode(GameType.SPECTATOR);
+        s.server("build a black platform in the sky with a stone wall across it, and hang the player over it", sc -> {
+            var player = sc.player();
+            BlockPos centre = player.blockPosition().above(LIFT);
+            List<BlockPos> at = new ArrayList<>();
+            List<BlockState> was = new ArrayList<>();
+            for (int dx = -HALF; dx <= HALF; dx++) {
+                for (int dz = -HALF; dz <= HALF; dz++) {
+                    for (int dy = 0; dy <= 3; dy++) {
+                        BlockPos pos = centre.offset(dx, dy, dz);
+                        at.add(pos);
+                        was.add(sc.level().getBlockState(pos));
+                        BlockState state = dy == 0 ? Blocks.BLACK_CONCRETE.defaultBlockState()
+                                : dx == 0 && dz <= WALL_END ? Blocks.STONE.defaultBlockState()
+                                : Blocks.AIR.defaultBlockState();
+                        sc.level().setBlockAndUpdate(pos, state);
+                    }
+                }
+            }
+            sc.put(PLATFORM, new Platform(centre, at, was));
+            player.connection.teleport(centre.getX() + 0.5, centre.getY() + CAMERA, centre.getZ() + 0.5, 0f, 90f);
+        });
+        s.timeoutMs(10_000).waitUntil("the client has the platform", ctx -> {
+            Platform platform = ctx.get(PLATFORM);
+            return platform != null && ctx.mc().level.getBlockState(platform.centre().offset(HALF, 0, HALF))
+                    .is(Blocks.BLACK_CONCRETE) && ctx.mc().level.getBlockState(platform.centre().above())
+                    .is(Blocks.STONE);
+        });
+        s.server("a walker in one corner, behind the wall", sc -> {
+            Platform platform = sc.get(PLATFORM);
+            StudioLivingEntity walker = ESEntities.STUDIO_LIVING.get().create(sc.level());
+            if (walker == null) {
+                throw new IllegalStateException("no studio_living");
+            }
+            BlockPos corner = platform.centre().offset(-6, 1, -6);
+            walker.moveTo(corner.getX() + 0.5, corner.getY(), corner.getZ() + 0.5, 0f, 0f);
+            walker.setInvulnerable(true);
+            walker.setSilent(true);
+            sc.level().addFreshEntity(walker);
+            // after it is in the world: the prefab is a mount, a synced attachment
+            walker.setPrefabRef(sc.<ResourceLocation>get(PREFAB));
+            sc.put(WALKER, walker.getId());
+        });
+        s.timeoutMs(30_000).waitUntilServer("it stands, with navigation built round it", sc -> {
+            Entity walker = walker(sc);
+            PathFollowingComponent following = following(sc);
+            NavigationSystem system = NavigationSystem.of(sc.level());
+            return walker != null && walker.onGround() && following != null && system.isSettled()
+                    && system.section(walker.getBlockX() >> 4, walker.getBlockY() >> 4, walker.getBlockZ() >> 4) != null;
+        });
+        s.settleMs(800).step("photograph the platform with nothing drawn on it", ctx -> {
+            boolean[] inside = inside(EsUiTest.screenSnapshot(), ctx.mc().getWindow().getWidth());
+            ctx.put(BASELINE, inside);
+            int count = 0;
+            for (boolean each : inside) {
+                count += each ? 1 : 0;
+            }
+            ctx.log("black concrete, its edges left out: " + count + " of " + inside.length);
+        }).screenshot("00_nothing_drawn");
+
+        // ---- the first press: the paths and the search ----
+        press(s, "Navigation: paths and searches shown");
+        s.check("and it asked for them", ctx -> NavDebugView.showingPaths() && NavDebugView.showingCells() == 0);
+        s.timeoutMs(10_000).waitUntilServer("the server shows them, and the walker keeps what its searches go through",
+                sc -> NavDebug.isViewingPaths(sc.player()) && following(sc) != null
+                        && following(sc).isRecordingSearches());
+        s.server("send the walker round the wall to the far corner", sc -> {
+            Platform platform = sc.get(PLATFORM);
+            BlockPos far = platform.centre().offset(6, 1, -6);
+            AIControllerComponent ai = ESEntityRuntime.find(walker(sc), AIControllerComponent.class);
+            if (ai == null || !ai.moveToLocation(new Vec3(far.getX() + 0.5, far.getY(), far.getZ() + 0.5))
+                    .isSuccessful()) {
+                throw new IllegalStateException("the walker would not go");
+            }
+            sc.put(SET_OFF, walker(sc).position());
+        });
+        s.timeoutMs(15_000).waitUntilServer("it is three blocks on its way", sc -> {
+            PathFollowingComponent following = following(sc);
+            Vec3 from = sc.get(SET_OFF);
+            return following != null && following.status() == PathFollowingStatus.MOVING
+                    && walker(sc).position().distanceTo(from) > 3.0;
+        });
+        s.server("pause it there, its path kept", sc -> {
+            if (!following(sc).pauseMove(PathFollower.ANY_REQUEST)) {
+                throw new IllegalStateException("the walker would not pause");
+            }
+        });
+        s.timeoutMs(10_000).waitUntil("the client has its path, paused, and the search behind it", ctx -> {
+            NavDebugView.Body body = body(ctx);
+            NavDebugPayloads.Trace trace = NavDebugView.trace();
+            return body != null && body.path().status() == PathFollowingStatus.PAUSED.ordinal()
+                    && body.path().points().length >= 9 && trace != null
+                    && trace.entityId() == body.path().entityId() && trace.x().length > 20;
+        }).check("as the walker's own path, round the wall's end, with where it aims and its goal", ctx -> {
+            NavDebugPayloads.BodyPath body = body(ctx).path();
+            Platform platform = ctx.get(PLATFORM);
+            double[] points = body.points();
+            double furthest = Double.NEGATIVE_INFINITY;
+            for (int i = 2; i < points.length; i += 3) {
+                furthest = Math.max(furthest, points[i]);
+            }
+            ctx.log(body(ctx).status() + "; the path reaches z " + furthest);
+            return body.ownPath() && body.onSearchedPath() && body.aim().length == 3 && body.goal().length == 3
+                    && body.reach() > 0f && furthest > platform.centre().getZ() + WALL_END
+                    && body(ctx).status().startsWith("Paused (1..2/");
+        }).check("and its search went wider than its path, and found it", ctx -> {
+            NavDebugPayloads.Trace trace = NavDebugView.trace();
+            ctx.log(NavDebugView.traceSummary());
+            return trace.expanded() > body(ctx).path().pathSize() && trace.reached() == trace.x().length
+                    && NavDebugView.traceSummary().startsWith("search Success");
+        });
+        s.settleMs(500).step("let it draw", ctx -> ctx.put(WITH_PATHS, pixels(ctx.get(BASELINE))))
+                .check("the search's squares, the path, its points and the label are on the platform", ctx -> {
+                    int[] now = ctx.get(WITH_PATHS);
+                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    ctx.log("with the paths: " + now[0] + " lit, " + now[1] + " near white, " + now[2]
+                            + " green, of " + total);
+                    // ⚠️ apart: the squares light up far more than the lines and the words, so a frame without the
+                    // lines would still be lit enough. Near white is only the walked lines, the points and the label.
+                    return now[0] > total / 200 && now[1] > total / 4000;
+                })
+                .screenshot("01_paths_and_search");
+
+        // ---- the second press: and the cells ----
+        press(s, "Navigation: paths, searches and cells shown");
+        s.timeoutMs(20_000).waitUntil("the platform's cells have arrived",
+                        ctx -> platformCells(ctx) >= SIZE * SIZE - (HALF + WALL_END + 1))
+                .settleMs(500).step("let them draw", ctx -> {
+                })
+                .check("the cells are on screen under the path, which stays", ctx -> {
+                    int[] now = pixels(ctx.get(BASELINE));
+                    int[] paths = ctx.get(WITH_PATHS);
+                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    ctx.log("with the cells: " + now[2] + " green (" + paths[2] + " with the paths alone), " + now[1]
+                            + " near white (" + paths[1] + ")");
+                    return now[2] - paths[2] > total / 10 && now[1] > paths[1] / 2 && NavDebugView.trace() != null
+                            && body(ctx) != null && NavDebugView.showingCells() == NavDebug.DEFAULT_RADIUS;
+                })
+                .screenshot("02_with_cells");
+
+        // ---- the third press: nothing ----
+        // ⚠️ not "forgotten at once" here: a reading the server sent before it heard the press may still be on its way
+        press(s, "Navigation: hidden");
+        s.timeoutMs(10_000).waitUntilServer("the server stopped, and the walker keeps nothing of its searches",
+                sc -> !NavDebug.isViewing(sc.player()) && following(sc) != null
+                        && !following(sc).isRecordingSearches() && following(sc).lastSearch() == null);
+        s.settleMs(500).step("let a frame pass", ctx -> {
+                })
+                .check("and nothing is drawn any more", ctx -> {
+                    int[] now = pixels(ctx.get(BASELINE));
+                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    ctx.log("hidden: " + now[0] + " lit, " + now[1] + " near white, " + now[2] + " green");
+                    return NavDebugView.isEmpty() && !NavDebugView.showingPaths() && now[0] <= total / 5000
+                            && now[2] <= total / 5000;
+                })
+                .screenshot("03_hidden");
+
+        // ---- a command's cells, and F3+R on top of them ----
+        EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS);
+        s.timeoutMs(10_000).waitUntil("the server says the cells are shown, and no paths",
+                ctx -> NavDebugView.showingCells() == COMMAND_RADIUS && !NavDebugView.showingPaths());
+        press(s, "Navigation: paths, searches and cells shown");
+        s.timeoutMs(10_000).waitUntilServer("the paths go on top, the command's cells kept",
+                sc -> NavDebug.isViewingPaths(sc.player()))
+                .check("as the server says too", ctx -> NavDebugView.showingPaths()
+                        && NavDebugView.showingCells() == COMMAND_RADIUS);
+        press(s, "Navigation: hidden");
+        s.timeoutMs(10_000).waitUntilServer("and all of it goes", sc -> !NavDebug.isViewing(sc.player()));
+
+        s.teardownServer("hide, take the walker and the platform away, give the game mode and the view back", sc -> {
+            NavDebug.hide(sc.player());
+            Entity walker = walker(sc);
+            if (walker != null) {
+                walker.discard();
+            }
+            Platform platform = sc.get(PLATFORM);
+            if (platform != null) {
+                for (int i = 0; i < platform.at().size(); i++) {
+                    sc.level().setBlockAndUpdate(platform.at().get(i), platform.was().get(i));
+                }
+                sc.state().remove(PLATFORM);
+            }
+            GameType mode = sc.get(MODE);
+            if (mode != null) {
+                sc.player().setGameMode(mode);
+            }
+            float[] view = sc.get(VIEW);
+            if (view != null) {
+                // ⚠️ the next scenario would otherwise start looking straight down
+                sc.player().connection.teleport(sc.player().getX(), sc.player().getY(), sc.player().getZ(),
+                        view[0], view[1]);
+                sc.state().remove(VIEW);
+            }
+        });
+        s.teardown("forget anything drawn", ctx -> NavDebugView.reset());
+    }
+
+    /** F3+R — what the combo calls, as a scenario cannot hold F3 — and what it said in the chat. */
+    private static void press(ScenarioBuilder s, String says) {
+        s.step("press F3+R", ctx -> ctx.put(SAID, NavDebugToggle.cycle().getString()))
+                .check("the chat says '" + says + "'", ctx -> {
+                    ctx.log("said: " + ctx.get(SAID));
+                    return says.equals(ctx.get(SAID));
+                });
+    }
+
+    /** What a body that walks where it is sent is made of — the GameTest walker's components. */
+    private static ESObject walker() {
+        ESObject root = new ESObject("NavDebugWalker");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new AIControllerComponent());
+        root.addComponent(new PathFollowingComponent());
+        root.addComponent(new NavMoverComponent());
+        return root;
+    }
+
+    @Nullable
+    private static Entity walker(ServerContext sc) {
+        Integer id = sc.get(WALKER);
+        return id == null ? null : sc.level().getEntity(id);
+    }
+
+    @Nullable
+    private static PathFollowingComponent following(ServerContext sc) {
+        Entity walker = walker(sc);
+        return walker == null ? null : ESEntityRuntime.find(walker, PathFollowingComponent.class);
+    }
+
+    /** What the client was sent of the walker's move, or null. */
+    @Nullable
+    private static NavDebugView.Body body(TestContext ctx) {
+        Integer id = ctx.get(WALKER);
+        return id == null ? null : NavDebugView.body(id);
+    }
+
+    /** How many of the platform's floor cells the client holds: one a column, standing on the concrete. */
+    private static int platformCells(TestContext ctx) {
+        Platform platform = ctx.get(PLATFORM);
+        if (platform == null) {
+            return 0;
+        }
+        int floorY = platform.centre().getY() + 1;
+        int count = 0;
+        for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
+            long key = section.getLongKey();
+            int bx = NavSection.keyX(key) << 4;
+            int by = NavSection.keyY(key) << 4;
+            int bz = NavSection.keyZ(key) << 4;
+            for (long cell : section.getValue()) {
+                int x = bx + NavCell.x(cell);
+                int y = by + NavCell.y(cell);
+                int z = bz + NavCell.z(cell);
+                if (y == floorY && Math.abs(x - platform.centre().getX()) <= HALF
+                        && Math.abs(z - platform.centre().getZ()) <= HALF && NavCell.floor(cell) == 0) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Which pixels of {@code frame} are black concrete — and not within a few pixels of anything else.
+     *
+     * <p>⚠️ Its edges are left out: measured, the platform's whole outline moves by a pixel or so between a frame
+     * before the first press and one after the last, thousands of pixels of the ground forty blocks down coming out
+     * from under it — as many as a label has.
+     */
+    private static boolean[] inside(int[] frame, int width) {
+        int height = frame.length / width;
+        boolean[] inside = new boolean[frame.length];
+        int margin = 4;
+        for (int y = margin; y < height - margin; y++) {
+            for (int x = margin; x < width - margin; x++) {
+                int i = y * width + x;
+                inside[i] = dark(frame[i]) && dark(frame[i - margin]) && dark(frame[i + margin])
+                        && dark(frame[i - margin * width]) && dark(frame[i + margin * width])
+                        && dark(frame[i - margin * width - margin]) && dark(frame[i + margin * width + margin])
+                        && dark(frame[i - margin * width + margin]) && dark(frame[i + margin * width - margin]);
+            }
+        }
+        return inside;
+    }
+
+    /**
+     * Three counts of the frame, over what was black concrete before the first press ({@link #inside}): pixels lit —
+     * a channel over 100, which nothing on it is but what the view draws; pixels near white — every channel over 200,
+     * which of what it draws only the walked lines, the points and the white words are (the search's squares peak
+     * near 165, its outlines and the cells are never white); and pixels where green leads red and blue by a lot, the
+     * cells' squares over black.
+     */
+    private static int[] pixels(boolean[] inside) {
+        int[] frame = EsUiTest.screenSnapshot();
+        int lit = 0;
+        int white = 0;
+        int green = 0;
+        for (int i = 0; i < Math.min(frame.length, inside.length); i++) {
+            if (!inside[i]) {
+                continue;
+            }
+            int abgr = frame[i];   // NativeImage packs ABGR
+            int r = abgr & 0xFF;
+            int g = (abgr >> 8) & 0xFF;
+            int b = (abgr >> 16) & 0xFF;
+            if (Math.max(r, Math.max(g, b)) > 100) {
+                lit++;
+            }
+            if (Math.min(r, Math.min(g, b)) > 200) {
+                white++;
+            }
+            if (g > r + 50 && g > b + 50) {
+                green++;
+            }
+        }
+        return new int[]{lit, white, green};
+    }
+
+    /** Black concrete, and nothing else on this screen: every channel under 40. */
+    private static boolean dark(int abgr) {
+        return (abgr & 0xFF) < 40 && (abgr >> 8 & 0xFF) < 40 && (abgr >> 16 & 0xFF) < 40;
+    }
+}

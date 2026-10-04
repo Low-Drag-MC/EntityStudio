@@ -37,6 +37,7 @@ public class NavShowScenario implements UIScenario {
 
     private static final String PLATFORM = "es.navshow.platform";
     private static final String MODE = "es.navshow.mode";
+    private static final String VIEW = "es.navshow.view";
     private static final String BASELINE = "es.navshow.baseline";
     private static final int SIZE = 11;
     /** Above the player's spawn: sky, whatever the world's terrain is. */
@@ -54,7 +55,10 @@ public class NavShowScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restorePlayerOnTeardown(s);
-        s.server("remember the game mode", sc -> sc.put(MODE, sc.player().gameMode.getGameModeForPlayer()));
+        s.server("remember the game mode and where the player looks", sc -> {
+            sc.put(MODE, sc.player().gameMode.getGameModeForPlayer());
+            sc.put(VIEW, new float[]{sc.player().getYRot(), sc.player().getXRot()});
+        });
         s.setGameMode(GameType.SPECTATOR);
         s.server("build a platform in the sky and hang the player above it, looking down", sc -> {
             var player = sc.player();
@@ -117,6 +121,13 @@ public class NavShowScenario implements UIScenario {
             GameType mode = sc.get(MODE);
             if (mode != null) {
                 sc.player().setGameMode(mode);
+            }
+            float[] view = sc.get(VIEW);
+            if (view != null) {
+                // ⚠️ the next scenario would otherwise start looking straight down
+                sc.player().connection.teleport(sc.player().getX(), sc.player().getY(), sc.player().getZ(),
+                        view[0], view[1]);
+                sc.state().remove(VIEW);
             }
         });
         s.teardown("forget anything drawn", ctx -> NavDebugView.reset());

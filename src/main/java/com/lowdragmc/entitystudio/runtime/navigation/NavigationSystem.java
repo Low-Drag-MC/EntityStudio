@@ -638,7 +638,7 @@ public final class NavigationSystem {
             return raw;
         }
         NavPath straight = NavWorkers.smoother().smooth(searchSource, query.agent(), query.filter(), raw.path());
-        return new NavPathfinder.Result(raw.status(), straight, raw.metUnknown());
+        return raw.withPath(straight);
     }
 
     /** <b>Whether a path to the goal exists</b> — Unreal's {@code TestPathSync}: the search, no path. Any thread. */

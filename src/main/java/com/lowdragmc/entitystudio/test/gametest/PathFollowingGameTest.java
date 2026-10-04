@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
@@ -14,6 +16,8 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.MoveRequest;
 import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebug;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDebugPayloads;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
@@ -705,6 +709,218 @@ public final class PathFollowingGameTest {
                 })
                 .thenExecute(walker::discard)
                 .thenSucceed();
+    }
+
+    // ---- what the debug view reads (doc 50 §5.6) ----
+
+    /**
+     * A body somebody's F3+R is on keeps what its searches went through — every node, what reaching it cost, the path
+     * it gave — and one nobody looks at keeps nothing; the view reads its move as it goes, and how it ended.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 700)
+    @PrefixGameTestTemplate(false)
+    public static void aWatchedBodyKeepsItsSearchAndTheViewReadsItsMove(GameTestHelper helper) {
+        deck(helper, 2, 2, 22, 22);
+        fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 17, STONE);
+        Walker walker = Walker.at(helper, 4, 4, mover -> {
+        });
+        Vec3 goal = at(helper, 20.5, DECK + 1, 6.5);
+        Vec3 back = at(helper, 6.5, DECK + 1, 6.5);
+        Vec3[] askedFrom = new Vec3[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> walker.ready(helper))
+                .thenExecute(() -> {
+                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(goal).setAsyncPathfinding(false))
+                            .isSuccessful(), "asked, found at once");
+                    helper.assertTrue(walker.following.lastSearch() == null, "nobody looking: nothing kept");
+                    walker.ai.stopMovement();
+                    walker.following.setRecordingSearches(true);
+                    askedFrom[0] = walker.body.position();
+                    helper.assertTrue(walker.ai.moveToLocation(goal).isSuccessful(), "asked again, looked at");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(walker.following.lastSearch() != null, "its search kept"))
+                .thenExecute(() -> {
+                    PathFollowingComponent.SearchRecord search = walker.following.lastSearch();
+                    NavSearchTrace explored = search.explored();
+                    NavPath path = search.path();
+                    helper.assertTrue(search.status() == NavPathfinder.Status.SUCCESS && path != null,
+                            "found: " + search.status());
+                    helper.assertTrue(path == walker.following.path(), "the path it gave is the one followed");
+                    helper.assertTrue(search.from().distanceTo(askedFrom[0]) < 0.05 && search.to().distanceTo(goal) < 0.05,
+                            "from where it stood to the goal: " + search.from() + " → " + search.to());
+                    int closed = explored.closed().cardinality();
+                    helper.assertTrue(closed == explored.expanded() && explored.reached() == explored.count()
+                                    && closed > path.size() && explored.count() > closed && !explored.truncated(),
+                            "round the wall it went wider than its path: " + closed + " expanded of "
+                                    + explored.count() + ", " + path.size() + " points");
+                    for (int p = 0; p < path.size(); p++) {
+                        int node = nodeUnder(explored, path, p);
+                        helper.assertTrue(node >= 0 && explored.closed().get(node),
+                                "point " + p + " of its path was expanded on the way: " + describe(path));
+                    }
+
+                    long now = helper.getLevel().getGameTime();
+                    NavDebugPayloads.BodyPath read = NavDebug.bodyPath(walker.body, walker.following, now);
+                    helper.assertTrue(read.entityId() == walker.body.getId()
+                                    && read.status() == PathFollowingStatus.MOVING.ordinal()
+                                    && read.requestId() == walker.following.currentRequestId()
+                                    && read.ownPath() && !read.partial() && !read.direct() && read.onSearchedPath(),
+                            "read moving, on the path its search gave: " + read.statusLine());
+                    helper.assertTrue(read.pathSize() == path.size() && read.points().length == path.size() * 3
+                                    && read.kinds().length == path.size() && read.points()[3] == path.x(1)
+                                    && read.kinds()[1] == path.kind(1), "its path, point for point");
+                    helper.assertTrue(read.segmentEnd() == walker.following.currentSegmentEnd(), "where it is on it");
+                    Vec3 aim = walker.following.currentTargetLocation();
+                    helper.assertTrue(aim != null && read.aim().length == 3 && read.aim()[0] == aim.x
+                            && read.aim()[2] == aim.z, "where it is steered");
+                    helper.assertTrue(read.goal().length == 3 && Math.abs(read.goal()[0] - goal.x) < 1.0E-6
+                            && Math.abs(read.goal()[2] - goal.z) < 1.0E-6, "where it goes");
+                    helper.assertTrue(Math.abs(read.reach() - 0.48f) < 0.005f,
+                            "near enough is 0.48 across for this body, Unreal's defaults: " + read.reach());
+                    helper.assertTrue(read.lastCode() == PathFollowingResult.Code.ABORTED.ordinal()
+                                    && (read.lastFlags() & PathFollowingResult.MOVEMENT_STOP) != 0,
+                            "and the move before ended stopped: " + read.lastLine(now));
+
+                    NavDebugPayloads.Trace trace = NavDebug.trace(walker.body.getId(), search);
+                    helper.assertTrue(trace.x().length == explored.count() && trace.closed().cardinality() == closed
+                                    && trace.reached() == explored.reached() && trace.expanded() == closed
+                                    && trace.footprint() == 1 && trace.path().length == path.size() * 3
+                                    && trace.ends().length == 6, "and as it goes on the wire: " + trace.summary());
+                })
+                .thenWaitUntil(() -> helper.assertTrue(walker.results.size() == 2, "it got there"))
+                .thenExecute(() -> {
+                    long now = helper.getLevel().getGameTime();
+                    NavDebugPayloads.BodyPath read = NavDebug.bodyPath(walker.body, walker.following, now);
+                    helper.assertTrue(read.status() == PathFollowingStatus.IDLE.ordinal() && read.points().length == 0
+                            && read.pathSize() == 0 && read.aim().length == 0 && read.goal().length == 0,
+                            "read idle, with no path: " + read.statusLine());
+                    helper.assertTrue(read.lastCode() == PathFollowingResult.Code.SUCCESS.ordinal()
+                                    && read.lastTick() <= now && now - read.lastTick() < 5,
+                            "and the move just ended a success: " + read.lastLine(now));
+
+                    walker.following.setRecordingSearches(false);
+                    helper.assertTrue(walker.following.lastSearch() == null, "let go when nobody looks any more");
+                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(back).setAsyncPathfinding(false))
+                            .isSuccessful(), "asked back, found at once");
+                    helper.assertTrue(walker.following.lastSearch() == null, "and nothing kept of it");
+                    walker.ai.stopMovement();
+                    walker.following.setRecordingSearches(true);
+                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(back).setAsyncPathfinding(false))
+                            .isSuccessful(), "asked back again, looked at");
+                    PathFollowingComponent.SearchRecord search = walker.following.lastSearch();
+                    helper.assertTrue(search != null && search.path() == walker.following.path(),
+                            "a path found at once is kept as well");
+                })
+                .thenExecute(walker::discard)
+                .thenSucceed();
+    }
+
+    /**
+     * A search that never got going — its goal on no cell — is kept too, empty, in place of the one before: shown the
+     * older one, the view would say the body has a way it has not (G3c review S1).
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aSearchThatNeverStartedIsKeptToo(GameTestHelper helper) {
+        deck(helper, 2, 2, 22, 8);
+        Walker walker = Walker.at(helper, 4, 4, mover -> {
+        });
+        Vec3 there = at(helper, 18.5, DECK + 1, 4.5);
+        Vec3 inTheAir = at(helper, 18.5, DECK + 6, 4.5);
+        helper.startSequence()
+                .thenWaitUntil(() -> walker.ready(helper))
+                .thenExecute(() -> {
+                    walker.following.setRecordingSearches(true);
+                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(there).setAsyncPathfinding(false))
+                            .isSuccessful(), "asked somewhere it can go");
+                    PathFollowingComponent.SearchRecord found = walker.following.lastSearch();
+                    helper.assertTrue(found != null && found.explored().count() > 0, "that search kept");
+                    walker.ai.moveTo(MoveRequest.toLocation(inTheAir).setAsyncPathfinding(false)
+                            .setProjectGoalOnNavigation(false));
+                    PathFollowingComponent.SearchRecord none = walker.following.lastSearch();
+                    helper.assertTrue(none != found && none.status() == NavPathfinder.Status.NO_END
+                                    && none.explored().count() == 0 && none.explored().reached() == 0
+                                    && none.path() == null,
+                            "and then one to the air in its place: " + (none == null ? null : none.status()));
+                    NavDebugPayloads.Trace trace = NavDebug.trace(walker.body.getId(), none);
+                    helper.assertTrue(trace.summary().equals("search No end: 0 nodes, 0 expanded")
+                            && trace.ends().length == 6, "read as such: " + trace.summary());
+                })
+                .thenExecute(walker::discard)
+                .thenSucceed();
+    }
+
+    /**
+     * What a viewer has around them: every body with a running path following within 64 blocks, nearest first — not
+     * one farther — and the one their crosshair is on; never their own body. And the bodies told to keep their
+     * searches are those, and let go of when nobody looks.
+     *
+     * <p>⚠️ Other tests' bodies in this batch may be near enough to be listed too, so this asks only after its own.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void theViewListsWhatIsNearAndLooksAtTheOneInFront(GameTestHelper helper) {
+        deck(helper, 2, 2, 22, 22);
+        Walker behind = Walker.at(helper, 4, 12, mover -> {
+        });
+        Walker ahead = Walker.at(helper, 16, 12, mover -> {
+        });
+        Walker far = Walker.at(helper, 21, 12, mover -> {
+        });
+        // the viewer's feet well off to the west — 49, 61 and 66 blocks from the three — and their eyes between the
+        // first two, on the one ahead
+        Vec3 feet = at(helper, -44.5, DECK + 1, 12.5);
+        Vec3 eye = at(helper, 8.5, DECK + 2.6, 12.5);
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(ahead.body.onGround() && behind.body.onGround() && far.body.onGround(),
+                            "standing");
+                    helper.assertTrue(ahead.following.isActive() && far.following.isActive(), "following paths");
+                })
+                .thenExecute(() -> {
+                    Vec3 look = ahead.body.getBoundingBox().getCenter().subtract(eye).normalize();
+                    NavDebug.Survey survey = NavDebug.survey(helper.getLevel(), feet, eye, look, null);
+                    List<Entity> listed = survey.nearestFirst().stream().map(NavDebug.Seen::body).toList();
+                    helper.assertTrue(listed.contains(behind.body) && listed.contains(ahead.body),
+                            "both within 64 listed: " + listed);
+                    helper.assertTrue(!listed.contains(far.body), "not the one 66 blocks off");
+                    helper.assertTrue(listed.indexOf(behind.body) < listed.indexOf(ahead.body),
+                            "nearest first: 49 blocks before 61");
+                    helper.assertTrue(survey.focus() != null && survey.focus().body() == ahead.body,
+                            "the crosshair is on the one ahead");
+                    NavDebug.Survey own = NavDebug.survey(helper.getLevel(), feet, eye, look, ahead.body);
+                    helper.assertTrue(own.focus() == null || own.focus().body() != ahead.body,
+                            "a viewer is never their own body's onlooker");
+
+                    NavDebug.recordSearchesOf(List.of(ahead.following, behind.following));
+                    helper.assertTrue(ahead.following.isRecordingSearches() && behind.following.isRecordingSearches(),
+                            "the listed keep their searches");
+                    NavDebug.recordSearchesOf(List.of(ahead.following));
+                    helper.assertTrue(!behind.following.isRecordingSearches() && ahead.following.isRecordingSearches(),
+                            "one no longer watched lets go");
+                })
+                // nobody views anything here: the next look, four ticks on at most, lets the last one go too
+                .thenIdle(6)
+                .thenExecute(() -> helper.assertTrue(!ahead.following.isRecordingSearches(),
+                        "with no viewer, nobody keeps theirs"))
+                .thenExecute(() -> {
+                    ahead.discard();
+                    behind.discard();
+                    far.discard();
+                })
+                .thenSucceed();
+    }
+
+    /** The node of {@code trace} under point {@code p} of {@code path}, or −1. */
+    private static int nodeUnder(NavSearchTrace trace, NavPath path, int p) {
+        int x = (int) Math.floor(path.x(p) - trace.footprint() / 2.0);
+        int z = (int) Math.floor(path.z(p) - trace.footprint() / 2.0);
+        for (int i = 0; i < trace.count(); i++) {
+            if (trace.x()[i] == x && trace.z()[i] == z && Math.abs(trace.stand16()[i] - path.y(p) * 16.0) <= 1.0) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     // ---- the body ----

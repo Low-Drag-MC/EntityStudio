@@ -19,45 +19,53 @@ package com.lowdragmc.entitystudio.core.navigation;
  * @param requireNavigableEndLocation {@code bRequireNavigableEndLocation}: when the goal is on no cell, fail
  *                                  rather than head for the closest place
  * @param costLimit                 {@code CostLimit}: nothing costing more than this is expanded, in ticks
+ * @param recordExplored            keep what the search went through, for a debug view
+ *                                  ({@link NavPathfinder.Result#explored}) — doc 50 §5.6
  */
 public record NavPathQuery(NavAgent agent, NavQueryFilter filter, double startX, double startY, double startZ,
                            double goalX, double goalY, double goalZ, double acceptRadius, boolean allowPartialPaths,
-                           boolean requireNavigableEndLocation, float costLimit) {
+                           boolean requireNavigableEndLocation, float costLimit, boolean recordExplored) {
 
     /** From where {@code agent} stands to the goal, with the default filter and Unreal's defaults. */
     public static NavPathQuery of(NavAgent agent, double startX, double startY, double startZ, double goalX,
                                   double goalY, double goalZ) {
         return new NavPathQuery(agent, NavQueryFilter.defaults(), startX, startY, startZ, goalX, goalY, goalZ, 0.5,
-                true, true, Float.MAX_VALUE);
+                true, true, Float.MAX_VALUE, false);
     }
 
     public NavPathQuery withFilter(NavQueryFilter filter) {
         return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ, acceptRadius,
-                allowPartialPaths, requireNavigableEndLocation, costLimit);
+                allowPartialPaths, requireNavigableEndLocation, costLimit, recordExplored);
     }
 
     public NavPathQuery withAgent(NavAgent agent) {
         return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ, acceptRadius,
-                allowPartialPaths, requireNavigableEndLocation, costLimit);
+                allowPartialPaths, requireNavigableEndLocation, costLimit, recordExplored);
     }
 
     public NavPathQuery withAcceptRadius(double acceptRadius) {
         return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ,
-                Math.max(0, acceptRadius), allowPartialPaths, requireNavigableEndLocation, costLimit);
+                Math.max(0, acceptRadius), allowPartialPaths, requireNavigableEndLocation, costLimit, recordExplored);
     }
 
     public NavPathQuery withAllowPartialPaths(boolean allow) {
         return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ, acceptRadius, allow,
-                requireNavigableEndLocation, costLimit);
+                requireNavigableEndLocation, costLimit, recordExplored);
     }
 
     public NavPathQuery withRequireNavigableEndLocation(boolean require) {
         return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ, acceptRadius,
-                allowPartialPaths, require, costLimit);
+                allowPartialPaths, require, costLimit, recordExplored);
     }
 
     public NavPathQuery withCostLimit(float costLimit) {
         return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ, acceptRadius,
-                allowPartialPaths, requireNavigableEndLocation, costLimit);
+                allowPartialPaths, requireNavigableEndLocation, costLimit, recordExplored);
+    }
+
+    /** The same question, keeping (or not) what the search goes through — for a debug view. */
+    public NavPathQuery withRecordExplored(boolean record) {
+        return new NavPathQuery(agent, filter, startX, startY, startZ, goalX, goalY, goalZ, acceptRadius,
+                allowPartialPaths, requireNavigableEndLocation, costLimit, record);
     }
 }

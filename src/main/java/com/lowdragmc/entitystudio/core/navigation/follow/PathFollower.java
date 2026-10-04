@@ -298,6 +298,30 @@ public final class PathFollower {
         return segmentEnd;
     }
 
+    /**
+     * Where the body is steered now — Unreal's {@code GetCurrentTargetLocation}, its {@code CurrentDestination}: the
+     * point walked to as it is really aimed for, a doorway's or a ladder's on its clear middle, and on the last
+     * segment of a whole path the goal itself, wherever it has gone since. x y z, a new array; null with no path.
+     */
+    @Nullable
+    public double[] aim() {
+        NavPath path = this.path;
+        if (path == null || path.size() == 0) {
+            return null;
+        }
+        return point(path, Math.min(segmentEnd, path.size() - 1)).clone();
+    }
+
+    /**
+     * How near {@code goal} a body {@code agentRadius} wide has to be, across the ground, to be there — the reach
+     * test's radius: Unreal's acceptance radius (a tenth of the body's radius by default), the goal's radius when it
+     * counts, and 1.1 of the body's when that counts.
+     */
+    public static double reachRadius(Goal goal, double agentRadius) {
+        double radius = (goal.acceptanceRadius() < 0f ? agentRadius * 0.1 : goal.acceptanceRadius()) + goal.goalRadius();
+        return goal.reachIncludesAgentRadius() ? radius + agentRadius * AGENT_RADIUS_PCT : radius;
+    }
+
     /** Whether the last move to end got to its goal — Unreal's {@code bLastMoveReachedGoal}. */
     public boolean lastMoveReachedGoal() {
         return lastMoveReachedGoal;
@@ -643,10 +667,7 @@ public final class PathFollower {
         if (goal == null) {
             return false;
         }
-        double radius = acceptance(goal, body) + goal.goalRadius();
-        if (goal.reachIncludesAgentRadius()) {
-            radius += body.radius * AGENT_RADIUS_PCT;
-        }
+        double radius = reachRadius(goal, body.radius);
         double dx = goal.x() - body.x;
         double dz = goal.z() - body.z;
         double height = goal.goalHalfHeight() + body.halfHeight * AGENT_HALF_HEIGHT_PCT;

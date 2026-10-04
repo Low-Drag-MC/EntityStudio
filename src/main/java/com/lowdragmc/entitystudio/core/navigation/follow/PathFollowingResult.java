@@ -78,4 +78,30 @@ public record PathFollowingResult(Code code, int flags) {
     public boolean isInterrupted() {
         return has(USER_ABORT) || has(NEW_REQUEST);
     }
+
+    private static final String[] CODE_NAMES = {"Success", "Blocked", "OffPath", "Aborted", "Invalid"};
+    private static final String[] FLAG_NAMES = {"Success", "Blocked", "OffPath", "UserAbort", "OwnerFinished",
+            "InvalidPath", "MovementStop", "NewRequest", "ForcedScript", "AlreadyAtGoal", "PartialPath"};
+
+    /** Unreal's {@code ToString}: the code and every flag — {@code Aborted[UserAbort NewRequest]}. */
+    @Override
+    public String toString() {
+        return CODE_NAMES[code.ordinal()] + "[" + flagsToString(flags) + "]";
+    }
+
+    /** Unreal's {@code FPathFollowingResultFlags::ToString}: each flag's name, a game's own {@code Game0} and on. */
+    public static String flagsToString(int flags) {
+        StringBuilder text = new StringBuilder();
+        for (int bit = 0; bit < FIRST_GAMEPLAY_FLAG_SHIFT; bit++) {
+            if ((flags & 1 << bit) != 0) {
+                text.append(text.isEmpty() ? "" : " ").append(FLAG_NAMES[bit]);
+            }
+        }
+        for (int bit = FIRST_GAMEPLAY_FLAG_SHIFT; bit < Integer.SIZE; bit++) {
+            if ((flags & 1 << bit) != 0) {
+                text.append(text.isEmpty() ? "" : " ").append("Game").append(bit - FIRST_GAMEPLAY_FLAG_SHIFT);
+            }
+        }
+        return text.toString();
+    }
 }

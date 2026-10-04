@@ -1,54 +1,96 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>{@code /es nav show}: a player sees the navigation cells around them</b> — Unreal's "show
- * navigation" and the Gameplay Debugger's navmesh category, for a voxel world.
- *
- * <p>The server streams the published sections within a radius of each viewer and tells them to forget
- * the ones that left it or were dropped. A viewer is also an invoker while they look, so the sections
- * around them are built — that is what makes the command useful before any agent exists, and it is said
- * so in the command's reply.
+ * <b>The navigation debug view, the server's half</b> — Unreal's "show navigation" and the Gameplay Debugger's
+ * navmesh and path categories, for a voxel world (doc 50 G1, §5.6). A player sees:
+ * <ul>
+ *   <li>the cells around them ({@code /es nav show}, or F3+R's second setting): the published sections within a
+ *       radius are streamed to them, and they are told to forget the ones that left it or were dropped. A viewer of
+ *       the cells is also an invoker while they look, so the sections around them are built — what makes the view
+ *       useful before any agent exists, and it is said so in the command's reply;</li>
+ *   <li>the paths being followed around them (F3+R): every body with a running {@code path_following} within
+ *       {@value #PATHS_RADIUS} blocks — its path, where it is steered, its goal and how it ended its last move —
+ *       looked at every {@value #PATHS_PERIOD_TICKS} ticks and sent whole when anything in it changed;</li>
+ *   <li>and what the search of the body nearest their crosshair went through — Unreal's navigation testing actor's
+ *       "Gather Detailed Info". The nearest bodies around a viewer, and the one looked at, keep what their searches
+ *       go through while they are there ({@link PathFollowingComponent#setRecordingSearches}); nobody's are kept
+ *       when nobody looks.</li>
+ * </ul>
+ * Every change to what a player is shown is told to them ({@link NavDebugPayloads.Showing}), so their F3+R goes on
+ * from where the view really is — after a command, a refusal, or the permission taken away.
  *
  * <p>⚠️ Gated as the debugger is ({@code DebugNetwork.mayDebug}): a singleplayer host or an operator.
- * The cells say where a body can go, which on a server is information.
+ * Where a body can go and where it is going are information, on a server.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class NavDebug {
 
     public static final int DEFAULT_RADIUS = 32;
     public static final int MAX_RADIUS = 128;
+    /** How far from a viewer the paths are shown — as far as the cells are drawn. */
+    public static final int PATHS_RADIUS = 64;
     private static final int PERIOD_TICKS = 2;
+    /** Five times a second, as the debugger's readings: faster than anybody reads a path. */
+    private static final int PATHS_PERIOD_TICKS = 4;
+    /** A body farther off the crosshair than this is not the one looked at. */
+    private static final double FOCUS_CONE_COS = Math.cos(Math.toRadians(45.0));
+    /**
+     * The nearest this many bodies around a viewer keep what their searches go through — so one looked at next has
+     * its last search to show at once — and the one looked at. Not all of them: a crowd's would be tens of megabytes.
+     */
+    private static final int RECORDED_BODIES = 32;
     /** Sections per message: a few hundred kilobytes at the very most, usually far less. */
     private static final int SECTIONS_PER_MESSAGE = 32;
+    /** Path points in one message, every body's together: two hundred kilobytes at the most. */
+    static final int POINTS_PER_MESSAGE = 8192;
 
     private static final Map<UUID, Viewer> VIEWERS = new LinkedHashMap<>();
+    /** The bodies keeping what their searches go through: within some viewer's reach at the last look. */
+    private static final ReferenceOpenHashSet<PathFollowingComponent> RECORDING = new ReferenceOpenHashSet<>();
 
     private static final class Viewer {
-        final int radius;
+        /** How far the cells are shown; 0 when they are not. */
+        int cells;
+        /** Whether the paths, and the search looked at, are shown. */
+        boolean paths;
         /**
          * The player object the invoker follows. ⚠️ Respawning, or coming back from the End, makes a new
          * one under the same id; the invoker of the old one stops being valid and is dropped, so a new
@@ -62,10 +104,24 @@ public final class NavDebug {
         NavInvoker invoker;
         /** What this viewer has, by key — the very section object, so a rebuild is a different one. */
         final Long2ObjectOpenHashMap<NavSection> sent = new Long2ObjectOpenHashMap<>();
+        /** The body looked at, by entity id, and the search of it this viewer was sent; −1 and null for none. */
+        int focus = -1;
+        @Nullable
+        PathFollowingComponent.SearchRecord searchSent;
+        /** The last paths sent, folded into a number — the same again is not sent — and whether any were. */
+        long pathsSent;
+        boolean pathsSentAny;
+    }
 
-        Viewer(int radius) {
-            this.radius = radius;
-        }
+    /**
+     * What a viewer's look found: the bodies with a running path following within {@link #PATHS_RADIUS}, nearest
+     * first, and the one nearest the crosshair — within 45° of it, never the viewer's own body — or null.
+     */
+    public record Survey(List<Seen> nearestFirst, @Nullable Seen focus) {
+    }
+
+    /** A body with a path following near a viewer, and how far — squared. */
+    public record Seen(Entity body, PathFollowingComponent following, double distanceSqr) {
     }
 
     private NavDebug() {
@@ -78,50 +134,128 @@ public final class NavDebug {
                 NavDebugView::receive);
         registrar.playToClient(NavDebugPayloads.Forget.TYPE, NavDebugPayloads.Forget.STREAM_CODEC,
                 NavDebugView::receive);
+        registrar.playToClient(NavDebugPayloads.Paths.TYPE, NavDebugPayloads.Paths.STREAM_CODEC,
+                NavDebugView::receive);
+        registrar.playToClient(NavDebugPayloads.Trace.TYPE, NavDebugPayloads.Trace.STREAM_CODEC,
+                NavDebugView::receive);
+        registrar.playToClient(NavDebugPayloads.Showing.TYPE, NavDebugPayloads.Showing.STREAM_CODEC,
+                NavDebugView::receive);
+        registrar.playToServer(NavDebugPayloads.Show.TYPE, NavDebugPayloads.Show.STREAM_CODEC, NavDebug::onShow);
     }
 
-    /** Whether this player may be shown the cells: a singleplayer host or an operator. */
+    /** Whether this player may be shown the navigation: a singleplayer host or an operator. */
     public static boolean mayView(ServerPlayer player) {
         var server = player.getServer();
         return server != null && (server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(2));
     }
 
-    /** Starts (or restarts, with a new radius) showing {@code player} the cells around them. */
+    /** F3+R: one of {@link NavDebugPayloads#SHOW_NOTHING} and the two after it. */
+    private static void onShow(NavDebugPayloads.Show payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (payload.what() == NavDebugPayloads.SHOW_NOTHING) {
+            hide(player);
+            return;
+        }
+        if (!mayView(player)) {
+            // ⚠️ said to them, not swallowed: the client asks the same of itself first, so this is a client that
+            // thinks otherwise — a permission taken away a moment ago
+            player.sendSystemMessage(Component.literal(
+                    "[es] showing navigation needs a singleplayer world or operator permission"));
+            hide(player);
+            return;
+        }
+        Viewer was = VIEWERS.get(player.getUUID());
+        int cells = payload.what() != NavDebugPayloads.SHOW_PATHS_AND_CELLS ? 0
+                : was != null && was.cells > 0 ? was.cells : DEFAULT_RADIUS;
+        configure(player, cells, true);
+    }
+
+    /** Starts (or restarts, with a new radius) showing {@code player} the cells around them — the paths as they were. */
     public static void show(ServerPlayer player, int radius) {
-        hide(player);
-        VIEWERS.put(player.getUUID(), new Viewer(Mth.clamp(radius, 8, MAX_RADIUS)));
-        ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+        Viewer was = VIEWERS.get(player.getUUID());
+        configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths);
     }
 
     public static boolean isViewing(ServerPlayer player) {
         return VIEWERS.containsKey(player.getUUID());
     }
 
+    /** Whether {@code player} is being shown the paths around them. */
+    public static boolean isViewingPaths(ServerPlayer player) {
+        Viewer viewer = VIEWERS.get(player.getUUID());
+        return viewer != null && viewer.paths;
+    }
+
+    /** Stops showing {@code player} anything, and has them forget what they were shown. */
     public static void hide(ServerPlayer player) {
         Viewer viewer = VIEWERS.remove(player.getUUID());
-        if (viewer == null) {
+        if (viewer != null) {
+            detach(viewer);
+        }
+        forgetAll(player);
+    }
+
+    /**
+     * Shows {@code player} the cells within {@code cells} (0: none) and the paths or not; what stops being shown is
+     * forgotten on their side — and only that — and they are told what they are shown now.
+     */
+    private static void configure(ServerPlayer player, int cells, boolean paths) {
+        if (cells <= 0 && !paths) {
+            hide(player);
             return;
         }
-        detach(viewer);
+        Viewer viewer = VIEWERS.computeIfAbsent(player.getUUID(), id -> new Viewer());
+        if (viewer.cells != cells) {
+            dropCells(viewer);
+            viewer.cells = cells;
+            ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+        }
+        if (viewer.paths && !paths) {
+            dropPaths(viewer);
+            ESPackets.sendTo(player, new NavDebugPayloads.Paths(List.of()));
+            ESPackets.sendTo(player, NavDebugPayloads.Trace.none());
+        }
+        viewer.paths = paths;
+        ESPackets.sendTo(player, new NavDebugPayloads.Showing(paths, cells));
+    }
+
+    private static void forgetAll(ServerPlayer player) {
         ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+        ESPackets.sendTo(player, new NavDebugPayloads.Paths(List.of()));
+        ESPackets.sendTo(player, NavDebugPayloads.Trace.none());
+        ESPackets.sendTo(player, new NavDebugPayloads.Showing(false, 0));
     }
 
     private static void detach(Viewer viewer) {
+        dropCells(viewer);
+        dropPaths(viewer);
+        viewer.player = null;
+        viewer.level = null;
+    }
+
+    private static void dropCells(Viewer viewer) {
         if (viewer.level != null && viewer.invoker != null) {
             NavigationSystem system = NavigationSystem.existing(viewer.level);
             if (system != null) {
                 system.removeInvoker(viewer.invoker);
             }
         }
-        viewer.player = null;
-        viewer.level = null;
         viewer.invoker = null;
         viewer.sent.clear();
     }
 
-    /** The server is going away: nobody is viewing anything on the next one. */
+    private static void dropPaths(Viewer viewer) {
+        viewer.focus = -1;
+        viewer.searchSent = null;
+        viewer.pathsSentAny = false;
+    }
+
+    /** The server is going away: nobody is viewing anything on the next one, and the bodies go with this one. */
     static void reset() {
         VIEWERS.clear();
+        RECORDING.clear();
     }
 
     @SubscribeEvent
@@ -134,7 +268,15 @@ public final class NavDebug {
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
-        if (VIEWERS.isEmpty() || event.getServer().getTickCount() % PERIOD_TICKS != 0) {
+        if (VIEWERS.isEmpty() && RECORDING.isEmpty()) {
+            return;
+        }
+        int tick = event.getServer().getTickCount();
+        boolean cellsDue = tick % PERIOD_TICKS == 0;
+        // the bodies keeping their searches after this look; the ones that were and are not let them go
+        ReferenceOpenHashSet<PathFollowingComponent> watched = tick % PATHS_PERIOD_TICKS == 0
+                ? new ReferenceOpenHashSet<>() : null;
+        if (!cellsDue && watched == null) {
             return;
         }
         List<UUID> gone = null;
@@ -144,32 +286,50 @@ public final class NavDebug {
                 (gone == null ? gone = new ArrayList<>() : gone).add(entry.getKey());
                 detach(entry.getValue());
                 if (player != null) {
-                    // lost the permission: what they were shown goes too
-                    ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+                    // lost the permission: what they were shown goes too, and they are told so
+                    forgetAll(player);
                 }
                 continue;
             }
-            update(player, entry.getValue());
+            update(player, entry.getValue(), cellsDue, watched);
         }
         if (gone != null) {
             gone.forEach(VIEWERS::remove);
         }
+        if (watched != null) {
+            recordSearchesOf(watched);
+        }
     }
 
-    private static void update(ServerPlayer player, Viewer viewer) {
+    private static void update(ServerPlayer player, Viewer viewer, boolean cellsDue,
+                               @Nullable ReferenceOpenHashSet<PathFollowingComponent> watched) {
         ServerLevel level = player.serverLevel();
         if (viewer.level != level || viewer.player != player) {
+            // another level, or a new player object (respawned): start over, from nothing on their side
             detach(viewer);
             viewer.player = player;
             viewer.level = level;
+            ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+            ESPackets.sendTo(player, new NavDebugPayloads.Paths(List.of()));
+            ESPackets.sendTo(player, NavDebugPayloads.Trace.none());
+        }
+        if (viewer.cells > 0 && viewer.invoker == null) {
             ServerLevel here = level;
-            viewer.invoker = NavInvoker.following(player::position, viewer.radius + 16.0, viewer.radius + 48.0,
+            viewer.invoker = NavInvoker.following(player::position, viewer.cells + 16.0, viewer.cells + 48.0,
                     () -> !player.isRemoved() && player.level() == here);
             NavigationSystem.of(level).addInvoker(viewer.invoker);
-            ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
         }
+        if (viewer.cells > 0 && cellsDue) {
+            sendCells(player, viewer, level);
+        }
+        if (viewer.paths && watched != null) {
+            sendPaths(player, viewer, level, watched);
+        }
+    }
+
+    private static void sendCells(ServerPlayer player, Viewer viewer, ServerLevel level) {
         NavigationSystem system = NavigationSystem.of(level);
-        int radius = viewer.radius;
+        int radius = viewer.cells;
         double px = player.getX();
         double py = player.getY();
         double pz = player.getZ();
@@ -225,5 +385,190 @@ public final class NavDebug {
         if (!batch.isEmpty()) {
             ESPackets.sendTo(player, new NavDebugPayloads.Sections(batch));
         }
+    }
+
+    /**
+     * The paths followed around {@code player}, when anything in them changed since they were last sent; and the
+     * search of the one nearest their crosshair, when it is not the one they were last sent.
+     */
+    private static void sendPaths(ServerPlayer player, Viewer viewer, ServerLevel level,
+                                  ReferenceOpenHashSet<PathFollowingComponent> watched) {
+        Survey survey = survey(level, player.position(), player.getEyePosition(), player.getLookAngle(), player);
+        List<Seen> seen = survey.nearestFirst();
+        for (int i = 0; i < Math.min(RECORDED_BODIES, seen.size()); i++) {
+            watched.add(seen.get(i).following());
+        }
+        long now = level.getGameTime();
+        List<NavDebugPayloads.BodyPath> read = new ArrayList<>(Math.min(seen.size(), NavDebugPayloads.MAX_BODIES));
+        for (int i = 0; i < Math.min(seen.size(), NavDebugPayloads.MAX_BODIES); i++) {
+            read.add(bodyPath(seen.get(i).body(), seen.get(i).following(), now));
+        }
+        List<NavDebugPayloads.BodyPath> bodies = budgeted(read);
+        long folded = fold(bodies);
+        if (!viewer.pathsSentAny || folded != viewer.pathsSent) {
+            viewer.pathsSent = folded;
+            viewer.pathsSentAny = true;
+            ESPackets.sendTo(player, new NavDebugPayloads.Paths(bodies));
+        }
+        Seen focus = survey.focus();
+        int focusedId = focus == null ? -1 : focus.body().getId();
+        PathFollowingComponent.SearchRecord search = focus == null ? null : focus.following().lastSearch();
+        if (focus != null) {
+            watched.add(focus.following());
+        }
+        if (focusedId != viewer.focus || search != viewer.searchSent) {
+            viewer.focus = focusedId;
+            viewer.searchSent = search;
+            ESPackets.sendTo(player, search == null ? NavDebugPayloads.Trace.none() : trace(focusedId, search));
+        }
+    }
+
+    /**
+     * <b>What a viewer at {@code at}, their eyes at {@code eye} looking along {@code look}, has around them</b>: every
+     * body with a running path following within {@link #PATHS_RADIUS}, nearest first, and the one nearest the
+     * crosshair within 45° of it — never {@code viewer} itself, whose own body may follow paths too.
+     */
+    public static Survey survey(ServerLevel level, Vec3 at, Vec3 eye, Vec3 look, @Nullable Entity viewer) {
+        List<Seen> seen = new ArrayList<>();
+        Seen focus = null;
+        double nearest = FOCUS_CONE_COS;
+        for (ESEntityRuntime runtime : ESLevelRuntime.tracked(level)) {
+            Entity body = runtime.entity();
+            double distance = body.position().distanceToSqr(at);
+            if (body.isRemoved() || distance > (double) PATHS_RADIUS * PATHS_RADIUS) {
+                continue;
+            }
+            PathFollowingComponent following = runtime.find(PathFollowingComponent.class);
+            if (following == null) {
+                continue;
+            }
+            Seen each = new Seen(body, following, distance);
+            seen.add(each);
+            if (body == viewer) {
+                continue;
+            }
+            Vec3 toward = body.getBoundingBox().getCenter().subtract(eye);
+            double length = toward.length();
+            double cos = length < 1.0E-6 ? 1.0 : toward.dot(look) / length;
+            if (cos > nearest) {
+                nearest = cos;
+                focus = each;
+            }
+        }
+        seen.sort((a, b) -> Double.compare(a.distanceSqr(), b.distanceSqr()));
+        return new Survey(seen, focus);
+    }
+
+    /**
+     * {@code nearestFirst} as one message carries it: at most {@link NavDebugPayloads#MAX_BODIES}, and their paths'
+     * points {@link #POINTS_PER_MESSAGE} in all — the farthest, past that, go with what they are doing and no path.
+     */
+    public static List<NavDebugPayloads.BodyPath> budgeted(List<NavDebugPayloads.BodyPath> nearestFirst) {
+        List<NavDebugPayloads.BodyPath> bodies = new ArrayList<>(
+                Math.min(nearestFirst.size(), NavDebugPayloads.MAX_BODIES));
+        int points = POINTS_PER_MESSAGE;
+        for (NavDebugPayloads.BodyPath read : nearestFirst) {
+            if (bodies.size() == NavDebugPayloads.MAX_BODIES) {
+                break;
+            }
+            int size = read.points().length / 3;
+            if (size > points) {
+                read = new NavDebugPayloads.BodyPath(read.entityId(), read.status(), read.requestId(), read.ownPath(),
+                        read.partial(), read.direct(), read.onSearchedPath(), read.pathSize(), new double[0],
+                        new byte[0], read.segmentEnd(), read.aim(), read.goal(), read.reach(), read.lastCode(),
+                        read.lastFlags(), read.lastTick());
+                size = 0;
+            }
+            points -= size;
+            bodies.add(read);
+        }
+        return bodies;
+    }
+
+    /** {@code bodies} folded into a number: two readings that fold the same say the same. */
+    private static long fold(List<NavDebugPayloads.BodyPath> bodies) {
+        long hash = bodies.size();
+        for (NavDebugPayloads.BodyPath body : bodies) {
+            hash = hash * 31 + body.entityId();
+            hash = hash * 31 + body.status();
+            hash = hash * 31 + body.requestId();
+            hash = hash * 31 + (body.ownPath() ? 1 : 0) + (body.partial() ? 2 : 0) + (body.direct() ? 4 : 0)
+                    + (body.onSearchedPath() ? 8 : 0);
+            hash = hash * 31 + body.pathSize();
+            hash = hash * 31 + Arrays.hashCode(body.points());
+            hash = hash * 31 + Arrays.hashCode(body.kinds());
+            hash = hash * 31 + body.segmentEnd();
+            hash = hash * 31 + Arrays.hashCode(body.aim());
+            hash = hash * 31 + Arrays.hashCode(body.goal());
+            hash = hash * 31 + Float.floatToIntBits(body.reach());
+            hash = hash * 31 + body.lastCode();
+            hash = hash * 31 + body.lastFlags();
+            hash = hash * 31 + body.lastTick();
+        }
+        return hash;
+    }
+
+    /** {@code following}'s move as the debug view draws it — at {@code now}, the level's game time. */
+    public static NavDebugPayloads.BodyPath bodyPath(Entity body, PathFollowingComponent following, long now) {
+        PathFollowingStatus status = following.status();
+        NavPath path = status == PathFollowingStatus.IDLE ? null : following.path();
+        double[] points = points(path);
+        byte[] kinds = new byte[points.length / 3];
+        for (int i = 0; i < kinds.length; i++) {
+            kinds[i] = path.kind(i);
+        }
+        PathFollower.Goal goal = following.goal();
+        Vec3 aim = status == PathFollowingStatus.IDLE ? null : following.currentTargetLocation();
+        MoveRequest request = following.currentRequest();
+        PathFollowingComponent.SearchRecord search = following.lastSearch();
+        PathFollowingResult last = following.lastResult();
+        return new NavDebugPayloads.BodyPath(body.getId(), status.ordinal(), following.currentRequestId(),
+                following.isFollowingOwnPath(), following.hasPartialPath(),
+                request != null && !request.usePathfinding(),
+                path != null && search != null && search.path() == path, path == null ? 0 : path.size(), points,
+                kinds, following.currentSegmentEnd(), aim == null ? new double[0] : new double[]{aim.x, aim.y, aim.z},
+                goal == null ? new double[0] : new double[]{goal.x(), goal.y(), goal.z()},
+                (float) following.reachRadius(), last == null ? -1 : last.code().ordinal(),
+                last == null ? 0 : last.flags(), last == null ? 0L : following.lastResultTick());
+    }
+
+    /** {@code search}, the body {@code entityId}'s, as the debug view draws it. */
+    public static NavDebugPayloads.Trace trace(int entityId, PathFollowingComponent.SearchRecord search) {
+        NavSearchTrace explored = search.explored();
+        return new NavDebugPayloads.Trace(entityId, search.status().ordinal(), explored.footprint(),
+                explored.reached(), explored.expanded(), explored.x(), explored.z(), explored.stand16(),
+                explored.cost(), explored.closed(), points(search.path()),
+                new double[]{search.from().x, search.from().y, search.from().z, search.to().x, search.to().y,
+                        search.to().z});
+    }
+
+    /** {@code path}'s points, x y z each — as many as a message takes; none without one. */
+    private static double[] points(@Nullable NavPath path) {
+        int size = path == null ? 0 : Math.min(path.size(), NavDebugPayloads.MAX_POINTS);
+        double[] points = new double[size * 3];
+        for (int i = 0; i < size; i++) {
+            points[i * 3] = path.x(i);
+            points[i * 3 + 1] = path.y(i);
+            points[i * 3 + 2] = path.z(i);
+        }
+        return points;
+    }
+
+    /**
+     * <b>The bodies whose searches are kept from now on</b> ({@link PathFollowingComponent#setRecordingSearches}):
+     * {@code watched}, and no others — those that were let go of theirs.
+     */
+    public static void recordSearchesOf(Collection<PathFollowingComponent> watched) {
+        ReferenceOpenHashSet<PathFollowingComponent> next = new ReferenceOpenHashSet<>(watched);
+        for (PathFollowingComponent each : RECORDING) {
+            if (!next.contains(each)) {
+                each.setRecordingSearches(false);
+            }
+        }
+        for (PathFollowingComponent each : next) {
+            each.setRecordingSearches(true);
+        }
+        RECORDING.clear();
+        RECORDING.addAll(next);
     }
 }
