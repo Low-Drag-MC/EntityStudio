@@ -66,6 +66,18 @@ class WarnOnceTest {
                 WarnOnce.render("the dial is at 50% of Minecraft's"));
     }
 
+    /**
+     * ⚠️⚠️ An exception given for the last {@code {}} is named there. slf4j's own two-argument
+     * substitution takes a trailing throwable to be the stack trace to print and leaves its {@code {}}
+     * as text — and this class prints no stack trace from it, so "could not build its section: {}" said
+     * nothing about why.
+     */
+    @Test
+    void anExceptionGivenForAPlaceholderIsNamedInIt() {
+        assertEqualsText("[es] could not build 'abp': java.lang.IllegalStateException: no view",
+                WarnOnce.render("could not build '{}': {}", "abp", new IllegalStateException("no view")));
+    }
+
     /** And a broken format string costs the text, not the run. */
     @Test
     void aBrokenFormatStringStillSaysSomething() {

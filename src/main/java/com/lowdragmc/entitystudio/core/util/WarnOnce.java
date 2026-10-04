@@ -48,7 +48,12 @@ public final class WarnOnce {
      */
     public static void warn(String key, String message, Object... args) {
         if (WARNED.add(key)) {
-            LOGGER.warn(render(message, args));
+            // a trailing exception is named in the text and its stack printed — said once, it can afford both
+            if (args.length > 0 && args[args.length - 1] instanceof Throwable cause) {
+                LOGGER.warn(render(message, args), cause);
+            } else {
+                LOGGER.warn(render(message, args));
+            }
         }
     }
 
@@ -63,8 +68,10 @@ public final class WarnOnce {
             // ⚠️ Formatted here rather than handed to the logger: slf4j would print the %s as text.
             return "[es] " + safeFormat(message, args);
         }
-        // slf4j's own substitution, which is what the other twenty-three call sites expect
-        return "[es] " + org.slf4j.helpers.MessageFormatter.arrayFormat(message, args).getMessage();
+        // slf4j's own substitution, which is what the other twenty-three call sites expect. ⚠️ The
+        // three-argument form: the two-argument one takes a trailing exception for a stack trace and
+        // leaves its {} as text
+        return "[es] " + org.slf4j.helpers.MessageFormatter.arrayFormat(message, args, null).getMessage();
     }
 
     private static final java.util.regex.Pattern PRINTF =
