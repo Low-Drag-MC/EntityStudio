@@ -1116,9 +1116,9 @@ public final class AnimGraphCompiler {
     }
 
     /**
-     * The named notifies a transition fires, baked once — Unreal's {@code TransitionStart} and
-     * {@code TransitionEnd} ({@code AnimStateTransitionNode.h:81-92}), which likewise end up in the
-     * generated class rather than being looked up per crossing.
+     * The named notifies a transition fires, baked once — Unreal's {@code TransitionStart},
+     * {@code TransitionEnd} and {@code TransitionInterrupt} ({@code AnimStateTransitionNode.h:81-92}),
+     * which likewise end up in the generated class rather than being looked up per crossing.
      *
      * <p>A blank name is no notify; an unregistered notify type is no notify either, and no
      * diagnostic — see {@link com.lowdragmc.entitystudio.core.notify.NotifyTypes#named}.
@@ -1126,8 +1126,9 @@ public final class AnimGraphCompiler {
     private CompiledTransition.Notifies compileTransitionNotifies(IRWire wire) {
         NotifyEvent start = transitionNotify(wire.stringAttr("startNotify", ""));
         NotifyEvent end = transitionNotify(wire.stringAttr("endNotify", ""));
-        return start == null && end == null ? CompiledTransition.Notifies.NONE
-                : new CompiledTransition.Notifies(start, end);
+        NotifyEvent interrupt = transitionNotify(wire.stringAttr("interruptNotify", ""));
+        return start == null && end == null && interrupt == null ? CompiledTransition.Notifies.NONE
+                : new CompiledTransition.Notifies(start, end, interrupt);
     }
 
     @Nullable

@@ -73,15 +73,16 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("minTimeBeforeReentry", TypeHandles.FLOAT).withDefaultValue(-1f)
                 .withDisplayName(Component.translatable("es.transition.min_time_before_reentry"))
                 .showInInspectorOnly().build();
-        // Unreal's TransitionStart / TransitionEnd notifies (AnimStateTransitionNode.h:81-92): a
-        // name, fired at AnimNotify_<Name>. Blank fires nothing. (Unreal's third one,
-        // TransitionInterrupt, is not here — nothing can interrupt a transition yet; see
-        // CompiledTransition.Notifies.)
+        // Unreal's TransitionStart / TransitionEnd / TransitionInterrupt notifies
+        // (AnimStateTransitionNode.h:81-92): a name, fired at AnimNotify_<Name>. Blank fires nothing.
         context.addOption("startNotify", TypeHandles.STRING).withDefaultValue("")
                 .withDisplayName(Component.translatable("es.transition.start_notify"))
                 .showInInspectorOnly().build();
         context.addOption("endNotify", TypeHandles.STRING).withDefaultValue("")
                 .withDisplayName(Component.translatable("es.transition.end_notify"))
+                .showInInspectorOnly().build();
+        context.addOption("interruptNotify", TypeHandles.STRING).withDefaultValue("")
+                .withDisplayName(Component.translatable("es.transition.interrupt_notify"))
                 .showInInspectorOnly().build();
         // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile,
         // AnimNode_StateMachine.h:68): "Specifying this will make the transition evaluate per-bone".

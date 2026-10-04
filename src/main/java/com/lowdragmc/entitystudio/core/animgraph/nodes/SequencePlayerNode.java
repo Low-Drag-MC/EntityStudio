@@ -507,6 +507,16 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         return crossedExit(s.prevRaw, s.raw, exitNorm, clip.duration(), effectiveLoop(instance, clip));
     }
 
+    @Override
+    public boolean pastExitTime(AnimGraphInstance instance, float exitNorm) {
+        State s = state(instance);
+        Clip clip = clipOf(instance, s);
+        if (clip == null || effectiveLoop(instance, clip)) {
+            return false;
+        }
+        return s.raw >= (double) exitNorm * clip.duration();
+    }
+
     public static boolean crossedExit(float prevRaw, float raw, float exitNorm, float duration, boolean loop) {
         if (raw <= prevRaw) {
             return false;

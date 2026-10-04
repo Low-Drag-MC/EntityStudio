@@ -370,8 +370,9 @@ public class StateMachineCanvas extends GraphView {
             reentry.textField.setId("es_transition_min_time_before_reentry");
             reentry.setTips("es.transition.min_time_before_reentry.tips");
             group.addConfigurator(collapsed("es.transition.rules", disabled, reentry));
-            // Unreal's TransitionStart / TransitionEnd (AnimStateTransitionNode.h:81-92): a notify
-            // name, delivered to the Event Graph's On Anim Notify exactly as a clip's named notify
+            // Unreal's TransitionStart / TransitionEnd / TransitionInterrupt
+            // (AnimStateTransitionNode.h:81-92): a notify name, delivered to the Event Graph's
+            // On Anim Notify exactly as a clip's named notify
             var startNotify = new StringConfigurator("es.transition.start_notify",
                     () -> result.readStringOption("startNotify", ""),
                     value -> AnimEditorNode.writeOption(resultModel, "startNotify", value),
@@ -384,7 +385,14 @@ public class StateMachineCanvas extends GraphView {
                     "", false);
             endNotify.textField.setId("es_transition_end_notify");
             endNotify.setTips("es.transition.end_notify.tips");
-            group.addConfigurator(collapsed("es.transition.notifies", startNotify, endNotify));
+            var interruptNotify = new StringConfigurator("es.transition.interrupt_notify",
+                    () -> result.readStringOption("interruptNotify", ""),
+                    value -> AnimEditorNode.writeOption(resultModel, "interruptNotify", value),
+                    "", false);
+            interruptNotify.textField.setId("es_transition_interrupt_notify");
+            interruptNotify.setTips("es.transition.interrupt_notify.tips");
+            group.addConfigurator(collapsed("es.transition.notifies", startNotify, endNotify,
+                    interruptNotify));
             father.addConfigurator(group);
         });
     }

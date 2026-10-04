@@ -206,6 +206,12 @@ class BlendProfileGraphTest {
 
     /** @param extraAttrs transition attributes merged over the defaults (a blend mode, a curve) */
     private static IRGraph machine(float duration, String profileRef, Map<String, Object> extraAttrs) {
+        return machine(duration, profileRef, extraAttrs, null);
+    }
+
+    /** @param wayBack when not null, a B ─(rule: back)→ A transition with these attributes too */
+    private static IRGraph machine(float duration, String profileRef, Map<String, Object> extraAttrs,
+                                   Map<String, Object> wayBack) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
@@ -227,6 +233,14 @@ class BlendProfileGraphTest {
                         "priority", 0, "blendProfile", profileRef, "blendMode", "LINEAR"));
         attrs.putAll(extraAttrs);
         sm.wire(a, "out", b, "in", attrs, "rule-ab");
+        if (wayBack != null) {
+            GB back = new GB(IRGraph.TRANSITION_RULE);
+            IRNode backResult = back.add(NodeTypeIds.RESULT);
+            IRNode backGet = back.add(NodeTypeIds.VAR_GET, opts("var", "back"));
+            back.wire(backGet, "out", backResult, "in");
+            sm.nest("rule-ba", back.build());
+            sm.wire(b, "out", a, "in", wayBack, "rule-ba");
+        }
 
         GB g = new GB(IRGraph.ANIMGRAPH);
         IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
@@ -234,6 +248,7 @@ class BlendProfileGraphTest {
         g.wire(machine, "pose", out, "result");
         g.nest(machine.id().toString(), sm.build());
         g.var("go", VarType.BOOL, 0f);
+        g.var("back", VarType.BOOL, 0f);
         return g.build();
     }
 
@@ -325,6 +340,58 @@ class BlendProfileGraphTest {
         LocalPose pose = evaluate(instance);
         assertEquals(10f, pose.tx(SPINE), EPS);
         assertEquals(10f, pose.tx(ARM), EPS);
+    }
+
+    /**
+     * ⚠️ A profiled crossfade whose eased alpha has reached 1 before its time is up is still not
+     * "all target": a Weight Factor below 1 holds its bone short of it until the machine finishes.
+     * The shortcut that shows the target alone at alpha 1 would put the arm there early.
+     */
+    @Test
+    void aProfiledCrossfadeAtFullAlphaIsNotTheTargetAlone() {
+        BlendCurve early = new BlendCurve(com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{0f, 0.5f, 1f}, new float[]{0f, 1f, 1f});
+        BlendProfile slow = new BlendProfile("slowArm", BlendProfileMode.WEIGHT_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true)));
+        Map<String, Object> attrs = new LinkedHashMap<>();
+        attrs.put("blendMode", AlphaBlendOption.CUSTOM.name());
+        attrs.put("curve", early.encode());
+        AnimGraphInstance instance = transitioning("slowArm", attrs, slow);
+        instance.update(0.75f);   // the curve has been at 1 since half way
+        LocalPose pose = evaluate(instance);
+        assertEquals(10f, pose.tx(SPINE), EPS);
+        assertEquals(5f, pose.tx(ARM), EPS, "half its share, as the Weight Factor says");
+    }
+
+    /**
+     * ⚠️ A profiled crossfade turned back on halfway stays per-bone under the new one: the way back
+     * blends from the per-bone pose on screen — the arm already there, the spine half way — and the
+     * profile keeps reading its own linear time.
+     */
+    @Test
+    void aProfiledCrossfadeTurnedBackOnStaysPerBoneUnderTheNewOne() {
+        BlendProfile fast = new BlendProfile("fastArm", BlendProfileMode.TIME_FACTOR,
+                List.of(new BlendProfile.Entry("arm", 0.5f, true)));
+        AnimGraphInstance instance = bind(
+                machine(1f, "fastArm", Map.of(), opts("duration", 1f, "blendMode", "LINEAR")),
+                riggedWith(fast), twoJoints("a", 0f, 0f), twoJoints("b", 10f, 10f)).newInstance();
+        instance.update(0f);
+        instance.setBool(instance.paramIndex("go"), true);
+        instance.update(0f);     // A → B, per bone
+        instance.update(0.5f);
+        instance.setBool(instance.paramIndex("go"), false);
+        instance.setBool(instance.paramIndex("back"), true);
+        instance.update(0f);     // B → A, on top of it
+        LocalPose turned = evaluate(instance);
+        assertEquals(5f, turned.tx(SPINE), EPS, "no jump on the spine");
+        assertEquals(10f, turned.tx(ARM), EPS, "nor on the arm, which had arrived");
+
+        // the way back is half the authored second, B having half the (uniform) weight; a quarter of
+        // a second in, the first crossfade is at 0.75 — the arm long arrived — and the second at half
+        instance.update(0.25f);
+        LocalPose pose = evaluate(instance);
+        assertEquals(7.5f * 0.5f, pose.tx(SPINE), EPS);
+        assertEquals(10f * 0.5f, pose.tx(ARM), EPS);
     }
 
     /**

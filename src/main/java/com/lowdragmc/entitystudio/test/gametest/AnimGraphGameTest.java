@@ -688,6 +688,7 @@ public final class AnimGraphGameTest {
                 Map.entry("minTimeBeforeReentry", "the same"),
                 Map.entry("startNotify", "the same"),
                 Map.entry("endNotify", "the same"),
+                Map.entry("interruptNotify", "the same"),
                 Map.entry("blendProfile", "names a per-bone table expanded at bind time"),
                 Map.entry("blendProfileForFalse", "the same, for the fade into false"),
                 Map.entry("useSeparateBlendProfileForFalse", "decides which of those tables is built; Unreal folds it"

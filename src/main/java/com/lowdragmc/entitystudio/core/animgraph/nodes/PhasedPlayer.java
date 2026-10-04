@@ -25,6 +25,16 @@ public interface PhasedPlayer {
     /** Did this frame cross {@code exitNorm × duration}, or a loop-equivalent of it? */
     boolean crossedExitTime(AnimGraphInstance instance, float exitNorm);
 
+    /**
+     * Does the playhead stand at or past {@code exitNorm × duration} with no way of crossing it
+     * again — a player that does not loop, already there. Always false for one that loops: its
+     * next lap crosses the point, which is what {@link #crossedExitTime} is for.
+     *
+     * <p>What a state machine asks of a state it re-entered <b>without</b> restarting it (Unreal's
+     * {@code bAlreadyActive}) — see {@code StateMachineNode.State#resumed}.
+     */
+    boolean pastExitTime(AnimGraphInstance instance, float exitNorm);
+
     /** Index of the sync group this player belongs to, or {@code -1} when it runs on its own clock. */
     int syncGroup();
 

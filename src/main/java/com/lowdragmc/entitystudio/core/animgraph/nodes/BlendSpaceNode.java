@@ -423,6 +423,12 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         return exitNorm > from && exitNorm <= to;
     }
 
+    /** Never: a blend space's phase always wraps, so its next lap crosses the point. */
+    @Override
+    public boolean pastExitTime(AnimGraphInstance instance, float exitNorm) {
+        return false;
+    }
+
     @Override
     public int syncGroup() {
         return syncGroup;

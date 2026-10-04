@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * State machine semantics — the shelved doc-06 §4 scenario suite ported to the AnimGraph
  * form: rule-triggered crossfade with linear weights, duration-0 hard cut, trigger
  * consume-and-hold, exit-time crossing windows (with loop equivalents), priority order,
- * no-interruption during transitions, re-entry reset, state change events.
+ * transitions taken mid-blend (Unreal's stack of active transitions), re-entry reset, state change
+ * events.
  */
 public class StateMachineTest {
 
@@ -121,6 +123,11 @@ public class StateMachineTest {
         LocalPose pose = new LocalPose(3);
         inst.evaluate(pose);
         return pose.tx(SPINE);
+    }
+
+    /** The machine's share of the pose in {@code state} — Unreal's {@code GetStateWeight}. */
+    private static float stateWeight(AnimGraphInstance inst, String state) {
+        return inst.nodesOf(StateMachineNode.class).getFirst().stateWeight(inst, state);
     }
 
     private static List<GraphEvent> drain(AnimGraphInstance inst) {
@@ -231,8 +238,14 @@ public class StateMachineTest {
         assertEquals(3f, spineX(inst), EPS); // Run wins: priority 0 checked before 1
     }
 
+    /**
+     * ⚠️⚠️ Unreal checks the current state's transitions on every update, a crossfade into it running
+     * or not ({@code AnimNode_StateMachine.cpp:457-501}) — the machine is in its target the moment
+     * the transition is taken. This used to be the opposite test: a transition in flight refused any
+     * other until it had finished, so a character turned back halfway first finished arriving.
+     */
     @Test
-    void noNewTransitionWhileTransitioning() {
+    void aNewTransitionIsTakenWhileTheLastOneIsStillBlending() {
         IRGraph ir = machine(
                 new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
                 new T[]{
@@ -244,15 +257,282 @@ public class StateMachineTest {
 
         inst.setFloat(inst.paramIndex("speed"), 1f);
         inst.update(0.1f); // idle→walk starts (duration 0.3)
+        drain(inst);
         inst.setFloat(inst.paramIndex("back"), 1f);
-        inst.update(0.1f); // mid-transition: walk→idle must NOT fire yet
-        float mid = spineX(inst);
-        assertTrue(mid > 1f && mid < 2f, "still crossfading, got " + mid);
-
-        inst.update(0.3f); // completes idle→walk; current = Walk
-        // now the walk→idle rule is checked and fires (hard cut)
-        inst.update(0.01f);
+        inst.update(0.1f); // mid-transition: walk→idle is taken now, a hard cut
         assertEquals(1f, spineX(inst), EPS);
+        assertEquals("Idle", inst.activeStateName());
+        List<GraphEvent> events = drain(inst);
+        assertEquals(2, events.size(), () -> "events " + events);
+        assertEquals(new GraphEvent(GraphEvent.Kind.STATE_ENTER, "Idle"), events.get(0));
+        assertEquals(new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk"), events.get(1),
+                "the cut drops the state it was blending into");
+    }
+
+    /**
+     * Turning back halfway blends from where the blend is, not from where it was going, and takes
+     * only as long as the way back is — Unreal's {@code CalculateInverseAlpha}: the crossfade into a
+     * state that still has weight is shortened by that weight ({@code AnimNode_StateMachine.cpp:71}).
+     */
+    @Test
+    void turningBackHalfwayBlendsFromThePoseOnScreenAndOnlyForTheWayBack() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[]{
+                        new T("Idle", "Walk", gtRule("speed", 0.5f),
+                                opts("duration", 0.4f, "blendMode", "LINEAR")),
+                        new T("Walk", "Idle", gtRule("back", 0.5f),
+                                opts("duration", 0.4f, "blendMode", "LINEAR")),
+                },
+                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+        AnimGraphInstance inst = instance(ir, stateClips());
+
+        inst.setFloat(inst.paramIndex("speed"), 1f);
+        inst.update(0.1f); // idle→walk taken
+        inst.update(0.2f); // half way
+        assertEquals(1.5f, spineX(inst), EPS);
+
+        // ⚠️ speed off too: Idle's own transition is asked mid-blend as well, and would take the
+        // machine straight back towards Walk
+        inst.setFloat(inst.paramIndex("speed"), 0f);
+        inst.setFloat(inst.paramIndex("back"), 1f);
+        inst.update(0f); // walk→idle taken, without time passing
+        assertEquals("Idle", inst.activeStateName());
+        assertEquals(1.5f, spineX(inst), EPS, "no jump: the new crossfade starts from the old one's pose");
+        assertEquals(0.5f, stateWeight(inst, "Idle"), EPS);
+
+        // both crossfades run: the first at 0.75 makes 1.75, the second blends Idle in by half
+        inst.update(0.1f);
+        assertEquals(1.75f + (1f - 1.75f) * 0.5f, spineX(inst), EPS);
+        assertEquals(0.625f, stateWeight(inst, "Idle"), EPS);
+        assertEquals(0.375f, stateWeight(inst, "Walk"), EPS);
+
+        // 0.2 s back, half the authored 0.4 — Idle had half the pose already
+        inst.update(0.1f);
+        assertEquals(1f, spineX(inst), EPS);
+        assertEquals(1f, stateWeight(inst, "Idle"), EPS);
+        assertEquals(0f, stateWeight(inst, "Walk"), EPS);
+    }
+
+    /**
+     * A state turned back to while it still has weight keeps playing where it is — Unreal's
+     * {@code bAlreadyActive} ({@code AnimNode_StateMachine.cpp:1263}); only a state that has
+     * faded out entirely starts again ({@link #reentryResetsStatePlayback}).
+     */
+    @Test
+    void aStateTurnedBackToBeforeItFadedOutIsNotRestarted() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "ramp"}, {"Walk", "walk"}},
+                new T[]{
+                        new T("Idle", "Walk", gtRule("speed", 0.5f),
+                                opts("duration", 1f, "blendMode", "LINEAR")),
+                        new T("Walk", "Idle", gtRule("back", 0.5f), opts("duration", 0f)),
+                },
+                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+        AnimGraphInstance inst = instance(ir,
+                linearX("ramp", "spine", 0, 10, 10f, true), constX("walk", "spine", 100f, 1f, true));
+
+        inst.update(1f); // the ramp at 1 s
+        inst.setFloat(inst.paramIndex("speed"), 1f);
+        inst.update(0.1f); // idle→walk taken at 1.1 s
+        inst.setFloat(inst.paramIndex("back"), 1f);
+        inst.update(0.2f); // Idle still at 0.8 and played on to 1.3 s; walk→idle cuts back to it
+        assertEquals(1.3f, spineX(inst), 0.01f, "where it was, not the ramp's start");
+    }
+
+    /**
+     * A state two crossfades hold — the one turned back to is the first one's source and the second
+     * one's target — still advances once a frame: Unreal's {@code StatesUpdated}
+     * ({@code AnimNode_StateMachine.cpp:1577-1585}). Its playhead is the measure.
+     */
+    @Test
+    void aStateTwoCrossfadesHoldIsStillUpdatedOnceAFrame() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "ramp"}, {"Walk", "walk"}},
+                new T[]{
+                        new T("Idle", "Walk", gtRule("speed", 0.5f),
+                                opts("duration", 1f, "blendMode", "LINEAR")),
+                        new T("Walk", "Idle", gtRule("back", 0.5f),
+                                opts("duration", 1f, "blendMode", "LINEAR")),
+                },
+                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+        AnimGraphInstance inst = instance(ir,
+                linearX("ramp", "spine", 0, 10, 10f, true), constX("walk", "spine", 100f, 1f, true));
+
+        inst.update(1f); // the ramp's playhead at 1 s, read back as spine x
+        inst.setFloat(inst.paramIndex("speed"), 1f);
+        inst.update(0.1f); // idle→walk taken at 1.1 s
+        inst.update(0.2f); // 1.3 s
+        inst.setFloat(inst.paramIndex("speed"), 0f);
+        inst.setFloat(inst.paramIndex("back"), 1f);
+        inst.update(0f); // walk→idle on top: 0.2 s back, Idle having 0.8
+        inst.setFloat(inst.paramIndex("back"), 0f);
+        inst.update(0.1f); // Idle held by both crossfades: 1.4 s, not 1.5
+        inst.update(0.1f); // the way back finishes; Idle alone at 1.5 s
+        assertEquals(1f, stateWeight(inst, "Idle"), EPS);
+        assertEquals(1.5f, spineX(inst), 0.01f, "updated once a frame, not once per crossfade");
+    }
+
+    /**
+     * Unreal's Hermite inverse ({@code CalculateInverseAlpha}, {@code AnimNode_StateMachine.cpp:78-96})
+     * is a cubic fit, not the fraction itself: turning back a quarter of the way into a Hermite
+     * crossfade takes about 0.217 s of an authored second, where the plain fraction would say 0.156.
+     */
+    @Test
+    void turningBackOnAHermiteCrossfadeTakesTheHermiteInverseOfTheWayBack() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[]{
+                        new T("Idle", "Walk", gtRule("speed", 0.5f),
+                                opts("duration", 1f, "blendMode", "HERMITE_CUBIC")),
+                        new T("Walk", "Idle", gtRule("back", 0.5f),
+                                opts("duration", 1f, "blendMode", "HERMITE_CUBIC")),
+                },
+                new Object[][]{{"speed", VarType.FLOAT}, {"back", VarType.FLOAT}});
+        AnimGraphInstance inst = instance(ir, stateClips());
+
+        inst.setFloat(inst.paramIndex("speed"), 1f);
+        inst.update(0.1f); // idle→walk taken
+        inst.update(0.25f); // a quarter: Walk at hermite(0.25) = 0.15625
+        assertEquals(0.15625f, stateWeight(inst, "Walk"), EPS);
+        inst.setFloat(inst.paramIndex("speed"), 0f);
+        inst.setFloat(inst.paramIndex("back"), 1f);
+        inst.update(0f); // walk→idle: 1 s × inverse(0.15625) ≈ 0.2167 s
+        inst.setFloat(inst.paramIndex("back"), 0f);
+
+        inst.update(0.2f);
+        assertTrue(stateWeight(inst, "Walk") > 0f, "not back yet after 0.2 s — the fraction alone would be");
+        inst.update(0.02f);
+        assertEquals(0f, stateWeight(inst, "Walk"), EPS, "back by 0.22 s");
+    }
+
+    /**
+     * ⚠️⚠️ A state re-entered while it still has weight is not restarted, so a non-looping clip in it
+     * may already stand past its exit time — and an exit time is a crossing here (§6.2), which a
+     * clamped playhead never makes again. Unreal's exit rule reads time remaining, a level, and
+     * leaves at once. A Land turned back to before it faded out used to hold its last frame for ever.
+     */
+    @Test
+    void aStateResumedPastItsExitTimeStillLeavesByIt() {
+        IRGraph ir = machine(
+                new String[][]{{"Air", "idle"}, {"Land", "land"}, {"Ground", "run"}},
+                new T[]{
+                        new T("Air", "Land", varRule("grounded"), opts("duration", 0f)),
+                        new T("Land", "Ground", null, opts("hasExitTime", true, "exitTime", 0.7f,
+                                "duration", 0.5f, "blendMode", "LINEAR")),
+                        new T("Ground", "Air", varRule("air"), opts("duration", 0.2f, "blendMode", "LINEAR")),
+                },
+                new Object[][]{{"grounded", VarType.BOOL}, {"air", VarType.BOOL}});
+        AnimGraphInstance inst = instance(ir, constX("idle", "spine", 1f, 1f, true),
+                linearX("land", "spine", 0, 10, 1f, false), constX("run", "spine", 3f, 1f, true));
+
+        inst.setBool(inst.paramIndex("grounded"), true);
+        inst.update(0.1f); // air→land
+        inst.update(0.75f); // land crosses 0.7: land→ground starts
+        assertEquals("Ground", inst.activeStateName());
+        inst.setBool(inst.paramIndex("grounded"), false);
+        inst.setBool(inst.paramIndex("air"), true);
+        inst.update(0.1f); // a step off something: ground→air, Land still fading out beneath
+        inst.setBool(inst.paramIndex("air"), false);
+        inst.setBool(inst.paramIndex("grounded"), true);
+        inst.update(0.05f); // and down again: air→land while Land still has weight
+        assertEquals("Land", inst.activeStateName());
+        assertTrue(drain(inst).stream().noneMatch(e -> e.equals(
+                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Land"))), "Land never faded out");
+
+        inst.update(0.1f); // Land's clip is clamped at its end, past 0.7 — it leaves now
+        assertEquals("Ground", inst.activeStateName());
+    }
+
+    /**
+     * A transition into the state the machine is in is never taken — Unreal's {@code CanTransition}
+     * ({@code AnimNode_StateMachine.cpp:483}). The canvas will not draw one; a graph built in code can.
+     */
+    @Test
+    void aTransitionBackIntoTheSameStateIsNeverTaken() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[]{new T("Idle", "Idle", alwaysRule(), opts("duration", 0f))},
+                new Object[][]{});
+        AnimGraphInstance inst = instance(ir, stateClips());
+        for (int i = 0; i < 3; i++) {
+            inst.update(0.1f);
+        }
+        assertEquals(List.of(), drain(inst), "no entering it again every frame");
+        assertEquals(1f, spineX(inst), EPS);
+    }
+
+    /**
+     * Three states, two crossfades: each blends its target into what the ones before it made
+     * ({@code AnimNode_StateMachine.cpp:987-1022}), the older one retires when it finishes, and the
+     * states each one leaves behind exit as they go.
+     */
+    @Test
+    void aSecondTransitionTakenMidBlendChainsOnTheFirst() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
+                new T[]{
+                        new T("Idle", "Walk", varRule("walk"), opts("duration", 0.4f, "blendMode", "LINEAR")),
+                        new T("Walk", "Run", varRule("run"), opts("duration", 0.4f, "blendMode", "LINEAR")),
+                },
+                new Object[][]{{"walk", VarType.BOOL}, {"run", VarType.BOOL}});
+        AnimGraphInstance inst = instance(ir, stateClips());
+
+        inst.setBool(inst.paramIndex("walk"), true);
+        inst.update(0.1f); // idle→walk taken
+        inst.setBool(inst.paramIndex("run"), true);
+        inst.update(0.2f); // idle→walk half way; walk→run taken
+        assertEquals("Run", inst.activeStateName());
+        assertEquals(1.5f, spineX(inst), EPS);
+        drain(inst);
+
+        inst.update(0.1f); // first at 0.75 makes 1.75, second blends Run in by a quarter
+        assertEquals(1.75f * 0.75f + 3f * 0.25f, spineX(inst), EPS);
+        assertTrue(drain(inst).isEmpty(), "nothing has faded out yet");
+
+        inst.update(0.1f); // the first finishes and retires; the second at half
+        assertEquals(2.5f, spineX(inst), EPS);
+        assertEquals(List.of(new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Idle")), drain(inst));
+        assertEquals(0f, stateWeight(inst, "Idle"), EPS);
+
+        inst.update(0.2f); // the second finishes
+        assertEquals(3f, spineX(inst), EPS);
+        assertEquals(List.of(new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk")), drain(inst));
+    }
+
+    /**
+     * A hard cut taken while crossfades run drops all of them at once — each state they held exits
+     * once, whichever crossfades held it.
+     */
+    @Test
+    void aHardCutMidBlendExitsEveryStateItDropsOnce() {
+        IRGraph ir = machine(
+                new String[][]{{"Idle", "idle"}, {"Walk", "walk"}, {"Run", "run"}},
+                new T[]{
+                        new T("Idle", "Walk", varRule("walk"), opts("duration", 0.4f)),
+                        new T("Walk", "Run", varRule("run"), opts("duration", 0f, "priority", 1)),
+                        new T("Walk", "Idle", varRule("back"), opts("duration", 0.4f, "priority", 0)),
+                        new T("Idle", "Run", varRule("run"), opts("duration", 0f)),
+                },
+                new Object[][]{{"walk", VarType.BOOL}, {"run", VarType.BOOL}, {"back", VarType.BOOL}});
+        AnimGraphInstance inst = instance(ir, stateClips());
+
+        inst.setBool(inst.paramIndex("walk"), true);
+        inst.update(0.1f); // idle→walk
+        inst.setBool(inst.paramIndex("walk"), false);
+        inst.setBool(inst.paramIndex("back"), true);
+        inst.update(0.1f); // walk→idle, on top of it: Idle and Walk are both held twice
+        inst.setBool(inst.paramIndex("back"), false);
+        drain(inst);
+
+        inst.setBool(inst.paramIndex("run"), true);
+        inst.update(0.05f); // idle→run, a cut
+        assertEquals(3f, spineX(inst), EPS);
+        List<GraphEvent> events = drain(inst);
+        assertEquals(List.of(
+                new GraphEvent(GraphEvent.Kind.STATE_ENTER, "Run"),
+                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Idle"),
+                new GraphEvent(GraphEvent.Kind.STATE_EXIT, "Walk")), events);
     }
 
     @Test

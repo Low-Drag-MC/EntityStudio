@@ -57,25 +57,25 @@ public final class CompiledTransition {
      * you were <i>there</i>.
      */
     final float minTimeBeforeReentry;
-    /** What this transition fires as it starts and as it finishes — see {@link Notifies}. */
+    /** What this transition fires as it starts, finishes or is cut short — see {@link Notifies}. */
     final Notifies notifies;
 
     /**
      * The notifies a transition fires, baked once by the compiler the way Unreal bakes them into
-     * the generated class ({@code FAnimationTransitionBetweenStates::StartNotify / EndNotify},
-     * fired at {@code AnimNode_StateMachine.cpp:1406} and {@code :555}).
+     * the generated class ({@code FAnimationTransitionBetweenStates::StartNotify / EndNotify /
+     * InterruptNotify}, fired at {@code AnimNode_StateMachine.cpp:1406}, {@code :555} and
+     * {@code :1298}).
      *
-     * <p>⚠️ <b>Unreal's third one, {@code InterruptNotify}, is deliberately absent.</b> It fires on
-     * the transition that was still running when a newer one replaced it ({@code :1298}), and this
-     * state machine accepts no transition while one is in flight (v1a) — so the field would be an
-     * authorable setting that can never fire. It belongs with interruptible transitions, not here.
-     *
-     * @param start fired the moment the transition begins, or null when the author named none
-     * @param end   fired when the crossfade completes
+     * @param start     fired the moment the transition begins, or null when the author named none
+     * @param end       fired when the crossfade completes — and only if no newer transition was
+     *                  taken before it did, as completing the newer one retires this one unfinished
+     * @param interrupt fired when a newer transition is taken while this crossfade is still the
+     *                  newest one running
      */
-    public record Notifies(@Nullable NotifyEvent start, @Nullable NotifyEvent end) {
+    public record Notifies(@Nullable NotifyEvent start, @Nullable NotifyEvent end,
+                           @Nullable NotifyEvent interrupt) {
 
-        public static final Notifies NONE = new Notifies(null, null);
+        public static final Notifies NONE = new Notifies(null, null, null);
     }
 
     public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime,

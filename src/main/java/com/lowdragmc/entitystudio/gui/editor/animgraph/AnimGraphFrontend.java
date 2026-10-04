@@ -208,6 +208,7 @@ public final class AnimGraphFrontend {
                 attrs.put("minTimeBeforeReentry", result.readFloatOption("minTimeBeforeReentry", -1f));
                 attrs.put("startNotify", result.readStringOption("startNotify", ""));
                 attrs.put("endNotify", result.readStringOption("endNotify", ""));
+                attrs.put("interruptNotify", result.readStringOption("interruptNotify", ""));
                 return attrs;
             }
         }

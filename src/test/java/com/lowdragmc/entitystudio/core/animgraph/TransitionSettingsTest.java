@@ -467,11 +467,104 @@ class TransitionSettingsTest {
                 Map.of("duration", 0.5f, "endNotify", "Arrived"),
                 Map.of("duration", 0.5f));
         instance.update(0.1f);   // A → B taken
-        instance.update(0.6f);   // and its crossfade completes
+        // its crossfade completes — and B → A, whose rule reads the same variable, is taken on the
+        // same update; this one names no notify
+        instance.update(0.6f);
         assertEquals(List.of("Arrived"), notified(instance));
-        instance.update(0.1f);   // B → A taken; this one names no notify
-        instance.update(0.6f);   // its crossfade completes
+        instance.setBool(instance.paramIndex("go"), false);   // so A → B is not taken straight back
+        instance.update(0.6f);   // B → A completes
         assertEquals(List.of(), notified(instance), "nothing is left over from the first");
+    }
+
+    // ============================================================ interrupt
+
+    /**
+     * ⚠️⚠️ A transition taken while another is still blending interrupts it: the one cut short fires
+     * its Interrupt notify ({@code AnimNode_StateMachine.cpp:1296-1299}) and never its End — End is
+     * only ever the newest crossfade's ({@code :553-555}), and finishing the newer one retires the
+     * older unfinished.
+     */
+    @Test
+    void aTransitionCutShortFiresItsInterruptNotifyAndNeverItsEnd() {
+        AnimGraphInstance instance = pingPong(
+                Map.of("duration", 1f, "blendMode", "LINEAR", "endNotify", "Arrived",
+                        "interruptNotify", "Cut"),
+                Map.of("duration", 1f, "blendMode", "LINEAR", "startNotify", "Back"));
+        instance.update(0.1f);   // A → B taken
+        assertEquals(List.of(), notified(instance));
+        instance.update(0.5f);   // half way, and B → A taken — the same variable
+        assertEquals(List.of("Cut", "Back"), notified(instance), "the interrupt first, as Unreal orders it");
+        instance.setBool(instance.paramIndex("go"), false);
+        instance.update(0.6f);   // both crossfades are over by now
+        assertEquals(List.of(), notified(instance), "A → B never arrived");
+        assertEquals(0f, spineX(instance), EPS, "back in A");
+    }
+
+    /** Only the newest crossfade hears it: one that was interrupted already is not interrupted again. */
+    @Test
+    void onlyTheNewestCrossfadeIsInterrupted() {
+        AnimGraphInstance instance = pingPong(
+                Map.of("duration", 1f, "blendMode", "LINEAR", "interruptNotify", "CutAB"),
+                Map.of("duration", 1f, "blendMode", "LINEAR", "interruptNotify", "CutBA"));
+        instance.update(0.1f);   // A → B taken
+        instance.update(0.5f);   // B → A taken, interrupting A → B
+        assertEquals(List.of("CutAB"), notified(instance));
+        instance.update(0f);     // A → B taken again: B → A is the newest, and A → B is still running
+        assertEquals(List.of("CutBA"), notified(instance));
+    }
+
+    /**
+     * A transition that finished was not interrupted, whatever is taken after it.
+     *
+     * <p>⚠️ <b>Including on the very update it finishes</b>, which is where this differs from Unreal
+     * by one frame: Unreal asks the rules before it advances the crossfades
+     * ({@code AnimNode_StateMachine.cpp:457-501}, then {@code :519-525}), so there the crossfade is
+     * still running when B → A is taken, and fires Interrupt rather than End. This machine advances
+     * first and asks after (§6.3), so it has already arrived.
+     */
+    @Test
+    void aFinishedTransitionIsNotInterruptedByTheNextOne() {
+        AnimGraphInstance instance = pingPong(
+                Map.of("duration", 0.5f, "interruptNotify", "Cut"),
+                Map.of("duration", 0.5f));
+        instance.update(0.1f);   // A → B taken
+        instance.update(0.6f);   // its crossfade completes, then B → A is taken
+        assertEquals(List.of(), notified(instance));
+    }
+
+    /**
+     * A hard cut interrupts too — Unreal's zero-length entry goes through the same
+     * {@code TransitionToState} — and the crossfade it cuts short never arrives.
+     */
+    @Test
+    void aHardCutMidBlendInterruptsTheCrossfadeItCutsShort() {
+        AnimGraphInstance instance = pingPong(
+                Map.of("duration", 1f, "interruptNotify", "Cut", "endNotify", "Arrived"),
+                Map.of("duration", 0f, "endNotify", "Back"));
+        instance.update(0.1f);   // A → B taken
+        instance.update(0.2f);   // B → A, a cut
+        assertEquals(List.of("Cut", "Back"), notified(instance));
+    }
+
+    /**
+     * ⚠️ End is only ever the <b>newest</b> crossfade's ({@code AnimNode_StateMachine.cpp:553-555}):
+     * one a newer transition went on from finishes beneath it in silence — the machine is not
+     * arriving there any more.
+     */
+    @Test
+    void anOlderCrossfadeFinishingBeneathANewerOneFiresNoEnd() {
+        AnimGraphInstance instance = chain(
+                Map.of("duration", 1f, "blendMode", "LINEAR", "endNotify", "Arrived"),
+                Map.of("duration", 1f, "blendMode", "LINEAR"));
+        instance.setBool(instance.paramIndex("go"), true);
+        instance.update(0f);     // A → B taken
+        instance.setBool(instance.paramIndex("on"), true);
+        instance.update(0.1f);   // B → C taken on top
+        instance.update(0.9f);   // A → B finishes, alone
+        assertEquals(List.of(), notified(instance));
+        instance.update(0.2f);   // B → C finishes; it names no notify
+        assertEquals(List.of(), notified(instance));
+        assertEquals(20f, spineX(instance), EPS);
     }
 
     // ⚠️ Not asserted: that the notify is queued with the MACHINE's weight rather than 1, which it
@@ -601,6 +694,47 @@ class TransitionSettingsTest {
     private static AnimGraphInstance pingPong(float delay) {
         Map<String, Object> attrs = Map.of("duration", 0f, "minTimeBeforeReentry", delay);
         return pingPong(attrs, attrs);
+    }
+
+    /**
+     * {@code A(0) ─(go)→ B(10) ─(on)→ C(20)}, each transition with its own settings — for what only
+     * a crossfade a newer one went on from can show.
+     */
+    private static AnimGraphInstance chain(Map<String, Object> aToB, Map<String, Object> bToC) {
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        IRNode c = sm.add(NodeTypeIds.STATE, opts("name", "C"));
+        sm.wire(entry, "out", a, "in");
+        sm.nest(a.id().toString(), clipBody("a"));
+        sm.nest(b.id().toString(), clipBody("b"));
+        sm.nest(c.id().toString(), clipBody("c"));
+        String[][] rules = {{"rule-ab", "go"}, {"rule-bc", "on"}};
+        for (String[] r : rules) {
+            GB rule = new GB(IRGraph.TRANSITION_RULE);
+            IRNode result = rule.add(NodeTypeIds.RESULT);
+            IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", r[1]));
+            rule.wire(get, "out", result, "in");
+            sm.nest(r[0], rule.build());
+        }
+        sm.wire(a, "out", b, "in", aToB, "rule-ab");
+        sm.wire(b, "out", c, "in", bToC, "rule-bc");
+
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        g.var("go", VarType.BOOL, 0f);
+        g.var("on", VarType.BOOL, 0f);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode node = g.add(NodeTypeIds.STATE_MACHINE);
+        g.wire(node, "pose", out, "result");
+        g.nest(node.id().toString(), sm.build());
+
+        AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), skeleton3(),
+                resolver(constX("a", "spine", 0f, 1f, true), constX("b", "spine", 10f, 1f, true),
+                        constX("c", "spine", 20f, 1f, true)))
+                .newInstance();
+        instance.update(0f);
+        return instance;
     }
 
     /** The same pair, with the two directions carrying their own settings. */

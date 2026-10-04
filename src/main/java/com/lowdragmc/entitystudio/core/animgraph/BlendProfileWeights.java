@@ -19,9 +19,10 @@ import org.jetbrains.annotations.Nullable;
  * <h2>What "specialised" removes, and why it is safe</h2>
  *
  * <p>Unreal's version is written against an {@code FAlphaBlend}, so it carries a
- * {@code BlendStartAlpha} for a transition interrupted part-way through. That is the only thing
- * {@link #boneAlpha} drops: {@code StateMachineNode} refuses a new transition while one is in flight (v1a), so
- * {@code BlendStartAlpha} is always 0 there.
+ * {@code BlendStartAlpha} for a blend re-aimed part-way through. That is the only thing
+ * {@link #boneAlpha} drops, and Unreal's state machine drops it too: it passes {@code 0.0f} there
+ * unconditionally ({@code AnimNode_StateMachine.cpp:152}), because a transition taken mid-blend is
+ * a new entry on the stack that starts from 0, not the running one re-aimed.
  *
  * <p>⚠️⚠️ <b>It does NOT drop Unreal's begin-value term.</b> With {@code BlendStartAlpha == 0} the
  * term is {@code AlphaToBlendOption(0)}, which is 0 for all fourteen built-in easings — and
@@ -30,9 +31,8 @@ import org.jetbrains.annotations.Nullable;
  * built-ins; the term is spelled out in {@link #boneAlpha} instead, so a curve that starts at 0.3
  * starts there for every bone rather than only for the ones the profile does not mention.
  *
- * <p>⚠️ If interruptible transitions ever land, the state machine moves to {@link #calculateBoneWeight}, which
- * already has the {@code BlendStartAlpha} half — not a third copy in the caller. The specialisation is stated here
- * so that it is one place to check rather than a silent assumption in a state machine.
+ * <p>The specialisation is stated here so that it is one place to check rather than a silent assumption in a
+ * state machine.
  */
 public final class BlendProfileWeights {
 

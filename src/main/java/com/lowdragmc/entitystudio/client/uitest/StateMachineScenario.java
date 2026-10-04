@@ -262,22 +262,26 @@ public class StateMachineScenario implements UIScenario {
                     })
                     .screenshot("28_sm_transition_disabled");
 
-            // the two notify names (Unreal's TransitionStart / TransitionEnd). What they then do is
-            // asserted end to end in AnimNotifyGameTest, which has a real notify registry and a
-            // real Event Graph; here the question is again only whether the row writes them down.
-            g.settleMs(300).step("type the two notify names", ctx -> {
+            // the three notify names (Unreal's TransitionStart / TransitionEnd / TransitionInterrupt).
+            // What Start and End then do is asserted end to end in AnimNotifyGameTest, which has a
+            // real notify registry and a real Event Graph, and when Interrupt fires in
+            // TransitionSettingsTest; here the question is again only whether the rows write them down.
+            g.settleMs(300).step("type the three notify names", ctx -> {
                 ctx.el("#es_transition_notifies_group").as(ConfiguratorGroup.class)
                         .setCollapse(false);
                 ctx.el("#es_transition_start_notify").as(TextField.class).setText("Departed", true);
                 ctx.el("#es_transition_end_notify").as(TextField.class).setText("Arrived", true);
-            }).check("both names reached the IR", ctx -> {
+                ctx.el("#es_transition_interrupt_notify").as(TextField.class).setText("CutShort", true);
+            }).check("all three names reached the IR, each under its own key", ctx -> {
                 IRWire wire = transitionWire(ctx, AlphaBlendOption.CUSTOM);
                 ctx.require("the Custom wire is still there", wire != null);
                 ctx.log("start = '" + wire.stringAttr("startNotify", "") + "', end = '"
-                        + wire.stringAttr("endNotify", "") + "'");
+                        + wire.stringAttr("endNotify", "") + "', interrupt = '"
+                        + wire.stringAttr("interruptNotify", "") + "'");
                 return "Departed".equals(wire.stringAttr("startNotify", ""))
-                        && "Arrived".equals(wire.stringAttr("endNotify", ""));
-            });
+                        && "Arrived".equals(wire.stringAttr("endNotify", ""))
+                        && "CutShort".equals(wire.stringAttr("interruptNotify", ""));
+            }).screenshot("29_sm_transition_notifies");
         });
 
         s.group("selecting a state reaches the same pane", g -> g
