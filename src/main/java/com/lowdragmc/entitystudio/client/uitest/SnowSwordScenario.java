@@ -1511,6 +1511,28 @@ public class SnowSwordScenario implements UIScenario {
         walkingBlock(s, "walking, tap the block — let go in its opening: the body walks on at once, on both sides",
                 150, false);
         walkingBlock(s, "running, raise the block and let it go: the body runs on at once, on both sides", -1, true);
+        // the guard keeps the key's intent with OverrideVelocity on the ground — and in the air takes Unreal's
+        // OverrideAll, the one a fall keeps its gravity under: raised mid-jump, it must still come down
+        s.group("a guard raised in the air comes down with the body", g -> {
+            g.step("note the ground and jump", ctx -> {
+                ctx.put(GROUND, ctx.mc().player.getY());
+                HeldKeys.jump(ctx.mc().player);
+            });
+            g.timeoutMs(5_000).waitUntil("it takes off", ctx -> !ctx.mc().player.onGround());
+            g.step("raise the guard on the way up", ctx -> {
+                release(ctx);
+                ClientKeys.hold(BLOCK, 1f);
+            });
+            watch(g, "the guard comes up in the air", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
+            g.check("still in the air as it does", ctx -> !ctx.mc().player.onGround());
+            g.timeoutMs(3_000).waitUntil("and the body lands under it", ctx -> {
+                LocalPlayer player = ctx.mc().player;
+                return player.onGround() && player.getY() - ctx.<Double>get(GROUND) < 0.01;
+            });
+            g.check("with the guard still up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
+            g.step("let go", ctx -> ClientKeys.hold(BLOCK, 0f));
+            settle(g);
+        });
         // ⭐ walking out of the lowering (user's words, 2026-10-03: "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以
         // 取消后摇动画，直接走路") — its montage gone on both sides well inside the lowering's second, and the body away
         s.group("let go and walk: the block's lowering is walked out of, on both sides", g -> {
@@ -2153,12 +2175,17 @@ public class SnowSwordScenario implements UIScenario {
                 });
             }
             g.step("let go of right click only", ctx -> {
+                ctx.log("just before: " + poseLine(ctx));
+                ctx.put(BLOCK_LET_GO + ".states", new ArrayList<String>(List.of(locomotionState(ctx))));
+                var animation = blueprint(ctx).instance();
+                ctx.put(BLOCK_LET_GO + ".moving", animation.getParam(animation.paramIndex(SnowSwordExample.MOVING)));
                 ClientKeys.hold(BLOCK, 0f);
                 var player = ctx.mc().player;
                 var sp = ctx.mc().getSingleplayerServer().getPlayerList().getPlayer(player.getUUID());
                 ctx.put(BLOCK_LET_GO, new double[]{player.tickCount, player.getX(), player.getZ(), sp.tickCount,
                         sp.getX(), sp.getZ()});
                 ctx.put(BLOCK_LET_GO + ".path", new ArrayList<double[]>());
+                ctx.put(BLOCK_LET_GO + ".poses", new ArrayList<String>());
             });
             // client tick, client x z, client speed, client montage, server tick, server x z
             g.timeoutMs(10_000).waitUntil("a second of frames, here and on the server", ctx -> {
@@ -2169,7 +2196,29 @@ public class SnowSwordScenario implements UIScenario {
                 ctx.<List<double[]>>get(BLOCK_LET_GO + ".path").add(new double[]{player.tickCount - at[0],
                         player.getX(), player.getZ(), mover == null ? 0 : mover.state().horizontalSpeed(),
                         position(ctx, SnowSwordExample.BLOCK), sp.tickCount - at[3], sp.getX(), sp.getZ()});
+                ctx.<List<String>>get(BLOCK_LET_GO + ".poses").add((player.tickCount - at[0]) + ": " + poseLine(ctx));
+                ctx.<List<String>>get(BLOCK_LET_GO + ".states").add(locomotionState(ctx));
                 return player.tickCount - at[0] >= 20 && sp.tickCount - at[3] >= 20;
+            });
+            g.step("what the pose was made of, frame by frame", ctx -> {
+                for (String line : ctx.<List<String>>get(BLOCK_LET_GO + ".poses")) {
+                    ctx.log(line);
+                }
+            });
+            // ⭐ user report, 2026-10-04: "先按住方向键，然后按住右键进入格挡，然后松开右键，在blend进移动的过程中会出现一小段，人物
+            // 站直的的动画，但是人物同时在移动" — the guard had stopped the body, the key's intent was lost under it, the machine
+            // went to Idle, and the walk came back through an Idle → Walk crossfade on a body already walking
+            String moving = run ? SnowSwordExample.RUN : SnowSwordExample.WALK;
+            // the cause, asked directly: whether the machine was caught mid-crossfade is the frame's luck
+            g.check("under the guard, the animation still reads the key held", ctx -> {
+                float held = ctx.get(BLOCK_LET_GO + ".moving");
+                ctx.log("Moving just before the key went up: " + held);
+                return held > 0.5f;
+            });
+            g.check("the legs under the guard " + (run ? "run" : "walk") + " on, and never stand", ctx -> {
+                List<String> states = ctx.get(BLOCK_LET_GO + ".states");
+                ctx.log("locomotion states from just before the key went up: " + states);
+                return states.stream().allMatch(moving::equals);
             });
             g.check("its montage gone at once, the body going, the server's body too — and neither carried back", ctx -> {
                 double[] at = ctx.get(BLOCK_LET_GO);
@@ -2200,6 +2249,40 @@ public class SnowSwordScenario implements UIScenario {
             g.step("stop", ctx -> release(ctx));
             settle(g);
         });
+    }
+
+    /** The locomotion machine's state as the animation has it, or {@code ""} with none. */
+    private static String locomotionState(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        var animation = blueprint == null ? null : blueprint.instance();
+        return animation == null ? "" : animation.activeStateName();
+    }
+
+    /**
+     * What the drawn pose is made of this frame: the locomotion machine's state, the block montage's weight and
+     * section, and what the machine's rules read.
+     */
+    private static String poseLine(TestContext ctx) {
+        var blueprint = blueprint(ctx);
+        var animation = blueprint == null ? null : blueprint.instance();
+        if (animation == null) {
+            return "no animation";
+        }
+        // blending out too: that is the window this is for
+        MontageInstance block = null;
+        for (MontageInstance each : blueprint.montages().instances()) {
+            if ((SnowSwordExample.PREFIX + SnowSwordExample.BLOCK).equals(each.montage().name())) {
+                block = each;
+            }
+        }
+        MovementComponent mover = ESEntityRuntime.drivingMover(ctx.mc().player);
+        return String.format(java.util.Locale.ROOT, "state %s | block %s | Moving %.0f LocomotionSpeed %.2f | speed %.2f",
+                animation.activeStateName(),
+                block == null ? "-" : String.format(java.util.Locale.ROOT, "w %.2f %s @ %.2f", block.weight(),
+                        block.currentSection(), block.position()),
+                animation.getParam(animation.paramIndex(SnowSwordExample.MOVING)),
+                animation.getParam(animation.paramIndex(SnowSwordExample.LOCOMOTION_SPEED)),
+                mover == null ? 0f : mover.state().horizontalSpeed());
     }
 
     /** Where the body is this frame, since the block's key went up — see the block's walk-out group. */

@@ -451,6 +451,9 @@ final class ComboGraphs {
                 montageRef, 3360, 0);
         // over as its key goes up, the lowering plays on; alive through it, ending stops it — on both sides
         setInputConstant(play, "stopWhenAbilityEnds", walksOut);
+        if (walksOut) {
+            wire(model, guardMix(model, 3120, 240), "out", play, "rootMotionMixMode");
+        }
         if (startSection != null) {
             setInputConstant(play, "startSection", startSection);
         }
@@ -822,6 +825,35 @@ final class ComboGraphs {
         wire(model, tooFar, MemberNodes.RESULT, giveUp, "condition");
         wire(model, add, "next", giveUp, "trigger");
         return giveUp;
+    }
+
+    /**
+     * <b>How a guard walked out of takes the body</b>, for Play Montage And Wait's {@code rootMotionMixMode}: on the
+     * ground, {@code OverrideVelocity}; in the air, Unreal's default {@code OverrideAll}.
+     *
+     * <p>⚠️⚠️ Because the guard stops the body, and under {@code OverrideAll} the mode's proposal — the move key's
+     * intent with it — is replaced whole (Unreal's {@code MixProposedMoves}, {@code MovementMixer.cpp:191-194}): the
+     * animation read "not trying to move" under a key held all along, the locomotion machine went to Idle beneath the
+     * guard, and walking out of it showed the standing legs on a body already walking, for the Idle → Walk crossfade
+     * (user report, 2026-10-04: "先按住方向键，然后按住右键进入格挡，然后松开右键…会出现一小段人物站直的动画，但是人物同时在
+     * 移动"). {@code OverrideVelocity} takes the velocity and the turn and keeps the intent (same file, :200-204), so the
+     * machine stays in Walk under the guard while the key is held, and the walk is there as the guard lets go.
+     *
+     * <p>Only on the ground: Unreal hands a falling body its gravity under root motion for {@code OverrideAll} alone
+     * ({@code MovementModeStateMachine.cpp:326-332}) — a guard raised mid-jump under {@code OverrideVelocity} would hang
+     * there until it was let go.
+     */
+    static NodeModel guardMix(CustomGraphModelImpl model, float x, float y) {
+        NodeModel grounded = addFunction(model,
+                com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class, "isGrounded",
+                new Vector2f(x - 240, y + 40));
+        NodeModel select = addNode(model, SelectNode.class, new Vector2f(x, y));
+        // ⚠️ the type option first — see numberSelect; an enum's handle is its class name, as the play's pin is
+        setOption(select, "type", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.class.getName());
+        wire(model, grounded, MemberNodes.RESULT, select, "cond");
+        setInputConstant(select, "ifTrue", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_VELOCITY);
+        setInputConstant(select, "ifFalse", com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode.OVERRIDE_ALL);
+        return select;
     }
 
     /**
