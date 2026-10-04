@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpGraphEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -293,7 +294,13 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     }
 
     private void open(com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph graph, Supplier<Component> name) {
-        AbpGraphEditorView view = new AbpGraphEditorView(document, name);
+        // Details folded at every level: a debugger is for watching the graph, and the panel would cover a
+        // third of it — one click on its arrow opens it (read only, like the rest)
+        AbpGraphEditorView view = new AbpGraphEditorView(document, name, () -> {
+            ESAnimGraphView level = new ESAnimGraphView();
+            level.setInspectorCollapsed(true);
+            return level;
+        });
         // ⚠️ before loadGraph: the inline editors are built as the graph loads and read the flag as
         // they go, so set afterwards it would leave the ones already on screen editable
         view.setReadOnly(true);

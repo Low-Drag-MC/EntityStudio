@@ -70,6 +70,9 @@ final class ComponentTab extends View {
     /** The sections' parent — the tab itself when one of them fills, else a scroller's content. */
     private final UIElement sectionColumn = new UIElement();
     private final List<Built> sections = new ArrayList<>();
+    /** What scrolls the sections, when none of them fills — null when one does. */
+    @Nullable
+    private ScrollerView scroller;
     /** Whether the tab was in front at the last tick — what {@link DebugSection#onShown} is told against. */
     private boolean showing;
 
@@ -113,7 +116,7 @@ final class ComponentTab extends View {
             sectionColumn.layout(l -> l.flex(1));
             addChild(sectionColumn);
         } else {
-            ScrollerView scroller = new ScrollerView();
+            scroller = new ScrollerView();
             scroller.layout(l -> l.widthPercent(100).flex(1));
             scroller.addScrollViewChild(sectionColumn);
             addChild(scroller);
@@ -129,8 +132,16 @@ final class ComponentTab extends View {
         built.group.configuratorContainer.clearAllChildren();
         built.group.configuratorContainer.addChild(element);
         boolean fills = Boolean.TRUE.equals(guarded(built, "lay out", () -> built.section.fills()));
-        built.group.layout(l -> l.flex(fills ? 1 : 0));
-        built.group.configuratorContainer.layout(l -> l.flex(fills ? 1 : 0));
+        // ⚠️ Not flex 0 for one that does not fill: in this layout that is a basis of 0 that may shrink, and
+        // the foldout came out a sliver with its lines spilling out below it, the next foldout drawn over
+        // it, and the scroller seeing nothing to scroll. Auto = as tall as what is in it.
+        if (fills) {
+            built.group.layout(l -> l.flex(1));
+            built.group.configuratorContainer.layout(l -> l.flex(1));
+        } else {
+            built.group.layout(l -> l.flexAuto());
+            built.group.configuratorContainer.layout(l -> l.flexAuto());
+        }
         return fills;
     }
 
@@ -301,6 +312,47 @@ final class ComponentTab extends View {
             found.add(built.section);
         }
         return found;
+    }
+
+    /**
+     * What is wrong with how the sections are laid out, as drawn — empty when nothing is: each section inside
+     * its foldout's frame, no foldout over the one before it, the column around all of them, and a scroll bar
+     * exactly when they are taller than the tab. The first version of this tab got all four wrong at once
+     * and every text check on it still passed.
+     */
+    List<String> layoutProblemsForTests() {
+        List<String> problems = new ArrayList<>();
+        Built previous = null;
+        for (Built built : sections) {
+            String title = built.debugger.titleKey();
+            UIElement box = built.group.configuratorContainer;
+            UIElement element = built.section.element();
+            if (!built.group.isCollapse() && bottom(element) > bottom(box) + 0.5f) {
+                problems.add(title + " spills out of its foldout: ends at " + bottom(element) + ", the frame at "
+                        + bottom(box));
+            }
+            if (previous != null && built.group.getPositionY() < bottom(previous.group) - 0.5f) {
+                problems.add(title + " is drawn over " + previous.debugger.titleKey() + ": starts at "
+                        + built.group.getPositionY() + ", that ends at " + bottom(previous.group));
+            }
+            if (bottom(built.group) > bottom(sectionColumn) + 0.5f) {
+                problems.add(title + " ends below the column around it: " + bottom(built.group) + " > "
+                        + bottom(sectionColumn));
+            }
+            previous = built;
+        }
+        if (scroller != null) {
+            boolean taller = scroller.getContainerHeight() > scroller.viewPort.getContentHeight() + 0.5f;
+            if (taller != scroller.verticalScroller.isDisplayed()) {
+                problems.add("content " + scroller.getContainerHeight() + " in a view of "
+                        + scroller.viewPort.getContentHeight() + ", scroll bar shown " + scroller.verticalScroller.isDisplayed());
+            }
+        }
+        return problems;
+    }
+
+    private static float bottom(UIElement element) {
+        return element.getPositionY() + element.getSizeHeight();
     }
 
     /** The header's two lines and every lines-section's text. */

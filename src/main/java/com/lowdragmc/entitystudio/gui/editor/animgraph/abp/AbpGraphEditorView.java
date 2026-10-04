@@ -31,7 +31,16 @@ public class AbpGraphEditorView extends GraphEditorView {
 
     /** A layer tab is named after the layer, which is authored text rather than a lang key. */
     public AbpGraphEditorView(AnimationBlueprint blueprint, java.util.function.Supplier<Component> name) {
-        super(ESAnimGraphView::new);
+        this(blueprint, name, ESAnimGraphView::new);
+    }
+
+    /**
+     * With the views made some other way — every level dived into is a new view, so a choice about how the
+     * views look (the debugger's Details folded away) is made here rather than on the first one.
+     */
+    public AbpGraphEditorView(AnimationBlueprint blueprint, java.util.function.Supplier<Component> name,
+                              java.util.function.Supplier<? extends ESAnimGraphView> views) {
+        super(views);
         this.blueprint = blueprint;
         this.name = name;
     }

@@ -251,12 +251,29 @@ public class AbpDebuggerScenario implements UIScenario {
             return text.contains(" Ground ") && text.contains("Variables") && text.contains("  " + CharacterExample.SPEED + "  ");
         });
         s.screenshotSurface("10_abp_debugger_anim_graph", ctx -> window().surface());
+        s.check("⭐ the pose source's foldout sits above the blueprint's, neither drawn over the other", ctx -> {
+            ComponentAddress at = ComponentAddress.of(blueprint(ctx));
+            List<String> problems = window().layoutProblemsForTests(at.mountId(), at.component());
+            ctx.log("problems " + problems);
+            return problems.isEmpty();
+        });
+        s.check("⭐ the graph's Details panel opens folded", ctx -> currentView(ctx).isInspectorCollapsed());
+        // pressed and released as a hand does, in two frames — and on a read-only graph, whose Details are
+        // inactive: the arrow is the panel's own, and reading them must still be possible
+        s.step("press its fold arrow", ctx -> ctx.input(window()).moveTo(currentView(ctx).inspectorFoldForTests()).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.settleMs(100).check("it unfolds", ctx -> !currentView(ctx).isInspectorCollapsed());
+        s.step("press it again", ctx -> ctx.input(window()).moveTo(currentView(ctx).inspectorFoldForTests()).mouseDown(0));
+        s.step("and let go", ctx -> ctx.input(window()).mouseUp(0));
+        s.settleMs(100).check("and folds away again", ctx -> currentView(ctx).isInspectorCollapsed());
     }
 
     private void theStateMachine(ScenarioBuilder s) {
         s.step("dive into the state machine", ctx -> mainEditor(ctx).enterSubgraph(stateMachineNode(ctx)));
         s.check("⭐ the canvas reads the body's own instance", ctx ->
                 AnimGraphDebug.instanceOf(canvas(ctx)) == blueprint(ctx).instance());
+        s.check("and this level — a view of its own — opens with its Details folded too",
+                ctx -> currentView(ctx) != mainEditor(ctx).graphView && currentView(ctx).isInspectorCollapsed());
         s.timeoutMs(10_000).waitUntil("⭐ the Ground state's popup says it has all the weight, and for how long", ctx -> {
             window().refreshForTests();
             String popup = popupOf(ctx, CharacterExample.GROUND);

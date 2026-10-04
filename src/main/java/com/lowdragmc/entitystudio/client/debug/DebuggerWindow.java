@@ -632,6 +632,12 @@ public final class DebuggerWindow extends ModularUIWindow {
         update();
     }
 
+    /** What is wrong with how the tab at one place lays its sections out — empty when nothing is. */
+    public List<String> layoutProblemsForTests(String mountId, java.util.UUID componentId) {
+        ComponentTab tab = tabAt(mountId, componentId);
+        return tab == null ? List.of("no tab there") : tab.layoutProblemsForTests();
+    }
+
     /** What the tab at one place says — its header and every lines-section. */
     public String tabTextForTests(String mountId, java.util.UUID componentId) {
         ComponentTab tab = tabAt(mountId, componentId);

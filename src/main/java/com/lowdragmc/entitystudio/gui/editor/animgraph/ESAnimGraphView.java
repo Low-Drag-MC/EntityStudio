@@ -154,6 +154,27 @@ public class ESAnimGraphView extends GraphView {
         return stateMachineCanvas;
     }
 
+    /** Folds the Details panel down to its title bar, or opens it, as its own arrow does. */
+    public void setInspectorCollapsed(boolean collapsed) {
+        GraphPanel panel = dockManager.getCornerPanel(DockSlot.TOP_RIGHT);
+        if (panel != null) {
+            panel.collapseToggle.setOn(collapsed, true);
+        }
+    }
+
+    /** Whether the Details panel is folded down to its title bar. */
+    public boolean isInspectorCollapsed() {
+        GraphPanel panel = dockManager.getCornerPanel(DockSlot.TOP_RIGHT);
+        return panel != null && panel.isCollapsed();
+    }
+
+    /** The Details panel's fold arrow — for a test to press. */
+    @Nullable
+    public com.lowdragmc.lowdraglib2.gui.ui.UIElement inspectorFoldForTests() {
+        GraphPanel panel = dockManager.getCornerPanel(DockSlot.TOP_RIGHT);
+        return panel == null ? null : panel.collapseToggle;
+    }
+
     private void setDockPanelVisible(DockSlot slot, boolean visible) {
         GraphPanel panel = dockManager.getCornerPanel(slot);
         if (panel != null) {

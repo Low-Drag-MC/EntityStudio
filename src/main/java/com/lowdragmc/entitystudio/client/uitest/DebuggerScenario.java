@@ -407,6 +407,25 @@ public class DebuggerScenario implements UIScenario {
             return text.contains("debug_scenario_buff") && text.contains("es:max_health")
                     && text.contains(BURNING) && text.contains("server reading");
         });
+        s.settleMs(300).screenshotSurface("40_window_ability_system", ctx -> window().surface());
+        s.check("⭐ its lines are inside their foldout, and scroll when they are taller than the tab", ctx -> {
+            List<String> problems = window().layoutProblemsForTests(BODY, clientSystem(ctx, BODY).id());
+            ctx.log("problems " + problems);
+            return problems.isEmpty();
+        });
+        s.step("show the body's character mover", ctx -> window().showForTests(BODY, clientMover(ctx, BODY).id()));
+        s.timeoutMs(20_000).waitUntil("its tab has the mover's lines and the character's", ctx -> {
+            window().refreshForTests();
+            String text = window().tabTextForTests(BODY, clientMover(ctx, BODY).id());
+            return text.contains("Mode  ") && text.contains("jump ");
+        });
+        s.settleMs(300).screenshotSurface("41_window_character_mover", ctx -> window().surface());
+        s.check("⭐ the mover's foldout and then the character's, one under the other, neither drawn over the other",
+                ctx -> {
+                    List<String> problems = window().layoutProblemsForTests(BODY, clientMover(ctx, BODY).id());
+                    ctx.log("problems " + problems);
+                    return problems.isEmpty();
+                });
 
         s.step("pick the wings' ability system in the Hierarchy", ctx -> {
             DebugHierarchyNode row = find(DebugHierarchyNode.root().entity(ctx.mc().player.getId()),
