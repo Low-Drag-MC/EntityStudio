@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>An ability written in Java</b> — Unreal's {@code UGameplayAbility} subclass, the half of that
@@ -91,6 +94,101 @@ public interface GameplayAbility {
      */
     default boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
         return true;
+    }
+
+    /**
+     * <b>The ability's own say in whether it may start</b> — Unreal's {@code K2_CanActivateAbility}
+     * ({@code GameplayAbility.h:543-545}), and what a C++ override of {@code CanActivateAbility} that asks
+     * {@code Super} first adds: asked <b>only once every built-in gate passed</b> — its cooldown, its cost, its tags, its
+     * input — and last ({@code GameplayAbility.cpp:549-573}). Saying no refuses the start, and whoever hears refusals
+     * ({@link AbilitySystemComponent#onAbilityFailed}) is given
+     * {@link com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings#activateFailCanActivateAbilityTag} and what
+     * this put in {@code relevantTags}. Yes, unless overridden.
+     *
+     * <p>⚠️ Asked before any cast begins — answer, do not act — of the object a Per Actor grant keeps (which may be
+     * running) or the one a Per Execution grant keeps for questions: Unreal's {@code AbilitySource}. Asked also by the
+     * attribute debugger, as Unreal's {@code showdebug abilitysystem} asks it. What it throws refuses the start, said once.
+     *
+     * @param source       the instance that answers for the grant
+     * @param relevantTags put here what made it say no — a fresh container, Unreal's {@code K2FailTags}
+     */
+    default boolean canActivateAbility(AbilityActivation source, GameplayTagContainer relevantTags) {
+        return true;
+    }
+
+    /**
+     * <b>Whether its tags let it start</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
+     * ({@code GameplayAbility.cpp:349-443}), a C++ virtual: what the gates and Try Activate Abilities By Tag ask. Built
+     * in: blocked first, then missing, every check made — {@link AbilitySystemComponent#doesAbilitySatisfyTagRequirements}.
+     * An override that adds rules of its own calls {@code GameplayAbility.super.doesAbilitySatisfyTagRequirements}, as a
+     * C++ one calls {@code Super}.
+     *
+     * @param sourceTags           what an event's instigator held, or null when no event started it
+     * @param targetTags           the same of its target
+     * @param optionalRelevantTags given what failed, when not null
+     */
+    default boolean doesAbilitySatisfyTagRequirements(AbilityActivation source, @Nullable GameplayTagContainer sourceTags,
+                                                      @Nullable GameplayTagContainer targetTags,
+                                                      @Nullable GameplayTagContainer optionalRelevantTags) {
+        return source.system().doesAbilitySatisfyTagRequirements(source.spec(), sourceTags, targetTags,
+                optionalRelevantTags);
+    }
+
+    // ---- its cost and its cooldown: Unreal's C++ virtuals, which a Blueprint cannot override (GameplayAbility.h:350-366) ----
+    //
+    // Asked of the instance that answers for the grant by the start's gates, and of the run by its commits. Each default is
+    // the built-in one; an override calls GameplayAbility.super.x(...) where a C++ one calls Super::X.
+
+    /**
+     * Whether it is off cooldown — Unreal's {@code CheckCooldown} ({@code GameplayAbility.cpp:1064-1104}). Built in:
+     * while the body holds none of its {@link #getCooldownTags}.
+     *
+     * @param optionalRelevantTags given why it is not, when not null
+     */
+    default boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        return instance.system().checkCooldownTags(instance.getCooldownTags(), instance.getCooldownGameplayEffect(),
+                optionalRelevantTags);
+    }
+
+    /** Starts its cooldown — Unreal's {@code ApplyCooldown} ({@code :1106-1113}). Built in: its {@link #getCooldownGameplayEffect}. */
+    default void applyCooldown(AbilityActivation run) {
+        run.system().applyCooldownEffect(run.spec(), run.getCooldownGameplayEffect());
+    }
+
+    /**
+     * Whether the body could pay — Unreal's {@code CheckCost} ({@code :1115-1136}). Built in: its
+     * {@link #getCostGameplayEffect} and its Additional Costs.
+     *
+     * @param optionalRelevantTags given why it could not, when not null
+     */
+    default boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        return instance.system().checkCostEffects(instance.spec(), instance.getCostGameplayEffect(), optionalRelevantTags);
+    }
+
+    /** Spends its cost — Unreal's {@code ApplyCost} ({@code :1138-1145}). Built in: its cost effect, then the extras. */
+    default void applyCost(AbilityActivation run) {
+        run.system().applyCostEffects(run.spec(), run.getCostGameplayEffect());
+    }
+
+    /**
+     * The tags it is cooling down by — Unreal's {@code GetCooldownTags} ({@code :1216-1220}): what checking, and how long
+     * is left, look for. Built in: what its cooldown effect grants; null with none.
+     */
+    @Nullable
+    default GameplayTagContainer getCooldownTags(AbilityActivation instance) {
+        return AbilitySystemComponent.cooldownTagsOf(instance.getCooldownGameplayEffect());
+    }
+
+    /** Its cooldown effect — Unreal's {@code GetCooldownGameplayEffect} ({@code :1040-1050}). Built in: the one it names. */
+    @Nullable
+    default EffectDef getCooldownGameplayEffect(AbilityActivation instance) {
+        return instance.system().cooldownGameplayEffectOf(instance.spec());
+    }
+
+    /** Its cost effect — Unreal's {@code GetCostGameplayEffect} ({@code :1052-1062}). Built in: the one it names. */
+    @Nullable
+    default EffectDef getCostGameplayEffect(AbilityActivation instance) {
+        return instance.system().costGameplayEffectOf(instance.spec());
     }
 
     /**

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
@@ -83,6 +85,71 @@ public interface AbilityBody {
      */
     default boolean asksAboutEvents() {
         return true;
+    }
+
+    /**
+     * The ability's own answer to whether it may start — see {@link GameplayAbility#canActivateAbility}: asked once
+     * every built-in gate passed. Yes, unless it has one.
+     *
+     * @param relevantTags what it gives as why it says no
+     */
+    default boolean canActivateAbility(AbilityActivation instance, GameplayTagContainer relevantTags) {
+        return true;
+    }
+
+    /**
+     * Whether {@link #canActivateAbility} may answer anything but yes — a graph with that entry, and any Java ability.
+     * With {@link #asksAboutEvents}, what decides whether a Per Execution grant keeps an instance to ask.
+     */
+    default boolean asksCanActivate() {
+        return true;
+    }
+
+    /** See {@link GameplayAbility#doesAbilitySatisfyTagRequirements}; built in unless overridden. */
+    default boolean doesAbilitySatisfyTagRequirements(AbilityActivation instance, @Nullable GameplayTagContainer sourceTags,
+                                                      @Nullable GameplayTagContainer targetTags,
+                                                      @Nullable GameplayTagContainer optionalRelevantTags) {
+        return instance.system().doesAbilitySatisfyTagRequirements(instance.spec(), sourceTags, targetTags,
+                optionalRelevantTags);
+    }
+
+    /** See {@link GameplayAbility#checkCooldown}; built in unless overridden. */
+    default boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        return instance.system().checkCooldownTags(instance.getCooldownTags(), instance.getCooldownGameplayEffect(),
+                optionalRelevantTags);
+    }
+
+    /** See {@link GameplayAbility#applyCooldown}; built in unless overridden. */
+    default void applyCooldown(AbilityActivation run) {
+        run.system().applyCooldownEffect(run.spec(), run.getCooldownGameplayEffect());
+    }
+
+    /** See {@link GameplayAbility#checkCost}; built in unless overridden. */
+    default boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        return instance.system().checkCostEffects(instance.spec(), instance.getCostGameplayEffect(), optionalRelevantTags);
+    }
+
+    /** See {@link GameplayAbility#applyCost}; built in unless overridden. */
+    default void applyCost(AbilityActivation run) {
+        run.system().applyCostEffects(run.spec(), run.getCostGameplayEffect());
+    }
+
+    /** See {@link GameplayAbility#getCooldownTags}; built in unless overridden. */
+    @Nullable
+    default GameplayTagContainer getCooldownTags(AbilityActivation instance) {
+        return AbilitySystemComponent.cooldownTagsOf(instance.getCooldownGameplayEffect());
+    }
+
+    /** See {@link GameplayAbility#getCooldownGameplayEffect}; built in unless overridden. */
+    @Nullable
+    default EffectDef getCooldownGameplayEffect(AbilityActivation instance) {
+        return instance.system().cooldownGameplayEffectOf(instance.spec());
+    }
+
+    /** See {@link GameplayAbility#getCostGameplayEffect}; built in unless overridden. */
+    @Nullable
+    default EffectDef getCostGameplayEffect(AbilityActivation instance) {
+        return instance.system().costGameplayEffectOf(instance.spec());
     }
 
     /**

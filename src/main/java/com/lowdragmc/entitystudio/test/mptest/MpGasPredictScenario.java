@@ -112,8 +112,8 @@ public class MpGasPredictScenario implements MPScenario {
                     AbilitySystemComponent own = own(ctx);
                     Player self = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     int handle = arcane(own).handle();
-                    own.onAbilityCommitted(spec -> {
-                        if (spec.handle() != handle) {
+                    own.onAbilityCommitted(committed -> {
+                        if (committed.spec().handle() != handle) {
                             return;
                         }
                         COMMITS.incrementAndGet();

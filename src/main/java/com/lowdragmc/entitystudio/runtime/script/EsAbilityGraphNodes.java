@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
@@ -10,6 +11,7 @@ import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
 import org.jetbrains.annotations.Nullable;
 
@@ -168,16 +170,61 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Can Activate Ability</b> — Unreal's {@code K2_CanActivateAbility} ({@code GameplayAbility.h:543-545}): the
+     * ability's own say in whether it may start, answered by a {@link ReturnNode} — true lets it start, false refuses it,
+     * and the Return Node's {@code Relevant Tags} say why. A graph without this entry has no say of its own.
+     *
+     * <p>⚠️ Asked <b>last</b>, only once every built-in gate passed — its cooldown, its cost, its tags, its input
+     * ({@code GameplayAbility.cpp:549-573}) — and of no run: of the instance a Per Actor grant keeps, which may be running,
+     * or of the one a Per Execution grant keeps for questions, as Unreal asks its {@code AbilitySource}. Asked also by the
+     * attribute debugger, as Unreal's {@code showdebug abilitysystem} asks it. So nothing here should commit, wait or end
+     * anything; and a flow that reaches no {@code Return Node}, or breaks, refuses.
+     */
+    @NodeAttribute(name = "es_ability_can_activate", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class CanActivateAbility extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The grant asking — Unreal's {@code Handle}. */
+        @OutputPort
+        public int handle;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("handle", activation == null ? -1 : activation.spec().handle());
+            ctx.flow("next");
+        }
+    }
+
+    /**
      * <b>Return Node</b> — where a run that is asked something gives its answer: Unreal's function result node.
      * The first one reached answers; unlike Unreal's, the flow is not stopped there (see {@link ScriptAnswer}).
      * Reached anywhere else it answers nobody, and says so once.
+     *
+     * <p>⚠️ One node for every question, so it carries what any of them gives back: {@code Relevant Tags} is
+     * {@link CanActivateAbility}'s — Unreal's out parameter, on its own function's result node — and is ignored after
+     * {@link ShouldRespondToEvent}, whose result node in Unreal has no such pin.
      */
     @NodeAttribute(name = "es_ability_return", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class ReturnNode extends AnnotatedNode {
+        /** The pin a Can Activate Ability's answer gives its tags on. */
+        public static final String RELEVANT_TAGS = "relevantTags";
+
         @ExecInputPort
         public ExecutionFlow trigger;
         @InputPort(display = "es.node.member.return_value")
         public boolean returnValue;
+
+        /**
+         * Why it says no — what Can Activate Ability gives back with a false: a tag container, drawn and wired as every
+         * other is (the tag type's own pin, which a field of the Java type would not get).
+         */
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            // no build(): an input builder is registered as it is made — see SetScriptVariable
+            ctx.addInputPort(RELEVANT_TAGS, EsTagTypeHandles.TAG_CONTAINER)
+                    .withDisplayName(net.minecraft.network.chat.Component.translatable("kg.pin." + RELEVANT_TAGS));
+        }
 
         @Override
         public void execute(ExecContext ctx) {
@@ -185,10 +232,13 @@ public final class EsAbilityGraphNodes {
             ScriptAnswer answer = context == null ? null : context.extra(ScriptAnswer.class);
             if (answer == null) {
                 WarnOnce.warn("ability-return-unasked", "a Return Node was reached in a run nothing asked a question "
-                        + "of — it belongs after Should Ability Respond To Event; it does nothing here");
+                        + "of — it belongs after Should Ability Respond To Event or Can Activate Ability; it does "
+                        + "nothing here");
                 return;
             }
-            answer.answer(ctx.getBool("returnValue", false));
+            Object tags = ctx.getInputRaw(RELEVANT_TAGS);
+            answer.answer(ctx.getBool("returnValue", false), tags instanceof GameplayTagContainer container ? container
+                    : tags == null ? null : GameplayTagContainer.parse(tags.toString()));
         }
     }
 }

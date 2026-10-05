@@ -62,6 +62,14 @@ public final class MulticastDelegate<T> {
         return slots.length == 0;
     }
 
+    /**
+     * Takes every listener out — Unreal's {@code Clear}: what a delegate told once and for all does once it has told
+     * them. A broadcast in progress still tells those it began with.
+     */
+    public synchronized void clear() {
+        slots = NONE;
+    }
+
     public int size() {
         return slots.length;
     }

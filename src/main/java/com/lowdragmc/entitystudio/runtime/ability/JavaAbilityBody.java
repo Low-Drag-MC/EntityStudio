@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 
@@ -43,6 +46,56 @@ public final class JavaAbilityBody implements AbilityBody {
     @Override
     public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
         return ability.shouldRespondToEvent(run, payload);
+    }
+
+    @Override
+    public boolean canActivateAbility(AbilityActivation instance, GameplayTagContainer relevantTags) {
+        return ability.canActivateAbility(instance, relevantTags);
+    }
+
+    @Override
+    public boolean doesAbilitySatisfyTagRequirements(AbilityActivation instance, @Nullable GameplayTagContainer sourceTags,
+                                                     @Nullable GameplayTagContainer targetTags,
+                                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+        return ability.doesAbilitySatisfyTagRequirements(instance, sourceTags, targetTags, optionalRelevantTags);
+    }
+
+    @Override
+    public boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        return ability.checkCooldown(instance, optionalRelevantTags);
+    }
+
+    @Override
+    public void applyCooldown(AbilityActivation run) {
+        ability.applyCooldown(run);
+    }
+
+    @Override
+    public boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        return ability.checkCost(instance, optionalRelevantTags);
+    }
+
+    @Override
+    public void applyCost(AbilityActivation run) {
+        ability.applyCost(run);
+    }
+
+    @Override
+    @Nullable
+    public GameplayTagContainer getCooldownTags(AbilityActivation instance) {
+        return ability.getCooldownTags(instance);
+    }
+
+    @Override
+    @Nullable
+    public EffectDef getCooldownGameplayEffect(AbilityActivation instance) {
+        return ability.getCooldownGameplayEffect(instance);
+    }
+
+    @Override
+    @Nullable
+    public EffectDef getCostGameplayEffect(AbilityActivation instance) {
+        return ability.getCostGameplayEffect(instance);
     }
 
     @Override

@@ -397,7 +397,7 @@ public class AbilityTargetGameTest {
         int handle = body.system.grantAbility(com.lowdragmc.entitystudio.runtime.ability.GameplayAssets
                 .get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
         List<String> heard = new ArrayList<>();
-        Runnable stop = body.system.onAbilityCommitted(spec -> heard.add(spec.def().id()));
+        Runnable stop = body.system.onAbilityCommitted(run -> heard.add(run.spec().def().id()));
         float stamina = body.system.attribute(AttributeSets.STAMINA);
 
         assertTrue(helper, "the cost alone", body.system.commitAbilityCost(handle, false));

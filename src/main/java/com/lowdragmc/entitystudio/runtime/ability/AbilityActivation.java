@@ -94,6 +94,21 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public final MulticastDelegate<Void> onGameplayAbilityCancelled = new MulticastDelegate<>();
 
     /**
+     * Told when this run ends, however it ended, and then emptied — Unreal's {@code OnGameplayAbilityEnded}
+     * ({@code GameplayAbility.cpp:839-840}): after its {@code On End}, before its tasks go. "Listeners can re-register when
+     * we become active again" — a Per Actor instance's next run tells only those added for it.
+     */
+    public final MulticastDelegate<AbilityActivation> onGameplayAbilityEnded = new MulticastDelegate<>();
+
+    /**
+     * The same, with whether it was cancelled and whether its end was told to the other side — Unreal's
+     * {@code OnGameplayAbilityEndedWithData} ({@code :842-843}): a cancel is told to the other side as a cancel, so its
+     * end says it was not.
+     */
+    public final MulticastDelegate<AbilitySystemComponent.AbilityEndedData> onGameplayAbilityEndedWithData =
+            new MulticastDelegate<>();
+
+    /**
      * The event that started this, when a trigger did — Unreal's {@code CurrentEventData}
      * ({@code GameplayAbility.cpp:980}), read by {@code Get Triggering Event}.
      */
@@ -279,6 +294,124 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         cancelTaskInstanceNames.clear();
         boundEvents = new BoundEvents(this::side);
         ownedTagsHeld = 0;
+        // "bIsActive = true; bIsBlockingOtherAbilities = true; bIsCancelable = true" (GameplayAbility.cpp:963-968) — not
+        // put back as it ends, as Unreal's are not
+        cancelable = true;
+        blockingOtherAbilities = true;
+        blocksCounted = false;
+        toldActivated = false;
+    }
+
+    // ---- whether it may be cancelled, whether it blocks (doc 33 §35.28 D) ----
+
+    /** Unreal's {@code bIsCancelable} — see {@link #canBeCanceled}. */
+    private boolean cancelable = true;
+    /** Unreal's {@code bIsBlockingOtherAbilities} — see {@link #isBlockingOtherAbilities}. */
+    private boolean blockingOtherAbilities = true;
+    /**
+     * Whether this run's block set is counted on the ability system right now — what is taken off is what this says, not
+     * what the flag says, so nothing is taken off that was not put on, and nothing put on is left behind.
+     */
+    private boolean blocksCounted;
+    /** Whether who hears of starts was told of this run — and so is told of its end. */
+    private boolean toldActivated;
+
+    /**
+     * Whether a cancel reaches this run — Unreal's {@code CanBeCanceled} ({@code GameplayAbility.cpp:691-700}): yes as it
+     * begins, until its {@link #setCanBeCanceled} says otherwise. One that may not be cancelled runs on through every
+     * cancel — by tag, by grant, its own Cancel Ability, a body dying — and is still ended by what is not a cancel: an
+     * End Ability, a revoke, its body switched off, the other side's cancel ({@code ForceCancelAbilityDueToReplication}).
+     */
+    public boolean canBeCanceled() {
+        return cancelable;
+    }
+
+    /**
+     * Lets a cancel reach this ability, or not — Unreal's {@code SetCanBeCanceled} ({@code GameplayAbility.cpp:702-714}):
+     * the part of a swing past the point of no return. While it may not be cancelled, every cancel passes it by — by tag,
+     * by another ability, its own Cancel Ability — and End Ability still ends it.
+     *
+     * <p>Who listens on the ability system ({@code AbilitySystemComponent.onAbilityCanBeCanceledChanged}) is told when it
+     * changes.
+     *
+     * @param canBeCanceled whether a cancel may end it
+     */
+    @ScriptCallable
+    public void setCanBeCanceled(boolean canBeCanceled) {
+        if (canBeCanceled != cancelable) {
+            cancelable = canBeCanceled;
+            system.handleChangeAbilityCanBeCanceled(this, canBeCanceled);
+        }
+    }
+
+    /**
+     * Whether its Block Abilities With Tag holds right now — Unreal's {@code IsBlockingOtherAbilities}
+     * ({@code GameplayAbility.cpp:716-725}): yes as it begins, until its {@link #setShouldBlockOtherAbilities} says
+     * otherwise.
+     */
+    public boolean isBlockingOtherAbilities() {
+        return blockingOtherAbilities;
+    }
+
+    /**
+     * Stops blocking what its Block Abilities With Tag names, or blocks it again — Unreal's
+     * {@code SetShouldBlockOtherAbilities} ({@code GameplayAbility.cpp:727-739}): only while it runs (its {@code On End}
+     * included), and it cancels nothing. What a combo's recovery window is made of: the next swing may start once this
+     * one stops blocking it.
+     *
+     * <p>⚠️ What it takes off is what it counted. Unreal counts by the flag, so one turned off by something told of its
+     * start, before its blocks go on, takes off one that was never put on, puts its own on, and leaves them on for good
+     * as it ends no longer blocking; this one does not put them on at all.
+     *
+     * @param shouldBlockAbilities whether it blocks
+     */
+    @ScriptCallable
+    public void setShouldBlockOtherAbilities(boolean shouldBlockAbilities) {
+        if (!isRunnable() || shouldBlockAbilities == blockingOtherAbilities) {
+            return;
+        }
+        blockingOtherAbilities = shouldBlockAbilities;
+        system.countBlocks(this, shouldBlockAbilities);
+    }
+
+    /** Its blocks are counted now — false when they already were. */
+    boolean putBlocksOn() {
+        if (blocksCounted) {
+            return false;
+        }
+        blocksCounted = true;
+        return true;
+    }
+
+    /** Its blocks are no longer counted — false when they were not. */
+    boolean takeBlocks() {
+        if (!blocksCounted) {
+            return false;
+        }
+        blocksCounted = false;
+        return true;
+    }
+
+    /** Who hears of starts is being told of this run. */
+    void markToldActivated() {
+        toldActivated = true;
+    }
+
+    /** Whether who hears of starts was told of this run. */
+    boolean toldActivated() {
+        return toldActivated;
+    }
+
+    /**
+     * <b>Cancels it, if it may be cancelled</b> — Unreal's {@code CancelAbility} ({@code GameplayAbility.cpp:741-769}):
+     * nothing at all when it may not ({@link #canBeCanceled}); otherwise its end, cancelled — the other side told first
+     * when {@code replicate}, then who waits on its cancel, then its end ({@link #end(boolean, boolean)}).
+     *
+     * @return whether it was cancelled — false when it may not be, had ended, has not begun yet, or what heard its cancel
+     *         ended it first
+     */
+    public boolean cancel(boolean replicate) {
+        return cancelable && end(true, replicate);
     }
 
     /**
@@ -349,7 +482,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
         ended = true;
         starting = false;
-        sweep();
+        clearWaits();
+        tellEnded(true, false);
+        sweepRest();
         system.replicateEndOrCancelAbility(this, false);
         event = null;
         system.onActivationEnded(this);
@@ -697,7 +832,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         } finally {
             ending = false;
         }
-        sweep();
+        // its waits, then who waits on its end, then the rest — Unreal's order (GameplayAbility.cpp:828-860)
+        clearWaits();
+        tellEnded(!cancelled && replicate, cancelled);
+        sweepRest();
         if (!cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, false);
         }
@@ -712,13 +850,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Everything a run was waiting on, let go — its timers, waits, tasks, bindings and the cues it put on to last as
-     * long as it did; what {@link #end} does after the end entries and {@link #abandon} does instead of them.
+     * long as it did; what {@link #end} does after the end entries — telling who waits on its end in between, as Unreal
+     * does — and {@link #abandon} does instead of them.
      *
      * <p>⚠️ Every one of them, whatever another throws ({@link #letGo}): a wait's cancel, a task's, an event binding's
      * unsubscribe, a cue's removal are code of their own, and one that threw used to leave the rest in place — firing
      * into the instance's next run — and the run itself never let go of, its grant counted active for good.
      */
-    private void sweep() {
+    private void clearWaits() {
         // ⚠️ Unreal's bStopWhenAbilityEnds, and the reason a task has to know its ability: a
         // cancelled cast must not deliver its payoff a second later.
         ESTimers timers = timers();
@@ -732,6 +871,27 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 letGo(action::cancel);
             }
         }
+    }
+
+    /**
+     * Who waits on this run's end, told once and let go — Unreal's {@code OnGameplayAbilityEnded} and
+     * {@code OnGameplayAbilityEndedWithData}, broadcast and cleared ({@code GameplayAbility.cpp:839-843}); each listener
+     * whatever another throws ({@link MulticastDelegate}).
+     */
+    private void tellEnded(boolean replicated, boolean wasCancelled) {
+        if (!onGameplayAbilityEnded.isEmpty()) {
+            onGameplayAbilityEnded.broadcast(this);
+            onGameplayAbilityEnded.clear();
+        }
+        if (!onGameplayAbilityEndedWithData.isEmpty()) {
+            onGameplayAbilityEndedWithData.broadcast(
+                    new AbilitySystemComponent.AbilityEndedData(this, spec.handle(), replicated, wasCancelled));
+            onGameplayAbilityEndedWithData.clear();
+        }
+    }
+
+    /** The rest of {@link #clearWaits}: its tasks, bindings and cues. */
+    private void sweepRest() {
         // ⚠️⚠️ The subscriptions, which the timer sweep above cannot reach. Copied first: a task's
         // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
         // a ConcurrentModificationException inside `end` would leave the ability half-ended.
@@ -1046,7 +1206,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public boolean commitAbilityCost(boolean broadcastCommitEvent) {
-        return system.commitAbilityCost(spec.handle(), broadcastCommitEvent);
+        return system.commitAbilityCost(this, broadcastCommitEvent);
     }
 
     /**
@@ -1059,30 +1219,30 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public boolean commitAbilityCooldown(boolean broadcastCommitEvent, boolean forceCooldown) {
-        return system.commitAbilityCooldown(spec.handle(), broadcastCommitEvent, forceCooldown);
+        return system.commitAbilityCooldown(this, broadcastCommitEvent, forceCooldown);
     }
 
     /** Whether the body could pay the cost now — Unreal's {@code CheckAbilityCost}. */
     @ScriptCallable
     public boolean checkAbilityCost() {
-        return system.checkAbilityCost(spec.handle());
+        return checkCost(null);
     }
 
     /** Whether the ability is off cooldown — true when it is not cooling down: Unreal's {@code CheckAbilityCooldown}. */
     @ScriptCallable
     public boolean checkAbilityCooldown() {
-        return system.checkAbilityCooldown(spec.handle());
+        return checkCooldown(null);
     }
 
     /**
      * Seconds left on the ability's cooldown, 0 when it is not cooling down and -1 for one that never runs out — Unreal's
-     * {@code GetCooldownTimeRemaining}, what a cooldown bar is drawn from: of the effects carrying a tag the cooldown
-     * effect grants, the one with the most time left. On the owner's client it reads the prediction too, so the bar
-     * starts the moment the ability commits.
+     * {@code GetCooldownTimeRemaining}, what a cooldown bar is drawn from: of the effects carrying one of its cooldown
+     * tags — what its cooldown effect grants, unless a Java ability says otherwise — the one with the most time left. On
+     * the owner's client it reads the prediction too, so the bar starts the moment the ability commits.
      */
     @ScriptCallable(pure = true)
     public float getCooldownTimeRemaining() {
-        return system.cooldownTimeRemaining(spec.handle()).remaining();
+        return system.cooldownTimeRemaining(getCooldownTags()).remaining();
     }
 
     /**
@@ -1091,7 +1251,94 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable(pure = true)
     public float getCooldownDuration() {
-        return system.cooldownTimeRemaining(spec.handle()).duration();
+        return system.cooldownTimeRemaining(getCooldownTags()).duration();
+    }
+
+    // ---- what a Java ability may answer for itself (doc 33 §35.28 I–K): Unreal's C++ virtuals on UGameplayAbility ----
+    //
+    // Each asked of the body — a Java ability's override when it has one; otherwise, and always for a graph, what is
+    // built in (AbilitySystemComponent), as Unreal's Blueprint cannot override them.
+
+    /**
+     * Whether it is off cooldown — Unreal's {@code CheckCooldown} ({@code GameplayAbility.cpp:1064-1104}): built in, while
+     * the body holds none of its cooldown tags. What the start's gates and every commit ask.
+     *
+     * @param optionalRelevantTags given why it is not: {@code ActivateFailCooldownTag} when set, and the cooldown tags held
+     */
+    public boolean checkCooldown(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+        return body.checkCooldown(this, optionalRelevantTags);
+    }
+
+    /** Starts its cooldown — Unreal's {@code ApplyCooldown} ({@code :1106-1113}): built in, its cooldown effect. */
+    public void applyCooldown() {
+        body.applyCooldown(this);
+    }
+
+    /**
+     * Whether the body could pay — Unreal's {@code CheckCost} ({@code :1115-1136}): built in, its cost effect and its
+     * Additional Costs.
+     *
+     * @param optionalRelevantTags given why it could not: {@code ActivateFailCostTag} when set
+     */
+    public boolean checkCost(@Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+        return body.checkCost(this, optionalRelevantTags);
+    }
+
+    /** Spends its cost — Unreal's {@code ApplyCost} ({@code :1138-1145}): built in, its cost effect and the extras. */
+    public void applyCost() {
+        body.applyCost(this);
+    }
+
+    /**
+     * The tags it is cooling down by — Unreal's {@code GetCooldownTags} ({@code :1216-1220}): built in, what its cooldown
+     * effect grants; null with no cooldown effect.
+     */
+    @Nullable
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer getCooldownTags() {
+        return body.getCooldownTags(this);
+    }
+
+    /** Its cooldown effect — Unreal's {@code GetCooldownGameplayEffect} ({@code :1040-1050}): built in, the one it names. */
+    @Nullable
+    public EffectDef getCooldownGameplayEffect() {
+        return body.getCooldownGameplayEffect(this);
+    }
+
+    /** Its cost effect — Unreal's {@code GetCostGameplayEffect} ({@code :1052-1062}): built in, the one it names. */
+    @Nullable
+    public EffectDef getCostGameplayEffect() {
+        return body.getCostGameplayEffect(this);
+    }
+
+    /**
+     * Whether its tags let it start — Unreal's {@code DoesAbilitySatisfyTagRequirements}
+     * ({@code GameplayAbility.cpp:349-443}); built in, {@code AbilitySystemComponent.doesAbilitySatisfyTagRequirements}.
+     */
+    public boolean doesAbilitySatisfyTagRequirements(
+            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags,
+            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer targetTags,
+            @Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer optionalRelevantTags) {
+        return body.doesAbilitySatisfyTagRequirements(this, sourceTags, targetTags, optionalRelevantTags);
+    }
+
+    /**
+     * The ability's own answer to whether it may start — a graph's {@code Can Activate Ability} entry, a Java ability's
+     * {@link GameplayAbility#canActivateAbility} — asked once every built-in gate passed
+     * ({@code GameplayAbility.cpp:549-573}). A graph's flow that breaks says no; what a Java answer throws goes to the
+     * one asking.
+     *
+     * @param relevantTags what it gives as why it says no — a fresh container, Unreal's {@code K2FailTags}
+     */
+    boolean ownCanActivateAbility(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer relevantTags) {
+        return body.canActivateAbility(this, relevantTags);
+    }
+
+    /**
+     * Whether it has any question to answer before a run of it begins — {@link AbilityBody#asksAboutEvents} or
+     * {@link AbilityBody#asksCanActivate}: what decides whether a Per Execution grant keeps an instance to ask.
+     */
+    boolean asksAnything() {
+        return body.asksAboutEvents() || body.asksCanActivate();
     }
 
     /**
@@ -1287,10 +1534,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         end(false);
     }
 
-    /** The ability gives up — Unreal's {@code CancelAbility}: its end, with On End Ability's Was Cancelled set. */
+    /**
+     * The ability gives up — Unreal's {@code K2_CancelAbility} ({@code GameplayAbility.cpp:451-455}): its end, with On End
+     * Ability's Was Cancelled set — unless Set Can Be Canceled made it uncancellable, which this cancel honours too: then
+     * nothing happens.
+     */
     @ScriptCallable
     public void cancelAbility() {
-        end(true);
+        cancel(true);
     }
 
     /**

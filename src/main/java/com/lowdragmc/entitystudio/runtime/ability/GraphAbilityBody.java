@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -28,6 +29,7 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> endEntries;
     private final List<NodeModel> commitEntries;
     private final List<NodeModel> respondEntries;
+    private final List<NodeModel> canActivateEntries;
     private final Map<String, List<NodeModel>> customScriptEvents;
 
     /**
@@ -50,6 +52,7 @@ public final class GraphAbilityBody implements AbilityBody {
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
         commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
         respondEntries = graph.entriesOf(EsAbilityGraphNodes.ShouldRespondToEvent.class);
+        canActivateEntries = graph.entriesOf(EsAbilityGraphNodes.CanActivateAbility.class);
         Map<String, List<NodeModel>> events = new HashMap<>();
         for (NodeModel node : graph.entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
             if (node instanceof ICustomNodeModel custom
@@ -105,6 +108,27 @@ public final class GraphAbilityBody implements AbilityBody {
     @Override
     public boolean asksAboutEvents() {
         return !respondEntries.isEmpty();
+    }
+
+    /**
+     * Yes, without the entry; with it, what its first {@code Return Node} said — no, if it said nothing, or threw — and
+     * the {@code Relevant Tags} that Return Node gave.
+     */
+    @Override
+    public boolean canActivateAbility(AbilityActivation instance, GameplayTagContainer relevantTags) {
+        if (canActivateEntries.isEmpty()) {
+            return true;
+        }
+        ScriptAnswer answer = new ScriptAnswer(instance.spec().handle());
+        boolean threw = runner.executeNow(instance.askingContext(answer), canActivateEntries);
+        relevantTags.addAll(answer.relevantTags());
+        return answer.yes() && !threw;
+    }
+
+    /** Whether it has a {@code Can Activate Ability} entry — a say of its own in whether it may start. */
+    @Override
+    public boolean asksCanActivate() {
+        return !canActivateEntries.isEmpty();
     }
 
     /**

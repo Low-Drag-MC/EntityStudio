@@ -411,15 +411,19 @@ public class AbilitySystemComponent extends ESComponent
      */
     private final Map<Integer, AbilityActivation> defaultInstances = new HashMap<>(0);
     /**
-     * What the abilities currently running have said may not start — the union of their
-     * {@code blockAbilitiesWithTag}, rebuilt whenever one ends.
+     * What the abilities running have said may not start, counted — Unreal's {@code BlockedAbilityTags}
+     * ({@code AbilitySystemComponent.h:1865-1866}): each run's {@code blockAbilitiesWithTag} counted once as it is set up
+     * and taken off once as it ends, while it still blocks ({@link AbilityActivation#setShouldBlockOtherAbilities}).
      *
-     * <p>⚠️ Separate from the body's own tags on purpose. These are not something the body
-     * <i>holds</i> — nothing should see them in {@code ownedTags()}, no effect should match them,
-     * and no author should be able to add one by hand. They are a question one ability asks about
-     * another, and Unreal keeps them in their own container for the same reason.
+     * <p>⚠️ Counted, not rebuilt from what runs: a run may stop blocking while it runs, and a count is what lets its
+     * blocks go on before its cancel set runs, as Unreal's do — a rebuild made inside that cancel used to wipe them.
+     *
+     * <p>⚠️ Separate from the body's own tags on purpose. These are not something the body <i>holds</i> — nothing should
+     * see them in {@code ownedTags()}, no effect should match them. They are a question one ability asks about another,
+     * and Unreal keeps them in their own container for the same reason. What effects block sits beside it
+     * ({@link #effectBlockedAbilityTags}) only so that the debugger can say which; every gate asks both.
      */
-    private final GameplayTagContainer blockedAbilityTags = new GameplayTagContainer();
+    private final GameplayTagCountContainer abilityBlockedTags = new GameplayTagCountContainer();
     private int nextHandle = 1;
 
     /**
@@ -1288,8 +1292,10 @@ public class AbilitySystemComponent extends ESComponent
                         // its own: the others are still started and stopped, and whoever changed the tag goes on
                         triggeredThrew(spec, "'" + tag.name() + "' coming on", e);
                     }
-                } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT && spec.isActive()) {
-                    endAbility(spec.handle(), true);   // an end keeps its own throws (AbilityActivation.end)
+                } else if (trigger.source() == AbilityTrigger.Source.OWNED_TAG_PRESENT) {
+                    // "Try to cancel, but only if the type is right" (:2687-2690): each run that may be cancelled — an end
+                    // keeps its own throws (AbilityActivation.end)
+                    cancelAbilitySpec(spec, null);
                 }
             }
         }
@@ -1371,7 +1377,12 @@ public class AbilitySystemComponent extends ESComponent
         // the side, while the tree can still say: onDestroy comes after the owner is cleared
         wasAuthority = isAuthority();
         for (AbilityActivation run : allRunning()) {
-            run.end(true, true);
+            // cancelled if it may be, and otherwise ended — Unreal's CancelAbilities, then ClearAllAbilities "because not
+            // all abilities CanBeCanceled()" (AbilitySystemComponent_Abilities.cpp:1398-1406): a body switched off keeps
+            // no run, cancellable or not
+            if (!run.cancel(true)) {
+                run.end(false, true);
+            }
         }
         // the vanilla effects its effects hold go with the body that holds them — a body taken off a player must not
         // leave them glowing — and come back if it runs again
@@ -1707,6 +1718,10 @@ public class AbilitySystemComponent extends ESComponent
         abilities.add(spec);
         onGiveAbility(spec);
         markStateDirty();
+        // :326, after it was told it was given — unless that took it away again
+        if (ability(spec.handle()) == spec) {
+            markAbilitySpecDirty(spec);
+        }
         return spec.handle();
     }
 
@@ -1765,14 +1780,17 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Whether it may start, now</b> — {@link #canActivateAbility}, asked by a start: a gate that cannot be asked — a
-     * cost's own calculation that throws (a Java magnitude) — refuses, said once, as an event that cannot be judged does
+     * <b>Whether it may start, now</b> — {@link #canActivateAbility}, asked by a start of {@code source}, with why given
+     * to {@code relevant}: a gate that cannot be asked — a cost's own calculation that throws (a Java magnitude), a Java
+     * ability's own answer that throws — refuses, said once, as an event that cannot be judged does
      * ({@code AbilityActivation.shouldRespondToEvent}); so a client that asked is answered, where a throw from here used
      * to leave its prediction waiting on nothing, and a press on a client is refused there as it is on the server.
      */
-    private boolean mayActivate(AbilitySpec spec, @Nullable GameplayEventData event) {
+    private boolean mayActivate(AbilitySpec spec, @Nullable AbilityActivation source, @Nullable GameplayEventData event,
+                                @Nullable GameplayTagContainer relevant) {
         try {
-            return canActivateAbility(spec.handle(), event);
+            return refusal(spec, source, event == null ? null : event.instigatorTags(),
+                    event == null ? null : event.targetTags(), relevant) == null;
         } catch (RuntimeException | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
                     "whether '{}' may start could not be asked — what it asks threw; the start is refused",
@@ -2220,12 +2238,31 @@ public class AbilitySystemComponent extends ESComponent
         }
         if (!isAuthority() && (policy == NetExecutionPolicy.SERVER_ONLY
                 || policy == NetExecutionPolicy.SERVER_INITIATED)) {
-            // asked here first, as Unreal's client does (AbilitySystemComponent_Abilities.cpp:1660-1670)
-            if (allowRemoteActivation && mayActivate(spec, null)) {
+            if (!allowRemoteActivation) {
+                return false;
+            }
+            // asked here first, as Unreal's client does (AbilitySystemComponent_Abilities.cpp:1660-1676) — of the
+            // instance that answers for the grant, made (and told it was given) if its give could not make it; one that
+            // cannot be made is refused, as a start that cannot make it is
+            AbilityActivation source;
+            try {
+                madeAsGiven(spec);
+                if (ability(handle) != spec || !isKept()) {
+                    return false;
+                }
+                source = spec.def().settings().net().instancedPerActor() ? abilitySource(spec) : questionSource(spec);
+            } catch (RuntimeException | LinkageError e) {
+                couldNotMake(spec, e);
+                return false;
+            }
+            GameplayTagContainer refused = new GameplayTagContainer();
+            if (mayActivate(spec, source, null, refused)) {
                 // no key: the server makes its own for what nobody predicted
                 rpc(SERVER_TRY_ACTIVATE, handle, spec.isInputPressed(), 0, new CompoundTag());
                 return true;
             }
+            // told here, with what the gates said — no tag of Can Activate's stands in for nothing (:1673)
+            notifyAbilityFailed(spec, source, refused);
             return false;
         }
         return internalTryActivateAbility(handle, PredictionKey.NONE, null);
@@ -2546,9 +2583,11 @@ public class AbilitySystemComponent extends ESComponent
             return List.of();
         }
         List<AbilitySpec> matching = new ArrayList<>();
-        for (AbilitySpec spec : abilities) {
+        for (AbilitySpec spec : List.copyOf(abilities)) {
             AbilitySettings settings = spec.def().settings();
-            if (settings.assetTags().hasAll(tags) && (!satisfyingTagRequirements || satisfiesTagRequirements(settings))) {
+            // asked as Unreal asks it, of the class (its CDO's DoesAbilitySatisfyTagRequirements, :1554): here of the
+            // instance the grant keeps when it has one, so a Java ability's own answer counts
+            if (settings.assetTags().hasAll(tags) && (!satisfyingTagRequirements || satisfiesTagRequirements(spec))) {
                 matching.add(spec);
             }
         }
@@ -2556,20 +2595,215 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Whether its tags let it start here, now</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
-     * ({@code GameplayAbility.cpp:349}) without a source or a target: this body holds what it requires and
-     * nothing it refuses, and no running ability blocks it. The tag half of {@link #whyNotActivate}.
+     * The by-tag filter's question of one grant: its own answer when it has one — and one that throws is a no for that
+     * grant alone, said once, as the start's gate takes it ({@link #mayActivate}): the others are still listed, and a
+     * Try Activate Abilities By Tag still tries them.
      */
-    public boolean satisfiesTagRequirements(AbilitySettings settings) {
-        return settings.activationRequirements().met(ownedTags()) && !isBlockedByAnother(settings);
+    private boolean satisfiesTagRequirements(AbilitySpec spec) {
+        try {
+            return satisfiesTagRequirements(spec, keptSource(spec), null, null, null);
+        } catch (RuntimeException | LinkageError e) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
+                    "whether '{}' may start could not be asked — what it asks threw; it is left out", spec.def().id());
+            return false;
+        }
     }
 
     /**
-     * Whether an ability that is running named this one's asset tags among those it blocks — or an effect on the body
-     * does (Block Ability Tags), which Unreal counts in the same container.
+     * <b>Whether its tags let it start here, now</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
+     * ({@code GameplayAbility.cpp:349}) without a source or a target: this body holds what it requires and
+     * nothing it refuses, and nothing blocks it. The tag half of {@link #whyNotActivate}.
      */
-    private boolean isBlockedByAnother(AbilitySettings settings) {
-        return blockedAbilityTags.hasAny(settings.assetTags()) || effectBlockedAbilityTags.hasAny(settings.assetTags());
+    public boolean satisfiesTagRequirements(AbilitySettings settings) {
+        return tagRequirementsRefusal(settings, null, null, null) == null;
+    }
+
+    /**
+     * <b>Whether the tags let the grant start</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
+     * ({@code GameplayAbility.cpp:349-443}), the built-in one: what a Java ability's own
+     * ({@link GameplayAbility#doesAbilitySatisfyTagRequirements}) goes back to when it does not override it.
+     *
+     * <p>⚠️ <b>Every check is made</b>, Unreal's way, and what each found is added to {@code optionalRelevantTags}:
+     * blocked first — the ability's asset tags against what is blocked, the body's tags against Activation Blocked, an
+     * event's instigator's and target's against theirs — then missing — the body's, the instigator's and the target's
+     * required tags, a query not matched counted as missing (ours: Unreal's ability has no query). Each kind adds its
+     * failure tag once ({@link AbilitySystemSettings#activateFailTagsBlockedTag},
+     * {@link AbilitySystemSettings#activateFailTagsMissingTag}), then the tags: those of the side asked that matched what
+     * blocks it, or the required ones not held.
+     *
+     * @param sourceTags what an event's instigator held, or null when no event started it — then nothing is asked of
+     *                   the instigator, as Unreal passes {@code nullptr} for an activation by name
+     * @param targetTags the same for its target
+     */
+    public boolean doesAbilitySatisfyTagRequirements(AbilitySpec spec, @Nullable GameplayTagContainer sourceTags,
+                                                     @Nullable GameplayTagContainer targetTags,
+                                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+        return tagRequirementsRefusal(spec.def().settings(), sourceTags, targetTags, optionalRelevantTags) == null;
+    }
+
+    /**
+     * The same, asked of the instance that answers for the grant ({@code source}) when there is one — a Java ability may
+     * have its own answer — and of the built-in when there is none.
+     */
+    private boolean satisfiesTagRequirements(AbilitySpec spec, @Nullable AbilityActivation source,
+                                             @Nullable GameplayTagContainer sourceTags,
+                                             @Nullable GameplayTagContainer targetTags,
+                                             @Nullable GameplayTagContainer optionalRelevantTags) {
+        return source != null ? source.doesAbilitySatisfyTagRequirements(sourceTags, targetTags, optionalRelevantTags)
+                : doesAbilitySatisfyTagRequirements(spec, sourceTags, targetTags, optionalRelevantTags);
+    }
+
+    /**
+     * What {@link #doesAbilitySatisfyTagRequirements} found first, in Unreal's order — every check made all the same, so
+     * {@code relevant} is given everything — or null when nothing stops it.
+     */
+    @Nullable
+    private String tagRequirementsRefusal(AbilitySettings settings, @Nullable GameplayTagContainer sourceTags,
+                                          @Nullable GameplayTagContainer targetTags,
+                                          @Nullable GameplayTagContainer relevant) {
+        TagCheck check = new TagCheck(relevant);
+        GameplayTagContainer owned = ownedTags();
+        // blocked first, "so OptionalRelevantTags will contain blocked tags first" (GameplayAbility.cpp:406-416): its
+        // own asset tags against what is blocked — by a running ability, or by an effect — then the body's
+        check.blocked(settings.assetTags(), abilityBlockedTags.explicitTags(), "blocked by another ability");
+        check.blocked(settings.assetTags(), effectBlockedAbilityTags.explicitTags(), "blocked by an effect");
+        check.blocked(owned, settings.activationRequirements().ignore(), "tag requirements not met");
+        if (sourceTags != null) {
+            check.blocked(sourceTags, settings.sourceRequirements().ignore(),
+                    "the event's instigator does not meet its source tags");
+        }
+        if (targetTags != null) {
+            check.blocked(targetTags, settings.targetRequirements().ignore(),
+                    "the event's target does not meet its target tags");
+        }
+        // then what is required (:419-427)
+        check.missing(owned, settings.activationRequirements(), "tag requirements not met");
+        if (sourceTags != null) {
+            check.missing(sourceTags, settings.sourceRequirements(), "the event's instigator does not meet its source tags");
+        }
+        if (targetTags != null) {
+            check.missing(targetTags, settings.targetRequirements(), "the event's target does not meet its target tags");
+        }
+        // and, only when nothing has failed, whether its tags are blocked another way — which a custom Are Ability Tags
+        // Blocked is the only way to make true, so it can say no tag but the generic one (:429-439)
+        if (check.reason == null && areAbilityTagsBlocked(settings.assetTags())) {
+            addFailTag(relevant, AbilitySystemSettings.activateFailTagsBlockedTag);
+            check.reason = "blocked by another ability";
+        }
+        return check.reason;
+    }
+
+    /**
+     * Unreal's two lambdas in {@code DoesAbilitySatisfyTagRequirements} ({@code GameplayAbility.cpp:351-404}): each kind
+     * of failure adds its tag once, then what it found; the first reason found is kept for {@link #whyNotActivate}.
+     */
+    private static final class TagCheck {
+        @Nullable
+        private final GameplayTagContainer relevant;
+        private boolean blocked;
+        private boolean missing;
+        @Nullable
+        private String reason;
+
+        private TagCheck(@Nullable GameplayTagContainer relevant) {
+            this.relevant = relevant;
+        }
+
+        /** {@code CheckForBlocked}: whether {@code tags}, each with the tags above it, hold any of {@code blocking}. */
+        void blocked(GameplayTagContainer tags, GameplayTagContainer blocking, String why) {
+            if (tags.isEmpty() || blocking.isEmpty() || !tags.hasAny(blocking)) {
+                return;
+            }
+            if (relevant != null) {
+                if (!blocked) {
+                    addFailTag(relevant, AbilitySystemSettings.activateFailTagsBlockedTag);
+                }
+                appendMatchingTags(relevant, tags, blocking);
+            }
+            blocked = true;
+            if (reason == null) {
+                reason = why;
+            }
+        }
+
+        /**
+         * {@code CheckForRequired}: whether {@code tags} hold every one {@code requirements} requires — and, ours, match
+         * its query when it has one, which counts as missing and names no tag.
+         */
+        void missing(GameplayTagContainer tags, GameplayTagRequirements requirements, String why) {
+            GameplayTagContainer required = requirements.require();
+            boolean lacking = !required.isEmpty() && !tags.hasAll(required);
+            boolean unmatched = !requirements.query().isEmpty() && !requirements.query().matches(tags);
+            if (!lacking && !unmatched) {
+                return;
+            }
+            if (relevant != null) {
+                if (!missing) {
+                    addFailTag(relevant, AbilitySystemSettings.activateFailTagsMissingTag);
+                }
+                if (lacking) {
+                    // the required tags not held: Unreal's `Required.RemoveTags(Have.GetGameplayTagParents())`
+                    for (GameplayTag tag : required) {
+                        if (!tags.hasTag(tag)) {
+                            relevant.add(tag);
+                        }
+                    }
+                }
+            }
+            missing = true;
+            if (reason == null) {
+                reason = why;
+            }
+        }
+    }
+
+    /**
+     * Unreal's {@code AppendMatchingTags(A, B)} ({@code GameplayTagContainer.cpp:795-806}): each tag of {@code a} that is,
+     * or is under, a tag of {@code b}.
+     */
+    private static void appendMatchingTags(GameplayTagContainer into, GameplayTagContainer a, GameplayTagContainer b) {
+        for (GameplayTag tag : a) {
+            for (GameplayTag wanted : b) {
+                if (tag.matches(wanted)) {
+                    into.add(tag);
+                    break;
+                }
+            }
+        }
+    }
+
+    /** A failure tag added only when one is set — Unreal's {@code AddTag} ignores an invalid tag. */
+    private static void addFailTag(@Nullable GameplayTagContainer into, @Nullable GameplayTag tag) {
+        if (into != null && tag != null && !tag.isNone()) {
+            into.add(tag);
+        }
+    }
+
+    /**
+     * Whether any of {@code tags}, each with the tags above it, is blocked — Unreal's {@code AreAbilityTagsBlocked}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1448-1452}): "expand the passed in tags to get parents, not the blocked
+     * tags". A block on {@code ability.attack} stops an ability that is {@code ability.attack.heavy}; one on
+     * {@code ability.attack.heavy} does not stop one that is only {@code ability.attack}.
+     *
+     * <p>⚠️⚠️ That direction is the whole point, and both of ours had it the other way round — a running ability's
+     * blocks and an effect's alike asked the blocked tags whether they held the asset tags, so blocking
+     * {@code ability.attack} let {@code ability.attack.heavy} through and blocking {@code ability.attack.heavy} stopped
+     * {@code ability.attack}.
+     */
+    public boolean areAbilityTagsBlocked(@Nullable GameplayTagContainer tags) {
+        return tags != null && (tags.hasAny(abilityBlockedTags.explicitTags())
+                || tags.hasAny(effectBlockedAbilityTags.explicitTags()));
+    }
+
+    /**
+     * What may not start right now, by its asset tags — Unreal's {@code GetBlockedAbilityTags}: what running abilities
+     * block and what effects on the body do, one set.
+     */
+    public GameplayTagContainer getBlockedAbilityTags() {
+        GameplayTagContainer blocked = new GameplayTagContainer();
+        blocked.addAll(abilityBlockedTags.explicitTags());
+        blocked.addAll(effectBlockedAbilityTags.explicitTags());
+        return blocked;
     }
 
     /**
@@ -2587,11 +2821,20 @@ public class AbilitySystemComponent extends ESComponent
      *       this one reaches the server after it, in the order they began), and then it runs.</li>
      * </ul>
      *
+     * <p>⚠️ Who hears a refusal ({@link #onAbilityFailed}) is Unreal's {@code NotifyAbilityFailed} at its places
+     * ({@code :1775, :1790, :1807, :1826}): the gates or the ability's own answer said no — with why
+     * ({@link #internalTryActivateAbilityFailureTags}), {@link AbilitySystemSettings#activateFailCanActivateAbilityTag}
+     * standing in when nothing said — an event was turned down, or, only when
+     * {@link AbilitySystemSettings#activateFailNetworkingTag} is set, this copy is not where it runs. The rest is refused
+     * without a word, as Unreal's is.
+     *
      * @param key   what the client predicted it under, when the server is answering one; none otherwise
      * @param event what triggered it, or null — Unreal's {@code TriggerEventData}, stored on the run as
      *              {@code CurrentEventData} ({@code GameplayAbility.cpp:980}) for {@code Get Triggering Event}
      */
     public boolean internalTryActivateAbility(int handle, PredictionKey key, @Nullable GameplayEventData event) {
+        // "InternalTryActivateAbilityFailureTags.Reset()" — first, so a refusal before anything is asked reads empty
+        failureTags.clear();
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return false;
@@ -2614,10 +2857,12 @@ public class AbilitySystemComponent extends ESComponent
                     "'{}' is {} and cannot be started on a copy nobody here is steering — its "
                             + "player's client starts it (use Try Activate Ability, which sends it there)",
                     spec.def().id(), policy);
+            failedOnTheNetwork(spec);
             return false;
         }
         if (!isAuthority() && (policy == NetExecutionPolicy.SERVER_ONLY
                 || policy == NetExecutionPolicy.SERVER_INITIATED)) {
+            failedOnTheNetwork(spec);
             return false;
         }
         if (spec.isPendingRemove()) {
@@ -2625,10 +2870,10 @@ public class AbilitySystemComponent extends ESComponent
         }
         boolean perActor = net.instancedPerActor();
         // Unreal's AbilitySource — the instance a Per Actor grant keeps, or the class default object
-        // (AbilitySystemComponent_Abilities.cpp:1796-1798) — which answers whether to respond to an event. A Per
-        // Execution grant is asked on the one kept for it for that, and only when it asks at all (questionSource);
-        // the instance a run of it is is built after the gates, as Unreal's CreateNewInstanceOfAbility is
-        // (:1915-1919, :1947-1956) — a refused press builds nothing
+        // (AbilitySystemComponent_Abilities.cpp:1796-1798) — which answers whether to respond to an event and whether it
+        // may start. A Per Execution grant is asked on the one kept for it, and only when it has a question to answer at
+        // all (questionSource); the instance a run of it is is built after the gates, as Unreal's
+        // CreateNewInstanceOfAbility is (:1915-1919, :1947-1956) — a refused press builds nothing
         AbilityActivation source;
         try {
             madeAsGiven(spec);
@@ -2640,7 +2885,7 @@ public class AbilitySystemComponent extends ESComponent
             if (ability(handle) != spec || spec.isPendingRemove() || !isKept()) {
                 return false;
             }
-            source = perActor ? abilitySource(spec) : event == null ? null : questionSource(spec);
+            source = perActor ? abilitySource(spec) : questionSource(spec);
         } catch (RuntimeException | LinkageError e) {
             couldNotMake(spec, e);
             return false;
@@ -2651,9 +2896,16 @@ public class AbilitySystemComponent extends ESComponent
         }
         // Unreal's order: whether to respond to the event, then whether it may start (:1799-1829)
         if (event != null && source != null && !source.shouldRespondToEvent(event)) {
+            // told with nothing to say why (:1807): the tags were just cleared
+            notifyAbilityFailed(spec, source, failureTags);
             return false;
         }
-        if (!mayActivate(spec, event)) {
+        if (!mayActivate(spec, source, event, failureTags)) {
+            // "At least let the user know that the native CanActivateAbility rejected it" (:1819-1823)
+            if (failureTags.isEmpty()) {
+                addFailTag(failureTags, AbilitySystemSettings.activateFailCanActivateAbilityTag);
+            }
+            notifyAbilityFailed(spec, source, failureTags);
             return false;
         }
         if (perActor && source.isStarting()) {
@@ -2707,6 +2959,7 @@ public class AbilitySystemComponent extends ESComponent
                 }
                 callActivateAbility(spec, activation, event);
             }
+            markAbilitySpecDirty(spec);   // :1983, after either branch
             return true;
         }
         // a client predicting a LocalPredicted ability
@@ -2726,6 +2979,41 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * What {@link #internalTryActivateAbility} refused for last, and why — Unreal's public
+     * {@code InternalTryActivateAbilityFailureTags} ({@code AbilitySystemComponent.h:1191-1192}): emptied as each one
+     * starts, and given the failure tags of {@link AbilitySystemSettings} that are set and the tags that refused it. A
+     * view, not a copy.
+     */
+    public GameplayTagContainer internalTryActivateAbilityFailureTags() {
+        return failureTags.immutable();
+    }
+
+    private final GameplayTagContainer failureTags = new GameplayTagContainer();
+
+    /**
+     * Asked of a copy that does not run it — Unreal tells who hears refusals only when its networking failure tag is set
+     * ({@code AbilitySystemComponent_Abilities.cpp:1772-1776, 1787-1791}), and so does this; then with that tag alone,
+     * and of the class's instance, as Unreal hands its class default object.
+     */
+    private void failedOnTheNetwork(AbilitySpec spec) {
+        GameplayTag tag = AbilitySystemSettings.activateFailNetworkingTag;
+        if (tag != null && !tag.isNone()) {
+            failureTags.add(tag);
+            notifyAbilityFailed(spec, keptInstance(spec), failureTags);
+        }
+    }
+
+    /**
+     * The instance a grant keeps — its Per Actor one, or a Per Execution one's kept for questions — if it has been made;
+     * never made here.
+     */
+    @Nullable
+    private AbilityActivation keptInstance(AbilitySpec spec) {
+        AbilityActivation kept = primaryInstances.get(spec.handle());
+        return kept != null ? kept : defaultInstances.get(spec.handle());
+    }
+
+    /**
      * Unreal's {@code OnClientActivateAbilityCaughtUp}: by the time the server has acknowledged the key,
      * its answer about the activation has arrived — a run still predicting means it did not.
      */
@@ -2738,15 +3026,15 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Starts the run</b> — Unreal's {@code CallActivateAbility}: {@code PreActivate} (the owned tags, the cancel
-     * and block sets, the count) and then the body.
+     * <b>Starts the run</b> — Unreal's {@code CallActivateAbility}: {@code PreActivate} (whether it may be cancelled,
+     * the owned tags, who hears of starts, the block and cancel sets, the count) and then the body.
      */
     private void callActivateAbility(AbilitySpec spec, AbilityActivation activation, @Nullable GameplayEventData event) {
         int handle = spec.handle();
         activation.beginRun(event);
         AbilitySettings settings = spec.def().settings();
-        // ⚠️⚠️⚠️ <b>The count last, as Unreal's</b> ({@code GameplayAbility.cpp:963-1013}): the owned tags, the cancel
-        // and block sets, and only then `ActiveCount++` (:1012) — "otherwise the ability runs the risk of cancelling
+        // ⚠️⚠️⚠️ <b>The count last, as Unreal's</b> ({@code GameplayAbility.cpp:963-1013}): the owned tags, the block
+        // and cancel sets, and only then `ActiveCount++` (:1012) — "otherwise the ability runs the risk of cancelling
         // itself inadvertently before it completely activates" (:1001). Until it is counted, nothing that its own setting
         // up sets off ends it: a cancel does not reach it (it is not among the runs yet), an End asked of the run is
         // refused (AbilityActivation.end), and a revoke waits for its activation to be through (revokeAbility).
@@ -2755,11 +3043,10 @@ public class AbilitySystemComponent extends ESComponent
         // and be refused — and an ability whose owned tag started one that cancels it was cancelled before it began.
         // The instance being set up refuses to be started again on its own now (internalTryActivateAbility).
         //
-        // ⚠️ The cancel set before the block set — Unreal blocks first (ApplyAbilityBlockAndCancelTags,
-        // AbilitySystemComponent_Abilities.cpp:1433-1445), so what a cancelled ability's On End starts is already
-        // blocked there. Not swapped here: the blocks are rebuilt from the runs counted (rebuildBlockedAbilityTags), and
-        // a block put on before the count would be wiped by the rebuild of any end inside the cancel — a count of each
-        // blocked tag, Unreal's BlockedAbilityTags, comes with Set Should Block Other Abilities (doc 33 §35.2, 35b).
+        // ⚠️ The block set before the cancel set — Unreal's ApplyAbilityBlockAndCancelTags
+        // (AbilitySystemComponent_Abilities.cpp:1431-1446) — so what a cancelled ability's On End starts is already
+        // blocked. Its blocks used to be rebuilt from the runs counted, so they went on after the cancel: a block put on
+        // before it was wiped by the rebuild of any end inside it. They are counted now (abilityBlockedTags).
         int run = activation.serial();
         spec.beginActivation();
         // ⚠️⚠️⚠️ The finally is load-bearing. What is applied here — the owned tags, the cancel and block sets, the
@@ -2777,12 +3064,22 @@ public class AbilitySystemComponent extends ESComponent
         // its grant (handlePendingActivations).
         boolean begun = false;
         try {
+            // it may be cancelled — told before anything goes on (GameplayAbility.cpp:988)
+            handleChangeAbilityCanBeCanceled(activation, true);
             for (GameplayTag tag : settings.activationOwnedTags()) {
                 // ⚠️ counted before it goes on: what throws here — an Error what the tag set off threw — comes once the
                 // tag is on, and a tag the throw kept from going on is not one this run may take off again: another
                 // holder has that count
                 activation.heldOwnedTag();
                 addLooseTag(tag, 1, activationOwnedTagState());
+            }
+            // who hears of starts, once its tags are on and before what it blocks and cancels (:997)
+            activation.markToldActivated();
+            notifyAbilityActivated(activation);
+            // what it blocks — unless something told of its start already said it should not, or put them on itself
+            // (:999); a run given up on as it is set up takes them off again as it is let go of (finish)
+            if (activation.isBlockingOtherAbilities()) {
+                countBlocks(activation, true);
             }
             if (!settings.cancelAbilitiesWithTag().isEmpty()) {
                 // the run starting is not among the runs yet, so its own cancel set cannot reach it
@@ -2792,8 +3089,6 @@ public class AbilitySystemComponent extends ESComponent
             // it on the authority (onDestroy), its runs ended as it was switched off (onDisable): a run begun now would
             // hold its tags and blocks with nothing left to end it
             if (ability(handle) == spec && isActive()) {
-                // the blocks with the count, nothing running between them: a run never counted blocks nothing
-                blockedAbilityTags.addAll(settings.blockAbilitiesWithTag());
                 spec.addActive();
                 activations.computeIfAbsent(handle, h -> new ArrayList<>(1)).add(activation);
                 activation.start();
@@ -2818,21 +3113,18 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * <b>Whether the gates let it start</b> — Unreal's {@code CanActivateAbility}
-     * ({@code GameplayAbility.cpp:457}), in its order: <b>cooldown → cost → tags → blocked</b>.
-     *
-     * <p>⚠️ The order is not cosmetic. It decides which refusal an author is told about when several
-     * apply, and "it is on cooldown" is a better answer than "you lack a tag" for an ability that is
-     * both. Unreal picked this order for that reason and reports the blocked tag before the missing
-     * one inside the tag check for the same reason ({@code :406}).
+     * <b>Whether the gates let it start</b> — Unreal's {@code CanActivateAbility} ({@code GameplayAbility.cpp:457-576}),
+     * asked by name: no event, so nothing of an instigator's or a target's.
      *
      * <p>⚠️⚠️ <b>Checking is not committing.</b> The cost is <i>looked at</i> here and <i>spent</i>
      * by {@code Commit Ability} inside the graph — which is Unreal's split, and the whole reason an
      * ability can decide, after it has begun and looked around, that it is not going to happen after
      * all. An ability that never commits never pays.
+     *
+     * @see #canActivateAbility(int, GameplayTagContainer, GameplayTagContainer, GameplayTagContainer)
      */
     public boolean canActivateAbility(int handle) {
-        return whyNotActivate(handle) == null;
+        return canActivateAbility(handle, null, null, null);
     }
 
     /**
@@ -2843,19 +3135,57 @@ public class AbilitySystemComponent extends ESComponent
      * @param event the event starting it, or null for an activation by name, which skips those two sets
      */
     public boolean canActivateAbility(int handle, @Nullable GameplayEventData event) {
-        return whyNotActivate(handle, event) == null;
+        return canActivateAbility(handle, event == null ? null : event.instigatorTags(),
+                event == null ? null : event.targetTags(), null);
+    }
+
+    /**
+     * <b>Whether the gates let it start, and what stopped it</b> — Unreal's {@code CanActivateAbility}
+     * ({@code GameplayAbility.cpp:457-576}), in its order, stopping at the first that says no:
+     * <ol>
+     *   <li>ours: not granted, or its ability system switched off or let go of ({@link #isKept});</li>
+     *   <li>this copy may not run it — a watcher's, or a client's of what only the server runs
+     *       ({@code ShouldActivateAbility});</li>
+     *   <li>the user's activation is inhibited ({@link #getUserAbilityActivationInhibited});</li>
+     *   <li>it is cooling down, then the body cannot pay — asked of the instance that answers for the grant, a Java
+     *       ability's own {@code checkCooldown} / {@code checkCost} if it has them;</li>
+     *   <li>its tags ({@link #doesAbilitySatisfyTagRequirements}) — every tag check made, blocked before missing;</li>
+     *   <li>its input is blocked;</li>
+     *   <li>and only when all of that passed, the ability's own answer — a graph's {@code Can Activate Ability} entry,
+     *       a Java ability's {@link GameplayAbility#canActivateAbility} — which adds
+     *       {@link AbilitySystemSettings#activateFailCanActivateAbilityTag} and the tags it gave when it says no.</li>
+     * </ol>
+     *
+     * <p>⚠️ The order is not cosmetic. It decides which refusal an author is told about when several apply, and "it is
+     * on cooldown" is a better answer than "you lack a tag" for an ability that is both.
+     *
+     * <p>⚠️ Asked of the instance the grant keeps — Unreal's {@code AbilitySource}, a Per Actor grant's own instance or
+     * the class default object — which is made here only for a graph that has a question to answer; what one asks of a
+     * Java ability throws to the caller.
+     *
+     * @param sourceTags           what an event's instigator held, or null for an activation no event started
+     * @param targetTags           the same of its target
+     * @param optionalRelevantTags given what said no and why: the failure tags of {@link AbilitySystemSettings} that are
+     *                             set, and the tags that did it — Unreal's {@code OptionalRelevantTags}
+     */
+    public boolean canActivateAbility(int handle, @Nullable GameplayTagContainer sourceTags,
+                                      @Nullable GameplayTagContainer targetTags,
+                                      @Nullable GameplayTagContainer optionalRelevantTags) {
+        AbilitySpec spec = ability(handle);
+        return spec != null && refusal(spec, keptSource(spec), sourceTags, targetTags, optionalRelevantTags) == null;
     }
 
     /**
      * <b>The same gate, as the reason</b> — {@code null} when it would pass.
      *
-     * <p>⚠️⚠️ Not a second implementation: {@link #canActivateAbility} <i>is</i> this method, asked
-     * whether it found anything. Two copies of a four-way ordered check is two copies that come to
-     * disagree, and the order is the part that matters (see above).
+     * <p>⚠️⚠️ Not a second implementation: it is {@link #canActivateAbility}'s own pass, asked what it found first. Two
+     * copies of an ordered check is two copies that come to disagree, and the order is the part that matters.
      *
-     * <p>The reason is for a person — the attribute debugger's ability panel, where "it is on
-     * cooldown" and "something else is blocking it" look identical from outside and are the two
-     * answers somebody is actually after.
+     * <p>The reason is for a person — the attribute debugger's ability panel, where "it is on cooldown" and "something
+     * else is blocking it" look identical from outside and are the two answers somebody is actually after. So it asks
+     * what the gate asks — the ability's own answer too, as Unreal's {@code showdebug abilitysystem} asks its
+     * {@code CanActivateAbility} ({@code AbilitySystemComponent.cpp:3019}) — and something it asks that throws is a
+     * reason too, said once, rather than a throw out of a panel.
      */
     @Nullable
     public String whyNotActivate(int handle) {
@@ -2869,6 +3199,26 @@ public class AbilitySystemComponent extends ESComponent
         if (spec == null) {
             return "not granted";
         }
+        try {
+            return refusal(spec, keptSource(spec), event == null ? null : event.instigatorTags(),
+                    event == null ? null : event.targetTags(), null);
+        } catch (RuntimeException | LinkageError e) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
+                    "whether '{}' may start could not be asked — what it asks threw", spec.def().id());
+            return "what it asks threw";
+        }
+    }
+
+    /**
+     * {@link #canActivateAbility}'s one pass: the first reason it may not start, or null — with what said no and why
+     * given to {@code relevant}, Unreal's way.
+     *
+     * @param source the instance that answers for the grant (Unreal's {@code AbilitySource}), or null when it has none
+     *               — then what is built in answers for it
+     */
+    @Nullable
+    private String refusal(AbilitySpec spec, @Nullable AbilityActivation source, @Nullable GameplayTagContainer sourceTags,
+                           @Nullable GameplayTagContainer targetTags, @Nullable GameplayTagContainer relevant) {
         // ⚠️ Not on a body switched off or gone, or being let go of (isKept): what it was running ends as it is
         // (onDisable), and a run begun on it would hold its tags and blocks with nothing left to end it. Ours, not
         // Unreal's, whose component switch does not touch abilities: switching off here is where a body is let go of
@@ -2884,40 +3234,109 @@ public class AbilitySystemComponent extends ESComponent
         if (!isAuthority() && settings.net().securityPolicy().refusesClientExecution()) {
             return "only the server runs it";
         }
-        if (isOnCooldown(settings)) {
+        // "Input is inhibited (UI is pulled up, ...)" — no tag of its own (GameplayAbility.cpp:486-504)
+        if (userAbilityActivationInhibited) {
+            return "the user's ability activation is inhibited";
+        }
+        boolean offCooldown = source != null ? source.checkCooldown(relevant)
+                : checkCooldownTags(cooldownTagsOf(cooldownGameplayEffectOf(spec)), cooldownGameplayEffectOf(spec), relevant);
+        if (!offCooldown) {
             return "on cooldown";
         }
-        if (!canAfford(settings, spec.level())) {
+        boolean affordable = source != null ? source.checkCost(relevant)
+                : checkCostEffects(spec, costGameplayEffectOf(spec), relevant);
+        if (!affordable) {
             return "cannot afford the cost";
         }
-        if (!settings.activationRequirements().met(ownedTags())) {
-            return "tag requirements not met";
-        }
-        // only with an event: it is what says who caused this and to whom (GameplayAbility.cpp:409-427). An event
-        // that names no tags meets no requirement, as in Unreal — a tag trigger's has none to give
-        if (event != null && !settings.sourceRequirements().met(event.instigatorTags())) {
-            return "the event's instigator does not meet its source tags";
-        }
-        if (event != null && !settings.targetRequirements().met(event.targetTags())) {
-            return "the event's target does not meet its target tags";
-        }
-        // ⚠️ Blocked by ANOTHER ability that is running and named this one's asset tags. Asked last
-        // because it is the only gate that depends on what else the body is doing.
-        if (blockedAbilityTags.hasAny(settings.assetTags())) {
-            return "blocked by another ability";
-        }
-        if (effectBlockedAbilityTags.hasAny(settings.assetTags())) {
-            return "blocked by an effect";
+        if (!satisfiesTagRequirements(spec, source, sourceTags, targetTags, relevant)) {
+            // what the built-in finds first — asked again, as it changes nothing; a Java ability that answered no for a
+            // reason of its own is said to as one
+            String why = tagRequirementsRefusal(settings, sourceTags, targetTags, null);
+            return why != null ? why : "its own tag requirements are not met";
         }
         // Unreal's IsAbilityInputBlocked, after the tags (GameplayAbility.cpp:538-547)
         if (isAbilityInputBlocked(spec.inputId())) {
             return "its input is blocked";
         }
+        // and last, only once everything built in passed, the ability's own answer (:549-573)
+        if (source != null) {
+            GameplayTagContainer said = new GameplayTagContainer();
+            if (!source.ownCanActivateAbility(said)) {
+                addFailTag(relevant, AbilitySystemSettings.activateFailCanActivateAbilityTag);
+                if (relevant != null) {
+                    relevant.addAll(said);
+                }
+                return "its Can Activate Ability said no";
+            }
+        }
         return null;
     }
 
     /**
-     * <b>Whether the body could pay</b> — Unreal's {@code CheckCost}
+     * <b>The instance that answers for a grant</b> — Unreal's {@code AbilitySource}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1796-1798}): a Per Actor grant's own, a Per Execution one's kept for
+     * it (the class default object) — or null when there is none to ask: one that could not be made, or a graph with no
+     * question to answer, for which what is built in answers. Made here only for such a graph ({@link #questionSource}),
+     * as nothing is told it was given by being asked: a Java ability's is made, and told, as it is given or before a
+     * start asks it anything ({@link #madeAsGiven}).
+     */
+    @Nullable
+    private AbilityActivation keptSource(AbilitySpec spec) {
+        if (spec.def().settings().net().instancedPerActor()) {
+            return primaryInstances.get(spec.handle());
+        }
+        if (AbilityActivation.hearsGiveAndRemove(spec)) {
+            return defaultInstances.get(spec.handle());
+        }
+        try {
+            return questionSource(spec);
+        } catch (RuntimeException | LinkageError e) {
+            couldNotMake(spec, e);
+            return null;
+        }
+    }
+
+    private boolean userAbilityActivationInhibited;
+
+    /**
+     * Whether the player may not start abilities right now — Unreal's {@code GetUserAbilityActivationInhibited}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2530-2533}).
+     */
+    @ScriptCallable(pure = true)
+    public boolean getUserAbilityActivationInhibited() {
+        return userAbilityActivationInhibited;
+    }
+
+    /**
+     * Stops the player starting abilities, or lets them again — Unreal's {@code SetUserAbilityActivationInhibited}
+     * ({@code AbilitySystemComponent_Abilities.cpp:2535-2547}): "from an input perspective", a menu pulled up. Every start
+     * on this copy is refused while it holds — by name, by tag, by input, by an event — and nothing else is: a press told
+     * to a running ability, a commit, the server starting one for this player (each side keeps its own, and it is never
+     * sent). Not for a silence or a stun: those are effects.
+     *
+     * <p>⚠️ Only on the copy that is steered here — Unreal's {@code IsLocallyControlled}; anywhere else it does nothing.
+     * Not counted: set twice and cleared once, it is clear — said once when set while already set.
+     *
+     * @param newInhibit whether to stop the player starting abilities
+     */
+    @ScriptCallable
+    public void setUserAbilityActivationInhibited(boolean newInhibit) {
+        if (!isLocallyControlled()) {
+            return;
+        }
+        if (newInhibit && userAbilityActivationInhibited) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-inhibited-twice-" + side(),
+                    "the user's ability activation was inhibited while it already was; it is not counted, so the first "
+                            + "lift lets every start through again");
+        }
+        userAbilityActivationInhibited = newInhibit;
+    }
+
+    // ---- cost and cooldown, built in: what a Java ability's own goes back to (doc 33 §35.28 I) ----
+
+    /**
+     * <b>Whether the body could pay</b> what a settings costs at a level — the cost and the extras — by Unreal's
+     * {@code CheckCost} ({@code GameplayAbility.cpp:1115-1136}) over {@code CanApplyAttributeModifiers}
      * ({@code GameplayEffect.cpp:5497-5528}).
      *
      * <p>⚠️⚠️ It is deliberately weaker than it looks, and this is Unreal's weakness copied on
@@ -2925,9 +3344,8 @@ public class AbilitySystemComponent extends ESComponent
      * multiplies, or one computed by a custom magnitude, is not predicted — it is simply applied on
      * commit and clamped. Doing better would mean evaluating the whole effect twice, and the answer
      * would still be a guess the moment anything else modifies the same attribute in between.
-     */
-    /**
-     * ⚠️⚠️⚠️ <b>At the ability's level, not at one.</b> Both this and {@code commitAbility} built
+     *
+     * <p>⚠️⚠️⚠️ <b>At the ability's level, not at one.</b> Both this and {@code commitAbility} built
      * their specs with a literal {@code 1} while {@code AbilitySpec.level()} sat in the caller's
      * hand. A cost written as a curve — Unreal's ordinary way of making a rank-5 spell cost more —
      * was therefore checked against the rank-1 number and then spent at the rank-1 number, for ever.
@@ -2935,25 +3353,41 @@ public class AbilitySystemComponent extends ESComponent
      */
     public boolean canAfford(AbilitySettings settings, int level) {
         for (String ref : settings.allCosts()) {
-            EffectDef cost = resolveEffect(ref);
-            if (cost == null) {
-                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cost-missing-" + ref,
-                        "[es] an ability's cost names '%s', which is not an effect in the library — "
-                                + "it is treated as free", ref);
-                continue;
-            }
-            EffectSpec spec = new EffectSpec(cost, level, EffectContext.NONE, attributes).captureSourceTags(ownedTags());
-            for (EffectModifier modifier : cost.modifiers()) {
-                if (modifier.op() != ModOp.ADD_BASE) {
-                    continue;
-                }
-                String id = modifier.attribute().id();
-                if (attributes.current(id) + spec.magnitudeOf(modifier, attributes) < 0f) {
-                    return false;
-                }
+            if (!canPay(resolveCost(ref), level)) {
+                return false;
             }
         }
         return true;
+    }
+
+    /** Whether the body could pay {@code cost} at {@code level} — see {@link #canAfford}. Nothing to pay is paid. */
+    private boolean canPay(@Nullable EffectDef cost, int level) {
+        if (cost == null) {
+            return true;
+        }
+        EffectSpec spec = new EffectSpec(cost, level, EffectContext.NONE, attributes).captureSourceTags(ownedTags());
+        for (EffectModifier modifier : cost.modifiers()) {
+            if (modifier.op() != ModOp.ADD_BASE) {
+                continue;
+            }
+            String id = modifier.attribute().id();
+            if (attributes.current(id) + spec.magnitudeOf(modifier, attributes) < 0f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A cost an ability names — said once when it names nothing in the library, and then it is free. */
+    @Nullable
+    private EffectDef resolveCost(String ref) {
+        EffectDef cost = resolveEffect(ref);
+        if (cost == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cost-missing-" + ref,
+                    "[es] an ability's cost names '%s', which is not an effect in the library — "
+                            + "it is treated as free", ref);
+        }
+        return cost;
     }
 
     /**
@@ -2965,55 +3399,152 @@ public class AbilitySystemComponent extends ESComponent
      * cooldown be cleared by anything that removes the tag.
      */
     public boolean isOnCooldown(AbilitySettings settings) {
-        if (!settings.hasCooldown()) {
-            return false;
-        }
-        EffectDef cooldown = resolveEffect(settings.cooldownEffect());
+        GameplayTagContainer tags = cooldownTagsOf(settings.hasCooldown() ? resolveEffect(settings.cooldownEffect()) : null);
+        return tags != null && !tags.isEmpty() && hasAny(tags);
+    }
+
+    /**
+     * The grant's cost effect — Unreal's {@code GetCostGameplayEffect} ({@code GameplayAbility.cpp:1052-1062}), built in:
+     * what its Cost names, or null for none. What a Java ability's {@link GameplayAbility#getCostGameplayEffect} goes
+     * back to.
+     */
+    @Nullable
+    public EffectDef costGameplayEffectOf(AbilitySpec spec) {
+        AbilitySettings settings = spec.def().settings();
+        return settings.hasCost() ? resolveCost(settings.costEffect()) : null;
+    }
+
+    /** The grant's cooldown effect — Unreal's {@code GetCooldownGameplayEffect} ({@code :1040-1050}), built in. */
+    @Nullable
+    public EffectDef cooldownGameplayEffectOf(AbilitySpec spec) {
+        AbilitySettings settings = spec.def().settings();
+        return settings.hasCooldown() ? resolveEffect(settings.cooldownEffect()) : null;
+    }
+
+    /**
+     * What a cooldown effect grants — Unreal's {@code GetCooldownTags} ({@code GameplayAbility.cpp:1216-1220}), built in:
+     * the tags its Grant Tags To Target components grant, which is what makes an effect a cooldown; null for no effect.
+     */
+    @Nullable
+    public static GameplayTagContainer cooldownTagsOf(@Nullable EffectDef cooldown) {
         if (cooldown == null) {
-            return false;
+            return null;
         }
+        GameplayTagContainer tags = new GameplayTagContainer();
         for (var granted : EffectComponents.of(cooldown, EffectComponents.GrantTagsToTarget.class)) {
-            if (hasAny(granted.tags())) {
-                return true;
+            tags.addAll(granted.tags());
+        }
+        return tags;
+    }
+
+    /**
+     * <b>Whether it is off cooldown</b> — Unreal's {@code CheckCooldown} ({@code GameplayAbility.cpp:1064-1104}), built
+     * in: cooling down while the body holds any of {@code cooldownTags}, and then
+     * {@link AbilitySystemSettings#activateFailCooldownTag} and those of the body's tags that matched are given to
+     * {@code optionalRelevantTags}.
+     *
+     * <p>⚠️ A cooldown effect that grants no tag is never "on" — said once, as Unreal's
+     * {@code WarnCooldownEffectWithoutTags} says it (on by default, {@code :1096-1101}).
+     *
+     * @param cooldownEffect the effect they came from, for that warning
+     */
+    public boolean checkCooldownTags(@Nullable GameplayTagContainer cooldownTags, @Nullable EffectDef cooldownEffect,
+                                     @Nullable GameplayTagContainer optionalRelevantTags) {
+        if (cooldownTags == null) {
+            return true;
+        }
+        if (cooldownTags.isEmpty()) {
+            if (cooldownEffect != null) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-cooldown-no-tags-" + cooldownEffect.id(),
+                        "the cooldown effect '{}' grants no tags, so nothing is ever cooling down by it — an effect is "
+                                + "a cooldown by the tags its Grant Tags To Target component grants", cooldownEffect.id());
             }
+            return true;
+        }
+        if (!hasAny(cooldownTags)) {
+            return true;
+        }
+        addFailTag(optionalRelevantTags, AbilitySystemSettings.activateFailCooldownTag);
+        if (optionalRelevantTags != null) {
+            // "Let the caller know which tags were blocking"
+            appendMatchingTags(optionalRelevantTags, ownedTags(), cooldownTags);
         }
         return false;
     }
 
     /**
-     * <b>Starts the cooldown and spends the cost</b> — Unreal's {@code CommitAbility}
-     * ({@code GameplayAbility.cpp:592–609}): the commit check, then {@code CommitExecute} — the cooldown,
-     * then the cost ({@code :684–689}) — then the ability's own {@code On Commit Execute}, then the
-     * body's committed listeners.
+     * <b>Whether the body could pay</b> — Unreal's {@code CheckCost} ({@code GameplayAbility.cpp:1115-1136}), built in:
+     * {@code cost} and the grant's Additional Costs, at its level; a body that cannot gives
+     * {@link AbilitySystemSettings#activateFailCostTag} alone, as Unreal's names no attribute.
+     */
+    public boolean checkCostEffects(AbilitySpec spec, @Nullable EffectDef cost,
+                                    @Nullable GameplayTagContainer optionalRelevantTags) {
+        boolean affordable = canPay(cost, spec.level());
+        for (String ref : spec.def().settings().additionalCosts()) {
+            if (affordable && !ref.isEmpty()) {
+                affordable = canPay(resolveCost(ref), spec.level());
+            }
+        }
+        if (!affordable) {
+            addFailTag(optionalRelevantTags, AbilitySystemSettings.activateFailCostTag);
+        }
+        return affordable;
+    }
+
+    /** Unreal's {@code ApplyCooldown} ({@code GameplayAbility.cpp:1106-1113}), built in: {@code cooldown}, at the grant's level. */
+    public void applyCooldownEffect(AbilitySpec spec, @Nullable EffectDef cooldown) {
+        if (cooldown != null) {
+            applyEffectToSelf(cooldown, spec.level());
+        }
+    }
+
+    /**
+     * Unreal's {@code ApplyCost} ({@code GameplayAbility.cpp:1138-1145}), built in: {@code cost}, then the grant's
+     * Additional Costs — ⚠️ every one: an ability whose stamina cost applied and whose charge cost did not would be paid
+     * for twice as often as it should be.
+     */
+    public void applyCostEffects(AbilitySpec spec, @Nullable EffectDef cost) {
+        if (cost != null) {
+            applyEffectToSelf(cost, spec.level());
+        }
+        for (String ref : spec.def().settings().additionalCosts()) {
+            EffectDef extra = ref.isEmpty() ? null : resolveEffect(ref);
+            if (extra != null) {
+                applyEffectToSelf(extra, spec.level());
+            }
+        }
+    }
+
+    /**
+     * <b>Starts the cooldown and spends the cost</b> — Unreal's {@code CommitAbility} ({@code GameplayAbility.cpp:592-609})
+     * of a run: its commit check — its grant still here, off cooldown, can pay, asked of the run (Unreal's
+     * {@code CommitCheck}, {@code :648-682}, which asks neither the tags nor the ability's own Can Activate again) — then
+     * {@code CommitExecute}: the cooldown, then the cost ({@code :684-689}); then the run's own {@code On Commit Execute};
+     * then whoever hears commits on this body ({@link #onAbilityCommitted}).
      *
      * @return false when the check failed, in which case <b>nothing was applied</b> — the ability is
      *         expected to end itself, as Unreal's is
      */
-    public boolean commitAbility(int handle) {
-        return commitAbility(handle, activation(handle));
-    }
-
-    /** The same for one run — the one whose {@code On Commit Execute} runs: a Per Execution grant may have several. */
     public boolean commitAbility(AbilityActivation run) {
-        return commitAbility(run.spec().handle(), run);
+        AbilitySpec spec = run.spec();
+        if (ability(spec.handle()) != spec || !run.checkCooldown(null) || !run.checkCost(null)) {
+            return false;
+        }
+        run.applyCooldown();
+        run.applyCost();
+        run.commitExecute();
+        notifyAbilityCommit(run);
+        return true;
     }
 
-    private boolean commitAbility(int handle, @Nullable AbilityActivation run) {
+    /**
+     * The same, of a grant — ours, as Unreal commits only on an ability: on the run of it started last, or else the
+     * instance it keeps ({@link #committingInstance}). False when it has neither and none can be made.
+     */
+    public boolean commitAbility(int handle) {
         AbilitySpec spec = ability(handle);
-        if (spec == null) {
-            return false;
-        }
-        AbilitySettings settings = spec.def().settings();
-        if (isOnCooldown(settings) || !canAfford(settings, spec.level())) {
-            return false;
-        }
-        applyCommitEffect(settings.cooldownEffect(), spec.level());
-        applyCosts(settings, spec.level());
-        if (run != null) {
-            run.commitExecute();
-        }
-        notifyAbilityCommit(spec);
-        return true;
+        AbilityActivation instance = spec == null ? null : committingInstance(spec);
+        return instance != null && commitAbility(instance);
     }
 
     /**
@@ -3027,20 +3558,22 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @return false when it could not pay, and then nothing was spent
      */
+    public boolean commitAbilityCost(AbilityActivation run, boolean broadcastCommitEvent) {
+        if (broadcastCommitEvent) {
+            notifyAbilityCommit(run);
+        }
+        if (!run.checkCost(null)) {
+            return false;
+        }
+        run.applyCost();
+        return true;
+    }
+
+    /** The same, of a grant — see {@link #commitAbility(int)} for which instance it is made on. */
     public boolean commitAbilityCost(int handle, boolean broadcastCommitEvent) {
         AbilitySpec spec = ability(handle);
-        if (spec == null) {
-            return false;
-        }
-        if (broadcastCommitEvent) {
-            notifyAbilityCommit(spec);
-        }
-        AbilitySettings settings = spec.def().settings();
-        if (!canAfford(settings, spec.level())) {
-            return false;
-        }
-        applyCosts(settings, spec.level());
-        return true;
+        AbilityActivation instance = spec == null ? null : committingInstance(spec);
+        return instance != null && commitAbilityCost(instance, broadcastCommitEvent);
     }
 
     /**
@@ -3050,32 +3583,72 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @return false when it was already cooling down and not forced
      */
+    public boolean commitAbilityCooldown(AbilityActivation run, boolean broadcastCommitEvent, boolean force) {
+        if (broadcastCommitEvent) {
+            notifyAbilityCommit(run);
+        }
+        if (!force && !run.checkCooldown(null)) {
+            return false;
+        }
+        run.applyCooldown();
+        return true;
+    }
+
+    /** The same, of a grant — see {@link #commitAbility(int)} for which instance it is made on. */
     public boolean commitAbilityCooldown(int handle, boolean broadcastCommitEvent, boolean force) {
+        AbilitySpec spec = ability(handle);
+        AbilityActivation instance = spec == null ? null : committingInstance(spec);
+        return instance != null && commitAbilityCooldown(instance, broadcastCommitEvent, force);
+    }
+
+    /** Unreal's {@code K2_CheckAbilityCost}, of a grant: whether the body could pay right now. */
+    public boolean checkAbilityCost(int handle) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return false;
         }
-        if (broadcastCommitEvent) {
-            notifyAbilityCommit(spec);
-        }
-        AbilitySettings settings = spec.def().settings();
-        if (!force && isOnCooldown(settings)) {
-            return false;
-        }
-        applyCommitEffect(settings.cooldownEffect(), spec.level());
-        return true;
+        AbilityActivation instance = instanceFor(spec);
+        return instance != null ? instance.checkCost(null) : checkCostEffects(spec, costGameplayEffectOf(spec), null);
     }
 
-    /** Unreal's {@code K2_CheckAbilityCost}: whether the body could pay right now. */
-    public boolean checkAbilityCost(int handle) {
-        AbilitySpec spec = ability(handle);
-        return spec != null && canAfford(spec.def().settings(), spec.level());
-    }
-
-    /** Unreal's {@code K2_CheckAbilityCooldown}: true when it is <b>not</b> cooling down. */
+    /** Unreal's {@code K2_CheckAbilityCooldown}, of a grant: true when it is <b>not</b> cooling down. */
     public boolean checkAbilityCooldown(int handle) {
         AbilitySpec spec = ability(handle);
-        return spec != null && !isOnCooldown(spec.def().settings());
+        if (spec == null) {
+            return false;
+        }
+        AbilityActivation instance = instanceFor(spec);
+        EffectDef cooldown = instance == null ? cooldownGameplayEffectOf(spec) : null;
+        return instance != null ? instance.checkCooldown(null) : checkCooldownTags(cooldownTagsOf(cooldown), cooldown, null);
+    }
+
+    /**
+     * What a question about a grant's cost or cooldown is asked of: the run of it started last, or else the instance it
+     * keeps — never one made for the asking, as a graph's answer is the built-in one anyway — or null.
+     */
+    @Nullable
+    private AbilityActivation instanceFor(AbilitySpec spec) {
+        AbilityActivation running = activation(spec.handle());
+        return running != null ? running : keptInstance(spec);
+    }
+
+    /**
+     * What a commit of a grant is made on, which its listeners are handed: {@link #instanceFor}, or else the instance the
+     * grant keeps, made now — what Unreal's class default object always is ({@link #abilitySource}); null when it cannot
+     * be made (said once, {@link #couldNotMake}) or has nothing to run.
+     */
+    @Nullable
+    private AbilityActivation committingInstance(AbilitySpec spec) {
+        AbilityActivation instance = instanceFor(spec);
+        if (instance != null) {
+            return instance;
+        }
+        try {
+            return abilitySource(spec);
+        } catch (RuntimeException | LinkageError e) {
+            couldNotMake(spec, e);
+            return null;
+        }
     }
 
     /**
@@ -3088,23 +3661,24 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * <b>How long this ability's cooldown has left</b> — Unreal's {@code GetCooldownTimeRemainingAndDuration}
-     * ({@code GameplayAbility.cpp:1181-1214}): the effects matching any tag the cooldown effect grants, and of
-     * those the one with the most time left. {@link EffectTime#NONE} when it is not cooling down. On a client it
-     * reads the copies it holds and its own predictions, so a cooldown bar moves the moment the ability commits.
+     * ({@code GameplayAbility.cpp:1181-1214}): the effects matching any of its cooldown tags — what its cooldown effect
+     * grants, or what a Java ability's own {@code getCooldownTags} says, asked of the instance {@link #instanceFor}
+     * finds — and of those the one with the most time left. {@link EffectTime#NONE} when it is not cooling down. On a
+     * client it reads the copies it holds and its own predictions, so a cooldown bar moves the moment the ability commits.
      */
     public EffectTime cooldownTimeRemaining(int handle) {
         AbilitySpec spec = ability(handle);
-        if (spec == null || !spec.def().settings().hasCooldown()) {
+        if (spec == null) {
             return EffectTime.NONE;
         }
-        EffectDef cooldown = resolveEffect(spec.def().settings().cooldownEffect());
-        GameplayTagContainer tags = new GameplayTagContainer();
-        if (cooldown != null) {
-            for (var granted : EffectComponents.of(cooldown, EffectComponents.GrantTagsToTarget.class)) {
-                tags.addAll(granted.tags());
-            }
-        }
-        return tags.isEmpty() ? EffectTime.NONE : longestEffectTime(tags);
+        AbilityActivation instance = instanceFor(spec);
+        return cooldownTimeRemaining(instance != null ? instance.getCooldownTags()
+                : cooldownTagsOf(cooldownGameplayEffectOf(spec)));
+    }
+
+    /** The same, by the cooldown tags — {@link EffectTime#NONE} for none. */
+    public EffectTime cooldownTimeRemaining(@Nullable GameplayTagContainer cooldownTags) {
+        return cooldownTags == null || cooldownTags.isEmpty() ? EffectTime.NONE : longestEffectTime(cooldownTags);
     }
 
     /**
@@ -3137,45 +3711,178 @@ public class AbilitySystemComponent extends ESComponent
         return owning;
     }
 
+    // ---- who hears what abilities do on this body (doc 33 §35.28 G) ----
+    //
+    // Unreal's native multicast delegates on the component (AbilitySystemComponent.h:541-557), none of which a Blueprint
+    // can bind — a graph hears two of them through Wait Ability Activate and Wait For New Ability Commit. Each told as
+    // Unreal's native broadcast tells (tellEach): the last added first, not one taken out meanwhile, each whatever another
+    // throws.
+
+    private final List<Consumer<AbilityActivation>> activatedListeners = new ArrayList<>(0);
+    private final List<Consumer<AbilityActivation>> committedListeners = new ArrayList<>(0);
+    private final List<Consumer<AbilityActivation>> endedListeners = new ArrayList<>(0);
+    private final List<Consumer<AbilityEndedData>> endedWithDataListeners = new ArrayList<>(0);
+    private final List<Consumer<AbilityFailed>> failedListeners = new ArrayList<>(0);
+    private final List<Consumer<AbilitySpec>> specDirtiedListeners = new ArrayList<>(0);
+    private final List<CanBeCanceledListener> canBeCanceledListeners = new ArrayList<>(0);
+
     /**
-     * ⚠️ Every cost — the extras are not a special case, they are the same loop. An ability whose stamina
-     * cost applied and whose charge cost did not would be paid for twice as often as it should be.
+     * A run ended — Unreal's {@code FAbilityEndedData} ({@code GameplayAbilityTypes.h:277-313}).
+     *
+     * @param abilityThatEnded     the run
+     * @param abilitySpecHandle    its grant
+     * @param replicateEndAbility  whether its end was told to the other side — always false from the ability system, as
+     *                             Unreal's {@code NotifyAbilityEnded} passes it ({@code :1254}); a run's own
+     *                             {@link AbilityActivation#onGameplayAbilityEndedWithData} has the real answer
+     * @param wasCancelled         whether it was cancelled rather than ended
      */
-    private void applyCosts(AbilitySettings settings, int level) {
-        for (String ref : settings.allCosts()) {
-            applyCommitEffect(ref, level);
-        }
+    public record AbilityEndedData(AbilityActivation abilityThatEnded, int abilitySpecHandle,
+                                   boolean replicateEndAbility, boolean wasCancelled) {
     }
 
-    private final List<Consumer<AbilitySpec>> committedListeners = new ArrayList<>(0);
+    /**
+     * An activation that was refused — what Unreal's {@code AbilityFailedCallbacks} hand over: the ability and why.
+     *
+     * @param spec          the grant that was refused
+     * @param ability       the instance that answered for it — Unreal's {@code AbilitySource}, a Per Actor grant's own or
+     *                      the one a Per Execution grant keeps — or null when none has been made for the grant (a graph
+     *                      with nothing to answer, until something such as a commit by grant needs one), where Unreal
+     *                      hands over its class default object
+     * @param failureReason the failure tags of {@link AbilitySystemSettings} that are set, and the tags that refused it —
+     *                      empty when none of those is set, or when the event it was asked about was turned down
+     */
+    public record AbilityFailed(AbilitySpec spec, @Nullable AbilityActivation ability,
+                                GameplayTagContainer failureReason) {
+    }
+
+    /** Told that a run may now be cancelled, or may not — see {@link #onAbilityCanBeCanceledChanged}. */
+    @FunctionalInterface
+    public interface CanBeCanceledListener {
+        void changed(GameplayTagContainer abilityTags, AbilityActivation requestingAbility, boolean canBeCanceled);
+    }
+
+    /** Adds {@code listener} and hands back what takes that one out again — by identity, as it is told. */
+    private static <T> Runnable listen(List<T> listeners, T listener) {
+        listeners.add(listener);
+        return () -> takeOut(listeners, listener);
+    }
+
+    /**
+     * Hears every run that starts on this body — Unreal's {@code AbilityActivatedCallbacks}, told by
+     * {@code NotifyAbilityActivated} from {@code PreActivate} ({@code GameplayAbility.cpp:997}): once its owned tags are
+     * on, before what it blocks and cancels, before it counts as running and before its body runs; on every copy that
+     * runs it, a client's prediction the server may yet refuse included.
+     */
+    public Runnable onAbilityActivated(Consumer<AbilityActivation> listener) {
+        return listen(activatedListeners, listener);
+    }
 
     /**
      * Hears every commit on this body — Unreal's {@code AbilityCommittedCallbacks}, broadcast by
-     * {@code NotifyAbilityCommit}: a whole {@link #commitAbility}, or a partial one that asked to be told.
+     * {@code NotifyAbilityCommit}: a whole {@link #commitAbility}, or a partial one that asked to be told — before it
+     * checks, so even when the body could not pay. Handed the run that committed, as Unreal hands the ability.
      */
-    public Runnable onAbilityCommitted(Consumer<AbilitySpec> listener) {
-        committedListeners.add(listener);
-        return () -> committedListeners.remove(listener);
+    public Runnable onAbilityCommitted(Consumer<AbilityActivation> listener) {
+        return listen(committedListeners, listener);
     }
 
-    private void notifyAbilityCommit(AbilitySpec spec) {
-        tellEach("the commit of '" + spec.def().id() + "'", committedListeners, listener -> listener.accept(spec));
+    /**
+     * Hears every run that ends on this body — Unreal's {@code AbilityEndedCallbacks}, told by {@code NotifyAbilityEnded}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1253}): last of its end, once it no longer counts as running. Not a run
+     * whose grant was taken away from inside its end, as Unreal's finds no spec and returns ({@code :1228-1233}); not one
+     * never told it was activated.
+     */
+    public Runnable onAbilityEnded(Consumer<AbilityActivation> listener) {
+        return listen(endedListeners, listener);
     }
 
-    /** ⚠️ At the ability's level — see {@link #canAfford} for what a literal 1 here cost. */
-    private void applyCommitEffect(String ref, int level) {
-        if (ref.isEmpty()) {
-            return;
-        }
-        EffectDef def = resolveEffect(ref);
-        if (def != null) {
-            applyEffectToSelf(def, level);
+    /** The same, with whether it was cancelled — Unreal's {@code OnAbilityEnded} ({@code :1254}), told right after. */
+    public Runnable onAbilityEndedWithData(Consumer<AbilityEndedData> listener) {
+        return listen(endedWithDataListeners, listener);
+    }
+
+    /**
+     * Hears every refused activation Unreal tells of — its {@code AbilityFailedCallbacks}, by {@code NotifyAbilityFailed}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1673, 1775, 1790, 1807, 1826}): an ability's own gates said no, an
+     * event it was asked about was turned down, or — only when {@link AbilitySystemSettings#activateFailNetworkingTag} is
+     * set — it was asked of a copy that does not run it. Told where it was refused: a client's request the server refuses
+     * is told on the server, and its client hears only that the run it predicted is over.
+     */
+    public Runnable onAbilityFailed(Consumer<AbilityFailed> listener) {
+        return listen(failedListeners, listener);
+    }
+
+    /**
+     * Hears a grant change on the authority — Unreal's {@code AbilitySpecDirtiedCallbacks}, told by
+     * {@code MarkAbilitySpecDirty} on the authority alone ({@code AbilitySystemComponent_Abilities.cpp:1008-1024}): as it
+     * is given, as a start goes through, as a run of it ends (unless that took it away), as it is cancelled by grant, and
+     * as a client's request for it is refused.
+     */
+    public Runnable onAbilitySpecDirtied(Consumer<AbilitySpec> listener) {
+        return listen(specDirtiedListeners, listener);
+    }
+
+    /**
+     * Hears a run become cancellable or not — Unreal's {@code HandleChangeAbilityCanBeCanceled}, an empty virtual a
+     * project overrides ({@code AbilitySystemComponent.h:1078-1079}), as a listener: told as a run is set up (yes), as
+     * its {@code Set Can Be Canceled} changes it, and as it ends while still cancellable (no) — {@code GameplayAbility.cpp
+     * :988, :711, :879-883}.
+     */
+    public Runnable onAbilityCanBeCanceledChanged(CanBeCanceledListener listener) {
+        return listen(canBeCanceledListeners, listener);
+    }
+
+    private void notifyAbilityCommit(AbilityActivation ability) {
+        tellEach("the commit of '" + ability.spec().def().id() + "'", committedListeners,
+                listener -> listener.accept(ability));
+    }
+
+    /** Unreal's {@code NotifyAbilityActivated}. */
+    void notifyAbilityActivated(AbilityActivation ability) {
+        tellEach("the start of '" + ability.spec().def().id() + "'", activatedListeners,
+                listener -> listener.accept(ability));
+    }
+
+    /**
+     * Unreal's {@code NotifyAbilityFailed} ({@code AbilitySystemComponent_Abilities.cpp:2559-2562}): every listener told
+     * the grant, the instance that answered for it and why.
+     */
+    public void notifyAbilityFailed(AbilitySpec spec, @Nullable AbilityActivation ability,
+                                    GameplayTagContainer failureReason) {
+        AbilityFailed failed = new AbilityFailed(spec, ability, failureReason.copy().immutable());
+        tellEach("the refusal of '" + spec.def().id() + "'", failedListeners, listener -> listener.accept(failed));
+    }
+
+    /** Unreal's {@code MarkAbilitySpecDirty}, as far as who hears of it: the authority's listeners. */
+    private void markAbilitySpecDirty(AbilitySpec spec) {
+        if (isAuthority()) {
+            tellEach("a change to '" + spec.def().id() + "'", specDirtiedListeners, listener -> listener.accept(spec));
         }
     }
 
     /**
-     * Ends every <b>running</b> ability whose asset tags match — Unreal's
-     * {@code CancelAbilities(WithTags)}.
+     * A run's Block Abilities With Tag counted on, or off — as it is set up, if it still blocks then (Unreal's
+     * {@code ApplyAbilityBlockAndCancelTags} from {@code PreActivate}, {@code GameplayAbility.cpp:999}), and as its
+     * {@code Set Should Block Other Abilities} changes that ({@code :727-739}); taken off as it ends ({@link #finish}).
+     * Only what the run counted is ever taken off.
+     */
+    void countBlocks(AbilityActivation run, boolean block) {
+        if (block ? run.putBlocksOn() : run.takeBlocks()) {
+            abilityBlockedTags.updateCounts(run.spec().def().settings().blockAbilitiesWithTag(), block ? 1 : -1);
+        }
+    }
+
+    /** Unreal's {@code HandleChangeAbilityCanBeCanceled}, as {@link #onAbilityCanBeCanceledChanged} hears it. */
+    void handleChangeAbilityCanBeCanceled(AbilityActivation ability, boolean canBeCanceled) {
+        GameplayTagContainer tags = ability.spec().def().settings().assetTags();
+        tellEach("'" + ability.spec().def().id() + "' becoming " + (canBeCanceled ? "cancellable" : "uncancellable"),
+                canBeCanceledListeners, listener -> listener.changed(tags, ability, canBeCanceled));
+    }
+
+    /**
+     * Cancels every <b>running</b> ability whose asset tags match — Unreal's {@code CancelAbilities(WithTags)}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1329-1348}): each run that may be cancelled
+     * ({@link AbilityActivation#canBeCanceled}); one that may not runs on.
      *
      * @return how many runs were cancelled
      */
@@ -3194,37 +3901,45 @@ public class AbilitySystemComponent extends ESComponent
         }
         int cancelled = 0;
         for (AbilitySpec spec : List.copyOf(abilities)) {
-            if (!spec.isActive() || !spec.def().settings().assetTags().hasAny(tags)) {
-                continue;
-            }
-            for (AbilityActivation run : activations(spec.handle())) {
-                if (run != except && run.end(true)) {
-                    cancelled++;
-                }
+            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)) {
+                cancelled += cancelAbilitySpec(spec, except);
             }
         }
         return cancelled;
     }
 
     /**
-     * ⚠️⚠️ <b>Rebuilt from what is running rather than counted down.</b> Two abilities that block the
-     * same tag and end in either order would leave a counter wrong; asking "what does everything
-     * still running block" cannot be wrong, and it is a walk of a list that is never long. Each run counts, as each
-     * of Unreal's instances adds its own block ({@code GameplayAbility.cpp:999}).
+     * Cancels every run of a grant that may be cancelled — Unreal's {@code CancelAbilityHandle}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1316-1327}).
+     *
+     * @return how many runs were cancelled
      */
-    private void rebuildBlockedAbilityTags() {
-        blockedAbilityTags.clear();
-        for (List<AbilityActivation> running : activations.values()) {
-            for (AbilityActivation run : running) {
-                blockedAbilityTags.addAll(run.spec().def().settings().blockAbilitiesWithTag());
-            }
-        }
+    public int cancelAbilityHandle(int handle) {
+        AbilitySpec spec = ability(handle);
+        return spec == null ? 0 : cancelAbilitySpec(spec, null);
     }
 
     /**
-     * Ends every run of a grant — the outside's route in ({@code End Ability By Class}, an owned-tag trigger whose tag
-     * went, Java). A run's own {@code End Ability} goes through the activation; a revoke and a cancel by tag end each
-     * run themselves.
+     * Unreal's {@code CancelAbilitySpec} ({@code AbilitySystemComponent_Abilities.cpp:1350-1372}): every run of the grant
+     * but {@code except} asked to cancel ({@link AbilityActivation#cancel}, which one that may not be cancelled refuses),
+     * and the grant marked as changed whatever was cancelled.
+     *
+     * @return how many runs were cancelled
+     */
+    private int cancelAbilitySpec(AbilitySpec spec, @Nullable AbilityActivation except) {
+        int cancelled = 0;
+        for (AbilityActivation run : activations(spec.handle())) {
+            if (run != except && run.cancel(true)) {
+                cancelled++;
+            }
+        }
+        markAbilitySpecDirty(spec);
+        return cancelled;
+    }
+
+    /**
+     * Ends every run of a grant — the outside's route in ({@code End Ability By Class}, Java). A run's own
+     * {@code End Ability} goes through the activation; a revoke and a cancel by tag end each run themselves.
      *
      * @return true if it was running
      */
@@ -3233,6 +3948,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * ⚠️ With {@code cancelled}, every run ends as cancelled <b>without being asked</b> whether it may be — as
+     * {@link AbilityActivation#end(boolean)}; {@link #cancelAbilityHandle} is the cancel that asks.
+     *
      * @param cancelled whether something took it away rather than it finishing — what the graph's
      *                  {@code On End Ability} reads
      * @return true if any run of it was going — every one is ended
@@ -3260,14 +3978,17 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * <b>Lets go of a run</b>, gives back what it was holding, and marks the grant ready again when it was the last —
      * Unreal's {@code NotifyAbilityEnded} ({@code AbilitySystemComponent_Abilities.cpp:1225-1297}) with the tag and
-     * block half of {@code EndAbility}. Once per run, however it is reached ({@link AbilityActivation#takeFinish}).
+     * block half of {@code EndAbility} before it ({@code GameplayAbility.cpp:868-889}), in that order: its owned tags,
+     * whether it may be cancelled, its blocks; then it no longer counts as running, and who hears of ends is told. Once
+     * per run, however it is reached ({@link AbilityActivation#takeFinish}).
      *
      * <p>⚠️ The owned tags come off <b>here</b> rather than in the activation, because they were put
      * on here — and because a run whose start threw never reaches its own end and still has to give them back.
      * Unreal removes them in {@code EndAbility} for the same reason.
      *
      * <p>⚠️ Off the run's own grant, not the one found by its handle now: a grant revoked from inside the run's end has
-     * already gone, and a new one may carry the same handle on a client that heard of both.
+     * already gone, and a new one may carry the same handle on a client that heard of both. Such a run's end is told to
+     * nobody, as Unreal's {@code NotifyAbilityEnded} finds no spec and returns ({@code :1228-1233}).
      */
     private void finish(AbilityActivation run) {
         if (!run.takeFinish()) {
@@ -3295,16 +4016,33 @@ public class AbilitySystemComponent extends ESComponent
                 removeLooseTag(tag, 1, activationOwnedTagState());
             }
         });
+        // "If we're still cancelable, cancel it now" (GameplayAbility.cpp:879-883)
+        if (run.canBeCanceled()) {
+            handleChangeAbilityCanBeCanceled(run, false);
+        }
+        // "If we're still blocking other abilities, cancel now" (:885-889): what this run counted, uncounted
+        countBlocks(run, false);
         if (counted) {
             spec.removeActive();
         }
-        // after it is out of the list, so what this run blocked is not counted as still blocked
-        rebuildBlockedAbilityTags();
-        // a grant that was to go once nothing of it runs goes now — Unreal's NotifyAbilityEnded, the authority's alone
-        // (AbilitySystemComponent_Abilities.cpp:1285-1291)
-        if (spec.removeAfterActivation() && !spec.isActive() && !spec.isPendingRemove() && isAuthority()
-                && ability(spec.handle()) == spec) {
+        boolean granted = ability(spec.handle()) == spec;
+        if (granted && run.toldActivated()) {
+            // Unreal's AbilityEndedCallbacks then OnAbilityEnded (AbilitySystemComponent_Abilities.cpp:1253-1254) — of
+            // every run they were told began, one given up on as it was set up included, so that each start they heard
+            // of has its end; ours, as every run of Unreal's that begins is counted
+            tellEach("the end of '" + spec.def().id() + "'", endedListeners, listener -> listener.accept(run));
+            AbilityEndedData data = new AbilityEndedData(run, spec.handle(), false, run.wasCancelled());
+            tellEach("the end of '" + spec.def().id() + "'", endedWithDataListeners, listener -> listener.accept(data));
+        }
+        // a grant that was to go once nothing of it runs goes now, the authority's alone; any other is marked changed
+        // (AbilitySystemComponent_Abilities.cpp:1285-1296) — asked again, as what was told may have taken it away
+        if (!granted || ability(spec.handle()) != spec) {
+            return;
+        }
+        if (spec.removeAfterActivation() && !spec.isActive() && !spec.isPendingRemove() && isAuthority()) {
             revokeAbility(spec.handle());
+        } else if (counted) {
+            markAbilitySpecDirty(spec);
         }
     }
 
@@ -3344,9 +4082,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The instance a Per Execution grant is asked whether to respond to an event on — Unreal's class default object:
-     * kept for the grant once made, and only by an ability that asks at all (a Java one, a graph with that entry). Null
-     * for one that does not, which then costs an event nothing before the gates; found out once, on its first event.
+     * The instance a Per Execution grant is asked its questions on — whether to respond to an event, whether it may
+     * start — Unreal's class default object: kept for the grant once made, and only by an ability that has a question to
+     * answer (a Java one, a graph with a {@code Should Respond To Event} or a {@code Can Activate Ability} entry). Null
+     * for one that has none, which then costs a start nothing before the gates; found out once, on its first start.
      *
      * <p>⚠️ What this makes is only ever a graph's, which is told nothing as it is given: a Java grant's is made, and
      * told it was given, before a start asks anything ({@link #madeAsGiven}).
@@ -3359,7 +4098,7 @@ public class AbilitySystemComponent extends ESComponent
         AbilityActivation kept = defaultInstances.get(spec.handle());
         if (kept == null) {
             kept = AbilityActivation.of(this, spec);
-            if (kept == null || !kept.asksAboutEvents()) {
+            if (kept == null || !kept.asksAnything()) {
                 askingNothing.add(spec.handle());
                 return null;
             }
@@ -3368,7 +4107,7 @@ public class AbilitySystemComponent extends ESComponent
         return kept;
     }
 
-    /** The Per Execution grants found to ask nothing of an event — see {@link #questionSource}. */
+    /** The Per Execution grants found to have no question to answer — see {@link #questionSource}. */
     private final java.util.Set<Integer> askingNothing = new java.util.HashSet<>(0);
 
     /**
@@ -4337,7 +5076,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * What the effects on this body stop from starting, counted — Unreal keeps these in the same
      * {@code BlockedAbilityTags} as an ability's Block Abilities With Tag ({@code AbilitySystemComponent_Abilities.cpp:1454-1462});
-     * here they sit beside {@link #blockedAbilityTags}, which is rebuilt from what runs, and every gate asks both.
+     * here they sit beside {@link #abilityBlockedTags}, and every gate asks both ({@link #areAbilityTagsBlocked}).
      */
     private final GameplayTagCountContainer effectBlockedAbilityTags = new GameplayTagCountContainer();
 
@@ -4666,7 +5405,10 @@ public class AbilitySystemComponent extends ESComponent
      *
      * <p>⚠️ Cancelled rather than completed: an ability interrupted by its owner dying did not
      * finish, and an {@code On End} that could not tell the difference would play the follow-through
-     * of a swing that never landed.
+     * of a swing that never landed. ⚠️ And only those that may be: Unreal's engine has no death handling of its own,
+     * and every cancel it offers a game for one — {@code CancelAbilities}, {@code CancelAllAbilities} — leaves a run that
+     * made itself uncancellable running ({@code AbilitySystemComponent_Abilities.cpp:1329-1384},
+     * {@code GameplayAbility.cpp:743}).
      *
      * <p>⚠️⚠️ Abilities before effects. An ability's {@code On End} may well remove an effect or
      * read an attribute, and doing it the other way round hands it a body that has already been
@@ -4675,7 +5417,7 @@ public class AbilitySystemComponent extends ESComponent
     public void onDied() {
         for (AbilitySpec spec : List.copyOf(abilities)) {
             if (spec.isActive()) {
-                endAbility(spec.handle(), true);
+                cancelAbilitySpec(spec, null);
             }
         }
         effects.clear();
@@ -5343,8 +6085,11 @@ public class AbilitySystemComponent extends ESComponent
         spec.setInputPressed(true);
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, key)) {
             if (!internalTryActivateAbility(handle, key, event)) {
-                spec.setInputPressed(false);
+                // why is told here (internalTryActivateAbility), not to the client: its answer carries no reason
+                // (:2109-2123)
                 rpc(CLIENT_ACTIVATE_FAILED, handle, key.current());
+                spec.setInputPressed(false);
+                markAbilitySpecDirty(spec);
             }
         } catch (RuntimeException | LinkageError e) {
             // its body threw as it started: given up on, and the client told the run it had started ended
@@ -5669,11 +6414,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Unreal's {@code ForceCancelAbilityDueToReplication}: "we do not support 'server says ability was
-     * cancelled but client disagrees that it can be'" — cancelled, not told back.
+     * Unreal's {@code ForceCancelAbilityDueToReplication} ({@code AbilitySystemComponent_Abilities.cpp:2213-2220}): "we
+     * do not support 'server says ability was cancelled but client disagrees that it can be'" — made cancellable (told to
+     * who hears that), then cancelled, not told back.
      */
     void forceCancelAbilityDueToReplication(AbilityActivation run) {
-        run.end(true, false);
+        run.setCanBeCanceled(true);
+        run.cancel(false);
     }
 
     /** Unreal's {@code ServerEndAbility}: under the client's key, unless only the server may end it. */
