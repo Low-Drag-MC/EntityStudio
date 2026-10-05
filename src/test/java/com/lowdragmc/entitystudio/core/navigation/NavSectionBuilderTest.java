@@ -38,9 +38,9 @@ class NavSectionBuilderTest {
     private static final long SHUT_OAK_DOOR = NavBlockInfo.withFacing(
             NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3);
     private static final long OPEN_GATE = NavBlockInfo.withFacing(
-            NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN, 0);
+            NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN | NavBlockInfo.BY_HAND, 0);
     private static final long SHUT_GATE = NavBlockInfo.withFacing(
-            NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES, 0);
+            NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 0);
     /** Mangrove mud: a full block's footprint whose top stops at 14/16, like soul sand without the slowing. */
     private static final long MUD = NavBlockInfo.of(NavBlockInfo.SOLID, 14, 0) | NavBlockInfo.COLLIDES;
     private static final long COBWEB = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f);
@@ -301,6 +301,56 @@ class NavSectionBuilderTest {
         assertEquals(16, NavCell.hazardHeight(over));
         assertEquals(own, NavCell.area(cell(section, 11, 1, 11)), "on a carpet that has one");
         assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 4, 1, 4)), "and plain ground elsewhere");
+    }
+
+    @Test
+    void aDoorsOwnAreaIsTheAreaOfOpeningItNotItsGround() {
+        // an add-on's door and gate: the block table puts the area of opening them where a block's own area goes
+        // (doc 50 §5.10) — a kind of move; the jump's stands in for an add-on's
+        int swipe = NavAreas.JUMP.index();
+        long door = NavBlockInfo.withArea(SHUT_OAK_DOOR, swipe);
+        long gate = NavBlockInfo.withArea(SHUT_GATE, swipe);
+        NavSection section = build(new Blocks().floor(0, STONE)
+                .put(5, 1, 5, door).put(5, 2, 5, door | NavBlockInfo.UPPER)
+                .put(7, 1, 7, gate)
+                .put(9, 1, 9, SHUT_OAK_DOOR).put(9, 2, 9, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(11, 1, 11, NavBlockInfo.withArea(SHUT_OAK_DOOR, NavAreas.STICKY_HONEY.index()))
+                .put(11, 2, 11, SHUT_OAK_DOOR | NavBlockInfo.UPPER));
+        int at = section.find(5, 1, 5);
+        assertEquals(swipe, section.opening(at), "the area of opening it, kept per cell");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(section.cell(at)), "and not the ground of its doorway");
+        assertEquals(0, section.hazard(at), "nor a hazard, its upper half over the feet");
+        assertEquals(swipe, section.opening(section.find(7, 1, 7)), "a gate's the same");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(section.cell(section.find(7, 1, 7))));
+        assertEquals(-1, section.opening(section.find(9, 1, 9)), "a plain door is the built-in one");
+        assertEquals(-1, section.opening(section.find(11, 1, 11)),
+                "ground is not a way of opening anything: the built-in one stands");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(section.cell(section.find(11, 1, 11))));
+        assertEquals(-1, section.opening(section.find(3, 1, 3)), "and ground is no door");
+        // the same doors, plain: nothing kept for them at all
+        NavSection plain = build(new Blocks().floor(0, STONE)
+                .put(5, 1, 5, SHUT_OAK_DOOR).put(5, 2, 5, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(7, 1, 7, SHUT_GATE)
+                .put(9, 1, 9, SHUT_OAK_DOOR).put(9, 2, 9, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(11, 1, 11, SHUT_OAK_DOOR).put(11, 2, 11, SHUT_OAK_DOOR | NavBlockInfo.UPPER));
+        assertEquals(section.size(), plain.size());
+        assertTrue(section.memoryBytes() - plain.memoryBytes() >= section.size(),
+                "a section of plain doors keeps no opening per cell: " + plain.memoryBytes() + " against "
+                        + section.memoryBytes());
+    }
+
+    @Test
+    void swimmingOrASituationIsNoWayOfOpeningADoor() {
+        // what registering an openable refuses (NavAreas.isOpening), refused again here: it is asked per state
+        NavSection section = build(new Blocks().floor(0, STONE)
+                .put(3, 1, 3, NavBlockInfo.withArea(SHUT_OAK_DOOR, NavAreas.SWIM.index()))
+                .put(3, 2, 3, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(7, 1, 7, NavBlockInfo.withArea(SHUT_OAK_DOOR, NavAreas.DOORWAY.index()))
+                .put(7, 2, 7, SHUT_OAK_DOOR | NavBlockInfo.UPPER)
+                .put(11, 1, 11, NavBlockInfo.withArea(SHUT_GATE, NavAreas.UNDERWATER.index())));
+        assertEquals(-1, section.opening(section.find(3, 1, 3)), "swimming: the built-in door's opening stands");
+        assertEquals(-1, section.opening(section.find(7, 1, 7)), "a doorway");
+        assertEquals(-1, section.opening(section.find(11, 1, 11)), "the bottom of deep water");
     }
 
     @Test

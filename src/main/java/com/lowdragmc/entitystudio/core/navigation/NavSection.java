@@ -40,9 +40,14 @@ public final class NavSection {
     private final char[] columns;
     /** One per cell, {@link NavCell#hazard} or 0; null when no cell has one, which is nearly always. */
     private final int[] hazards;
+    /**
+     * One per cell: the area of opening the door or gate there, by number + 1, or 0 for the built-in one of its kind;
+     * null when no cell has an add-on's ({@link #opening}), which is nearly always.
+     */
+    private final byte[] openings;
 
     NavSection(int x, int y, int z, long version, int generation, NavEntryProfiles profiles, long[] cells,
-               char[] columns, int[] hazards) {
+               char[] columns, int[] hazards, byte[] openings) {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -52,11 +57,13 @@ public final class NavSection {
         this.cells = cells;
         this.columns = columns;
         this.hazards = hazards;
+        this.openings = openings;
     }
 
     /** A section nothing can stand in — air over air, stone in stone, or nothing at all past the world's height. */
     public static NavSection empty(int x, int y, int z, long version, int generation) {
-        return new NavSection(x, y, z, version, generation, NavEntryProfiles.flatOnly(), NO_CELLS, NO_COLUMNS, null);
+        return new NavSection(x, y, z, version, generation, NavEntryProfiles.flatOnly(), NO_CELLS, NO_COLUMNS, null,
+                null);
     }
 
     /** The entry profile table its cells' profiles index ({@link NavCell#profile}). */
@@ -67,6 +74,14 @@ public final class NavSection {
     /** What a body standing in cell {@code i} meets above its floor ({@link NavCell#hazard}), or 0. */
     public int hazard(int i) {
         return hazards == null ? 0 : hazards[i];
+    }
+
+    /**
+     * The area of opening the door or gate in cell {@code i} (doc 50 §5.10), by number — or −1 for the built-in one
+     * of its kind ({@link NavAreas#DOOR}, {@link NavAreas#GATE}).
+     */
+    public int opening(int i) {
+        return openings == null ? -1 : openings[i] - 1;
     }
 
     /** Section coordinate, in sections. */
@@ -140,6 +155,9 @@ public final class NavSection {
         }
         if (hazards != null) {
             bytes += 16 + 4L * hazards.length;
+        }
+        if (openings != null) {
+            bytes += 16 + openings.length;
         }
         return bytes;
     }

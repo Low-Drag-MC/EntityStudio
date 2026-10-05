@@ -24,7 +24,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CactusBlock;
 import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.HoneyBlock;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -41,7 +40,6 @@ import net.minecraft.world.level.block.piston.MovingPistonBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoorHingeSide;
-import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.pathfinder.NodeEvaluator;
@@ -112,18 +110,18 @@ public final class NavBlockTable {
 
     private final int generation;
     private final NavEntryProfiles profiles;
-    private final AreaTag[] areaTags;
+    private final Rules rules;
     private final int states;
     private final int colliding;
     private final int dynamic;
     private final int failed;
     private final long buildNanos;
 
-    private NavBlockTable(int generation, NavEntryProfiles profiles, AreaTag[] areaTags, int states, int colliding,
+    private NavBlockTable(int generation, NavEntryProfiles profiles, Rules rules, int states, int colliding,
                           int dynamic, int failed, long buildNanos) {
         this.generation = generation;
         this.profiles = profiles;
-        this.areaTags = areaTags;
+        this.rules = rules;
         this.states = states;
         this.colliding = colliding;
         this.dynamic = dynamic;
@@ -133,6 +131,25 @@ public final class NavBlockTable {
 
     /** A ground area and the block tag that gives it — {@link #tagOf}. */
     private record AreaTag(int area, TagKey<Block> tag) {
+    }
+
+    /**
+     * What a table was built by, besides the blocks: the area tags and the openables registered then — kept, so a
+     * block a dynamic shape makes worked out later ({@link #computeAt}), and a door path following opens
+     * ({@link #openableOf}), are read by the same as the table was.
+     */
+    private record Rules(AreaTag[] areaTags, List<NavOpenables.Registered> openables) {
+    }
+
+    /**
+     * <b>What opens {@code state}</b>, as the table in use has it (doc 50 §5.10) — the registry as it was when the table
+     * was built, so path following opens a door by the same openable the search planned it with; the registry now,
+     * before there is a table.
+     */
+    @Nullable
+    public static NavOpenable openableOf(BlockState state) {
+        NavBlockTable table = current;
+        return table == null ? NavOpenables.find(state) : NavOpenables.find(table.rules.openables(), state);
     }
 
     /**
@@ -215,7 +232,7 @@ public final class NavBlockTable {
     public static synchronized NavBlockTable rebuild() {
         long start = System.nanoTime();
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
-        AreaTag[] areaTags = areaTags();
+        Rules rules = new Rules(areaTags(), NavOpenables.registered());
         Probe probe = new Probe();
         PathTypeCache pathTypes = new PathTypeCache();
         List<BlockState> states = new ArrayList<>();
@@ -231,7 +248,7 @@ public final class NavBlockTable {
             long info;
             try {
                 probe.state = state;
-                info = compute(state, probe, BlockPos.ZERO, pathTypes, interner, areaTags);
+                info = compute(state, probe, BlockPos.ZERO, pathTypes, interner, rules);
                 if (isDynamic(state)) {
                     info |= NavBlockInfo.DYNAMIC;
                 }
@@ -256,7 +273,7 @@ public final class NavBlockTable {
             ((NavStateInfo) states.get(i)).entitystudio$setNavInfo(infos[i]);
         }
         int generation = ++lastGeneration;
-        NavBlockTable table = new NavBlockTable(generation, interner.build(), areaTags, infos.length, colliding, dynamic,
+        NavBlockTable table = new NavBlockTable(generation, interner.build(), rules, infos.length, colliding, dynamic,
                 failed, System.nanoTime() - start);
         current = table;
         EntityStudio.LOGGER.info("[es] navigation block table: {} states, {} collide, {} dynamic, {} failed,"
@@ -277,7 +294,8 @@ public final class NavBlockTable {
         NavBlockTable table = current;
         long info;
         try {
-            info = compute(state, level, pos, AT_POSITION, null, table == null ? new AreaTag[0] : table.areaTags);
+            info = compute(state, level, pos, AT_POSITION, null, table == null
+                    ? new Rules(new AreaTag[0], NavOpenables.registered()) : table.rules);
         } catch (Throwable t) {
             info = CONSERVATIVE;
         }
@@ -285,7 +303,8 @@ public final class NavBlockTable {
     }
 
     static long compute(BlockState state, BlockGetter level, BlockPos pos, PathTypeCache pathTypes,
-                        @Nullable NavEntryProfiles.Interner interner, AreaTag[] areaTags) {
+                        @Nullable NavEntryProfiles.Interner interner, Rules rules) {
+        AreaTag[] areaTags = rules.areaTags();
         Block block = state.getBlock();
         VoxelShape shape = shapeOf(state, level, pos);
         boolean collides = !shape.isEmpty();
@@ -313,28 +332,30 @@ public final class NavBlockTable {
 
         int kind;
         long info = 0;
+        NavOpenable openable = state.isAir() ? null : NavOpenables.find(rules.openables(), state);
         if (state.isAir()) {
             kind = NavBlockInfo.AIR;
-        } else if (block instanceof DoorBlock door) {
-            kind = NavBlockInfo.DOOR;
-            info = facing(info, state);
-            if (state.getOptionalValue(DoorBlock.OPEN).orElse(false)) {
+        } else if (openable != null) {
+            // a door, a gate, an add-on's: what it is to a body going through it (doc 50 §5.10)
+            kind = openable.passage() == NavOpenable.Passage.DOOR ? NavBlockInfo.DOOR : NavBlockInfo.GATE;
+            // Minecraft's 2D data values: east (3) faces along x, south (0) along z — the axis is what is read
+            info = NavBlockInfo.withFacing(info, openable.axis(state) == Direction.Axis.X ? 3 : 0);
+            if (openable.isOpen(state)) {
                 info |= NavBlockInfo.OPEN;
             }
-            if (state.getOptionalValue(DoorBlock.HALF).orElse(DoubleBlockHalf.LOWER) == DoubleBlockHalf.UPPER) {
+            if (openable.isUpper(state)) {
                 info |= NavBlockInfo.UPPER;
             }
             if (state.getOptionalValue(DoorBlock.HINGE).orElse(DoorHingeSide.LEFT) == DoorHingeSide.RIGHT) {
                 info |= NavBlockInfo.HINGE_RIGHT;
             }
-            if (door.type().canOpenByHand()) {
+            if (openable.opensByHand(state)) {
                 info |= NavBlockInfo.BY_HAND;
             }
-        } else if (block instanceof FenceGateBlock) {
-            kind = NavBlockInfo.GATE;
-            info = facing(info, state);
-            if (state.getOptionalValue(FenceGateBlock.OPEN).orElse(false)) {
-                info |= NavBlockInfo.OPEN;
+            NavArea builtIn = openable.passage() == NavOpenable.Passage.DOOR ? NavAreas.DOOR : NavAreas.GATE;
+            if (openable.area() != builtIn) {
+                // the area of opening it, an add-on's: kept where a block's own area goes (NavSectionBuilder)
+                info = NavBlockInfo.withArea(info, openable.area().index());
             }
         } else if (block instanceof TrapDoorBlock) {
             kind = NavBlockInfo.TRAPDOOR;
@@ -402,9 +423,10 @@ public final class NavBlockTable {
         if (collides && interner != null) {
             info = NavBlockInfo.withProfile(info, interner.intern(NavEntryProfiles.profileOf(topsOf(shape))));
         }
-        for (AreaTag tag : areaTags) {
-            if (state.is(tag.tag())) {
-                info = NavBlockInfo.withArea(info, tag.area());
+        // a door's or gate's own area is the area of opening it: no ground for a tag to give
+        for (int i = 0; openable == null && i < areaTags.length; i++) {
+            if (state.is(areaTags[i].tag())) {
+                info = NavBlockInfo.withArea(info, areaTags[i].area());
                 break;
             }
         }

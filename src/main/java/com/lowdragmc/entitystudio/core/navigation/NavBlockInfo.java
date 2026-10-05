@@ -10,7 +10,7 @@ package com.lowdragmc.entitystudio.core.navigation;
  *
  * <h2>⚠️ Everything the builder reads about a block is in here</h2>
  *
- * <p>Not most of it — all of it, including a door's facing and hinge and a fluid's height. That is
+ * <p>Not most of it — all of it, including the axis a door is gone through along and a fluid's height. That is
  * what lets a block change be skipped by comparing two numbers: a redstone wire changing power, a
  * crop growing, a leaf counting its distance to a log all change the block state and none of them
  * changes a single bit here, so none of them costs a section rebuild. A builder that started reading
@@ -32,7 +32,8 @@ package com.lowdragmc.entitystudio.core.navigation;
  *   <tr><td>34–39</td><td>slowdown: {@code (1 − speed factor) × 64}</td></tr>
  *   <tr><td>40–51</td><td>entry profile ({@link NavEntryProfiles}); 0 = a flat top</td></tr>
  *   <tr><td>52</td><td>{@link #LADDER}</td></tr>
- *   <tr><td>53–59</td><td>the block's own {@linkplain #area area}, by number + 1; 0 = none (doc 50 §5.10)</td></tr>
+ *   <tr><td>53–59</td><td>the block's own {@linkplain #area area}, by number + 1; 0 = none (doc 50 §5.10) — for a
+ *       {@link #DOOR} or {@link #GATE}, the area of opening it when it is not the built-in one of its kind</td></tr>
  *   <tr><td>63</td><td>{@link #UNKNOWN}</td></tr>
  * </table>
  */
@@ -173,7 +174,10 @@ public final class NavBlockInfo {
         return (info & ~(0xFFFL << PROFILE_SHIFT)) | ((long) (profile & 0xFFF) << PROFILE_SHIFT);
     }
 
-    /** The block given area number {@code area} of its own — by its tag (doc 50 §5.10); −1 for none. */
+    /**
+     * The block given area number {@code area} of its own — by its tag (doc 50 §5.10), or for a door or gate the area
+     * of opening it, an add-on's; −1 for none.
+     */
     public static long withArea(long info, int area) {
         return (info & ~(127L << AREA_SHIFT)) | ((long) (area < 0 ? 0 : (area + 1) & 127) << AREA_SHIFT);
     }
@@ -217,7 +221,10 @@ public final class NavBlockInfo {
         return (int) (info >>> PROFILE_SHIFT) & 0xFFF;
     }
 
-    /** The number of the area the block has of its own; −1 for none — ground the built-in rules make of it. */
+    /**
+     * The number of the area the block has of its own; −1 for none — ground the built-in rules make of it. A door's or
+     * gate's is the area of opening it ({@link NavSection#opening}), never ground.
+     */
     public static int area(long info) {
         return ((int) (info >>> AREA_SHIFT) & 127) - 1;
     }

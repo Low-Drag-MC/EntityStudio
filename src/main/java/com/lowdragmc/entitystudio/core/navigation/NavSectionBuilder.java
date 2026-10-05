@@ -52,11 +52,14 @@ public final class NavSectionBuilder {
 
     private long[] cells = new long[1024];
     private int[] hazards = new int[1024];
+    private byte[] openings = new byte[1024];
     private final char[] columns = new char[257];
     /** Whether the danger scan of the cell being built met a block nobody knows. */
     private boolean sawUnknown;
     /** The hazard the cell being built has over its floor, or 0. */
     private int hazard;
+    /** The area of opening the door or gate the cell being built is in, an add-on's, or −1. */
+    private int opening;
     /** The areas' priorities, by number, as they were when this build began ({@link NavAreas#priorities}). */
     private int[] ranks = NavAreas.priorities();
 
@@ -72,6 +75,7 @@ public final class NavSectionBuilder {
         ranks = NavAreas.priorities();
         int count = 0;
         boolean anyHazard = false;
+        boolean anyOpening = false;
         for (int lz = 0; lz < 16; lz++) {
             for (int lx = 0; lx < 16; lx++) {
                 columns[lz << 4 | lx] = (char) count;
@@ -83,9 +87,12 @@ public final class NavSectionBuilder {
                     if (count == cells.length) {
                         cells = Arrays.copyOf(cells, count * 2);
                         hazards = Arrays.copyOf(hazards, count * 2);
+                        openings = Arrays.copyOf(openings, count * 2);
                     }
                     hazards[count] = hazard;
                     anyHazard |= hazard != 0;
+                    openings[count] = (byte) (opening + 1);
+                    anyOpening |= opening >= 0;
                     cells[count++] = cell;
                 }
             }
@@ -95,7 +102,7 @@ public final class NavSectionBuilder {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
         return new NavSection(sx, sy, sz, version, generation, profiles, Arrays.copyOf(cells, count), columns.clone(),
-                anyHazard ? Arrays.copyOf(hazards, count) : null);
+                anyHazard ? Arrays.copyOf(hazards, count) : null, anyOpening ? Arrays.copyOf(openings, count) : null);
     }
 
     /**
@@ -107,6 +114,7 @@ public final class NavSectionBuilder {
      */
     long cellAt(NavBlockSource src, int lx, int ly, int lz) {
         hazard = 0;
+        opening = -1;
         long feet = src.info(lx, ly, lz);
         if (NavBlockInfo.isUnknown(feet)) {
             return 0L;
@@ -190,9 +198,16 @@ public final class NavSectionBuilder {
             case NavBlockInfo.SCAFFOLDING -> flags |= NavCell.SCAFFOLD;
             case NavBlockInfo.DOOR -> flags |= NavCell.DOOR | passage(feet)
                     | (NavBlockInfo.has(feet, NavBlockInfo.BY_HAND) ? NavCell.BY_HAND : 0L);
-            case NavBlockInfo.GATE -> flags |= NavCell.GATE | passage(feet);
+            case NavBlockInfo.GATE -> flags |= NavCell.GATE | passage(feet)
+                    | (NavBlockInfo.has(feet, NavBlockInfo.BY_HAND) ? NavCell.BY_HAND : 0L);
             default -> {
             }
+        }
+        if (kind == NavBlockInfo.DOOR || kind == NavBlockInfo.GATE) {
+            // a door's or gate's own area is the area of opening it, an add-on's — never ground (doc 50 §5.10); only
+            // one that may be (NavAreas.isOpening), as registering checks — and the openable is asked again per state
+            int own = NavBlockInfo.area(feet);
+            opening = own >= 0 && NavAreas.isOpening(NavAreas.byIndex(own)) ? own : -1;
         }
 
         // what the body stands in: fluid from its lowest part up
@@ -250,13 +265,19 @@ public final class NavSectionBuilder {
             default -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavAreas.LAVA.index() : -1;
         };
         // a block an add-on gave an area of its own, in the body's way (doc 50 §5.10)
-        int own = NavBlockInfo.area(info);
+        int own = ownGround(info);
         if (own >= 0) {
             area = area < 0 ? own : worse(area, own);
         }
         if (area >= 0) {
             hazard = NavCell.hazard(area, height16, NavBlockInfo.slow(info));
         }
+    }
+
+    /** The ground a block tag gave the block, or −1 — a door's or gate's own area is the area of opening it instead. */
+    private static int ownGround(long info) {
+        int kind = NavBlockInfo.kind(info);
+        return kind == NavBlockInfo.DOOR || kind == NavBlockInfo.GATE ? -1 : NavBlockInfo.area(info);
     }
 
     /** A door or gate's open state and the axis a body passes through it along — its facing's axis. */
@@ -297,7 +318,7 @@ public final class NavSectionBuilder {
             case NavBlockInfo.TRAPDOOR -> underfoot ? NavAreas.TRAPDOOR.index() : NavAreas.DEFAULT.index();
             default -> NavAreas.DEFAULT.index();
         };
-        int own = NavBlockInfo.area(info);
+        int own = ownGround(info);
         return own >= 0 && (feet || underfoot) ? worse(area, own) : area;
     }
 

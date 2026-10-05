@@ -53,7 +53,7 @@ public final class NavCell {
     public static final long GATE = 1L << 58;
     /** The door or gate here is open. */
     public static final long OPEN = 1L << 59;
-    /** The door here opens by hand. */
+    /** The door or gate here opens by hand — not an iron door, not an add-on's kept for redstone. */
     public static final long BY_HAND = 1L << 60;
     /** The door or gate here is passed through along x; otherwise along z. */
     public static final long AXIS_X = 1L << 61;

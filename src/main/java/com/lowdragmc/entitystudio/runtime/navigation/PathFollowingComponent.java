@@ -22,7 +22,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -1189,7 +1188,7 @@ public class PathFollowingComponent extends ESComponent {
             doorsOf = path;
             doorAt = new boolean[path.size()];
             for (int i = 1; i < path.size(); i++) {
-                doorAt[i] = level.getBlockState(blockAt(path, i)).getBlock() instanceof DoorBlock;
+                doorAt[i] = NavDoors.isDoor(level.getBlockState(blockAt(path, i)));
             }
         }
         int door = doorAt[index] ? index : index + 1 < path.size() && doorAt[index + 1] ? index + 1 : -1;

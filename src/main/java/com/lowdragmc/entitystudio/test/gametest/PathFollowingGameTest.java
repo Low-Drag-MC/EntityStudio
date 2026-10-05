@@ -1,7 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
+import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
+import com.lowdragmc.entitystudio.core.navigation.NavCapability;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
+import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
@@ -16,9 +23,13 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.MoveRequest;
 import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
+import com.lowdragmc.entitystudio.runtime.navigation.NavBlockTable;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebug;
 import com.lowdragmc.entitystudio.runtime.navigation.NavDebugPayloads;
+import com.lowdragmc.entitystudio.runtime.navigation.NavDoors;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavOpenable;
+import com.lowdragmc.entitystudio.runtime.navigation.NavOpenables;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -31,6 +42,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -231,6 +243,265 @@ public final class PathFollowingGameTest {
             helper.assertFalse(helper.getBlockState(gate).getValue(FenceGateBlock.OPEN), "and shut behind it");
         });
         walker.watch(gate);
+    }
+
+    /**
+     * ⭐ <b>An add-on's door</b> (doc 50 §5.10): cherry doors made keycard doors by an openable registered for them —
+     * opening one is the add-on's own area, which needs its own capability: a body with a keycard and no hand for
+     * doors plans through one, opens it and shuts it behind; one with a hand for doors and no keycard stays out.
+     *
+     * <p>⚠️ Its own batch: it builds the block table again, which every level's navigation is built from — nothing
+     * else may be building then. Cherry doors stay keycard doors for the rest of the run; nothing else uses them.
+     */
+    @GameTest(template = "nav_area", batch = "navigation_openables", timeoutTicks = 900)
+    @PrefixGameTestTemplate(false)
+    public static void opensAnAddOnsDoorAsItsOpenableSays(GameTestHelper helper) {
+        NavCapability keycard = NavCapabilities.register("entitystudio:gametest_keycard");
+        NavArea swipe = NavAreas.register(NavArea.builder("entitystudio:gametest_swipe").move().requires(keycard));
+        NavOpenables.register("entitystudio:gametest_cherry_doors", new NavOpenable() {
+            @Override
+            public boolean matches(BlockState state) {
+                return state.is(Blocks.CHERRY_DOOR);
+            }
+
+            @Override
+            public Passage passage() {
+                return Passage.DOOR;
+            }
+
+            @Override
+            public boolean isOpen(BlockState state) {
+                return NavOpenables.DOORS.isOpen(state);
+            }
+
+            @Override
+            public boolean opensByHand(BlockState state) {
+                return true;
+            }
+
+            @Override
+            public Direction.Axis axis(BlockState state) {
+                return NavOpenables.DOORS.axis(state);
+            }
+
+            @Override
+            public boolean isUpper(BlockState state) {
+                return NavOpenables.DOORS.isUpper(state);
+            }
+
+            @Override
+            public NavArea area() {
+                return swipe;
+            }
+
+            @Override
+            public boolean open(Level level, BlockPos pos, BlockState state, Entity opener) {
+                return NavOpenables.DOORS.open(level, pos, state, opener);
+            }
+
+            @Override
+            public void close(Level level, BlockPos pos, BlockState state, Entity closer) {
+                NavOpenables.DOORS.close(level, pos, state, closer);
+            }
+        });
+        NavBlockTable.rebuild();
+
+        deck(helper, 2, 2, 22, 8);
+        fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 8, STONE);
+        BlockPos door = new BlockPos(12, DECK + 1, 5);
+        door(helper, Blocks.CHERRY_DOOR, door, Direction.EAST, false);
+        // the default nav mover: passes doors, opens none — and here, a keycard
+        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(keycard, true));
+        Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        walker.goesTo(helper, goal, "through the keycard door", 400, w -> {
+            assertNear(helper, w.body.position(), goal, REACH, "beyond the door");
+            helper.assertTrue(w.firstPath != null && w.firstPath.count(NavPath.DOOR) == 1,
+                    "a door opened on the way: " + describe(w.firstPath));
+            helper.assertTrue(w.sawOpen(door), "the door was opened");
+            helper.assertFalse(helper.getBlockState(door).getValue(DoorBlock.OPEN), "and shut behind it");
+        }, w -> helper.startSequence()
+                // the door's shutting rebuilds its section: asked before that is published, the search would still
+                // see it open
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "rebuilding after the door shut"))
+                .thenExecute(() -> {
+                    Vec3 from = at(helper, 4.5, DECK + 1, 5.5);
+                    NavPathfinder.Result handed = system.findPathSync(NavPathQuery.of(
+                            com.lowdragmc.entitystudio.core.navigation.NavAgent.HUMANOID, from.x, from.y, from.z,
+                            goal.x, goal.y, goal.z));
+                    helper.assertTrue(handed.status() == NavPathfinder.Status.PARTIAL,
+                            "a body that opens doors and has no keycard stays out: " + handed.status());
+                    w.discard();
+                })
+                .thenSucceed());
+        walker.watch(door);
+    }
+
+    /**
+     * Whether {@link #anAddOnsOpenableThatThrowsIsContained}'s openable throws when asked its kind of passage — only
+     * while that is asked, so no block table built later fails on it. Static: registering again gives back the first.
+     */
+    private static volatile boolean brokenPassage;
+
+    /**
+     * An add-on's openable that throws (doc 50 §5.10, second commit review round 2): its matcher on one block — a class
+     * its optional dependency did not bring — is taken not to match, so that block is still the built-in gate rather
+     * than solid; its opening, shutting and kind of passage throwing are taken as shut, and the tick goes on.
+     *
+     * <p>⚠️ Its own batch, as {@link #opensAnAddOnsDoorAsItsOpenableSays}. Warped and crimson fence gates stay this
+     * add-on's for the rest of the run; nothing else uses them.
+     */
+    @GameTest(template = "nav_area", batch = "navigation_openables_broken")
+    @PrefixGameTestTemplate(false)
+    public static void anAddOnsOpenableThatThrowsIsContained(GameTestHelper helper) {
+        NavOpenables.register("entitystudio:gametest_broken_gates", new NavOpenable() {
+            @Override
+            public boolean matches(BlockState state) {
+                if (state.is(Blocks.WARPED_FENCE_GATE)) {
+                    throw new NoClassDefFoundError("gametest: a class an optional dependency did not bring");
+                }
+                return state.is(Blocks.CRIMSON_FENCE_GATE);
+            }
+
+            @Override
+            public Passage passage() {
+                if (brokenPassage) {
+                    throw new IllegalStateException("gametest: a passage it cannot say");
+                }
+                return Passage.GATE;
+            }
+
+            @Override
+            public boolean isOpen(BlockState state) {
+                return NavOpenables.GATES.isOpen(state);
+            }
+
+            @Override
+            public boolean opensByHand(BlockState state) {
+                return true;
+            }
+
+            @Override
+            public Direction.Axis axis(BlockState state) {
+                return NavOpenables.GATES.axis(state);
+            }
+
+            @Override
+            public NavArea area() {
+                return NavAreas.GATE;
+            }
+
+            // each leaves a mark over the gate, then throws
+            @Override
+            public boolean open(Level level, BlockPos pos, BlockState state, Entity opener) {
+                level.setBlock(pos.above(), Blocks.GOLD_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                throw new NoClassDefFoundError("gametest: an opening that throws");
+            }
+
+            @Override
+            public void close(Level level, BlockPos pos, BlockState state, Entity closer) {
+                level.setBlock(pos.above(), Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_ALL);
+                throw new IllegalStateException("gametest: a shutting that throws");
+            }
+        });
+        NavBlockTable.rebuild();
+
+        BlockState warped = Blocks.WARPED_FENCE_GATE.defaultBlockState();
+        helper.assertTrue(NavBlockTable.openableOf(warped) == NavOpenables.GATES,
+                "a block the add-on's matcher throws on is still the built-in gate");
+        helper.assertTrue(NavBlockInfo.kind(NavBlockTable.info(warped)) == NavBlockInfo.GATE,
+                "and a gate to the block table, not solid");
+
+        BlockPos gate = new BlockPos(5, DECK + 1, 5);
+        put(helper, gate.getX(), gate.getY(), gate.getZ(), Blocks.CRIMSON_FENCE_GATE.defaultBlockState());
+        BlockPos at = helper.absolutePos(gate);
+        Entity opener = helper.spawnWithNoFreeWill(EntityType.PIG, 4.5f, DECK + 1, 5.5f);
+        helper.assertFalse(NavDoors.open(helper.getLevel(), at, opener, NavAgent.HUMANOID),
+                "an opening that throws opens nothing");
+        helper.assertTrue(helper.getBlockState(gate.above()).is(Blocks.GOLD_BLOCK), "the add-on's opening was asked");
+        helper.assertFalse(helper.getBlockState(gate).getValue(FenceGateBlock.OPEN), "and the gate is shut");
+
+        put(helper, gate.getX(), gate.getY(), gate.getZ(),
+                Blocks.CRIMSON_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.OPEN, true));
+        NavDoors.close(helper.getLevel(), at, opener);
+        helper.assertTrue(helper.getBlockState(gate.above()).is(Blocks.IRON_BLOCK), "the add-on's shutting was asked");
+        helper.assertTrue(helper.getBlockState(gate).getValue(FenceGateBlock.OPEN), "and the gate is left open");
+
+        boolean door;
+        brokenPassage = true;
+        try {
+            door = NavDoors.isDoor(helper.getBlockState(gate));
+        } finally {
+            brokenPassage = false;
+        }
+        helper.assertFalse(door, "a kind of passage it cannot say is no door's");
+        opener.discard();
+        helper.succeed();
+    }
+
+    /**
+     * An openable is refused an area opening one may not be (doc 50 §5.10): ground, swimming — the search's estimate
+     * prices it at swimming's pace, and a door is walked — or one of the two situations.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anOpenableOpenedAsNoMoveWalkedIsRefused(GameTestHelper helper) {
+        for (NavArea area : List.of(NavAreas.DEFAULT, NavAreas.SWIM, NavAreas.DOORWAY, NavAreas.UNDERWATER)) {
+            String id = "entitystudio:gametest_opened_as_" + area.id().substring(area.id().indexOf(':') + 1);
+            try {
+                NavOpenables.register(id, gateOpenedAs(area));
+                helper.fail("an openable opened as " + area.id() + " was registered");
+            } catch (IllegalArgumentException refused) {
+                helper.assertTrue(NavOpenables.byId(id) == null, "and is not kept: " + id);
+            }
+        }
+        helper.assertTrue(NavOpenables.register("entitystudio:gametest_opened_as_jump", gateOpenedAs(NavAreas.JUMP))
+                .area() == NavAreas.JUMP, "a kind of move walked is: a jump's");
+        helper.succeed();
+    }
+
+    /** A gate that matches no block, opened as {@code area}. */
+    private static NavOpenable gateOpenedAs(NavArea area) {
+        return new NavOpenable() {
+            @Override
+            public boolean matches(BlockState state) {
+                return false;
+            }
+
+            @Override
+            public Passage passage() {
+                return Passage.GATE;
+            }
+
+            @Override
+            public boolean isOpen(BlockState state) {
+                return false;
+            }
+
+            @Override
+            public boolean opensByHand(BlockState state) {
+                return true;
+            }
+
+            @Override
+            public Direction.Axis axis(BlockState state) {
+                return Direction.Axis.X;
+            }
+
+            @Override
+            public NavArea area() {
+                return area;
+            }
+
+            @Override
+            public boolean open(Level level, BlockPos pos, BlockState state, Entity opener) {
+                return false;
+            }
+
+            @Override
+            public void close(Level level, BlockPos pos, BlockState state, Entity closer) {
+            }
+        };
     }
 
     // ---- on the way ----

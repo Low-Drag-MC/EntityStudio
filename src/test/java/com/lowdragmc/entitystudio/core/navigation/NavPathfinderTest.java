@@ -621,7 +621,8 @@ class NavPathfinderTest {
     @Test
     void aShutGateIsOpenedByThoseWhoCanNotJumpedOnto() {
         // a fence line across the map with a shut gate in it, facing east: passed along x
-        long gate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES, 3);
+        long gate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
+                | NavBlockInfo.BY_HAND, 3);
         NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, FENCE).set(5, 1, 0, gate);
         NavPathfinder.Result opened = find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5);
         assertEquals(NavPathfinder.Status.SUCCESS, opened.status(), "through the gate: its top hides nothing");
@@ -629,6 +630,10 @@ class NavPathfinderTest {
         NavAgent noGates = WALKER.without(NavCapabilities.OPEN_GATES);
         assertEquals(NavPathfinder.Status.PARTIAL, find(world, noGates, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
                 "a body that does not open gates stays this side");
+        // an add-on's gate kept for redstone: nobody's hand opens it (§5.10 second commit review 1)
+        world.set(5, 1, 0, gate & ~NavBlockInfo.BY_HAND);
+        assertEquals(NavPathfinder.Status.PARTIAL, find(world, WALKER, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5).status(),
+                "a gate that does not open by hand stays shut to everyone");
     }
 
     @Test
@@ -832,7 +837,8 @@ class NavPathfinderTest {
 
     @Test
     void theEstimateNeverOutbidsAFilterThatMakesOpeningCheap() {
-        long gate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES, 3);
+        long gate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
+                | NavBlockInfo.BY_HAND, 3);
         assertCheapOpeningIsFound(gate, 0L, NavAreas.GATE);
         assertCheapOpeningIsFound(oakDoor(3, false), oakDoor(3, false) | NavBlockInfo.UPPER, NavAreas.DOOR);
     }
@@ -858,6 +864,37 @@ class NavPathfinderTest {
                 + describe(exhaustive.path()));
         assertEquals(exhaustive.path().cost(), estimated.path().cost(), exhaustive.path().cost() / 1024 + 1.0E-3f,
                 "the estimate found it too, through " + opening.id());
+    }
+
+    @Test
+    void aDoorIsGoneThroughAlongItsAxisNeverClimbedUpInto() {
+        // an iron door standing on a scaffolding tower: nobody's hand opens it, and climbing the tower up into it is no
+        // way in either — it is gone through along its axis or not at all (§5.10 review S3)
+        long scaffold = NavBlockInfo.of(NavBlockInfo.SCAFFOLDING, 16, 0) | NavBlockInfo.COLLIDES;
+        long iron = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES, 3);
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, 0, 5, 3, 0, scaffold)
+                .set(5, 4, 0, iron).set(5, 5, 0, iron | NavBlockInfo.UPPER);
+        // the goal a block up in the doorway: higher than a body on the tower's top reaches
+        assertNeverUpInto(find(world, WALKER, 0.5, 1.0, 0.5, 5.5, 5.0, 0.5).path(), "a door");
+        // a shut gate on the tower, and a body short enough to stand on the tower's top under it: not up into it either
+        NavAgent small = WALKER.withSize(0.8f, 0.9f);
+        long shutGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
+                | NavBlockInfo.BY_HAND, 3);
+        world.set(5, 4, 0, shutGate).set(5, 5, 0, 0L);
+        assertNeverUpInto(find(world, small, 0.5, 1.0, 0.5, 5.5, 4.5, 0.5).path(), "a shut gate");
+        // an open one has nothing in the way: climbed up through
+        world.set(5, 4, 0, NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN
+                | NavBlockInfo.BY_HAND, 3));
+        NavPathfinder.Result through = find(world, WALKER, 0.5, 1.0, 0.5, 5.5, 5.0, 0.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, through.status(), "up into an open gate: " + describe(through.path()));
+    }
+
+    private static void assertNeverUpInto(NavPath path, String what) {
+        assertNotNull(path);
+        for (int i = 0; i < path.size(); i++) {
+            assertFalse(Math.floor(path.x(i)) == 5 && Math.floor(path.z(i)) == 0 && path.y(i) >= 4.0 - 1.0E-9,
+                    "climbed up into " + what + " at point " + i + ":" + describe(path));
+        }
     }
 
     @Test
@@ -888,7 +925,8 @@ class NavPathfinderTest {
         assertEquals(0, passed.path().count(NavPath.DOOR), "walked, not opened");
         // gates: an open one has nothing to collide with and costs nothing extra; a shut one is opened
         long openGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 0, 0) | NavBlockInfo.OPEN, 3);
-        long shutGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES, 3);
+        long shutGate = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.GATE, 24, 0) | NavBlockInfo.COLLIDES
+                | NavBlockInfo.BY_HAND, 3);
         NavTestWorld fence = new NavTestWorld().ground().fill(5, 1, -8, 5, 1, 40, FENCE).set(5, 1, 0, openGate);
         NavQueryFilter noOpening = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.DOOR)
                 .exclude(NavAreas.GATE).build();

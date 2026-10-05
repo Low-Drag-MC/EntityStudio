@@ -1,17 +1,14 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
-import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -19,78 +16,84 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.List;
 
 /**
- * <b>Doors and gates, as a body going through them uses them</b> (doc 50 §5.3, §5.5): opened the way a hand opens
- * them, closed behind as a villager closes them, and the clear middle of an open doorway found from the door itself.
+ * <b>Doors and gates, as a body going through them uses them</b> (doc 50 §5.3, §5.5, §5.10): whatever opens as the
+ * block table in use has it ({@link NavBlockTable#openableOf}, the openables the search planned with) — opened as its
+ * {@link NavOpenable} opens it, closed behind as a villager closes them — and the clear middle of an open doorway
+ * found from the block itself.
+ *
+ * <p>An openable that throws — an add-on's mistake, or a class its optional dependency did not bring — is said in the
+ * log once, with where it threw, and taken as shut: its own blocks are, not the server's tick.
  */
 public final class NavDoors {
 
     private NavDoors() {
     }
 
-    /** Whether {@code state} is a door or a gate — what a path's door points are. */
+    /** Whether {@code state} is something a body opens and goes through — what a path's door points are. */
     public static boolean isDoorway(BlockState state) {
-        return state.getBlock() instanceof DoorBlock || state.getBlock() instanceof FenceGateBlock;
+        return NavBlockTable.openableOf(state) != null;
     }
 
-    /** Whether the door or gate is open; anything else is open as far as this goes. */
-    public static boolean isOpen(BlockState state) {
-        if (state.getBlock() instanceof DoorBlock door) {
-            return door.isOpen(state);
+    /** Whether {@code state} is one gone through past a panel — a door, whose clear middle is off its column's. */
+    public static boolean isDoor(BlockState state) {
+        NavOpenable openable = NavBlockTable.openableOf(state);
+        if (openable == null) {
+            return false;
         }
-        if (state.getBlock() instanceof FenceGateBlock) {
-            return state.getValue(FenceGateBlock.OPEN);
+        try {
+            return openable.passage() == NavOpenable.Passage.DOOR;
+        } catch (RuntimeException | LinkageError e) {
+            threw(openable, e);
+            return false;
         }
-        return true;
     }
 
     /**
-     * <b>Opens the door or gate at {@code pos}</b> for {@code opener}, if a body that can do {@code agent}'s opening
-     * may: a wooden door ({@code canOpenByHand}) with {@link NavCapabilities#OPEN_DOORS}, a gate with
-     * {@link NavCapabilities#OPEN_GATES}. A door with {@code DoorBlock.setOpen} — sound and game event included; a gate as
-     * its {@code useWithoutItem} opens one, swung away from the body. True when it is open now.
+     * <b>Opens the door or gate at {@code pos}</b> for {@code opener}, if it opens by hand and {@code agent} can do
+     * what opening it needs ({@link NavOpenable#area}'s {@link com.lowdragmc.entitystudio.core.navigation.NavArea#requires
+     * requires}): as its {@link NavOpenable} opens one. True when it is open now.
      */
     public static boolean open(Level level, BlockPos pos, Entity opener, NavAgent agent) {
         BlockState state = level.getBlockState(pos);
-        if (isOpen(state)) {
-            return true;
+        NavOpenable openable = NavBlockTable.openableOf(state);
+        if (openable == null) {
+            return false;
         }
-        if (state.getBlock() instanceof DoorBlock door) {
-            if (!door.type().canOpenByHand() || !agent.can(NavCapabilities.OPEN_DOORS)) {
-                return false;
+        try {
+            if (openable.isOpen(state)) {
+                return true;
             }
-            door.setOpen(opener, level, state, pos, true);
-            return true;
+            return openable.opensByHand(state) && agent.canAll(openable.area().requires())
+                    && openable.open(level, pos, state, opener);
+        } catch (RuntimeException | LinkageError e) {
+            threw(openable, e);
+            return false;
         }
-        if (state.getBlock() instanceof FenceGateBlock gate) {
-            if (!agent.can(NavCapabilities.OPEN_GATES)) {
-                return false;
-            }
-            Direction facing = opener.getDirection();
-            if (state.getValue(FenceGateBlock.FACING) == facing.getOpposite()) {
-                state = state.setValue(FenceGateBlock.FACING, facing);
-            }
-            level.setBlock(pos, state.setValue(FenceGateBlock.OPEN, true), 10);
-            level.playSound(null, pos, gate.openSound, SoundSource.BLOCKS, 1f, level.getRandom().nextFloat() * 0.1f + 0.9f);
-            level.gameEvent(opener, GameEvent.BLOCK_OPEN, pos);
-            return true;
-        }
-        return false;
     }
 
-    /** <b>Closes the door or gate at {@code pos}</b> — a wooden door or any gate; an iron door is left alone. */
+    /** <b>Closes the door or gate at {@code pos}</b> — one a hand opens; an iron door is left alone. */
     public static void close(Level level, BlockPos pos, Entity closer) {
         BlockState state = level.getBlockState(pos);
-        if (!isOpen(state)) {
+        NavOpenable openable = NavBlockTable.openableOf(state);
+        if (openable == null) {
             return;
         }
-        if (state.getBlock() instanceof DoorBlock door) {
-            if (door.type().canOpenByHand()) {
-                door.setOpen(closer, level, state, pos, false);
+        try {
+            if (openable.isOpen(state) && openable.opensByHand(state)) {
+                openable.close(level, pos, state, closer);
             }
-        } else if (state.getBlock() instanceof FenceGateBlock gate) {
-            level.setBlock(pos, state.setValue(FenceGateBlock.OPEN, false), 10);
-            level.playSound(null, pos, gate.closeSound, SoundSource.BLOCKS, 1f, level.getRandom().nextFloat() * 0.1f + 0.9f);
-            level.gameEvent(closer, GameEvent.BLOCK_CLOSE, pos);
+        } catch (RuntimeException | LinkageError e) {
+            threw(openable, e);
+        }
+    }
+
+    /** An openable that threw, said once per class and exception, with where it threw. */
+    private static void threw(NavOpenable openable, Throwable e) {
+        String key = "nav-openable-" + openable.getClass().getName() + "-" + e.getClass().getName();
+        if (!WarnOnce.said(key)) {
+            WarnOnce.warn(key, "navigation openable {} threw; what it is to open is taken as shut",
+                    openable.getClass().getName());
+            EntityStudio.LOGGER.warn("[es] where it threw", e);
         }
     }
 

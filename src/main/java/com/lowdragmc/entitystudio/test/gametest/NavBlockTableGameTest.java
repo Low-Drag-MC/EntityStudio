@@ -165,7 +165,12 @@ public final class NavBlockTableGameTest {
         long openDoor = info(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, true));
         is(helper, NavBlockInfo.has(openDoor, NavBlockInfo.OPEN), "an open door says so");
         long east = info(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST));
-        is(helper, NavBlockInfo.facing(east) == Direction.EAST.get2DDataValue(), "and which way it faces");
+        long west = info(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.WEST));
+        long north = info(Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.NORTH));
+        // only the axis it is gone through along is kept (its openable's, doc 50 §5.10): east and west alike
+        is(helper, NavBlockInfo.facing(east) == Direction.EAST.get2DDataValue() && NavBlockInfo.facing(west)
+                == Direction.EAST.get2DDataValue() && NavBlockInfo.facing(north) == Direction.SOUTH.get2DDataValue(),
+                "and the axis it is gone through along");
         long shutBottom = info(Blocks.OAK_TRAPDOOR.defaultBlockState());
         is(helper, NavBlockInfo.top(shutBottom) == 3 && NavBlockInfo.isFloorInside(shutBottom),
                 "a shut bottom trapdoor: a floor at 3/16");

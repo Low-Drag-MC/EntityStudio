@@ -29,6 +29,10 @@ class NavAreasTest {
     private static final NavArea ODD = NavAreas.register(NavArea.builder("entitystudio_test:odd").flags(2));
     /** Flags 0: nobody, whatever a filter says — Unreal's {@code NavArea_Null}. */
     private static final NavArea SHUT = NavAreas.register(NavArea.builder("entitystudio_test:shut").flags(0));
+    private static final NavCapability KEYCARD = NavCapabilities.register("entitystudio_test:keycard");
+    /** Opening an add-on's door: a keycard's swipe, three times a door's time. */
+    private static final NavArea SWIPE = NavAreas.register(NavArea.builder("entitystudio_test:swipe").move()
+            .cost(3f).requires(KEYCARD));
 
     @Test
     void theBuiltInAreasAreNumberedFirstAndAlwaysTheSame() {
@@ -64,6 +68,19 @@ class NavAreasTest {
     }
 
     @Test
+    void openingADoorIsAKindOfMoveWalked() {
+        for (NavArea area : List.of(NavAreas.DOOR, NavAreas.GATE, NavAreas.JUMP, NavAreas.DROP, NavAreas.CLIMB, SWIPE)) {
+            assertTrue(NavAreas.isOpening(area), area.id());
+        }
+        assertFalse(NavAreas.isOpening(NavAreas.SWIM),
+                "swimming: the estimate prices it at swimming's pace, and a door is walked through");
+        assertFalse(NavAreas.isOpening(NavAreas.DOORWAY), "a situation: where a body is, not a step it takes");
+        assertFalse(NavAreas.isOpening(NavAreas.UNDERWATER));
+        assertFalse(NavAreas.isOpening(NavAreas.DEFAULT), "ground");
+        assertFalse(NavAreas.isOpening(SKY), "an add-on's ground");
+    }
+
+    @Test
     void theDefaultGroundLosesToAnyOther() {
         for (NavArea area : NavAreas.all()) {
             if (area != NavAreas.DEFAULT) {
@@ -90,15 +107,18 @@ class NavAreasTest {
 
     @Test
     void aBuildersNumbersAreKeptInRange() {
-        // a move, so that ground costing nothing does not become what every other test's estimate assumes
-        NavArea odd = NavAreas.register(NavArea.builder("entitystudio_test:clamped").cost(-3f).entering(-5f)
-                .color(0x7F123456).move());
+        // ⚠️ built, not registered: an area costing nothing, registered, is what every later search in this run
+        // would have to allow for — its estimate would be 0, and a test of a search on a tight budget would change
+        NavArea odd = NavArea.builder("entitystudio_test:clamped").cost(-3f).entering(-5f).color(0x7F123456)
+                .build(NavAreas.MAX - 1);
         assertEquals(0f, odd.defaultCost());
         assertEquals(0f, odd.enteringCost());
         assertEquals(0x123456, odd.color());
         assertEquals(NavArea.WALKABLE, odd.flags(), "Unreal's default AreaFlags of 1");
-        NavArea unknown = NavAreas.register(NavArea.builder("entitystudio_test:unknown_cost").cost(Float.NaN));
+        NavArea unknown = NavArea.builder("entitystudio_test:unknown_cost").cost(Float.NaN).entering(Float.NaN)
+                .build(NavAreas.MAX - 1);
         assertEquals(Float.POSITIVE_INFINITY, unknown.defaultCost(), "a cost nobody can read keeps everyone off");
+        assertEquals(Float.POSITIVE_INFINITY, unknown.enteringCost(), "and an entering cost likewise");
     }
 
     @Test
@@ -221,6 +241,65 @@ class NavAreasTest {
         assertEquals(NavPathfinder.Status.PARTIAL,
                 across(world, flier, defaults.toBuilder().exclude(SKY).build()).status(),
                 "and a filter that excludes it keeps even a flier out");
+    }
+
+    /** A wall across the map at x = 5, its only way through a shut door facing east — {@code area} its opening's. */
+    private static NavTestWorld doorInAWall(int area) {
+        long door = NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0) | NavBlockInfo.COLLIDES
+                | NavBlockInfo.BY_HAND, 3);
+        if (area >= 0) {
+            door = NavBlockInfo.withArea(door, area);
+        }
+        return new NavTestWorld().ground().fill(5, 1, -8, 5, 3, 40, NavTestWorld.STONE)
+                .set(5, 1, 0, door).set(5, 2, 0, door | NavBlockInfo.UPPER);
+    }
+
+    @Test
+    void anAddOnsDoorIsOpenedAsItsOwnAreaSays() {
+        NavTestWorld keycardDoor = doorInAWall(SWIPE.index());
+        NavQueryFilter defaults = NavQueryFilter.defaults();
+        NavAgent humanoid = NavAgent.HUMANOID;
+        assertEquals(NavPathfinder.Status.PARTIAL, across(keycardDoor, humanoid, defaults).status(),
+                "a hand that opens doors does not open this one: opening it needs a keycard");
+        NavAgent carded = humanoid.without(NavCapabilities.OPEN_DOORS)
+                .withCapabilities(humanoid.without(NavCapabilities.OPEN_DOORS).capabilities()
+                        | NavCapabilities.bits(KEYCARD));
+        NavPathfinder.Result swiped = across(keycardDoor, carded, defaults);
+        assertEquals(NavPathfinder.Status.SUCCESS, swiped.status(), "a keycard opens it, with no hand for doors");
+        assertEquals(1, swiped.path().count(NavPath.DOOR));
+        NavPath plain = across(doorInAWall(-1), humanoid, defaults).path();
+        // the door's step — a block's walk and the door's handling time (NavPathfinder's DOOR_EXTRA, 5) — at three times
+        assertEquals(plain.cost() + 2f * (20f / humanoid.walkSpeed() + 5f), swiped.path().cost(), 1.0E-3f,
+                "at its own area's cost, three times a door's");
+        assertEquals(NavPathfinder.Status.PARTIAL,
+                across(keycardDoor, carded, defaults.toBuilder().exclude(SWIPE).build()).status(),
+                "a filter keeps out of opening it as of any area");
+        NavAgent both = humanoid.withCapabilities(humanoid.capabilities() | NavCapabilities.bits(KEYCARD));
+        assertEquals(NavPathfinder.Status.SUCCESS,
+                across(keycardDoor, both, defaults.toBuilder().exclude(NavAreas.DOOR).build()).status(),
+                "and keeping out of opening doors is not keeping out of this");
+    }
+
+    @Test
+    void theEstimateAllowsForAnAddOnsCheapOpening() {
+        // a row of keycard doors along x at z = 5, off the straight way, swiping nearly free: through them beats
+        // walking straight — which an estimate allowing only for the built-in moves would hide (§5.10 second commit)
+        long door = NavBlockInfo.withArea(NavBlockInfo.withFacing(NavBlockInfo.of(NavBlockInfo.DOOR, 16, 0)
+                | NavBlockInfo.COLLIDES | NavBlockInfo.BY_HAND, 3), SWIPE.index());
+        NavTestWorld world = new NavTestWorld().ground();
+        for (int x = 2; x <= 18; x++) {
+            world.set(x, 1, 5, door).set(x, 2, 5, door | NavBlockInfo.UPPER);
+        }
+        NavAgent carded = NavAgent.HUMANOID.withCapabilities(NavAgent.HUMANOID.capabilities()
+                | NavCapabilities.bits(KEYCARD));
+        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder().cost(SWIPE, 0.05f).build();
+        NavPathfinder.Result estimated = new NavPathfinder().find(world, NavPathQuery.of(carded, 0.5, 1.0, 0.5, 20.5,
+                1.0, 0.5).withFilter(cheap));
+        NavPathfinder.Result exhaustive = new NavPathfinder().find(world, NavPathQuery.of(carded, 0.5, 1.0, 0.5, 20.5,
+                1.0, 0.5).withFilter(cheap.toBuilder().heuristicScale(0f).build()));
+        assertTrue(exhaustive.path().count(NavPath.DOOR) > 10, "the cheapest way is through them");
+        assertEquals(exhaustive.path().cost(), estimated.path().cost(), exhaustive.path().cost() / 1024 + 1.0E-3f,
+                "and the estimate found it too");
     }
 
     @Test

@@ -692,16 +692,18 @@ public final class NavPathfinder {
     /**
      * The least a block across can cost by any move this agent and filter allow, before the ground's own
      * multiplier — what the estimate may assume. Every move's time is at least a walk's, or a swim's, times
-     * its slot's multiplier (G2 review S10: a cheap jump or a fast swimmer made the plain walk an overestimate).
+     * its area's multiplier (G2 review S10: a cheap jump or a fast swimmer made the plain walk an overestimate) —
+     * every kind of move's, an add-on's door's opening among them, which is walked ({@link NavAreas#isOpening}: never
+     * swimming's); the two situations never cost under the ground.
      */
     private float cheapestPerBlock() {
         float per = walkTicks;
-        per = cheaper(per, JUMP_AREA, walkTicks);
-        per = cheaper(per, DROP_AREA, walkTicks);
-        per = cheaper(per, CLIMB_AREA, walkTicks);
-        per = cheaper(per, DOOR_AREA, walkTicks);
-        per = cheaper(per, GATE_AREA, walkTicks);
-        per = cheaper(per, SWIM_AREA, swimTicks);
+        int count = NavAreas.count();
+        for (int area = 0; area < count; area++) {
+            if (area != DOORWAY_AREA && area != UNDERWATER_AREA && NavAreas.byIndex(area).isMove()) {
+                per = cheaper(per, area, area == SWIM_AREA ? swimTicks : walkTicks);
+            }
+        }
         return per;
     }
 
@@ -1397,7 +1399,7 @@ public final class NavPathfinder {
             return bigSide(from, side, dx, dz);
         }
         long fromCell = cellOf(from);
-        if (doorway(fromCell, dx, dz, true) == BLOCKED) {
+        if (doorway(from, dx, dz, true) == BLOCKED) {
             return false;
         }
         int standing = standOf(from);
@@ -1563,7 +1565,7 @@ public final class NavPathfinder {
                 kind = NavPath.CLIMB;
             }
         }
-        int door = doorway(landCell, dx, dz, false);
+        int door = doorway(landing, dx, dz, false);
         if (door == BLOCKED) {
             return false;
         }
@@ -1622,7 +1624,7 @@ public final class NavPathfinder {
             // keep it out of as it keeps it off a walk onto one (§5.10 second review 1)
             return;
         }
-        if (doorway(cell, dx, dz, false) != FREE) {
+        if (doorway(target, dx, dz, false) != FREE) {
             // a shut door is walked into and opened, never jumped at
             return;
         }
@@ -1645,7 +1647,7 @@ public final class NavPathfinder {
         int rise = floor - standing;
         int height = agent.height16();
         if (NavCell.headroom(cell) < height || NavCell.headroom(fromCell) < rise + height
-                || waterState(cell, agent) != DRY || doorway(cell, dx, dz, false) != FREE) {
+                || waterState(cell, agent) != DRY || doorway(target, dx, dz, false) != FREE) {
             return;
         }
         int ground = areaOf(cell, hazardOf(target), height);
@@ -1657,14 +1659,15 @@ public final class NavPathfinder {
     }
 
     /**
-     * Whether a door or gate in {@code cell} lets this agent through along ({@code dx}, {@code dz}), and
+     * Whether a door or gate in node {@code node}'s cell lets this agent through along ({@code dx}, {@code dz}), and
      * whether it must be opened first. Leaving a doorway, only the axis matters.
      *
      * <p>A door's panel takes {@code 16 − DOORWAY} of its block across, shut or open — open, it lies along one
      * side of the doorway — so a body wider than {@link #DOORWAY} never fits through (G2 course review). An open
-     * gate has nothing to collide with.
+     * gate has nothing to collide with. Opening one is its area's ({@link #openingArea}): what it needs, what it costs.
      */
-    private int doorway(long cell, int dx, int dz, boolean leaving) {
+    private int doorway(int node, int dx, int dz, boolean leaving) {
+        long cell = cellOf(node);
         boolean alongAxis = NavCell.has(cell, NavCell.AXIS_X) ? dz == 0 : dx == 0;
         if (NavCell.has(cell, NavCell.DOOR)) {
             if (!alongAxis || agent.width16() > DOORWAY) {
@@ -1676,7 +1679,7 @@ public final class NavPathfinder {
             if (NavCell.has(cell, NavCell.OPEN)) {
                 return allows(DOORWAY_AREA) ? FREE : BLOCKED;
             }
-            return NavCell.has(cell, NavCell.BY_HAND) && allows(DOOR_AREA) ? OPENS : BLOCKED;
+            return NavCell.has(cell, NavCell.BY_HAND) && allows(openingArea(node)) ? OPENS : BLOCKED;
         }
         if (NavCell.has(cell, NavCell.GATE)) {
             if (NavCell.has(cell, NavCell.OPEN)) {
@@ -1685,9 +1688,22 @@ public final class NavPathfinder {
             if (!alongAxis) {
                 return BLOCKED;
             }
-            return leaving ? FREE : allows(GATE_AREA) ? OPENS : BLOCKED;
+            // a gate an add-on keeps for redstone is no more opened than an iron door (§5.10 second commit review 1)
+            return leaving ? FREE : NavCell.has(cell, NavCell.BY_HAND) && allows(openingArea(node)) ? OPENS : BLOCKED;
         }
         return FREE;
+    }
+
+    /**
+     * <b>The area of opening the door or gate at {@code node}</b> (doc 50 §5.10): an add-on's own, as its block table
+     * entry says ({@link NavSection#opening}), or the built-in one of its kind.
+     */
+    private int openingArea(int node) {
+        int own = sectionOf(node).opening(node & 0xFFF);
+        if (own >= 0) {
+            return own;
+        }
+        return NavCell.has(cellOf(node), NavCell.GATE) ? GATE_AREA : DOOR_AREA;
     }
 
     /** Up and down a ladder's column; and down into one from the cell standing on it. */
@@ -1705,7 +1721,12 @@ public final class NavPathfinder {
             int up = cellAt(gx, by + 1, gz);
             if (up >= 0) {
                 long above = cellOf(up);
-                if (NavCell.headroom(above) >= height && waterState(above, agent) == DRY) {
+                // a door is gone through along its axis only — opened on the way in, a shut one's panel across the
+                // way out — never climbed up into (§5.10 review S3); nor is a shut gate, a bar across its middle; an
+                // open gate has nothing in the way
+                if (NavCell.headroom(above) >= height && waterState(above, agent) == DRY
+                        && !NavCell.has(above, NavCell.DOOR)
+                        && !(NavCell.has(above, NavCell.GATE) && !NavCell.has(above, NavCell.OPEN))) {
                     int floor = floorOf(up);
                     int ground = areaOf(above, hazardOf(up), height);
                     int situations = situations(above);
@@ -2034,15 +2055,15 @@ public final class NavPathfinder {
         return there >= ground ? situation : area;
     }
 
-    /** The area of a kind of move into {@code cell} — what costs on top of the ground's; −1 for a walk. */
-    private static int moveAreaOf(byte kind, long cell) {
+    /** The area of a kind of move into node {@code node} — what costs on top of the ground's; −1 for a walk. */
+    private int moveAreaOf(byte kind, int node) {
         return switch (kind) {
             case NavPath.JUMP -> JUMP_AREA;
             case NavPath.DROP -> DROP_AREA;
             case NavPath.CLIMB -> CLIMB_AREA;
             case NavPath.SWIM -> SWIM_AREA;
-            // a gate opened is its own kind of move, a door opened by hand another
-            case NavPath.DOOR -> NavCell.has(cell, NavCell.GATE) ? GATE_AREA : DOOR_AREA;
+            // opening: the door's or gate's own area, a gate's being another kind of move than a door's
+            case NavPath.DOOR -> openingArea(node);
             default -> -1;
         };
     }
@@ -2081,14 +2102,14 @@ public final class NavPathfinder {
             default -> distance * walkTicks * slowFactor;
         };
         float total = time * multiplier;
-        int move = moveAreaOf(kind, cellOf(to));
+        int move = moveAreaOf(kind, to);
         if (move >= 0) {
             float moveCost = areaCost[move];
             if (moveCost < 0f) {
                 return -1f;
             }
             total *= moveCost;
-            if (moveAreaOf(reached[from >>> 12][from & 0xFFF], cellOf(from)) != move) {
+            if (moveAreaOf(reached[from >>> 12][from & 0xFFF], from) != move) {
                 total += areaEntering[move];
             }
         }

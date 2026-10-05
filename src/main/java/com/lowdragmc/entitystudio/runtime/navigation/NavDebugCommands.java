@@ -85,7 +85,8 @@ public final class NavDebugCommands {
                 continue;
             }
             long cell = section.cell(found);
-            source.sendSuccess(() -> Component.literal(describe(at, cell)), false);
+            int opening = section.opening(found);
+            source.sendSuccess(() -> Component.literal(describe(at, cell, opening)), false);
             return 1;
         }
         source.sendFailure(Component.literal("no cell at your feet — either nothing to stand on here, or this section"
@@ -93,7 +94,8 @@ public final class NavDebugCommands {
         return 0;
     }
 
-    static String describe(BlockPos at, long cell) {
+    /** {@code opening}: the area of opening the door or gate here, an add-on's ({@link NavSection#opening}), or −1. */
+    static String describe(BlockPos at, long cell, int opening) {
         List<String> flags = new ArrayList<>();
         if (NavCell.has(cell, NavCell.NO_FLOOR)) {
             flags.add("no floor");
@@ -108,16 +110,19 @@ public final class NavDebugCommands {
             flags.add("swim");
         }
         if (NavCell.has(cell, NavCell.DOOR)) {
-            flags.add(NavCell.has(cell, NavCell.BY_HAND) ? "door" : "iron door");
+            flags.add(NavCell.has(cell, NavCell.BY_HAND) ? "door" : "door no hand opens");
         }
         if (NavCell.has(cell, NavCell.GATE)) {
-            flags.add("gate");
+            flags.add(NavCell.has(cell, NavCell.BY_HAND) ? "gate" : "gate no hand opens");
         }
         if (NavCell.has(cell, NavCell.OPEN)) {
             flags.add("open");
         }
         if (NavCell.has(cell, NavCell.DOOR | NavCell.GATE)) {
             flags.add(NavCell.has(cell, NavCell.AXIS_X) ? "through along x" : "through along z");
+        }
+        if (opening >= 0) {
+            flags.add("opened as " + NavAreas.byIndex(opening).id());
         }
         if (NavCell.has(cell, NavCell.EDGE_UNKNOWN)) {
             flags.add("next to an unloaded chunk");

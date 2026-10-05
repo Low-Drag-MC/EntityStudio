@@ -164,6 +164,15 @@ public final class NavAreas {
         return index >= 0 && index < areas.length ? areas[index] : DEFAULT;
     }
 
+    /**
+     * Whether {@code area} may be what opening a door or gate is (doc 50 §5.10): a kind of move — the search's
+     * estimate allows for every one — that is walked, as a door is, so not swimming, whose estimate is at swimming's
+     * pace; and not one of the two situations, which are where a body is rather than a step it takes.
+     */
+    public static boolean isOpening(NavArea area) {
+        return area.isMove() && area != SWIM && area != DOORWAY && area != UNDERWATER;
+    }
+
     @Nullable
     public static NavArea byId(String id) {
         return BY_ID.get(id);
