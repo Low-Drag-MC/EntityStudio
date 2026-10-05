@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfindingMode;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
@@ -797,7 +798,7 @@ public final class NavigationSystem {
         if (closed) {
             return NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
         }
-        NavPathfinder.Result raw = NavWorkers.pathfinder().find(searchSource, query);
+        NavPathfinder.Result raw = searcher().find(searchSource, query);
         if (raw.path() == null) {
             return raw;
         }
@@ -805,9 +806,38 @@ public final class NavigationSystem {
         return raw.withPath(straight);
     }
 
+    /**
+     * {@link #findPathSync(NavPathQuery)} by {@code mode} — Unreal's {@code FindPathSync} with its
+     * {@code EPathFindingMode}: the same either way, as Recast's hierarchical find is its regular one.
+     */
+    public NavPathfinder.Result findPathSync(NavPathQuery query, NavPathfindingMode mode) {
+        return findPathSync(query);
+    }
+
     /** <b>Whether a path to the goal exists</b> — Unreal's {@code TestPathSync}: the search, no path. Any thread. */
     public boolean testPathSync(NavPathQuery query) {
-        return !closed && NavWorkers.pathfinder().testPath(searchSource, query);
+        return !closed && searcher().testPath(searchSource, query);
+    }
+
+    /**
+     * <b>Whether a path to the goal exists</b>, by {@code mode} — Unreal's {@code TestPathSync}:
+     * {@link NavPathfindingMode#HIERARCHICAL} answers from the region graph alone when the query's filter is the
+     * default one ({@link NavPathfinder#test}). Any thread.
+     */
+    public boolean testPathSync(NavPathQuery query, NavPathfindingMode mode) {
+        return testPath(query, mode).exists();
+    }
+
+    /** {@link #testPathSync(NavPathQuery, NavPathfindingMode)} and how many nodes it looked at. Any thread. */
+    public NavPathfinder.TestResult testPath(NavPathQuery query, NavPathfindingMode mode) {
+        return closed ? new NavPathfinder.TestResult(false, 0) : searcher().test(searchSource, query, mode);
+    }
+
+    /** This thread's search, asking the region graph first or not as the server says (doc 50 §5.12). */
+    private static NavPathfinder searcher() {
+        NavPathfinder pathfinder = NavWorkers.pathfinder();
+        pathfinder.setRegionGraph(ESServerConfig.navigationRegionGraph());
+        return pathfinder;
     }
 
     /** How long the path to the goal is, in blocks — Unreal's {@code GetPathLength}; empty unless it reaches it. */
@@ -849,6 +879,14 @@ public final class NavigationSystem {
             inlineQueries.add(asked);
         }
         return asked.id;
+    }
+
+    /**
+     * {@link #findPathAsync(NavPathQuery, PathQueryListener)} by {@code mode} — Unreal's {@code FindPathAsync} with its
+     * {@code EPathFindingMode}: the same either way, as Recast's hierarchical find is its regular one. Server thread.
+     */
+    public long findPathAsync(NavPathQuery query, PathQueryListener listener, NavPathfindingMode mode) {
+        return findPathAsync(query, listener);
     }
 
     /**

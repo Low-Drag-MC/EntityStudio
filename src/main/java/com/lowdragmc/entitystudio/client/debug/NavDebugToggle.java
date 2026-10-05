@@ -13,8 +13,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * <b>F3+R: the navigation debug view</b> (doc 50 §5.6) — each press the next of: nothing; the paths being followed
- * around the player and the search of the body they look at; those and the navigation cells. Said in the chat, as
- * vanilla's own F3 combos say theirs.
+ * around the player and the search of the body they look at; those and the navigation cells; those with the cells
+ * coloured by their region (§5.12). Said in the chat, as vanilla's own F3 combos say theirs.
  *
  * <p>It goes on from what is really shown, as the server last said ({@link NavDebugView#showingPaths()}) — a
  * {@code /es nav show} or {@code hide} in between, or a permission taken away, included: cells a command put up
@@ -41,8 +41,11 @@ public final class NavDebugToggle {
         }
         boolean paths = NavDebugView.showingPaths();
         int cells = NavDebugView.showingCells();
-        int next = !paths ? cells > 0 ? NavDebugPayloads.SHOW_PATHS_AND_CELLS : NavDebugPayloads.SHOW_PATHS
-                : cells == 0 ? NavDebugPayloads.SHOW_PATHS_AND_CELLS : NavDebugPayloads.SHOW_NOTHING;
+        boolean regions = cells > 0 && NavDebugView.showingRegions();
+        int next = !paths ? cells == 0 ? NavDebugPayloads.SHOW_PATHS
+                : regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_PATHS_AND_CELLS
+                : cells == 0 ? NavDebugPayloads.SHOW_PATHS_AND_CELLS
+                : !regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_NOTHING;
         String said;
         if (!connection.hasChannel(NavDebugPayloads.Show.TYPE)) {
             // a server without this mod: nothing would answer
@@ -57,12 +60,15 @@ public final class NavDebugToggle {
                 NavDebugView.reset();
             } else {
                 // ahead of the server's word, so a second press straight after goes on from this one
-                NavDebugView.setShowing(true, next == NavDebugPayloads.SHOW_PATHS_AND_CELLS
-                        ? cells > 0 ? cells : NavDebug.DEFAULT_RADIUS : 0);
+                boolean withCells = next == NavDebugPayloads.SHOW_PATHS_AND_CELLS
+                        || next == NavDebugPayloads.SHOW_PATHS_AND_REGIONS;
+                NavDebugView.setShowing(true, withCells ? cells > 0 ? cells : NavDebug.DEFAULT_RADIUS : 0,
+                        next == NavDebugPayloads.SHOW_PATHS_AND_REGIONS);
             }
             said = switch (next) {
                 case NavDebugPayloads.SHOW_PATHS -> "es.nav_debug.paths";
                 case NavDebugPayloads.SHOW_PATHS_AND_CELLS -> "es.nav_debug.paths_and_cells";
+                case NavDebugPayloads.SHOW_PATHS_AND_REGIONS -> "es.nav_debug.paths_and_regions";
                 default -> "es.nav_debug.off";
             };
         }

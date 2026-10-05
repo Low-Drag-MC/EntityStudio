@@ -28,10 +28,13 @@ final class NavTestWorld implements NavSectionSource {
     int minSz = -2;
     int maxSz = 3;
     NavEntryProfiles profiles = NavEntryProfiles.flatOnly();
+    /** Moved on by every change, as the level's clock is: what was worked out against a section knows it changed. */
+    long version;
 
     NavTestWorld set(int x, int y, int z, long info) {
         blocks.put(pack(x, y, z), info);
         built.clear();
+        version++;
         return this;
     }
 
@@ -44,6 +47,7 @@ final class NavTestWorld implements NavSectionSource {
             }
         }
         built.clear();
+        version++;
         return this;
     }
 
@@ -64,7 +68,7 @@ final class NavTestWorld implements NavSectionSource {
         long key = NavSection.key(sx, sy, sz);
         NavSection section = built.get(key);
         if (section == null) {
-            section = builder.build(sx, sy, sz, 0, 0, profiles,
+            section = builder.build(sx, sy, sz, version, 0, profiles,
                     (x, y, z) -> info((sx << 4) + x, (sy << 4) + y, (sz << 4) + z));
             built.put(key, section);
         }

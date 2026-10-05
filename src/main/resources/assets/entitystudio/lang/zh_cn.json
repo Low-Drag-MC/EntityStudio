@@ -3414,6 +3414,7 @@
   "es.nav_invoker.removal_radius.tips": "单位：格。已生成的导航数据，直到离每个需要它的身体都比这更远才丢掉。",
   "es.nav_debug.paths": "导航：显示路径与搜索",
   "es.nav_debug.paths_and_cells": "导航：显示路径、搜索与导航格",
+  "es.nav_debug.paths_and_regions": "导航：显示路径、搜索与分组",
   "es.nav_debug.off": "导航：隐藏",
   "es.nav_debug.refused": "显示导航需要单人世界或管理员权限",
   "es.nav_debug.unavailable": "这个服务器不能显示导航",

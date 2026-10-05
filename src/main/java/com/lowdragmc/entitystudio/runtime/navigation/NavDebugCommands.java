@@ -18,7 +18,8 @@ import java.util.List;
 /**
  * <b>{@code /es nav ...}</b> — navigation's console commands (doc 50 G1):
  * <ul>
- *   <li>{@code show [radius]} — see the cells around you (and have them built while you look);</li>
+ *   <li>{@code show [radius [regions]]} — see the cells around you (and have them built while you look), coloured by
+ *       their region with {@code regions} (doc 50 §5.12);</li>
  *   <li>{@code hide};</li>
  *   <li>{@code cell} — the cell your feet are in, every field of it;</li>
  *   <li>{@code stats} — the block table, the workers, and this level's sections: how many, how long a build
@@ -34,10 +35,13 @@ public final class NavDebugCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("nav")
                 .then(Commands.literal("show")
-                        .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS))
+                        .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS, false))
                         .then(Commands.argument("radius", IntegerArgumentType.integer(8, NavDebug.MAX_RADIUS))
                                 .executes(context -> show(context.getSource(),
-                                        IntegerArgumentType.getInteger(context, "radius")))))
+                                        IntegerArgumentType.getInteger(context, "radius"), false))
+                                .then(Commands.literal("regions")
+                                        .executes(context -> show(context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "radius"), true)))))
                 .then(Commands.literal("hide")
                         .executes(context -> {
                             ServerPlayer player = context.getSource().getPlayerOrException();
@@ -58,15 +62,17 @@ public final class NavDebugCommands {
                         }));
     }
 
-    private static int show(CommandSourceStack source, int radius) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+    private static int show(CommandSourceStack source, int radius, boolean regions)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         if (!NavDebug.mayView(player)) {
             source.sendFailure(Component.literal("showing navigation needs a singleplayer world or operator permission"));
             return 0;
         }
-        NavDebug.show(player, radius);
-        source.sendSuccess(() -> Component.literal("showing navigation within " + radius
-                + " blocks — and building it there while you look, since nothing else may be asking for it"), false);
+        NavDebug.show(player, radius, regions);
+        source.sendSuccess(() -> Component.literal("showing navigation within " + radius + " blocks"
+                + (regions ? ", coloured by region," : "")
+                + " — and building it there while you look, since nothing else may be asking for it"), false);
         return 1;
     }
 

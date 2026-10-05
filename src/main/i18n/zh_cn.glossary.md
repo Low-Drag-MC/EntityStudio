@@ -28,6 +28,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 - 骑的那个 mount（马、载具）→ 坐骑；vertical（方向）→ 竖直（"垂直"只用于"垂直于"）；landing → 着地；dedicated server → 专用服务端；
   插值 Step → 步进；ID 大写。**检视面板的字段名和同一属性的脚本成员名必须同一个词**（两边各有一个键，翻的时候对照）。
 - 寻路的 capability（会不会游泳、爬梯、开门）→ 能力（GAS 的 ability 是技能，别混）；query filter → 过滤器。
+  导航的 region（按连通性分的组，doc 50 §5.12）→ 分组（和导航的 area 区分开，别都叫"区域"）。
   navigation invoker → 导航调用器（UE 中文版作「导航触发器」，但触发器在这里已是 Enhanced Input 的 trigger）；
   AI 的 focus → 聚焦、focal point → 焦点；strafe → 横移。
 - 手写节点的引脚标签键是 `kg.pin.<端口 id>`（KilaGraph 的约定，所有节点共用一个词）；脚本成员的参数标签是 `es.pin.<参数名>`。

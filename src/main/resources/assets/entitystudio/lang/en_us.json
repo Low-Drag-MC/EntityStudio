@@ -3430,6 +3430,7 @@
   "es.nav_invoker.removal_radius.tips": "Blocks. Built navigation data is kept until it is farther than this from every body that wants it.",
   "es.nav_debug.paths": "Navigation: paths and searches shown",
   "es.nav_debug.paths_and_cells": "Navigation: paths, searches and cells shown",
+  "es.nav_debug.paths_and_regions": "Navigation: paths, searches and regions shown",
   "es.nav_debug.off": "Navigation: hidden",
   "es.nav_debug.refused": "Showing navigation needs a singleplayer world or operator permission",
   "es.nav_debug.unavailable": "This server cannot show navigation",

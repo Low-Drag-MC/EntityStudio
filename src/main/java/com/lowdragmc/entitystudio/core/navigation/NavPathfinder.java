@@ -321,6 +321,141 @@ public final class NavPathfinder {
     }
 
     /**
+     * What {@link #test} found: whether a path exists, and how many nodes it opened — cells, or regions for a
+     * hierarchical test: Unreal's {@code NumVisitedNodes}, its query's nodes put on the open list.
+     */
+    public record TestResult(boolean exists, int visited) {
+    }
+
+    /**
+     * <b>Whether a path exists</b>, by {@code mode} — Unreal's {@code TestPathSync} with its {@code EPathFindingMode}.
+     * {@link NavPathfindingMode#HIERARCHICAL} with the default filter answers from the region graph alone, as
+     * {@code ARecastNavMesh::TestHierarchicalPath} does from its clusters: some way through the regions within
+     * {@link #HIERARCHICAL_NODES} of them, cell-by-cell steps unchecked (doc 50 §5.12). With any other filter it is the
+     * regular test — Unreal's fallback; ours also falls back with the region graph turned off, for a body it does not
+     * cover, with an end on no cell, and where the cells near enough the goal cannot all be listed (an accept radius
+     * past {@link #PROVING_ACCEPT}, or ground not built within it).
+     */
+    public TestResult test(NavSectionSource source, NavPathQuery query, NavPathfindingMode mode) {
+        if (mode == NavPathfindingMode.HIERARCHICAL && useRegions && query.filter() == NavQueryFilter.defaults()
+                && NavRegionSearch.eligible(query.agent())) {
+            try {
+                begin(source, query.agent(), query.filter());
+                goalX = query.goalX();
+                goalY = query.goalY();
+                goalZ = query.goalZ();
+                int start = project(query.startX(), query.startY(), query.startZ());
+                int goal = project(goalX, goalY, goalZ);
+                if (start >= 0 && goal >= 0) {
+                    NavRegionSearch regions = regionSearch;
+                    try {
+                        if (seed(regions, start, goal, query.acceptRadius())) {
+                            return new TestResult(regions.test(HIERARCHICAL_NODES), regions.visited());
+                        }
+                    } finally {
+                        regions.finish();
+                    }
+                }
+            } finally {
+                finish();
+            }
+        }
+        Result result = search(source, query, false);
+        return new TestResult(result.status() == Status.SUCCESS, opened);
+    }
+
+    /** Unreal's {@code DefaultMaxHierarchicalSearchNodes}: {@code RECAST_MAX_SEARCH_NODES}, 2048. */
+    public static final int HIERARCHICAL_NODES = 2048;
+    /**
+     * How many regions each side of {@link #provenUnreachable}'s search may go through: enough for a room, a roof, a
+     * pit or an island of a few dozen sections, and no more — a goal in the open is searched for anyway.
+     */
+    private static final int PROVING_REGIONS = 128;
+    /** An accept radius wider than this, blocks, is not looked at column by column for proving: too many columns. */
+    private static final double PROVING_ACCEPT = 8.0;
+
+    /**
+     * Whether the region graph is asked before a search (doc 50 §5.12) — the server's {@code useRegionGraph}; off, every
+     * search goes cell by cell as it did before there was one.
+     */
+    public void setRegionGraph(boolean use) {
+        useRegions = use;
+    }
+
+    private boolean useRegions = true;
+    private final NavRegionSearch regionSearch = new NavRegionSearch();
+    /** Set by a search: the region graph showed its goal out of reach. */
+    private boolean provenUnreachable;
+    /** How many nodes the last search opened — Unreal's {@code NumVisitedNodes}; 0 for one never begun. */
+    private int opened;
+
+    /**
+     * <b>Whether the region graph shows the goal out of reach for certain</b> — from {@code start}, to {@code goal} (a
+     * node, or {@link #NONE}) or any cell the search would take as near enough; with {@code sealedGoal}, only by the
+     * goal's side running out, the goal sealed off. False when it cannot say: a body it does not cover, a radius too wide
+     * to list, near-enough ground not built, or a search either way that ran past its budget or into ground nobody has
+     * built.
+     */
+    private boolean provenUnreachable(int start, int goal, double accept, boolean sealedGoal) {
+        if (!useRegions || !NavRegionSearch.eligible(agent)) {
+            return false;
+        }
+        NavRegionSearch regions = regionSearch;
+        try {
+            return seed(regions, start, goal, accept) && regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE
+                    && (!sealedGoal || regions.goalSealed());
+        } finally {
+            regions.finish();
+        }
+    }
+
+    /**
+     * Begins {@code regions} at {@code start}, toward {@code goal} and every cell within the accept radius and a block
+     * up or down of the goal point — what the search takes as there. False when those cannot all be listed: a radius
+     * too wide, or some of it not built.
+     */
+    private boolean seed(NavRegionSearch regions, int start, int goal, double accept) {
+        if (accept > PROVING_ACCEPT) {
+            return false;
+        }
+        long allowed = 0L;
+        for (int area = 0; area < NavAreas.MAX; area++) {
+            if (areaCost[area] >= 0f) {
+                allowed |= 1L << area;
+            }
+        }
+        regions.begin(source, agent, allowed);
+        regions.from(sectionOf(start), start & 0xFFF, columnX(start) + 0.5, floorOf(start) / 16.0,
+                columnZ(start) + 0.5);
+        regions.toward(goalX, goalY, goalZ);
+        if (goal >= 0) {
+            regions.goal(sectionOf(goal), goal & 0xFFF);
+        }
+        int reach = (int) Math.ceil(accept) + 1;
+        int centreX = (int) Math.floor(goalX);
+        int centreZ = (int) Math.floor(goalZ);
+        int top = (int) Math.floor(goalY * 16.0) + ACCEPT_HEIGHT;
+        int bottom = (int) Math.ceil(goalY * 16.0) - ACCEPT_HEIGHT;
+        for (int gz = centreZ - reach; gz <= centreZ + reach; gz++) {
+            for (int gx = centreX - reach; gx <= centreX + reach; gx++) {
+                double dx = gx + 0.5 - goalX;
+                double dz = gz + 0.5 - goalZ;
+                if (dx * dx + dz * dz > accept * accept) {
+                    continue;
+                }
+                column(gx, gz, top, bottom);
+                if (colUnknown) {
+                    return false;
+                }
+                for (int c = 0; c < colCount; c++) {
+                    regions.goal(sectionOf(colNode[c]), colNode[c] & 0xFFF);
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
      * A search, in built ground first. A goal it does not reach there — the built ground gone through, or the budget
      * spent — with ground not built yet in or next to its section and met on the way, is searched for again going on
      * through that ground (doc 50 §5.8): a way through built ground found within the budget is the one taken, however
@@ -336,9 +471,11 @@ public final class NavPathfinder {
     private Result search(NavSectionSource source, NavPathQuery query, boolean build) {
         Result first = search(source, query, build, false, 0);
         // ⚠️ read before the next search begins: whether this one went on through ground not built yet already, and
-        // whether its goal is in or next to such ground
-        boolean again = !optimistic && goalNearUnbuilt && first.metUnknown() && first.status() == Status.PARTIAL
-                && build && query.allowPartialPaths() && query.filter().cost(NavAreas.DEFAULT) >= 0f;
+        // whether its goal is in or next to such ground — and not shown out of reach by the region graph, which a way
+        // on through ground nobody has built would never lead to
+        boolean again = !optimistic && goalNearUnbuilt && !provenUnreachable && first.metUnknown()
+                && first.status() == Status.PARTIAL && build && query.allowPartialPaths()
+                && query.filter().cost(NavAreas.DEFAULT) >= 0f;
         if (!again || first.path() == null) {
             return first;
         }
@@ -370,6 +507,8 @@ public final class NavPathfinder {
             goalY = query.goalY();
             goalZ = query.goalZ();
             goalNearUnbuilt = false;
+            provenUnreachable = false;
+            opened = 0;
             double accept = query.acceptRadius();
             acceptReach = accept * OCTILE_DISC;
             int start = project(query.startX(), query.startY(), query.startZ());
@@ -392,6 +531,14 @@ public final class NavPathfinder {
             goalSx = (int) Math.floor(goalX) >> 4;
             goalSy = (int) Math.floor(goalY) >> 4;
             goalSz = (int) Math.floor(goalZ) >> 4;
+            if (!onThroughUnbuilt && goal != UNKNOWN && (!build || !query.allowPartialPaths())
+                    && provenUnreachable(start, goal, accept, false)) {
+                // the region graph shows it out of reach: all a search could find is a partial path, and none is asked
+                // for — answered without expanding a node (doc 50 §5.12)
+                provenUnreachable = true;
+                return new Result(query.allowPartialPaths() ? Status.PARTIAL : Status.FAIL, null, metUnknown,
+                        explored(query));
+            }
             if (onThroughUnbuilt || goal == UNKNOWN) {
                 beginOptimism(start);
             }
@@ -447,6 +594,12 @@ public final class NavPathfinder {
             }
             // short of the goal: looked round only now, as a search that reaches it never needs to
             goalNearUnbuilt = goal == UNKNOWN || metUnknown && nearUnbuilt(goalSx, goalSy, goalSz);
+            if (goalNearUnbuilt && !optimistic && goal != UNKNOWN && build && query.allowPartialPaths()) {
+                // about to be searched for again on through ground not built yet — not when the region graph shows the
+                // goal sealed off in built ground, which no way on through what is not built leads into. Only the goal's
+                // side: a body sealed in still has the second search's larger budget to find a closer place in with
+                provenUnreachable = provenUnreachable(start, goal, accept, true);
+            }
             if (!query.allowPartialPaths()) {
                 return new Result(Status.FAIL, null, metUnknown, explored(query));
             }
@@ -1023,6 +1176,9 @@ public final class NavPathfinder {
     private void open(int node, int standing, float cost, int from, byte kind, int landed, int situations) {
         int slot = node >>> 12;
         int index = node & 0xFFF;
+        if (state[slot][index] == UNSEEN) {
+            opened++;
+        }
         g[slot][index] = cost;
         parent[slot][index] = from;
         stand[slot][index] = standing;
@@ -1319,6 +1475,9 @@ public final class NavPathfinder {
         float total = costSoFar(from) + cost;
         if (total > costLimit || virtualState[v] == OPEN && total >= virtualG[v]) {
             return;
+        }
+        if (virtualState[v] == UNSEEN) {
+            opened++;
         }
         virtualG[v] = total;
         virtualParent[v] = from;

@@ -14,6 +14,7 @@ public final class ESServerConfig {
     private static final ModConfigSpec.IntValue NAVIGATION_THREADS;
     private static final ModConfigSpec.BooleanValue NAVIGATION_EVERYWHERE;
     private static final ModConfigSpec.IntValue NAVIGATION_BUDGET_MICROS;
+    private static final ModConfigSpec.BooleanValue NAVIGATION_REGION_GRAPH;
 
     private static final int DEFAULT_BUDGET_MICROS = 2000;
 
@@ -36,6 +37,12 @@ public final class ESServerConfig {
                 .comment("Server-thread time per tick, in microseconds, for copying sections to build and,"
                         + " without worker threads, for building them.")
                 .defineInRange("serverThreadBudgetMicros", DEFAULT_BUDGET_MICROS, 100, 50_000);
+        NAVIGATION_REGION_GRAPH = builder
+                .comment("Ask the region graph before searching cell by cell: a goal it shows out of reach is answered"
+                                + " at once instead of after the whole node budget.",
+                        "Off, every search goes cell by cell — what to try if a reachable goal is ever said to be"
+                                + " unreachable.")
+                .define("useRegionGraph", true);
         builder.pop();
         SPEC = builder.build();
     }
@@ -58,6 +65,15 @@ public final class ESServerConfig {
             return NAVIGATION_EVERYWHERE.get();
         } catch (IllegalStateException | NullPointerException ignored) {
             return false;
+        }
+    }
+
+    /** Whether searches ask the region graph first (doc 50 §5.12). */
+    public static boolean navigationRegionGraph() {
+        try {
+            return NAVIGATION_REGION_GRAPH.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true;
         }
     }
 

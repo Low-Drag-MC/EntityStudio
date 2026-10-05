@@ -62,6 +62,7 @@ public final class NavSectionBuilder {
     private int opening;
     /** The areas' priorities, by number, as they were when this build began ({@link NavAreas#priorities}). */
     private int[] ranks = NavAreas.priorities();
+    private final NavRegionBuilder regionBuilder = new NavRegionBuilder();
 
     /**
      * Builds section ({@code sx}, {@code sy}, {@code sz}).
@@ -101,8 +102,11 @@ public final class NavSectionBuilder {
         if (count == 0) {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
-        return new NavSection(sx, sy, sz, version, generation, profiles, Arrays.copyOf(cells, count), columns.clone(),
-                anyHazard ? Arrays.copyOf(hazards, count) : null, anyOpening ? Arrays.copyOf(openings, count) : null);
+        NavSection section = new NavSection(sx, sy, sz, version, generation, profiles, Arrays.copyOf(cells, count),
+                columns.clone(), anyHazard ? Arrays.copyOf(hazards, count) : null,
+                anyOpening ? Arrays.copyOf(openings, count) : null, NavRegions.EMPTY);
+        // grouped here, on the worker, from its own cells: published together, never one without the other
+        return section.withRegions(regionBuilder.build(section));
     }
 
     /**

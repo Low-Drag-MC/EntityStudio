@@ -83,12 +83,16 @@ public final class NavDebug {
     static final int POINTS_PER_MESSAGE = 8192;
 
     private static final Map<UUID, Viewer> VIEWERS = new LinkedHashMap<>();
+    /** What a viewer is taken to have of a section to be sent again: no section the level publishes. */
+    private static final NavSection RESEND = NavSection.empty(0, 0, 0, -1L, -1);
     /** The bodies keeping what their searches go through: within some viewer's reach at the last look. */
     private static final ReferenceOpenHashSet<PathFollowingComponent> RECORDING = new ReferenceOpenHashSet<>();
 
     private static final class Viewer {
         /** How far the cells are shown; 0 when they are not. */
         int cells;
+        /** Whether the cells are coloured by their region (doc 50 §5.12) — sent with each region's number then. */
+        boolean regions;
         /** Whether the paths, and the search looked at, are shown. */
         boolean paths;
         /**
@@ -149,7 +153,7 @@ public final class NavDebug {
         return server != null && (server.isSingleplayerOwner(player.getGameProfile()) || player.hasPermissions(2));
     }
 
-    /** F3+R: one of {@link NavDebugPayloads#SHOW_NOTHING} and the two after it. */
+    /** F3+R: one of {@link NavDebugPayloads#SHOW_NOTHING} and the three after it. */
     private static void onShow(NavDebugPayloads.Show payload, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
@@ -167,15 +171,25 @@ public final class NavDebug {
             return;
         }
         Viewer was = VIEWERS.get(player.getUUID());
-        int cells = payload.what() != NavDebugPayloads.SHOW_PATHS_AND_CELLS ? 0
-                : was != null && was.cells > 0 ? was.cells : DEFAULT_RADIUS;
-        configure(player, cells, true);
+        boolean withCells = payload.what() == NavDebugPayloads.SHOW_PATHS_AND_CELLS
+                || payload.what() == NavDebugPayloads.SHOW_PATHS_AND_REGIONS;
+        int cells = !withCells ? 0 : was != null && was.cells > 0 ? was.cells : DEFAULT_RADIUS;
+        configure(player, cells, true, payload.what() == NavDebugPayloads.SHOW_PATHS_AND_REGIONS);
     }
 
-    /** Starts (or restarts, with a new radius) showing {@code player} the cells around them — the paths as they were. */
-    public static void show(ServerPlayer player, int radius) {
+    /**
+     * Starts (or restarts, with a new radius) showing {@code player} the cells around them, coloured by their region or
+     * not — the paths as they were.
+     */
+    public static void show(ServerPlayer player, int radius, boolean regions) {
         Viewer was = VIEWERS.get(player.getUUID());
-        configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths);
+        configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths, regions);
+    }
+
+    /** Whether {@code player} is shown the cells coloured by their region. */
+    public static boolean isViewingRegions(ServerPlayer player) {
+        Viewer viewer = VIEWERS.get(player.getUUID());
+        return viewer != null && viewer.regions && viewer.cells > 0;
     }
 
     public static boolean isViewing(ServerPlayer player) {
@@ -198,34 +212,43 @@ public final class NavDebug {
     }
 
     /**
-     * Shows {@code player} the cells within {@code cells} (0: none) and the paths or not; what stops being shown is
-     * forgotten on their side — and only that — and they are told what they are shown now.
+     * Shows {@code player} the cells within {@code cells} (0: none), coloured by their region or not, and the paths or
+     * not; what stops being shown is forgotten on their side — and only that — and they are told what they are shown
+     * now.
      */
-    private static void configure(ServerPlayer player, int cells, boolean paths) {
+    private static void configure(ServerPlayer player, int cells, boolean paths, boolean regions) {
         if (cells <= 0 && !paths) {
             hide(player);
             return;
         }
         Viewer viewer = VIEWERS.computeIfAbsent(player.getUUID(), id -> new Viewer());
+        regions &= cells > 0;
         if (viewer.cells != cells) {
             dropCells(viewer);
             viewer.cells = cells;
             ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
+        } else if (viewer.regions != regions) {
+            // the same cells, with their regions or without: every section sent again — its key kept, so one that leaves
+            // the radius before it is sent again is still forgotten on the viewer's side (G4a review R1)
+            for (Long2ObjectMap.Entry<NavSection> sent : viewer.sent.long2ObjectEntrySet()) {
+                sent.setValue(RESEND);
+            }
         }
+        viewer.regions = regions;
         if (viewer.paths && !paths) {
             dropPaths(viewer);
             ESPackets.sendTo(player, new NavDebugPayloads.Paths(List.of()));
             ESPackets.sendTo(player, NavDebugPayloads.Trace.none());
         }
         viewer.paths = paths;
-        ESPackets.sendTo(player, new NavDebugPayloads.Showing(paths, cells));
+        ESPackets.sendTo(player, new NavDebugPayloads.Showing(paths, cells, regions));
     }
 
     private static void forgetAll(ServerPlayer player) {
         ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
         ESPackets.sendTo(player, new NavDebugPayloads.Paths(List.of()));
         ESPackets.sendTo(player, NavDebugPayloads.Trace.none());
-        ESPackets.sendTo(player, new NavDebugPayloads.Showing(false, 0));
+        ESPackets.sendTo(player, new NavDebugPayloads.Showing(false, 0, false));
     }
 
     private static void detach(Viewer viewer) {
@@ -374,10 +397,14 @@ public final class NavDebug {
             }
             viewer.sent.put(each.getLongKey(), section);
             long[] cells = new long[section.size()];
+            char[] regions = new char[viewer.regions ? cells.length : 0];
             for (int i = 0; i < cells.length; i++) {
                 cells[i] = section.cell(i);
+                if (viewer.regions) {
+                    regions[i] = (char) section.regions().region(i);
+                }
             }
-            batch.add(new NavDebugPayloads.SectionCells(section.key(), cells));
+            batch.add(new NavDebugPayloads.SectionCells(section.key(), cells, regions));
         }
         if (!forget.isEmpty()) {
             ESPackets.sendTo(player, new NavDebugPayloads.Forget(forget.toLongArray(), false));

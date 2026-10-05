@@ -40,8 +40,8 @@ import java.util.List;
 
 /**
  * <b>F3+R shows the navigation: each press the next setting, said in the chat</b> (doc 50 §5.6) — the paths being
- * followed and the search of the body looked at; those and the cells; nothing — going on from what is shown, cells a
- * command put up included.
+ * followed and the search of the body looked at; those and the cells; those with the cells coloured by their region
+ * (§5.12); nothing — going on from what is shown, cells or regions a command put up included.
  *
  * <p>{@code PathFollowingGameTest} proves what a body's reading and its search hold; this proves they reach the
  * client and the frame. A walker on a black platform in the sky is sent round a stone wall and paused part way —
@@ -237,7 +237,24 @@ public class NavDebugScenario implements UIScenario {
                 })
                 .screenshot("02_with_cells");
 
-        // ---- the third press: nothing ----
+        // ---- the third press: the cells by region ----
+        press(s, "Navigation: paths, searches and regions shown");
+        s.timeoutMs(20_000).waitUntil("the platform's sections have come again, each cell's region with them",
+                        ctx -> NavDebugView.showingRegions() && platformRegions(ctx) >= 2)
+                .settleMs(500).step("let them draw", ctx -> {
+                })
+                .check("the same cells, in the regions' colours — none of them ground's green", ctx -> {
+                    int[] now = pixels(ctx.get(BASELINE));
+                    int[] paths = ctx.get(WITH_PATHS);
+                    int total = ctx.mc().getWindow().getWidth() * ctx.mc().getWindow().getHeight();
+                    ctx.log("by region: " + platformRegions(ctx) + " regions on the platform and its wall; " + now[0]
+                            + " lit (" + paths[0] + " with the paths alone), " + now[2] + " green (" + paths[2] + ")");
+                    return now[0] - paths[0] > total / 10 && now[2] - paths[2] < total / 100
+                            && NavDebugView.showingCells() == NavDebug.DEFAULT_RADIUS && body(ctx) != null;
+                })
+                .screenshot("03_with_regions");
+
+        // ---- the fourth press: nothing ----
         // ⚠️ not "forgotten at once" here: a reading the server sent before it heard the press may still be on its way
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("the server stopped, and the walker keeps nothing of its searches",
@@ -252,7 +269,7 @@ public class NavDebugScenario implements UIScenario {
                     return NavDebugView.isEmpty() && !NavDebugView.showingPaths() && now[0] <= total / 5000
                             && now[2] <= total / 5000;
                 })
-                .screenshot("03_hidden");
+                .screenshot("04_hidden");
 
         // ---- a command's cells, and F3+R on top of them ----
         EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS);
@@ -262,9 +279,24 @@ public class NavDebugScenario implements UIScenario {
         s.timeoutMs(10_000).waitUntilServer("the paths go on top, the command's cells kept",
                 sc -> NavDebug.isViewingPaths(sc.player()))
                 .check("as the server says too", ctx -> NavDebugView.showingPaths()
+                        && NavDebugView.showingCells() == COMMAND_RADIUS && !NavDebugView.showingRegions());
+        press(s, "Navigation: paths, searches and regions shown");
+        s.timeoutMs(10_000).waitUntilServer("the command's cells, by region now", sc -> NavDebug.isViewingRegions(sc.player()))
+                .check("as the server says too", ctx -> NavDebugView.showingRegions()
                         && NavDebugView.showingCells() == COMMAND_RADIUS);
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes", sc -> !NavDebug.isViewing(sc.player()));
+
+        // ---- a command's regions, and F3+R on top of them ----
+        EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " regions");
+        s.timeoutMs(10_000).waitUntil("the server says the cells are shown by region, and no paths",
+                ctx -> NavDebugView.showingRegions() && NavDebugView.showingCells() == COMMAND_RADIUS
+                        && !NavDebugView.showingPaths() && platformRegions(ctx) >= 2);
+        press(s, "Navigation: paths, searches and regions shown");
+        s.timeoutMs(10_000).waitUntilServer("the paths go on top, the regions kept",
+                sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.isViewingRegions(sc.player()));
+        press(s, "Navigation: hidden");
+        s.timeoutMs(10_000).waitUntilServer("and all of it goes again", sc -> !NavDebug.isViewing(sc.player()));
 
         s.teardownServer("hide, take the walker and the platform away, give the game mode and the view back", sc -> {
             NavDebug.hide(sc.player());
@@ -365,6 +397,41 @@ public class NavDebugScenario implements UIScenario {
             }
         }
         return count;
+    }
+
+    /**
+     * How many regions the client holds for the platform's cells and the top of its wall, each a section's region — 0
+     * while a section of it came without its cells' regions.
+     */
+    private static int platformRegions(TestContext ctx) {
+        Platform platform = ctx.get(PLATFORM);
+        if (platform == null) {
+            return 0;
+        }
+        int floorY = platform.centre().getY() + 1;
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
+            long key = section.getLongKey();
+            int bx = NavSection.keyX(key) << 4;
+            int by = NavSection.keyY(key) << 4;
+            int bz = NavSection.keyZ(key) << 4;
+            long[] cells = section.getValue();
+            char[] regions = NavDebugView.regions(key);
+            for (int i = 0; i < cells.length; i++) {
+                int x = bx + NavCell.x(cells[i]);
+                int y = by + NavCell.y(cells[i]);
+                int z = bz + NavCell.z(cells[i]);
+                if (y < floorY || y > floorY + 3 || Math.abs(x - platform.centre().getX()) > HALF
+                        || Math.abs(z - platform.centre().getZ()) > HALF) {
+                    continue;
+                }
+                if (regions == null) {
+                    return 0;
+                }
+                seen.add(key * 4099 + regions[i]);
+            }
+        }
+        return seen.size();
     }
 
     /**

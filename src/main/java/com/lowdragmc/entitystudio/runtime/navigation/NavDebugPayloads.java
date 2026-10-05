@@ -39,13 +39,25 @@ public final class NavDebugPayloads {
     public static final int SHOW_NOTHING = 0;
     /** the paths being followed and the search of the body looked at, */
     public static final int SHOW_PATHS = 1;
-    /** and those with the cells, as {@code /es nav show} draws them. */
+    /** and those with the cells, as {@code /es nav show} draws them, */
     public static final int SHOW_PATHS_AND_CELLS = 2;
+    /** and those with the cells coloured by their region (doc 50 §5.12). */
+    public static final int SHOW_PATHS_AND_REGIONS = 3;
+
+    private static final char[] NO_REGIONS = new char[0];
 
     private NavDebugPayloads() {
     }
 
-    public record SectionCells(long key, long[] cells) {
+    /**
+     * One section's cells, and — when the regions are shown — the region of each, by the cell's index; empty when they
+     * are not.
+     */
+    public record SectionCells(long key, long[] cells, char[] regions) {
+
+        public SectionCells(long key, long[] cells) {
+            this(key, cells, NO_REGIONS);
+        }
     }
 
     /** <b>"Here are these sections."</b> Each replaces what the client had for it. */
@@ -60,6 +72,10 @@ public final class NavDebugPayloads {
                     for (SectionCells section : payload.sections) {
                         buf.writeLong(section.key);
                         buf.writeLongArray(section.cells);
+                        buf.writeVarInt(section.regions.length);
+                        for (char region : section.regions) {
+                            buf.writeVarInt(region);
+                        }
                     }
                 },
                 buf -> {
@@ -72,7 +88,17 @@ public final class NavDebugPayloads {
                     List<SectionCells> sections = new ArrayList<>(count);
                     for (int i = 0; i < count; i++) {
                         long key = buf.readLong();
-                        sections.add(new SectionCells(key, buf.readLongArray(null, MAX_CELLS)));
+                        long[] cells = buf.readLongArray(null, MAX_CELLS);
+                        int regionCount = buf.readVarInt();
+                        if (regionCount != 0 && regionCount != cells.length) {
+                            throw new DecoderException("navigation debug: " + regionCount + " regions for "
+                                    + cells.length + " cells");
+                        }
+                        char[] regions = regionCount == 0 ? NO_REGIONS : new char[regionCount];
+                        for (int c = 0; c < regionCount; c++) {
+                            regions[c] = (char) buf.readVarInt();
+                        }
+                        sections.add(new SectionCells(key, cells, regions));
                     }
                     return new Sections(sections);
                 });
@@ -105,7 +131,7 @@ public final class NavDebugPayloads {
         }
     }
 
-    /** <b>"Show me"</b> — the client's F3+R: one of {@link #SHOW_NOTHING} and the two after it. */
+    /** <b>"Show me"</b> — the client's F3+R: one of {@link #SHOW_NOTHING} and the three after it. */
     public record Show(int what) implements CustomPacketPayload {
 
         public static final Type<Show> TYPE = new Type<>(
@@ -125,10 +151,11 @@ public final class NavDebugPayloads {
      * <b>"This is what you are shown"</b> — the server's answer to every change, F3+R's or a command's, so the
      * client's next F3+R goes on from where the view really is.
      *
-     * @param paths whether the paths and the search are shown
-     * @param cells how far the cells are shown; 0 when they are not
+     * @param paths   whether the paths and the search are shown
+     * @param cells   how far the cells are shown; 0 when they are not
+     * @param regions whether the cells are coloured by their region rather than their ground
      */
-    public record Showing(boolean paths, int cells) implements CustomPacketPayload {
+    public record Showing(boolean paths, int cells, boolean regions) implements CustomPacketPayload {
 
         public static final Type<Showing> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_showing"));
@@ -137,8 +164,9 @@ public final class NavDebugPayloads {
                 (buf, payload) -> {
                     buf.writeBoolean(payload.paths);
                     buf.writeVarInt(payload.cells);
+                    buf.writeBoolean(payload.regions);
                 },
-                buf -> new Showing(buf.readBoolean(), buf.readVarInt()));
+                buf -> new Showing(buf.readBoolean(), buf.readVarInt(), buf.readBoolean()));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

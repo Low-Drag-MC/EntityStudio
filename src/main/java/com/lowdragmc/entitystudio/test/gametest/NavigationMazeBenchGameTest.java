@@ -1,11 +1,14 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavPathfindingMode;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.core.navigation.NavRegionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.runtime.navigation.NavWorkers;
@@ -19,6 +22,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -36,7 +40,8 @@ import java.util.SplittableRandom;
  *   <li>open ground, near and far;</li>
  *   <li>many searches at once on the workers;</li>
  *   <li>a block changed: until its section is built again and published;</li>
- *   <li>bodies following paths: what the server's tick pays for them, against the same bodies standing.</li>
+ *   <li>bodies following paths: what the server's tick pays for them, against the same bodies standing;</li>
+ *   <li>the region graph: a goal walled in with and without it, what asking it first adds, grouping cells.</li>
  * </ul>
  *
  * <p>⚠️ What the level's navigation keeps is the level's, whosever: its percentiles are of the latest
@@ -137,6 +142,143 @@ public final class NavigationMazeBenchGameTest {
                     }
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * <b>What the region graph saves, and what it costs</b> (doc 50 §5.12): a goal walled in at the far corner of a
+     * field 127 a side, asked with and without the graph — a search that takes no partial path, one that takes one, and
+     * {@code TestPath} regular and hierarchical; a goal across the open field the same way, for what asking the graph
+     * first adds where it cannot say no; the first question after the ground is built, which works out the edges between
+     * sections; and grouping a section's cells, which every build now does.
+     */
+    @GameTest(template = "nav_maze", batch = REGIONS_BATCH, timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void reportsWhatTheRegionGraphSaves(GameTestHelper helper) {
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        long[] cold = new long[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    field(helper, 127);
+                    // walls three high round x, z 110..122; and round x 8..18, z 100..110, asked about only once the
+                    // rest has been: its sections' edges worked out by code already compiled
+                    for (int y = BASE + 1; y <= BASE + 3; y++) {
+                        for (int i = 110; i <= 122; i++) {
+                            place(helper, i, y, 110, Blocks.STONE.defaultBlockState());
+                            place(helper, i, y, 122, Blocks.STONE.defaultBlockState());
+                            place(helper, 110, y, i, Blocks.STONE.defaultBlockState());
+                            place(helper, 122, y, i, Blocks.STONE.defaultBlockState());
+                        }
+                        for (int i = 0; i <= 10; i++) {
+                            place(helper, 8 + i, y, 100, Blocks.STONE.defaultBlockState());
+                            place(helper, 8 + i, y, 110, Blocks.STONE.defaultBlockState());
+                            place(helper, 8, y, 100 + i, Blocks.STONE.defaultBlockState());
+                            place(helper, 18, y, 100 + i, Blocks.STONE.defaultBlockState());
+                        }
+                    }
+                    NavigationMazeGameTest.cover(helper, 127);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> {
+                    NavPathQuery walledIn = query(helper, new int[]{4, 4}, new int[]{116, 116});
+                    long begin = System.nanoTime();
+                    NavPathfinder.TestResult first = system.testPath(walledIn.withAllowPartialPaths(false),
+                            NavPathfindingMode.REGULAR);
+                    cold[0] = System.nanoTime() - begin;
+                    helper.assertTrue(!first.exists() && first.visited() == 0, "walled in, said at once: " + first);
+                    EntityStudio.LOGGER.info("[es] nav bench regions: the first question after the field was built,"
+                            + " the edges between its sections worked out as it went, the code not compiled yet — {} µs",
+                            format(cold[0] / 1000.0));
+                    for (boolean graph : new boolean[]{true, false}) {
+                        regionGraph().set(graph);
+                        String with = graph ? "with the region graph" : "cell by cell";
+                        Timed whole = time(system, walledIn.withAllowPartialPaths(false), 20, 50);
+                        Timed partial = time(system, walledIn, 5, 20);
+                        Timed open = time(system, query(helper, new int[]{4, 4}, new int[]{100, 40})
+                                .withAllowPartialPaths(false), 20, 50);
+                        EntityStudio.LOGGER.info("[es] nav bench regions: {} — a goal walled in 160 blocks off, no"
+                                        + " partial path: {} µs ({}); taking a partial path: {} µs ({} nodes); across"
+                                        + " open ground 104 blocks, no partial path: {} µs ({})", with,
+                                format(whole.nanos / 1000.0), whole.result.status(), format(partial.nanos / 1000.0),
+                                partial.result.path() == null ? 0 : partial.result.path().explored(),
+                                format(open.nanos / 1000.0), open.result.status());
+                        helper.assertTrue(whole.result.status() == NavPathfinder.Status.FAIL
+                                && open.result.status() == NavPathfinder.Status.SUCCESS, with + ": the same answers");
+                    }
+                    regionGraph().set(true);
+                    // the other room: its sections and the ground round it never asked about, the code warm
+                    NavPathQuery other = query(helper, new int[]{30, 104}, new int[]{13, 105})
+                            .withAllowPartialPaths(false);
+                    long otherBegin = System.nanoTime();
+                    NavPathfinder.TestResult otherFirst = system.testPath(other, NavPathfindingMode.REGULAR);
+                    long otherCold = System.nanoTime() - otherBegin;
+                    long warmBegin = System.nanoTime();
+                    for (int i = 0; i < 50; i++) {
+                        system.testPath(other, NavPathfindingMode.REGULAR);
+                    }
+                    helper.assertTrue(!otherFirst.exists() && otherFirst.visited() == 0, "the other room, said at once: "
+                            + otherFirst);
+                    EntityStudio.LOGGER.info("[es] nav bench regions: the first question into another room, the code"
+                            + " compiled, its sections' edges not yet worked out — {} µs; asked again, {} µs",
+                            format(otherCold / 1000.0), format((System.nanoTime() - warmBegin) / 50 / 1000.0));
+                    for (NavPathfindingMode mode : NavPathfindingMode.values()) {
+                        for (int[] goal : new int[][]{{116, 116}, {100, 40}}) {
+                            NavPathQuery asked = query(helper, new int[]{4, 4}, goal);
+                            for (int i = 0; i < 20; i++) {
+                                system.testPath(asked, mode);
+                            }
+                            NavPathfinder.TestResult result = null;
+                            long start = System.nanoTime();
+                            for (int i = 0; i < 50; i++) {
+                                result = system.testPath(asked, mode);
+                            }
+                            EntityStudio.LOGGER.info("[es] nav bench regions: TestPath {} to ({}, {}) — {}: {} µs, {}"
+                                            + " nodes visited", mode, goal[0], goal[1], result.exists(),
+                                    format((System.nanoTime() - start) / 50 / 1000.0), result.visited());
+                        }
+                    }
+                    // grouping cells into regions, on top of building the cells: every section over the field
+                    BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+                    List<NavSection> ground = new ArrayList<>();
+                    system.forEachSection(section -> {
+                        int sx = NavSection.keyX(section.key());
+                        int sz = NavSection.keyZ(section.key());
+                        if (!section.isEmpty() && sx >= origin.getX() >> 4 && sx <= origin.getX() + 126 >> 4
+                                && sz >= origin.getZ() >> 4 && sz <= origin.getZ() + 126 >> 4) {
+                            ground.add(section);
+                        }
+                    });
+                    NavRegionBuilder builder = new NavRegionBuilder();
+                    for (int i = 0; i < 20; i++) {
+                        ground.forEach(builder::build);
+                    }
+                    long start = System.nanoTime();
+                    int regions = 0;
+                    int cells = 0;
+                    for (int i = 0; i < 20; i++) {
+                        for (NavSection section : ground) {
+                            regions += builder.build(section).count();
+                            cells += section.size();
+                        }
+                    }
+                    long each = (System.nanoTime() - start) / Math.max(1, 20 * ground.size());
+                    EntityStudio.LOGGER.info("[es] nav bench regions: grouping a section's cells — {} sections with"
+                                    + " cells, {} cells and {} regions a section on average: {} µs a section",
+                            ground.size(), cells / Math.max(1, 20 * ground.size()),
+                            format(regions / (double) Math.max(1, 20 * ground.size())), format(each / 1000.0));
+                })
+                .thenSucceed();
+    }
+
+    private static final String REGIONS_BATCH = "navigation_bench_regions";
+
+    @SuppressWarnings("unchecked")
+    private static ModConfigSpec.BooleanValue regionGraph() {
+        return (ModConfigSpec.BooleanValue) ESServerConfig.SPEC.getValues().get("navigation.useRegionGraph");
+    }
+
+    @AfterBatch(batch = REGIONS_BATCH)
+    public static void restoreRegionGraph(ServerLevel level) {
+        regionGraph().set(true);
     }
 
     /**

@@ -22,6 +22,8 @@ import java.util.List;
 public final class NavDebugView {
 
     private static final Long2ObjectOpenHashMap<long[]> SECTIONS = new Long2ObjectOpenHashMap<>();
+    /** Each section's cells' regions, by the cell's index, while the regions are shown; none otherwise. */
+    private static final Long2ObjectOpenHashMap<char[]> REGIONS = new Long2ObjectOpenHashMap<>();
     private static List<Body> bodies = List.of();
     @Nullable
     private static NavDebugPayloads.Trace trace;
@@ -30,6 +32,7 @@ public final class NavDebugView {
     private static String traceSummary = "";
     private static boolean showingPaths;
     private static int showingCells;
+    private static boolean showingRegions;
 
     /** One body's reading, with the words over it worked out when it arrives rather than every frame. */
     public static final class Body {
@@ -75,6 +78,11 @@ public final class NavDebugView {
         context.enqueueWork(() -> {
             for (NavDebugPayloads.SectionCells section : payload.sections()) {
                 SECTIONS.put(section.key(), section.cells());
+                if (section.regions().length == section.cells().length && section.regions().length > 0) {
+                    REGIONS.put(section.key(), section.regions());
+                } else {
+                    REGIONS.remove(section.key());
+                }
             }
         });
     }
@@ -83,10 +91,12 @@ public final class NavDebugView {
         context.enqueueWork(() -> {
             if (payload.all()) {
                 SECTIONS.clear();
+                REGIONS.clear();
                 return;
             }
             for (long key : payload.keys()) {
                 SECTIONS.remove(key);
+                REGIONS.remove(key);
             }
         });
     }
@@ -120,7 +130,7 @@ public final class NavDebugView {
     }
 
     static void receive(NavDebugPayloads.Showing payload, IPayloadContext context) {
-        context.enqueueWork(() -> setShowing(payload.paths(), payload.cells()));
+        context.enqueueWork(() -> setShowing(payload.paths(), payload.cells(), payload.regions()));
     }
 
     public static boolean isEmpty() {
@@ -130,6 +140,12 @@ public final class NavDebugView {
     /** Each section's key and cells — the entry is reused from one to the next, as fastutil's fast iteration does. Client thread. */
     public static Iterable<Long2ObjectMap.Entry<long[]>> sections() {
         return Long2ObjectMaps.fastIterable(SECTIONS);
+    }
+
+    /** Section {@code key}'s cells' regions, by the cell's index — null when they were not sent. Client thread. */
+    @Nullable
+    public static char[] regions(long key) {
+        return REGIONS.get(key);
     }
 
     /** The paths being followed around the player, a body each, nearest first. Client thread. */
@@ -174,20 +190,28 @@ public final class NavDebugView {
         return showingCells;
     }
 
+    /** Whether the cells are coloured by their region (doc 50 §5.12) rather than their ground. */
+    public static boolean showingRegions() {
+        return showingRegions;
+    }
+
     /** What is being shown: what the server says, or what F3+R has just asked, ahead of the server's word. */
-    public static void setShowing(boolean paths, int cells) {
+    public static void setShowing(boolean paths, int cells, boolean regions) {
         showingPaths = paths;
         showingCells = cells;
+        showingRegions = regions;
     }
 
     /** Leaving a world, or F3+R switched off, leaves nothing drawn. */
     public static void reset() {
         SECTIONS.clear();
+        REGIONS.clear();
         bodies = List.of();
         trace = null;
         traceMaxCost = 0f;
         traceSummary = "";
         showingPaths = false;
         showingCells = 0;
+        showingRegions = false;
     }
 }

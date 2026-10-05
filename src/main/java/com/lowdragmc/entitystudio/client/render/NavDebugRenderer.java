@@ -31,7 +31,8 @@ import org.joml.Matrix4f;
  *   <li><b>the cells</b> ({@code /es nav show}, F3+R's second setting) — a filled square on each floor, coloured by its
  *       ground: green ordinary ground, blue water, orange to red the kinds that hurt, purple a door or gate; darker
  *       with less than two blocks of room above it. A yellow outline with a post for a ladder or scaffolding cell with
- *       nothing under it, a cyan one for the surface of deep water;</li>
+ *       nothing under it, a cyan one for the surface of deep water. F3+R's third setting ({@code show … regions})
+ *       colours every cell by its region instead (doc 50 §5.12) — a colour a region, none of them ground's green;</li>
  *   <li><b>the search of the body looked at</b> — a small square on every node it reached, blue for the cheapest to red
  *       for the dearest: filled when it was expanded, an outline when it was still waiting in the open list;</li>
  *   <li><b>the paths being followed</b> — a line through each path's points, coloured by how the body gets to each
@@ -118,6 +119,7 @@ public final class NavDebugRenderer {
     // ---- the cells ----
 
     private static void cellSquares(VertexConsumer quads, Matrix4f pose, Vec3 eye) {
+        boolean byRegion = NavDebugView.showingRegions();
         for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
             long key = section.getLongKey();
             int bx = NavSection.keyX(key) << 4;
@@ -126,14 +128,18 @@ public final class NavDebugRenderer {
             if (!near(eye, bx + 8, by + 8, bz + 8, DRAW_DISTANCE + 14)) {
                 continue;
             }
-            for (long cell : section.getValue()) {
-                if (NavCell.has(cell, NavCell.NO_FLOOR)) {
+            // by region: every cell a square, a rung and the surface of deep water too — each is in a region
+            char[] regions = byRegion ? NavDebugView.regions(key) : null;
+            long[] cells = section.getValue();
+            for (int i = 0; i < cells.length; i++) {
+                long cell = cells[i];
+                if (regions == null && NavCell.has(cell, NavCell.NO_FLOOR)) {
                     continue;
                 }
                 float x = (float) (bx + NavCell.x(cell) - eye.x);
                 float y = (float) (by + NavCell.y(cell) + NavCell.floor(cell) / 16.0 + LIFT - eye.y);
                 float z = (float) (bz + NavCell.z(cell) - eye.z);
-                int argb = colour(cell);
+                int argb = regions != null ? regionColour(key, regions[i]) : colour(cell);
                 quads.addVertex(pose, x + INSET, y, z + INSET).setColor(argb);
                 quads.addVertex(pose, x + INSET, y, z + 1 - INSET).setColor(argb);
                 quads.addVertex(pose, x + 1 - INSET, y, z + 1 - INSET).setColor(argb);
@@ -404,6 +410,22 @@ public final class NavDebugRenderer {
         double dy = y - eye.y;
         double dz = z - eye.z;
         return dx * dx + dy * dy + dz * dz <= distance * distance;
+    }
+
+    /**
+     * Regions' colours: told apart from each other, none of them ordinary ground's green — a square in region view is
+     * never mistaken for one in ground view — and none near white, which a path's lines are.
+     */
+    private static final int[] REGION_COLOURS = {0xE04040, 0xE08030, 0xE0D040, 0x40C0E0, 0x4060E0, 0x9050E0,
+            0xE040C0, 0xF0A0A0, 0xA0A0F0, 0xC08050, 0xB06030, 0x60A0A0};
+
+    /** Region {@code region} of section {@code key}'s colour: the same every frame, most likely not its neighbours'. */
+    static int regionColour(long key, int region) {
+        long mixed = (key * 0x9E3779B97F4A7C15L) ^ (region * 0xC2B2AE3D27D4EB4FL);
+        mixed ^= mixed >>> 31;
+        mixed *= 0xBF58476D1CE4E5B9L;
+        mixed ^= mixed >>> 29;
+        return 0x90000000 | REGION_COLOURS[(int) Math.floorMod(mixed, (long) REGION_COLOURS.length)];
     }
 
     /** The square's colour: what the ground is, a door over that, darker with little room above. */

@@ -45,9 +45,11 @@ public final class NavSection {
      * null when no cell has an add-on's ({@link #opening}), which is nearly always.
      */
     private final byte[] openings;
+    /** Its cells grouped, for the region graph (doc 50 §5.12). */
+    private final NavRegions regions;
 
     NavSection(int x, int y, int z, long version, int generation, NavEntryProfiles profiles, long[] cells,
-               char[] columns, int[] hazards, byte[] openings) {
+               char[] columns, int[] hazards, byte[] openings, NavRegions regions) {
         this.x = x;
         this.y = y;
         this.z = z;
@@ -58,12 +60,23 @@ public final class NavSection {
         this.columns = columns;
         this.hazards = hazards;
         this.openings = openings;
+        this.regions = regions;
     }
 
     /** A section nothing can stand in — air over air, stone in stone, or nothing at all past the world's height. */
     public static NavSection empty(int x, int y, int z, long version, int generation) {
         return new NavSection(x, y, z, version, generation, NavEntryProfiles.flatOnly(), NO_CELLS, NO_COLUMNS, null,
-                null);
+                null, NavRegions.EMPTY);
+    }
+
+    /** The same section, its cells grouped into {@code regions}. */
+    NavSection withRegions(NavRegions regions) {
+        return new NavSection(x, y, z, version, generation, profiles, cells, columns, hazards, openings, regions);
+    }
+
+    /** Its cells grouped into regions — the first level of the region graph (doc 50 §5.12). */
+    public NavRegions regions() {
+        return regions;
     }
 
     /** The entry profile table its cells' profiles index ({@link NavCell#profile}). */
@@ -159,7 +172,7 @@ public final class NavSection {
         if (openings != null) {
             bytes += 16 + openings.length;
         }
-        return bytes;
+        return bytes + regions.memoryBytes();
     }
 
     /** Minecraft's {@code SectionPos.asLong}. */
