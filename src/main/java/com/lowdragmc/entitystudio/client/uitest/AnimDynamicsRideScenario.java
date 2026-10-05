@@ -79,11 +79,15 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static final String ADD_AT = "es.physride.add_at";
     private static final String SIMULATED_TIP = "es.physride.simulated_tip";
     private static final String FRAMES_AT = "es.physride.frames_at";
+    private static final String APART = "es.physride.apart";
+    private static final String BONE = "es.physride.bone";
     private static final String PREVIEW_STATE = "es.physride.preview_state";
 
     private static final float TICK_SECONDS = 0.05f;
     /** How many ticks each measured stretch lasts. */
     private static final int TICKS = 40;
+    /** How many times the walking tail is held against the animated one. */
+    private static final int LOOKS = 3;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -378,29 +382,46 @@ public class AnimDynamicsRideScenario implements UIScenario {
             // pose the renderer skins from, against the animation's own — read by switching the
             // node off for two frames, which is the one clean way to see the animated pose alone
             // while the walk cycle keeps running.
-            g.step("note where the simulated tail is, then drive TailAlpha to 0", ctx -> {
-                ctx.put(SIMULATED_TIP, tipPosition(ctx));
-                AnimDynamicsSim sim = sim(ctx);
-                ctx.put(FRAMES_AT, sim == null ? 0 : sim.framesMeasured());
-                setAlpha(ctx, 0f);
-            });
-            g.timeoutMs(20_000).waitUntil("two frames later", ctx -> {
-                AnimDynamicsSim sim = sim(ctx);
-                Integer at = ctx.get(FRAMES_AT);
-                return sim != null && at != null && sim.framesMeasured() >= at + 2;
-            });
+            // ⚠️⚠️ Several looks, the furthest counted: the tail swings about the animated pose as the fox
+            // walks, so one look can land where the swing crosses it — 0.067 against a bone's sixth of 0.072
+            // in one sweep, 0.18 and 0.30 in other runs (2026-10-05). A tail that has lost its physics is on
+            // the animated pose at every look
+            g.step("nothing looked at yet", ctx -> ctx.put(APART, new ArrayList<Float>()));
+            for (int look = 1; look <= LOOKS; look++) {
+                g.step("note where the simulated tail is, then drive TailAlpha to 0 (" + look + ")", ctx -> {
+                    ctx.put(SIMULATED_TIP, tipPosition(ctx));
+                    AnimDynamicsSim sim = sim(ctx);
+                    ctx.put(FRAMES_AT, sim == null ? 0 : sim.framesMeasured());
+                    setAlpha(ctx, 0f);
+                });
+                waitFrames(g, "two frames later", 2);
+                g.step("how far apart they were, and back to 1", ctx -> {
+                    Vector3f simulated = ctx.get(SIMULATED_TIP);
+                    Vector3f animated = tipPosition(ctx);
+                    ctx.<List<Float>>get(APART).add(simulated == null || animated == null
+                            ? Float.NaN : simulated.distance(animated));
+                    // a bone as the animation has it, which is what the tip was measured against
+                    ctx.put(BONE, boneLength(ctx));
+                    AnimDynamicsSim sim = sim(ctx);
+                    ctx.put(FRAMES_AT, sim == null ? 0 : sim.framesMeasured());
+                    setAlpha(ctx, 1f);
+                });
+                // swinging again before the next look: the simulation stood still while the node was off
+                waitFrames(g, "the tail simulated again", 10);
+            }
             g.check("the simulation was moving the tail while the fox walked", ctx -> {
-                Vector3f simulated = ctx.get(SIMULATED_TIP);
-                Vector3f animated = tipPosition(ctx);
-                float bone = boneLength(ctx);
-                if (simulated == null || animated == null || !(bone > 0f)) {
-                    return false;
-                }
-                float apart = simulated.distance(animated);
+                List<Float> apart = ctx.get(APART);
+                float bone = ctx.get(BONE);
                 ctx.log("while walking, the simulated tail tip was " + apart + " from the animated one; a bone is " + bone);
-                return apart > bone / 6f;
+                float furthest = 0f;
+                for (float each : apart) {
+                    if (!(each >= 0f)) {
+                        return false;
+                    }
+                    furthest = Math.max(furthest, each);
+                }
+                return apart.size() == LOOKS && bone > 0f && furthest > bone / 6f;
             });
-            g.step("and back to 1", ctx -> setAlpha(ctx, 1f));
         });
 
         s.group("turning while walking", g -> {
@@ -616,6 +637,15 @@ public class AnimDynamicsRideScenario implements UIScenario {
     private static AnimDynamicsSim sim(@Nullable AnimationBlueprintComponent graph) {
         AnimDynamicsNode node = node(graph);
         return node == null ? null : node.sim(graph.instance());
+    }
+
+    /** Until the simulation has measured {@code frames} more frames since the one {@link #FRAMES_AT} noted. */
+    private static void waitFrames(ScenarioBuilder g, String label, int frames) {
+        g.timeoutMs(20_000).waitUntil(label, ctx -> {
+            AnimDynamicsSim sim = sim(ctx);
+            Integer at = ctx.get(FRAMES_AT);
+            return sim != null && at != null && sim.framesMeasured() >= at + frames;
+        });
     }
 
     @Nullable
