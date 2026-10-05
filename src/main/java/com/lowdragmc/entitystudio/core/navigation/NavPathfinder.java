@@ -485,49 +485,62 @@ public final class NavPathfinder {
                                     double y, double z, double extentXZ, double extentY) {
         try {
             begin(source, agent, filter);
-            double half = agent.footprint() / 2.0;
-            int reach = (int) Math.ceil(extentXZ) + 1;
-            int cornerX = (int) Math.floor(x - half + 0.5);
-            int cornerZ = (int) Math.floor(z - half + 0.5);
-            int top = (int) Math.floor((y + extentY) * 16);
-            int bottom = (int) Math.ceil((y - extentY) * 16);
-            int best = NONE;
-            int bestStand = 0;
-            double bestDistance = Double.MAX_VALUE;
-            for (int gz = cornerZ - reach; gz <= cornerZ + reach; gz++) {
-                for (int gx = cornerX - reach; gx <= cornerX + reach; gx++) {
-                    double dx = gx + half - x;
-                    double dz = gz + half - z;
-                    if (Math.abs(dx) > extentXZ + half || Math.abs(dz) > extentXZ + half) {
-                        continue;
-                    }
-                    column(gx, gz, top, bottom);
-                    for (int c = 0; c < colCount; c++) {
-                        int node = colNode[c];
-                        if (!usableHere(node)) {
-                            continue;
-                        }
-                        int standing = floorOf(node);
-                        if (agent.footprint() > 1) {
-                            if (!toFoot.evaluate(this, gx, gz, standing, agent.step16(), agent.step16())) {
-                                continue;
-                            }
-                            standing = toFoot.top;
-                        }
-                        double dy = standing / 16.0 - y;
-                        double distance = dx * dx + dy * dy + dz * dz;
-                        if (distance < bestDistance) {
-                            bestDistance = distance;
-                            best = node;
-                            bestStand = standing;
-                        }
-                    }
-                }
-            }
-            return best == NONE ? null : locationOf(best, bestStand);
+            int best = nearest(x, y, z, extentXZ, extentY);
+            return best == NONE ? null : locationOf(best, nearestStand);
         } finally {
             finish();
         }
+    }
+
+    /** Where the body stands on what {@link #nearest} found, sixteenths. */
+    private int nearestStand;
+
+    /**
+     * {@link #projectPoint}'s search, on a search already begun: the node nearest the point within the extent, or
+     * {@link #NONE}; {@link #nearestStand} where a body stands on it.
+     */
+    private int nearest(double x, double y, double z, double extentXZ, double extentY) {
+        double half = agent.footprint() / 2.0;
+        int reach = (int) Math.ceil(extentXZ) + 1;
+        int cornerX = (int) Math.floor(x - half + 0.5);
+        int cornerZ = (int) Math.floor(z - half + 0.5);
+        int top = (int) Math.floor((y + extentY) * 16);
+        int bottom = (int) Math.ceil((y - extentY) * 16);
+        int best = NONE;
+        int bestStand = 0;
+        double bestDistance = Double.MAX_VALUE;
+        for (int gz = cornerZ - reach; gz <= cornerZ + reach; gz++) {
+            for (int gx = cornerX - reach; gx <= cornerX + reach; gx++) {
+                double dx = gx + half - x;
+                double dz = gz + half - z;
+                if (Math.abs(dx) > extentXZ + half || Math.abs(dz) > extentXZ + half) {
+                    continue;
+                }
+                column(gx, gz, top, bottom);
+                for (int c = 0; c < colCount; c++) {
+                    int node = colNode[c];
+                    if (!usableHere(node)) {
+                        continue;
+                    }
+                    int standing = floorOf(node);
+                    if (agent.footprint() > 1) {
+                        if (!toFoot.evaluate(this, gx, gz, standing, agent.step16(), agent.step16())) {
+                            continue;
+                        }
+                        standing = toFoot.top;
+                    }
+                    double dy = standing / 16.0 - y;
+                    double distance = dx * dx + dy * dy + dz * dz;
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = node;
+                        bestStand = standing;
+                    }
+                }
+            }
+        }
+        nearestStand = bestStand;
+        return best;
     }
 
     /**
@@ -938,8 +951,22 @@ public final class NavPathfinder {
         if (colCount > 0) {
             return colNode[0];
         }
-        return colUnknown ? UNKNOWN : NONE;
+        if (colUnknown) {
+            return UNKNOWN;
+        }
+        // nothing under the point itself: the nearest place within Unreal's query extent, as its search puts both ends
+        // on the mesh (findNearestPoly with DefaultQueryExtent) — a body standing past a ledge's edge, held up by the
+        // ledge, or a goal there, is the ledge's; looked for under the point alone, it was nowhere, and a body
+        // following somebody gave up the moment they stood at an edge (G3c obstacle course)
+        return nearest(x, y, z, QUERY_EXTENT_XZ, QUERY_EXTENT_Y);
     }
+
+    /**
+     * Unreal's {@code DefaultQueryExtent} (50, 50, 250 cm, {@code NavigationTypes.h:17-18}): how far across, and up or
+     * down, the place nearest a search's end is looked for when there is none under it.
+     */
+    static final double QUERY_EXTENT_XZ = 0.5;
+    static final double QUERY_EXTENT_Y = 2.5;
 
     /** Where a body standing in {@code node} stands: its floor, or for a big body the highest under it. */
     private int standAt(int node) {

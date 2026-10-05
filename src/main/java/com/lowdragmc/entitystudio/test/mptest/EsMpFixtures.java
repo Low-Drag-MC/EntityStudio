@@ -84,6 +84,77 @@ public final class EsMpFixtures {
         writeTags();
         writeNested();
         writeAbilityNet();
+        writeNavFollower();
+    }
+
+    // ---- a body that follows somebody over the obstacle course (doc 50 §5.11) ----
+
+    /**
+     * A follower — a mover, an AI controller, path following, a nav mover that opens doors — and the script
+     * {@code MpNavCourseScenario} sends it after the driver with: {@link #navFollowerScript}.
+     */
+    public static final ResourceLocation NAV_FOLLOWER = PrefabLoader.defaultId("mp_nav_follower");
+
+    /** The follower's script, at the same path on every side, as {@link #roleScriptFile} is. */
+    private static java.io.File navFollowerScriptFile() {
+        return new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpNavFollowerScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+    }
+
+    private static void writeNavFollower() {
+        java.io.File file = navFollowerScriptFile();
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file, navFollowerScript())) {
+            throw new IllegalStateException("could not write the follower's script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject root = new ESObject("NavFollower");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent());
+        root.addComponent(new com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent());
+        var navMover = new com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent();
+        navMover.setCapability(com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_DOORS, true);
+        root.addComponent(navMover);
+        var script = new com.lowdragmc.entitystudio.runtime.script.ScriptComponent();
+        script.setScriptRef(ref);
+        root.addComponent(script);
+        if (!PrefabLoader.write(NAV_FOLLOWER, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + NAV_FOLLOWER);
+        }
+    }
+
+    /**
+     * {@code follow(leader) → AI MoveTo(Target Actor = leader) → then = "then"; On Success → success; On Fail →
+     * fail}. Called on the server's copy, a move is made and its end heard; on a client's, the node is the server's
+     * alone — skipped, only Then (G3c review H1).
+     */
+    private static net.minecraft.nbt.CompoundTag navFollowerScript() {
+        var graph = new com.lowdragmc.entitystudio.runtime.script.EsScriptGraph();
+        var model = graph.graphModel;
+        var follow = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CustomScriptEvent.class,
+                new org.joml.Vector2f(0, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(follow, "name", "follow");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption(follow,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.OPTION,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.write(java.util.List.of(
+                        new com.lowdragmc.entitystudio.runtime.script.EventParams.Param("leader",
+                                com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers.fromType(
+                                        net.minecraft.world.entity.Entity.class)))));
+        var move = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction(model,
+                com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.class, "aiMoveTo", new org.joml.Vector2f(300, 0));
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, follow,
+                com.lowdragmc.entitystudio.runtime.script.EventParams.portId(0), move, "targetActor");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, follow, "next", move, "trigger");
+        var then = setVar(model, "then", literal(model, "then", 500, 150), "out", 700, 0);
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, move, "next", then, "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, move, "onSuccess",
+                setVar(model, "success", move, "movementResult", 700, 200), "trigger");
+        com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire(model, move, "onFail",
+                setVar(model, "fail", move, "movementResult", 700, 400), "trigger");
+        return model.serializeNBT(com.lowdragmc.lowdraglib2.Platform.getFrozenRegistry());
     }
 
     // ---- an ability system whose abilities run on both sides (doc 41 §17.10) ----

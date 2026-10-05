@@ -4144,6 +4144,15 @@ public abstract class MovementComponent extends ESComponent
         offsetX = dx;
         offsetY = dy;
         offsetZ = dz;
+        // ⚠️ the offset the frame lerps FROM moves with it: the drawn body is
+        // lerp(p, old, now) + lerp(p, prevOffset, offset), and the old position is about to become
+        // this one — so what it was drawn lerping from goes into prevOffset. Without this, a correction
+        // taken between ticks (a packet lands before the frame's tick, most frames at a high frame
+        // rate) moved the drawn body by (1 − p)·(here − old) in one frame: the rest of the tick's
+        // motion at once, even when the correction itself was nothing (G3c obstacle course review H1)
+        prevOffsetX += entity.xo - entity.getX();
+        prevOffsetY += entity.yo - entity.getY();
+        prevOffsetZ += entity.zo - entity.getZ();
         // and stop the renderer interpolating across the move as well. It lerps from the position
         // captured at the start of this tick to wherever the body is now, which spans the whole
         // correction — so without this the drawn body travels the jump AND carries the offset that

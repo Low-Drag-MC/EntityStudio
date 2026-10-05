@@ -548,6 +548,26 @@ class NavPathfinderTest {
         assertEquals(3328, spare.path().explored(), "the first search's, all of the ground it could reach");
     }
 
+    /**
+     * <b>An end just past a ledge's edge is the ledge's</b>, a start there too — Unreal puts both ends of a search on
+     * the mesh within its query extent ({@code findNearestPoly}, {@code DefaultQueryExtent} 50, 50, 250): a body held up
+     * by a ledge's edge, its middle over a three-block drop (G3c obstacle course: a body following somebody who stood
+     * there gave up). Nothing within the extent is still nothing.
+     */
+    @Test
+    void anEndJustPastALedgesEdgeIsTheLedges() {
+        // a ledge three blocks over the ground, x 5..12, its top at 4; past its east edge the ground is at 1
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 12, 3, 40, STONE);
+        NavPathfinder.Result to = find(world, WALKER, 8.5, 4.0, 0.5, 13.05, 4.0, 0.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, to.status(), "the goal is the ledge's edge");
+        NavPath path = to.path();
+        assertEquals(4.0, path.y(path.size() - 1), 1.0E-9, "on the ledge, not the ground below");
+        NavPathfinder.Result from = find(world, WALKER, 13.05, 4.0, 0.5, 8.5, 4.0, 0.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, from.status(), "and a body standing there finds its way back");
+        // three over the ground and more than half a block from the ledge: nothing within the extent
+        assertEquals(NavPathfinder.Status.NO_END, find(world, WALKER, 8.5, 4.0, 0.5, 14.5, 4.0, 0.5).status());
+    }
+
     @Test
     void aGoalOverBuiltGroundWithNoFloorIsStillNoEnd() {
         // built out to x = 63, the stone ends at x = 40: known to have no floor — Unreal's NO_END, as ever
