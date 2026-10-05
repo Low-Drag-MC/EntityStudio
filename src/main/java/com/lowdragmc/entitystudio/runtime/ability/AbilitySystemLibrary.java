@@ -1,13 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -47,6 +51,92 @@ public final class AbilitySystemLibrary {
     @ScriptCallable(pure = true)
     public static AbilitySystemComponent getAbilitySystemComponent(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
         return AbilitySystems.of(actor);
+    }
+
+    // ---- a grant's ability (doc 33 §35.35 E) ----
+
+    /**
+     * What Get Gameplay Ability From Spec Handle hands over — Unreal's return value and its {@code bIsInstance}.
+     *
+     * @param ability    the grant's ability: its one instance, or what stands for its class
+     * @param isInstance whether it is an Instanced Per Actor grant's instance rather than what stands for its class
+     */
+    @ScriptStruct
+    @ScriptClass(category = "es_abilities")
+    public record AbilityFromSpecHandle(@ScriptProperty @Nullable AbilityActivation ability,
+                                        @ScriptProperty boolean isInstance) {
+    }
+
+    /**
+     * A grant's ability — Unreal's {@code GetGameplayAbilityFromSpecHandle} ({@code AbilitySystemBlueprintLibrary.cpp:1490-1523}):
+     * an Instanced Per Actor grant's one instance, with Is Instance true; otherwise what stands for its class — Unreal's
+     * class default object, here the instance the grant keeps for questions, which never runs — with Is Instance false.
+     * Nothing, said once, for no ability system or a grant it has not got.
+     *
+     * @param abilitySystem     whose grant
+     * @param abilitySpecHandle the grant — the handle Give Ability handed back
+     */
+    @ScriptCallable(pure = true)
+    @ScriptPin(split = true)
+    public static AbilityFromSpecHandle getGameplayAbilityFromSpecHandle(@Nullable AbilitySystemComponent abilitySystem,
+                                                                         int abilitySpecHandle) {
+        if (abilitySystem == null) {
+            WarnOnce.warn("ability-from-spec-handle-no-system",
+                    "Get Gameplay Ability From Spec Handle was given no Ability System component");
+            return new AbilityFromSpecHandle(null, false);
+        }
+        if (abilitySystem.ability(abilitySpecHandle) == null) {
+            WarnOnce.warn("ability-from-spec-handle-no-grant",
+                    "Get Gameplay Ability From Spec Handle was given a handle its Ability System component has no grant under");
+            return new AbilityFromSpecHandle(null, false);
+        }
+        AbilityActivation primary = abilitySystem.primaryInstance(abilitySpecHandle);
+        return primary != null ? new AbilityFromSpecHandle(primary, true)
+                : new AbilityFromSpecHandle(abilitySystem.defaultInstance(abilitySpecHandle), false);
+    }
+
+    /**
+     * Whether an ability is running — Unreal's {@code IsGameplayAbilityActive}, "Is Active"
+     * ({@code AbilitySystemBlueprintLibrary.cpp:1525-1539}): from its start through its own end — its On End, and who
+     * hears it end, still see it active, as Unreal's {@code IsActive} does ({@code GameplayAbility.cpp:210-226, 819-849}).
+     * Unwired, the ability whose graph asks. What stands for an ability's class — Get Gameplay Ability From Spec Handle's
+     * with Is Instance false — never runs: asking it is said once and answered no, as Unreal's is.
+     *
+     * @param gameplayAbility the ability
+     */
+    @ScriptCallable(pure = true, displayName = "Is Active")
+    public static boolean isGameplayAbilityActive(@ScriptPin(defaultToSelf = true) @Nullable AbilityActivation gameplayAbility) {
+        if (gameplayAbility == null) {
+            WarnOnce.warn("is-gameplay-ability-active-none", "Is Active was given no ability");
+            return false;
+        }
+        if (gameplayAbility.system().isDefaultInstance(gameplayAbility)) {
+            WarnOnce.warn("is-gameplay-ability-active-default", "Is Active was given what stands for an ability's class "
+                    + "- Get Gameplay Ability From Spec Handle with Is Instance false - which never runs");
+            return false;
+        }
+        return gameplayAbility.isActive();
+    }
+
+    /**
+     * Whether a body has been given any ability carrying an asset tag — Unreal's {@code HasAnyAbilitiesWithAssetTag}
+     * ({@code AbilitySystemBlueprintLibrary.cpp:1589-1601}): of the abilities' own asset tags, the tag or one under it.
+     *
+     * @param abilitySystemComponent whose grants
+     * @param assetTag               the tag
+     */
+    @ScriptCallable(pure = true)
+    public static boolean hasAnyAbilitiesWithAssetTag(@Nullable AbilitySystemComponent abilitySystemComponent,
+                                                      @Nullable GameplayTag assetTag) {
+        if (abilitySystemComponent == null) {
+            return false;
+        }
+        for (AbilitySpec spec : abilitySystemComponent.abilities()) {
+            if (spec.def().settings().assetTags().hasTag(assetTag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

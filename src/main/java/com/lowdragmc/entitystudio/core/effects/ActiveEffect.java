@@ -167,6 +167,43 @@ public final class ActiveEffect {
         this.replicatedContext = bytes;
     }
 
+    /**
+     * The grants this effect made — Unreal's {@code FActiveGameplayEffect::GrantedAbilityHandles}
+     * ({@code GameplayEffect.h:1425-1427}): replicated with it, so a client's copy says which effect granted an ability
+     * as the authority's does ({@code FindActiveGameplayEffectHandle}, {@code AbilitySystemComponent.cpp:1401-1423}).
+     */
+    private java.util.List<Integer> grantedAbilityHandles = java.util.List.of();
+
+    public java.util.List<Integer> grantedAbilityHandles() {
+        return grantedAbilityHandles;
+    }
+
+    /**
+     * One more grant this effect made — Unreal's {@code AddUnique} as the grant is given
+     * ({@code AbilitySystemComponent_Abilities.cpp:560-572}).
+     */
+    public void addGrantedAbilityHandle(int handle) {
+        if (!grantedAbilityHandles.contains(handle)) {
+            java.util.List<Integer> more = new java.util.ArrayList<>(grantedAbilityHandles);
+            more.add(handle);
+            grantedAbilityHandles = java.util.List.copyOf(more);
+        }
+    }
+
+    /** A grant this effect made is gone — Unreal's {@code Remove} in {@code OnRemoveAbility} ({@code :721-735}). */
+    public void removeGrantedAbilityHandle(int handle) {
+        if (grantedAbilityHandles.contains(handle)) {
+            java.util.List<Integer> fewer = new java.util.ArrayList<>(grantedAbilityHandles);
+            fewer.remove(Integer.valueOf(handle));
+            grantedAbilityHandles = java.util.List.copyOf(fewer);
+        }
+    }
+
+    /** A client's copy's, as the authority last sent them. */
+    public void setGrantedAbilityHandles(@Nullable java.util.List<Integer> handles) {
+        grantedAbilityHandles = handles == null ? java.util.List.of() : java.util.List.copyOf(handles);
+    }
+
     public EffectDef def() {
         return spec.def();
     }

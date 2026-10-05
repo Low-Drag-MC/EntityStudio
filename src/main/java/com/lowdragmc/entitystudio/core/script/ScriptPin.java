@@ -41,7 +41,8 @@ public @interface ScriptPin {
 
     /**
      * Left unwired, the script's own object — Unreal's {@code DefaultToSelf}. For a parameter that takes
-     * an object of the tree (the script's owner) or an entity (the body the script runs on).
+     * an object of the tree (the script's owner), an entity (the body the script runs on), or what the run is — the
+     * ability whose graph it is, Unreal's self in an ability Blueprint.
      */
     boolean defaultToSelf() default false;
 

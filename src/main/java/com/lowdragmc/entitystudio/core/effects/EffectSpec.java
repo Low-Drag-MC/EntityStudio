@@ -157,7 +157,19 @@ public final class EffectSpec {
      * already on a body is made of. The source's attributes are shared, as the snapshot never changes.
      */
     public EffectSpec copy() {
-        EffectSpec copy = new EffectSpec(def, level, context, sourceSnapshot, liveSource);
+        return copyWithContext(context);
+    }
+
+    /**
+     * The same, saying it came from {@code newContext} — Unreal's {@code FGameplayEffectSpec(Other, InEffectContext)}
+     * ({@code GameplayEffect.cpp:1565-1569}), which target data makes one of for each body it puts a spec on
+     * ({@code GameplayAbilityTargetTypes.cpp:51-52}). Nothing is captured again: the source's tags and attributes are
+     * still the ones this spec took, as Unreal's are unless {@code AbilitySystem.Fix.RecalcuateTargetDataSourceOnApply}
+     * is set (off by default, {@code :15}).
+     */
+    public EffectSpec copyWithContext(@Nullable EffectContext newContext) {
+        EffectSpec copy = new EffectSpec(def, level, newContext == null ? EffectContext.NONE : newContext,
+                sourceSnapshot, liveSource);
         copy.setByCaller.putAll(setByCaller);
         copy.library = library;
         copy.calculations = calculations;

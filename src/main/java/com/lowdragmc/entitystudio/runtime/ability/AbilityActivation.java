@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
@@ -301,6 +302,25 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         blockingOtherAbilities = true;
         blocksCounted = false;
         toldActivated = false;
+        active = true;
+    }
+
+    /**
+     * Unreal's {@code IsActive} ({@code GameplayAbility.cpp:210-226}) — see {@link #isActive}. Set as a run begins
+     * ({@code bIsActive = true}, {@code :963-968}), and still set through its own end: a Per Actor instance's until its end
+     * entries and who waits on its end have run ({@code bIsActive = false} comes after {@code K2_OnEndAbility} and the
+     * ended broadcasts, {@code :819-849}); a Per Execution one's until the ability system lets go of it, Unreal's
+     * {@code MarkAsGarbage} in {@code NotifyAbilityEnded} ({@code AbilitySystemComponent_Abilities.cpp:1282}).
+     */
+    private boolean active;
+
+    /**
+     * Whether a run of this instance is under way — Unreal's {@code IsActive}, what {@code Is Active} answers: from its
+     * begin through its own end entries and who hears it end. ⚠️ Not {@link #hasEnded}, which is already true while it
+     * ends.
+     */
+    public boolean isActive() {
+        return active;
     }
 
     // ---- whether it may be cancelled, whether it blocks (doc 33 §35.28 D) ----
@@ -485,10 +505,17 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         starting = false;
         clearWaits();
         tellEnded(true, false);
+        boolean perActor = spec.def().settings().net().instancedPerActor();
+        if (perActor) {
+            active = false;
+        }
         sweepRest();
         system.replicateEndOrCancelAbility(this, false);
         event = null;
         system.onActivationEnded(this);
+        if (!perActor) {
+            active = false;
+        }
     }
 
     public AbilitySpec spec() {
@@ -648,7 +675,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return remoteInstanceEnded;
     }
 
-    /** Whether this is the server's run — Unreal's {@code K2_HasAuthority}, which reads the activation mode. */
+    /**
+     * Whether this is the server's run — Unreal's {@code K2_HasAuthority} ({@code GameplayAbility.cpp:1989-1997}), which
+     * reads the activation mode, not the side: a client's run is never one, predicted or confirmed. A graph asks it with
+     * the {@code Has Authority} branch node, as Unreal's is one.
+     */
     public boolean hasAuthority() {
         return mode == ActivationMode.AUTHORITY;
     }
@@ -836,6 +867,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // its waits, then who waits on its end, then the rest — Unreal's order (GameplayAbility.cpp:828-860)
         clearWaits();
         tellEnded(!cancelled && replicate, cancelled);
+        // Unreal's bIsActive = false, after the ended broadcasts (:845-849); a Per Execution instance stays valid until
+        // the ability system lets go of it, below
+        boolean perActor = spec.def().settings().net().instancedPerActor();
+        if (perActor) {
+            active = false;
+        }
         sweepRest();
         if (!cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, false);
@@ -846,6 +883,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         // ⚠️ Last, not first: the grant is only ready again once the end entries have run, or an
         // On End that presses the same key would re-activate into the middle of its own teardown.
         system.onActivationEnded(this);
+        // ⚠️ Not for a Per Actor instance: its next run may have begun in there
+        if (!perActor) {
+            active = false;
+        }
         return true;
     }
 
@@ -1364,17 +1405,15 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                                                      @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
                                                      @ScriptPin(defaultValue = "1") int stacks) {
         List<Integer> handles = new ArrayList<>(2);
-        if (gameplayEffectClass == null || gameplayEffectClass.isEmpty()) {
+        EffectDef effect = effectNamed(gameplayEffectClass, "Apply Gameplay Effect To Target");
+        // Unreal's ApplyGameplayEffectToTarget (GameplayAbility.cpp:2081-2121): no spec is made — and so no Edit Spec
+        // Values asked — for an application that could not go on
+        if (effect == null || targetData == null || targetData.isEmpty() || !system.mayApplyToTargets()) {
             return handles;
         }
-        EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, system, gameplayEffectClass);
-        if (effect == null) {
-            ESRpc.warnOnce("apply-to-target-missing:" + gameplayEffectClass,
-                    "Apply Gameplay Effect To Target found no effect at '{}'", gameplayEffectClass);
-            return handles;
-        }
-        system.applyEffectToTargets(targetData, effect, gameplayEffectLevel, stacks,
-                system.scriptEffectContext(context), handles);
+        EffectSpec spec = makeOutgoingGameplayEffectSpec(effect, gameplayEffectLevel, system.scriptEffectContext(context))
+                .withStacks(stacks);
+        system.applySpecToTargets(targetData, spec, handles);
         return handles;
     }
 
@@ -1391,12 +1430,21 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                                           @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
                                           @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
                                           @ScriptPin(defaultValue = "1") int stacks) {
-        return system.applyGameplayEffectToSelf(context, gameplayEffectClass, gameplayEffectLevel, stacks);
+        EffectDef effect = effectNamed(gameplayEffectClass, "Apply Gameplay Effect To Owner");
+        // Unreal's ApplyGameplayEffectToOwner (GameplayAbility.cpp:2040-2054): no spec is made — and so no Edit Spec
+        // Values asked — for an application that could not go on
+        if (effect == null || !system.mayApplyFromScript(context, "Apply Gameplay Effect To Owner")) {
+            return -1;
+        }
+        EffectSpec spec = makeOutgoingGameplayEffectSpec(effect, gameplayEffectLevel, system.scriptEffectContext(context))
+                .withStacks(stacks);
+        return system.applyGameplayEffectSpecToSelf(context, spec);
     }
 
     /**
      * A spec of an effect from this ability, to be filled in before it is applied — Unreal's
-     * {@code MakeOutgoingGameplayEffectSpec}: its context names this ability and its level.
+     * {@code MakeOutgoingGameplayEffectSpec}: its context names this ability and its level, and this ability's own
+     * {@code Edit Spec Values} has been through it.
      *
      * @param gameplayEffectClass the effect
      * @param level               the effect's level
@@ -1408,7 +1456,83 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                                                      @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID)
                                                      String gameplayEffectClass,
                                                      @ScriptPin(defaultValue = "1") int level) {
-        return system.makeOutgoingSpecFromScript(context, gameplayEffectClass, level);
+        EffectDef effect = effectNamed(gameplayEffectClass, "Make Outgoing Spec");
+        return effect == null ? null : makeOutgoingGameplayEffectSpec(effect, level, system.scriptEffectContext(context));
+    }
+
+    /** The effect a graph names, through this body's library; nothing — said once — when the library has none. */
+    @Nullable
+    private EffectDef effectNamed(@Nullable String ref, String what) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        EffectDef effect = GameplayAssets.get(ESAssetKinds.EFFECT, system, ref);
+        if (effect == null) {
+            ESRpc.warnOnce("ability-effect-missing:" + ref, "{} names '{}', which is not an effect in the library",
+                    what, ref);
+        }
+        return effect;
+    }
+
+    /**
+     * Where an effect this ability makes comes from — Unreal's {@code MakeEffectContext}
+     * ({@code GameplayAbility.cpp:1907-1928}): this body as instigator and causer, this ability and its level.
+     */
+    public EffectContext makeEffectContext() {
+        Entity body = system.hostEntity();
+        return EffectContext.from(body, body).withAbility(spec.def().id(), level());
+    }
+
+    /**
+     * <b>A spec of an effect from this ability</b> — Unreal's {@code MakeOutgoingGameplayEffectSpec}
+     * ({@code GameplayAbility.cpp:1349-1379}): the ability system's spec ({@link AbilitySystemComponent#makeOutgoingSpec}),
+     * then this ability's own {@code Edit Spec Values} ({@code :1376}). Every effect the ability makes passes here — the
+     * Make Outgoing Gameplay Effect Spec node, Apply Gameplay Effect To Owner and To Target, its cost and its cooldown —
+     * as each of Unreal's does ({@code :2044}, {@code :2109}, {@code :1106-1145}).
+     *
+     * <p>⚠️ A spec made from inside Edit Spec Values itself — an Apply, a Commit or a Make reached from there — is not
+     * edited again, and that is said once: editing it would make another, for ever, and the stack overflow is an
+     * {@code Error} that nothing on the way catches. Unreal's cannot get there — its Edit Spec Values is {@code const},
+     * which cannot call Apply or Commit on its ability — and its VM stops a {@code const} Make reached from it at the
+     * recursion limit ({@code ScriptCore.cpp:1241-1260}).
+     *
+     * @param context where it comes from — {@link #makeEffectContext}, or a graph's (which adds the hit its run answers)
+     */
+    public EffectSpec makeOutgoingGameplayEffectSpec(EffectDef effect, int level, @Nullable EffectContext context) {
+        EffectSpec made = system.makeOutgoingSpec(effect, level, context);
+        if (editingSpecValues > 0) {
+            WarnOnce.warn("ability-edit-spec-values-nested-" + spec.def().id(), "the ability '{}' made a gameplay effect "
+                    + "spec from inside its own Edit Spec Values; that spec is not edited again", spec.def().id());
+            return made;
+        }
+        editingSpecValues++;
+        try {
+            body.editSpecValues(this, made);
+        } catch (RuntimeException | LinkageError e) {
+            hookThrew("edit-spec-values", "edited a spec's values", e);
+        } finally {
+            editingSpecValues--;
+        }
+        return made;
+    }
+
+    /** How deep this instance is inside its own Edit Spec Values — see {@link #makeOutgoingGameplayEffectSpec}. */
+    private int editingSpecValues;
+
+    /**
+     * Puts an effect on the body this ability runs on, from it — Unreal's C++ {@code ApplyGameplayEffectToOwner}
+     * ({@code GameplayAbility.cpp:2040-2054}): the server's, or a prediction inside this body's window; nothing — and no
+     * spec made — otherwise. What the built-in cost and cooldown are put on with.
+     *
+     * @return the active effect's handle; 0 for an instant one, -1 when it did not apply
+     */
+    public int applyGameplayEffectToOwner(@Nullable EffectDef effect, int level, int stacks) {
+        if (effect == null || !system.mayApplyToSelf()) {
+            return -1;
+        }
+        Entity body = system.hostEntity();
+        return system.applyEffect(makeOutgoingGameplayEffectSpec(effect, level, makeEffectContext()).withStacks(stacks),
+                body == null ? 0 : body.getId(), system.predictionKeyForNewAction());
     }
 
     /**
@@ -1664,6 +1788,176 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (system.isAnimatingAbility(this)) {
             system.currentMontageStop(overrideBlendOutTime);
         }
+    }
+
+    // ---- the rest of Unreal's ability surface (doc 33 §35.35) ----
+
+    /**
+     * What this ability acts through — Unreal's {@code GetActorInfo} ({@code GameplayAbility.h:149-150}): the body and
+     * the parts of it an ability reaches for, each found as it is asked. Its controller only while a player steers it, as
+     * Unreal's {@code PlayerController} is the pawn's controller only when that is a player's
+     * ({@code GameplayAbilityTypes.cpp:35-52}).
+     */
+    @ScriptCallable(pure = true)
+    public GameplayAbilityActorInfo getActorInfo() {
+        Entity body = system.hostEntity();
+        var controller = body == null || com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.controllingPlayer(body) == null
+                ? null : bodyComponent(com.lowdragmc.entitystudio.runtime.control.ControllerComponent.class);
+        return new GameplayAbilityActorInfo(body, body, controller, system, getOwningComponentFromActorInfo(),
+                com.lowdragmc.entitystudio.runtime.script.MontagePlays.blueprintOf(system.owner()),
+                bodyComponent(com.lowdragmc.entitystudio.runtime.movement.MovementComponent.class));
+    }
+
+    /**
+     * The body's skinned mesh — Unreal's {@code GetOwningComponentFromActorInfo} ({@code GameplayAbility.h:161-162}),
+     * which is its first skeletal mesh component; null for a body with none.
+     */
+    @Nullable
+    @ScriptCallable(pure = true, displayName = "Get Skeletal Mesh Component From Actor Info")
+    public com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent getOwningComponentFromActorInfo() {
+        return bodyComponent(com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+    }
+
+    /** A component of the body this ability acts through: on its entity's trees, else on the ability system's own. */
+    @Nullable
+    private <T> T bodyComponent(Class<T> type) {
+        Entity body = system.hostEntity();
+        com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime runtime = body == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.of(body);
+        T found = runtime == null ? null : runtime.find(type);
+        if (found == null && system.owner() != null) {
+            found = system.owner().root().getComponentInChildren(type);
+        }
+        return found;
+    }
+
+    /**
+     * The context of the effect that granted this ability — Unreal's {@code GetGrantedByEffectContext}
+     * ({@code GameplayAbility.cpp:1849-1861}): who put the effect on, from where, with what; an empty context for an
+     * ability no effect granted, or whose effect has gone.
+     */
+    @ScriptCallable(pure = true)
+    public EffectContext getGrantedByEffectContext() {
+        com.lowdragmc.entitystudio.core.effects.ActiveEffect effect =
+                system.effects().byHandle(system.findActiveGameplayEffectHandle(spec.handle()));
+        return effect == null ? EffectContext.NONE : effect.spec().context();
+    }
+
+    /**
+     * A context of this ability's own, with what the target data says written on it — Unreal's
+     * {@code GetContextFromOwner} ({@code GameplayAbility.cpp:1789-1803}): this body as instigator and causer, this
+     * ability and its level, then each entry's bodies, its hit (the first only) and its origin.
+     *
+     * @param optionalTargetData what to write on it; nothing for none
+     */
+    @ScriptCallable(pure = true)
+    public EffectContext getContextFromOwner(@Nullable TargetDataHandle optionalTargetData) {
+        Entity body = system.hostEntity();
+        EffectContext context = EffectContext.from(body, body).withAbility(spec.def().id(), level());
+        if (optionalTargetData != null) {
+            for (TargetData entry : optionalTargetData.entries()) {
+                context = entry.addTo(context, true);
+            }
+        }
+        return context;
+    }
+
+    /**
+     * Whether this body is steered from this side — Unreal's {@code IsLocallyControlled} ({@code GameplayAbility.cpp:1978-1987}).
+     * A graph asks it with the {@code Is Locally Controlled} branch node, as Unreal's is one; {@link #hasAuthority} with
+     * {@code Has Authority}.
+     */
+    public boolean isLocallyControlled() {
+        return system.isLocallyControlled();
+    }
+
+    /**
+     * How this run stands with the other side — Unreal's {@code CurrentActivationInfo}, which a Blueprint reads
+     * ({@code GameplayAbility.h:706-707}).
+     */
+    @ScriptProperty
+    public GameplayAbilityActivationInfo currentActivationInfo() {
+        return new GameplayAbilityActivationInfo(mode);
+    }
+
+    /**
+     * The level of a grant — Unreal's {@code GetAbilityLevel_BP}, "Get Ability Level Non Instanced"
+     * ({@code GameplayAbility.cpp:1816-1835}): the grant's level on the ability system the actor info names; 1, said
+     * once, for a grant it has not got, or actor info with no ability system — an unwired pin.
+     *
+     * @param handle    the grant
+     * @param actorInfo whose — Get Actor Info for this body's
+     */
+    @ScriptCallable(pure = true)
+    public int getAbilityLevelNonInstanced(int handle, @Nullable GameplayAbilityActorInfo actorInfo) {
+        AbilitySystemComponent asc = actorInfo == null ? null : actorInfo.abilitySystemComponent();
+        AbilitySpec grant = asc == null ? null : asc.ability(handle);
+        if (grant == null) {
+            WarnOnce.warn("ability-level-no-grant", "Get Ability Level Non Instanced was asked about a grant its ability "
+                    + "system has not got - taken away, or the actor info unwired; it answers 1");
+            return 1;
+        }
+        return grant.level();
+    }
+
+    /**
+     * Takes away the effect that granted this ability — Unreal's {@code RemoveGrantedByEffect}
+     * ({@code GameplayAbility.cpp:1863-1873}); the ability goes with it as the effect's grant says: at once, once this run
+     * ends, or not at all. The server's, as every removal is; nothing for an ability no effect granted.
+     */
+    @ScriptCallable
+    public void removeGrantedByEffect() {
+        int effect = system.findActiveGameplayEffectHandle(spec.handle());
+        if (effect > 0) {
+            system.removeEffect(effect);
+        }
+    }
+
+    /**
+     * Puts a spec on every body the target data names — Unreal's {@code K2_ApplyGameplayEffectSpecToTarget}
+     * ({@code GameplayAbility.cpp:2126-2154}): a copy for each entry, its context given the entry's bodies' hit and origin,
+     * put on each of its bodies. The server's — or the owning client's inside the ability's prediction window.
+     *
+     * @param effectSpecHandle the spec
+     * @param targetData       who
+     * @return the active effects' handles — one per body with an Ability System component that took it
+     */
+    @ScriptCallable
+    public List<Integer> applyGameplayEffectSpecToTarget(@Nullable EffectSpec effectSpecHandle,
+                                                         @Nullable TargetDataHandle targetData) {
+        List<Integer> handles = new ArrayList<>(2);
+        system.applySpecToTargets(targetData, effectSpecHandle, handles);
+        return handles;
+    }
+
+    /**
+     * Where this body is, as a targeting location — Unreal's {@code MakeTargetLocationInfoFromOwnerActor}
+     * ({@code GameplayAbility.cpp:1522-1529}): its own place, turned as it faces, wherever it goes next.
+     */
+    @ScriptCallable(pure = true)
+    public TargetingLocation makeTargetLocationInfoFromOwnerActor() {
+        Entity body = system.hostEntity();
+        return TargetingLocation.of(body);
+    }
+
+    /**
+     * Where a socket of this body's skinned mesh is, as a targeting location — Unreal's
+     * {@code MakeTargetLocationInfoFromOwnerSkeletalMeshComponent} ({@code GameplayAbility.cpp:1531-1539}): the object of
+     * that name in the mesh's rig — a bone, or what hangs under one: a hand, a muzzle — read wherever it is when asked;
+     * or the mesh itself when its rig has none of that name, as Unreal's socket transform falls back to the component's.
+     * ⚠️ Unreal's also names the ability ({@code SourceAbility}), which nothing of Unreal's reads; ours does not.
+     *
+     * @param socketName a bone of the mesh's rig or an object under one, by name, or by path from the rig's root
+     */
+    @ScriptCallable(pure = true)
+    public TargetingLocation makeTargetLocationInfoFromOwnerSkeletalMeshComponent(String socketName) {
+        var mesh = getOwningComponentFromActorInfo();
+        com.lowdragmc.entitystudio.runtime.prefab.ESObject meshObject = mesh == null ? null : mesh.owner();
+        com.lowdragmc.entitystudio.runtime.prefab.ESObject rig = meshObject == null ? null
+                : mesh.rootBone().resolve(meshObject.root());
+        com.lowdragmc.entitystudio.runtime.prefab.ESObject socket = rig == null || socketName == null
+                || socketName.isEmpty() ? null : rig.findByPath(socketName);
+        return TargetingLocation.of(socket != null ? socket : meshObject);
     }
 
     // ---- tasks by name ----

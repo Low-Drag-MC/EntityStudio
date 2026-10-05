@@ -93,6 +93,102 @@ public final class EsAbilityGraphNodes {
     }
 
     /**
+     * <b>Event Activate Ability From Event</b> — Unreal's {@code K2_ActivateAbilityFromEvent}
+     * ({@code GameplayAbility.h:567-568}): where an ability an event started begins, with the event.
+     *
+     * <p>Which entry a start runs is Unreal's choice ({@code GameplayAbility.cpp:904-938}): this one when an event started
+     * it — a gameplay event, or a tag its triggers name coming on — and the graph has it; otherwise
+     * {@link OnActivate}; and a start with no event in a graph that has only this one is ended there and then, cancelled,
+     * with a warning — the other side is not told. Neither entry commits or ends anything by being reached.
+     */
+    @NodeAttribute(name = "es_ability_activate_from_event", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class OnActivateFromEvent extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The event that started it — its tag, instigator, target, magnitude and the rest. */
+        @OutputPort
+        public GameplayEventData eventData;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.setOutput("eventData", activation == null ? null : activation.event());
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Edit Spec Values</b> — Unreal's {@code BP_EditSpecValues} ({@code GameplayAbility.h:623-625}): run on every spec
+     * this ability makes, before anything is done with it — {@code Make Outgoing Gameplay Effect Spec}, {@code Apply
+     * Gameplay Effect To Owner} and {@code To Target}, its cost and its cooldown ({@code GameplayAbility.cpp:1376}). A
+     * set-by-caller number, a dynamic tag. ⚠️ Not its stacks, but for a spec the Make node made: Apply To Owner and To
+     * Target set their Stacks after it, as Unreal's do ({@code :2047}, {@code :2112}).
+     *
+     * <p>⚠️ Run there and then, from inside whatever node made the spec, and answered by nothing: change the spec. Unreal's
+     * is a {@code const} function, which cannot wait and cannot change the ability — so nothing here should commit, wait
+     * or end anything; a spec made in here is not edited again.
+     */
+    @NodeAttribute(name = "es_ability_edit_spec_values", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class EditSpecValues extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** The spec — Unreal's {@code SpecHandle}. */
+        @OutputPort
+        public com.lowdragmc.entitystudio.core.effects.EffectSpec specHandle;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            ctx.setOutput("specHandle", context == null ? null
+                    : context.extra(com.lowdragmc.entitystudio.core.effects.EffectSpec.class));
+            ctx.flow("next");
+        }
+    }
+
+    /**
+     * <b>Is Locally Controlled</b> — Unreal's ability {@code IsLocallyControlled} ({@code GameplayAbility.h:227-229}), a
+     * branch as Unreal's is ({@code ExpandBoolAsExecs}): on down {@code True} where this body is steered from — the
+     * player's own client, or the server for a body no player steers.
+     */
+    @NodeAttribute(name = "es_ability_is_locally_controlled", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class IsLocallyControlled extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort(display = "es.pin.true")
+        public ExecutionFlow trueExec;
+        @ExecOutputPort(display = "es.pin.false")
+        public ExecutionFlow falseExec;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.flow(activation != null && activation.isLocallyControlled() ? "trueExec" : "falseExec");
+        }
+    }
+
+    /**
+     * <b>Has Authority</b> — Unreal's ability {@code K2_HasAuthority} ({@code GameplayAbility.h:234-235}), a branch as
+     * Unreal's is: on down {@code True} for the server's run of this ability. Its activation mode, not the side
+     * ({@code GameplayAbility.cpp:1989-1997}) — a client's run is never one, predicted or confirmed; {@code Switch Has
+     * Authority} asks the side.
+     */
+    @NodeAttribute(name = "es_ability_has_authority", group = GROUP, graphTypes = EsAbilityGraph.class)
+    public static class HasAuthority extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @ExecOutputPort(display = "es.pin.true")
+        public ExecutionFlow trueExec;
+        @ExecOutputPort(display = "es.pin.false")
+        public ExecutionFlow falseExec;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            AbilityActivation activation = activationOf(ctx);
+            ctx.flow(activation != null && activation.hasAuthority() ? "trueExec" : "falseExec");
+        }
+    }
+
+    /**
      * <b>Event On End Ability</b> — Unreal's {@code Event OnEndAbility}, run once when the
      * activation finishes however it finished.
      *

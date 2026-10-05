@@ -109,6 +109,11 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
+        ability.editSpecValues(run, spec);
+    }
+
+    @Override
     public void onWaitingForConfirmInputBegin(AbilityActivation run) {
         ability.onWaitingForConfirmInputBegin(run);
     }

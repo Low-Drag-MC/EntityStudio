@@ -152,7 +152,7 @@ public interface GameplayAbility {
 
     /** Starts its cooldown — Unreal's {@code ApplyCooldown} ({@code :1106-1113}). Built in: its {@link #getCooldownGameplayEffect}. */
     default void applyCooldown(AbilityActivation run) {
-        run.system().applyCooldownEffect(run.spec(), run.getCooldownGameplayEffect());
+        run.system().applyCooldownEffect(run, run.getCooldownGameplayEffect());
     }
 
     /**
@@ -167,7 +167,7 @@ public interface GameplayAbility {
 
     /** Spends its cost — Unreal's {@code ApplyCost} ({@code :1138-1145}). Built in: its cost effect, then the extras. */
     default void applyCost(AbilityActivation run) {
-        run.system().applyCostEffects(run.spec(), run.getCostGameplayEffect());
+        run.system().applyCostEffects(run, run.getCostGameplayEffect());
     }
 
     /**
@@ -214,6 +214,24 @@ public interface GameplayAbility {
      * {@code Commit Ability Cost} or {@code Commit Ability Cooldown} alone, as in Unreal.
      */
     default void onCommitExecute(AbilityActivation run) {
+    }
+
+    /**
+     * <b>Fills in a spec this ability made, before anything is done with it</b> — Unreal's {@code BP_EditSpecValues}
+     * ({@code GameplayAbility.h:623-625}), called at the end of {@code MakeOutgoingGameplayEffectSpec}
+     * ({@code GameplayAbility.cpp:1376}): for every effect it makes — Make Outgoing Gameplay Effect Spec, Apply Gameplay
+     * Effect To Owner and To Target, its cost and its cooldown — but not one a caller made elsewhere and handed it. A
+     * set-by-caller number, a dynamic tag; not its stacks, which those applying it set after, as Unreal's do
+     * ({@code :2047}, {@code :2112}).
+     *
+     * <p>⚠️ Unreal's is {@code const}: change the spec, not the ability — and nothing that waits. A spec made in here is
+     * not edited again ({@link AbilityActivation#makeOutgoingGameplayEffectSpec}). What it throws is said once, and the
+     * spec goes on as it was left.
+     *
+     * @param run  the run making it
+     * @param spec the spec, its context this ability's
+     */
+    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
     }
 
     /**

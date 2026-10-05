@@ -82,6 +82,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
     /** What a {@code defaultToSelf} parameter can be: the script's owner object, or the body it runs on. */
     private static final List<String> SELVES = List.of("com.lowdragmc.entitystudio.runtime.prefab.ESObject",
             "net.minecraft.world.entity.Entity");
+    /** ...or what the run is, when it is one of these — the ability whose graph it is. */
+    private static final String RUN_SELF = "com.lowdragmc.entitystudio.runtime.script.LatentHost";
     /** The collections a wire's list can be handed over as — the runtime makes a list or a set, nothing else. */
     private static final Set<String> TAKEN_COLLECTIONS = Set.of("java.lang.Iterable", "java.util.Collection",
             "java.util.List", "java.util.Set");
@@ -357,7 +359,8 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
                     if (bool(pin, "defaultToSelf")) {
                         if (!canBeSelf(type)) {
                             error(parameter, "defaultToSelf is for a parameter the script's self can be — an object "
-                                    + "of the tree or an entity, or a type of theirs — not a " + type);
+                                    + "of the tree or an entity, or a type of theirs, or what a run is (an ability) "
+                                    + "— not a " + type);
                         }
                         call.append("\n                .paramDefaultToSelf()");
                     }
@@ -1203,12 +1206,16 @@ public final class ScriptMemberProcessor extends AbstractProcessor {
             return collection != null && types.isAssignable(types.erasure(type), types.erasure(collection.asType()));
         }
 
-        /** Whether the script's self — its owner object, or its body — can be a value of {@code type}. */
+        /** Whether the script's self — its owner object, its body, or what its run is — can be a value of {@code type}. */
         private boolean canBeSelf(TypeMirror type) {
             if (type.getKind().isPrimitive()) {
                 return false;
             }
             var types = processingEnv.getTypeUtils();
+            TypeElement run = processingEnv.getElementUtils().getTypeElement(RUN_SELF);
+            if (run != null && types.isAssignable(types.erasure(type), types.erasure(run.asType()))) {
+                return true;
+            }
             boolean known = false;
             for (String self : SELVES) {
                 TypeElement element = processingEnv.getElementUtils().getTypeElement(self);

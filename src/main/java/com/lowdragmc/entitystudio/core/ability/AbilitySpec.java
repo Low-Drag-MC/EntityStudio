@@ -108,6 +108,47 @@ public final class AbilitySpec {
         }
     }
 
+    /** See {@link #dynamicAbilityTriggers}. */
+    private java.util.List<AbilityTrigger> dynamicAbilityTriggers = java.util.List.of();
+
+    /**
+     * The triggers this grant has beyond its ability's own — Unreal's {@code DynamicAbilityTriggers}
+     * ({@code GameplayAbilitySpec.h}): what one body's grant answers that the asset does not, registered with the asset's
+     * as it is given ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the
+     * grant. Empty for none.
+     */
+    public java.util.List<AbilityTrigger> dynamicAbilityTriggers() {
+        return dynamicAbilityTriggers;
+    }
+
+    /** Set as it is granted — the grant's are read from then on, as Unreal registers them only as it is given. */
+    public void setDynamicAbilityTriggers(@org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
+        this.dynamicAbilityTriggers = triggers == null ? java.util.List.of() : java.util.List.copyOf(triggers);
+    }
+
+    /**
+     * Every trigger of this grant — its ability's, then its own ({@link #dynamicAbilityTriggers}): what Unreal registers
+     * both of ({@code RegisterAbilityTriggers}, {@code AbilitySystemComponent_Abilities.cpp:577-578}).
+     */
+    public java.util.List<AbilityTrigger> triggers() {
+        java.util.List<AbilityTrigger> own = def.settings().triggers();
+        if (dynamicAbilityTriggers.isEmpty()) {
+            return own;
+        }
+        java.util.List<AbilityTrigger> all = new java.util.ArrayList<>(own.size() + dynamicAbilityTriggers.size());
+        all.addAll(own);
+        all.addAll(dynamicAbilityTriggers);
+        return all;
+    }
+
+    /**
+     * Whether anything triggers this grant — Unreal's {@code IsTriggered} ({@code GameplayAbility.cpp:1930-1941}): its
+     * ability's triggers or its own, whether or not a trigger is what started a given run.
+     */
+    public boolean isTriggered() {
+        return def.settings().hasTriggers() || !dynamicAbilityTriggers.isEmpty();
+    }
+
     private int gameplayEffectHandle;
     private boolean removeAfterActivation;
 

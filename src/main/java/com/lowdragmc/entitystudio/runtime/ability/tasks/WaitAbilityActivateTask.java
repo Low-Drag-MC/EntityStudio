@@ -134,7 +134,7 @@ public final class WaitAbilityActivateTask implements AbilityTask {
         if (answered && triggerOnce) {
             return;
         }
-        if (!includeTriggeredAbilities && activated.spec().def().settings().hasTriggers()) {
+        if (!includeTriggeredAbilities && activated.spec().isTriggered()) {
             return;
         }
         GameplayTagContainer tags = activated.spec().def().settings().assetTags();

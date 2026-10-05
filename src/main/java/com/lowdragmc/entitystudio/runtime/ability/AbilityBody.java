@@ -121,7 +121,7 @@ public interface AbilityBody {
 
     /** See {@link GameplayAbility#applyCooldown}; built in unless overridden. */
     default void applyCooldown(AbilityActivation run) {
-        run.system().applyCooldownEffect(run.spec(), run.getCooldownGameplayEffect());
+        run.system().applyCooldownEffect(run, run.getCooldownGameplayEffect());
     }
 
     /** See {@link GameplayAbility#checkCost}; built in unless overridden. */
@@ -131,7 +131,7 @@ public interface AbilityBody {
 
     /** See {@link GameplayAbility#applyCost}; built in unless overridden. */
     default void applyCost(AbilityActivation run) {
-        run.system().applyCostEffects(run.spec(), run.getCostGameplayEffect());
+        run.system().applyCostEffects(run, run.getCostGameplayEffect());
     }
 
     /** See {@link GameplayAbility#getCooldownTags}; built in unless overridden. */
@@ -163,6 +163,10 @@ public interface AbilityBody {
 
     /** The whole commit went through — see {@link GameplayAbility#onCommitExecute}. */
     default void onCommitExecute(AbilityActivation run) {
+    }
+
+    /** A spec it made is to be filled in — see {@link GameplayAbility#editSpecValues}. */
+    default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
     }
 
     /** A task began waiting on the player's confirm — see {@link GameplayAbility#onWaitingForConfirmInputBegin}. */

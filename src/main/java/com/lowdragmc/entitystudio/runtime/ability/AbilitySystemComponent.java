@@ -1281,9 +1281,9 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             // every trigger of it that names the tag, as Unreal's loop over them does (:2668-2692): one put on and one
-            // present, both on the tag, try to start it twice as it comes and cancel it as it goes. (Unreal's loop also
-            // takes the grant's own DynamicAbilityTriggers, :2666-2667 — a 5.8 grant field we do not have yet)
-            for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+            // present, both on the tag, try to start it twice as it comes and cancel it as it goes — the grant's own
+            // DynamicAbilityTriggers included (:2666-2667)
+            for (AbilityTrigger trigger : spec.triggers()) {
                 if (!trigger.tag().equals(tag)) {
                     continue;
                 }
@@ -1703,7 +1703,17 @@ public class AbilitySystemComponent extends ESComponent
      * a press of {@code inputId} ({@link #abilityLocalInputPressed}) starts it, or tells it while it runs.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId) {
-        return grant(ability, level, inputId, 0);
+        return grant(ability, level, inputId, 0, List.of());
+    }
+
+    /**
+     * The same, with triggers of this grant's own beyond its ability's — Unreal's spec {@code DynamicAbilityTriggers}
+     * ({@code GameplayAbilitySpec.h}), registered with the ability's own as it is given
+     * ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the grant: a body whose
+     * copy of an ability also answers an event the asset does not name.
+     */
+    public int grantAbility(AbilityDef ability, int level, int inputId, List<AbilityTrigger> dynamicAbilityTriggers) {
+        return grant(ability, level, inputId, 0, dynamicAbilityTriggers);
     }
 
     /**
@@ -1711,6 +1721,11 @@ public class AbilitySystemComponent extends ESComponent
      *                     Unreal's {@code OnGiveAbility} links it ({@code AbilitySystemComponent_Abilities.cpp:560-575})
      */
     private int grant(AbilityDef ability, int level, int inputId, int effectHandle) {
+        return grant(ability, level, inputId, effectHandle, List.of());
+    }
+
+    private int grant(AbilityDef ability, int level, int inputId, int effectHandle,
+                      List<AbilityTrigger> dynamicAbilityTriggers) {
         if (!isAuthority()) {
             // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
             // (AbilitySystemComponent_Abilities.cpp:301-306) — the grant is the server's, and its
@@ -1721,6 +1736,13 @@ public class AbilitySystemComponent extends ESComponent
         }
         AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level, inputId);
         spec.setGameplayEffectHandle(effectHandle);
+        // and the effect says it made this grant, which its copies are told — Unreal's OnGiveAbility
+        // (AbilitySystemComponent_Abilities.cpp:560-572)
+        ActiveEffect granting = effectHandle > 0 ? effects.byHandle(effectHandle) : null;
+        if (granting != null) {
+            granting.addGrantedAbilityHandle(spec.handle());
+        }
+        spec.setDynamicAbilityTriggers(dynamicAbilityTriggers);
         abilities.add(spec);
         onGiveAbility(spec);
         markStateDirty();
@@ -1750,8 +1772,9 @@ public class AbilitySystemComponent extends ESComponent
      * always gets.
      */
     private void onGiveAbility(AbilitySpec spec) {
-        // first: what follows is code of the ability's own
-        for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+        // first: what follows is code of the ability's own. Its own triggers and its grant's, as Unreal registers both
+        // (AbilitySystemComponent_Abilities.cpp:577-578)
+        for (AbilityTrigger trigger : spec.triggers()) {
             if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT) {
                 ensureHooks();
                 break;
@@ -1866,6 +1889,13 @@ public class AbilitySystemComponent extends ESComponent
         primaryInstances.remove(spec.handle());
         defaultInstances.remove(spec.handle());
         askingNothing.remove(spec.handle());
+        // and the effect that granted it no longer says it did — Unreal's OnRemoveAbility, on the authority
+        // (AbilitySystemComponent_Abilities.cpp:721-735); an effect already gone has nothing to say
+        ActiveEffect granting = spec.gameplayEffectHandle() > 0 ? effects.byHandle(spec.gameplayEffectHandle()) : null;
+        if (granting != null) {
+            granting.removeGrantedAbilityHandle(spec.handle());
+            markStateDirty();
+        }
     }
 
     // ---- gameplay events (doc 33 §27): the ability system's own message bus -------------------
@@ -2034,7 +2064,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Whether a tag trigger of the grant names {@code tag} — Unreal's {@code OwnedTagTriggeredAbilities[Tag]} holds it. */
     private static boolean monitors(AbilitySpec spec, GameplayTag tag) {
-        for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+        for (AbilityTrigger trigger : spec.triggers()) {
             if (trigger.source() != AbilityTrigger.Source.GAMEPLAY_EVENT && trigger.tag().equals(tag)) {
                 return true;
             }
@@ -2044,7 +2074,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Whether a gameplay event sent as {@code tag} itself is one of the grant's triggers. */
     private static boolean triggeredOn(AbilitySpec spec, GameplayTag tag) {
-        for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+        for (AbilityTrigger trigger : spec.triggers()) {
             if (trigger.source() == AbilityTrigger.Source.GAMEPLAY_EVENT && trigger.tag().equals(tag)) {
                 return true;
             }
@@ -2531,19 +2561,45 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The handles of the grants whose abilities carry every one of the tags as asset tags — Unreal's
-     * {@code FindAllAbilitiesWithTags}. Every grant for no tags at all.
+     * The handles of the grants whose abilities carry the tags as asset tags — Unreal's {@code FindAllAbilitiesWithTags}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1091-1137}): with Exact Match, every one of them; without, any of
+     * them. Either way a tag is matched by itself and by the tags under it — an ability that is
+     * {@code ability.attack.heavy} has {@code ability.attack}. No tags at all: every grant with Exact Match, none
+     * without.
+     *
+     * <p>⚠️ Exact Match is Unreal's name for "all of them", not a tag-for-tag match (it was, here, until doc 33 §35.35).
      *
      * @param tags       the tags
-     * @param exactMatch a tag matches only itself, not the tags under it
+     * @param exactMatch every one of the tags, rather than any of them
      */
     @ScriptCallable
     public List<Integer> findAllAbilitiesWithTags(GameplayTagContainer tags,
                                                   @ScriptPin(defaultValue = "true") boolean exactMatch) {
         List<Integer> handles = new ArrayList<>(1);
+        GameplayTagContainer wanted = tags == null ? GameplayTagContainer.EMPTY : tags;
         for (AbilitySpec spec : abilities) {
             GameplayTagContainer own = spec.def().settings().assetTags();
-            if (exactMatch ? own.hasAllExact(tags) : own.hasAll(tags)) {
+            if (exactMatch ? own.hasAll(wanted) : own.hasAny(wanted)) {
+                handles.add(spec.handle());
+            }
+        }
+        return handles;
+    }
+
+    /**
+     * The handles of the grants whose abilities' asset tags match a query — Unreal's {@code FindAllAbilitiesMatchingQuery}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1140-1167}). An empty query matches nothing.
+     *
+     * @param query the query
+     */
+    @ScriptCallable
+    public List<Integer> findAllAbilitiesMatchingQuery(@Nullable GameplayTagQuery query) {
+        List<Integer> handles = new ArrayList<>(1);
+        if (query == null || query.isEmpty()) {
+            return handles;
+        }
+        for (AbilitySpec spec : abilities) {
+            if (query.matches(spec.def().settings().assetTags())) {
                 handles.add(spec.handle());
             }
         }
@@ -2795,7 +2851,10 @@ public class AbilitySystemComponent extends ESComponent
      * blocks and an effect's alike asked the blocked tags whether they held the asset tags, so blocking
      * {@code ability.attack} let {@code ability.attack.heavy} through and blocking {@code ability.attack.heavy} stopped
      * {@code ability.attack}.
+     *
+     * @param tags an ability's asset tags, or any tags to ask about
      */
+    @ScriptCallable(pure = true)
     public boolean areAbilityTagsBlocked(@Nullable GameplayTagContainer tags) {
         return tags != null && (tags.hasAny(abilityBlockedTags.explicitTags())
                 || tags.hasAny(effectBlockedAbilityTags.explicitTags()));
@@ -2966,6 +3025,7 @@ public class AbilitySystemComponent extends ESComponent
                 callActivateAbility(spec, activation, event);
             }
             markAbilitySpecDirty(spec);   // :1983, after either branch
+            abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988
             return true;
         }
         // a client predicting a LocalPredicted ability
@@ -2981,6 +3041,7 @@ public class AbilitySystemComponent extends ESComponent
                     () -> onClientActivateAbilityCaughtUp(handle, predicted.current()));
             callActivateAbility(spec, activation, event);
         }
+        abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988, after either branch
         return true;
     }
 
@@ -3497,26 +3558,30 @@ public class AbilitySystemComponent extends ESComponent
         return affordable;
     }
 
-    /** Unreal's {@code ApplyCooldown} ({@code GameplayAbility.cpp:1106-1113}), built in: {@code cooldown}, at the grant's level. */
-    public void applyCooldownEffect(AbilitySpec spec, @Nullable EffectDef cooldown) {
+    /**
+     * Unreal's {@code ApplyCooldown} ({@code GameplayAbility.cpp:1106-1113}), built in: {@code cooldown}, at the grant's
+     * level, put on by the run as its own effect ({@link AbilityActivation#applyGameplayEffectToOwner}) — its context
+     * names the ability, and the ability's Edit Spec Values goes through it.
+     */
+    public void applyCooldownEffect(AbilityActivation run, @Nullable EffectDef cooldown) {
         if (cooldown != null) {
-            applyEffectToSelf(cooldown, spec.level());
+            run.applyGameplayEffectToOwner(cooldown, run.level(), 1);
         }
     }
 
     /**
      * Unreal's {@code ApplyCost} ({@code GameplayAbility.cpp:1138-1145}), built in: {@code cost}, then the grant's
-     * Additional Costs — ⚠️ every one: an ability whose stamina cost applied and whose charge cost did not would be paid
-     * for twice as often as it should be.
+     * Additional Costs, each put on by the run as its cooldown is — ⚠️ every one: an ability whose stamina cost applied
+     * and whose charge cost did not would be paid for twice as often as it should be.
      */
-    public void applyCostEffects(AbilitySpec spec, @Nullable EffectDef cost) {
+    public void applyCostEffects(AbilityActivation run, @Nullable EffectDef cost) {
         if (cost != null) {
-            applyEffectToSelf(cost, spec.level());
+            run.applyGameplayEffectToOwner(cost, run.level(), 1);
         }
-        for (String ref : spec.def().settings().additionalCosts()) {
+        for (String ref : run.spec().def().settings().additionalCosts()) {
             EffectDef extra = ref.isEmpty() ? null : resolveEffect(ref);
             if (extra != null) {
-                applyEffectToSelf(extra, spec.level());
+                run.applyGameplayEffectToOwner(extra, run.level(), 1);
             }
         }
     }
@@ -3926,6 +3991,174 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * Cancels every grant of {@code ability} — Unreal's {@code CancelAbility(UGameplayAbility*)}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1304-1314}): each run of each that may be cancelled, each grant marked
+     * as changed.
+     *
+     * @return how many runs were cancelled
+     */
+    public int cancelAbility(AbilityDef ability) {
+        int cancelled = 0;
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (ability != null && spec.def().id().equals(ability.id())) {
+                cancelled += cancelAbilitySpec(spec, null);
+            }
+        }
+        return cancelled;
+    }
+
+    /**
+     * Cancels every <b>running</b> grant whose asset tags match — Unreal's {@code CancelAbilities}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1329-1348}): with {@code withTags} null every one, else those with any
+     * of them; with {@code withoutTags} null none spared, else those with any of those spared. ⚠️ An empty container is
+     * not null: {@code withTags} empty cancels nothing, as Unreal's {@code HasAny} of nothing is false.
+     *
+     * @param ignore a run spared — Unreal's {@code Ignore}
+     * @return how many runs were cancelled
+     */
+    public int cancelAbilities(@Nullable GameplayTagContainer withTags, @Nullable GameplayTagContainer withoutTags,
+                               @Nullable AbilityActivation ignore) {
+        int cancelled = 0;
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (!spec.isActive()) {
+                continue;
+            }
+            GameplayTagContainer tags = spec.def().settings().assetTags();
+            if ((withTags == null || tags.hasAny(withTags)) && (withoutTags == null || !tags.hasAny(withoutTags))) {
+                cancelled += cancelAbilitySpec(spec, ignore);
+            }
+        }
+        return cancelled;
+    }
+
+    /**
+     * Cancels every running grant — Unreal's {@code CancelAllAbilities} ({@code AbilitySystemComponent_Abilities.cpp:1374-1384}).
+     *
+     * @param ignore a run spared
+     * @return how many runs were cancelled
+     */
+    public int cancelAllAbilities(@Nullable AbilityActivation ignore) {
+        return cancelAbilities(null, null, ignore);
+    }
+
+    /**
+     * Stops abilities carrying these tags from starting, counted — Unreal's {@code BlockAbilitiesWithTags}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1454-1457}): taken off by as many {@link #unBlockAbilitiesWithTags}.
+     * Counted beside what running abilities block, which every gate asks with it ({@link #areAbilityTagsBlocked}).
+     */
+    public void blockAbilitiesWithTags(GameplayTagContainer tags) {
+        if (tags != null) {
+            abilityBlockedTags.updateCounts(tags, 1);
+        }
+    }
+
+    /** Takes one of {@link #blockAbilitiesWithTags}'s counts back — Unreal's {@code UnBlockAbilitiesWithTags} ({@code :1459-1462}). */
+    public void unBlockAbilitiesWithTags(GameplayTagContainer tags) {
+        if (tags != null) {
+            abilityBlockedTags.updateCounts(tags, -1);
+        }
+    }
+
+    /**
+     * When an ability last started here, in seconds of the world's time — Unreal's {@code GetAbilityLastActivatedTime}
+     * ({@code AbilitySystemComponent.h:1113}), set as {@code InternalTryActivateAbility} succeeds
+     * ({@code AbilitySystemComponent_Abilities.cpp:1984-1988}); 0 before any has.
+     */
+    public float getAbilityLastActivatedTime() {
+        return abilityLastActivatedTime;
+    }
+
+    /** See {@link #getAbilityLastActivatedTime}. */
+    private float abilityLastActivatedTime;
+
+    /**
+     * The first grant of {@code ability} — Unreal's {@code FindAbilitySpecFromClass}
+     * ({@code AbilitySystemComponent_Abilities.cpp:986-1004}), or null.
+     */
+    @Nullable
+    public AbilitySpec findAbilitySpecFromClass(@Nullable AbilityDef ability) {
+        if (ability != null) {
+            for (AbilitySpec spec : abilities) {
+                if (spec.def().id().equals(ability.id())) {
+                    return spec;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The first grant answering to {@code inputId} — Unreal's {@code FindAbilitySpecFromInputID} ({@code :1026-1039}); null for none. */
+    @Nullable
+    public AbilitySpec findAbilitySpecFromInputID(int inputId) {
+        if (inputId != AbilitySpec.NO_INPUT) {
+            for (AbilitySpec spec : abilities) {
+                if (spec.inputId() == inputId) {
+                    return spec;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Every grant answering to {@code inputId} — Unreal's {@code FindAllAbilitySpecsFromInputID} ({@code :1041-1056}). */
+    public List<AbilitySpec> findAllAbilitySpecsFromInputID(int inputId) {
+        List<AbilitySpec> found = new ArrayList<>(1);
+        if (inputId != AbilitySpec.NO_INPUT) {
+            for (AbilitySpec spec : abilities) {
+                if (spec.inputId() == inputId) {
+                    found.add(spec);
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Whether a grant an event sent as {@code tag} would start could start now — Unreal's
+     * {@code HasActivatableTriggeredAbility} ({@code AbilitySystemComponent_Abilities.cpp:2473-2494}): one whose ability's
+     * own triggers name the tag exactly, whatever their source, and whose Can Activate passes. ⚠️ As Unreal's, the grant's
+     * own triggers are not looked at.
+     */
+    public boolean hasActivatableTriggeredAbility(@Nullable GameplayTag tag) {
+        if (tag == null || !tag.isValid()) {
+            return false;
+        }
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            for (AbilityTrigger trigger : spec.def().settings().triggers()) {
+                if (trigger.tag().equals(tag) && canActivateAbility(spec.handle(), null, null, null)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The active effect that granted the grant under {@code abilityHandle}, or 0 — Unreal's
+     * {@code FindActiveGameplayEffectHandle(FGameplayAbilitySpecHandle)} ({@code AbilitySystemComponent.cpp:1401-1423}): the
+     * one whose grants include it ({@link ActiveEffect#grantedAbilityHandles}), which a client's copy of the effect is told
+     * — so the owner's client, holding copies of the effects, finds it as the server does. On a client the handle is its
+     * copy's.
+     */
+    public int findActiveGameplayEffectHandle(int abilityHandle) {
+        for (ActiveEffect effect : effects.list()) {
+            if (effect.grantedAbilityHandles().contains(abilityHandle)) {
+                return effect.handle();
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * How many stacks the effect that granted the grant under {@code abilityHandle} has, or 0 — Unreal's
+     * {@code GetCurrentStackCount(FGameplayAbilitySpecHandle)} ({@code AbilitySystemComponent.cpp:1378-1386}).
+     */
+    public int getCurrentStackCount(int abilityHandle) {
+        ActiveEffect effect = effects.byHandle(findActiveGameplayEffectHandle(abilityHandle));
+        return effect == null ? 0 : effect.stacks();
+    }
+
+    /**
      * Unreal's {@code CancelAbilitySpec} ({@code AbilitySystemComponent_Abilities.cpp:1350-1372}): every run of the grant
      * but {@code except} asked to cancel ({@link AbilityActivation#cancel}, which one that may not be cancelled refuses),
      * and the grant marked as changed whatever was cancelled.
@@ -4081,6 +4314,43 @@ public class AbilitySystemComponent extends ESComponent
     @Nullable
     public AbilityActivation primaryInstance(int handle) {
         return primaryInstances.get(handle);
+    }
+
+    /**
+     * What stands for a grant's ability where Unreal hands over its class default object — {@code GetGameplayAbilityFromSpecHandle}
+     * without a primary instance ({@code AbilitySystemBlueprintLibrary.cpp:1513-1520}): the instance the grant keeps for
+     * questions, made now when it has none and kept from then on, so it is the same one each time it is asked for — a
+     * Java Per Execution grant's told it was given as it is made, as a start would make it ({@link #madeAsGiven}). It never
+     * runs. Null for a grant this body has not got, or whose ability cannot be made.
+     */
+    @Nullable
+    public AbilityActivation defaultInstance(int handle) {
+        AbilitySpec spec = ability(handle);
+        if (spec == null) {
+            return null;
+        }
+        AbilityActivation kept = defaultInstances.get(handle);
+        if (kept != null) {
+            return kept;
+        }
+        try {
+            if (!spec.def().settings().net().instancedPerActor() && AbilityActivation.hearsGiveAndRemove(spec)) {
+                return abilitySource(spec);
+            }
+            kept = AbilityActivation.of(this, spec);
+        } catch (RuntimeException | LinkageError e) {
+            couldNotMake(spec, e);
+            return null;
+        }
+        if (kept != null) {
+            defaultInstances.put(handle, kept);
+        }
+        return kept;
+    }
+
+    /** Whether {@code instance} is what {@link #defaultInstance} hands over — Unreal's {@code !IsInstantiated()}. */
+    public boolean isDefaultInstance(@Nullable AbilityActivation instance) {
+        return instance != null && defaultInstances.get(instance.spec().handle()) == instance;
     }
 
     /** Every run on this body still going — over a copy, since ending one may start or end others. */
@@ -6206,6 +6476,19 @@ public class AbilitySystemComponent extends ESComponent
 
     private int applySpecFromScript(ScriptContext context, EffectSpec spec, AbilitySystemComponent receiver,
                                     String what) {
+        PredictionKey key = applyingKey(context, receiver, what);
+        if (key == null) {
+            return -1;
+        }
+        Entity body = scriptBody();
+        return receiver.applyEffect(spec, body == null ? 0 : body.getId(), key);
+    }
+
+    /**
+     * The key an application from a script goes on under, or null — said once — when it cannot go on at all.
+     */
+    @Nullable
+    private PredictionKey applyingKey(ScriptContext context, AbilitySystemComponent receiver, String what) {
         // the applier's window: its own key on itself, and on somebody else only when the project predicts effects on
         // targets (Unreal's ApplyGameplayEffectToOwner / ...ToTarget)
         PredictionKey key = receiver == this ? predictionKeyForNewAction() : targetPredictionKey();
@@ -6215,10 +6498,32 @@ public class AbilitySystemComponent extends ESComponent
                 ESRpc.warnOnce("apply-effect-client:" + what, "{} ran on a client outside a prediction window and did "
                         + "nothing: attributes are the server's. Gate the graph on Has Authority.", what);
             }
-            return -1;
+            return null;
         }
-        Entity body = scriptBody();
-        return receiver.applyEffect(spec, body == null ? 0 : body.getId(), key);
+        return key;
+    }
+
+    /**
+     * Whether an effect a script puts on this body could go on now — the authority, or a prediction inside this body's
+     * window; said once when not, as {@link #applyGameplayEffectSpecToSelf} says it. What an ability asks before it makes
+     * the spec, as Unreal's {@code HasAuthorityOrPredictionKey} comes first ({@code GameplayAbility.cpp:2042}).
+     */
+    boolean mayApplyFromScript(ScriptContext context, String what) {
+        return applyingKey(context, this, what) != null;
+    }
+
+    /** The same, from Java and unsaid — what an ability's own cost and cooldown ask. */
+    boolean mayApplyToSelf() {
+        return isAuthority() || predictionKeyForNewAction().isValidForMorePrediction();
+    }
+
+    /**
+     * Whether an effect from this body could go on somebody else now — {@link #applyEffectToTargets}'s window: the
+     * authority, or the caster's prediction when the project predicts effects on targets
+     * ({@code GameplayAbility.cpp:2091-2095}).
+     */
+    boolean mayApplyToTargets() {
+        return isAuthority() || targetPredictionKey().isValidForMorePrediction();
     }
 
     /**
@@ -6297,10 +6602,36 @@ public class AbilitySystemComponent extends ESComponent
      */
     public int applyEffectToTargets(TargetDataHandle targets, EffectDef effect, int level, int stacks,
                                     EffectContext context, @Nullable List<Integer> handles) {
+        if (effect == null) {
+            return 0;
+        }
+        return applyToTargets(targets, handles, entry -> new EffectSpec(effect, level, entry.addTo(context, false), attributes)
+                .fromLibrary(this::resolveEffect, this::calculation)
+                .captureSourceTags(ownedTags())
+                .withStacks(stacks));
+    }
+
+    /**
+     * A spec a script made, on every body the target data names — Unreal's {@code K2_ApplyGameplayEffectSpecToTarget}
+     * ({@code GameplayAbility.cpp:2131-2151}, {@code GameplayAbilityTargetTypes.cpp:31-63}): for each body a copy whose
+     * context is the spec's with that entry's hit and origin added, so two bodies are never told each other's hit. The
+     * same window as {@link #applyEffectToTargets}, and the same bodies.
+     *
+     * @param handles each application's handle is added to it, when given
+     * @return how many bodies it was applied to
+     */
+    public int applySpecToTargets(TargetDataHandle targets, @Nullable EffectSpec spec, @Nullable List<Integer> handles) {
+        if (spec == null) {
+            return 0;
+        }
+        return applyToTargets(targets, handles, entry -> spec.copyWithContext(entry.addTo(spec.context(), false)));
+    }
+
+    private int applyToTargets(@Nullable TargetDataHandle targets, @Nullable List<Integer> handles,
+                               java.util.function.Function<TargetData, EffectSpec> specFor) {
         // Unreal's ApplyGameplayEffectSpecToTarget: the server, or a client predicting under this body's window
         PredictionKey key = targetPredictionKey();
-        if (targets == null || targets.isEmpty() || effect == null
-                || !isAuthority() && !key.isValidForMorePrediction()) {
+        if (targets == null || targets.isEmpty() || !isAuthority() && !key.isValidForMorePrediction()) {
             return 0;
         }
         int applied = 0;
@@ -6310,10 +6641,7 @@ public class AbilitySystemComponent extends ESComponent
                 // ⚠️ One spec PER TARGET, not one shared between them: a spec carries the magnitudes it
                 // was captured with and the set-by-caller values it was given, and an effect that
                 // snapshots the victim's armour would otherwise read the first victim's for all of them.
-                EffectSpec spec = new EffectSpec(effect, level, entry.addTo(context, false), attributes)
-                        .fromLibrary(this::resolveEffect, this::calculation)
-                        .captureSourceTags(ownedTags())
-                        .withStacks(stacks);
+                EffectSpec spec = specFor.apply(entry);
                 AbilitySystemComponent victim = AbilitySystems.of(actor);
                 if (victim != null) {
                     int handle = victim.applyEffect(spec, sourceId, key);
@@ -7815,6 +8143,12 @@ public class AbilitySystemComponent extends ESComponent
             out.varInt(spec.level());
             // Unreal's InputID rides with the spec; InputPressed is each side's own
             out.varInt(spec.inputId() + 1);
+            // and its DynamicAbilityTriggers (replicated, GameplayAbilitySpec.h): what starts it on the owner's side too
+            out.varInt(spec.dynamicAbilityTriggers().size());
+            for (AbilityTrigger trigger : spec.dynamicAbilityTriggers()) {
+                TagWire.write(out, trigger.tag());
+                out.varInt(trigger.source().ordinal());
+            }
         }
     }
 
@@ -7836,7 +8170,10 @@ public class AbilitySystemComponent extends ESComponent
             String id = in.utf();
             int level = in.varInt();
             int inputId = in.varInt() - 1;
+            List<AbilityTrigger> dynamicTriggers = readDynamicTriggers(in);
             AbilitySpec existing = ability(handle);
+            // ⚠️ the grant's own triggers are not compared: they are its from the moment it is given, as Unreal reads them
+            // only then (RegisterAbilityTriggers in OnGiveAbility)
             if (existing != null && existing.def().id().equals(id) && existing.inputId() == inputId) {
                 existing.setLevel(level);
                 next.add(existing);
@@ -7849,6 +8186,7 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             AbilitySpec spec = new AbilitySpec(handle, def, level, inputId);
+            spec.setDynamicAbilityTriggers(dynamicTriggers);
             next.add(spec);
             added.add(spec);
         }
@@ -7861,6 +8199,27 @@ public class AbilitySystemComponent extends ESComponent
         abilities.addAll(next);
         added.forEach(this::onGiveAbility);
         handlePendingActivations();
+    }
+
+    /**
+     * A grant's own triggers as the server wrote them. ⚠️ A source this side has no such value for, or a name that is not
+     * a tag, is left out: a broken frame is not a trigger.
+     */
+    private static List<AbilityTrigger> readDynamicTriggers(ESStateIn in) {
+        int count = Math.max(0, Math.min(in.varInt(), in.remaining()));
+        if (count == 0) {
+            return List.of();
+        }
+        List<AbilityTrigger> triggers = new ArrayList<>(count);
+        AbilityTrigger.Source[] sources = AbilityTrigger.Source.values();
+        for (int i = 0; i < count; i++) {
+            GameplayTag tag = TagWire.read(in);
+            int source = in.varInt();
+            if (tag != null && tag.isValid() && source >= 0 && source < sources.length) {
+                triggers.add(new AbilityTrigger(tag, sources[source]));
+            }
+        }
+        return triggers;
     }
 
     private void writeAcknowledgedKeys(ESStateOut out) {
@@ -7996,6 +8355,12 @@ public class AbilitySystemComponent extends ESComponent
             // a copy holds them as the authority does, as it holds the effect's own granted tags
             // (DynamicGrantedTags is replicated, GameplayEffect.h:1238-1240)
             TagWire.write(out, effect.spec().dynamicGrantedTags());
+            // the grants it made (GrantedAbilityHandles is replicated, GameplayEffect.h:1425-1427)
+            List<Integer> granted = effect.grantedAbilityHandles();
+            out.varInt(granted.size());
+            for (int grant : granted) {
+                out.varInt(grant);
+            }
             EffectContext made = effect.spec().context();
             EncodedContext encoded = contextWire.get(effect.handle());
             // ⚠️ by identity: a stack that landed brought a spec of its own, and its context with it
@@ -8034,6 +8399,11 @@ public class AbilitySystemComponent extends ESComponent
             TagWire.read(in, assetTags);
             GameplayTagContainer grantedTags = new GameplayTagContainer();
             TagWire.read(in, grantedTags);
+            int grants = Math.max(0, Math.min(in.varInt(), in.remaining()));
+            List<Integer> granted = new ArrayList<>(grants);
+            for (int grant = 0; grant < grants; grant++) {
+                granted.add(in.varInt());
+            }
             byte[] contextBytes = in.bytes();
 
             ActiveEffect copy = copies.remove(handle);
@@ -8054,6 +8424,7 @@ public class AbilitySystemComponent extends ESComponent
                     copy.setReplicatedContext(contextBytes);
                 }
                 effects.updateMirror(copy, stacks, duration, startTick, period, single);
+                copy.setGrantedAbilityHandles(granted);
                 kept.put(handle, copy);
                 continue;
             }
@@ -8072,6 +8443,7 @@ public class AbilitySystemComponent extends ESComponent
                     .addDynamicGrantedTags(grantedTags);
             ActiveEffect added = effects.addMirror(handle, spec, sourceId, stacks, duration, startTick, period, single);
             added.setReplicatedContext(contextBytes);
+            added.setGrantedAbilityHandles(granted);
             kept.put(handle, added);
         }
         for (ActiveEffect gone : copies.values()) {

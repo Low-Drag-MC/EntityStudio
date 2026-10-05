@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
@@ -421,9 +422,13 @@ public final class MemberTargets {
 
     // ---- self, for a DefaultToSelf parameter ----
 
-    /** Whether a parameter of this type has a "self" to default to: the owner object, or the body the script runs on. */
+    /**
+     * Whether a parameter of this type has a "self" to default to: the owner object, the body the script runs on, or
+     * what the run is — the ability whose graph it is ({@link LatentHost}).
+     */
     static boolean hasSelf(Class<?> type) {
-        return type.isAssignableFrom(ESObject.class) || type.isAssignableFrom(Entity.class);
+        return type.isAssignableFrom(ESObject.class) || type.isAssignableFrom(Entity.class)
+                || LatentHost.class.isAssignableFrom(type);
     }
 
     /** The script's self as a parameter of {@code type} wants it, or null. */
@@ -434,6 +439,10 @@ public final class MemberTargets {
         }
         if (type.isAssignableFrom(ESObject.class)) {
             return context.owner();
+        }
+        if (type.isInstance(context.latent())) {
+            // what the run is — the ability whose graph it is, Unreal's self in an ability Blueprint
+            return context.latent();
         }
         return type.isAssignableFrom(Entity.class) ? context.hostEntity() : null;
     }

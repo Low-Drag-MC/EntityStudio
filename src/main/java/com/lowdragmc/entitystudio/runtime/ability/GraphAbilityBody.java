@@ -26,6 +26,8 @@ public final class GraphAbilityBody implements AbilityBody {
 
     private final EsScriptRunner runner;
     private final List<NodeModel> activateEntries;
+    private final List<NodeModel> activateFromEventEntries;
+    private final List<NodeModel> editSpecValuesEntries;
     private final List<NodeModel> endEntries;
     private final List<NodeModel> commitEntries;
     private final List<NodeModel> respondEntries;
@@ -49,6 +51,8 @@ public final class GraphAbilityBody implements AbilityBody {
         runner.keepFailuresInTheirFlow(ability.id(), ability, side);
         EsScriptGraph graph = runner.graph();
         activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
+        activateFromEventEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivateFromEvent.class);
+        editSpecValuesEntries = graph.entriesOf(EsAbilityGraphNodes.EditSpecValues.class);
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
         commitEntries = graph.entriesOf(EsAbilityGraphNodes.OnCommitExecute.class);
         respondEntries = graph.entriesOf(EsAbilityGraphNodes.ShouldRespondToEvent.class);
@@ -78,19 +82,45 @@ public final class GraphAbilityBody implements AbilityBody {
         runner.retainExecOutputsWhile(() -> !run.hasEnded());
     }
 
+    /** Either entry: Unreal's {@code bHasBlueprintActivate || bHasBlueprintActivateFromEvent}. */
     @Override
     public boolean hasEntry() {
-        return !activateEntries.isEmpty();
+        return !activateEntries.isEmpty() || !activateFromEventEntries.isEmpty();
     }
 
     /**
      * Now, even from inside a run of this graph that is under way — a Per Actor instance started again from inside its
      * own flow — as Unreal's {@code CallActivateAbility} is {@code PreActivate} and then {@code ActivateAbility}, there
      * and then ({@code GameplayAbility.cpp:1020-1024}): the rest of the flow that started it goes on afterwards.
+     *
+     * <p>Which entry is Unreal's {@code ActivateAbility} ({@code GameplayAbility.cpp:904-938}): {@code Activate Ability From
+     * Event} when an event started it and the graph has one; else {@code Activate Ability}; and a start with no event in a
+     * graph with only the first is ended at once — cancelled, the other side not told — with a warning.
      */
     @Override
     public void onActivate(AbilityActivation run) {
-        runner.executeNow(run.runningContext(null), activateEntries);
+        if (run.event() != null && !activateFromEventEntries.isEmpty()) {
+            runner.executeNow(run.runningContext(null), activateFromEventEntries);
+        } else if (!activateEntries.isEmpty()) {
+            runner.executeNow(run.runningContext(null), activateEntries);
+        } else {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-from-event-without-event-" + run.spec().def().id(),
+                    "the ability '{}' expects event data but none is being supplied: it has only Event Activate Ability "
+                            + "From Event, and was started by name. Use Event Activate Ability instead; it was ended",
+                    run.spec().def().id());
+            run.end(true, false);
+        }
+    }
+
+    /**
+     * Now, from inside whatever made the spec — a pure node of this graph being worked out, a commit — as Unreal calls
+     * {@code BP_EditSpecValues} from inside {@code MakeOutgoingGameplayEffectSpec} ({@code GameplayAbility.cpp:1376}).
+     */
+    @Override
+    public void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
+        if (!editSpecValuesEntries.isEmpty()) {
+            runner.executeNow(run.askingContext(spec), editSpecValuesEntries);
+        }
     }
 
     /** Every event, without the entry; with it, what its first {@code Return Node} said — no, if it said nothing, or threw. */

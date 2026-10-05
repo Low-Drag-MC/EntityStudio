@@ -277,6 +277,16 @@ public final class EsDamage {
             instigator = fallback;
         }
         Entity causer = spec == null ? null : spec.context().causer(level);
+        // ⚠️ An effect a body put on itself — an ability's cost, which names its ability's body as Unreal's does — is not
+        // an attack by it: dealt as one, Minecraft refuses a player's own cost when PvP is off or its team keeps friendly
+        // fire off (ServerPlayer.hurt, canHarmPlayer), and credits the death to the body itself. Nobody's, as such an
+        // effect was while it named nobody.
+        if (instigator == victim) {
+            instigator = null;
+        }
+        if (causer == victim) {
+            causer = null;
+        }
         EsDamageSource.Builder source = EsDamageSource.builder(type(level, instigator, ""))
                 .instigator(instigator).causer(causer == null ? instigator : causer)
                 .origin(EsDamageSource.Origin.EFFECT).spec(spec).computed(true).shoveSaid(shoveSaid);
