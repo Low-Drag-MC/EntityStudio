@@ -35,6 +35,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -85,6 +86,7 @@ public class DebuggerScenario implements UIScenario {
     private static final String WINGS_TABS = "es.debug.wings_tabs";
     private static final String ROW_BEFORE = "es.debug.row_before";
     private static final String WINGS_ROW = "es.debug.wings_row";
+    private static final String SCRIPT_ROW = "es.debug.script_row";
     private static final String PIG_TICK = "es.debug.pig_tick";
     private static final String BUFF = "estest:debug_scenario_buff";
     private static final String BURNING = "state.burning";
@@ -733,6 +735,7 @@ public class DebuggerScenario implements UIScenario {
                 });
 
         aSectionThatThrows(s);
+        aRowFoldedJustAsAChildLeft(s);
 
         s.step("close it", ctx -> DebuggerWindow.closeAll());
         s.settleMs(300);
@@ -785,6 +788,51 @@ public class DebuggerScenario implements UIScenario {
             return window().tabsForTests().isEmpty() && window().dockedTabsForTests() == 0
                     && window().showsHintForTests();
         });
+    }
+
+    /**
+     * ⭐ <b>A row folded the moment one of its children left</b> takes that child's row with it. The tree list folded
+     * by asking the model for the row's children — and a child gone from the model since its last re-diff was not
+     * among them, so its row stayed drawn under a folded parent, tracked by nothing, for good (LDLib2 {@code
+     * TreeList.collapseNode}; fixed there).
+     */
+    private void aRowFoldedJustAsAChildLeft(ScenarioBuilder s) {
+        s.step("take the script off the body's root on this client, and fold the root's row before the window has "
+                + "ticked", ctx -> {
+            ScriptComponent script = scriptOnRoot(ctx);
+            ctx.require("the body's root has a script", script != null);
+            DebugHierarchyNode row = DebugHierarchyNode.of(script);
+            DebugHierarchyNode root = row.getParent();
+            ctx.require("its row is drawn", window().showsRowForTests(row));
+            ctx.put(SCRIPT_ROW, row);
+            script.owner().removeComponent(script);
+            // the model answers afresh: the script is gone from it, its row not yet from the tree
+            DebugHierarchyNode.nextPeriodForTests();
+            ctx.require("the root still has children to fold", !root.isLeaf());
+            // ⚠️ what its arrow does, called rather than clicked: a click is handled on the window's next frame,
+            // whose tick re-diffs the root first — and the fold has to land before that
+            window().hierarchyForTests().toggleNodeExpanded(root);
+            ctx.require("the root's row folded", !window().hierarchyForTests().isNodeExpanded(root));
+        });
+        s.check("⭐ and took every row it was showing with it — the script's, which had just left, too",
+                ctx -> !window().showsRowForTests(ctx.get(SCRIPT_ROW)));
+        s.step("give the body its script back", ctx -> ESLevelRuntime.reloadPrefabs(ctx.mc().level));
+        s.timeoutMs(10_000).waitUntil("it is back", ctx -> scriptOnRoot(ctx) != null);
+    }
+
+    /** This client's script on the body's root object itself — whose row sits right under the root's. */
+    @Nullable
+    private static ScriptComponent scriptOnRoot(TestContext ctx) {
+        PrefabInstance tree = ESEntityRuntime.instance(ctx.mc().player, BODY);
+        if (tree == null || tree.root() == null) {
+            return null;
+        }
+        for (ESComponent component : tree.root().components()) {
+            if (component instanceof ScriptComponent script) {
+                return script;
+            }
+        }
+        return null;
     }
 
     /** What the throwing section was asked, in order. */
