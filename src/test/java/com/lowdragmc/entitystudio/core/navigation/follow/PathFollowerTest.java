@@ -24,6 +24,15 @@ class PathFollowerTest {
 
     /** A path through {@code xyz} triples, each reached by the kind beside it. */
     private static NavPath path(boolean partial, Object... pointsAndKinds) {
+        return path(partial, false, pointsAndKinds);
+    }
+
+    /** A frontier path through {@code xyz} triples: its way goes on into ground not built yet (doc 50 §5.8). */
+    private static NavPath frontier(Object... pointsAndKinds) {
+        return path(true, true, pointsAndKinds);
+    }
+
+    private static NavPath path(boolean partial, boolean frontier, Object... pointsAndKinds) {
         int n = pointsAndKinds.length / 4;
         double[] points = new double[n * 3];
         byte[] kinds = new byte[n];
@@ -35,7 +44,7 @@ class PathFollowerTest {
             kinds[i] = (Byte) pointsAndKinds[i * 4 + 3];
             costs[i] = i;
         }
-        return new NavPath(points, kinds, costs, partial, n, new long[0], new long[0]);
+        return new NavPath(points, kinds, costs, partial, frontier, n, new long[0], new long[0]);
     }
 
     private static final Byte START = NavPath.START;
@@ -418,6 +427,125 @@ class PathFollowerTest {
         assertSame(nearer, follower.path());
         follower.follow(body(4.5, 0, 0.5), DT, out);
         assertTrue(out.vx > 4.0);
+    }
+
+    /**
+     * At the end of a frontier path — its way going on into ground not built yet — a new one is taken if it goes on
+     * from there at all, whichever way: round a wall found there it leads away from the goal for a while (doc 50 §5.8).
+     * One that ends where it was ends the move, as a partial one that gets no nearer does.
+     */
+    @Test
+    void theEndOfAFrontierPathGoesOnWhicheverWayTheNewOneLeads() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        PathFollower.Command out = new PathFollower.Command();
+        follower.requestMove(frontier(0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK), PathFollower.Goal.at(30.5, 0, 0.5), 0);
+        follower.follow(body(4.5, 0, 0.5), DT, out);
+        assertTrue(out.repath, "at its end, a new path");
+        NavPath round = frontier(4.5, 0, 0.5, START, 4.5, 0, 12.5, WALK);
+        follower.setPath(round);
+        assertTrue(notices.ids.isEmpty(), "taken: it goes on, though further from the goal than where it stands");
+        assertSame(round, follower.path());
+
+        follower.follow(body(4.5, 0, 12.5), DT, out);
+        assertTrue(out.repath);
+        follower.setPath(frontier(4.5, 0, 12.5, START, 4.6, 0, 12.5, WALK));
+        assertEquals(PathFollowingResult.Code.BLOCKED, notices.last().code(), "one that goes nowhere ends it");
+        assertTrue(notices.last().has(PathFollowingResult.PARTIAL_PATH));
+
+        // at the end of an ordinary partial path — the foot of a wall — a frontier one round it is taken just the same
+        // (review C3: the rule went by the old path only)
+        follower.requestMove(path(true, 0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK), PathFollower.Goal.at(30.5, 0, 0.5), 0);
+        int told = notices.ids.size();
+        follower.follow(body(4.5, 0, 0.5), DT, out);
+        assertTrue(out.repath);
+        assertTrue(follower.takes(round), "said beforehand, for whoever finds it");
+        follower.setPath(round);
+        assertEquals(told, notices.ids.size(), "taken: a way on, though away from the goal");
+    }
+
+    /** At the end of a frontier path, the wait for the next is not given up while the ground past it is coming. */
+    @Test
+    void theEndOfAFrontierPathWaitsWhileTheGroundIsComing() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        PathFollower.Command out = new PathFollower.Command();
+        follower.requestMove(frontier(0.5, 0, 0.5, START, 4.5, 0, 0.5, WALK), PathFollower.Goal.at(30.5, 0, 0.5), 0);
+        for (int i = 0; i < 60; i++) {
+            follower.awaitingGround();
+            follower.follow(body(4.5, 0, 0.5), DT, out);
+        }
+        assertTrue(notices.ids.isEmpty(), "three seconds, still waiting: the ground is coming");
+        for (int i = 0; i < 22; i++) {
+            follower.follow(body(4.5, 0, 0.5), DT, out);
+        }
+        assertEquals(PathFollowingResult.Code.BLOCKED, notices.last().code(), "and its wait runs out once it is not");
+    }
+
+    /**
+     * Going on through ground not built yet, a move gives up once it has walked eight times as far as its goal lay and
+     * 128 blocks more — a goal nobody can reach is not walked round for ever (doc 50 §5.8) — and never more than 448
+     * blocks longer than straight, and 128 more (review D6). A body flung across has not walked it. A path through
+     * built ground is walked however long it is.
+     */
+    @Test
+    void goingOnThroughGroundNotBuiltGivesUpPastEightTimesTheWayThere() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        PathFollower.Command out = new PathFollower.Command();
+        // the goal 10 blocks away, across: given up at 8 × 10 + 128 = 208 blocks walked
+        follower.requestMove(frontier(0.5, 0, 0.5, START, 0.5, 0, 300.5, WALK), PathFollower.Goal.at(10.5, 0, 0.5), 0);
+        PathFollower.Body body = body(0.5, 0, 0.5);
+        for (int i = 0; i < 2000 && notices.ids.isEmpty() && body.z < 180.5; i++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertTrue(notices.ids.isEmpty(), "still going, 180 blocks walked");
+        // flung forty blocks back along its way in a tick: no walk — counted, it would be past 208 at once (review U4)
+        body.z -= 40;
+        follower.follow(body, DT, out);
+        assertTrue(notices.ids.isEmpty(), "still going after it was flung forty blocks back");
+        for (int i = 0; i < 2000 && notices.ids.isEmpty(); i++) {
+            move(body, out);
+            follower.follow(body, DT, out);
+        }
+        assertEquals(PathFollowingResult.Code.BLOCKED, notices.last().code());
+        assertTrue(notices.last().has(PathFollowingResult.PARTIAL_PATH));
+        assertEquals(168.5, body.z, 0.5, "given up once 208 blocks were walked — the forty it was flung not among them");
+
+        follower.requestMove(path(true, 0.5, 0, 0.5, START, 0.5, 0, 300.5, WALK), PathFollower.Goal.at(10.5, 0, 0.5), 0);
+        body = body(0.5, 0, 0.5);
+        int told = notices.ids.size();
+        for (int i = 0; i < 2000 && !out.repath; i++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertEquals(told, notices.ids.size(), "through built ground, walked to its end");
+        assertTrue(body.z > 299, "all 300 blocks: " + body.z);
+
+        // and the walk before is not counted: from 300 blocks out, a frontier path back towards the goal is followed —
+        // its limit min(8 × 300, 300 + 448) + 128 from here — not given up at once (review C2: counted from the move's
+        // start, a long chase gave up the moment its goal stepped off the built ground)
+        follower.setPath(frontier(0.5, 0, 300.5, START, 0.5, 0, 250.5, WALK));
+        for (int i = 0; i < 20; i++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertEquals(told, notices.ids.size(), "still going, 300 blocks walked before");
+
+        // a goal 300 blocks off across: the way round it grows no longer than 448 blocks past straight — given up at
+        // 300 + 448 + 128 = 876 blocks walked, not at 8 × 300 + 128 (review D6: an island across the water, its shore
+        // walked round for ten minutes)
+        follower.requestMove(frontier(0.5, 0, 0.5, START, 0.5, 0, 1200.5, WALK), PathFollower.Goal.at(300.5, 0, 0.5), 0);
+        body = body(0.5, 0, 0.5);
+        told = notices.ids.size();
+        for (int i = 0; i < 8000 && notices.ids.size() == told; i++) {
+            follower.follow(body, DT, out);
+            move(body, out);
+        }
+        assertEquals(told + 1, notices.ids.size(), "given up on");
+        assertEquals(PathFollowingResult.Code.BLOCKED, notices.last().code());
+        assertEquals(876.5, body.z, 0.5, "once 876 blocks were walked");
     }
 
     @Test

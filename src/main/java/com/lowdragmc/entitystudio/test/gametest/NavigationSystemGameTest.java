@@ -183,6 +183,90 @@ public final class NavigationSystemGameTest {
     }
 
     /**
+     * <b>Sections pinned outlive the invoker they were built for</b>, for as long as they were pinned for (doc 50
+     * §5.8: what a body going on through ground not built yet has seen is kept, or a dead end it turned back from looks
+     * walkable again) — kept through range updates with no invoker near, built again when a block in them changes, and
+     * dropped at the first range update after their time is up: pinned again for longer, kept longer (V6); pinned
+     * again for less, the longer still holds (U8). Pinned by time, nothing is left behind whatever a failed step skips.
+     * It waits for its own ground built, not for all navigation to settle: other tests' building — one that failed and
+     * left its invokers to their deadline — is not its to wait for (seen: it timed out so, review U11).
+     */
+    @GameTest(template = "nav_area", batch = "navigation_pins", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void pinnedSectionsOutliveTheirInvokerUntilTheirTimeIsUp(GameTestHelper helper) {
+        floor(helper);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavInvoker invoker = invoke(helper, system);
+        Object owner = new Object();
+        BlockPos ground = new BlockPos(16, 2, 16);
+        long key = key(helper, ground);
+        long[] version = new long[1];
+        long[] until = new long[1];
+        Vec3 at = Vec3.atCenterOf(helper.absolutePos(ground));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(system.hasCompleteDataInRadius(at, 16), "building"))
+                .thenExecute(() -> {
+                    system.removeInvoker(invoker);
+                    long now = helper.getLevel().getGameTime();
+                    system.pinAround(owner, at, 16, now + 100);
+                    helper.assertTrue(system.pinned(owner) > 0, "the sections round it kept");
+                    // seen again later: kept longer — and seen again, kept for less: until the latest of them
+                    system.pinAround(owner, at, 16, now + 140);
+                    system.pinAround(owner, at, 16, now + 20);
+                    until[0] = now + 140;
+                })
+                .thenIdle(45)
+                .thenExecute(() -> {
+                    NavSection kept = system.section(key);
+                    helper.assertTrue(kept != null, "kept with no invoker near, two range updates on");
+                    version[0] = kept.version();
+                    helper.setBlock(ground, Blocks.OAK_SLAB);
+                })
+                .thenWaitUntil(() -> {
+                    NavSection now = system.section(key);
+                    helper.assertTrue(now != null && now.version() != version[0], "built again when it changed");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(system.section(key) == null, "dropped once its time is up"))
+                .thenExecute(() -> {
+                    long late = helper.getLevel().getGameTime() - until[0];
+                    helper.assertTrue(late >= 0, "not before: " + late);
+                    // the range is looked at every second: dropped by the first look after
+                    helper.assertTrue(late <= 21, "nor long after: " + late + " ticks");
+                    helper.assertTrue(system.pinned(owner) == 0, "and nothing left pinned for it");
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * <b>Whether the ground round a place is all built</b> (after Unreal's {@code HasCompleteDataInRadius}, doc 50
+     * §5.8): yes round the middle of what an invoker built, no where some of it was never built, and yes reaching
+     * below the bottom of the world — nothing is built there, and nothing ever will be.
+     */
+    @GameTest(template = "nav_area", batch = "navigation_complete", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void groundRoundAPlaceIsCompleteOnlyWhenAllOfItIsBuilt(GameTestHelper helper) {
+        floor(helper);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavInvoker invoker = invoke(helper, system);
+        Vec3 middle = Vec3.atCenterOf(helper.absolutePos(new BlockPos(16, 2, 16)));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenExecute(() -> {
+                    helper.assertTrue(system.hasCompleteDataInRadius(middle, 8), "round the middle of what was built");
+                    helper.assertFalse(system.hasCompleteDataInRadius(middle.add(400, 0, 0), 8),
+                            "where nothing was built");
+                    helper.assertFalse(system.hasCompleteDataInRadius(middle, 80), "out past the built ground");
+                    // in the GameTest server the template stands on the bottom of the world (from y −59): its lowest
+                    // section built, nothing below it — placed higher, this one would not hold
+                    Vec3 floor = new Vec3(middle.x, helper.getLevel().getMinBuildHeight(), middle.z);
+                    helper.assertTrue(system.hasCompleteDataInRadius(floor, 8), "reaching below the world: nothing is"
+                            + " built there, and nothing waits to be");
+                    system.removeInvoker(invoker);
+                })
+                .thenSucceed();
+    }
+
+    /**
      * <b>A change that alters nothing navigation reads costs nothing</b>: a redstone wire's power is no
      * part of its info, so its section's version does not move — read in the same tick as the change, so
      * nothing else that happens to the level in between can make it look otherwise. A slab in the same

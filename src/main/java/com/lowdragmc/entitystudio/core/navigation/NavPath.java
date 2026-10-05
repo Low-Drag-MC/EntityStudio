@@ -13,7 +13,11 @@ package com.lowdragmc.entitystudio.core.navigation;
  * held to never costing more than the stretch it replaces.
  *
  * <p>It also remembers every section its cells came from and the version it read, so a later change to
- * any of them is known to touch it — without that, "did the world change under this path" is a guess.
+ * any of them is known to touch it — without that, "did the world change under this path" is a guess. A section
+ * read that was not built yet is remembered as {@link #UNBUILT}, so its being built is a change too.
+ *
+ * <p>A <b>frontier</b> path stops where the built ground does, its way going on into ground not built yet: the
+ * search took what nobody knows as walkable, and found the goal that way (doc 50 §5.8).
  */
 public final class NavPath {
 
@@ -35,20 +39,30 @@ public final class NavPath {
     public static final double BELOW_SEGMENT = 0.9;
     public static final double ABOVE_SEGMENT = 1.5;
 
+    /** The version of a section read that was not built yet. */
+    public static final long UNBUILT = -1L;
+
     private final double[] points;
     private final byte[] kinds;
     private final float[] costs;
     private final boolean partial;
+    private final boolean frontier;
     private final int explored;
     private final long[] sections;
     private final long[] versions;
 
     public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, int explored, long[] sections,
                    long[] versions) {
+        this(points, kinds, costs, partial, false, explored, sections, versions);
+    }
+
+    public NavPath(double[] points, byte[] kinds, float[] costs, boolean partial, boolean frontier, int explored,
+                   long[] sections, long[] versions) {
         this.points = points;
         this.kinds = kinds;
         this.costs = costs;
-        this.partial = partial;
+        this.partial = partial || frontier;
+        this.frontier = frontier;
         this.explored = explored;
         this.sections = sections;
         this.versions = versions;
@@ -80,9 +94,20 @@ public final class NavPath {
         return costs[i];
     }
 
-    /** Whether it stops short of the goal: the goal was out of reach, or the search ran out of nodes or cost. */
+    /**
+     * Whether it stops short of the goal: the goal was out of reach, or the search ran out of nodes or cost — or the
+     * way on is through ground not built yet ({@link #isFrontier}).
+     */
     public boolean isPartial() {
         return partial;
+    }
+
+    /**
+     * Whether it stops where the built ground does, the way going on into ground not built yet — found by taking that
+     * ground as walkable (doc 50 §5.8). Its {@link #UNBUILT} sections are where it goes on; built, they are a change.
+     */
+    public boolean isFrontier() {
+        return frontier;
     }
 
     /** What it costs, in ticks, by the filter it was found with — Unreal's {@code GetCost}. */

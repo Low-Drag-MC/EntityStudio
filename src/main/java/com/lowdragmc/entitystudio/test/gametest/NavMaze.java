@@ -151,6 +151,16 @@ public final class NavMaze {
         return maze;
     }
 
+    /**
+     * An open field as wide as a maze of {@code rooms} rooms {@code width} wide would be — every column open and level,
+     * no walls: {@link #close} columns of it for the walls a test wants, then build it.
+     */
+    public static NavMaze field(int rooms, int width) {
+        NavMaze field = new NavMaze(rooms, width);
+        Arrays.fill(field.open, true);
+        return field;
+    }
+
     /** The same maze, to change a plan of without changing this one. */
     public NavMaze copy() {
         NavMaze copy = new NavMaze(rooms, width);

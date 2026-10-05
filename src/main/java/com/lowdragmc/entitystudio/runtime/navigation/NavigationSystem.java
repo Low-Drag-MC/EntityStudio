@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMaps;
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
@@ -35,6 +36,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
@@ -130,6 +133,11 @@ public final class NavigationSystem {
     private final LongOpenHashSet dynamicSections = new LongOpenHashSet();
     private final Long2DoubleOpenHashMap want = new Long2DoubleOpenHashMap();
     private final LongOpenHashSet keep = new LongOpenHashSet();
+    /**
+     * Sections kept for whoever pinned them, wanted by an invoker or not (doc 50 §5.8): by owner, each until the game
+     * time beside it.
+     */
+    private final Map<Object, Long2LongOpenHashMap> pins = new IdentityHashMap<>();
     private long clock;
     private int inFlight;
     private int rangeCountdown;
@@ -235,6 +243,45 @@ public final class NavigationSystem {
         }
     }
 
+    /**
+     * <b>Keeps the sections built now within {@code radius} of {@code at} for {@code owner}</b>, until game time
+     * {@code until}, however far its invoker has gone — and builds them again when they change, as ever. What a body
+     * going on through ground not built yet has seen: forgotten, a dead end it turned back from would look walkable
+     * again and send it back there, and back, for ever (doc 50 §5.8). Pinned again, a section is kept the longer of
+     * the two; past its time it goes at the next range update, so only what was seen lately is kept, and a move asked
+     * for again keeps what the last one saw. Server thread.
+     */
+    public void pinAround(Object owner, Vec3 at, double radius, long until) {
+        Long2LongOpenHashMap held = pins.computeIfAbsent(owner, o -> new Long2LongOpenHashMap());
+        int reach = (int) Math.ceil(radius / 16.0) + 1;
+        int cx = Mth.floor(at.x) >> 4;
+        int cy = Mth.floor(at.y) >> 4;
+        int cz = Mth.floor(at.z) >> 4;
+        for (int sx = cx - reach; sx <= cx + reach; sx++) {
+            for (int sy = Math.max(minSection, cy - reach); sy <= Math.min(maxSection - 1, cy + reach); sy++) {
+                for (int sz = cz - reach; sz <= cz + reach; sz++) {
+                    long key = NavSection.key(sx, sy, sz);
+                    if (distance(at, sx, sy, sz) <= radius && published.containsKey(key)) {
+                        held.put(key, Math.max(held.get(key), until));
+                    }
+                }
+            }
+        }
+    }
+
+    /** Lets go of every section {@code owner} kept, now. Server thread. */
+    public void unpin(Object owner) {
+        if (pins.remove(owner) != null) {
+            rangeStale = true;
+        }
+    }
+
+    /** How many sections {@code owner} keeps. */
+    public int pinned(Object owner) {
+        Long2LongOpenHashMap held = pins.get(owner);
+        return held == null ? 0 : held.size();
+    }
+
     // ---- reading ----
 
     /** The published section at {@code key} ({@code SectionPos.asLong}), or null. Any thread. */
@@ -251,6 +298,33 @@ public final class NavigationSystem {
     /** Every published section. Any thread; a section published or dropped meanwhile may or may not be seen. */
     public void forEachSection(Consumer<NavSection> visitor) {
         published.values().forEach(visitor);
+    }
+
+    /**
+     * <b>Whether every section within {@code radius} of {@code at} is built</b> — after Unreal's
+     * {@code ARecastNavMesh::HasCompleteDataInRadius}, for sections: every one in the cube {@code radius} round it
+     * published. Not quite Unreal's (review C14): its tiles are columns tested against a circle, ours are sections in a
+     * cube; an empty section counts as built always, Unreal's empty tile only when it keeps empty layers; above or below
+     * the world there is nothing to build, and it counts. What tells ground not built yet from ground with no floor
+     * (doc 50 §5.8). Any thread.
+     */
+    public boolean hasCompleteDataInRadius(Vec3 at, double radius) {
+        if (closed) {
+            return false;
+        }
+        int x1 = Mth.floor(at.x + radius) >> 4;
+        int y1 = Math.min(maxSection - 1, Mth.floor(at.y + radius) >> 4);
+        int z1 = Mth.floor(at.z + radius) >> 4;
+        for (int sx = Mth.floor(at.x - radius) >> 4; sx <= x1; sx++) {
+            for (int sy = Math.max(minSection, Mth.floor(at.y - radius) >> 4); sy <= y1; sy++) {
+                for (int sz = Mth.floor(at.z - radius) >> 4; sz <= z1; sz++) {
+                    if (!published.containsKey(NavSection.key(sx, sy, sz))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /**
@@ -925,6 +999,17 @@ public final class NavigationSystem {
                 }
             }
         }
+        long now = level.getGameTime();
+        Iterator<Long2LongOpenHashMap> owners = pins.values().iterator();
+        while (owners.hasNext()) {
+            Long2LongOpenHashMap held = owners.next();
+            held.long2LongEntrySet().removeIf(pin -> pin.getLongValue() < now);
+            if (held.isEmpty()) {
+                owners.remove();
+                continue;
+            }
+            keep.addAll(held.keySet());
+        }
         ObjectIterator<Entry> tracked = entries.values().iterator();
         while (tracked.hasNext()) {
             Entry entry = tracked.next();
@@ -1045,6 +1130,7 @@ public final class NavigationSystem {
         published.clear();
         finished.clear();
         invokers.clear();
+        pins.clear();
         accessibleChunks.clear();
         dynamicSections.clear();
         inFlight = 0;

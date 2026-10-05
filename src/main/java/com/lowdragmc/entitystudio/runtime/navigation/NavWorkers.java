@@ -49,7 +49,20 @@ public final class NavWorkers {
 
     private static final ThreadLocal<NavSectionBuilder> BUILDERS = ThreadLocal.withInitial(NavSectionBuilder::new);
     private static final ThreadLocal<NavSnapshot.Window> WINDOWS = ThreadLocal.withInitial(NavSnapshot.Window::new);
-    private static final ThreadLocal<NavPathfinder> PATHFINDERS = ThreadLocal.withInitial(NavPathfinder::new);
+    /** Set on each worker's own thread as it starts. */
+    private static final ThreadLocal<Boolean> ON_WORKER = ThreadLocal.withInitial(() -> false);
+    /**
+     * Each thread's search. Off a worker — the server's own thread, inline queries and synchronous ones — a search going
+     * on through ground not built yet gets no more nodes than its filter allows: four times as many would be a tick
+     * stalled (doc 50 §5.8 review C6).
+     */
+    private static final ThreadLocal<NavPathfinder> PATHFINDERS = ThreadLocal.withInitial(() -> {
+        NavPathfinder pathfinder = new NavPathfinder();
+        if (!ON_WORKER.get()) {
+            pathfinder.setOptimisticNodes(1);
+        }
+        return pathfinder;
+    });
     private static final ThreadLocal<NavPathSmoother> SMOOTHERS = ThreadLocal.withInitial(NavPathSmoother::new);
 
     private NavWorkers() {
@@ -110,7 +123,10 @@ public final class NavWorkers {
             AtomicInteger count = new AtomicInteger();
             pool = new ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, new PriorityBlockingQueue<>(),
                     runnable -> {
-                        Thread thread = new Thread(runnable, "EntityStudio Navigation #" + count.incrementAndGet());
+                        Thread thread = new Thread(() -> {
+                            ON_WORKER.set(true);
+                            runnable.run();
+                        }, "EntityStudio Navigation #" + count.incrementAndGet());
                         thread.setDaemon(true);
                         thread.setPriority(Thread.NORM_PRIORITY - 1);
                         return thread;

@@ -329,7 +329,10 @@ public final class PathFollowingGameTest {
                 .thenSucceed();
     }
 
-    /** A producer that asks its AI to go to {@link #target} every tick it is asked for its input — a chase on Tick. */
+    /**
+     * A producer that asks its AI to go to {@link #target}, or {@link #location}, every tick it is asked for its
+     * input — a chase on Tick.
+     */
     public static final class ChasesEveryTick extends InputProducerComponent {
 
         public static final String TYPE = "estest_chases_every_tick";
@@ -337,6 +340,8 @@ public final class PathFollowingGameTest {
 
         @Nullable
         Entity target;
+        @Nullable
+        Vec3 location;
         int asked;
 
         static void register() {
@@ -356,6 +361,9 @@ public final class PathFollowingGameTest {
             AIControllerComponent ai = owner() == null ? null : owner().getComponentInParent(AIControllerComponent.class);
             if (target != null && ai != null) {
                 ai.moveToActor(target);
+                asked++;
+            } else if (location != null && ai != null) {
+                ai.moveToLocation(location);
                 asked++;
             }
         }
@@ -835,6 +843,12 @@ public final class PathFollowingGameTest {
                             .isSuccessful(), "asked somewhere it can go");
                     PathFollowingComponent.SearchRecord found = walker.following.lastSearch();
                     helper.assertTrue(found != null && found.explored().count() > 0, "that search kept");
+                    // over built ground, no floor in reach: refused before any search, as Unreal's — ground known to
+                    // have none, not ground nobody knows yet (doc 50 §5.8 review T3d). Asked for on this thread, as a
+                    // search would be kept at once — one on a worker is kept a tick on at the soonest (review U9)
+                    helper.assertTrue(walker.ai.moveTo(MoveRequest.toLocation(inTheAir).setAsyncPathfinding(false))
+                            .code() == MoveRequestResult.Code.FAILED, "a goal over built ground with no floor, refused");
+                    helper.assertTrue(walker.following.lastSearch() == found, "with no search");
                     walker.ai.moveTo(MoveRequest.toLocation(inTheAir).setAsyncPathfinding(false)
                             .setProjectGoalOnNavigation(false));
                     PathFollowingComponent.SearchRecord none = walker.following.lastSearch();

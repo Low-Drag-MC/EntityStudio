@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ai;
 
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
-import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
@@ -70,9 +69,6 @@ public class AIControllerComponent extends ControllerComponent {
     private static final int FOCUS_PRIORITIES = 3;
     /** How far ahead along the way the move's focus is, blocks — Unreal's {@code FocalPointDistance}, 500 cm. */
     private static final double FOCAL_POINT_DISTANCE = 5.0;
-    /** How far across and up or down a place is looked for on the ground — Unreal's default query extent. */
-    private static final double PROJECT_ACROSS = 0.5;
-    private static final double PROJECT_UP_DOWN = 2.5;
 
     private final Entity[] focusActors = new Entity[FOCUS_PRIORITIES];
     private final Vec3[] focalPoints = new Vec3[FOCUS_PRIORITIES];
@@ -243,16 +239,31 @@ public class AIControllerComponent extends ControllerComponent {
             return failed(following, replacedFlags);
         }
         NavigationSystem system = NavigationSystem.of(server);
+        boolean awaitsGround = false;
+        MoveRequest forNow = asked;
         if (asked.goalActor() == null && asked.projectGoalOnNavigation()) {
-            // put on the ground first, as Unreal's — with pathfinding or without; refused when there is none near
+            // put on the ground first, as Unreal's — with pathfinding or without; refused when there is none near. But
+            // ground not built yet is not ground known to be missing: a move that finds its way is made, the goal put
+            // on what is built of its ground for now, and for good once all of it is built (doc 50 §5.8 review C10,
+            // D4) — handed on as asked, to be put on the ground from there. A straight walk has no searches to put it on
+            // the ground later: it is refused, as Unreal's (review C11)
             Vec3 goal = asked.goalLocation();
-            NavLocation on = system.projectPoint(agent, asked.filter(), goal, PROJECT_ACROSS, PROJECT_UP_DOWN);
-            if (on == null) {
-                return failed(following, replacedFlags);
+            if (!asked.usePathfinding() || PathFollowingComponent.goalGroundBuilt(system, goal, agent)) {
+                Vec3 on = PathFollowingComponent.projectGoal(system, agent, asked.filter(), goal);
+                if (on == null) {
+                    return failed(following, replacedFlags);
+                }
+                asked.setGoalLocation(on);
+            } else {
+                awaitsGround = true;
+                Vec3 on = PathFollowingComponent.projectGoal(system, agent, asked.filter(), goal);
+                if (on != null) {
+                    forNow = asked.copy();
+                    forNow.setGoalLocation(on);
+                }
             }
-            asked.setGoalLocation(onTheGround(goal, on, agent));
         }
-        if (PathFollowingComponent.hasReached(host, asked)) {
+        if (PathFollowingComponent.hasReached(host, forNow)) {
             long id = following.requestMoveWithImmediateFinish(PathFollowingResult.of(PathFollowingResult.Code.SUCCESS,
                     PathFollowingResult.ALREADY_AT_GOAL));
             return id == PathFollower.INVALID_REQUEST ? MoveRequestResult.FAILED
@@ -262,8 +273,14 @@ public class AIControllerComponent extends ControllerComponent {
         if (!asked.usePathfinding()) {
             path = PathFollowingComponent.straightPath(host.position(), asked.goalPosition());
         } else if (!asked.asyncPathfinding()) {
-            NavPathQuery query = following.recordedIfWatched(PathFollowingComponent.queryFor(asked, agent,
-                    asked.filter(), host.position(), asked.goalPosition()));
+            NavPathQuery query = PathFollowingComponent.queryFor(asked, agent, asked.filter(), host.position(),
+                    forNow.goalPosition());
+            if (awaitsGround) {
+                // its ground not all built: asked for as the one a worker finds is, needing no ground at its end — the
+                // ground for it may be in what is not built yet (review D1)
+                query = query.withRequireNavigableEndLocation(false);
+            }
+            query = following.recordedIfWatched(query);
             NavPathfinder.Result found = system.findPathSync(query);
             following.noteSearch(query, found);
             if (found.path() == null) {
@@ -280,17 +297,6 @@ public class AIControllerComponent extends ControllerComponent {
     private static MoveRequestResult failed(PathFollowingComponent following, int replacedFlags) {
         following.abortMove(PathFollowingResult.NEW_REQUEST | replacedFlags, PathFollower.ANY_REQUEST);
         return MoveRequestResult.FAILED;
-    }
-
-    /**
-     * The place a body goes to for {@code goal}, put on the ground at {@code on}: the floor's height, and the place
-     * across as asked when the body standing there is on that ground — the search answers with the middle of what it
-     * stands over, and the middle is not where somebody asked to go.
-     */
-    private static Vec3 onTheGround(Vec3 goal, NavLocation on, NavAgent agent) {
-        double half = agent.footprint() / 2.0;
-        boolean within = Math.abs(goal.x - on.x()) <= half && Math.abs(goal.z - on.z()) <= half;
-        return within ? new Vec3(goal.x, on.y(), goal.z) : new Vec3(on.x(), on.y(), on.z());
     }
 
     // ---- focus ----

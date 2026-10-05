@@ -49,6 +49,12 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>The end of a partial path is not the goal: a new path is asked for there once (more of the world may be
  *       known by now); a partial one that ends no nearer ends the move {@code BLOCKED | PARTIAL_PATH}, not Unreal's
  *       {@code Success}.</li>
+ *   <li>Ground not built yet is gone on into (doc 50 §5.8; Unreal has no such ground — it refuses the move): at the
+ *       end of a {@linkplain NavPath#isFrontier frontier} path the new one is waited for while the ground past it is
+ *       built ({@link #awaitingGround}), and taken if it goes on from there at all, whichever way ({@link #takes});
+ *       from its first frontier path, a move that has walked {@link #EXPLORE_FACTOR} times the way its goal lay then —
+ *       never more than {@link #EXPLORE_DETOUR_MAX} past straight — and {@link #EXPLORE_MIN} blocks more, without a
+ *       whole path gives up, {@code BLOCKED | PARTIAL_PATH}.</li>
  *   <li>Nothing ends on a ladder: a body that lets go there slides back down.</li>
  *   <li>A body that leaves its way — knocked aside, fallen off — asks for a new path; Unreal looks only on resume.</li>
  *   <li>Each kind of move is done as itself: a jump pressed at the take-off, a ladder climbed with the jump held, a
@@ -198,6 +204,20 @@ public final class PathFollower {
     private static final double OFF_PATH_ABOVE = NavPath.ABOVE_SEGMENT;
     /** Nearer a point than this across, which way it lies is noise: the facing is left as it is. */
     private static final double FACE_MIN = 0.1;
+    /**
+     * A move going on through ground not built yet (doc 50 §5.8) gives up — {@code BLOCKED | PARTIAL_PATH} — once it
+     * has walked this many times as far as its goal lay across when it set off, and {@link #EXPLORE_MIN} blocks more:
+     * a goal nobody can reach is not walked round for ever, the ground forgotten behind it looking walkable again. The
+     * way round grows with the way there only so far: never more than {@link #EXPLORE_DETOUR_MAX} longer than straight
+     * — what a body walks while the ground it saw is kept, two minutes, near enough; past that, ground it turned back
+     * from is forgotten and may be gone round again (review D6: 300 blocks across water from an island, a body went
+     * round its shore for ten minutes).
+     */
+    private static final double EXPLORE_FACTOR = 8.0;
+    private static final double EXPLORE_MIN = 128.0;
+    private static final double EXPLORE_DETOUR_MAX = 448.0;
+    /** Farther than this across in a tick is no walk: a teleport, or a body knocked far away. */
+    private static final double FLUNG = 4.0;
     /** {@link #preciseCheckFrom} not worked out yet for this path. */
     private static final int UNKNOWN_INDEX = Integer.MIN_VALUE;
     /** A ladder's next point this much above: the jump is held to climb; this much below, let go. */
@@ -268,6 +288,12 @@ public final class PathFollower {
     /** Where the body's feet are this tick, and whether it is in the air — for {@link #point}. */
     private double bodyY;
     private boolean bodyAirborne;
+    // ---- going on through ground not built yet: since when, how far across it may walk, how far it has ----
+    private boolean exploring;
+    private double exploreLimit;
+    private double walked;
+    private double lastX;
+    private double lastZ;
 
     public PathFollowingStatus status() {
         return status;
@@ -331,6 +357,11 @@ public final class PathFollower {
     /** Whether a new path has been asked for and not come. */
     public boolean isRepathPending() {
         return repathPending;
+    }
+
+    /** Whether it stands at the end of a partial path, a new one asked for there. */
+    public boolean isAtPartialEnd() {
+        return atPartialEnd;
     }
 
     public void setListener(@Nullable Listener listener) {
@@ -437,10 +468,10 @@ public final class PathFollower {
         }
         repathPending = false;
         if (atPartialEnd) {
-            if (path.isPartial() && !nearer(path, partialPath)) {
-                // asked again at the end of a partial path, and still partial, no nearer: as near as there is a way.
-                // A whole one is taken however near its end lies across — the goal may be right overhead, up stairs
-                // that were not known before (G3b review S5)
+            if (!takes(path)) {
+                // asked again at the end of a partial path, and still partial, getting no further: as near as there is
+                // a way. A whole one is taken however near its end lies across — the goal may be right overhead, up
+                // stairs that were not known before (G3b review S5)
                 finish(PathFollowingResult.of(PathFollowingResult.Code.BLOCKED, PathFollowingResult.PARTIAL_PATH));
                 return;
             }
@@ -481,6 +512,30 @@ public final class PathFollower {
     public void repathRequested() {
         if (status != PathFollowingStatus.IDLE) {
             repathPending = true;
+        }
+    }
+
+    /**
+     * Whether {@link #setPath} takes {@code path} now rather than ending the move: always — but at the end of a partial
+     * path, where a partial one has to end nearer the goal; or, when either is a frontier path, go on from there at
+     * all, whichever way: round a wall found there it leads away from the goal for a while (doc 50 §5.8). Asked by
+     * whoever finds the path, to wait for the ground past the end rather than hand over one that would end the move.
+     */
+    public boolean takes(NavPath path) {
+        if (!atPartialEnd || !path.isPartial()) {
+            return true;
+        }
+        return partialPath != null && (partialPath.isFrontier() || path.isFrontier()) ? movedOn(path, partialPath)
+                : nearer(path, partialPath);
+    }
+
+    /**
+     * The new path for the end of a partial path waits for the ground past that end to be built (doc 50 §5.8): the
+     * wait for it starts over each tick this is said, so it is not given up on while the ground is coming.
+     */
+    public void awaitingGround() {
+        if (atPartialEnd) {
+            partialWaited = 0f;
         }
     }
 
@@ -583,6 +638,7 @@ public final class PathFollower {
         if (path == null) {
             return;
         }
+        measureExploring(body, path);
         // stuck detection keeps the world's time, as Unreal's: in the air the feet are not sampled, but the time goes
         // on — a jump that fails over and over is stuck too (G3b review S9)
         sinceSample += dt;
@@ -608,6 +664,15 @@ public final class PathFollower {
                 if (segmentEnd > preciseCheckFrom && atGoal(body)) {
                     lastMoveReachedGoal = true;
                     finish(PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, 0));
+                    if (consumeStop()) {
+                        stopUnlessInTheAir(body, out);
+                    }
+                    return;
+                }
+                if (exploring && walked > exploreLimit) {
+                    // gone on through ground not built yet as far as any way there could reasonably be: as near as it
+                    // got. Judged standing, as the goal is (doc 50 §5.8 review C12)
+                    finish(PathFollowingResult.of(PathFollowingResult.Code.BLOCKED, PathFollowingResult.PARTIAL_PATH));
                     if (consumeStop()) {
                         stopUnlessInTheAir(body, out);
                     }
@@ -911,6 +976,50 @@ public final class PathFollower {
         return before == null || goal == null || distanceToGoal(path) < distanceToGoal(before) - 0.25;
     }
 
+    /**
+     * Whether {@code path} goes on from where {@code before}, a frontier path, stopped: it ends a block or more from
+     * there — the ground past that end built, and a way on found through it, whichever way that is.
+     */
+    private static boolean movedOn(NavPath path, NavPath before) {
+        int a = path.size() - 1;
+        int b = before.size() - 1;
+        double dx = path.x(a) - before.x(b);
+        double dy = path.y(a) - before.y(b);
+        double dz = path.z(a) - before.z(b);
+        return dx * dx + dy * dy + dz * dz >= 1.0;
+    }
+
+    /**
+     * <b>How far it has gone on through ground not built yet</b>: counted from the first frontier path it takes — how far
+     * it may go is fixed then, by how far the goal lies across from there — to the first whole one, which leaves
+     * nothing to explore. A tick's move of more than {@link #FLUNG} is not walked: a teleport, or a knock far away
+     * (doc 50 §5.8 review C2: counted from the move's start, a long chase gave up the moment its goal stepped off the
+     * built ground).
+     */
+    private void measureExploring(Body body, NavPath path) {
+        if (!path.isPartial()) {
+            exploring = false;
+            return;
+        }
+        if (path.isFrontier() && !exploring) {
+            exploring = true;
+            walked = 0;
+            exploreLimit = goal == null ? Double.MAX_VALUE : exploreLimit(Math.hypot(goal.x() - body.x, goal.z() - body.z));
+        } else if (exploring) {
+            double step = Math.hypot(body.x - lastX, body.z - lastZ);
+            if (step < FLUNG) {
+                walked += step;
+            }
+        }
+        lastX = body.x;
+        lastZ = body.z;
+    }
+
+    /** How far a move going on through ground not built yet may walk, its goal {@code across} off when it set off. */
+    private static double exploreLimit(double across) {
+        return Math.min(EXPLORE_FACTOR * across, across + EXPLORE_DETOUR_MAX) + EXPLORE_MIN;
+    }
+
     /** From the path's end to the goal, up and down included — a floor right under it is not there. */
     private double distanceToGoal(NavPath path) {
         int last = path.size() - 1;
@@ -988,6 +1097,8 @@ public final class PathFollower {
         partialWaited = 0f;
         jumpHeldLastTick = false;
         doorOpen = false;
+        exploring = false;
+        walked = 0;
         clearSamples();
     }
 

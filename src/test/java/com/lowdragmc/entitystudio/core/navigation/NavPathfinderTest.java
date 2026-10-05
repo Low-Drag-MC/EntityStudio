@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -332,19 +334,256 @@ class NavPathfinderTest {
     // ---- what the search cannot know, or cannot afford ----
 
     @Test
-    void anUnknownSectionStopsTheSearchWithAPartialPath() {
+    void aGoalOnGroundNotBuiltIsHeadedForAsFarAsTheBuiltGroundGoes() {
+        // doc 50 §5.8: ground nobody has built is not ground known to have no floor. Unreal refuses such an end (its
+        // bRequireNavigableEndLocation); we head for it — on the path that goes on into it, as far as it is built
         NavTestWorld world = new NavTestWorld().ground();
         world.maxSx = 0;   // nothing known east of x = 15
         NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 30.5, 1.0, 0.5);
-        NavPathfinder.Result unknownEnd = new NavPathfinder().find(world, query);
-        assertEquals(NavPathfinder.Status.NO_END, unknownEnd.status(),
-                "Unreal's default: the end must be on the navigation data, and nobody knows that one");
-        assertTrue(unknownEnd.metUnknown(), "and it says the data was not there to know");
-        NavPathfinder.Result result = new NavPathfinder().find(world, query.withRequireNavigableEndLocation(false));
-        assertEquals(NavPathfinder.Status.PARTIAL, result.status(), "heading for it anyway, as far as is known");
-        assertTrue(result.metUnknown());
+        NavPathfinder.Result result = new NavPathfinder().find(world, query);
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status(), "headed for, not refused");
+        assertTrue(result.metUnknown(), "and it says the data was not there to know");
         NavPath path = result.path();
+        assertTrue(path.isFrontier(), "its way goes on into the ground not built");
         assertEquals(15.5, path.x(path.size() - 1), 1.0E-9, "as far as is known");
+        boolean dependsOnIt = false;
+        for (int i = 0; i < path.sectionCount(); i++) {
+            dependsOnIt |= path.sectionKey(i) == NavSection.key(1, 0, 0) && path.sectionVersion(i) == NavPath.UNBUILT;
+        }
+        assertTrue(dependsOnIt, "it depends on the section it goes on into, as not built: built, that is a change");
+        NavPath straight = new NavPathSmoother().smooth(world, WALKER, NavQueryFilter.defaults(), path);
+        boolean stillDepends = false;
+        for (int i = 0; i < straight.sectionCount(); i++) {
+            stillDepends |= straight.sectionKey(i) == NavSection.key(1, 0, 0)
+                    && straight.sectionVersion(i) == NavPath.UNBUILT;
+        }
+        assertTrue(straight.isFrontier() && stillDepends, "and straightened, still so");
+        NavPathfinder.Result whole = new NavPathfinder().find(world, query.withAllowPartialPaths(false)
+                .withRecordExplored(true));
+        assertEquals(NavPathfinder.Status.FAIL, whole.status(), "a query that takes no partial path fails, rather than"
+                + " refuse an end it cannot know");
+        assertNull(whole.explored(), "and without a search: none could end whole while nobody knows the goal's ground"
+                + " (review C6)");
+        assertFalse(new NavPathfinder().testPath(world, query), "and there is no whole path to test for");
+    }
+
+    /**
+     * Up a stair into ground not built yet, the section at the body's own height built beside it: the way goes on into
+     * the one above — what the column was looked through for a floor found not built (doc 50 §5.8 review C9, U6).
+     */
+    @Test
+    void aWayUpIntoGroundNotBuiltIsHeadedOnTo() {
+        // a floor at y 59 west of x 11, then steps a block high each: the third stands at 63, the top of what is built
+        // (sections up to y 63); the plateau past it, at 64, is not
+        NavTestWorld world = new NavTestWorld().fill(-8, 59, -8, 10, 59, 8, STONE)
+                .fill(11, 59, -8, 11, 60, 8, STONE)
+                .fill(12, 59, -8, 12, 61, 8, STONE)
+                .fill(13, 59, -8, 13, 62, 8, STONE)
+                .fill(14, 59, -8, 40, 63, 8, STONE);
+        NavPathfinder.Result result = find(world, WALKER, 0.5, 60.0, 0.5, 30.5, 64.0, 0.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, up into ground not built");
+        assertEquals(13.5, path.x(path.size() - 1), 1.0E-9, "from the top step there is");
+        assertEquals(63.0, path.y(path.size() - 1), 1.0E-9);
+    }
+
+    /** A body wider than a block goes on into ground not built yet as a narrow one does (doc 50 §5.8 review U6). */
+    @Test
+    void aWideBodyHeadsOnIntoGroundNotBuiltToo() {
+        NavTestWorld world = new NavTestWorld().ground();
+        world.maxSx = 0;   // nothing known east of x = 15
+        NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
+        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, 1.0, 1.0, 30.0, 1.0,
+                1.0));
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, through ground not built");
+        // its footprint over x 14 and 15, the last columns built: on from there, not a column short (review V9)
+        assertEquals(15.0, path.x(path.size() - 1), 1.0E-9, "from the last place it stands on built ground");
+    }
+
+    /**
+     * Up a slope into ground not built yet, for a body two blocks wide: on into the section above, as a narrow body
+     * goes (doc 50 §5.8 review V5 — its way on looked at its own height only, and stopped at the top of what is built).
+     */
+    @Test
+    void aWideBodyGoesUpIntoGroundNotBuiltToo() {
+        // half a block a column from 60 at x 10: stood on at 63.5 by x 17, the top of what is built (sections up to
+        // y 63); the plateau past it, at 64, is not
+        NavTestWorld world = new NavTestWorld().fill(-8, 59, -8, 40, 59, 8, STONE)
+                .fill(11, 60, -8, 11, 60, 8, NavTestWorld.BOTTOM_SLAB)
+                .fill(12, 60, -8, 40, 60, 8, STONE)
+                .fill(13, 61, -8, 13, 61, 8, NavTestWorld.BOTTOM_SLAB)
+                .fill(14, 61, -8, 40, 61, 8, STONE)
+                .fill(15, 62, -8, 15, 62, 8, NavTestWorld.BOTTOM_SLAB)
+                .fill(16, 62, -8, 40, 62, 8, STONE)
+                .fill(17, 63, -8, 17, 63, 8, NavTestWorld.BOTTOM_SLAB)
+                .fill(18, 63, -8, 40, 63, 8, STONE);
+        NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
+        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, 60.0, 1.0, 30.0, 64.0,
+                1.0));
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, up into ground not built");
+        // which top step it goes on from is a tie the cost sums break (review F5): what it goes on into is the point
+        assertEquals(4, unbuiltSectionY(path), "into the section above");
+    }
+
+    /** Down a slope into ground not built yet, for a body two blocks wide: on into the section below (review F5). */
+    @Test
+    void aWideBodyGoesDownIntoGroundNotBuiltToo() {
+        // half a block a column down from -28 at x 10: -32 by x 18, the foot of what is built (sections down to
+        // y -32); the floor past it, at -32.5, is not
+        NavTestWorld world = new NavTestWorld().fill(-8, -40, -8, 10, -29, 8, STONE);
+        for (int x = 11; x <= 40; x++) {
+            double stand = -28 - 0.5 * Math.min(x - 10, 9);
+            int top = (int) Math.floor(stand) - 1;
+            world.fill(x, -40, -8, x, top, 8, STONE);
+            if (stand != Math.floor(stand)) {
+                world.fill(x, top + 1, -8, x, top + 1, 8, NavTestWorld.BOTTOM_SLAB);
+            }
+        }
+        NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
+        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, -28.0, 1.0, 30.0,
+                -32.5, 1.0));
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, down into ground not built");
+        assertEquals(-3, unbuiltSectionY(path), "into the section below");
+    }
+
+    /**
+     * Off a cliff, for a wide body that drops a long way: on into the nearest section below that is not built, not the
+     * farthest it could drop into — that one is out of the way a search goes on through ground not built, a section
+     * up or down from the start's and the goal's (doc 50 §5.8 review F2).
+     */
+    @Test
+    void aWideBodyThatDropsFarGoesOnIntoTheNearestSectionBelow() {
+        // two ledges at -28, a gap between them down to nothing built (sections from y -32 down are not)
+        NavTestWorld world = new NavTestWorld().fill(-8, -29, -8, 10, -29, 8, STONE)
+                .fill(28, -29, -8, 40, -29, 8, STONE);
+        NavAgent wide = NavAgent.HUMANOID.withSize(2f, 2f);
+        wide = wide.withReach(wide.step16(), wide.jump16(), 32 * 16);
+        NavPathfinder.Result result = new NavPathfinder().find(world, NavPathQuery.of(wide, 1.0, -28.0, 1.0, 30.0,
+                -28.0, 1.0));
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, down off the ledge into ground not built");
+        assertEquals(-3, unbuiltSectionY(path), "into the section right below");
+    }
+
+    /** The height, in sections, of the section not built yet a frontier path goes on into. */
+    private static int unbuiltSectionY(NavPath path) {
+        for (int i = 0; i < path.sectionCount(); i++) {
+            if (path.sectionVersion(i) == NavPath.UNBUILT) {
+                return NavSection.keyY(path.sectionKey(i));
+            }
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    /**
+     * A search out of nodes on its way through ground not built yet goes on along the best guess it had open — a
+     * frontier path — not back to the built ground nearest the goal (doc 50 §5.8 review C3: round a wall, its foot).
+     */
+    @Test
+    void aSearchOutOfNodesInGroundNotBuiltGoesOnAlongItsBestGuess() {
+        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 600, 0, 40, STONE);
+        world.maxSx = 0;   // nothing known east of x = 15; the goal far beyond
+        NavQueryFilter tight = NavQueryFilter.defaults().toBuilder().maxSearchNodes(5).build();
+        NavPathfinder.Result result = find(world, WALKER, tight, 0.5, 1.0, 0.5, 500.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        assertTrue(result.path().isFrontier(), "the way on it guessed at, out of nodes before the goal");
+    }
+
+    /**
+     * A goal in built ground behind a wall the built ground does not get round, by unbuilt ground: the search in built
+     * ground cannot reach it, so a second goes on through what is not built — round the wall's end (doc 50 §5.8
+     * review T1: nothing else tests that second search). With all of the ground round the goal built, there is nothing
+     * to guess at, and no second search.
+     */
+    @Test
+    void aGoalTheBuiltGroundCannotReachIsSearchedForAgainThroughGroundNotBuilt() {
+        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
+                .fill(20, 1, -40, 20, 4, 31, STONE);
+        world.maxSx = 1;
+        world.maxSz = 1;
+        NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, through ground not built, to a goal that is built");
+        assertTrue(Math.abs(path.z(path.size() - 1)) > 25, "round the wall's end: " + path.z(path.size() - 1));
+
+        NavTestWorld walled = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
+                .fill(20, 1, -40, 20, 4, 63, STONE);   // every section round the goal's built: x, z in [−32, 63]
+        NavPathfinder.Result control = find(walled, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, control.status());
+        assertFalse(control.path().isFrontier(), "as near as there is a way, and no guess");
+        // and no second search: the first stops at its budget, the 4992 cells west of the wall more than it — a second
+        // would have gone through them all, and more (review T1 control: a frontier never comes of it either way)
+        assertEquals(NavQueryFilter.defaults().maxSearchNodes(), control.path().explored(), "one search");
+
+        // on the server's own thread, one budget for both searches: the first went through the 3328 cells west of the
+        // wall, more than half of it — the second would not get past them — so there is none (review D5)
+        NavPathfinder serverThread = new NavPathfinder();
+        serverThread.setOptimisticNodes(1);
+        NavPathfinder.Result spare = serverThread.find(world, NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 0.5));
+        assertEquals(NavPathfinder.Status.PARTIAL, spare.status());
+        assertFalse(spare.path().isFrontier(), "as near as there is a way, the budget spent");
+        assertEquals(3328, spare.path().explored(), "the first search's, all of the ground it could reach");
+    }
+
+    @Test
+    void aGoalOverBuiltGroundWithNoFloorIsStillNoEnd() {
+        // built out to x = 63, the stone ends at x = 40: known to have no floor — Unreal's NO_END, as ever
+        NavTestWorld world = new NavTestWorld().ground();
+        NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 50.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.NO_END, result.status());
+    }
+
+    /**
+     * A wall across the way, longer than the ground built round the body: a search that stopped where it got closest
+     * would stop at its foot — as vanilla's mobs do — and never find the way round, out of sight. Taking the ground not
+     * built as walkable, the way goes along the wall to where the built ground ends, to go round there (doc 50 §5.8).
+     */
+    @Test
+    void aWallLongerThanTheBuiltGroundIsHeadedRoundNotStoppedAt() {
+        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
+                .fill(20, 1, -40, 20, 4, 31, STONE);
+        world.maxSx = 1;   // built for x in [−32, 31]
+        world.maxSz = 1;   // and z in [−32, 31]: the wall runs the built ground's length and on to the north (−z)
+        NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 60.5, 1.0, 0.5);
+        assertEquals(NavPathfinder.Status.PARTIAL, result.status());
+        NavPath path = result.path();
+        assertTrue(path.isFrontier(), "a way on, through ground not built");
+        double endX = path.x(path.size() - 1);
+        double endZ = path.z(path.size() - 1);
+        assertTrue(endX < 20 && Math.abs(endZ) > 25, String.format(Locale.ROOT, "along the wall to the end of what is"
+                + " built, to go round — not at its foot, where it is nearest the goal: ends at (%.1f, %.1f)", endX, endZ));
+    }
+
+    /**
+     * A goal in built ground at its edge, reached through built ground the long way round: that way is taken, however
+     * much shorter a guess through ground not built would be. The guess is for a goal built ground does not reach.
+     */
+    @Test
+    void aWayThroughBuiltGroundIsTakenOverAShorterGuessThroughGroundNotBuilt() {
+        NavTestWorld world = new NavTestWorld().fill(-40, 0, -40, 100, 0, 100, STONE)
+                .fill(-20, 1, 20, 31, 4, 20, STONE);
+        world.maxSx = 1;
+        world.maxSz = 1;
+        // the goal by the built ground's south-east corner (+z is south), behind the wall: round its west end through what is built,
+        // or — shorter, as a guess — east off the built ground and back
+        NavPathfinder.Result result = find(world, WALKER, 0.5, 1.0, 0.5, 25.5, 1.0, 28.5);
+        assertEquals(NavPathfinder.Status.SUCCESS, result.status(), "the whole way, through built ground");
+        NavPath path = result.path();
+        assertFalse(path.isFrontier());
+        double west = Double.MAX_VALUE;
+        for (int i = 0; i < path.size(); i++) {
+            west = Math.min(west, path.x(i));
+        }
+        assertTrue(west < -20, "round the wall's west end: " + west);
     }
 
     @Test

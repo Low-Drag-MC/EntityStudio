@@ -67,6 +67,17 @@ import java.util.random.RandomGenerator;
  * <p>A body wider than a block stands on the highest floor under its footprint, and every column under it
  * must give footing within a step of that, room for it, and ground it may cross; it neither climbs nor uses
  * doorways, and swims only with all of it in water (G2 review S3).
+ *
+ * <h2>Ground not built yet (doc 50 §5.8)</h2>
+ *
+ * <p>Navigation is built round what finds paths, so a goal may lie in ground nobody has built — which is not ground
+ * known to have no floor: such a goal is headed for, not refused ({@link Status#NO_END} is for built ground only).
+ * A goal in such ground, or one a search in built ground cannot reach whose section is next to such ground, is
+ * searched for by taking what is not built as walkable — Koenig and Likhachev's free-space assumption: each section
+ * not built a single stand-in node, a section's walk apart, entered from a built cell whose next column is in one at
+ * its own height. The way found is followed as far as the built ground goes ({@link NavPath#isFrontier}); built
+ * further, it is looked at again. So a wall longer than the built ground round a body is gone round, along it, as
+ * it is found — not given up at the foot of.
  */
 public final class NavPathfinder {
 
@@ -140,6 +151,29 @@ public final class NavPathfinder {
     private static final double LISTED_RADIUS = 2.0;
     /** Room for them all: the columns within {@link #LISTED_RADIUS}, and the goal node's own. */
     private static final int MAX_TARGETS = 32;
+    /**
+     * A node that stands for a whole section not built yet, in a search that goes on through such ground (doc 50
+     * §5.8): {@code VIRTUAL | its number}. Real nodes never set this bit — a search touches nowhere near 2¹⁸ sections.
+     */
+    private static final int VIRTUAL = 1 << 30;
+    /** The goal, reached through ground not built yet. */
+    private static final int WAY_ON = Integer.MAX_VALUE;
+    /**
+     * How many sections beyond the box round the start and the goal a search may go through ground not built yet —
+     * at least; as many as they are apart when that is more, room to go round what lies between. Past it, nobody knows
+     * on purpose: a goal walled in is not looked for all over the world. (Half as many was too few: a wall with its gap
+     * three sections off to the side was given up at — the field test in {@code NavigationMazeGameTest}.)
+     */
+    private static final int UNKNOWN_MARGIN = 4;
+    /**
+     * How many times the filter's node budget a search going on through ground not built yet may expand. The way
+     * round a long wall leads away from the goal before it comes back, so every built cell the guess would cost less
+     * through is gone through first — the ground built round a body is a few thousand of them (radius 32 and the
+     * sections round it), past the budget, and the search settled for the wall's foot, a body walked back to it from
+     * half way round (the field test in {@code NavigationMazeGameTest}). Weighing the estimate (weighted A*) did not
+     * help: the way round is the one it weighs worst.
+     */
+    private static final int OPTIMISTIC_NODES = 4;
 
     static final int DRY = 0;
     static final int SURFACE = 1;
@@ -179,6 +213,32 @@ public final class NavPathfinder {
     /** Spreading by distance for a random place rather than searching, within this many blocks across. */
     private boolean flood;
     private double floodRadius;
+    /**
+     * <b>Going on through ground not built yet</b> (doc 50 §5.8) — Koenig and Likhachev's free-space assumption: what
+     * nobody knows is taken as walkable, a section a step, so a goal there, or one whose way runs out past what is
+     * built, is headed for along the likeliest way rather than given up at the edge. Only for a goal in such ground
+     * or next to it, and only within a box round the start and the goal: for any other, every way is in built ground.
+     */
+    private boolean optimistic;
+    private int boxMinX;
+    private int boxMaxX;
+    private int boxMinY;
+    private int boxMaxY;
+    private int boxMinZ;
+    private int boxMaxZ;
+    private int goalSx;
+    private int goalSy;
+    private int goalSz;
+    /** What a block of ground nobody knows is taken to cost: plain ground, walked. */
+    private float unknownPerBlock;
+    private final Long2IntOpenHashMap virtualOf = new Long2IntOpenHashMap();
+    private long[] virtualKey = new long[64];
+    private float[] virtualG = new float[64];
+    private int[] virtualParent = new int[64];
+    private byte[] virtualState = new byte[64];
+    private int virtualCount;
+    private float wayOnG;
+    private int wayOnParent;
 
     private final Long2IntOpenHashMap slots = new Long2IntOpenHashMap();
     private final long[] cacheKey = new long[64];
@@ -218,6 +278,7 @@ public final class NavPathfinder {
 
     public NavPathfinder() {
         slots.defaultReturnValue(NONE);
+        virtualOf.defaultReturnValue(NONE);
     }
 
     // ---- finding a path ----
@@ -232,13 +293,56 @@ public final class NavPathfinder {
         return search(source, query, false).status() == Status.SUCCESS;
     }
 
+    /**
+     * A search, in built ground first. A goal it does not reach there — the built ground gone through, or the budget
+     * spent — with ground not built yet in or next to its section and met on the way, is searched for again going on
+     * through that ground (doc 50 §5.8): a way through built ground found within the budget is the one taken, however
+     * much shorter a guess through what nobody knows would be. A goal itself in such ground is searched for that way
+     * at once. Never for a query that takes no partial path, nor for {@link #testPath}: a way on through ground nobody
+     * knows is a partial path, and a second search with more nodes would answer another question.
+     *
+     * <p>Both share one budget, {@link #setOptimisticNodes} times the filter's: the second goes on with what the first
+     * left, and only when that is more than the first spent — it goes through all of that again before it gets
+     * anywhere new. On the server's own thread a search so costs no more than it did before ground not built was gone
+     * on through (review D5).
+     */
     private Result search(NavSectionSource source, NavPathQuery query, boolean build) {
+        Result first = search(source, query, build, false, 0);
+        // ⚠️ read before the next search begins: whether this one went on through ground not built yet already, and
+        // whether its goal is in or next to such ground
+        boolean again = !optimistic && goalNearUnbuilt && first.metUnknown() && first.status() == Status.PARTIAL
+                && build && query.allowPartialPaths() && query.filter().cost(NavArea.DEFAULT) >= 0f;
+        if (!again || first.path() == null) {
+            return first;
+        }
+        int spent = first.path().explored();
+        long left = (long) query.filter().maxSearchNodes() * optimisticNodes - spent;
+        return left > spent ? search(source, query, build, true, spent) : first;
+    }
+
+    /**
+     * How many times the filter's node budget a search going on through ground not built yet may expand on this
+     * instance — {@link #OPTIMISTIC_NODES} on a worker; 1 on the server's own thread, whose tick it would stall.
+     */
+    public void setOptimisticNodes(int times) {
+        optimisticNodes = Math.max(1, times);
+    }
+
+    private int optimisticNodes = OPTIMISTIC_NODES;
+
+    /** Set by a search: whether its goal is in or next to ground not built yet. */
+    private boolean goalNearUnbuilt;
+
+    /** One search; {@code spent}: what a first one in built ground spent of the budget this one shares with it. */
+    private Result search(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
+                          int spent) {
         try {
             begin(source, query.agent(), query.filter());
             costLimit = query.costLimit();
             goalX = query.goalX();
             goalY = query.goalY();
             goalZ = query.goalZ();
+            goalNearUnbuilt = false;
             double accept = query.acceptRadius();
             acceptReach = accept * OCTILE_DISC;
             int start = project(query.startX(), query.startY(), query.startZ());
@@ -249,16 +353,50 @@ public final class NavPathfinder {
                 return Result.of(Status.NO_START, metUnknown);
             }
             int goal = project(goalX, goalY, goalZ);
-            if (goal < 0 && query.requireNavigableEndLocation()) {
-                return Result.of(Status.NO_END, metUnknown || goal == UNKNOWN);
+            // a goal on ground not built yet is not one known to be off the ground: it is headed for (doc 50 §5.8)
+            if (goal == NONE && query.requireNavigableEndLocation()) {
+                return Result.of(Status.NO_END, metUnknown);
+            }
+            if (goal == UNKNOWN && (!build || !query.allowPartialPaths())) {
+                // never reached whole while nobody knows its ground: only a partial path heads for it
+                return Result.of(query.allowPartialPaths() ? Status.PARTIAL : Status.FAIL, true);
             }
             aimAt(goal, accept);
+            goalSx = (int) Math.floor(goalX) >> 4;
+            goalSy = (int) Math.floor(goalY) >> 4;
+            goalSz = (int) Math.floor(goalZ) >> 4;
+            if (onThroughUnbuilt || goal == UNKNOWN) {
+                beginOptimism(start);
+            }
+            int budget = optimistic ? (int) Math.min(Integer.MAX_VALUE,
+                    (long) filter.maxSearchNodes() * optimisticNodes - spent) : filter.maxSearchNodes();
             open(start, standAt(start), 0f, NONE, NavPath.START);
             int best = start;
             double bestDistance = distanceToGoal(start);
             int expanded = 0;
             while (heapSize > 0) {
                 int node = pop();
+                if ((node & VIRTUAL) != 0) {
+                    if (node == WAY_ON) {
+                        // the goal, by way of ground not built yet: the path goes as far as the built ground does
+                        if (!query.allowPartialPaths()) {
+                            return new Result(Status.FAIL, null, metUnknown, explored(query));
+                        }
+                        return new Result(Status.PARTIAL, build ? frontierPath(expanded) : null, metUnknown,
+                                explored(query));
+                    }
+                    int v = node & ~VIRTUAL;
+                    if (virtualState[v] == CLOSED) {
+                        continue;
+                    }
+                    virtualState[v] = CLOSED;
+                    expanded++;
+                    if (expanded >= budget) {
+                        break;
+                    }
+                    expandVirtual(v);
+                    continue;
+                }
                 int slot = node >>> 12;
                 int index = node & 0xFFF;
                 if (state[slot][index] == CLOSED) {
@@ -275,13 +413,22 @@ public final class NavPathfinder {
                     bestDistance = distance;
                     best = node;
                 }
-                if (expanded >= filter.maxSearchNodes()) {
+                if (expanded >= budget) {
                     break;
                 }
                 expand(node);
             }
+            // short of the goal: looked round only now, as a search that reaches it never needs to
+            goalNearUnbuilt = goal == UNKNOWN || metUnknown && nearUnbuilt(goalSx, goalSy, goalSz);
             if (!query.allowPartialPaths()) {
                 return new Result(Status.FAIL, null, metUnknown, explored(query));
+            }
+            int guess = optimistic && expanded >= budget ? bestOpenVirtual() : NONE;
+            if (guess != NONE) {
+                // out of nodes on the way through ground not built yet: on along the best guess it had open — not back to
+                // the built ground nearest the goal, which, round a wall, is its foot (doc 50 §5.8 review C3)
+                return new Result(Status.PARTIAL, build ? frontierPath(VIRTUAL | guess, expanded) : null, metUnknown,
+                        explored(query));
             }
             return new Result(Status.PARTIAL, build ? path(best, true, expanded) : null, metUnknown, explored(query));
         } finally {
@@ -497,11 +644,16 @@ public final class NavPathfinder {
         this.acceptReach = 0;
         this.costLimit = Float.MAX_VALUE;
         this.flood = false;
+        this.optimistic = false;
         slots.clear();
         Arrays.fill(cacheKey, Long.MIN_VALUE);
         slotCount = 0;
         heapSize = 0;
         metUnknown = false;
+        virtualOf.clear();
+        virtualCount = 0;
+        wayOnParent = NONE;
+        wayOnG = Float.MAX_VALUE;
     }
 
     /**
@@ -872,21 +1024,256 @@ public final class NavPathfinder {
         if (estimatePerBlock == 0f) {
             return 0f;
         }
-        double x = columnX(node) + agent.footprint() / 2.0;
-        double z = columnZ(node) + agent.footprint() / 2.0;
+        return (float) (toTargets(columnX(node) + agent.footprint() / 2.0, columnZ(node) + agent.footprint() / 2.0)
+                * estimatePerBlock);
+    }
+
+    /** The least octile distance across from (x, z) to where a search may stop — what {@link #estimate} prices. */
+    private double toTargets(double x, double z) {
         if (targetCount == 0) {
             // to the disc's edge: two bounds that never overstate — the octile one less the most a radius can be in
             // octile terms, and the straight one less the radius — the larger kept
             double dx = x - goalX;
             double dz = z - goalZ;
-            double edge = Math.max(octile(dx, dz) - acceptReach, Math.sqrt(dx * dx + dz * dz) - acceptReach / OCTILE_DISC);
-            return (float) (Math.max(0, edge) * estimatePerBlock);
+            return Math.max(0, Math.max(octile(dx, dz) - acceptReach,
+                    Math.sqrt(dx * dx + dz * dz) - acceptReach / OCTILE_DISC));
         }
         double nearest = Double.MAX_VALUE;
         for (int i = 0; i < targetCount; i++) {
             nearest = Math.min(nearest, octile(x - targetX[i], z - targetZ[i]));
         }
-        return (float) (nearest * estimatePerBlock);
+        return nearest;
+    }
+
+    // ---- ground not built yet (doc 50 §5.8) ----
+
+    /**
+     * This search goes on through ground not built yet — within a box round the start and the goal, so a goal nobody
+     * can reach does not send it off for ever. Not with a filter that keeps off plain ground: that is what such ground
+     * is taken to be.
+     */
+    private void beginOptimism(int start) {
+        float plain = filter.cost(NavArea.DEFAULT);
+        if (plain < 0f) {
+            return;
+        }
+        optimistic = true;
+        // plain ground walked — and never under what the estimate takes a block to cost, which keeps it consistent
+        unknownPerBlock = Math.max(estimatePerBlock, walkTicks * plain);
+        int startSx = columnX(start) >> 4;
+        int startSy = blockY(start) >> 4;
+        int startSz = columnZ(start) >> 4;
+        int margin = Math.max(UNKNOWN_MARGIN, Math.max(Math.abs(goalSx - startSx), Math.abs(goalSz - startSz)));
+        boxMinX = Math.min(startSx, goalSx) - margin;
+        boxMaxX = Math.max(startSx, goalSx) + margin;
+        boxMinZ = Math.min(startSz, goalSz) - margin;
+        boxMaxZ = Math.max(startSz, goalSz) + margin;
+        boxMinY = Math.min(startSy, goalSy) - 1;
+        boxMaxY = Math.max(startSy, goalSy) + 1;
+    }
+
+    /** Whether section ({@code sx}, {@code sy}, {@code sz}) or one of the 26 round it is not built. */
+    private boolean nearUnbuilt(int sx, int sy, int sz) {
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    // asked of the source itself: a look round the goal is not ground this search met
+                    if (source.section(sx + dx, sy + dy, sz + dz) == null) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * <b>From {@code from} on into column ({@code gx}, {@code gz}), section {@code sy}, where nothing is known</b>: when
+     * that section is not built, into its stand-in node — priced as plain ground walked to its middle. Built, with
+     * nothing in it to go into, it is a wall or a drop, as ever.
+     */
+    private void frontier(int from, int gx, int gz, int sy) {
+        if (!optimistic) {
+            return;
+        }
+        int sx = gx >> 4;
+        int sz = gz >> 4;
+        if (slot(sx, sy, sz) != UNKNOWN_SLOT) {
+            return;
+        }
+        int v = virtualAt(sx, sy, sz);
+        if (v != NONE) {
+            double x = columnX(from) + agent.footprint() / 2.0;
+            double z = columnZ(from) + agent.footprint() / 2.0;
+            relaxVirtual(from, v, (float) (octile((sx << 4) + 8 - x, (sz << 4) + 8 - z) * unknownPerBlock));
+        }
+    }
+
+    /** A big body's way on into ground not built yet: the columns its footprint would come into. */
+    private void frontierAhead(int from, int fx, int fz, int dx, int dz) {
+        int k = agent.footprint();
+        int standing = standOf(from);
+        for (int i = 0; i < k; i++) {
+            int gx = dx > 0 ? fx + k : dx < 0 ? fx - 1 : fx + i;
+            int gz = dz > 0 ? fz + k : dz < 0 ? fz - 1 : fz + i;
+            frontier(from, gx, gz, nearestUnknown(gx, gz, standing));
+        }
+    }
+
+    /**
+     * The section of column ({@code gx}, {@code gz}) not built yet that a body standing at {@code standing} goes on
+     * into: its own height's, else the nearest above or below it of those it could step, jump or drop into — the one
+     * above on a tie; its own height's when there is none, which {@link #frontier} then passes over. A hillside past
+     * the top or the foot of what is built (doc 50 §5.8 review C9, V5 — and F2: the farthest within reach was looked
+     * at, past the ones between, and for a narrow body the highest and the lowest met).
+     */
+    private int nearestUnknown(int gx, int gz, int standing) {
+        int sx = gx >> 4;
+        int sz = gz >> 4;
+        int sy = standing >> 8;
+        if (slot(sx, sy, sz) == UNKNOWN_SLOT) {
+            return sy;
+        }
+        int up = (standing + Math.max(agent.step16(), agent.jump16())) >> 8;
+        int down = (standing - Math.max(agent.drop16(), agent.step16())) >> 8;
+        for (int d = 1; sy + d <= up || sy - d >= down; d++) {
+            boolean above = sy + d <= up && slot(sx, sy + d, sz) == UNKNOWN_SLOT;
+            boolean below = sy - d >= down && slot(sx, sy - d, sz) == UNKNOWN_SLOT;
+            if (above && (!below || ((sy + d) << 8) - standing <= standing - ((sy - d + 1) << 8))) {
+                return sy + d;
+            }
+            if (below) {
+                return sy - d;
+            }
+        }
+        return sy;
+    }
+
+    /**
+     * A section not built yet, walked through: on into each one round it at the same height that is not built either,
+     * and up or down one — and to the goal, from a section next to the goal's own. Never back into built ground: what
+     * is built is known, and is reached through built ground.
+     */
+    private void expandVirtual(int v) {
+        long key = virtualKey[v];
+        int sx = NavSection.keyX(key);
+        int sy = NavSection.keyY(key);
+        int sz = NavSection.keyZ(key);
+        int node = VIRTUAL | v;
+        if (Math.abs(sx - goalSx) <= 1 && Math.abs(sy - goalSy) <= 1 && Math.abs(sz - goalSz) <= 1) {
+            relaxWayOn(node, (float) (toTargets((sx << 4) + 8, (sz << 4) + 8) * unknownPerBlock));
+        }
+        for (int dz = -1; dz <= 1; dz++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (dx != 0 || dz != 0) {
+                    onInto(node, sx + dx, sy, sz + dz, (dx != 0 && dz != 0 ? SQRT2 : 1f) * 16 * unknownPerBlock);
+                }
+            }
+        }
+        onInto(node, sx, sy + 1, sz, 16 * unknownPerBlock);
+        onInto(node, sx, sy - 1, sz, 16 * unknownPerBlock);
+    }
+
+    /** From a section not built yet on into section ({@code sx}, {@code sy}, {@code sz}), if it is not built either. */
+    private void onInto(int from, int sx, int sy, int sz, float cost) {
+        if (source.section(sx, sy, sz) != null) {
+            return;
+        }
+        int v = virtualAt(sx, sy, sz);
+        if (v != NONE) {
+            relaxVirtual(from, v, cost);
+        }
+    }
+
+    /** The stand-in node of section ({@code sx}, {@code sy}, {@code sz}), made the first time; none outside the box. */
+    private int virtualAt(int sx, int sy, int sz) {
+        if (sx < boxMinX || sx > boxMaxX || sy < boxMinY || sy > boxMaxY || sz < boxMinZ || sz > boxMaxZ) {
+            return NONE;
+        }
+        long key = NavSection.key(sx, sy, sz);
+        int v = virtualOf.get(key);
+        if (v != NONE) {
+            return v;
+        }
+        v = virtualCount++;
+        if (v == virtualKey.length) {
+            int grown = v * 2;
+            virtualKey = Arrays.copyOf(virtualKey, grown);
+            virtualG = Arrays.copyOf(virtualG, grown);
+            virtualParent = Arrays.copyOf(virtualParent, grown);
+            virtualState = Arrays.copyOf(virtualState, grown);
+        }
+        virtualKey[v] = key;
+        virtualState[v] = UNSEEN;
+        virtualOf.put(key, v);
+        return v;
+    }
+
+    private void relaxVirtual(int from, int v, float cost) {
+        if (virtualState[v] == CLOSED) {
+            return;
+        }
+        float total = costSoFar(from) + cost;
+        if (total > costLimit || virtualState[v] == OPEN && total >= virtualG[v]) {
+            return;
+        }
+        virtualG[v] = total;
+        virtualParent[v] = from;
+        virtualState[v] = OPEN;
+        double x = (NavSection.keyX(virtualKey[v]) << 4) + 8;
+        double z = (NavSection.keyZ(virtualKey[v]) << 4) + 8;
+        push(VIRTUAL | v, total + (float) (toTargets(x, z) * estimatePerBlock) * TIE_BREAK);
+    }
+
+    /** The goal, through ground not built yet: nothing left to estimate. */
+    private void relaxWayOn(int from, float cost) {
+        float total = costSoFar(from) + cost;
+        if (total > costLimit || wayOnParent != NONE && total >= wayOnG) {
+            return;
+        }
+        wayOnG = total;
+        wayOnParent = from;
+        push(WAY_ON, total);
+    }
+
+    private float costSoFar(int node) {
+        return (node & VIRTUAL) != 0 ? virtualG[node & ~VIRTUAL] : g[node >>> 12][node & 0xFFF];
+    }
+
+    /**
+     * The path to where the way through ground not built yet leaves the built ground: back along the stand-in nodes
+     * to the first, whose way in is the cell it left from — and that section, not built, what the path goes on into.
+     */
+    private NavPath frontierPath(int expanded) {
+        return frontierPath(wayOnParent, expanded);
+    }
+
+    /** The path to where the way through ground not built yet that {@code virtual}, a stand-in node, lies on leaves the built ground. */
+    private NavPath frontierPath(int virtual, int expanded) {
+        int v = virtual & ~VIRTUAL;
+        while ((virtualParent[v] & VIRTUAL) != 0) {
+            v = virtualParent[v] & ~VIRTUAL;
+        }
+        return path(virtualParent[v], true, true, expanded, virtualKey[v]);
+    }
+
+    /** The open stand-in node the search would have taken next — the best guess it had left; {@link #NONE} with none. */
+    private int bestOpenVirtual() {
+        int best = NONE;
+        float bestKey = Float.MAX_VALUE;
+        for (int v = 0; v < virtualCount; v++) {
+            if (virtualState[v] != OPEN) {
+                continue;
+            }
+            double x = (NavSection.keyX(virtualKey[v]) << 4) + 8;
+            double z = (NavSection.keyZ(virtualKey[v]) << 4) + 8;
+            float key = virtualG[v] + (float) (toTargets(x, z) * estimatePerBlock) * TIE_BREAK;
+            if (key < bestKey) {
+                bestKey = key;
+                best = v;
+            }
+        }
+        return best;
     }
 
     private static double octile(double dx, double dz) {
@@ -987,6 +1374,10 @@ public final class NavPathfinder {
             }
             walk = node;
             break;
+        }
+        if (walk == NONE && jump == NONE && hold == NONE && colUnknown) {
+            // nothing known to go into, and not all of it known: on into what is not (doc 50 §5.8 review C9)
+            frontier(from, gx, gz, nearestUnknown(gx, gz, standing));
         }
         boolean level = walk >= 0 && walkInto(from, side, walk, standing, dx, dz, fromCell);
         boolean holding = NavCell.has(fromCell, NavCell.CLIMB | NavCell.SCAFFOLD);
@@ -1412,6 +1803,8 @@ public final class NavPathfinder {
                     sideSlow[side] = slow;
                 }
             }
+        } else {
+            frontierAhead(from, fx, fz, dx, dz);
         }
         if (!fromSwims && agent.jump16() > 0
                 && toFoot.evaluate(this, fx + dx, fz + dz, standing, agent.jump16(), 0)
@@ -1558,6 +1951,14 @@ public final class NavPathfinder {
     // ---- the path ----
 
     private NavPath path(int end, boolean partial, int expanded) {
+        return path(end, partial, false, expanded, 0L);
+    }
+
+    /**
+     * The path back from {@code end}; a {@code frontier} one also depends on {@code onInto}, the section not built yet
+     * its way goes on into, as {@link NavPath#UNBUILT} — built, it is a change to look at the way again for.
+     */
+    private NavPath path(int end, boolean partial, boolean frontier, int expanded, long onInto) {
         int length = 0;
         for (int node = end; node != NONE; node = parent[node >>> 12][node & 0xFFF]) {
             length++;
@@ -1578,12 +1979,16 @@ public final class NavPathfinder {
             costs[i] = g[slot][index];
             sections.add(sectionOf(node).key());
         }
+        int built = sections.size();
+        if (frontier) {
+            sections.add(onInto);
+        }
         long[] keys = sections.toLongArray();
         long[] versions = new long[keys.length];
         for (int k = 0; k < keys.length; k++) {
-            versions[k] = sectionOf[slots.get(keys[k])].version();
+            versions[k] = k < built ? sectionOf[slots.get(keys[k])].version() : NavPath.UNBUILT;
         }
-        return new NavPath(points, kinds, costs, partial, expanded, keys, versions);
+        return new NavPath(points, kinds, costs, partial, frontier, expanded, keys, versions);
     }
 
     // ---- the open list: a binary heap, stale entries skipped when popped ----

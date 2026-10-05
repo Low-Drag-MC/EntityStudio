@@ -148,7 +148,7 @@ public final class NavPathSmoother {
             }
             long[] keys = dependencies(path);
             return new NavPath(points.toDoubleArray(), kinds.toByteArray(), costs.toFloatArray(), path.isPartial(),
-                    path.explored(), keys, versions(path, keys));
+                    path.isFrontier(), path.explored(), keys, versions(path, keys));
         } finally {
             finish();
         }
@@ -205,7 +205,7 @@ public final class NavPathSmoother {
                 continue;
             }
             NavSection section = sections.get(keys[k]);
-            versions[k] = section == null || section == UNKNOWN ? -1 : section.version();
+            versions[k] = section == null || section == UNKNOWN ? NavPath.UNBUILT : section.version();
         }
         return versions;
     }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -64,6 +66,21 @@ public class PathFollowingComponent extends ESComponent {
     private static final int STALL_TICKS = 20;
     /** A tick, in seconds: the mover's fixed step. */
     private static final float TICK = 0.05f;
+    /**
+     * At the end of a frontier path, how long the search for the next waits at most for the ground past it to be built
+     * (doc 50 §5.8): who builds it looks again every second, and a build takes a few ticks more.
+     */
+    private static final int GROUND_WAIT_TICKS = 60;
+    /**
+     * How long ground seen going on through ground not built yet is kept after it was last seen: two minutes, the walk
+     * along a wall a few hundred blocks long and back.
+     */
+    private static final long GROUND_KEPT_TICKS = 2400;
+    /** No section. */
+    private static final long NO_KEY = Long.MIN_VALUE;
+    /** How far across, and up or down, ground is looked for at a goal — Unreal's default query extent, near enough. */
+    public static final double PROJECT_ACROSS = 0.5;
+    public static final double PROJECT_UP_DOWN = 2.5;
 
     // ---- authored: Unreal's names and defaults ----
 
@@ -129,6 +146,40 @@ public class PathFollowingComponent extends ESComponent {
     /** Where a goal body was when its path was last asked for. */
     @Nullable
     private Vec3 goalWhenFound;
+    /**
+     * The goal place was asked for where its ground is not all built yet (doc 50 §5.8): put on what is built of it for
+     * now, anew at each search, and for good by the first search once all of it is built.
+     */
+    private boolean goalAwaitsGround;
+    /**
+     * The goal place as it was asked for, while it awaits its ground — put on the ground from here each time, never from
+     * where it was put last: a floor found on the half that was built may not be the one nearest it (review C10, D4).
+     */
+    @Nullable
+    private Vec3 rawGoal;
+    /** Ticks the search at the end of a frontier path still waits for the ground past it; 0 when not waiting. */
+    private int groundWait;
+    /** The section not built yet that the wait is for: the one the way on from this end goes into. */
+    private long awaitedKey = NO_KEY;
+    /** Sections waited for at this end already: each once an end, however many times it is asked again there. */
+    private final LongOpenHashSet heldKeys = new LongOpenHashSet();
+    /**
+     * The answer last waited past at this end — no further, the ground on still to come: what the half-second look
+     * compares the ground against meanwhile, not the path stood on, whose change that answer has seen already (review
+     * F1: every look found the same change again, and searched again).
+     */
+    @Nullable
+    private NavPath waitedPast;
+    /**
+     * The section not built yet that the ground this end waited for was in when the search out was asked, or
+     * {@link #NO_KEY}: an answer that gets no further, landing once that one is built, was worked out without it.
+     */
+    private long askedAwaiting = NO_KEY;
+    /** Where the ground this move has seen going on through ground not built yet is kept; null when none is. */
+    @Nullable
+    private NavigationSystem groundKeptIn;
+    /** The game time the ground round the body was last kept. */
+    private long groundKeptAt = Long.MIN_VALUE;
     /** The agent this tick — worked out once a tick, however many times it is asked for. */
     @Nullable
     private NavAgent agentNow;
@@ -183,13 +234,7 @@ public class PathFollowingComponent extends ESComponent {
     @Override
     public void onEnable() {
         applySettings();
-        Entity host = hostEntity();
-        if (level() instanceof ServerLevel server && host != null && generationRadius > 0f) {
-            invoker = NavInvoker.following(host::position, generationRadius, removalRadius,
-                    () -> isActive() && !host.isRemoved());
-            invokerSystem = NavigationSystem.of(server);
-            invokerSystem.addInvoker(invoker);
-        }
+        startInvoking();
     }
 
     @Override
@@ -197,12 +242,63 @@ public class PathFollowingComponent extends ESComponent {
         // the one that asked is going: the move ends, and the body stops
         follower.abortMove(PathFollowingResult.OWNER_FINISHED, PathFollower.ANY_REQUEST);
         cancelQuery();
+        stopInvoking();
+        forgetGroundSeen();
+        doorsToClose.clear();
+    }
+
+    /**
+     * <b>How far round its body ground is built, and how far it is kept</b> — Unreal's
+     * {@code UNavigationInvokerComponent::SetGenerationRadii}: taken up the next time the range is looked at, about a
+     * second on. A generation radius of 0 builds nothing round it: it goes by what others build.
+     */
+    public void setGenerationRadii(float generationRadius, float removalRadius) {
+        this.generationRadius = Math.max(0f, generationRadius);
+        this.removalRadius = Math.max(0f, removalRadius);
+        if (this.generationRadius <= 0f) {
+            stopInvoking();
+        } else if (isActive()) {
+            startInvoking();
+        }
+    }
+
+    /** Its body an invoker, reading the radii as they are now — while it builds ground round it at all. */
+    private void startInvoking() {
+        Entity host = hostEntity();
+        if (invoker != null || !(level() instanceof ServerLevel server) || host == null || generationRadius <= 0f) {
+            return;
+        }
+        invoker = new NavInvoker() {
+            @Override
+            public Vec3 position() {
+                return host.position();
+            }
+
+            @Override
+            public double generationRadius() {
+                return generationRadius;
+            }
+
+            @Override
+            public double removalRadius() {
+                return Math.max(removalRadius, generationRadius);
+            }
+
+            @Override
+            public boolean isValid() {
+                return isActive() && !host.isRemoved();
+            }
+        };
+        invokerSystem = NavigationSystem.of(server);
+        invokerSystem.addInvoker(invoker);
+    }
+
+    private void stopInvoking() {
         if (invoker != null && invokerSystem != null) {
             invokerSystem.removeInvoker(invoker);
         }
         invoker = null;
         invokerSystem = null;
-        doorsToClose.clear();
     }
 
     /**
@@ -432,7 +528,19 @@ public class PathFollowingComponent extends ESComponent {
         }
         MoveRequest asked = request.copy();
         NavQueryFilter filter = asked.filter() != null ? asked.filter() : NavQueryFilter.defaults();
-        boolean takeOver = path == null && takesOver(asked, agent, filter);
+        NavigationSystem system = level() instanceof ServerLevel server ? NavigationSystem.of(server) : null;
+        boolean awaitsGround = asked.goalActor() == null && asked.projectGoalOnNavigation() && asked.usePathfinding()
+                && system != null && !goalGroundBuilt(system, asked.goalLocation(), agent);
+        Vec3 raw = awaitsGround ? asked.goalLocation() : null;
+        if (raw != null) {
+            // on what is built of its ground, for now: a goal off the ground is never reached, and all of it may never
+            // be built — a chunk beside it not loaded, a body that builds none (review D4)
+            Vec3 forNow = projectGoal(system, agent, filter, raw);
+            if (forNow != null) {
+                asked.setGoalLocation(forNow);
+            }
+        }
+        boolean takeOver = path == null && takesOver(asked, agent, filter, awaitsGround);
         applySettings();
         long id;
         replacing = true;
@@ -456,6 +564,10 @@ public class PathFollowingComponent extends ESComponent {
         this.filter = filter;
         this.observeCountdown = OBSERVE_TICKS;
         this.ticksUnfollowed = 0;
+        this.groundWait = 0;
+        this.heldKeys.clear();
+        this.goalAwaitsGround = awaitsGround;
+        this.rawGoal = raw;
         if (!takeOver) {
             this.goalWhenFound = asked.goalPosition();
             if (path == null) {
@@ -466,14 +578,17 @@ public class PathFollowingComponent extends ESComponent {
         return id;
     }
 
-    /** Whether {@code asked} asks the search out what it already asks, near enough to take its answer. */
-    private boolean takesOver(MoveRequest asked, NavAgent agent, NavQueryFilter filter) {
+    /**
+     * Whether {@code asked} asks the search out what it already asks, near enough to take its answer — a goal
+     * awaiting its ground is asked for without needing ground at its end, and so is the search for it.
+     */
+    private boolean takesOver(MoveRequest asked, NavAgent agent, NavQueryFilter filter, boolean awaitsGround) {
         NavPathQuery out = queryAsked;
         if (queryId == NavigationSystem.INVALID_QUERY || out == null || !asked.usePathfinding()
                 || !asked.asyncPathfinding() || asked.applyCostLimitFromHeuristic()
                 || out.costLimit() != Float.MAX_VALUE || !out.agent().equals(agent) || out.filter() != filter
                 || out.allowPartialPaths() != asked.allowPartialPath()
-                || out.requireNavigableEndLocation() != asked.requireNavigableEndLocation()) {
+                || out.requireNavigableEndLocation() != (asked.requireNavigableEndLocation() && !awaitsGround)) {
             return false;
         }
         Entity actor = asked.goalActor();
@@ -532,6 +647,32 @@ public class PathFollowingComponent extends ESComponent {
         return dx * dx + dz * dz <= reach * reach && Math.abs(goal.y() - body.getY()) <= height;
     }
 
+    /**
+     * <b>{@code goal} put on the ground</b>, as Unreal's {@code MoveTo} projects its destination: the floor's height
+     * there, and the place across as asked when the body standing there is on that ground — the search answers with
+     * the middle of what it stands over, which is not where somebody asked to go. Null when there is no ground near.
+     */
+    @Nullable
+    public static Vec3 projectGoal(NavigationSystem system, NavAgent agent, NavQueryFilter filter, Vec3 goal) {
+        NavLocation on = system.projectPoint(agent, filter, goal, PROJECT_ACROSS, PROJECT_UP_DOWN);
+        if (on == null) {
+            return null;
+        }
+        double half = agent.footprint() / 2.0;
+        boolean within = Math.abs(goal.x - on.x()) <= half && Math.abs(goal.z - on.z()) <= half;
+        return within ? new Vec3(goal.x, on.y(), goal.z) : new Vec3(on.x(), on.y(), on.z());
+    }
+
+    /**
+     * Whether all the ground {@link #projectGoal} looks at round {@code goal} for {@code agent} is built — its columns
+     * across, a body's footprint wide, and up and down — so that no ground found there is no ground, not ground nobody
+     * knows yet (doc 50 §5.8).
+     */
+    public static boolean goalGroundBuilt(NavigationSystem system, Vec3 goal, NavAgent agent) {
+        return system.hasCompleteDataInRadius(goal, Math.max(PROJECT_ACROSS + 1.0 + agent.footprint(),
+                PROJECT_UP_DOWN + 1.0));
+    }
+
     /** A straight path from {@code from} to {@code to}: a move with no pathfinding (Unreal's {@code bUsePathfinding} off). */
     public static NavPath straightPath(Vec3 from, Vec3 to) {
         return new NavPath(new double[]{from.x, from.y, from.z, to.x, to.y, to.z}, new byte[]{NavPath.START, NavPath.WALK},
@@ -576,10 +717,15 @@ public class PathFollowingComponent extends ESComponent {
             if (--observeCountdown <= 0) {
                 observeCountdown = OBSERVE_TICKS;
                 observe();
+                keepGroundSeen();
             }
+            awaitGround();
         }
         follower.follow(body, TICK, command);
-        if (command.repath) {
+        // its own ask for a path at the end of a frontier path, the ground past it not built yet: searched once it is,
+        // or has had its time. Only this ask: one for a goal that moved, or a way that changed, is searched for, and an
+        // answer that gets no further than this end is waited past (review C4, D8, E3)
+        if (command.repath && !(follower.isAtPartialEnd() && holdFor(follower.path()))) {
             repath();
         }
         if (command.door >= 0) {
@@ -610,11 +756,17 @@ public class PathFollowingComponent extends ESComponent {
             repath();
             return;
         }
-        NavPath path = follower.path();
-        if (path == null || path.size() < 2 || !request.usePathfinding()) {
+        NavigationSystem system = NavigationSystem.of(server);
+        if (goalAwaitsGround && agent != null && rawGoal != null && goalGroundBuilt(system, rawGoal, agent)) {
+            // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8 review C1)
+            repath();
             return;
         }
-        NavigationSystem system = NavigationSystem.of(server);
+        // waiting at the end of a frontier path, the answer waited past: it has seen what changed on the path stood on
+        NavPath path = waitedPast != null ? waitedPast : follower.path();
+        if (path == null || waitedPast == null && path.size() < 2 || !request.usePathfinding()) {
+            return;
+        }
         for (int i = 0; i < path.sectionCount(); i++) {
             NavSection published = system.section(path.sectionKey(i));
             if ((published == null ? -1L : published.version()) != path.sectionVersion(i)) {
@@ -644,6 +796,108 @@ public class PathFollowingComponent extends ESComponent {
         startQuery();
     }
 
+    /**
+     * Waits at the end of a partial path for the section not built yet that {@code path}, a frontier path, goes on
+     * into — once a section, an end. The way on may lead into another than the one the path followed went into: past a
+     * wall built there, up a hillside. Whether it does.
+     */
+    private boolean holdFor(@Nullable NavPath path) {
+        long key = frontierKey(path);
+        if (key == NO_KEY || built(key) || !heldKeys.add(key)) {
+            return false;
+        }
+        awaitedKey = key;
+        groundWait = GROUND_WAIT_TICKS;
+        return true;
+    }
+
+    /** No wait goes on, at this end or any. */
+    private void endHold() {
+        groundWait = 0;
+        heldKeys.clear();
+        waitedPast = null;
+    }
+
+    /**
+     * The search at the end of a frontier path, waiting for the ground past it: asked for as soon as that section is
+     * built, or once it has waited its time — the follower told, meanwhile, that its path is coming, and once more as
+     * the search goes out, as it is answered a tick on at the soonest (doc 50 §5.8, review E4).
+     */
+    private void awaitGround() {
+        if (!follower.isAtPartialEnd()) {
+            endHold();
+            return;
+        }
+        if (groundWait == 0) {
+            return;
+        }
+        follower.awaitingGround();
+        if (--groundWait == 0 || built(awaitedKey)) {
+            groundWait = 0;
+            // one out already is judged on the ground there is when it lands — asked before this came, it is asked
+            // again then (onPathFound)
+            if (queryId == NavigationSystem.INVALID_QUERY) {
+                startRetries = START_RETRIES;
+                startQuery();
+            }
+        }
+    }
+
+    /**
+     * Going on through ground not built yet, the ground seen on the way is kept built for {@link #GROUND_KEPT_TICKS}
+     * after it was last seen: forgotten behind the body as its invoker moves on, a dead end it turned back from would be
+     * ground nobody knows again — walkable, as far as a search goes — and send it back there, and back (doc 50 §5.8: a
+     * walker went to and fro along a long wall until it gave up). Kept by time, not by move: a move asked for again
+     * keeps what the last one saw, and only what was seen lately is kept however far it goes (review C5, C7). Kept
+     * every half second at most — a move asked for again every tick takes a path every other one (review D7).
+     */
+    private void keepGroundSeen() {
+        NavPath path = follower.path();
+        Entity host = hostEntity();
+        if (path == null || !path.isFrontier() || host == null || !(level() instanceof ServerLevel server)) {
+            return;
+        }
+        long now = server.getGameTime();
+        NavigationSystem system = NavigationSystem.of(server);
+        if (groundKeptIn == system && now - groundKeptAt < OBSERVE_TICKS) {
+            return;
+        }
+        if (groundKeptIn != null && groundKeptIn != system) {
+            groundKeptIn.unpin(this);
+        }
+        groundKeptIn = system;
+        groundKeptAt = now;
+        system.pinAround(this, host.position(), Math.max(generationRadius, removalRadius), now + GROUND_KEPT_TICKS);
+    }
+
+    private void forgetGroundSeen() {
+        if (groundKeptIn != null) {
+            groundKeptIn.unpin(this);
+            groundKeptIn = null;
+        }
+    }
+
+    /**
+     * The section not built yet {@code path} goes on into, when it is a frontier path — its only dependency built at
+     * no version, {@link NavPath#UNBUILT}; {@link #NO_KEY} for any other path.
+     */
+    private static long frontierKey(@Nullable NavPath path) {
+        if (path == null || !path.isFrontier()) {
+            return NO_KEY;
+        }
+        for (int i = 0; i < path.sectionCount(); i++) {
+            if (path.sectionVersion(i) == NavPath.UNBUILT) {
+                return path.sectionKey(i);
+            }
+        }
+        return NO_KEY;
+    }
+
+    /** Whether section {@code key} is built now; never {@link #NO_KEY}. */
+    private boolean built(long key) {
+        return key != NO_KEY && level() instanceof ServerLevel server && NavigationSystem.of(server).section(key) != null;
+    }
+
     /** Asks a worker for a path from where the body stands to where the goal is now. */
     private void startQuery() {
         Entity host = hostEntity();
@@ -657,10 +911,39 @@ public class PathFollowingComponent extends ESComponent {
             follower.pathNotFound();
             return;
         }
+        if (goalAwaitsGround && rawGoal != null) {
+            // put on the ground from where it was asked for: for good once all its ground is built, for now meanwhile
+            NavigationSystem system = NavigationSystem.of(server);
+            boolean all = goalGroundBuilt(system, rawGoal, fresh);
+            Vec3 on = projectGoal(system, fresh, filter, rawGoal);
+            if (all) {
+                goalAwaitsGround = false;
+                rawGoal = null;
+                if (on == null) {
+                    // built now, and no ground there: the move ends as it would have been refused had this been known
+                    follower.pathNotFound();
+                    return;
+                }
+            }
+            if (on != null) {
+                request.setGoalLocation(on);
+                follower.setGoalLocation(on.x, on.y, on.z);
+                goal = on;
+            }
+        }
         agent = fresh;
         follower.repathRequested();
         goalWhenFound = goal;
-        NavPathQuery query = recordedIfWatched(queryFor(request, fresh, filter, host.position(), goal));
+        // at an end waited at, the section last waited for — the wait just over, as like as not (review F4)
+        long awaiting = follower.isAtPartialEnd() && !heldKeys.isEmpty() ? awaitedKey : frontierKey(follower.path());
+        askedAwaiting = built(awaiting) ? NO_KEY : awaiting;
+        NavPathQuery asked = queryFor(request, fresh, filter, host.position(), goal);
+        if (goalAwaitsGround) {
+            // its ground not all built: no ground found at the goal is not ground known to be missing — the ground for
+            // it may be in what is not built yet (review C1, D1)
+            asked = asked.withRequireNavigableEndLocation(false);
+        }
+        NavPathQuery query = recordedIfWatched(asked);
         queryId = NavigationSystem.of(server).findPathAsync(query, this::onPathFound);
         if (queryId == NavigationSystem.INVALID_QUERY) {
             queryAsked = null;
@@ -707,10 +990,30 @@ public class PathFollowingComponent extends ESComponent {
         }
         switch (result.status()) {
             case SUCCESS, PARTIAL -> {
-                if (result.path() != null) {
-                    follower.setPath(result.path());
-                } else {
+                NavPath path = result.path();
+                if (path == null) {
                     follower.pathNotFound();
+                } else if (follower.takes(path)) {
+                    // on from here: no wait goes on — one left running would put off whatever is asked for next (D3)
+                    endHold();
+                    follower.setPath(path);
+                    keepGroundSeen();
+                } else if (built(askedAwaiting) || built(frontierKey(path))) {
+                    // an answer that gets no further, worked out before the ground it waited for was built: judged, it
+                    // would end the move on the very tick that ground came — asked again, on the ground there is now
+                    // (review D3)
+                    startRetries = START_RETRIES;
+                    startQuery();
+                } else if (holdFor(path) || groundWait > 0 || holdFor(follower.path())) {
+                    // an answer that gets no further, the ground on from this end still to come — where the answer goes
+                    // on into, first, even with a wait on for another (F3), or the path followed did: waited for, and
+                    // searched for again when it comes, rather than end the move (review C4, E1); looked at meanwhile in
+                    // the answer's stead (F1)
+                    waitedPast = path;
+                } else {
+                    // as near as there is a way: the end
+                    endHold();
+                    follower.setPath(path);
                 }
             }
             case START_UNKNOWN, NO_START -> {
@@ -751,6 +1054,10 @@ public class PathFollowingComponent extends ESComponent {
         }
         request = null;
         goalWhenFound = null;
+        goalAwaitsGround = false;
+        rawGoal = null;
+        endHold();
+        // the ground it saw is not let go of here: it goes when its time is up, and a move asked for again keeps it
         lastResult = result;
         Level level = level();
         lastResultTick = level == null ? 0L : level.getGameTime();

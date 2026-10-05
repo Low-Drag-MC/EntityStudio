@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
@@ -10,9 +11,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.MoveRequest;
 import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavWorkers;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -47,7 +50,8 @@ import java.util.SplittableRandom;
  *   <li>while the maze is changed under it: a wall built across its way, a shortcut opened beside it, a pit dug in
  *       front of it, a wall that comes and goes, its goal walled off altogether;</li>
  *   <li>over rising and falling ground: stairs, slabs, drops, carpet, moss and snow;</li>
- *   <li>to a goal far beyond the ground built round it (navigation is built only near what finds paths);</li>
+ *   <li>to a goal far beyond the ground built round it (navigation is built only near what finds paths): in a maze,
+ *       round a wall longer than what is built, and to one walled in, which it gives up on (doc 50 §5.8);</li>
  *   <li>a dozen of them at once.</li>
  * </ul>
  *
@@ -59,19 +63,24 @@ import java.util.SplittableRandom;
 public final class NavigationMazeGameTest {
 
     private static final String BATCH = "navigation_maze";
-    private static final String FAR_BATCH = "navigation_maze_far";
     /**
      * Each test's time out — more than any walk's own allowance ({@link Mazer#allow}), which is checked against it, so
      * a walker that does not get there is reported as that, not as a time out.
      */
     static final int TIMEOUT = 4000;
-    private static final int FAR_TIMEOUT = 6000;
+    /** Room for a walk through ground not built yet to give up, as it may: eight times the way there, and 128 more. */
+    private static final int EXPLORE_TIMEOUT = 12000;
     /** The maze's floor base in the template; solid ground under it down to y 1, so a pit dug in it has a bottom. */
     static final int BASE = 4;
     /** A walk's speed, blocks a second: the humanoid agent's. */
     private static final double SPEED = 4.317;
     /** How long a test's invoker outlives the last tick of its test. */
     private static final int HEARTBEAT = 20;
+    /**
+     * How long the waiting test has its walker stand at the end of what was built before it builds on: past the second
+     * a path is waited for anywhere else ({@code waiting_timeout}), well short of the three the wait lasts at most.
+     */
+    private static final int HOLD_PROBE_TICKS = 22;
 
     private NavigationMazeGameTest() {
     }
@@ -452,36 +461,717 @@ public final class NavigationMazeGameTest {
 
     /**
      * A goal far beyond the ground built round the walker (navigation is built within 32 blocks of what finds paths,
-     * doc 50 §4.13 ③): its first path stops where the built ground does, it walks to that end and the ground is built
-     * on round it as it goes, and the next path reaches further — until one reaches the goal.
-     *
-     * <p>⚠️ Not required: today the move is refused at once, as Unreal's is with no navigation round the goal, and
-     * what it should do instead waits on the user (doc 50 §5.7). Required, it would turn every run red and hide what
-     * else went red with it (maze review T7).
+     * doc 50 §4.13 ③), in a maze: headed for, not refused — its first path goes as far as the built ground does, into
+     * ground not built, and is looked at again as more is built round it, until one reaches the goal (doc 50 §5.8).
+     * Asked for a place a block and a half over the goal's floor: it is there only if the goal was put on the ground
+     * once its ground was built — the reach test has a body's half height up or down, not more (review T3a).
      */
-    @GameTest(template = "nav_maze", batch = FAR_BATCH, timeoutTicks = FAR_TIMEOUT, required = false)
+    @GameTest(template = "nav_maze", batch = "navigation_far_maze", timeoutTicks = EXPLORE_TIMEOUT)
     @PrefixGameTestTemplate(false)
     public static void reachesAGoalFarBeyondTheGroundBuiltRoundIt(GameTestHelper helper) {
         NavMaze maze = build(helper, NavMaze.generate(30, 1, 0x5EED_0009L, 0.2, false), false);
-        Mazer walker = Mazer.at(helper, maze, maze.room(0, 0), FAR_TIMEOUT);
+        Mazer walker = Mazer.at(helper, maze, maze.room(0, 0), EXPLORE_TIMEOUT);
         int[] goal = maze.room(29, 29);
         int shortest = maze.distance(walker.startX, walker.startZ, goal[0], goal[1]);
         helper.startSequence()
                 .thenWaitUntil(walker::ready)
                 .thenExecute(() -> {
-                    walker.go(goal);
-                    // and half a minute more, for the ground being built on ahead of it
-                    walker.allow(walkTicks(shortest) + 600);
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal).add(0, 1.5, 0));
+                    walker.go(goal, 1.5);
+                    walker.allow(exploreTicks(walker, goal));
                 })
                 .thenWaitUntil(walker::assertEnded)
                 .thenExecute(() -> {
                     walker.assertArrived(goal);
-                    helper.assertTrue(walker.taken.getFirst().path().isPartial(), "its first path stopped where the"
-                            + " built ground did: " + walker.taken);
+                    helper.assertTrue(walker.taken.getFirst().path().isFrontier(), "its first path went on into ground"
+                            + " not built: " + walker.taken);
                     helper.assertTrue(walker.taken.size() > 1, "and others reached further: " + walker.taken);
+                    helper.assertTrue(walker.walked() < 2 * shortest, String.format(Locale.ROOT, "and not the long way"
+                            + " round twice over: %.0f blocks walked, the shortest way %d", walker.walked(), shortest));
                     log(helper, "far beyond the ground built round it", maze, walker, shortest);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * A wall across a field, its only gap at the far end of it — 96 blocks off, out of sight of the ground built round
+     * the walker however that falls in sections: it heads for the goal, comes to the wall, goes along it as far as the
+     * built ground goes and on as more is built, finds the gap and goes through (doc 50 §5.8) — keeping what it saw on
+     * the way, or the end of the wall it turned back from looks walkable again (review T6), and letting go of it when it
+     * is gone (U8). A search that settled for where it got nearest stands at the foot of the wall, as vanilla's mobs do
+     * — taken out, this test goes red there.
+     *
+     * <p>⚠️ The way round is a worker's search: with none — two cores or fewer — searches are the server thread's, a
+     * budget each, and that settles for the wall's foot (review U5, D5).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_wall", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void findsTheWayRoundAWallLongerThanTheGroundBuiltRoundIt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        for (int z = 0; z < field.size; z++) {
+            if (z < 2 || z > 4) {
+                field.close(64, z);
+            }
+        }
+        build(helper, field, false);
+        int[] start = {8, 100};
+        int[] goal = {120, 100};
+        Mazer walker = Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        int shortest = field.distance(start[0], start[1], goal[0], goal[1]);
+        int[] keptMost = {0};
+        helper.onEachTick(() -> keptMost[0] = Math.max(keptMost[0],
+                NavigationSystem.of(helper.getLevel()).pinned(walker.following)));
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    helper.assertTrue(NavWorkers.threads() > 0, "the premise: workers to search on — this machine has"
+                            + " none, and the server thread's searches settle for the wall's foot");
+                    helper.assertTrue(shortest > 0, "a way, through the gap");
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal));
+                    walker.go(goal);
+                    walker.allow(exploreTicks(walker, goal));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    walker.assertArrived(goal);
+                    helper.assertTrue(walker.taken.getFirst().path().isFrontier(), "it set off into ground not built: "
+                            + walker.taken);
+                    helper.assertTrue(keptMost[0] > 0, "it kept the ground it saw on its way");
+                    // the maze's own count goes a step across or along at a time: the walk, straightened, is shorter —
+                    // one trip along the wall and back again too many is not (review T7)
+                    helper.assertTrue(walker.walked() < shortest, String.format(Locale.ROOT, "along the wall once:"
+                            + " %.0f blocks walked, the maze's own count %d", walker.walked(), shortest));
+                    log(helper, "round a wall longer than the ground built round it", field, walker, shortest);
+                    EntityStudio.LOGGER.info("[es] nav maze: round a wall — {} sections kept at most", keptMost[0]);
+                })
+                // a range look on from its move's end: the ground where it set off, a hundred blocks back and seen a
+                // thousand ticks ago, kept by what it saw — not let go of as the move ends (review C5, V3)
+                .thenIdle(21)
+                .thenExecute(() -> {
+                    int[] from = sectionOf(walker.goalAt(start));
+                    helper.assertTrue(NavigationSystem.of(helper.getLevel()).section(from[0], from[1], from[2]) != null,
+                            "the ground where it set off still kept after the move");
+                    walker.body.discard();
+                })
+                .thenIdle(1)
+                .thenExecute(() -> helper.assertTrue(NavigationSystem.of(helper.getLevel()).pinned(walker.following)
+                        == 0, "the ground it kept let go of once it is gone"))
+                .thenSucceed();
+    }
+
+    /**
+     * A goal walled in, in ground not built when it set off: it heads there, comes to the walls, and the move ends —
+     * {@code BLOCKED | PARTIAL_PATH}, as near as there is a way — rather than going round them, or anywhere, for ever
+     * (doc 50 §5.8). It ends by the rule for the end of a partial path, once all the ground round the goal is built;
+     * the limit on how far a walk through ground not built goes is never reached here, and is tested by JUnit
+     * ({@code PathFollowerTest}) only (review T2).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_walled", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void givesUpOnAGoalWalledInWhereNothingWasBuilt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        for (int i = 0; i <= 6; i++) {
+            field.close(100 + i, 60);
+            field.close(100 + i, 66);
+            field.close(100, 60 + i);
+            field.close(106, 60 + i);
+        }
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int[] goal = {103, 63};
+        Mazer walker = Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        double nearest = field.nearestReachable(start[0], start[1], goal[0], goal[1]);
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    helper.assertTrue(field.distance(start[0], start[1], goal[0], goal[1]) < 0, "walled in");
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal));
+                    walker.go(goal);
+                    walker.allow(exploreTicks(walker, goal));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    helper.assertTrue(walker.ended(), "still going, " + walker.following.status() + " at "
+                            + walker.where() + " — not given up");
+                    PathFollowingResult result = walker.results.getLast();
+                    Vec3 aim = walker.goalAt(goal);
+                    double off = Math.hypot(walker.body.getX() - aim.x, walker.body.getZ() - aim.z);
+                    String said = String.format(Locale.ROOT, "ended %s %.1f blocks from the goal (the nearest there is"
+                                    + " a way to %.1f), after %.0f blocks walked in %d ticks and %d path(s)", result, off,
+                            nearest, walker.walked(), walker.walkedTicks(), walker.taken.size());
+                    helper.assertTrue(result.code() == PathFollowingResult.Code.BLOCKED
+                            && result.has(PathFollowingResult.PARTIAL_PATH), "as near as it could get: " + said);
+                    helper.assertTrue(off <= nearest + 1.0, "by the walls round it: " + said);
+                    EntityStudio.LOGGER.info("[es] nav maze: a goal walled in where nothing was built — {}", said);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A goal in the air, six blocks over a field, its ground not built when it set off: headed for — nobody knew there
+     * was no ground under it — and once its ground is built and there is none in reach of it, the move ends
+     * {@code ABORTED | INVALID_PATH}, as it would have been refused had that been known (doc 50 §5.8 review T3b).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_air", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void endsAMoveToAGoalInTheAirOnceItsGroundIsBuilt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int[] goal = {110, 63};
+        Mazer walker = Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal).add(0, 6, 0));
+                    walker.go(goal, 6);
+                    walker.allow(exploreTicks(walker, goal));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    helper.assertTrue(walker.ended(), "still going, " + walker.following.status() + " at "
+                            + walker.where());
+                    PathFollowingResult result = walker.results.getLast();
+                    Vec3 aim = walker.goalAt(goal);
+                    double off = Math.hypot(walker.body.getX() - aim.x, walker.body.getZ() - aim.z);
+                    String said = String.format(Locale.ROOT, "ended %s %.1f blocks from under the goal", result, off);
+                    helper.assertTrue(result.code() == PathFollowingResult.Code.ABORTED
+                            && result.has(PathFollowingResult.INVALID_PATH), "for want of ground at the goal: " + said);
+                    helper.assertTrue(off < 60, "having gone towards it until its ground was built: " + said);
+                    EntityStudio.LOGGER.info("[es] nav maze: a goal in the air — {}", said);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A walker that builds next to nothing round it — two blocks — across a field to a goal a hundred blocks off: it
+     * gets there, a frontier path at a time (doc 50 §5.8). It has not had to wait at the end of one in any run: a
+     * section is wanted once any of it could be within reach, so the next is built a few blocks before the walker comes
+     * to it — nothing here makes sure of that. The wait is the next tests', whose walkers build nothing at all.
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_near", timeoutTicks = EXPLORE_TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void getsThereBuildingNextToNothingRoundIt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int[] goal = {110, 63};
+        Mazer walker = Mazer.at(helper, field, start, EXPLORE_TIMEOUT);
+        walker.following.setGenerationRadii(2, 4);
+        int shortest = field.distance(start[0], start[1], goal[0], goal[1]);
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    // the premise: next to nothing built round it — at the default radius, all of this would be (U10)
+                    helper.assertFalse(NavigationSystem.of(helper.getLevel()).hasCompleteDataInRadius(
+                            walker.body.position(), 20), "the premise: next to nothing built round it");
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal));
+                    walker.go(goal);
+                    walker.allow(exploreTicks(walker, goal));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    walker.assertArrived(goal);
+                    log(helper, "building two blocks round it", field, walker, shortest);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A walker that builds nothing round it, on ground built round where it set off and no further: it comes to the end
+     * of its frontier path and stands there waiting for the ground past it — longer than a path is waited for anywhere
+     * else, a second — and goes on once that ground is built (doc 50 §5.8 review U1). Not waited for, the search at
+     * that end, asked before the ground past it comes, gets no further, and the move ends there; not told the ground is
+     * coming, the follower gives up on its path a second on. Its own ask for a path at that end is not searched for
+     * while it waits — searched for, the answer would start the wait over (review V1).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_hold", timeoutTicks = TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void waitsAtTheEndOfWhatIsBuiltForTheGroundPastIt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int[] goal = {110, 63};
+        Mazer walker = Mazer.at(helper, field, start, TIMEOUT);
+        walker.following.setGenerationRadii(0, 0);
+        walker.following.setRecordingSearches(true);
+        // whether the last search, as it stood there, was the one whose path it stood at the end of
+        boolean[] ownAskHeld = {false};
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        boolean[] done = {false};
+        long deadline = helper.getLevel().getGameTime() + TIMEOUT + 200;
+        Vec3 setOff = walker.goalAt(start);
+        system.addInvoker(NavInvoker.following(() -> setOff, 16, 16,
+                () -> !done[0] && helper.getLevel().getGameTime() < deadline));
+        int shortest = field.distance(start[0], start[1], goal[0], goal[1]);
+        // ticks it has stood still at the end of a frontier path, now and at most; whether the ground on is coming
+        int[] stood = {0, 0};
+        boolean[] building = {false};
+        double[] last = {Double.NaN, Double.NaN};
+        helper.onEachTick(() -> {
+            NavPath path = walker.following.path();
+            double x = walker.body.getX();
+            double z = walker.body.getZ();
+            boolean still = Math.hypot(x - last[0], z - last[1]) < 0.01;
+            last[0] = x;
+            last[1] = z;
+            if (path != null && path.isFrontier() && walker.following.status() == PathFollowingStatus.MOVING && still
+                    && Math.hypot(x - path.x(path.size() - 1), z - path.z(path.size() - 1)) < 1.0) {
+                stood[0]++;
+            } else {
+                stood[0] = 0;
+            }
+            stood[1] = Math.max(stood[1], stood[0]);
+            if (!building[0] && stood[0] >= HOLD_PROBE_TICKS) {
+                // past the second a new path is waited for anywhere else: the ground on built round it from here
+                building[0] = true;
+                PathFollowingComponent.SearchRecord searched = walker.following.lastSearch();
+                ownAskHeld[0] = searched != null && searched.path() == walker.following.path();
+                system.addInvoker(NavInvoker.following(walker.body::position, 32, 48,
+                        () -> !done[0] && !walker.body.isRemoved() && helper.getLevel().getGameTime() < deadline));
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal));
+                    walker.go(goal);
+                    walker.allow(walkTicks(2 * shortest));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    done[0] = true;
+                    helper.assertTrue(building[0], "it never stood at the end of what was built for "
+                            + HOLD_PROBE_TICKS + " ticks — " + (walker.ended() ? walker.results.getLast()
+                            : walker.following.status()) + " after standing there " + stood[1] + "; " + walker.taken);
+                    helper.assertTrue(ownAskHeld[0], "its own ask at the end not searched for while it waited: the last"
+                            + " search's answer was not the path it stood at the end of");
+                    walker.assertArrived(goal);
+                    EntityStudio.LOGGER.info("[es] nav maze: waited at the end of what was built — stood there {} ticks"
+                            + " at most; there in {} ticks, {} path(s): {}", stood[1], walker.walkedTicks(),
+                            walker.taken.size(), walker.taken);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * The same, the ground past the end never built: it waits there three seconds and no longer, then the move ends as
+     * near as there is a way, {@code BLOCKED | PARTIAL_PATH} (doc 50 §5.8). Meanwhile a way changed behind it — a block
+     * put where it set off — is searched for: the wait holds the follower's own ask at the end, nothing else (review
+     * D8); and that search's answer, no further than this end, the ground on still to come, does not end the move (C4)
+     * (review V1).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_hold_cap", timeoutTicks = TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void waitsAtTheEndOfWhatIsBuiltThreeSecondsAtMost(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int[] goal = {110, 63};
+        Mazer walker = Mazer.at(helper, field, start, TIMEOUT);
+        walker.following.setGenerationRadii(0, 0);
+        walker.following.setRecordingSearches(true);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        boolean[] done = {false};
+        long deadline = helper.getLevel().getGameTime() + TIMEOUT + 200;
+        Vec3 setOff = walker.goalAt(start);
+        system.addInvoker(NavInvoker.following(() -> setOff, 16, 16,
+                () -> !done[0] && helper.getLevel().getGameTime() < deadline));
+        int shortest = field.distance(start[0], start[1], goal[0], goal[1]);
+        int[] stood = {0, 0};
+        double[] last = {Double.NaN, Double.NaN};
+        Object[] before = {null};
+        boolean[] changed = {false};
+        long[] changedAt = {0};
+        boolean[] searchedMeanwhile = {false};
+        int[] searches = {0};
+        boolean[] stillGoing = {false};
+        helper.onEachTick(() -> {
+            NavPath path = walker.following.path();
+            double x = walker.body.getX();
+            double z = walker.body.getZ();
+            boolean still = Math.hypot(x - last[0], z - last[1]) < 0.01;
+            last[0] = x;
+            last[1] = z;
+            if (path != null && path.isFrontier() && walker.following.status() == PathFollowingStatus.MOVING && still
+                    && Math.hypot(x - path.x(path.size() - 1), z - path.z(path.size() - 1)) < 1.0) {
+                stood[0]++;
+            } else {
+                stood[0] = 0;
+            }
+            stood[1] = Math.max(stood[1], stood[0]);
+            if (!changed[0] && stood[0] == 2) {
+                // a block where it set off: a section its path went through changed, looked at again within half a
+                // second
+                changed[0] = true;
+                changedAt[0] = helper.getLevel().getGameTime();
+                before[0] = walker.following.lastSearch();
+                place(helper, start[0], BASE + 1, start[1], Blocks.STONE.defaultBlockState());
+            }
+            // a search for it within two seconds of the change — the wait's own, once its three are up, is not it;
+            // and only the one: the answer waited past has seen the change, and is what is looked at after (F1)
+            if (changed[0] && helper.getLevel().getGameTime() - changedAt[0] <= 40
+                    && walker.following.lastSearch() != before[0]) {
+                searchedMeanwhile[0] = true;
+                searches[0]++;
+                before[0] = walker.following.lastSearch();
+            }
+            if (changed[0] && stood[0] == 20) {
+                stillGoing[0] = walker.following.status() == PathFollowingStatus.MOVING;
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal));
+                    walker.go(goal);
+                    walker.allow(walkTicks(2 * shortest));
+                })
+                .thenWaitUntil(walker::assertEnded)
+                .thenExecute(() -> {
+                    done[0] = true;
+                    helper.assertTrue(changed[0], "it never stood at the end of what was built: " + walker.taken);
+                    helper.assertTrue(searchedMeanwhile[0], "the way changed behind it, searched for while it waited");
+                    helper.assertTrue(searches[0] == 1, "once, not again at each look after: " + searches[0]);
+                    helper.assertTrue(stillGoing[0], "and that search's answer, no further, waited past");
+                    helper.assertTrue(walker.ended(), "still waiting after " + stood[1] + " ticks there");
+                    PathFollowingResult result = walker.results.getLast();
+                    helper.assertTrue(result.code() == PathFollowingResult.Code.BLOCKED
+                            && result.has(PathFollowingResult.PARTIAL_PATH), "ended " + result);
+                    helper.assertTrue(stood[1] >= 55 && stood[1] <= 70, "after waiting three seconds there: "
+                            + stood[1] + " ticks");
+                    EntityStudio.LOGGER.info("[es] nav maze: waited at the end of what was built, nothing more coming —"
+                            + " {} after {} ticks there", result, stood[1]);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * At the end of what is built, the section past it built at last — and a wall across all of it: the way on goes
+     * round, into another section not built yet, from right where the walker stands. It waits again, for that one, and
+     * goes on once it is built (doc 50 §5.8 review E1: the wait looked at the section the path it stood on went into,
+     * built now, and the answer that got no further ended the move on the spot). Built for it a section at a time: its
+     * own row; the section past the end; the two north of the wall. The walker goes down a corridor along its row's
+     * north edge, so that its end is a corner — the way round starts where it stands, not a block on — and its goal
+     * lies south of the corridor's line, so that its first path goes on into the section past the end rather than the
+     * one north-east of it, as near.
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_hold_round", timeoutTicks = TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void waitsAgainForTheGroundTheWayOnGoesInto(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        // the row's north edge, and a section's first column for the wall
+        int row = 63 + Math.floorMod(-(origin.getZ() + 63), 16);
+        int wallX = 96 + Math.floorMod(-(origin.getX() + 96), 16);
+        int[] start = {8, row};
+        int[] goal = {wallX + 8, row + 6};
+        for (int y = BASE + 1; y <= BASE + 3; y++) {
+            for (int z = row; z < row + 16; z++) {
+                place(helper, wallX, y, z, Blocks.STONE.defaultBlockState());
+            }
+            for (int x = start[0] - 1; x < wallX; x++) {
+                place(helper, x, y, row + 1, Blocks.STONE.defaultBlockState());
+            }
+        }
+        Mazer walker = Mazer.at(helper, field, start, TIMEOUT);
+        walker.following.setGenerationRadii(0, 0);
+        boolean[] done = {false};
+        int[] from = sectionOf(walker.goalAt(start));
+        int[] past = sectionOf(walker.goalAt(new int[]{wallX, row}));
+        for (int sx = from[0]; sx < past[0]; sx++) {
+            invokeAt(helper, sx, from[1], from[2], 0, done);
+        }
+        int[] stood = {0, 0};
+        double[] last = {Double.NaN, Double.NaN};
+        int[] built = {0};
+        Vec3 corner = walker.goalAt(new int[]{wallX - 1, row});
+        boolean[] atCorner = {false};
+        helper.onEachTick(() -> {
+            NavPath path = walker.following.path();
+            double x = walker.body.getX();
+            double z = walker.body.getZ();
+            boolean still = Math.hypot(x - last[0], z - last[1]) < 0.01;
+            last[0] = x;
+            last[1] = z;
+            if (path != null && path.isFrontier() && walker.following.status() == PathFollowingStatus.MOVING && still
+                    && Math.hypot(x - path.x(path.size() - 1), z - path.z(path.size() - 1)) < 1.0) {
+                stood[0]++;
+            } else {
+                stood[0] = 0;
+            }
+            stood[1] = Math.max(stood[1], stood[0]);
+            if (built[0] == 0 && stood[0] >= 5) {
+                // the section past the end, the wall in it
+                built[0] = 1;
+                atCorner[0] = Math.hypot(path.x(path.size() - 1) - corner.x, path.z(path.size() - 1) - corner.z) < 0.01;
+                invokeAt(helper, past[0], past[1], past[2], 0, done);
+            } else if (built[0] == 1 && stood[0] >= 30) {
+                // and the two north of the wall, the way round it
+                built[0] = 2;
+                invokeAt(helper, past[0] - 1, past[1], past[2] - 1, 0, done);
+                invokeAt(helper, past[0], past[1], past[2] - 1, 0, done);
+            }
+        });
+        Legs legs = new Legs();
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(legs.step(() -> {
+                    helper.assertTrue(past[2] == from[2] && (origin.getZ() + row & 15) == 0, "the premise: the walker on"
+                            + " its section's north edge, the wall's section past the end of its row");
+                    walker.go(goal);
+                    walker.allow(walkTicks(2 * (goal[0] - start[0]) + 64));
+                }))
+                .thenWaitUntil(legs.waitFor(walker::assertEnded))
+                .thenExecute(legs.step(() -> {
+                    helper.assertTrue(atCorner[0], "the premise: its first end the corridor's corner — "
+                            + walker.taken);
+                    helper.assertTrue(built[0] == 2, "it never stood at the end of what was built long enough for the"
+                            + " way round: " + walker.results.getLast() + " after standing there " + stood[1]);
+                    walker.assertArrived(goal);
+                    EntityStudio.LOGGER.info("[es] nav maze: waited again for the ground the way on went into — stood"
+                            + " there {} ticks at most; {} path(s): {}", stood[1], walker.taken.size(), walker.taken);
+                }))
+                .thenExecute(() -> done[0] = true)
+                .thenSucceed();
+    }
+
+    /**
+     * A goal over two floors, its ground not all built: put on the lower — the higher, nearer it, not built yet — and,
+     * once all its ground is built, on the nearer, and got to there (doc 50 §5.8 review C10, E2). The goal's column is
+     * the last of its section; the higher floor a platform two blocks up on the next one, stairs on its far side.
+     * Nothing else looks at the way again once that section is built — the whole way to the lower floor goes through
+     * none of it — so it is the look for the goal's ground all built that puts the goal right.
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_floors", timeoutTicks = TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void putsTheGoalOnTheNearestFloorOnceAllItsGroundIsBuilt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int originX = helper.absolutePos(BlockPos.ZERO).getX();
+        int[] goal = {100 + Math.floorMod(15 - (originX + 100), 16), 63};
+        // the platform over the next section's first six columns, two blocks up; a step a block up past it
+        for (int x = goal[0] + 1; x <= goal[0] + 7; x++) {
+            for (int z = 62; z <= 64; z++) {
+                place(helper, x, BASE + 1, z, Blocks.STONE.defaultBlockState());
+                if (x <= goal[0] + 6) {
+                    place(helper, x, BASE + 2, z, Blocks.STONE.defaultBlockState());
+                }
+            }
+        }
+        Mazer walker = Mazer.at(helper, field, start, TIMEOUT);
+        walker.following.setGenerationRadii(0, 0);
+        boolean[] done = {false};
+        Vec3 low = walker.goalAt(goal);
+        // within half a block across of the platform's first column, and nearer its top than the floor below
+        Vec3 asked = low.add(0.2, 2.4, 0);
+        int[] at = sectionOf(low);
+        buildRow(helper, walker, start, at[0], done);
+        int allowance = walkTicks(2 * (field.distance(start[0], start[1], goal[0], goal[1]) + 24));
+        Legs legs = new Legs();
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(legs.step(() -> {
+                    assertGoalGroundNotBuilt(helper, walker, asked);
+                    walker.goTo(asked, false);
+                    walker.allow(allowance);
+                }))
+                .thenWaitUntil(legs.waitFor(() -> helper.assertFalse(walker.taken.isEmpty(), "setting off")))
+                .thenExecute(legs.step(() -> {
+                    NavPath first = walker.following.path();
+                    helper.assertTrue(first != null && !first.isPartial(), "the whole way to the lower floor: "
+                            + walker.taken);
+                    // all of the goal's ground built, the platform with it
+                    invokeAt(helper, at[0], at[1], at[2], 16, done);
+                }))
+                .thenWaitUntil(legs.waitFor(walker::assertEnded))
+                .thenExecute(legs.step(() -> {
+                    PathFollowingResult result = walker.results.getLast();
+                    helper.assertTrue(result.isSuccess(), "ended " + result + " at " + walker.where());
+                    helper.assertTrue(Math.abs(walker.body.getY() - (low.y + 2)) < 0.1, "on the platform, the floor"
+                            + " nearest the goal: " + walker.where());
+                    EntityStudio.LOGGER.info("[es] nav maze: a goal over two floors — on the nearer once all its ground"
+                            + " was built, at {}; {} path(s)", walker.where(), walker.taken.size());
+                }))
+                .thenExecute(() -> done[0] = true)
+                .thenSucceed();
+    }
+
+    /**
+     * A goal whose ground is never all built — two and a quarter blocks over a floor at the end of a row of ground built
+     * for a walker that builds none, the row stopping a section short of all of it, and asked for before even its floor
+     * is built: put on what is built of its ground by the first search after that floor is, it is got to (doc 50 §5.8
+     * review D4, V4). Waiting for all of it, the goal would stay where nobody stands, over the floor — beyond the
+     * search's own look for ground under a goal, two blocks — and the move end short of it. Then, from sixteen blocks
+     * back, the same asked for on the server's own thread: a whole way found, to the goal put on what is built of its
+     * ground (D1, V2); there, asked again, already there (V4). And a goal three blocks up, out of reach of putting it on
+     * any floor, its ground still not all built: not refused, on this thread or a worker's (V2).
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_unbuilt", timeoutTicks = TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void getsToAGoalWhoseGroundIsNeverAllBuilt(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        // the goal's column two from the end of its section: the ground round it reaches into the next one
+        int originX = helper.absolutePos(BlockPos.ZERO).getX();
+        int[] goal = {100 + Math.floorMod(14 - (originX + 100), 16), 63};
+        int[] back = {goal[0] - 16, 63};
+        double above = 2.25;
+        Mazer walker = Mazer.at(helper, field, start, TIMEOUT);
+        walker.following.setGenerationRadii(0, 0);
+        boolean[] done = {false};
+        Vec3 floor = walker.goalAt(goal);
+        int[] at = sectionOf(floor);
+        buildRow(helper, walker, start, at[0] - 1, done);
+        int shortest = field.distance(start[0], start[1], goal[0], goal[1]);
+        Legs legs = new Legs();
+        int[] count = {0};
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(legs.step(() -> {
+                    helper.assertTrue(NavigationSystem.of(helper.getLevel()).section(at[0], at[1], at[2]) == null,
+                            "the premise: its floor not built yet");
+                    walker.go(goal, above, false);
+                    walker.allow(walkTicks(2 * shortest));
+                }))
+                .thenWaitUntil(legs.waitFor(() -> helper.assertFalse(walker.taken.isEmpty(), "setting off")))
+                .thenExecute(legs.step(() -> invokeAt(helper, at[0] - 1, at[1], at[2], 8, done)))
+                .thenWaitUntil(legs.waitFor(walker::assertEnded))
+                .thenExecute(legs.step(() -> {
+                    walker.assertArrived(goal);
+                    assertGoalGroundNotBuilt(helper, walker, floor.add(0, above, 0));
+                    walker.go(back);
+                    walker.allow(walkTicks(32));
+                }))
+                .thenWaitUntil(legs.waitFor(walker::assertEnded))
+                .thenExecute(legs.step(() -> {
+                    walker.assertArrived(back);
+                    walker.go(goal, above, true);
+                    helper.assertFalse(walker.following.hasPartialPath(), "the whole way found on this thread");
+                    walker.allow(walkTicks(32));
+                }))
+                .thenWaitUntil(legs.waitFor(walker::assertEnded))
+                .thenExecute(legs.step(() -> {
+                    walker.assertArrived(goal);
+                    MoveRequestResult again = walker.ai.moveToLocation(floor.add(0, above, 0));
+                    helper.assertTrue(again.code() == MoveRequestResult.Code.ALREADY_AT_GOAL, "asked again there,"
+                            + " already there: " + again);
+                    MoveRequestResult high = walker.ai.moveTo(MoveRequest.toLocation(floor.add(0, 3, 0))
+                            .setAsyncPathfinding(false));
+                    helper.assertTrue(high.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "three blocks up,"
+                            + " asked on this thread: not refused — " + high);
+                    walker.ai.stopMovement();
+                    high = walker.ai.moveTo(MoveRequest.toLocation(floor.add(0, 3, 0)));
+                    helper.assertTrue(high.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "nor on a worker: "
+                            + high);
+                    count[0] = walker.results.size();
+                }))
+                .thenIdle(5)
+                .thenExecute(legs.step(() -> {
+                    helper.assertTrue(walker.results.size() == count[0], "and not ended for want of ground at its end:"
+                            + " " + walker.results.getLast());
+                    walker.ai.stopMovement();
+                    EntityStudio.LOGGER.info("[es] nav maze: a goal whose ground is never all built, {} over its floor —"
+                            + " got to, and again on the server's thread; {} path(s)", above, walker.taken.size());
+                }))
+                .thenExecute(() -> done[0] = true)
+                .thenSucceed();
+    }
+
+    /** The section {@code at} is in: x, y and z. */
+    private static int[] sectionOf(Vec3 at) {
+        return new int[]{(int) Math.floor(at.x) >> 4, (int) Math.floor(at.y) >> 4, (int) Math.floor(at.z) >> 4};
+    }
+
+    /**
+     * Ground built along the row of sections from where {@code walker} stands at {@code from} to section {@code last}
+     * across, and none past it: an invoker at the middle of each section short of {@code last}, building it and the six
+     * beside it — {@code last} built as the one beside the last of them, the one after it never (review D4). For as
+     * long as the test runs.
+     */
+    private static void buildRow(GameTestHelper helper, Mazer walker, int[] from, int last, boolean[] done) {
+        int[] start = sectionOf(walker.goalAt(from));
+        for (int sx = start[0]; sx < last; sx++) {
+            invokeAt(helper, sx, start[1], start[2], 8, done);
+        }
+    }
+
+    /**
+     * An invoker at the middle of section ({@code sx}, {@code sy}, {@code sz}), {@code radius} round it — 8 builds it
+     * and the six beside it, not the ones edge to edge — for as long as the test runs.
+     */
+    private static void invokeAt(GameTestHelper helper, int sx, int sy, int sz, double radius, boolean[] done) {
+        long deadline = helper.getLevel().getGameTime() + TIMEOUT + 200;
+        Vec3 middle = new Vec3((sx << 4) + 8, (sy << 4) + 8, (sz << 4) + 8);
+        NavigationSystem.of(helper.getLevel()).addInvoker(NavInvoker.following(() -> middle, radius, radius,
+                () -> !done[0] && helper.getLevel().getGameTime() < deadline));
+    }
+
+    /**
+     * Asked for again every tick, as a behaviour that chases may, a goal a hundred blocks off whose ground is not built:
+     * it gets there, keeping the ground it sees on the way as a move asked for once does (doc 50 §5.8, found reading
+     * the review's fixes again). Each ask takes over the search the one before left out — answers land a tick after
+     * their asking at the soonest, so cancelled every tick none would ever come; and the search for a goal awaiting its
+     * ground, asked for without needing ground at its end, is still the one each ask asks for — taken for another, this
+     * walker stood where it was, waiting, for all 1518 of its asks. Its half-second looks never come, each ask starting
+     * them again; the ground is kept as each path is taken.
+     */
+    @GameTest(template = "nav_maze", batch = "navigation_far_asked", timeoutTicks = TIMEOUT)
+    @PrefixGameTestTemplate(false)
+    public static void getsFarAskedForAgainEveryTick(GameTestHelper helper) {
+        NavMaze field = NavMaze.field(42, 2);
+        build(helper, field, false);
+        int[] start = {8, 63};
+        int[] goal = {110, 63};
+        Mazer walker = Mazer.asking(helper, field, start, TIMEOUT);
+        PathFollowingGameTest.ChasesEveryTick chaser = ESEntityRuntime.find(walker.body,
+                PathFollowingGameTest.ChasesEveryTick.class);
+        int shortest = field.distance(start[0], start[1], goal[0], goal[1]);
+        int[] keptMost = {0};
+        helper.onEachTick(() -> keptMost[0] = Math.max(keptMost[0],
+                NavigationSystem.of(helper.getLevel()).pinned(walker.following)));
+        helper.startSequence()
+                .thenWaitUntil(walker::ready)
+                .thenExecute(() -> {
+                    assertGoalGroundNotBuilt(helper, walker, walker.goalAt(goal));
+                    walker.go(goal);
+                    chaser.location = walker.goalAt(goal);
+                    walker.allow(walkTicks(2 * shortest));
+                })
+                .thenWaitUntil(walker::assertGotThere)
+                .thenExecute(() -> {
+                    chaser.location = null;
+                    helper.assertTrue(walker.results.stream().anyMatch(PathFollowingResult::isSuccess), "not there in "
+                            + walkTicks(2 * shortest) + " ticks, after " + chaser.asked + " asks: "
+                            + walker.following.status() + " at " + walker.where());
+                    Vec3 aim = walker.goalAt(goal);
+                    helper.assertTrue(Math.hypot(walker.body.getX() - aim.x, walker.body.getZ() - aim.z) < 0.6,
+                            "and stands at the goal: " + walker.where());
+                    helper.assertTrue(walker.taken.stream().anyMatch(t -> t.path().isFrontier()), "it went on into"
+                            + " ground not built");
+                    helper.assertTrue(keptMost[0] > 0, "it kept the ground it saw on its way");
+                    // a hundred blocks back, out of reach of what its invoker keeps: kept by what it saw, though every
+                    // ask ended the move before — what one move saw outlives it (review C5, V3)
+                    int[] from = sectionOf(walker.goalAt(start));
+                    helper.assertTrue(NavigationSystem.of(helper.getLevel()).section(from[0], from[1], from[2]) != null,
+                            "the ground where it set off still kept");
+                    EntityStudio.LOGGER.info("[es] nav maze: asked for again every tick — there in {} ticks ({} b/s)"
+                                    + " after {} asks, {} paths taken up, {} sections kept at most",
+                            walker.walkedTicks(), String.format(Locale.ROOT, "%.2f", walker.walked()
+                                    / Math.max(1, walker.walkedTicks()) * 20.0), chaser.asked, walker.taken.size(),
+                            keptMost[0]);
+                })
+                .thenSucceed();
+    }
+
+    /** The premise of a test of ground not built yet: the goal's ground is not, as it sets off (review T5). */
+    private static void assertGoalGroundNotBuilt(GameTestHelper helper, Mazer walker, Vec3 goal) {
+        NavAgent agent = walker.following.agentNow();
+        helper.assertTrue(agent != null && !PathFollowingComponent.goalGroundBuilt(
+                NavigationSystem.of(helper.getLevel()), goal, agent), "the premise: its goal's ground not built yet");
     }
 
     // ---- the maze's own measures ----
@@ -519,8 +1209,61 @@ public final class NavigationMazeGameTest {
         Mazer.discardAll();
     }
 
-    @AfterBatch(batch = FAR_BATCH)
-    public static void discardFarWalker(ServerLevel level) {
+    // ⚠️ each far test a batch of its own: run side by side, a walker's built ground — and what it keeps of it — reached
+    // into the next test's slot, and one test's "nothing built there yet" was another's ground (review T5)
+
+    @AfterBatch(batch = "navigation_far_maze")
+    public static void discardFarMazeWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_wall")
+    public static void discardFarWallWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_walled")
+    public static void discardFarWalledWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_air")
+    public static void discardFarAirWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_near")
+    public static void discardFarNearWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_asked")
+    public static void discardFarAskedWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_hold")
+    public static void discardFarHoldWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_unbuilt")
+    public static void discardFarUnbuiltWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_hold_cap")
+    public static void discardFarHoldCapWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_floors")
+    public static void discardFarFloorsWalker(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = "navigation_far_hold_round")
+    public static void discardFarHoldRoundWalker(ServerLevel level) {
         Mazer.discardAll();
     }
 
@@ -590,6 +1333,14 @@ public final class NavigationMazeGameTest {
         return (int) (blocks / SPEED * 20 * 1.5) + 100;
     }
 
+    /**
+     * How long a walk through ground not built yet may take: as long as walking as far as it goes before it gives up —
+     * eight times the way to its goal across, and 128 blocks more (doc 50 §5.8) — may.
+     */
+    private static int exploreTicks(Mazer walker, int[] goal) {
+        return walkTicks((int) Math.ceil(8 * Math.hypot(goal[0] - walker.startX, goal[1] - walker.startZ) + 128));
+    }
+
     private static void log(GameTestHelper helper, String what, NavMaze maze, Mazer walker, int shortest) {
         NavPath first = walker.taken.getFirst().path();
         EntityStudio.LOGGER.info("[es] nav maze: {} — {}; the shortest way {} blocks; set off on {} blocks ({} nodes"
@@ -600,6 +1351,39 @@ public final class NavigationMazeGameTest {
     }
 
     // ---- the walker ----
+
+    /**
+     * The legs of a test with more than one, stopped at the first that fails: GameTest goes on with the steps after a
+     * failed one in the same tick and says the last failure (testing lessons 41) — a later leg, run on what the failed
+     * one left, would be the one reported (review V8).
+     */
+    static final class Legs {
+        private boolean failed;
+
+        /** A step that runs only while none before it failed. */
+        Runnable step(Runnable body) {
+            return () -> {
+                if (failed) {
+                    return;
+                }
+                try {
+                    body.run();
+                } catch (RuntimeException e) {
+                    failed = true;
+                    throw e;
+                }
+            };
+        }
+
+        /** A wait, over at once when a step before it failed. */
+        Runnable waitFor(Runnable condition) {
+            return () -> {
+                if (!failed) {
+                    condition.run();
+                }
+            };
+        }
+    }
 
     /** A body that walks where it is sent, and what it did on the way. */
     static final class Mazer {
@@ -667,7 +1451,17 @@ public final class NavigationMazeGameTest {
         }
 
         static Mazer at(GameTestHelper helper, NavMaze maze, int[] column, int timeout) {
-            Mazer walker = spawn(helper, maze, column, timeout);
+            Mazer walker = spawn(helper, maze, column, timeout, false);
+            helper.onEachTick(walker::tick);
+            return walker;
+        }
+
+        /**
+         * One that asks for its move again every tick, from its own tick as a behaviour that chases would — what it
+         * asks for is its {@link PathFollowingGameTest.ChasesEveryTick}'s to say.
+         */
+        static Mazer asking(GameTestHelper helper, NavMaze maze, int[] column, int timeout) {
+            Mazer walker = spawn(helper, maze, column, timeout, true);
             helper.onEachTick(walker::tick);
             return walker;
         }
@@ -677,19 +1471,26 @@ public final class NavigationMazeGameTest {
          * tick costs with it walking is its own (maze review T4).
          */
         static Mazer untracked(GameTestHelper helper, NavMaze maze, int[] column) {
-            return spawn(helper, maze, column, TIMEOUT);
+            return spawn(helper, maze, column, TIMEOUT, false);
         }
 
-        private static Mazer spawn(GameTestHelper helper, NavMaze maze, int[] column, int timeout) {
+        private static Mazer spawn(GameTestHelper helper, NavMaze maze, int[] column, int timeout, boolean asks) {
             // a block over its floor, to fall onto whatever lies on it — never inside a carpet or snow (maze review T12)
             int y = BASE + (int) Math.floor(maze.stand(column[0], column[1])) + 1;
             StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(column[0], y,
                     column[1]));
+            if (asks) {
+                PathFollowingGameTest.ChasesEveryTick.register();
+            }
             MoverPrefabs.giveBody(body, () -> {
                 ESObject root = new ESObject("Mazer");
                 root.addComponent(new CharacterMovementComponent());
                 root.addComponent(new AIControllerComponent());
                 root.addComponent(new PathFollowingComponent());
+                if (asks) {
+                    // before the nav mover, so the move it asks for is the one followed that same tick
+                    root.addComponent(new PathFollowingGameTest.ChasesEveryTick());
+                }
                 root.addComponent(new NavMoverComponent());
                 return root;
             });
@@ -774,12 +1575,28 @@ public final class NavigationMazeGameTest {
         }
 
         void go(int[] goal) {
+            go(goal, 0);
+        }
+
+        /** Sent to column {@code goal}, asked for a place {@code above} blocks over where a body stands there. */
+        void go(int[] goal, double above) {
+            go(goal, above, false);
+        }
+
+        /** The same, its way found on the server's own thread when {@code onThisThread} — Unreal's, as it does. */
+        void go(int[] goal, double above, boolean onThisThread) {
+            goTo(goalAt(goal).add(0, above, 0), onThisThread);
+        }
+
+        /** Sent to {@code to}, wherever that is. */
+        void goTo(Vec3 to, boolean onThisThread) {
             count = results.size();
             setOff = helper.getLevel().getGameTime();
             setOffTick = helper.getTick();
             lastX = body.getX();
             lastZ = body.getZ();
-            MoveRequestResult asked = ai.moveToLocation(goalAt(goal));
+            MoveRequestResult asked = onThisThread ? ai.moveTo(MoveRequest.toLocation(to).setAsyncPathfinding(false))
+                    : ai.moveToLocation(to);
             helper.assertTrue(asked.code() == MoveRequestResult.Code.REQUEST_SUCCESSFUL, "asked, answered " + asked);
         }
 
@@ -806,6 +1623,15 @@ public final class NavigationMazeGameTest {
             helper.assertTrue(ended() || helper.getLevel().getGameTime() - setOff > allowed, "walking");
         }
 
+        /**
+         * For a wait on one asked again and again, whose every move but its last ends replaced: done once one has got
+         * there — or its allowance has gone by.
+         */
+        void assertGotThere() {
+            helper.assertTrue(results.stream().anyMatch(PathFollowingResult::isSuccess)
+                    || helper.getLevel().getGameTime() - setOff > allowed, "walking");
+        }
+
         boolean ended() {
             return results.size() > count;
         }
@@ -818,7 +1644,7 @@ public final class NavigationMazeGameTest {
                     + goal[0] + ", " + goal[1]);
             Vec3 aim = goalAt(goal);
             helper.assertTrue(Math.hypot(body.getX() - aim.x, body.getZ() - aim.z) < 0.6,
-                    "and stands at the goal: " + where());
+                    "and stands at the goal " + goal[0] + ", " + goal[1] + ": " + where() + ", ended " + result);
         }
 
         /** Where a body stands in column {@code goal}: its middle, on its floor. */

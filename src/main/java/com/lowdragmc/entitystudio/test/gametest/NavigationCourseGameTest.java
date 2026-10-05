@@ -463,13 +463,14 @@ public final class NavigationCourseGameTest {
                     course.expect(wide, NavPathfinder.Status.SUCCESS, "it fits through two");
                     course.fits(BIG, wide, "the wide body through the wide gap");
 
+                    // a goal in a section nobody built is not one known to have no ground: headed for as far as is
+                    // known (doc 50 §5.8) — not Unreal's refusal, NO_END. (Whether the way goes on into what is not
+                    // built is the maze tests' to say: the course's invoker builds 54 blocks round the deck, so no
+                    // column next to it is in a section not built — review T9.)
                     Vec3 far = course.at(408.5, DECK + 1, 8.5);
-                    course.expect(course.find(WALKER, FILTER, north, far), NavPathfinder.Status.NO_END,
-                            "a goal in a section nobody built is on no known ground");
-                    NavPathfinder.Result toward = course.system.findPathSync(NavPathQuery.of(WALKER, north.x, north.y,
-                            north.z, far.x, far.y, far.z).withRequireNavigableEndLocation(false));
-                    course.expect(toward, NavPathfinder.Status.PARTIAL, "asked not to require it, as far as is known");
-                    helper.assertTrue(toward.metUnknown(), "and says the goal's ground is not known");
+                    NavPathfinder.Result toward = course.find(WALKER, FILTER, north, far);
+                    course.expect(toward, NavPathfinder.Status.PARTIAL, "a goal in a section nobody built is headed for");
+                    helper.assertTrue(toward.metUnknown(), "and says its ground is not known");
                     course.close();
                 })
                 .thenSucceed();
