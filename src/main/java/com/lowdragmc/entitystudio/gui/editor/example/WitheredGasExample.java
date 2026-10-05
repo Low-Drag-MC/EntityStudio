@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -120,6 +123,13 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  */
 public final class WitheredGasExample {
 
+    /**
+     * Every attack here runs once at a time — a second press while it plays is refused — which is
+     * {@code InstancedPerActor}: Unreal's default, Per Execution, would start a second run beside the first.
+     */
+    private static final AbilitySettings ONE_AT_A_TIME = AbilitySettings.NONE.withNet(
+            AbilityNetSettings.DEFAULT.withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
+
     /** One target in front. */
     public static final String STRIKE_KEY = "key.keyboard.f";
     /** Everything in a radius. */
@@ -216,13 +226,13 @@ public final class WitheredGasExample {
 
         String strikeAbility = writeAsset(AbilityResource.INSTANCE, name + "StrikeAbility",
                 AbilityCodec.write(AbilityDef.of("", strikeGraph(strikeEffect,
-                        character.lightMontageRef()))));
+                        character.lightMontageRef()), ONE_AT_A_TIME)));
         String cleaveAbility = writeAsset(AbilityResource.INSTANCE, name + "CleaveAbility",
                 AbilityCodec.write(AbilityDef.of("", areaGraph(cleaveEffect,
-                        character.heavyMontageRef(), CLEAVE_RADIUS))));
+                        character.heavyMontageRef(), CLEAVE_RADIUS), ONE_AT_A_TIME)));
         String plagueAbility = writeAsset(AbilityResource.INSTANCE, name + "PlagueAbility",
                 AbilityCodec.write(AbilityDef.of("", areaGraph(plagueEffect,
-                        character.skillsMontageRef(), PLAGUE_RADIUS))));
+                        character.skillsMontageRef(), PLAGUE_RADIUS), ONE_AT_A_TIME)));
 
         // the keys that mean confirm and cancel while the circle is up — the blast adds them and takes them away
         String confirmAction = writeAsset(InputActionResource.INSTANCE, name + "ConfirmTarget",
@@ -241,7 +251,7 @@ public final class WitheredGasExample {
                 reticle(name, reticleScript, ringMesh, ringMaterial));
         String blastAbility = writeAsset(AbilityResource.INSTANCE, name + "BlastAbility",
                 AbilityCodec.write(AbilityDef.of("", blastGraph(blastEffect, character.skillsMontageRef(), reticle,
-                        targetingRef))));
+                        targetingRef), ONE_AT_A_TIME)));
 
         String strikeAction = writeAsset(InputActionResource.INSTANCE, name + "StrikeKey",
                 new InputActionDef().valueType(InputValueType.BOOL));

@@ -58,6 +58,16 @@ public final class WarnOnce {
     }
 
     /**
+     * The same, with what was thrown — its stack logged too, the once: a failure that is caught and gone past (an
+     * ability's teardown, a listener) must still say where it came from, or its author is left with a class name.
+     */
+    public static void warn(String key, Throwable thrown, String message, Object... args) {
+        if (WARNED.add(key)) {
+            LOGGER.warn(render(message, args), thrown);
+        }
+    }
+
+    /**
      * The line that would be logged, filled in.
      *
      * <p>⚠️ Public because it is the only thing about a warning worth asserting, and a test that

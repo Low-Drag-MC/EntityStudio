@@ -76,10 +76,11 @@ import java.util.List;
  * frame and cut the new one on its first. So a move holds its kind's {@code starting} tag from the
  * moment it is let go until its own window has opened.
  *
- * <p>⚠️ <b>And a waiter asks again before it goes.</b> One removal tells every waiter in turn with the
- * count it had when it happened, as Unreal's does — so when a skill's committed part ends with a dodge
- * and a move both waiting, the move is told "gone" after the dodge has already put its own tag there.
- * Every wait here keeps listening and checks the tag is really gone before it plays.
+ * <p>⚠️ <b>And a waiter asks again before it goes.</b> One removal tells every waiter in turn — the last to
+ * start waiting first — with the count it had when it happened, as Unreal's does: so when a skill's
+ * committed part ends with a dodge and a move both waiting, the one told second is told "gone" after the
+ * other has already put its own tag there. Every wait here keeps listening and checks the tag is really
+ * gone before it plays.
  *
  * <p>⚠️ The block holds nothing committed: it is a stance, and a move or a dodge made out of it cuts
  * it at once. So a move pressed while a block waits behind a skill goes the moment the block rises —

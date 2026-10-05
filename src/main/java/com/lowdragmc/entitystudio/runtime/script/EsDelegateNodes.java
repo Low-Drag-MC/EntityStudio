@@ -405,8 +405,14 @@ public final class EsDelegateNodes {
             LatentHost host = openHostOf(ctx, "Bind Event");
             List<Object> sources = event == null || host == null ? List.of() : sourcesOf(ctx, event, "Bind Event");
             for (Object source : sources) {
-                host.boundEvents().bind(event, source, node, () -> event.listenUnchecked(source, Map.of(),
-                        payload -> host.resume(node, new BoundEventFired(node, new ESEventCall(event, source, payload)))));
+                host.boundEvents().bind(event, source, node, held -> event.listenUnchecked(source, Map.of(), payload -> {
+                    // nothing a graph that went ever bound runs, nor a binding whose unsubscribe or subscribe threw, even
+                    // if it is still on the source; one Unbind Event took off cleanly, in a graph still running, is told a
+                    // broadcast already under way (BoundEvents)
+                    if (held.getAsBoolean()) {
+                        host.resume(node, new BoundEventFired(node, new ESEventCall(event, source, payload)));
+                    }
+                }));
             }
             ctx.setOutput(BINDING_PIN, sources.isEmpty() ? BoundEvents.Handle.NONE
                     : new BoundEvents.Handle(event, sources, node));

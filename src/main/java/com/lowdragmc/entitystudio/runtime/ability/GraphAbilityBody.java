@@ -30,8 +30,21 @@ public final class GraphAbilityBody implements AbilityBody {
     private final List<NodeModel> respondEntries;
     private final Map<String, List<NodeModel>> customScriptEvents;
 
-    public GraphAbilityBody(EsScriptRunner runner) {
+    /**
+     * ⚠️⚠️ The runner <b>keeps a failure in the flow it happened in</b> ({@link EsScriptRunner#keepFailuresInTheirFlow}):
+     * a character's script retires its runner at the first throw — one complaint, not twenty a second — but an
+     * ability's runner lives as long as its instance does, and a Blueprint's VM goes on after a runtime error. A
+     * retired runner here refused every event after one question threw, skipped the On End of a run whose flow broke
+     * (so what that gives back stayed taken) and dropped what was queued behind the broken flow. (Unreal's VM goes on
+     * past the failing node in the same flow, which a KilaGraph node that throws cannot — the flow stops there.)
+     *
+     * @param ability what a failure of its flows is said under, once for each definition of it
+     * @param side    which copy it runs on — said apart, as a world played alone runs both in one game
+     */
+    public GraphAbilityBody(EsScriptRunner runner, com.lowdragmc.entitystudio.core.ability.AbilityDef ability,
+                            String side) {
         this.runner = runner;
+        runner.keepFailuresInTheirFlow(ability.id(), ability, side);
         EsScriptGraph graph = runner.graph();
         activateEntries = graph.entriesOf(EsAbilityGraphNodes.OnActivate.class);
         endEntries = graph.entriesOf(EsAbilityGraphNodes.OnEnd.class);
@@ -67,25 +80,31 @@ public final class GraphAbilityBody implements AbilityBody {
         return !activateEntries.isEmpty();
     }
 
+    /**
+     * Now, even from inside a run of this graph that is under way — a Per Actor instance started again from inside its
+     * own flow — as Unreal's {@code CallActivateAbility} is {@code PreActivate} and then {@code ActivateAbility}, there
+     * and then ({@code GameplayAbility.cpp:1020-1024}): the rest of the flow that started it goes on afterwards.
+     */
     @Override
     public void onActivate(AbilityActivation run) {
-        runner.execute(run.context(null), activateEntries);
+        runner.executeNow(run.runningContext(null), activateEntries);
     }
 
-    /**
-     * Every event, without the entry; with it, what its first {@code Return Node} said — no, if it said nothing.
-     *
-     * <p>⚠️ No, too, when the run failed, whatever it answered first: a node that throws disables the runner (it logs
-     * the failure itself), and an activation started on a disabled runner would run nothing and never end.
-     */
+    /** Every event, without the entry; with it, what its first {@code Return Node} said — no, if it said nothing, or threw. */
     @Override
     public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
         if (respondEntries.isEmpty()) {
             return true;
         }
         ScriptAnswer answer = new ScriptAnswer(payload);
-        runner.executeNow(run.context(answer), respondEntries);
-        return answer.yes() && !runner.hasFailed();
+        boolean threw = runner.executeNow(run.askingContext(answer), respondEntries);
+        return answer.yes() && !threw;
+    }
+
+    /** Whether it has a {@code Should Respond To Event} entry — a question to ask of an event at all. */
+    @Override
+    public boolean asksAboutEvents() {
+        return !respondEntries.isEmpty();
     }
 
     /**
@@ -100,10 +119,15 @@ public final class GraphAbilityBody implements AbilityBody {
         }
     }
 
+    /**
+     * Now, inside the {@code Commit Ability} that went through — Unreal calls {@code K2_CommitExecute} from inside
+     * {@code CommitAbility}, before it returns ({@code GameplayAbility.cpp:600-606}). It used to queue behind the run
+     * the commit was made in, so an ability that committed and ended in one flow ran it after its end.
+     */
     @Override
     public void onCommitExecute(AbilityActivation run) {
         if (!commitEntries.isEmpty() && run.isRunnable()) {
-            runner.execute(run.context(null), commitEntries);
+            runner.executeNow(run.context(null), commitEntries);
         }
     }
 
@@ -121,14 +145,18 @@ public final class GraphAbilityBody implements AbilityBody {
         return true;
     }
 
+    /**
+     * A wait coming back — queued behind a run under way, and then only while the run it was waiting in is still
+     * going: Unreal removes an ability's latent actions as it ends ({@code GameplayAbility.cpp:828-836}).
+     */
     @Override
     public void resume(AbilityActivation run, NodeModel node, @Nullable Object extra) {
-        runner.execute(run.context(extra), List.of(node));
+        runner.execute(run.runningContext(extra), List.of(node));
     }
 
     @Override
     public void resumeNow(AbilityActivation run, NodeModel node, @Nullable Object extra) {
-        runner.executeNow(run.context(extra), List.of(node));
+        runner.executeNow(run.runningContext(extra), List.of(node));
     }
 
     @Override

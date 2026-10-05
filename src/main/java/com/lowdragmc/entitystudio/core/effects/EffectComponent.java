@@ -126,6 +126,16 @@ public interface EffectComponent {
         void removeTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag, int count);
 
         /**
+         * Lets go of every one of {@code tags} once, as one change — Unreal's {@code UpdateTagMap(Container, -1)}
+         * ({@code GameplayEffect.cpp:4971}), whose listeners are told once all of them are off; one at a time here.
+         */
+        default void removeTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
+            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : tags) {
+                removeTag(tag, 1);
+            }
+        }
+
+        /**
          * Holds one of an effect's cue tags while it is awake — Unreal's {@code UpdateTagMap(…, None)}
          * ({@code GameplayEffect.cpp:4724}): counted on each copy from what that copy holds, never told to anybody.
          */
@@ -135,6 +145,13 @@ public interface EffectComponent {
 
         default void removeCueTag(com.lowdragmc.entitystudio.core.tags.GameplayTag tag) {
             removeTag(tag, 1);
+        }
+
+        /** One cue's tags let go of together ({@code GameplayEffect.cpp:5040}), as {@link #removeTags}. */
+        default void removeCueTags(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
+            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : tags) {
+                removeCueTag(tag);
+            }
         }
 
         /** Applies another effect to this body — what Additional Effects and overflow need. */

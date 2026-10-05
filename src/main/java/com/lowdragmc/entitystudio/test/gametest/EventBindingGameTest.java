@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -436,5 +437,492 @@ public final class EventBindingGameTest {
         assertEq(helper, "nothing after it was closed", 1, heard.size());
         f.pig.discard();
         helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A script's tasks are ended once, and its going lets go of every one whatever another throws</b> — on the host
+     * every script's tasks run on, this file's script standing in: a task asked to end twice is cancelled once, as
+     * Unreal's {@code EndTask} does nothing to one already finished ({@code GameplayTask.cpp:171}); and as the graph goes
+     * — the script re-assigned, the component switched off — a task or a latent wait whose cancel throws is said once
+     * by the script that went, and the rest are let go of all the same, as an ability's run lets go of its own.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptsTasksAreEndedOnceAndAllLetGoOfAsItGoes(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        List<String> told = new ArrayList<>();
+        ScriptTask once = () -> told.add("ended");
+        assertTrue(helper, "it holds a task", f.script.beginTask(once));
+        f.script.endTask(once);
+        f.script.endTask(once);
+        assertEq(helper, "⭐ asked twice, ended once", List.of("ended"), told);
+
+        // re-assigned: the graph that goes is said by its own name, not by the one it goes for
+        assertTrue(helper, "it holds one more", f.script.beginTask(() -> {
+            throw new ReassignGoingBreaks();
+        }));
+        f.script.setScriptRef(ANOTHER_REF);
+        f.script.runner();
+        assertTrue(helper, "⭐ the throw said by the script that went", com.lowdragmc.entitystudio.core.util.WarnOnce
+                .saidAny("script-let-go-threw-server-" + SCRIPT_REF + "#" + ReassignGoingBreaks.class.getName()));
+        f.script.setScriptRef(SCRIPT_REF);
+        assertTrue(helper, "and back to its own", f.script.runner() != null);
+
+        told.clear();
+        ScriptTask breaks = () -> {
+            throw new TaskGoingBreaks();
+        };
+        f.script.beginTask(breaks);
+        f.script.beginTask(() -> told.add("the other task"));
+        // keys of a fixed order — the map walks the one that breaks first, so a catch around the whole walk would show
+        f.script.putLatentAction(new java.util.UUID(0L, 1L), () -> {
+            throw new WaitGoingBreaks();
+        });
+        f.script.putLatentAction(new java.util.UUID(0L, 2L), () -> told.add("the other wait"));
+        boolean threw = false;
+        try {
+            f.script.setEnabled(false);
+        } catch (RuntimeException | Error unexpected) {
+            threw = true;
+        }
+        assertTrue(helper, "⭐ nothing came out of its going", !threw);
+        assertTrue(helper, "⭐ and every other one was let go of: " + told, told.size() == 2
+                && told.containsAll(List.of("the other task", "the other wait")));
+        assertTrue(helper, "each throw said by the script", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "script-let-go-threw-server-" + SCRIPT_REF + "#" + TaskGoingBreaks.class.getName())
+                && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "script-let-go-threw-server-" + SCRIPT_REF + "#" + WaitGoingBreaks.class.getName()));
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /** What a task of the script's breaks with as it is let go of — a class of this file's own. */
+    private static final class TaskGoingBreaks extends IllegalStateException {
+        TaskGoingBreaks() {
+            super("a task that breaks as the script lets go of it");
+        }
+    }
+
+    /** And a latent wait of the script's. */
+    private static final class WaitGoingBreaks extends IllegalStateException {
+        WaitGoingBreaks() {
+            super("a latent wait that breaks as the script lets go of it");
+        }
+    }
+
+    /** And a task let go of as the script is re-assigned. */
+    private static final class ReassignGoingBreaks extends IllegalStateException {
+        ReassignGoingBreaks() {
+            super("a task that breaks as the script is re-assigned");
+        }
+    }
+
+    /** A script nothing here holds — the one re-assigned to. */
+    private static final String ANOTHER_REF = "estest:event_binding_another";
+
+    private static final String STAYING_REF = "estest:event_binding_staying";
+
+    /**
+     * What listens through {@link #CLOSE_STAYS} — never taken back off its source: its unsubscribe breaks before it
+     * lets go, as a mod's might, so a firing still reaches what was let go of.
+     */
+    private static final List<java.util.function.Consumer<? super Object>> STAYING = new ArrayList<>();
+
+    /**
+     * Another mod's event, heard on the script's own body's ability system, whose unsubscribe breaks before it lets go.
+     * Its text is Tag Changed's, so the check that every declared event has its text holds with it registered.
+     */
+    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_STAYS =
+            com.lowdragmc.entitystudio.runtime.event.ESEvent
+                    .builder("estest:close_stays", AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            AbilitySystemComponent.class, Object.class)
+                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+                    .subscriber((source, listener) -> {
+                        STAYING.add(listener);
+                        return () -> {
+                            throw new StaysBreaks();
+                        };
+                    })
+                    .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
+                    .build();
+
+    private static final class StaysBreaks extends IllegalStateException {
+        StaysBreaks() {
+            super("an unsubscribe that breaks before it lets go");
+        }
+    }
+
+    /** {@code On Close Stays → heard + 1}; {@code Begin Play → Bind Event(Close Stays) → On Fired → fired + 1}. */
+    private static CompoundTag stayingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel entry = GraphAuthoring.addEvent(model, CLOSE_STAYS, new Vector2f(0, 0));
+        wire(model, entry, "next", increment(model, "heard", 300, 0), "trigger");
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 300));
+        NodeModel bind = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(300, 300));
+        setOption(bind, EsDelegateNodes.EVENT_OPTION, CLOSE_STAYS.id());
+        wire(model, begin, "next", bind, "trigger");
+        wire(model, bind, EsDelegateNodes.ON_FIRED, increment(model, "fired", 600, 400), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * A body whose script hears Close Stays both ways — an event entry and a Bind Event — switched off and on again:
+     * what it let go of is still on the source beside what it subscribed and bound again; then every one fired.
+     */
+    private static Fixture firedAfterSwitchingOffAndOn(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(CLOSE_STAYS);
+        STAYING.clear();
+        CompoundTag saved = stayingScript();
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> STAYING_REF.equals(ref) ? saved : null),
+                root -> {
+                    root.addComponent(new AbilitySystemComponent());
+                    ScriptComponent script = new ScriptComponent();
+                    script.setScriptRef(STAYING_REF);
+                    root.addComponent(script);
+                });
+        ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        assertEq(helper, "heard both ways", 2, STAYING.size());
+        script.setEnabled(false);
+        script.setEnabled(true);
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        assertEq(helper, "and both again, what it let go of still on the source", 4, STAYING.size());
+        for (var listener : List.copyOf(STAYING)) {
+            listener.accept("fired");
+        }
+        return new Fixture(pig, script, AbilitySystems.of(pig));
+    }
+
+    /**
+     * ⚠️ <b>An event entry let go of runs nothing, whatever its unsubscribe did</b> — switched off, its unsubscribe broke
+     * before it let go; switched on, the entry is subscribed again: a firing runs it once, where the one let go of used
+     * to run it a second time (or, after a save, the old graph's nodes on the new one).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEventEntryLetGoOfRunsNothingWhateverItsUnsubscribeDid(GameTestHelper helper) {
+        Fixture f = firedAfterSwitchingOffAndOn(helper);
+        assertEq(helper, "⭐ the entry ran once", 1f, floatOf(f.runner().variable("heard")), 1e-6f);
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A Bind Event let go of runs nothing, whatever its unsubscribe did</b> — the same for what Begin Play bound: a
+     * firing runs On Fired once, where the binding let go of used to run it again — into the next run of an instance
+     * too.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBindingLetGoOfRunsNothingWhateverItsUnsubscribeDid(GameTestHelper helper) {
+        Fixture f = firedAfterSwitchingOffAndOn(helper);
+        assertEq(helper, "⭐ On Fired ran once", 1f, floatOf(f.runner().variable("fired")), 1e-6f);
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A graph's bindings are each let go of whatever another's unsubscribe throws</b> — Unbind All Events and
+     * Unbind Event let go of every one they name, the first throw going to the caller once all are let go; a binding
+     * being made goes ahead whatever a gone source's unsubscribe throws, which is said once. One let go of is no longer
+     * held, whether or not its unsubscribe took it off its source.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphsBindingsAreEachLetGoOfWhateverOnesUnsubscribeThrows(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        BoundEvents bound = f.script.boundEvents();
+        var event = AbilitySystemComponent.ON_TAG_CHANGED;
+        List<String> told = new ArrayList<>();
+        List<java.util.function.BooleanSupplier> held = new ArrayList<>();
+        // Unbind All Events walks the last bound first: the one that breaks is bound last
+        bound.bind(event, "all", "kept", h -> () -> told.add("the other of all"));
+        bound.bind(event, "all", "breaks", h -> {
+            held.add(h);
+            return () -> {
+                throw new UnbindAllBreaks();
+            };
+        });
+        Throwable caught = null;
+        try {
+            bound.unbindAll(event, "all");
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ Unbind All Events let go of the other, then handed on the throw",
+                caught instanceof UnbindAllBreaks && told.equals(List.of("the other of all")));
+        assertTrue(helper, "⭐ and the one that threw is no longer held", !held.get(0).getAsBoolean()
+                && !bound.isBound(event, "all", "breaks"));
+
+        // Unbind Event walks its handle's sources in order: the one that breaks first
+        told.clear();
+        bound.bind(event, "first", "node", h -> {
+            held.add(h);
+            return () -> {
+                throw new HandleUnbindBreaks();
+            };
+        });
+        bound.bind(event, "second", "node", h -> () -> told.add("the other of the handle"));
+        caught = null;
+        try {
+            bound.unbind(new BoundEvents.Handle(event, List.of("first", "second"), "node"));
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ Unbind Event let go of every one its handle names, then handed on the throw",
+                caught instanceof HandleUnbindBreaks && told.equals(List.of("the other of the handle"))
+                        && !bound.isBound(event, "first", "node") && !bound.isBound(event, "second", "node"));
+        assertTrue(helper, "⭐ and the one of the handle that threw is no longer held", !held.get(1).getAsBoolean());
+
+        // a binding being made, past a gone source whose unsubscribe throws
+        Pig gone = pig(helper, new BlockPos(3, 2, 3));
+        bound.bind(event, gone, "gone", h -> {
+            held.add(h);
+            return () -> {
+                throw new PruneBreaks();
+            };
+        });
+        gone.discard();
+        boolean threw = false;
+        boolean made = false;
+        try {
+            made = bound.bind(event, "fresh", "node", h -> () -> {
+            });
+        } catch (RuntimeException | Error unexpected) {
+            threw = true;
+        }
+        assertTrue(helper, "⭐ the new binding was made, the gone one let go of", !threw && made
+                && !bound.isBound(event, gone, "gone") && !held.get(2).getAsBoolean());
+        assertTrue(helper, "and its throw said by the side and the event", com.lowdragmc.entitystudio.core.util.WarnOnce
+                .saidAny("bound-event-close-threw-server-" + event.id() + "#" + PruneBreaks.class.getName()));
+
+        // a subscribe that put a listener on and then threw: handed on, nothing bound, and what it put on runs nothing
+        caught = null;
+        try {
+            bound.bind(event, "attached", "node", h -> {
+                held.add(h);
+                throw new SubscribeBreaks();
+            });
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ a subscribe that threw: handed on, nothing bound, what it put on no longer held",
+                caught instanceof SubscribeBreaks && !bound.isBound(event, "attached", "node")
+                        && !held.get(3).getAsBoolean());
+
+        // and one that throws a checked one sneakily (Kotlin, a mod's sneaky throw): the same
+        caught = null;
+        try {
+            bound.bind(event, "sneaks", "node", h -> {
+                held.add(h);
+                throw EventBindingGameTest.<RuntimeException>sneaky(new java.io.IOException("a subscribe that sneaks"));
+            });
+        } catch (Throwable t) {
+            caught = t;
+        }
+        assertTrue(helper, "⭐ a subscribe that threw a checked one sneakily: handed on, what it put on no longer held",
+                caught instanceof java.io.IOException && !bound.isBound(event, "sneaks", "node")
+                        && !held.get(4).getAsBoolean());
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    /** Throws {@code thrown} as whatever the caller says — the compiler's check of checked exceptions sidestepped. */
+    @SuppressWarnings("unchecked")
+    private static <E extends Throwable> E sneaky(Throwable thrown) throws E {
+        throw (E) thrown;
+    }
+
+    private static final class SubscribeBreaks extends IllegalStateException {
+        SubscribeBreaks() {
+            super("a subscribe that breaks after it put its listener on");
+        }
+    }
+
+    /** A source of {@link #TWO_SOURCES} — a class of its own, so the target a script names is never taken for one. */
+    private record Spot(String name) {
+    }
+
+    private static final Spot SPOT_ONE = new Spot("one");
+    private static final Spot SPOT_TWO = new Spot("two");
+
+    /**
+     * An event another mod declares on two sources its locator finds on any object — a stand-in for an event on a kind of
+     * component an object holds two of. Bound here by hand, so its subscriber is never asked. Its text is Tag Changed's.
+     */
+    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<Spot, Object> TWO_SOURCES =
+            com.lowdragmc.entitystudio.runtime.event.ESEvent
+                    .builder("estest:two_sources", AbilitySystemComponent.ON_TAG_CHANGED.label(), Spot.class, Object.class)
+                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+                    .subscriber((spot, listener) -> com.lowdragmc.entitystudio.core.util.Subscription.NONE)
+                    .locator(new com.lowdragmc.entitystudio.runtime.event.ESEvent.Locator<>() {
+                        @Override
+                        public void locate(com.lowdragmc.entitystudio.runtime.prefab.ESObject listener, String objectName,
+                                           List<Spot> into) {
+                            into.add(SPOT_ONE);
+                            into.add(SPOT_TWO);
+                        }
+
+                        @Override
+                        public Object memo(com.lowdragmc.entitystudio.runtime.prefab.ESObject listener) {
+                            return "two";
+                        }
+                    })
+                    .build();
+
+    /**
+     * ⚠️ <b>Unbind All Events lets go of every source's bindings whatever one's unsubscribe throws</b> — the event found
+     * on two sources: the second's let go of after the first's threw, and the first throw handed to the caller once all
+     * are let go. It used to stop at the first source, the rest left bound.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void unbindAllEventsLetsGoOfEverySourceWhateverOnesUnsubscribeThrows(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(TWO_SOURCES);
+        Fixture f = fixture(helper);
+        BoundEvents bound = f.script.boundEvents();
+        List<String> told = new ArrayList<>();
+        bound.bind(TWO_SOURCES, SPOT_ONE, "node", h -> () -> {
+            throw new SourceUnbindBreaks();
+        });
+        bound.bind(TWO_SOURCES, SPOT_TWO, "node", h -> () -> told.add("the second source let go of"));
+        Throwable caught = null;
+        try {
+            bound.unbindAllEvents(TWO_SOURCES.id(), f.script, null);
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ the second source's let go of, then the throw handed on", caught instanceof SourceUnbindBreaks
+                && told.equals(List.of("the second source let go of")));
+        assertTrue(helper, "and neither is bound", !bound.isBound(TWO_SOURCES, SPOT_ONE, "node")
+                && !bound.isBound(TWO_SOURCES, SPOT_TWO, "node"));
+        // and with nothing thrown, every source's are counted
+        bound.bind(TWO_SOURCES, SPOT_ONE, "node", h -> () -> {
+        });
+        bound.bind(TWO_SOURCES, SPOT_TWO, "node", h -> () -> {
+        });
+        assertEq(helper, "⭐ with nothing thrown, every source's counted", 2,
+                bound.unbindAllEvents(TWO_SOURCES.id(), f.script, null));
+        f.pig.discard();
+        helper.succeed();
+    }
+
+    private static final class SourceUnbindBreaks extends IllegalStateException {
+        SourceUnbindBreaks() {
+            super("an unsubscribe that breaks as Unbind All Events lets the first source go");
+        }
+    }
+
+    /** The delegate {@link #IN_PROGRESS} is raised on, one for each body — broadcast from outside any run. */
+    private static final Map<AbilitySystemComponent, com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>>
+            IN_PROGRESS_ON = new java.util.WeakHashMap<>();
+
+    /** An event on a delegate of the test's own, heard on the script's own body's ability system. Text: Tag Changed's. */
+    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> IN_PROGRESS =
+            com.lowdragmc.entitystudio.runtime.event.ESEvent
+                    .builder("estest:in_progress", AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            AbilitySystemComponent.class, Object.class)
+                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+                    .delegate(system -> IN_PROGRESS_ON.computeIfAbsent(system,
+                            s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
+                    .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
+                    .build();
+
+    private static final String IN_PROGRESS_REF = "estest:event_binding_in_progress";
+
+    /** {@code Begin Play → Bind Event(In Progress) → Bind Event(In Progress)}, each {@code On Fired → n + 1 → Unbind All Events}. */
+    private static CompoundTag inProgressScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel first = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(300, 0));
+        setOption(first, EsDelegateNodes.EVENT_OPTION, IN_PROGRESS.id());
+        NodeModel second = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(600, 0));
+        setOption(second, EsDelegateNodes.EVENT_OPTION, IN_PROGRESS.id());
+        wire(model, begin, "next", first, "trigger");
+        wire(model, first, "next", second, "trigger");
+        String[] counts = {"first", "second"};
+        NodeModel[] binds = {first, second};
+        for (int i = 0; i < 2; i++) {
+            NodeModel count = increment(model, counts[i], 300 + 300 * i, 200);
+            wire(model, binds[i], EsDelegateNodes.ON_FIRED, count, "trigger");
+            NodeModel unbindAll = GraphAuthoring.addFunction(model, BoundEvents.class, "unbindAllEvents",
+                    new Vector2f(300 + 300 * i, 400));
+            setInputConstant(unbindAll, "event", IN_PROGRESS.id());
+            wire(model, count, "next", unbindAll, "trigger");
+        }
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⚠️ <b>A binding unbound by another's On Fired is still told the broadcast under way</b> — as Unreal's dynamic
+     * delegate calls every handle it copied that is still bound to a live object ({@code ScriptDelegates.h:1436-1447}),
+     * and as our delegates tell the broadcast in progress ({@code MulticastDelegate}; whether that changes waits on the
+     * user, doc 33 §35.13 D4): two Bind Events on one delegate, each unbinding every binding to it as it fires — one
+     * broadcast from outside any run runs both, and the next runs neither. Only a binding whose unsubscribe threw is
+     * kept from running.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBindingUnboundByAnothersOnFiredIsStillToldTheBroadcastUnderWay(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(IN_PROGRESS);
+        CompoundTag saved = inProgressScript();
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> IN_PROGRESS_REF.equals(ref) ? saved : null),
+                root -> {
+                    root.addComponent(new AbilitySystemComponent());
+                    ScriptComponent script = new ScriptComponent();
+                    script.setScriptRef(IN_PROGRESS_REF);
+                    root.addComponent(script);
+                });
+        ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        var delegate = IN_PROGRESS_ON.get(AbilitySystems.of(pig));
+        assertTrue(helper, "both bound", delegate != null && delegate.size() == 2);
+        delegate.broadcast("once");
+        assertEq(helper, "⭐ the first ran", 1f, floatOf(script.runner().variable("first")), 1e-6f);
+        assertEq(helper, "⭐ and the second too, unbound by the first as the broadcast went on", 1f,
+                floatOf(script.runner().variable("second")), 1e-6f);
+        delegate.broadcast("again");
+        assertTrue(helper, "and the next broadcast runs neither", delegate.isEmpty()
+                && floatOf(script.runner().variable("first")) == 1f && floatOf(script.runner().variable("second")) == 1f);
+        pig.discard();
+        helper.succeed();
+    }
+
+    private static final class UnbindAllBreaks extends IllegalStateException {
+        UnbindAllBreaks() {
+            super("an unsubscribe that breaks as Unbind All Events lets it go");
+        }
+    }
+
+    private static final class HandleUnbindBreaks extends IllegalStateException {
+        HandleUnbindBreaks() {
+            super("an unsubscribe that breaks as Unbind Event lets it go");
+        }
+    }
+
+    private static final class PruneBreaks extends IllegalStateException {
+        PruneBreaks() {
+            super("an unsubscribe that breaks as its source has gone");
+        }
     }
 }

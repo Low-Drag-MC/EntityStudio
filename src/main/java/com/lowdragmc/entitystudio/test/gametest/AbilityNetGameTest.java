@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
@@ -65,6 +66,12 @@ public final class AbilityNetGameTest {
     private static final String SERVER_STARTS = "estest:net_server_only_execution";
     private static final String SERVER_ENDS = "estest:net_server_only_termination";
     private static final String STUBBORN = "estest:net_no_remote_cancel";
+    /** {@link #STUBBORN} on one instance kept for the grant. */
+    private static final String STUBBORN_ONE = "estest:net_no_remote_cancel_one";
+    /** {@link WaitsForPlayer} on one instance kept for the grant. */
+    private static final String WAITS_ONE = "estest:net_waits_for_player_one";
+    /** Server initiated, Per Execution, hearing its input. */
+    private static final String HEARING = "estest:net_hearing";
     private static final String GATED = "estest:net_gated";
     private static final String WAITS_FOR_PLAYER = "estest:net_waits_for_player";
     private static final String TRIGGERED_PREDICTED = "estest:net_triggered_predicted";
@@ -75,6 +82,7 @@ public final class AbilityNetGameTest {
     private static final AtomicInteger ACTIVATIONS = new AtomicInteger();
     private static final AtomicInteger ENDS = new AtomicInteger();
     private static final AtomicInteger CANCELLED_ENDS = new AtomicInteger();
+    private static final AtomicInteger PRESSES = new AtomicInteger();
 
     private AbilityNetGameTest() {
     }
@@ -107,6 +115,32 @@ public final class AbilityNetGameTest {
         }
     }
 
+    /** A task whose check of whether it waits on the player's data throws — a mod's that breaks. */
+    private static final class WaitCheckBreaks implements AbilityTask {
+        @Override
+        public void cancel() {
+        }
+
+        @Override
+        public boolean isWaitingOnRemotePlayerData() {
+            throw new WaitCheckBroke();
+        }
+    }
+
+    private static final class WaitCheckBroke extends IllegalStateException {
+        WaitCheckBroke() {
+            super("a check of whether it waits on the player's data that breaks");
+        }
+    }
+
+    /** Runs until ended, counting the presses of its input it hears while it runs. */
+    private static final class Hearing extends Waiting {
+        @Override
+        public void onInputPressed(AbilityActivation run) {
+            PRESSES.incrementAndGet();
+        }
+    }
+
     /** One whose run waits on the player at once, as a server run of Wait Target Data does. */
     private static final class WaitsForPlayer extends Waiting {
         @Override
@@ -120,7 +154,12 @@ public final class AbilityNetGameTest {
     private static AbilitySettings net(NetExecutionPolicy execution, NetSecurityPolicy security,
                                        boolean respectsRemoteCancellation) {
         return AbilitySettings.NONE.withNet(new AbilityNetSettings(execution, security, respectsRemoteCancellation,
-                false, false));
+                false, false, InstancingPolicy.INSTANCED_PER_EXECUTION));
+    }
+
+    /** The same settings on one instance kept for the grant — one run at a time. */
+    private static AbilitySettings perActor(AbilitySettings settings) {
+        return settings.withNet(settings.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     private static void register() {
@@ -141,6 +180,12 @@ public final class AbilityNetGameTest {
                 net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.SERVER_ONLY_TERMINATION, true), Waiting::new);
         GameplayAbilities.define(STUBBORN,
                 net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, false), Waiting::new);
+        GameplayAbilities.define(STUBBORN_ONE, perActor(
+                net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, false)), Waiting::new);
+        GameplayAbilities.define(WAITS_ONE, perActor(AbilitySettings.NONE), WaitsForPlayer::new);
+        PRESSES.set(0);
+        GameplayAbilities.define(HEARING,
+                net(NetExecutionPolicy.SERVER_INITIATED, NetSecurityPolicy.CLIENT_OR_SERVER, true), Hearing::new);
         GameplayAbilities.define(GATED, AbilitySettings.of(null,
                 new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.parse(STUNNED), null),
                 null, null, null, "", ""), Waiting::new);
@@ -259,6 +304,26 @@ public final class AbilityNetGameTest {
     }
 
     /**
+     * ⚠️ <b>A switched-off ability system sends nothing to its client to start</b> — it begins nothing while it is off,
+     * and a start sent from it would be one it had let go of. Ours: Unreal's component switch does not touch abilities.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchedOffAbilitySystemSendsNothingToStart(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper, PREDICTED);
+        try {
+            f.system().setEnabled(false);
+            assertTrue(helper, "⭐ not sent to the client", !f.system().tryActivateAbility(f.handle(PREDICTED)));
+            f.system().setEnabled(true);
+            assertTrue(helper, "switched on, it is", f.system().tryActivateAbility(f.handle(PREDICTED)));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
      * <b>A server-initiated ability runs here first</b>, under a key the server made, and its run may be
      * ended by the client's (Unreal's {@code bServerRespectsRemoteAbilityCancellation}, on by default).
      */
@@ -365,6 +430,122 @@ public final class AbilityNetGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⭐ <b>A Per Execution ability the client predicts twice runs twice on the server</b>, each run under the key its
+     * request carried — and an end or a cancel stops only the run it names: Unreal matches each instance's activation
+     * key ({@code AbilitySystemComponent_Abilities.cpp:2181-2208}).
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void twoPredictedRunsOfOneGrantAreToldApartByTheirKeys(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper, PREDICTED);
+        try {
+            int handle = f.handle(PREDICTED);
+            f.system().serverTryActivateAbility(handle, false, clientKey(1001), null);
+            f.system().serverTryActivateAbility(handle, false, clientKey(1002), null);
+            var runs = f.system().activations(handle);
+            assertEq(helper, "both run", 2, runs.size());
+            assertTrue(helper, "each under its own key", runs.get(0).activationKey().equals(clientKey(1001))
+                    && runs.get(1).activationKey().equals(clientKey(1002)));
+
+            f.system().serverEndAbility(handle, clientKey(1001), PredictionKey.NONE);
+            runs = f.system().activations(handle);
+            assertTrue(helper, "the first one's end stops the first alone",
+                    runs.size() == 1 && runs.get(0).activationKey().equals(clientKey(1002)));
+            f.system().serverCancelAbility(handle, clientKey(1002));
+            assertTrue(helper, "and the second one's cancel stops it", !f.running(PREDICTED));
+            assertEq(helper, "two ends", 2, ENDS.get());
+            assertEq(helper, "the second a cancellation", 1, CANCELLED_ENDS.get());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /** And a Per Actor one asked for while it runs is refused, its run left as it was. */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void aPerActorAbilityAskedForWhileItRunsIsRefused(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper, STUBBORN_ONE);
+        try {
+            int handle = f.handle(STUBBORN_ONE);
+            f.system().serverTryActivateAbility(handle, false, clientKey(1101), null);
+            f.system().serverTryActivateAbility(handle, false, clientKey(1102), null);
+            var runs = f.system().activations(handle);
+            assertTrue(helper, "one run, the first", runs.size() == 1
+                    && runs.get(0).activationKey().equals(clientKey(1101)));
+            assertTrue(helper, "on the grant's one instance", runs.get(0) == f.system().primaryInstance(handle));
+            assertEq(helper, "and the body ran once", 1, ACTIVATIONS.get());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A Per Actor instance's next run does not inherit the last one's ended other half</b> — Unreal's
+     * {@code PreActivate} resets {@code RemoteInstanceEnded} ({@code GameplayAbility.cpp:970}). Left set, the next run
+     * of a body waiting on its player would be cancelled the moment it began to wait.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void aKeptInstancesNextRunForgetsTheLastRunsOtherHalf(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper, WAITS_ONE);
+        try {
+            int handle = f.handle(WAITS_ONE);
+            f.system().serverTryActivateAbility(handle, false, clientKey(1201), null);
+            assertTrue(helper, "it waits on its player", f.running(WAITS_ONE));
+            f.system().serverEndAbility(handle, clientKey(1201), PredictionKey.NONE);
+            assertTrue(helper, "the player's run ended, so this one, waiting on it, was cancelled", !f.running(WAITS_ONE)
+                    && CANCELLED_ENDS.get() == 1);
+
+            f.system().serverTryActivateAbility(handle, false, clientKey(1202), null);
+            assertTrue(helper, "⭐ the next run waits on its player as the first did", f.running(WAITS_ONE));
+            assertEq(helper, "nothing more was cancelled", 1, CANCELLED_ENDS.get());
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>The owner's client tells its runs of one grant apart by their keys</b> — a server-initiated Per Execution
+     * ability the server started twice runs twice there, each under the key it came with: a press reaches both, the
+     * other side's end and a refusal each stop only the run they name ({@code AbilitySystemComponent_Abilities.cpp:2181-2208,
+     * 2324-2332, 2914-2935}).
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void theOwnersClientTellsItsRunsApartByTheirKeys(GameTestHelper helper) {
+        register();
+        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
+        AbilityCopies.Copy owner = AbilityCopies.loaded(new AbilityCopies.Copy(true));
+        int handle = server.grantAbility(GameplayAbilities.def(HEARING), 1, 5);
+        AbilityCopies.tell(server, owner);
+        PredictionKey first = new PredictionKey(1301, 0, true);
+        PredictionKey second = new PredictionKey(1302, 0, true);
+
+        owner.clientActivateAbilitySucceed(handle, first, null);
+        owner.clientActivateAbilitySucceed(handle, second, null);
+        assertEq(helper, "both runs started here", 2, owner.activations(handle).size());
+        owner.abilityLocalInputPressed(5);
+        assertEq(helper, "a press reached both", 2, PRESSES.get());
+
+        owner.remoteEndOrCancelAbility(handle, first, false);
+        var left = owner.activations(handle);
+        assertTrue(helper, "⭐ the first one's end stopped the first alone",
+                left.size() == 1 && left.get(0).activationKey().equals(second));
+        owner.clientActivateAbilityFailed(handle, second.current());
+        assertTrue(helper, "and a refusal of the second stopped it", owner.activations(handle).isEmpty()
+                && !owner.ability(handle).isActive());
+        assertEq(helper, "two ends, neither a cancellation", 2, ENDS.get());
+        assertEq(helper, "none cancelled", 0, CANCELLED_ENDS.get());
+        helper.succeed();
+    }
+
     /** <b>A client's cancel is a cancellation</b> on the server's run too. */
     @GameTest(template = "empty", batch = MOCK_PLAYER)
     @PrefixGameTestTemplate(false)
@@ -442,6 +623,37 @@ public final class AbilityNetGameTest {
     }
 
     /**
+     * ⚠️ <b>A task whose check of whether it waits on the player throws is a no, and the run still hears the player's
+     * end</b> — the task after it, which does wait, cancels the run; said once by the ability, where the throw used to come
+     * out of the player's end and leave the run neither ended nor cancelled.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void aTaskWhoseCheckOfWaitingOnThePlayerThrowsIsANo(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper, STUBBORN);
+        try {
+            f.system().serverTryActivateAbility(f.handle(STUBBORN), false, clientKey(940), null);
+            AbilityActivation run = f.run(STUBBORN);
+            run.beginTask(new WaitCheckBreaks());
+            run.beginTask(new WaitingOnPlayer());
+            boolean threw = false;
+            try {
+                f.system().serverEndAbility(f.handle(STUBBORN), clientKey(940), PredictionKey.NONE);
+            } catch (RuntimeException | Error unexpected) {
+                threw = true;
+            }
+            assertTrue(helper, "⭐ nothing came out of the player's end, and the run waiting on them was cancelled",
+                    !threw && !f.running(STUBBORN));
+            assertTrue(helper, "the check said by its ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    "ability-task-check-threw-server-" + STUBBORN + "#" + WaitCheckBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
      * <b>A trigger starts an ability only where it may run</b> — Unreal's
      * {@code HasNetworkAuthorityToActivateTriggeredAbility}: an event only the server sees does not start
      * a player's locally predicted ability (their client starts it, or it is marked server-initiated),
@@ -502,7 +714,8 @@ public final class AbilityNetGameTest {
         copyOwnerState(server.system(), owner.system());
         assertTrue(helper, "a grant taken back is gone", owner.system().ability(handle) == null);
         assertEq(helper, "and its run was ended", 1, ENDS.get());
-        assertEq(helper, "as a cancellation, as revokeAbility ends the server's run", 1, CANCELLED_ENDS.get());
+        // Unreal's OnRemoveAbility on both copies (AbilitySystemComponent_Abilities.cpp:645-650, PreReplicatedRemove)
+        assertEq(helper, "⚠️ not cancelled, as revokeAbility ends the server's run", 0, CANCELLED_ENDS.get());
         server.body().discard();
         owner.body().discard();
         helper.succeed();

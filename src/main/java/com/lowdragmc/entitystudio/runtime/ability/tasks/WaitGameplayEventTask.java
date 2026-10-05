@@ -84,8 +84,14 @@ public final class WaitGameplayEventTask implements AbilityTask {
     @Override
     public void activate() {
         if (tag.isNone()) {
-            WarnOnce.warn("ability-task-no-event-tag", "[es] Wait Gameplay Event was given no event tag, so it hears "
-                    + "nothing");
+            // Unreal says nothing, and does what this does: a filter of no tag is an empty one, which hears every event
+            // (AbilityTask_WaitGameplayEvent.cpp:39, AbilitySystemComponent_Abilities.cpp:2598), and an exact wait on no
+            // tag hears only one sent with none (:2587) — an author who forgot the tag hears it here
+            String ability = run.spec().def().id();
+            WarnOnce.warn((onlyMatchExact ? "ability-task-no-event-tag-exact-" : "ability-task-no-event-tag-") + ability,
+                    onlyMatchExact ? "a Wait Gameplay Event of '{}' was given no event tag, so it hears only an event sent "
+                            + "with none" : "a Wait Gameplay Event of '{}' was given no event tag, so it hears every event",
+                    ability);
         }
         if (watched != null) {
             registration = watched.addEventListener(tag, onlyMatchExact, this::received);

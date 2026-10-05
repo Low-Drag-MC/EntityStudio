@@ -59,7 +59,7 @@ public final class PredictionKeyDelegates {
             Delegates delegates = MAP.get(key);
             actions = delegates == null ? List.of() : List.copyOf(delegates.rejected);
         }
-        actions.forEach(Runnable::run);
+        runEach(actions);
     }
 
     /** Settles {@code key} as rejected: its rejection callbacks run and it is forgotten. */
@@ -69,7 +69,7 @@ public final class PredictionKeyDelegates {
             delegates = MAP.remove(key);
         }
         if (delegates != null) {
-            delegates.rejected.forEach(Runnable::run);
+            runEach(delegates.rejected);
         }
     }
 
@@ -83,7 +83,27 @@ public final class PredictionKeyDelegates {
             delegates = MAP.remove(key);
         }
         if (delegates != null) {
-            delegates.caughtUp.forEach(Runnable::run);
+            runEach(delegates.caughtUp);
+        }
+    }
+
+    /**
+     * ⚠️ Each callback whatever another throws — an exception, or a class it reaches that is not there — said once: the
+     * entry is already forgotten, so one that stopped the rest lost them for good (a predicted effect never taken off, a
+     * predicted cue left on), and whoever settled the key — a client hearing its start was refused, its state read —
+     * went no further. Unreal runs each on its own ({@code GameplayPrediction.cpp:323-355}). Any other {@code Error}
+     * goes on out.
+     */
+    private static void runEach(List<Runnable> actions) {
+        for (Runnable action : actions) {
+            try {
+                action.run();
+            } catch (RuntimeException | LinkageError e) {
+                StackTraceElement[] at = e.getStackTrace();
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("prediction-callback-threw-" + e.getClass().getName()
+                                + "@" + (at.length == 0 ? "?" : at[0].toString()), e,
+                        "something waiting on a prediction being settled threw; the others are run all the same");
+            }
         }
     }
 

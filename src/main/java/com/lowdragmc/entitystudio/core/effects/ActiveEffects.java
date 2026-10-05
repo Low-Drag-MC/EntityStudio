@@ -471,31 +471,46 @@ public final class ActiveEffects {
     /**
      * Brings the tags this effect holds on top of its effect's own — its application's
      * {@link EffectSpec#dynamicGrantedTags}, which Unreal puts on and takes off beside the effect's own
-     * ({@code GameplayEffect.cpp:4663-4664}, {@code :4985-4986}) — to what it should hold: every one its application
+     * ({@code GameplayEffect.cpp:4663-4664}, {@code :4971-4972}) — to what it should hold: every one its application
      * grants while it is on and awake ({@code hold}), none otherwise.
      *
-     * <p>⚠️⚠️ One tag at a time, written down before the body hears it, and both sides asked again after: the body
+     * <p>⚠️⚠️ Held: one tag at a time, written down before the body hears it, and both sides asked again after — the body
      * hearing a tag can stack this same effect with an application that grants others ({@link #adopt}), and that swap
      * has to see what is held now, not what was when this began. Done by the list, a swap nested in it took off a tag
      * this had not put on yet — and then this put it on, held by nobody, for good.
+     *
+     * <p>All of them let go of — the effect coming off or going to sleep — they come off together, as Unreal's
+     * {@code UpdateTagMap(DynamicGrantedTags, -1)} ({@code GameplayEffect.cpp:4972}): written down as gone first, and the
+     * body hears once all are off ({@link EffectComponent.EffectTarget#removeTags}).
      */
     private void holdDynamicTags(ActiveEffect effect, boolean hold) {
         var held = effect.heldDynamicTags();
+        if (!hold) {
+            if (!held.isEmpty()) {
+                var letGo = new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+                for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : held) {
+                    letGo.add(tag);
+                }
+                for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : letGo) {
+                    held.remove(tag);
+                }
+                target.removeTags(letGo);
+            }
+            return;
+        }
         while (true) {
             com.lowdragmc.entitystudio.core.tags.GameplayTag change = null;
             boolean add = false;
-            if (hold) {
-                for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : effect.spec().dynamicGrantedTags()) {
-                    if (!held.hasTagExact(tag)) {
-                        change = tag;
-                        add = true;
-                        break;
-                    }
+            for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : effect.spec().dynamicGrantedTags()) {
+                if (!held.hasTagExact(tag)) {
+                    change = tag;
+                    add = true;
+                    break;
                 }
             }
             if (change == null) {
                 for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : held) {
-                    if (!hold || !effect.spec().dynamicGrantedTags().hasTagExact(tag)) {
+                    if (!effect.spec().dynamicGrantedTags().hasTagExact(tag)) {
                         change = tag;
                         break;
                     }
@@ -527,12 +542,12 @@ public final class ActiveEffects {
             return;
         }
         for (EffectCue cue : effect.def().cues()) {
+            if (!grant) {
+                target.removeCueTags(cue.tags());   // a cue's tags together, as they come off (GameplayEffect.cpp:5040)
+                continue;
+            }
             for (com.lowdragmc.entitystudio.core.tags.GameplayTag tag : cue.tags()) {
-                if (grant) {
-                    target.addCueTag(tag);
-                } else {
-                    target.removeCueTag(tag);
-                }
+                target.addCueTag(tag);
             }
         }
     }

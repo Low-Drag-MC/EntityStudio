@@ -16,7 +16,7 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
  *
  * <p>⭐ <b>The two routes meet at {@link AbilityActivation}.</b> Every node in the ability graph
  * library is a thin call onto that object — {@code Commit Ability} is
- * {@code activation.system().commitAbility(...)}, {@code End Ability} is {@code activation.end(false)},
+ * {@code activation.commitAbility()}, {@code End Ability} is {@code activation.end(false)},
  * a {@code Wait} parks a timer on it. So a Java ability is handed the same object and has the same
  * powers, in the same order, with the same gates already applied. Nothing about the runtime knows
  * which kind it is running.
@@ -29,14 +29,45 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
  *       montage, and waiting is what most abilities do. Call {@link AbilityActivation#end} — or
  *       park a timer and end later.</li>
  *   <li><b>Activating does not commit.</b> The gates were <i>checked</i> before you were called;
- *       they are <i>paid</i> by {@code system().commitAbility(handle)}, which is what lets an
+ *       they are <i>paid</i> by {@code run.commitAbility()}, which is what lets an
  *       ability begin, look around and decide not to happen without charging for it.</li>
- *   <li><b>One instance per activation</b>, like Unreal's {@code InstancedPerActor} default — the
- *       registry takes a factory, so an ability may keep per-cast state in fields without two casts
- *       treading on each other.</li>
+ *   <li><b>How many objects there are is the ability's instancing policy</b>, as in Unreal — the registry takes
+ *       a factory and calls it as the policy says. {@code InstancedPerExecution} (Unreal's default): once per
+ *       activation, so per-cast state in fields is the cast's own, and several casts may run at once.
+ *       {@code InstancedPerActor}: once per grant, as it is granted, so fields are kept from one activation to the
+ *       next and one runs at a time. The hooks asked before any cast exists — {@link #onGiveAbility},
+ *       {@link #onRemoveAbility}, {@link #shouldRespondToEvent} — are asked of that one object, or for a Per
+ *       Execution ability of one made for the grant, where Unreal asks its class default object.</li>
  * </ul>
  */
 public interface GameplayAbility {
+
+    /**
+     * It was given to a body — Unreal's {@code OnGiveAbility} ({@code GameplayAbility.cpp:2009-2018}), told on the
+     * server as it grants it and on the owner's client as it hears of the grant. Unreal's own calls
+     * {@link #onAvatarSet}, as this one does: an override that does not call it skips that too.
+     *
+     * @param instance the object a Per Actor grant keeps, or the one made for a Per Execution grant to be asked
+     *                 things on — not a run: nothing is running yet
+     */
+    default void onGiveAbility(AbilityActivation instance) {
+        onAvatarSet(instance);
+    }
+
+    /**
+     * It was taken away — Unreal's {@code OnRemoveAbility} ({@code AbilitySystemComponent_Abilities.cpp:675-680}),
+     * after every run of it has been ended.
+     */
+    default void onRemoveAbility(AbilityActivation instance) {
+    }
+
+    /**
+     * The body it acts through was set — Unreal's {@code OnAvatarSet}. The ability system is on the body here and
+     * never changes it, so this is told once, from {@link #onGiveAbility}: what Unreal says suits a passive that
+     * starts itself the moment it is given.
+     */
+    default void onAvatarSet(AbilityActivation instance) {
+    }
 
     /**
      * The ability begins. Unreal's {@code ActivateAbility}.
@@ -47,12 +78,15 @@ public interface GameplayAbility {
 
     /**
      * Whether an event that names this ability's trigger should start it — Unreal's
-     * {@code ShouldAbilityRespondToEvent} ({@code GameplayAbility.cpp:578}): asked with the event before it starts,
-     * after its tag requirements, its cost and its cooldown were found met. Every event, unless overridden.
+     * {@code ShouldAbilityRespondToEvent} ({@code GameplayAbility.cpp:578}): asked with the event before it starts.
+     * Every event, unless overridden.
      *
-     * <p>⚠️ Asked of a cast that has not begun — answer, do not act: nothing here should commit, wait or end it.
+     * <p>⚠️ Asked before any cast begins — answer, do not act: nothing here should commit, wait or end anything.
+     * Asked first of the questions, as Unreal asks it, before the ability's tag requirements, its cost and its
+     * cooldown ({@code AbilitySystemComponent_Abilities.cpp:1799-1810}).
      *
-     * @param run     the cast the event would start, not yet running
+     * @param run     the object a Per Actor grant keeps (which may be running), or the one made for a Per Execution
+     *                grant to be asked things on — Unreal's {@code AbilitySource}
      * @param payload the event
      */
     default boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
@@ -60,14 +94,18 @@ public interface GameplayAbility {
     }
 
     /**
-     * It finished, however it finished. Unreal's {@code OnEndAbility}.
+     * It finished, however it finished — once it had begun: a run whose {@link #onActivate} threw, or that was given up
+     * on while it was being set up, is let go of without it ({@code AbilityActivation.abandon}). Unreal's
+     * {@code OnEndAbility}.
      *
      * <p>⚠️ <b>One method with a flag, not two.</b> Almost everything an ability has to undo — a tag
      * it took, a camera it moved — has to be undone both ways, and two entry points make "undo it
      * whatever happened" the thing an author has to remember to write twice. The half they forget is
      * always the interrupted one.
      *
-     * @param cancelled whether something took it away rather than it finishing of its own accord
+     * @param cancelled whether it was cancelled — interrupted, cancelled by another ability or an effect, by its own
+     *                  cancel — rather than ended; taken away while it ran is ended, as in Unreal, not cancelled, and
+     *                  one that something hearing its cancel ended first is told what that end said
      */
     default void onEnd(AbilityActivation run, boolean cancelled) {
     }

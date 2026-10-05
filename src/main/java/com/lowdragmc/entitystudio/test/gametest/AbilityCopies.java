@@ -18,7 +18,7 @@ final class AbilityCopies {
     }
 
     /** A client's copy: the owner's, or somebody else's — and it may stop being the owner's. */
-    static final class Copy extends AbilitySystemComponent {
+    static class Copy extends AbilitySystemComponent {
         private boolean owner;
         /** A body in a world, to read what crosses the wire against — a hit in a context; none by default. */
         @org.jetbrains.annotations.Nullable
@@ -54,11 +54,99 @@ final class AbilityCopies {
         }
     }
 
+    /**
+     * <b>An owner's copy that keeps what it would tell the server</b>, in order — with no entity behind its tree, what it
+     * sends the server runs here ({@code ESRpc.call}), and this answers by writing it down instead of acting as a server.
+     */
+    static final class Telling extends Copy {
+        final java.util.List<String> told = new java.util.ArrayList<>();
+
+        Telling() {
+            super(true);
+        }
+
+        @Override
+        public void serverTryActivateAbility(int handle, boolean inputPressed,
+                                             com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                             @org.jetbrains.annotations.Nullable
+                                             com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+            told.add("try " + key.current());
+        }
+
+        @Override
+        public void serverEndAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey,
+                                     com.lowdragmc.entitystudio.core.ability.PredictionKey predictionKey) {
+            told.add("end " + activationKey.current());
+        }
+
+        @Override
+        public void serverCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
+            told.add("cancel " + activationKey.current());
+        }
+    }
+
+    /**
+     * <b>The server's copy of a player's body, keeping what it would tell its owner</b>, in order — the authority, steered
+     * from elsewhere; with no entity behind its tree what it sends the owner would run here ({@code ESRpc.call}), and
+     * this answers by writing it down instead of acting as the owner's client.
+     *
+     * <p>⚠️ {@link #remoteEndOrCancelAbility} is also where the server's own handling of the owner's end and cancel goes
+     * ({@code serverEndAbility}, {@code serverCancelAbility}): told those, this copy writes them down instead of ending
+     * anything — nothing here sends it either.
+     */
+    static final class Answering extends AbilitySystemComponent {
+        final java.util.List<String> told = new java.util.ArrayList<>();
+
+        @Override
+        public boolean isLocallyControlled() {
+            return false;
+        }
+
+        /** Asked to start one on the owner — by its grant's handle: the request carries no key. */
+        @Override
+        public void clientTryActivateAbility(int handle) {
+            told.add("ask " + handle);
+        }
+
+        @Override
+        public void clientActivateAbilitySucceed(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                                 @org.jetbrains.annotations.Nullable
+                                                 com.lowdragmc.entitystudio.core.ability.GameplayEventData event) {
+            told.add("succeed " + key.current());
+        }
+
+        @Override
+        public void clientActivateAbilityFailed(int handle, int key) {
+            told.add("failed " + key);
+        }
+
+        @Override
+        public void remoteEndOrCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey key,
+                                             boolean cancelled) {
+            told.add((cancelled ? "cancel " : "end ") + key.current());
+        }
+
+        /** The key of the run it told its owner had started, the first time it did. */
+        int firstStarted() {
+            for (String said : told) {
+                if (said.startsWith("succeed ")) {
+                    return Integer.parseInt(said.substring("succeed ".length()));
+                }
+            }
+            return -1;
+        }
+    }
+
     /** {@code system} in a tree of its own, loaded — no entity, so no world and a clock at 0. */
     static <T extends AbilitySystemComponent> T loaded(T system) {
+        return loaded(system, ESGameTestHelpers.clipLibrary());
+    }
+
+    /** The same, reading its assets — an ability's cost, say — from {@code library}. */
+    static <T extends AbilitySystemComponent> T loaded(T system, com.lowdragmc.entitystudio.runtime.prefab.ESAssets library) {
         ESObject root = new ESObject();
         root.addComponent(system);
-        PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
+        PrefabInstance.in(library).editor(true).adopt(root);
         return system;
     }
 

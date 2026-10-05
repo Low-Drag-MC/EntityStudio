@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -23,12 +24,18 @@ import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,7 +58,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
  *
  * <h2>⚠️ Everything is read off the world, not off a variable</h2>
  *
- * <p>An activation's runner goes away with the activation, so a variable it set cannot be read after
+ * <p>A Per Execution activation's runner goes away with the activation, so a variable it set cannot be read after
  * it ends — which is most of what these tests want to assert about. Each stage therefore moves a
  * <b>different attribute</b>: health for "the body ran", stamina for "the end entries ran", armour
  * for "it ended as a cancellation". Three readings on one body, each of which a working ability
@@ -89,16 +96,22 @@ public class AbilityGameTest {
     private static final String MARK_EVENTS = "estest:events";
     private static final String EVENT_MARK_REF = "estest:ability_event";
     private static final String EVENT_NAME = "Ping";
+    /** What {@link Probes#holdTag} puts on, from inside a run — see {@link #aFiringQueuedBehindItsRunGoesWithTheRun}. */
+    private static final String FIRED_INSIDE = "test.fired_inside";
     /** Whatever ran after the graph's own End Ability — see {@link #anAbilityEndingItselfRunsOnEndWhileItIsStillWhole}. */
     private static final String MARK_AFTER_END = "estest:after_end";
     private static final String AFTER_END_MARK_REF = "estest:ability_after_end";
+    /** Whatever ran past a {@link #brokenBranch} — which nothing does, if it broke. */
+    private static final String MARK_PAST_BROKEN = "estest:past_broken";
+    private static final String PAST_BROKEN_MARK_REF = "estest:ability_past_broken";
 
     static {
         AttributeSets.define(com.lowdragmc.entitystudio.core.attributes.AttributeSetDef.of(MARK_SET,
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),
                 com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_EVENTS, 0f, 0f),
-                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_AFTER_END, 0f, 0f)));
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_AFTER_END, 0f, 0f),
+                com.lowdragmc.entitystudio.core.attributes.AttributeDef.atLeast(MARK_PAST_BROKEN, 0f, 0f)));
     }
 
     private static EffectDef damageOne() {
@@ -136,6 +149,8 @@ public class AbilityGameTest {
                     EffectModifier.of(MARK_EVENTS, ModOp.ADD_BASE, 1f));
             case AFTER_END_MARK_REF -> EffectDef.instant(AFTER_END_MARK_REF,
                     EffectModifier.of(MARK_AFTER_END, ModOp.ADD_BASE, 1f));
+            case PAST_BROKEN_MARK_REF -> EffectDef.instant(PAST_BROKEN_MARK_REF,
+                    EffectModifier.of(MARK_PAST_BROKEN, ModOp.ADD_BASE, 1f));
             // ⚠️ A curve over level, which is the only magnitude form that can tell "checked at
             // level 5" apart from "checked at level 1" — a constant reads the same either way.
             case SCALING_COST_REF -> EffectDef.instant(SCALING_COST_REF,
@@ -236,9 +251,26 @@ public class AbilityGameTest {
         return fixtureWith(helper, abilityGraph(castSeconds, endItself));
     }
 
+    /**
+     * The same, with an {@code InstancedPerActor} ability — one instance for the grant, one run at a time. Unreal's
+     * default, which {@link #fixture} has, is Per Execution: a second press runs a second one beside the first.
+     */
+    private static Fixture perActorFixture(GameTestHelper helper, float castSeconds, boolean endItself) {
+        return fixtureWith(helper, abilityGraph(castSeconds, endItself), PER_ACTOR);
+    }
+
+    private static final AbilitySettings PER_ACTOR = AbilitySettings.NONE.withNet(
+            com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT.withInstancingPolicy(
+                    com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_ACTOR));
+
     /** The same body and library, with an ability whose graph the caller drew. */
     private static Fixture fixtureWith(GameTestHelper helper, CompoundTag graph) {
-        AbilityDef ability = AbilityDef.of(SWING_REF, graph);
+        return fixtureWith(helper, graph, AbilitySettings.NONE);
+    }
+
+    /** The same, with the ability's settings the caller chose. */
+    private static Fixture fixtureWith(GameTestHelper helper, CompoundTag graph, AbilitySettings settings) {
+        AbilityDef ability = AbilityDef.of(SWING_REF, graph, settings);
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
         var assets = withAbilities(withEffects(
@@ -472,7 +504,7 @@ public class AbilityGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityWaitsInsideItsOwnGraph(GameTestHelper helper) {
-        Fixture f = fixture(helper, 0.5f, true);
+        Fixture f = perActorFixture(helper, 0.5f, true);
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
@@ -484,8 +516,7 @@ public class AbilityGameTest {
         // pending wait is what says the wind-up is a wind-up.
         var running = f.system.activation(handle);
         assertTrue(helper, "there is an activation on the body", running != null);
-        assertTrue(helper, "whose graph has not thrown", !running.runner().hasFailed());
-        assertTrue(helper, "and which is waiting on something", running.isWaiting());
+        assertTrue(helper, "which is waiting on something", running.isWaiting());
         assertEq(helper, "the wait is a timer on the body's tree", 1,
                 f.system.owner().tree().timers().size());
         // ⚠️⚠️ And that tree is the one the entity ticks. This is not a tautology and it is here
@@ -497,8 +528,8 @@ public class AbilityGameTest {
                         .instance(f.pig, MoverPrefabs.MOUNT));
         assertEq(helper, "with nothing hurt yet", 20f, health(f), EPS);
         assertEq(helper, "and no end yet", 0f, ends(f), EPS);
-        // ⚠️ A press during the wind-up is refused — the same rule as a mashed key, and the reason
-        // "it is still running" has to be true for a wait rather than only for a stuck ability.
+        // ⚠️ A press during the wind-up is refused — a Per Actor ability's rule, the same as a mashed key's, and the
+        // reason "it is still running" has to be true for a wait rather than only for a stuck ability.
         assertTrue(helper, "a second press during the wind-up is refused",
                 !f.system.tryActivateAbility(handle));
 
@@ -576,13 +607,14 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️ <b>An ability that is already running is refused</b> — Unreal's default, and the reason a
-     * mashed key does not restart a swing. This is the assertion a re-entrancy bug fails.
+     * ⚠️ <b>A Per Actor ability that is already running is refused</b> — Unreal's rule for one instance per grant
+     * ({@code AbilitySystemComponent_Abilities.cpp:1831-1852}), and the reason a mashed key does not restart a swing.
+     * This is the assertion a re-entrancy bug fails.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anAbilityThatIsStillRunningRefusesToStartAgain(GameTestHelper helper) {
-        Fixture f = fixture(helper, false);   // ⚠️ its graph does NOT end it
+        Fixture f = perActorFixture(helper, 0f, false);   // ⚠️ its graph does NOT end it
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
 
@@ -639,25 +671,793 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Revoking a running ability ends it as a cancellation</b>, so that nothing it had
-     * claimed is left held by a grant nothing can reach any more — and so that its {@code On End}
-     * can tell it was taken away rather than finished.
+     * ⚠️⚠️ <b>Revoking a running ability ends it</b>, so that nothing it had claimed is left held by a grant nothing
+     * can reach any more — and <b>not</b> as a cancellation: Unreal's {@code OnRemoveAbility} ends every running
+     * instance with {@code bWasCancelled = false} ({@code AbilitySystemComponent_Abilities.cpp:645-650}). Every run of
+     * it, the two a Per Execution grant has going here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void revokingARunningAbilityCancelsIt(GameTestHelper helper) {
+    public static void revokingARunningAbilityEndsEveryRunOfIt(GameTestHelper helper) {
         Fixture f = fixture(helper, false);   // never ends itself
         ticks(f.pig, 2);
         int handle = f.system.grantAbility(f.ability, 1);
         f.system.tryActivateAbility(handle);
+        f.system.tryActivateAbility(handle);
 
         AbilitySpec spec = f.system.ability(handle);
-        assertTrue(helper, "it is running", spec.isActive());
+        assertEq(helper, "two runs of it are going", 2, spec.activeCount());
         assertTrue(helper, "and revoking it succeeds", f.system.revokeAbility(handle));
-        assertTrue(helper, "having ended it on the way out", !spec.isActive());
-        assertEq(helper, "which its On End saw", 1f, ends(f), EPS);
-        assertEq(helper, "as a cancellation", 1f, cancellations(f), EPS);
+        assertTrue(helper, "having ended them on the way out", !spec.isActive());
+        assertEq(helper, "which their On End saw, each", 2f, ends(f), EPS);
+        assertEq(helper, "⚠️ not as cancellations", 0f, cancellations(f), EPS);
         assertTrue(helper, "and it is gone", f.system.ability(handle) == null);
+        assertTrue(helper, "with nothing of it running", f.system.activations(handle).isEmpty());
+        helper.succeed();
+    }
+
+    // ---- instancing (doc 33 §35.1): what an ability runs on ------------------------------------
+
+    /**
+     * ⭐ <b>A Per Execution ability runs again beside itself</b> — Unreal's default ({@code GameplayAbility.cpp:102}):
+     * a new instance for every activation, and nothing refuses a second while the first runs — only a Per Actor one is
+     * asked whether it is already active ({@code AbilitySystemComponent_Abilities.cpp:1831}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPerExecutionAbilityRunsAgainBesideItself(GameTestHelper helper) {
+        Fixture f = fixture(helper, false);   // never ends itself
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "the first press starts it", f.system.tryActivateAbility(handle));
+        var first = f.system.activation(handle);
+        assertTrue(helper, "⭐ the second starts another", f.system.tryActivateAbility(handle));
+        var second = f.system.activation(handle);
+        assertTrue(helper, "on a second instance", first != null && second != null && first != second);
+        assertEq(helper, "both running", 2, f.system.activations(handle).size());
+        assertEq(helper, "the grant counts them", 2, f.system.ability(handle).activeCount());
+        assertEq(helper, "each graph ran", 18f, health(f), EPS);
+        assertTrue(helper, "and no instance is kept for the grant", f.system.primaryInstance(handle) == null);
+
+        assertTrue(helper, "one ends", first.end(false));
+        assertTrue(helper, "the other goes on", f.system.activations(handle).equals(java.util.List.of(second)));
+        assertTrue(helper, "so the grant is still running", f.system.ability(handle).isActive());
+        assertTrue(helper, "and ending the grant ends the rest", f.system.endAbility(handle));
+        assertEq(helper, "two ends in all", 2f, ends(f), EPS);
+        assertTrue(helper, "nothing left of it", !f.system.ability(handle).isActive()
+                && f.system.activations(handle).isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * And each run holds its own {@code ActivationOwnedTags} — Unreal adds them per instance in {@code PreActivate}
+     * ({@code GameplayAbility.cpp:990}) and takes them off per instance in {@code EndAbility} ({@code :870}): the tag
+     * stays while either run does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void eachRunOfAPerExecutionAbilityHoldsItsOwnTags(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, abilityGraph(0f, false), AbilitySettings.of(null, null,
+                GameplayTagContainer.parse(CASTING), null, null, "", ""));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        GameplayTag casting = GameplayTag.of(CASTING);
+        f.system.tryActivateAbility(handle);
+        f.system.tryActivateAbility(handle);
+        assertEq(helper, "two runs, two counts of the tag", 2, f.system.tagCount(casting));
+
+        f.system.activations(handle).get(0).end(false);
+        assertEq(helper, "one ended: the other still holds it", 1, f.system.tagCount(casting));
+        f.system.activations(handle).get(0).end(true);
+        assertEq(helper, "both ended: gone", 0, f.system.tagCount(casting));
+        helper.succeed();
+    }
+
+    /** Whether a run before this one happened on the same instance — false until a run sets it. */
+    private static final String SEEN_VAR = "seen";
+
+    /**
+     * <b>An ability that remembers</b> — a mark when a run finds what a run before it left.
+     *
+     * <pre>
+     *   [Activate] → Branch(seen) ─true→ Apply Effect(eventMark) ─┐
+     *                             └false─────────────────────────┴→ seen = true → End Ability
+     * </pre>
+     */
+    private static CompoundTag remembersGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        VariableDeclarationModelBase seen = (VariableDeclarationModelBase) model.createVariable(SEEN_VAR,
+                Boolean.class, false, VariableKind.LOCAL);
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(240, 0));
+        wire(model, activate, "next", branch, "in");
+        model.createWire(port(branch, "cond", true),
+                model.createVariableNode(seen, new Vector2f(0, 160), null, null).getOutputPort());
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(480, -160));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, branch, "trueExec", mark, "trigger");
+        // ⚠️ true written as Not(false) — the graph's way of writing a bool literal into a variable's own type
+        NodeModel literal = addNode(model, NotNode.class, new Vector2f(720, 160));
+        setInputConstant(literal, "in", false);
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(720, 0));
+        setOption(set, "varName", SEEN_VAR);
+        wire(model, literal, "out", set, "value");
+        wire(model, mark, "next", set, "trigger");
+        wire(model, branch, "falseExec", set, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(960, 0));
+        wire(model, set, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐⭐ <b>A Per Actor ability is one instance, made as it is granted, and keeps what its graph holds</b> —
+     * Unreal's "State is saved between activations" ({@code GameplayAbilityTypes.h:48-49}): its instance is made by
+     * {@code GiveAbility} ({@code AbilitySystemComponent_Abilities.cpp:550-556}) and every activation runs it again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPerActorAbilityKeepsItsGraphsVariablesBetweenRuns(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, remembersGraph(), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        var kept = f.system.primaryInstance(handle);
+        assertTrue(helper, "its instance is made as it is granted", kept != null);
+        assertTrue(helper, "and waits, not running", kept.hasEnded() && !f.system.ability(handle).isActive());
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "the first run found nothing left", 0f, resumes(f), EPS);
+        assertTrue(helper, "and runs again", f.system.tryActivateAbility(handle));
+        assertEq(helper, "⭐ the second found what the first left", 1f, resumes(f), EPS);
+        assertTrue(helper, "on the same instance", f.system.primaryInstance(handle) == kept);
+        assertTrue(helper, "which waits again", kept.hasEnded() && !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /** And a Per Execution one starts every run from its defaults — Unreal's "no state is saved between execution". */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPerExecutionAbilityStartsEveryRunFromItsDefaults(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, remembersGraph());
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "nothing is kept for the grant", f.system.primaryInstance(handle) == null);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and runs again", f.system.tryActivateAbility(handle));
+        assertEq(helper, "neither run found anything left", 0f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A Per Actor ability that retriggers ends its run and runs its one instance again</b> — Unreal's "Ending %s
+     * prematurely to retrigger": an end, replicated, not a cancel ({@code AbilitySystemComponent_Abilities.cpp:1835-1844}).
+     * A Per Execution ability does not read the switch: it simply runs again beside the first.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPerActorAbilityRetriggersOnItsOneInstance(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, abilityGraph(0f, false), AbilitySettings.NONE.withNet(
+                PER_ACTOR.net().withRetriggerInstancedAbility(true)));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        var kept = f.system.primaryInstance(handle);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and, pressed again, starts over", f.system.tryActivateAbility(handle));
+        assertEq(helper, "the first run ended", 1f, ends(f), EPS);
+        assertEq(helper, "⚠️ not cancelled", 0f, cancellations(f), EPS);
+        assertEq(helper, "both graphs ran", 18f, health(f), EPS);
+        assertTrue(helper, "on its one instance, running again", f.system.activation(handle) == kept
+                && !kept.hasEnded());
+        assertEq(helper, "one run at a time", 1, f.system.ability(handle).activeCount());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A run of a graph that is no longer wanted does not run</b> — what keeps a chain one run of a Per Actor
+     * instance asked for, still queued behind the run under way, from going on in the run after it
+     * ({@code ScriptContext.whileLive}, which an ability's every context carries for its own run).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRunNoLongerWantedDoesNotRun(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, remembersGraph(), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        var runner = f.system.primaryInstance(handle).runner();
+        var entries = runner.graph().entriesOf(EsAbilityGraphNodes.OnActivate.class);
+
+        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f)
+                .whileLive(() -> false), entries);
+        assertTrue(helper, "a run nobody wants any more did nothing", !Boolean.TRUE.equals(runner.variable(SEEN_VAR)));
+        runner.execute(com.lowdragmc.entitystudio.runtime.script.ScriptContext.standalone(null, 0f), entries);
+        assertTrue(helper, "the same run, wanted, did", Boolean.TRUE.equals(runner.variable(SEEN_VAR)));
+        helper.succeed();
+    }
+
+    /**
+     * What a test graph can call to do what no author would draw — fixtures, as {@code ScriptMembersGameTest}'s are,
+     * left out of what is shipped and translated.
+     */
+    public static final class Probes {
+
+        private Probes() {
+        }
+
+        /**
+         * Calls the ability's own {@code Ping} — queued behind the run under way — then ends the run and starts the
+         * ability again: a chain the first run asked for is still waiting when the second one begins.
+         */
+        @ScriptCallable
+        public static void pingEndAndRestart(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+            if (context.latent() instanceof AbilityActivation run) {
+                run.callCustomScriptEvent(EVENT_NAME, null);
+                run.end(false);
+                run.system().tryActivateAbility(run.spec().handle());
+            }
+        }
+
+        /** Ends the run, starts the ability again, and ends that run — if it is still going — once its start returns. */
+        @ScriptCallable
+        public static void restartAndEndAtOnce(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+            if (context.latent() instanceof AbilityActivation run) {
+                run.end(false);
+                run.system().tryActivateAbility(run.spec().handle());
+                run.end(false);   // the one instance, in the run just begun
+            }
+        }
+
+        /** Calls the ability's own {@code Ping} — queued behind the run under way. */
+        @ScriptCallable
+        public static void ping(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+            if (context.latent() instanceof AbilityActivation run) {
+                run.callCustomScriptEvent(EVENT_NAME, null);
+            }
+        }
+
+        /** Ends the run and starts the ability again. */
+        @ScriptCallable
+        public static void endAndRestart(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+            if (context.latent() instanceof AbilityActivation run) {
+                run.end(false);
+                run.system().tryActivateAbility(run.spec().handle());
+            }
+        }
+
+        /** Puts {@link #FIRED_INSIDE} on the run's body — told to whatever listens, from inside the run under way. */
+        @ScriptCallable
+        public static void holdTag(com.lowdragmc.entitystudio.runtime.script.ScriptContext context) {
+            if (context.latent() instanceof AbilityActivation run) {
+                run.system().addLooseTag(GameplayTag.of(FIRED_INSIDE));
+            }
+        }
+
+        /** Waits for nothing — its wait finishes as it starts, so its {@code Completed} comes back queued behind the run. */
+        @ScriptCallable
+        public static void waitForNothing(com.lowdragmc.entitystudio.runtime.script.LatentInfo latent) {
+            com.lowdragmc.entitystudio.runtime.script.LatentAction done = () -> {
+            };
+            latent.start(done);
+            latent.finish(done);
+        }
+    }
+
+    /**
+     * <pre>
+     *   [Activate] → Sequence ─1→ {@code first} ─(Completed, for a wait)→ Apply Effect(eventMark)
+     *                         └2→ {@code then}: End Ability, or a broken node
+     *   [Ping]     → Apply Effect(eventMark)
+     *   [On End]   → Apply Effect(endMark)
+     * </pre>
+     */
+    private static CompoundTag twoStepGraph(String first, boolean thenBreak) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel both = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class,
+                new Vector2f(240, 0));
+        wire(model, activate, "next", both, "in");
+        NodeModel step = addFunction(model, Probes.class, first, new Vector2f(480, -120));
+        wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), step, MemberNodes.TRIGGER);
+        if ("waitForNothing".equals(first)) {
+            NodeModel mark = addApplyEffectToSelf(model, new Vector2f(720, -120));
+            setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+            wire(model, step, MemberNodes.COMPLETED, mark, "trigger");
+        }
+        if (thenBreak) {
+            wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), brokenBranch(model, 720, 120), "in");
+        } else {
+            NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(480, 120));
+            wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), end, "trigger");
+        }
+        NodeModel ping = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
+        setOption(ping, "name", EVENT_NAME);
+        NodeModel pinged = addApplyEffectToSelf(model, new Vector2f(300, 400));
+        setInputConstant(pinged, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, ping, "next", pinged, "trigger");
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 600));
+        NodeModel endMark = addApplyEffectToSelf(model, new Vector2f(300, 600));
+        setInputConstant(endMark, EFFECT_CLASS_PIN, END_MARK_REF);
+        wire(model, ended, "next", endMark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐ <b>A wait that comes back after its run ended is dropped</b> — its wait finished inside the run and came back
+     * queued behind it, and the rest of that run ended the ability first. Unreal removes an ability's latent actions as
+     * it ends ({@code GameplayAbility.cpp:828-836}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitThatComesBackAfterItsRunEndedIsDropped(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, twoStepGraph("waitForNothing", false), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and ended itself", 1f, ends(f), EPS);
+        assertEq(helper, "⭐ the wait that came back after the end went on to nothing", 0f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <pre>
+     *   [Activate] → Bind Event(On Tag Changed, tag = test.fired_inside) ─Then→ holdTag ─→ End Ability, or nothing
+     *                  └On Fired→ Apply Effect(eventMark)
+     *   [On End]   → Apply Effect(endMark)
+     * </pre>
+     */
+    private static CompoundTag firedInsideGraph(boolean thenEnd) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel bind = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(240, 0));
+        setOption(bind, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
+        setFilter(bind, "tag", FIRED_INSIDE);
+        wire(model, activate, "next", bind, "trigger");
+        NodeModel hold = addFunction(model, Probes.class, "holdTag", new Vector2f(480, 0));
+        wire(model, bind, "next", hold, MemberNodes.TRIGGER);
+        if (thenEnd) {
+            NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(720, 0));
+            wire(model, hold, MemberNodes.NEXT, end, "trigger");
+        }
+        NodeModel fired = addApplyEffectToSelf(model, new Vector2f(480, 200));
+        setInputConstant(fired, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, bind, EsDelegateNodes.ON_FIRED, fired, "trigger");
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 400));
+        NodeModel endMark = addApplyEffectToSelf(model, new Vector2f(300, 400));
+        setInputConstant(endMark, EFFECT_CLASS_PIN, END_MARK_REF);
+        wire(model, ended, "next", endMark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⚠️ <b>A firing queued behind its run goes with the run</b> — what a run's own flow set off comes back queued
+     * behind it ({@link AbilityActivation#resume}), here a {@code Bind Event}'s {@code On Fired}, and the rest of that
+     * flow ended the ability: nothing of a run runs after its end. With the run still going, the same firing arrives.
+     *
+     * <p>⚠️ Queued is ours: Unreal's VM runs a delegate's bound event inside the broadcast, so there it would have run
+     * before the {@code End Ability} (doc 33 §35.6).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFiringQueuedBehindItsRunGoesWithTheRun(GameTestHelper helper) {
+        Fixture going = fixtureWith(helper, firedInsideGraph(false));
+        ticks(going.pig, 2);
+        int handle = going.system.grantAbility(going.ability, 1);
+        assertTrue(helper, "it runs", going.system.tryActivateAbility(handle));
+        assertEq(helper, "with the run still going, the firing set off inside it arrived", 1f, resumes(going), EPS);
+        going.pig.discard();
+
+        Fixture ending = fixtureWith(helper, firedInsideGraph(true));
+        ticks(ending.pig, 2);
+        handle = ending.system.grantAbility(ending.ability, 1);
+        assertTrue(helper, "it runs", ending.system.tryActivateAbility(handle));
+        assertEq(helper, "and ends itself", 1f, ends(ending), EPS);
+        assertEq(helper, "⭐ the firing queued behind it went with it", 0f, resumes(ending), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A flow that breaks loses only itself</b>: what it queued behind it still runs — its own {@code Ping}
+     * here. A runner that retired at the first throw cleared the queue with it. (Unreal's Blueprint VM loses less still:
+     * it goes on past a runtime error in the same flow, which a KilaGraph node that throws cannot.)
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFlowThatBreaksLosesOnlyItself(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, twoStepGraph("ping", true), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and its flow broke, so nothing ended it", f.system.ability(handle).isActive());
+        assertEq(helper, "nothing got past the broken node", 0f, pastBroken(f), EPS);
+        assertEq(helper, "⭐ the Ping it queued before breaking still ran", 1f, resumes(f), EPS);
+        assertTrue(helper, "it is ended from outside", f.system.endAbility(handle));
+        assertEq(helper, "with its On End", 1f, ends(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <pre>
+     *   [Activate]       → Commit Ability → End Ability
+     *   [Commit Execute] → {@code commitStep}: Branch(Is Ability Ending) ─false→ Apply Effect(eventMark), or a broken node
+     *   [On End]         → Apply Effect(endMark)
+     * </pre>
+     */
+    private static CompoundTag commitThenEndGraph(boolean commitBreaks) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel commit = addFunction(model, AbilityActivation.class, "commitAbility", new Vector2f(240, 0));
+        wire(model, activate, "next", commit, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(480, 0));
+        wire(model, commit, "next", end, "trigger");
+        NodeModel executed = addNode(model, EsAbilityGraphNodes.OnCommitExecute.class, new Vector2f(0, 300));
+        if (commitBreaks) {
+            wire(model, executed, "next", brokenBranch(model, 480, 300), "in");
+        } else {
+            NodeModel ending = addFunction(model, AbilityActivation.class, "isAbilityEnding", new Vector2f(240, 460));
+            NodeModel which = addNode(model, BranchNode.class, new Vector2f(240, 300));
+            wire(model, executed, "next", which, "in");
+            wire(model, ending, MemberNodes.RESULT, which, "cond");
+            NodeModel mark = addApplyEffectToSelf(model, new Vector2f(480, 300));
+            setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+            wire(model, which, "falseExec", mark, "trigger");
+        }
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 600));
+        NodeModel endMark = addApplyEffectToSelf(model, new Vector2f(300, 600));
+        setInputConstant(endMark, EFFECT_CLASS_PIN, END_MARK_REF);
+        wire(model, ended, "next", endMark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>On Commit Execute runs inside the commit</b> — Unreal calls {@code K2_CommitExecute} from inside
+     * {@code CommitAbility} ({@code GameplayAbility.cpp:600-606}), before the flow that committed goes on to end it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void commitExecuteRunsInsideTheCommit(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, commitThenEndGraph(false), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "and ended", 1f, ends(f), EPS);
+        assertEq(helper, "⭐ its Commit Execute ran while it was not yet ending", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A Commit Execute that breaks does not cost the run its On End</b> — it runs nested inside the flow that
+     * committed, and a runner that retired at its throw skipped the end that flow then reached.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBrokenCommitExecuteDoesNotCostTheEnd(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, commitThenEndGraph(true), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "its On Commit Execute broke: nothing got past the broken node", 0f, pastBroken(f), EPS);
+        assertEq(helper, "⭐ its On End still ran", 1f, ends(f), EPS);
+        assertTrue(helper, "and it is over", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A node that throws</b>, as one an author left broken does — a {@code Branch} on the first of an empty list,
+     * which a script function's throw would not be: a function that throws is dropped and the flow goes on, while a
+     * node of the graph's own that throws stops the flow it is in (an ability's runner goes on with its other flows).
+     * Both its ways out mark that the flow got past it ({@link #pastBroken}), which it does not if it broke.
+     *
+     * @return the branch, to wire an exec pin into
+     */
+    private static NodeModel brokenBranch(CustomGraphModelImpl model, float x, float y) {
+        NodeModel first = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode.class,
+                new Vector2f(x - 240, y + 160));
+        setOption(first, "type", com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.BOOL
+                .getIdentification());
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(x, y));
+        wire(model, first, "value", branch, "cond");
+        NodeModel past = addApplyEffectToSelf(model, new Vector2f(x + 240, y));
+        setInputConstant(past, EFFECT_CLASS_PIN, PAST_BROKEN_MARK_REF);
+        wire(model, branch, "trueExec", past, "trigger");
+        wire(model, branch, "falseExec", past, "trigger");
+        return branch;
+    }
+
+    /** How many flows got past a {@link #brokenBranch}. */
+    private static float pastBroken(Fixture f) {
+        return f.system.attribute(MARK_PAST_BROKEN);
+    }
+
+    /**
+     * <pre>
+     *   [Activate] → Branch(seen) ─false→ seen = true → {@code then}, or a broken node when it is empty
+     *                             └true──→ Apply Effect(eventMark) → End Ability
+     *   [Ping]     → Apply Effect(eventMark)
+     *   [On End]   → Apply Effect(endMark)
+     * </pre>
+     *
+     * @param then the probe the first run calls; empty for one that throws
+     */
+    private static CompoundTag secondRunGraph(String then) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        VariableDeclarationModelBase seen = (VariableDeclarationModelBase) model.createVariable(SEEN_VAR,
+                Boolean.class, false, VariableKind.LOCAL);
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(240, 0));
+        wire(model, activate, "next", branch, "in");
+        model.createWire(port(branch, "cond", true),
+                model.createVariableNode(seen, new Vector2f(0, 160), null, null).getOutputPort());
+        NodeModel literal = addNode(model, NotNode.class, new Vector2f(480, 160));
+        setInputConstant(literal, "in", false);
+        NodeModel set = addNode(model, SetVarNode.class, new Vector2f(480, 0));
+        setOption(set, "varName", SEEN_VAR);
+        wire(model, literal, "out", set, "value");
+        wire(model, branch, "falseExec", set, "trigger");
+        NodeModel probe = then.isEmpty() ? brokenBranch(model, 720, 0)
+                : addFunction(model, Probes.class, then, new Vector2f(720, 0));
+        wire(model, set, "next", probe, then.isEmpty() ? "in" : "trigger");
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(480, -200));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, branch, "trueExec", mark, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(720, -200));
+        wire(model, mark, "next", end, "trigger");
+
+        NodeModel ping = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
+        setOption(ping, "name", EVENT_NAME);
+        NodeModel pinged = addApplyEffectToSelf(model, new Vector2f(300, 400));
+        setInputConstant(pinged, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, ping, "next", pinged, "trigger");
+
+        NodeModel ended = addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 600));
+        NodeModel endMark = addApplyEffectToSelf(model, new Vector2f(300, 600));
+        setInputConstant(endMark, EFFECT_CLASS_PIN, END_MARK_REF);
+        wire(model, ended, "next", endMark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⭐ <b>A chain one run of a Per Actor instance asked for does not go on in the next run</b> — the first run calls
+     * its own {@code Ping} (queued behind the flow it is in), ends and starts again; when the queue drains the instance
+     * is in its second run, and the first run's {@code Ping} is not run as the second's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aChainTheLastRunAskedForDoesNotGoOnInTheNext(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, secondRunGraph("pingEndAndRestart"), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "both runs ended — the first by the probe, the second by itself", 2f, ends(f), EPS);
+        assertEq(helper, "⭐ the second run found the first's mark, and the first run's Ping went with its run", 1f,
+                resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A run started from inside its own instance's flow starts there and then</b> — Unreal's
+     * {@code CallActivateAbility} is {@code PreActivate} and then {@code ActivateAbility}, before it returns
+     * ({@code GameplayAbility.cpp:1020-1024}): the new run's start runs whole before the flow that started it goes on —
+     * here, to end it, which finds it already over.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRunStartedFromInsideItsOwnFlowStartsThereAndThen(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, secondRunGraph("restartAndEndAtOnce"), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertEq(helper, "both runs ended", 2f, ends(f), EPS);
+        assertEq(helper, "⭐ and the second started — found the first's mark, and ended itself", 1f, resumes(f), EPS);
+        assertTrue(helper, "nothing is left running", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * <pre>
+     *   [Should Respond To Event] → Branch(magnitude &lt; 1) ─true→ a broken node
+     *                                                      └false→ Return(true)
+     *   [Activate]                → Apply Effect(eventMark) → End Ability
+     * </pre>
+     */
+    private static CompoundTag carefulGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel asked = addNode(model, EsAbilityGraphNodes.ShouldRespondToEvent.class, new Vector2f(0, 400));
+        NodeModel event = com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBreak(model,
+                GameplayEventData.class, new Vector2f(0, 560));
+        wire(model, asked, "payload", event, MemberNodes.STRUCT);
+        NodeModel small = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode.class,
+                new Vector2f(240, 560));
+        wire(model, event, "eventMagnitude", small, "a");
+        setInputConstant(small, "b", 1f);
+        NodeModel which = addNode(model, BranchNode.class, new Vector2f(240, 400));
+        wire(model, asked, "next", which, "in");
+        wire(model, small, "out", which, "cond");
+        wire(model, which, "trueExec", brokenBranch(model, 720, 300), "in");
+        NodeModel yes = addNode(model, EsAbilityGraphNodes.ReturnNode.class, new Vector2f(480, 480));
+        setInputConstant(yes, "returnValue", true);
+        wire(model, which, "falseExec", yes, "trigger");
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(240, 0));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, activate, "next", mark, "trigger");
+        NodeModel end = addFunction(model, AbilityActivation.class, "endAbility", new Vector2f(480, 0));
+        wire(model, mark, "next", end, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⚠️⚠️ <b>A question that throws once does not refuse every event after it</b>. A Per Actor grant is asked on its
+     * one instance, and a node that throws used to make that graph's runner give up — which refused every later event
+     * for as long as the grant lasted. An ability's runner keeps a failure in its flow.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aQuestionThatThrowsOnceRefusesOnlyThatEvent(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, carefulGraph(), AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT_TAG))
+                .withNet(PER_ACTOR.net()));
+        ticks(f.pig, 2);
+        f.system.grantAbility(f.ability, 1);
+        GameplayTag tag = GameplayTag.of(EVENT_TAG);
+
+        assertEq(helper, "a small event: the question threw, and it is refused", 0f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 0f)), EPS);
+        assertEq(helper, "nothing got past the broken node", 0f, pastBroken(f), EPS);
+        assertEq(helper, "⭐ a big one is asked again, answered, and runs", 1f,
+                f.system.handleGameplayEvent(GameplayEventData.of(tag, null, null, 2f)), EPS);
+        assertEq(helper, "once", 1f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A Per Actor run whose graph threw still runs its On End, and the next run starts clean</b> — the throw
+     * lost the flow it was in, not the runner.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRunThatThrewStillEndsAndTheNextRunsClean(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, secondRunGraph(""), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it runs", f.system.tryActivateAbility(handle));
+        assertTrue(helper, "and its flow broke off, leaving it running", f.system.ability(handle).isActive());
+        assertEq(helper, "because a node of its graph threw: nothing got past it", 0f, pastBroken(f), EPS);
+        assertTrue(helper, "said on this side, for this definition of it",
+                com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny("graph-flow-threw-server-" + f.ability.id() + "#"
+                        + Integer.toHexString(System.identityHashCode(f.system.ability(handle).def())) + "-"));
+        // which lost only that flow, not the runner: what follows runs on it
+        assertTrue(helper, "it is ended from outside", f.system.endAbility(handle));
+        assertEq(helper, "⭐ its On End still ran", 1f, ends(f), EPS);
+        assertTrue(helper, "it runs again", f.system.tryActivateAbility(handle));
+        assertEq(helper, "⭐ the second run ran whole: it found the first's mark and ended", 1f, resumes(f), EPS);
+        assertEq(helper, "two ends", 2f, ends(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A cancel set spares only the run that is starting</b> — Unreal's {@code RequestingAbility} is one instance
+     * ({@code AbilitySystemComponent_Abilities.cpp:1350-1365}): another run of the same Per Execution grant whose asset
+     * tags the set names is cancelled like any other.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCancelSetSparesOnlyTheRunStarting(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, abilityGraph(0f, false), gates("", "", "", "", "", SWING_TAG, ""));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        f.system.tryActivateAbility(handle);
+        var first = f.system.activation(handle);
+        f.system.tryActivateAbility(handle);
+        assertTrue(helper, "the first run was cancelled", first.hasEnded() && first.wasCancelled());
+        assertEq(helper, "its On End said so", 1f, cancellations(f), EPS);
+        assertTrue(helper, "⭐ the second, which named it, runs on", f.system.activations(handle).size() == 1
+                && f.system.activation(handle) != first && !f.system.activation(handle).hasEnded());
+        helper.succeed();
+    }
+
+    /**
+     * <b>Remove After Activation waits for the last run</b> — Unreal takes the grant away only once nothing of it is
+     * active ({@code AbilitySystemComponent_Abilities.cpp:1285-1291}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void removeAfterActivationWaitsForTheLastRun(GameTestHelper helper) {
+        Fixture f = fixture(helper, false);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        f.system.tryActivateAbility(handle);
+        f.system.tryActivateAbility(handle);
+        f.system.setRemoveAbilityOnEnd(handle);
+
+        f.system.activations(handle).get(0).end(false);
+        assertTrue(helper, "one run ended: the grant stays while the other runs", f.system.ability(handle) != null);
+        f.system.activations(handle).get(0).end(false);
+        assertTrue(helper, "⭐ the last ended: it goes", f.system.ability(handle) == null);
+        helper.succeed();
+    }
+
+    /** <b>Ending a grant ends every run of it</b>, not only the newest. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void endingAGrantEndsEveryRunOfIt(GameTestHelper helper) {
+        Fixture f = fixture(helper, false);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        f.system.tryActivateAbility(handle);
+        f.system.tryActivateAbility(handle);
+
+        assertTrue(helper, "both are running when it is ended", f.system.activations(handle).size() == 2
+                && f.system.endAbility(handle));
+        assertEq(helper, "⭐ two ends", 2f, ends(f), EPS);
+        assertTrue(helper, "nothing left", !f.system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️⚠️ <b>A Per Actor ability that its own owned tag triggers does not start over itself as it starts</b>. Its tag
+     * goes on before its body runs and starts it again from inside its own start — a retriggering one would end the
+     * run being set up and run the instance a second time on top of it. Unreal finds the grant inactive there
+     * ({@code ActiveCount++} comes last) and does run it twice; here it is refused.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityItsOwnTagTriggersDoesNotStartOverItself(GameTestHelper helper) {
+        String self = "state.self_triggered";
+        AbilitySettings settings = AbilitySettings.of(GameplayTagContainer.parse(SWING_TAG), null,
+                        GameplayTagContainer.parse(self), null, null, "", "")
+                .withTriggers(java.util.List.of(AbilityTrigger.onTagAdded(self)))
+                .withNet(PER_ACTOR.net().withRetriggerInstancedAbility(true));
+        Fixture f = fixtureWith(helper, abilityGraph(0f, false), settings);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        assertTrue(helper, "it starts", f.system.tryActivateAbility(handle));
+        assertEq(helper, "⭐ nothing ended — the run being set up was not ended under itself", 0f, ends(f), EPS);
+        assertEq(helper, "one run", 1, f.system.ability(handle).activeCount());
+        assertEq(helper, "its graph ran once", 19f, health(f), EPS);
+        assertEq(helper, "and the tag is held once", 1, f.system.tagCount(GameplayTag.of(self)));
+        helper.succeed();
+    }
+
+    /** <b>The instancing policy is saved</b>, by name; one left at the default writes nothing. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theInstancingPolicyIsSaved(GameTestHelper helper) {
+        CompoundTag written = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(PER_ACTOR);
+        AbilitySettings back = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(written);
+        assertTrue(helper, "⭐ it came back", back.net().instancedPerActor() && back.equals(PER_ACTOR));
+        assertEq(helper, "by name", "INSTANCED_PER_ACTOR", written.getCompound("net").getString("instancing"));
+        CompoundTag bare = com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.writeSettings(AbilitySettings.NONE);
+        assertTrue(helper, "the default writes nothing", !bare.contains("net"));
+        assertTrue(helper, "and reads back as Unreal's default, Per Execution",
+                com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(bare).net().instancingPolicy()
+                        == com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION);
+        helper.succeed();
+    }
+
+    /** And the switch on a Per Execution ability changes nothing: the second press runs beside the first. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPerExecutionAbilityDoesNotReadTheRetriggerSwitch(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, abilityGraph(0f, false), AbilitySettings.NONE.withNet(
+                com.lowdragmc.entitystudio.core.ability.AbilityNetSettings.DEFAULT.withRetriggerInstancedAbility(true)));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+
+        f.system.tryActivateAbility(handle);
+        f.system.tryActivateAbility(handle);
+        assertEq(helper, "nothing ended", 0f, ends(f), EPS);
+        assertEq(helper, "two run", 2, f.system.ability(handle).activeCount());
         helper.succeed();
     }
 
@@ -989,10 +1789,10 @@ public class AbilityGameTest {
      * ⚠️⚠️ <b>Cancel is about the past, block is about the future</b>, and an ability usually wants
      * both: it interrupts what is already running and stops it restarting while it runs.
      *
-     * <p>⚠️ The cancel set is applied <b>before</b> the new ability counts as running — otherwise a
-     * set that matches its own asset tags cancels the ability that is starting
-     * ({@code GameplayAbility.cpp:1001}). The second assertion is that one: the interrupter names
-     * {@code ability.swing}, which is its own tag too, and it survives.
+     * <p>⚠️ The cancel set spares the run that is starting — Unreal passes it as {@code RequestingAbility}
+     * ({@code GameplayAbility.cpp:999}) — otherwise a set that matches its own asset tags cancels the ability that is
+     * starting. The second assertion is that one: the interrupter names {@code ability.swing}, which is its own tag
+     * too, and it survives.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1470,6 +2270,159 @@ public class AbilityGameTest {
         NodeModel end = addFunction(model, AbilityActivation.class, "endAbility",new Vector2f(600, 0));
         wire(model, mark, "next", end, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <pre>
+     *   [Activate] → Sequence ─1→ Wait Gameplay Event(tag) ─Event Received→ Apply Effect(eventMark)
+     *                         └2→ Wait Gameplay Event(tag) ─Event Received→ endAndRestart
+     * </pre>
+     */
+    private static CompoundTag twoWaitsGraph() {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel both = addNode(model, com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode.class,
+                new Vector2f(200, 0));
+        wire(model, activate, "next", both, "in");
+        NodeModel first = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, -120));
+        setInputConstant(first, "eventTag", EVENT_TAG);
+        wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(1), first, "trigger");
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(600, -120));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, first, "eventReceived", mark, "trigger");
+        NodeModel second = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, 120));
+        setInputConstant(second, "eventTag", EVENT_TAG);
+        wire(model, both, com.lowdragmc.kilagraph.graph.core.PortIds.out(2), second, "trigger");
+        NodeModel restart = addFunction(model, Probes.class, "endAndRestart", new Vector2f(600, 120));
+        wire(model, second, "eventReceived", restart, MemberNodes.TRIGGER);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⚠️⚠️ <b>A task let go of runs nothing of its chain, even when a broadcast under way as it went still calls it</b> —
+     * the second wait is told first, the last added first as Unreal's broadcast goes, and its chain ends the run and
+     * starts it again; the first wait, swept with the first run, is still in the event's list as it was when the event
+     * began, and its chain would have run in the second run. Unreal unbinds a task's delegates as it ends, and a
+     * broadcast skips what was unbound.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTaskLetGoOfRunsNothingOfItsChain(GameTestHelper helper) {
+        Fixture f = fixtureWith(helper, twoWaitsGraph(), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs, waiting twice", f.system.tryActivateAbility(handle));
+        var first = f.system.primaryInstance(handle);
+        f.system.handleGameplayEvent(GameplayEventData.of(GameplayTag.of(EVENT_TAG), null, null, 1f));
+        assertTrue(helper, "the second wait's chain started it again", f.system.ability(handle).isActive()
+                && !first.hasEnded());
+        assertEq(helper, "⭐ the first wait, let go of with the first run, ran nothing", 0f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /** The delegate {@link #PULSE} is raised on, one for each body — broadcast from outside any run. */
+    private static final java.util.Map<AbilitySystemComponent, com.lowdragmc.entitystudio.core.util.MulticastDelegate<Object>>
+            PULSE_ON = new java.util.WeakHashMap<>();
+
+    /** An event on a delegate of the test's own, heard on the body's ability system. Its text is Tag Changed's. */
+    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> PULSE =
+            com.lowdragmc.entitystudio.runtime.event.ESEvent
+                    .builder("estest:ability_pulse", AbilitySystemComponent.ON_TAG_CHANGED.label(),
+                            AbilitySystemComponent.class, Object.class)
+                    .docs(AbilitySystemComponent.ON_TAG_CHANGED.docs())
+                    .category(AbilitySystemComponent.ON_TAG_CHANGED.category())
+                    .providedBy(AbilitySystemComponent.ON_TAG_CHANGED.providedBy())
+                    .delegate(system -> PULSE_ON.computeIfAbsent(system,
+                            s -> new com.lowdragmc.entitystudio.core.util.MulticastDelegate<>()))
+                    .locator(AbilitySystemComponent.ON_TAG_CHANGED.locator())
+                    .build();
+
+    /**
+     * <pre>
+     *   [Activate] → Bind Event(Pulse) ─Then→ Bind Event(Pulse)
+     *                  └On Fired→ endAndRestart      └On Fired→ Apply Effect(event mark)
+     * </pre>
+     * The one that restarts is bound first: a delegate tells the first added first.
+     */
+    private static CompoundTag twoBindingsGraph() {
+        return twoBindingsGraph(false);
+    }
+
+    /** The same, the first binding's On Fired unbinding every binding to the event before it ends and restarts. */
+    private static CompoundTag twoBindingsGraph(boolean unbindFirst) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel restarts = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(240, 0));
+        setOption(restarts, EsDelegateNodes.EVENT_OPTION, PULSE.id());
+        wire(model, activate, "next", restarts, "trigger");
+        NodeModel marks = addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(480, 0));
+        setOption(marks, EsDelegateNodes.EVENT_OPTION, PULSE.id());
+        wire(model, restarts, "next", marks, "trigger");
+        NodeModel restart = addFunction(model, Probes.class, "endAndRestart", new Vector2f(720, 200));
+        if (unbindFirst) {
+            NodeModel unbindAll = addFunction(model, com.lowdragmc.entitystudio.runtime.script.BoundEvents.class,
+                    "unbindAllEvents", new Vector2f(480, 200));
+            setInputConstant(unbindAll, "event", PULSE.id());
+            wire(model, restarts, EsDelegateNodes.ON_FIRED, unbindAll, MemberNodes.TRIGGER);
+            wire(model, unbindAll, MemberNodes.NEXT, restart, MemberNodes.TRIGGER);
+        } else {
+            wire(model, restarts, EsDelegateNodes.ON_FIRED, restart, MemberNodes.TRIGGER);
+        }
+        NodeModel mark = addApplyEffectToSelf(model, new Vector2f(720, 200));
+        setInputConstant(mark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, marks, EsDelegateNodes.ON_FIRED, mark, "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⚠️⚠️ <b>A Bind Event let go of with its run runs nothing of its On Fired, even when a broadcast under way as it went
+     * still calls it</b> — as a task does ({@link #aTaskLetGoOfRunsNothingOfItsChain}): the first binding's On Fired ends
+     * the run and starts it again; the second, swept with the first run, is still in the delegate's list as it was when
+     * the broadcast began, and its On Fired would have run in the second run. A run's end is not an Unbind Event: what it
+     * let go of runs nothing, as Unreal's ended task is garbage ({@code GameplayTask.cpp:220}).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBindingLetGoOfWithItsRunRunsNothingOfItsOnFired(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(PULSE);
+        Fixture f = fixtureWith(helper, twoBindingsGraph(), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs, bound twice", f.system.tryActivateAbility(handle));
+        var first = f.system.primaryInstance(handle);
+        var pulse = PULSE_ON.get(f.system);
+        assertTrue(helper, "both bound", pulse != null && pulse.size() == 2);
+        pulse.broadcast("pulse");
+        assertTrue(helper, "the first binding's On Fired started it again", f.system.ability(handle).isActive()
+                && !first.hasEnded());
+        assertEq(helper, "⭐ the second, let go of with the first run, ran nothing", 0f, resumes(f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>The same when the run unbound it cleanly first</b> — the first binding's On Fired unbinds every binding to
+     * the event, then ends the run and starts it again: the second, unbound cleanly and so still told a broadcast under
+     * way within its run, is the first run's, and runs nothing in the second. (Unreal's Bind Event goes with the instance,
+     * which for a Per Actor ability outlives the run — ours goes with the run: doc 33 §35.26.)
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBindingUnboundAndLetGoOfWithItsRunRunsNothingOfItsOnFired(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(PULSE);
+        Fixture f = fixtureWith(helper, twoBindingsGraph(true), PER_ACTOR);
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it runs, bound twice", f.system.tryActivateAbility(handle));
+        var first = f.system.primaryInstance(handle);
+        var pulse = PULSE_ON.get(f.system);
+        assertTrue(helper, "both bound", pulse != null && pulse.size() == 2);
+        pulse.broadcast("pulse");
+        assertTrue(helper, "the first binding's On Fired started it again", f.system.ability(handle).isActive()
+                && !first.hasEnded());
+        assertEq(helper, "⭐ the second, unbound and then let go of with the first run, ran nothing", 0f, resumes(f), EPS);
+        helper.succeed();
     }
 
     /** {@code On Activate → Wait Gameplay Event(tag) → Apply Effect(event mark)}. */

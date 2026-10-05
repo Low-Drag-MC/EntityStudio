@@ -70,21 +70,19 @@ public final class EffectComponents {
 
         @Override
         public void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {
+            if (inhibited) {
+                target.removeTags(tags);   // together, as they come off (GameplayEffect.cpp:4971)
+                return;
+            }
             for (GameplayTag tag : tags) {
-                if (inhibited) {
-                    target.removeTag(tag, 1);
-                } else {
-                    target.addTag(tag, 1);
-                }
+                target.addTag(tag, 1);   // a tag at a time, as they go on (:4663)
             }
         }
 
         @Override
         public void onRemoved(EffectTarget target, ActiveEffect active) {
             if (!active.isInhibited()) {
-                for (GameplayTag tag : tags) {
-                    target.removeTag(tag, 1);
-                }
+                target.removeTags(tags);
             }
         }
     }

@@ -104,7 +104,10 @@ public final class EsAbilityGraphNodes {
     public static class OnEnd extends AnnotatedNode {
         @ExecOutputPort
         public ExecutionFlow next;
-        /** True when something took it away rather than the ability finishing of its own accord. */
+        /**
+         * True when it was cancelled — interrupted, cancelled by another ability or an effect, by its own Cancel
+         * Ability — rather than ended. One taken away by a revoke while it runs is ended, as Unreal ends it.
+         */
         @OutputPort
         public boolean wasCancelled;
 
@@ -141,9 +144,11 @@ public final class EsAbilityGraphNodes {
      * ({@code GameplayAbility.h:530}): asked before an event starts this ability, with the event, and answered by a
      * {@link ReturnNode}. A graph without this entry responds to every event its triggers name.
      *
-     * <p>⚠️ An answer, not a run: it is asked of an activation that has not started, so nothing here should
-     * commit, wait or end it — Unreal's "has no side effects". And a flow that reaches no {@code Return Node}
-     * refuses, as Unreal's override returns its result's default.
+     * <p>⚠️ An answer, not a run: it is asked before any run begins, and before the ability's tags, cost and cooldown
+     * are looked at — of the instance a Per Actor grant keeps, which may be running, or of the one a Per Execution
+     * grant is asked things on, as Unreal asks its {@code AbilitySource} ({@code AbilitySystemComponent_Abilities.cpp:1796-1829})
+     * — so nothing here should commit, wait or end anything: Unreal's "has no side effects". And a flow that reaches no
+     * {@code Return Node}, or breaks, refuses, as Unreal's override returns its result's default.
      */
     @NodeAttribute(name = "es_ability_should_respond_to_event", group = GROUP, graphTypes = EsAbilityGraph.class)
     public static class ShouldRespondToEvent extends AnnotatedNode {

@@ -271,7 +271,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         AbilitySystemComponent system = run.system();
         system.addSpawnedTargetActor(actor);
         actor.startTargeting(run);
-        if (actor.shouldProduceTargetData()) {
+        if (actor.producesTargetData()) {
             if (confirmationType == ConfirmationType.INSTANT) {
                 actor.confirmTargeting();
             } else if (confirmationType == ConfirmationType.USER_CONFIRMED) {
@@ -310,8 +310,8 @@ public final class WaitTargetDataTask implements AbilityTask {
         run.system().consumeClientReplicatedTargetData(run.spec().handle(), run.activationKey());
         GameplayAbilityTargetActor actor = targetActor;
         boolean last = confirmationType != ConfirmationType.CUSTOM_MULTI;
-        // ⚠️ refused under CustomMulti, it is a cancel that does not end the wait — Unreal's
-        handOn(actor != null && !actor.onReplicatedTargetDataReceived(data) ? cancelled : validData, data);
+        // ⚠️ refused under CustomMulti, it is a cancel that does not end the wait — Unreal's; a check that throws refuses
+        handOn(actor != null && !actor.acceptsReplicatedTargetData(data, run) ? cancelled : validData, data);
         if (last) {
             endTask();
         }
@@ -379,13 +379,14 @@ public final class WaitTargetDataTask implements AbilityTask {
     }
 
     /**
-     * Unreal's {@code ExternalConfirm} ({@code AbilityTask_WaitTargetData.cpp}): the ability confirms it
-     * ({@code Confirm Task By Instance Name}) — the actor hands back its data without being asked whether it may.
+     * Unreal's {@code ExternalConfirm} ({@code AbilityTask_WaitTargetData.cpp:336-346}): the ability confirms it
+     * ({@code Confirm Task By Instance Name}) — the actor makes its data without this asking whether it may. The base
+     * actor asks itself ({@code GameplayAbilityTargetActor.cpp:77}); a trace or a radius does not, as Unreal's do not.
      */
     @Override
     public void externalConfirm() {
         GameplayAbilityTargetActor actor = targetActor;
-        if (actor != null && actor.shouldProduceTargetData()) {
+        if (actor != null && actor.producesTargetData()) {
             actor.confirmTargetingAndContinue();
         }
     }

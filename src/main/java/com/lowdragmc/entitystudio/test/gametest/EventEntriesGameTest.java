@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -50,6 +51,42 @@ public final class EventEntriesGameTest {
 
     private static final String BATCH = "event_entries";
     private static final String SCRIPT_REF = "estest:event_entries";
+    private static final String CLOSING_REF = "estest:event_entries_closing";
+
+    /** What the events below said as they were closed. */
+    private static final List<String> CLOSED = new ArrayList<>();
+
+    /**
+     * Events another mod declares with a subscriber of its own — one whose subscription breaks as it is closed, one
+     * that says it was — heard on the script's own body's ability system. Their text is Tag Changed's, so the check that
+     * every declared event has its text holds with them registered.
+     */
+    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_BREAKS =
+            closingEvent("estest:close_breaks", () -> {
+                throw new UnsubscribeBreaks();
+            });
+    private static final com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> CLOSE_HEARD =
+            closingEvent("estest:close_heard", () -> CLOSED.add("the other closed"));
+
+    private static com.lowdragmc.entitystudio.runtime.event.ESEvent<AbilitySystemComponent, Object> closingEvent(
+            String id, Runnable onClose) {
+        var like = AbilitySystemComponent.ON_TAG_CHANGED;
+        return com.lowdragmc.entitystudio.runtime.event.ESEvent
+                .builder(id, like.label(), AbilitySystemComponent.class, Object.class)
+                .docs(like.docs())
+                .category(like.category())
+                .providedBy(like.providedBy())
+                .subscriber((source, listener) -> onClose::run)
+                .locator(like.locator())
+                .build();
+    }
+
+    /** What {@link #CLOSE_BREAKS} breaks with — a class of this file's own. */
+    private static final class UnsubscribeBreaks extends IllegalStateException {
+        UnsubscribeBreaks() {
+            super("an unsubscribe that breaks");
+        }
+    }
 
     private static NodeModel set(CustomGraphModelImpl model, String var, NodeModel from, String port,
                                  float x, float y) {
@@ -545,5 +582,54 @@ public final class EventEntriesGameTest {
         NodeModel dealt = GraphAuthoring.addEvent(model, com.lowdragmc.entitystudio.runtime.collision.Body.ON_INSTIGATED_ANY_DAMAGE, new Vector2f(0, 0));
         set(model, "dealt", dealt, "amount", 300, 0);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * ⚠️ <b>A script switched off lets go of every event it hears whatever one's unsubscribe throws</b> — said once by
+     * the side and the event, as Bind Event's are, and the rest go on: the other event let go of, and the script's own
+     * going — its tasks — after. One that threw used to leave the rest subscribed and stop the script's going there.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptLetsGoOfEveryEventItHearsWhateverOnesUnsubscribeThrows(GameTestHelper helper) {
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(CLOSE_BREAKS);
+        com.lowdragmc.entitystudio.runtime.event.ESEvents.register(CLOSE_HEARD);
+        CLOSED.clear();
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        // the one that breaks first: what is subscribed is let go of in the graph's order
+        GraphAuthoring.addEvent(model, CLOSE_BREAKS, new Vector2f(0, 0));
+        GraphAuthoring.addEvent(model, CLOSE_HEARD, new Vector2f(0, 200));
+        CompoundTag saved = model.serializeNBT(Platform.getFrozenRegistry());
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        var blueprint = giveBlueprint(pig, clipBlueprint("idle"),
+                clipLibrary(ref -> constX("idle", "spine", 1f, 1f, true), ref -> CLOSING_REF.equals(ref) ? saved : null),
+                root -> {
+                    root.addComponent(new AbilitySystemComponent());
+                    ScriptComponent scripted = new ScriptComponent();
+                    scripted.setScriptRef(CLOSING_REF);
+                    root.addComponent(scripted);
+                });
+        ScriptComponent script = blueprint.owner().getComponent(ScriptComponent.class);
+        for (int i = 0; i < 3; i++) {
+            frameThenTick(pig);
+        }
+        assertTrue(helper, "the script resolved", script.runner() != null);
+        List<String> told = new ArrayList<>();
+        assertTrue(helper, "and holds a task", script.beginTask(() -> told.add("its task let go of")));
+        boolean threw = false;
+        try {
+            script.setEnabled(false);
+        } catch (RuntimeException | Error unexpected) {
+            threw = true;
+        }
+        assertTrue(helper, "⭐ nothing came out of its switching off", !threw);
+        assertEq(helper, "⭐ the other event let go of", List.of("the other closed"), CLOSED);
+        assertEq(helper, "⭐ and the script's going went on", List.of("its task let go of"), told);
+        assertTrue(helper, "the throw said by the side and the event", com.lowdragmc.entitystudio.core.util.WarnOnce
+                .saidAny("script-event-close-threw-server-" + CLOSE_BREAKS.id() + "#" + UnsubscribeBreaks.class.getName()));
+        pig.discard();
+        helper.succeed();
     }
 }

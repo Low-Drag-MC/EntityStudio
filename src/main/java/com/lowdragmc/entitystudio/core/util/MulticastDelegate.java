@@ -15,7 +15,9 @@ import java.util.function.Consumer;
  * itself off, a handler that only wants the first call — changes the list for the <b>next</b>
  * broadcast, never the one in progress: the array is replaced, not edited.
  *
- * <p>⚠️ One listener throwing does not stop the others hearing it.
+ * <p>⚠️ One listener throwing does not stop the others hearing it — an exception, or a {@link LinkageError}: a
+ * listener reaching a class that is not there (an optional mod missing) is that listener broken and nothing else. Any
+ * other {@code Error} goes on out.
  *
  * <p>⚠️ Each {@link #add} is its own slot, so one listener added twice is two subscriptions, and
  * closing one of them — however many times — never takes out the other.
@@ -70,7 +72,7 @@ public final class MulticastDelegate<T> {
         for (Slot slot : told) {
             try {
                 ((Consumer<T>) slot.listener()).accept(event);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 LOGGER.error("[es] a listener threw on {}", event, e);
             }
         }

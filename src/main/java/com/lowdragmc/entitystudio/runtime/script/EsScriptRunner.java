@@ -33,6 +33,19 @@ public final class EsScriptRunner {
     private boolean failed;
 
     /**
+     * What a node that throws is said under when it loses only the flow it was in, rather than retiring the runner —
+     * null for a runner that retires; see {@link #keepFailuresInTheirFlow}.
+     */
+    @Nullable
+    private String failuresSaidAs;
+    /** Which definition of it that is — a failure is said once for each. */
+    @Nullable
+    private Object failuresSaidFor;
+    /** And on which copy — a failure is said once on each. */
+    @Nullable
+    private String failuresSaidOn;
+
+    /**
      * Whether a run is in progress, and the runs asked for while it was.
      *
      * <p>⚠️ <b>The executor is not re-entrant</b>, and a run can ask for another on the same runner:
@@ -91,9 +104,14 @@ public final class EsScriptRunner {
             EsScriptGraph graph = factory.get();
             graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
             return new EsScriptRunner(graph);
-        } catch (Exception e) {
-            EntityStudio.LOGGER.warn("[es] a prefab script failed to load; the component that "
-                    + "carries it will contribute nothing", e);
+        } catch (Exception | LinkageError e) {
+            // once for this saved graph and the place it broke: what carries it may ask again — an ability's grant
+            // asks at each start — and a node class that is not there is not there the next time either
+            StackTraceElement[] at = e.getStackTrace();
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-load-threw-"
+                            + Integer.toHexString(System.identityHashCode(graphTag)) + "#" + e.getClass().getName() + "@"
+                            + (at.length == 0 ? "?" : at[0].toString()), e,
+                    "a script graph failed to load; what carries it does nothing with it");
             return null;
         }
     }
@@ -115,17 +133,23 @@ public final class EsScriptRunner {
      *                are live this moment
      */
     public void execute(ScriptContext context, List<NodeModel> entries) {
+        executeFlow(context, entries);
+    }
+
+    /** @return whether the entries' own flow threw — false when it was queued behind a run under way */
+    private boolean executeFlow(ScriptContext context, List<NodeModel> entries) {
         if (failed || entries.isEmpty()) {
-            return;
+            return false;
         }
         if (running) {
             // copied: callers reuse their entry list between runs
             deferred.add(new Object[]{context, List.copyOf(entries)});
-            return;
+            return false;
         }
         running = true;
+        boolean threw;
         try {
-            run(context, entries);
+            threw = run(context, entries);
             Object[] next;
             while (!failed && (next = deferred.poll()) != null) {
                 @SuppressWarnings("unchecked")
@@ -137,6 +161,7 @@ public final class EsScriptRunner {
             deferred.clear();
             settleExecOutputs();
         }
+        return threw;
     }
 
     /**
@@ -149,14 +174,18 @@ public final class EsScriptRunner {
      * queued behind it: no {@code clearCache} — what the outer run published stays readable to the inner, as one
      * ubergraph frame is — and the outer run's context bound again afterwards, so the nodes after the call go on
      * answering for their own run. KilaGraph starts a session of its own for a flow entered from inside another.
+     *
+     * <p>Whether its context is still wanted is the caller's to know: it asks this of something going on right now. A
+     * run queued instead is asked again as its turn comes ({@link ScriptContext#whileLive}).
+     *
+     * @return whether that flow threw
      */
-    public void executeNow(ScriptContext context, List<NodeModel> entries) {
+    public boolean executeNow(ScriptContext context, List<NodeModel> entries) {
         if (!running) {
-            execute(context, entries);
-            return;
+            return executeFlow(context, entries);
         }
         if (failed || entries.isEmpty()) {
-            return;
+            return false;
         }
         ScriptContext outer = environment.context();
         Runnable closeScope = context.openScope();
@@ -165,13 +194,59 @@ public final class EsScriptRunner {
             for (int i = 0; i < entries.size(); i++) {
                 executor.executeFrom(entries.get(i));
             }
-        } catch (Exception e) {
-            failed = true;
-            EntityStudio.LOGGER.warn("[es] a prefab script threw; it is disabled for this host", e);
+            return false;
+        } catch (Exception | LinkageError e) {
+            threw(e);
+            return true;
         } finally {
             environment.bind(outer);
             closeScope.run();
         }
+    }
+
+    /**
+     * <b>A node that throws loses only the flow it was in</b> — for a host whose graph lives as long as something that
+     * goes on running entries on it: an ability's instance, whose On End, waits and next runs still run after one of
+     * its flows broke. Said once, with its stack, for each kind of failure and place it threw from — the source line,
+     * not the graph's node: two broken nodes of one kind are one place — and for each definition of the ability, however
+     * many instances of it run: saved again, it is a new definition, and what still throws is said again.
+     *
+     * <p>⚠️ Still not Unreal's: its Blueprint VM goes on past a runtime error — an Accessed None reads a default, is
+     * logged, and the same flow carries on — and halts a flow only for an abort ({@code ScriptCore.cpp:225-274}). A
+     * KilaGraph node that throws cannot be gone past, so here the flow ends where it broke: a broken node early in
+     * {@code On Activate} leaves the ability running, where Unreal's would likely still reach its {@code End Ability}.
+     *
+     * <p>⚠️ Not for a character's script, ticked twenty times a second, whose one complaint and retirement are the
+     * point: a graph that throws there does it on every pull.
+     *
+     * @param sayAs      what its failures are said under — the ability's id
+     * @param definition which definition of it this is — the ability's, kept as long as that is not saved again
+     * @param side       which copy it runs on — a world played alone runs the server's and the client's in one game, and
+     *                   the one that threw first would keep the other's quiet
+     */
+    public void keepFailuresInTheirFlow(String sayAs, Object definition, String side) {
+        failuresSaidAs = sayAs;
+        failuresSaidFor = definition;
+        failuresSaidOn = side;
+    }
+
+    /**
+     * ⚠️ What a flow throws, kept: an exception, or a {@link LinkageError} — a node reaching a class that is not there
+     * (an optional mod missing) is that node broken and nothing else, as a member's call keeps it ({@code MemberCall}).
+     * Any other {@code Error} goes on out.
+     */
+    private void threw(Throwable e) {
+        if (failuresSaidAs == null) {
+            failed = true;
+            EntityStudio.LOGGER.warn("[es] a prefab script threw; it is disabled for this host", e);
+            return;
+        }
+        StackTraceElement[] at = e.getStackTrace();
+        String place = e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString());
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("graph-flow-threw-" + failuresSaidOn + "-" + failuresSaidAs + "#"
+                        + Integer.toHexString(System.identityHashCode(failuresSaidFor)) + "-" + place, e,
+                "the graph of '{}' threw; the flow it was in stopped, and the ability goes on — said once for this place",
+                failuresSaidAs);
     }
 
     /**
@@ -210,7 +285,12 @@ public final class EsScriptRunner {
         }
     }
 
-    private void run(ScriptContext context, List<NodeModel> entries) {
+    /** @return whether it threw */
+    private boolean run(ScriptContext context, List<NodeModel> entries) {
+        // a run queued behind another may no longer be wanted by the time its turn comes (ScriptContext.whileLive)
+        if (!context.isLive()) {
+            return false;
+        }
         Runnable closeScope = context.openScope();
         environment.bind(context);
         try {
@@ -220,9 +300,10 @@ public final class EsScriptRunner {
             for (int i = 0; i < entries.size(); i++) {
                 executor.executeFrom(entries.get(i));
             }
-        } catch (Exception e) {
-            failed = true;
-            EntityStudio.LOGGER.warn("[es] a prefab script threw; it is disabled for this host", e);
+            return false;
+        } catch (Exception | LinkageError e) {
+            threw(e);
+            return true;
         } finally {
             // ⚠️ Unbound afterwards, always. The host is the thing a script is allowed to write to,
             // and leaving it bound would let the editor's pin-preview evaluation — which runs the

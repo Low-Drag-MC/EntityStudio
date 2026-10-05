@@ -42,10 +42,13 @@ public final class GameplayAbilities {
     /**
      * Registers one, replacing any earlier registration of the same name.
      *
-     * @param factory ⚠️ a <b>factory</b>, not an instance: one object per activation, like Unreal's
-     *                {@code InstancedPerActor} default, so an ability may keep per-cast state in
-     *                fields. A stateless one can return the same object every time and nothing here
-     *                will mind.
+     * @param factory ⚠️ a <b>factory</b>, not an instance, called as the ability's instancing policy says: once per
+     *                activation for {@code InstancedPerExecution} (Unreal's default), so an ability may keep
+     *                per-cast state in fields — and once more per grant, as it is given, for the object it is told it
+     *                was given and taken away and asked whether to respond to an event on (Unreal's class default
+     *                object), on the server and on the owner's client; once per grant for {@code InstancedPerActor},
+     *                so its fields are kept between activations. A stateless one can return the same object every time
+     *                and nothing here will mind.
      * @return the definition, so that a caller granting it directly does not have to look it up
      */
     public static AbilityDef define(String id, AbilitySettings settings,
@@ -76,11 +79,24 @@ public final class GameplayAbilities {
         return registered == null ? null : registered.def();
     }
 
-    /** A fresh instance for one activation, or null when nothing is registered under that name. */
+    /**
+     * A fresh instance — for one activation or one grant, as the policy says — or null when nothing is registered.
+     *
+     * <p>⚠️ A factory registered under the name that makes nothing throws, as one that breaks does: the name is the
+     * mod's, and null used to fall through to an asset of that name — the take-over the registry comes first to rule
+     * out — or to "nothing to run", and an instance its next making did give was then one never told it was given.
+     */
     @Nullable
     public static GameplayAbility create(String id) {
         Registered registered = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
-        return registered == null ? null : registered.factory().get();
+        if (registered == null) {
+            return null;
+        }
+        GameplayAbility made = registered.factory().get();
+        if (made == null) {
+            throw new IllegalStateException("the factory registered for the ability '" + id + "' made nothing");
+        }
+        return made;
     }
 
     /** Every registered name, for a picker and for the debugger's reading. */

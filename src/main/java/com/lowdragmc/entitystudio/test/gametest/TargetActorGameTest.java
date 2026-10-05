@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.Confi
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
@@ -72,6 +73,18 @@ public final class TargetActorGameTest {
     // the test's own classes, each a Blueprint subclass of a shipped one as far as the wait can tell
     private static final ResourceLocation GATE = ResourceLocation.fromNamespaceAndPath("estest", "gate_target_actor");
     private static final ResourceLocation REFUSER = ResourceLocation.fromNamespaceAndPath("estest", "refuser_target_actor");
+    private static final ResourceLocation AIM_CHECKER = ResourceLocation.fromNamespaceAndPath("estest", "aim_checker_target_actor");
+    /** An actor whose end of play breaks, and a gate beside a component that breaks as it is switched off. */
+    private static final ResourceLocation END_PLAY_BREAKS = ResourceLocation.fromNamespaceAndPath("estest", "end_play_breaks_target_actor");
+    private static final ResourceLocation BREAKS_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "breaks_beside_target_actor");
+    /** One whose making of the data breaks beside a component that breaks as it goes, and one whose tick breaks. */
+    private static final ResourceLocation MAKES_NOTHING_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "makes_nothing_beside_target_actor");
+    private static final ResourceLocation TICK_BREAKS = ResourceLocation.fromNamespaceAndPath("estest", "tick_breaks_target_actor");
+    /** One whose making of the data ends in an Error beside a component that breaks as it goes; one whose check breaks. */
+    private static final ResourceLocation ERRORS_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "errors_beside_target_actor");
+    private static final ResourceLocation PRODUCES_BREAKS = ResourceLocation.fromNamespaceAndPath("estest", "produces_breaks_target_actor");
+    /** One whose making of the data throws a checked one sneakily beside a component that breaks as it goes. */
+    private static final ResourceLocation SNEAKS_BESIDE = ResourceLocation.fromNamespaceAndPath("estest", "sneaks_beside_target_actor");
     private static final ResourceLocation PROBE = ResourceLocation.fromNamespaceAndPath("estest", "probe_target_actor");
     /** A ground trace that does its work on the server — a class default, as Unreal's flag is. */
     private static final ResourceLocation SERVER_GROUND_TRACE =
@@ -120,10 +133,15 @@ public final class TargetActorGameTest {
         }
     }
 
-    /** Confirmable only while {@link #allowed} — what a ground trace aimed nowhere good is, without the ground. */
+    /**
+     * Confirmable only while {@link #allowed} — what a ground trace aimed nowhere good is, without the ground; and while
+     * {@link #breaks} gives something, the check throws it (a mod's check that breaks).
+     */
     private static final class Gate extends GameplayAbilityTargetActor {
         static final String TYPE = "estest_gate_target_actor";
         boolean allowed;
+        @Nullable
+        java.util.function.Supplier<? extends RuntimeException> breaks;
 
         Gate() {
             shouldProduceTargetDataOnServer = true;
@@ -136,7 +154,31 @@ public final class TargetActorGameTest {
 
         @Override
         public boolean isConfirmTargetingAllowed() {
+            if (breaks != null) {
+                throw breaks.get();
+            }
             return allowed;
+        }
+    }
+
+    /** Throws as it is offered what a client sends — a mod's check of the aim that breaks. */
+    private static final class AimChecker extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_aim_checker_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public boolean onReplicatedTargetDataReceived(TargetDataHandle data) {
+            throw new AimCheckBroke();
+        }
+    }
+
+    private static final class AimCheckBroke extends IllegalStateException {
+        AimCheckBroke() {
+            super("a check of a player's aim that breaks");
         }
     }
 
@@ -170,9 +212,45 @@ public final class TargetActorGameTest {
         // registered does not survive the copy. Registering an id twice keeps the first, so every test may ask.
         ESComponents.register(Gate.TYPE, Gate::new);
         ESComponents.register(Refuser.TYPE, Refuser::new);
+        ESComponents.register(AimChecker.TYPE, AimChecker::new);
         ESComponents.register(Probe.TYPE, Probe::new);
         BuiltInPrefabs.register(GATE, () -> classOf(new Gate()));
         BuiltInPrefabs.register(REFUSER, () -> classOf(new Refuser()));
+        BuiltInPrefabs.register(AIM_CHECKER, () -> classOf(new AimChecker()));
+        ESComponents.register(EndPlayBreaks.TYPE, EndPlayBreaks::new);
+        ESComponents.register(BreaksAsItGoes.TYPE, BreaksAsItGoes::new);
+        BuiltInPrefabs.register(END_PLAY_BREAKS, () -> classOf(new EndPlayBreaks()));
+        BuiltInPrefabs.register(BREAKS_BESIDE, () -> {
+            ESObject root = new ESObject("Target Actor");
+            root.addComponent(new BreaksAsItGoes());   // walked before the actor as the tree goes
+            root.addComponent(new Gate());
+            return root;
+        });
+        ESComponents.register(MakesNothing.TYPE, MakesNothing::new);
+        ESComponents.register(TickBreaks.TYPE, TickBreaks::new);
+        BuiltInPrefabs.register(MAKES_NOTHING_BESIDE, () -> {
+            ESObject root = new ESObject("Target Actor");
+            root.addComponent(new BreaksAsItGoes());
+            root.addComponent(new MakesNothing());
+            return root;
+        });
+        BuiltInPrefabs.register(TICK_BREAKS, () -> classOf(new TickBreaks()));
+        ESComponents.register(ErrorsAsItMakes.TYPE, ErrorsAsItMakes::new);
+        ESComponents.register(ProducesBreaks.TYPE, ProducesBreaks::new);
+        BuiltInPrefabs.register(ERRORS_BESIDE, () -> {
+            ESObject root = new ESObject("Target Actor");
+            root.addComponent(new BreaksAsItGoes());
+            root.addComponent(new ErrorsAsItMakes());
+            return root;
+        });
+        BuiltInPrefabs.register(PRODUCES_BREAKS, () -> classOf(new ProducesBreaks()));
+        ESComponents.register(SneaksAsItMakes.TYPE, SneaksAsItMakes::new);
+        BuiltInPrefabs.register(SNEAKS_BESIDE, () -> {
+            ESObject root = new ESObject("Target Actor");
+            root.addComponent(new BreaksAsItGoes());
+            root.addComponent(new SneaksAsItMakes());
+            return root;
+        });
         BuiltInPrefabs.register(PROBE, () -> {
             Probe probe = new Probe();
             probe.setShouldProduceTargetDataOnServer(true);
@@ -442,6 +520,74 @@ public final class TargetActorGameTest {
         helper.succeed();
     }
 
+    /**
+     * ⚠️ <b>An actor whose check of the aim throws turns the aim into a cancel</b> — taken as a refusal and said once, by
+     * the ability whose wait asked: the wait ends on it, where the throw used to leave it sitting until its run ended.
+     * (By the wait's ability, not the actor's: an aim that came first is offered before the actor starts targeting for
+     * it, as Unreal's {@code RegisterTargetDataCallbacks} comes before {@code FinalizeTargetActor}.)
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER)
+    @PrefixGameTestTemplate(false)
+    public static void anActorWhoseCheckOfTheAimThrowsTurnsItIntoACancel(GameTestHelper helper) {
+        register();
+        Fixture f = driven(helper);
+        try {
+            PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), AIM_CHECKER, f.body().position(),
+                    new Quaternionf(), null);
+            AimChecker checker = spawned.root().getComponent(AimChecker.class);
+            given = checker;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            PredictionKey key = clientKey(2_600);
+            f.system().serverTryActivateAbility(f.handle(), false, key, null);
+            TargetDataHandle data = TargetDataHandle.fromActors(List.of(f.body()), false);
+            f.system().serverSetReplicatedTargetData(f.handle(), key, data, GameplayTag.NONE, clientKey(2_601));
+            f.run().callCustomScriptEvent("aim", null);
+            assertEq(helper, "⭐ the aim is a cancel", List.of(data), CANCELLED);
+            assertTrue(helper, "not an answer, and the actor taken down", VALID.isEmpty() && checker.isDestroyed());
+            assertTrue(helper, "said by the side and the wait's ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    "target-actor-threw-server-" + AIMER + "-check of a player's aim#" + AimCheckBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A listener of an actor that is up for an ability is said by that ability</b> — its answer still reaches the
+     * wait, the actor still goes, and the throw is said by the side and the ability's name.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aListenerOfAnActorUpForAnAbilityIsSaidByThatAbility(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = GATE;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callCustomScriptEvent("aim", null);
+            Gate gate = (Gate) task.targetActor();
+            gate.onTargetDataReady(data -> {
+                throw new OwnedListenerBroke();
+            });
+            gate.allowed = true;
+            f.system().inputConfirm();
+            assertEq(helper, "⭐ the answer still reached the wait", 1, VALID.size());
+            assertTrue(helper, "and the actor went", gate.isDestroyed());
+            assertTrue(helper, "⭐ said by the side and the ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    "target-actor-listener-threw-server-" + AIMER + "-data#" + OwnedListenerBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    private static final class OwnedListenerBroke extends IllegalStateException {
+        OwnedListenerBroke() {
+            super("a listener of an actor up for an ability that breaks");
+        }
+    }
+
     // ---- a body nobody steers, aiming on the server ---------------------------------------------
 
     /**
@@ -633,6 +779,671 @@ public final class TargetActorGameTest {
                     spot.location().z < sheepAt.z - 0.45 - 0.25 + 1e-3);
         } finally {
             cleanUp(helper, f, inTheWay);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>One of an actor's listeners that throws costs the others nothing, and the actor still goes</b> — its cancel
+     * told to the others, its data handed to the others (past one reaching a class that is not there), and it taken down
+     * either way: a throw used to skip its going and leave it up in the world. A Blueprint's broken handler costs
+     * Unreal's broadcast nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anActorsListenerThatThrowsCostsTheOthersNothingAndItStillGoes(GameTestHelper helper) {
+        java.util.List<String> told = new java.util.ArrayList<>();
+        Gate cancelled = new Gate();
+        cancelled.onCanceled(data -> {
+            throw new CancelListenerBreaks();
+        });
+        cancelled.onCanceled(data -> told.add("cancel heard"));
+        Gate confirmed = new Gate();
+        confirmed.allowed = true;
+        confirmed.onTargetDataReady(data -> {
+            throw new DataListenerBreaks();
+        });
+        confirmed.onTargetDataReady(data -> told.add("data heard"));
+        boolean threw = false;
+        try {
+            cancelled.cancelTargeting();
+            confirmed.confirmTargeting();
+        } catch (RuntimeException | Error unexpected) {
+            threw = true;
+        }
+        assertTrue(helper, "⭐ nothing came out", !threw);
+        assertEq(helper, "⭐ the others were told", java.util.List.of("cancel heard", "data heard"), told);
+        assertTrue(helper, "⭐ and both went away", cancelled.isDestroyed() && confirmed.isDestroyed());
+        assertTrue(helper, "each throw said", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "target-actor-listener-threw-server-?-cancel#" + CancelListenerBreaks.class.getName())
+                && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "target-actor-listener-threw-server-?-data#" + DataListenerBreaks.class.getName()));
+        helper.succeed();
+    }
+
+    /** What the listeners of {@link #anActorsListenerThatThrowsCostsTheOthersNothingAndItStillGoes} break with — its own. */
+    private static final class CancelListenerBreaks extends IllegalStateException {
+        CancelListenerBreaks() {
+            super("a cancel listener that breaks");
+        }
+    }
+
+    private static final class DataListenerBreaks extends NoClassDefFoundError {
+        DataListenerBreaks() {
+            super("com/example/missing/Class, reached from a data listener");
+        }
+    }
+
+    /**
+     * ⚠️ <b>An actor's listener taken out by one told before it is not told after</b> — Unreal's broadcast skips what was
+     * unbound while it ran ({@code MulticastDelegateBase.h:299-318}), as the ability system's own lists do.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anActorsListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
+        java.util.List<String> told = new java.util.ArrayList<>();
+        Gate actor = new Gate();
+        Runnable[] second = new Runnable[1];
+        actor.onCanceled(data -> {
+            told.add("first");
+            second[0].run();
+        });
+        second[0] = actor.onCanceled(data -> told.add("second"));
+        actor.cancelTargeting();
+        assertEq(helper, "⭐ the one taken out was not told after", java.util.List.of("first"), told);
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An actor whose own making of the data throws still goes away</b> — the player's confirm list it was bound on
+     * is already emptied, so nothing but a cancel or its ability's end would take it down; it goes, and the throw goes on
+     * to whoever confirmed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anActorWhoseMakingOfTheDataThrowsStillGoes(GameTestHelper helper) {
+        MakesNothing actor = new MakesNothing();
+        boolean threw = false;
+        try {
+            actor.confirmTargeting();
+        } catch (IllegalStateException expected) {
+            threw = true;
+        }
+        assertTrue(helper, "⭐ its throw went on to whoever confirmed, and it went away", threw && actor.isDestroyed());
+        helper.succeed();
+    }
+
+    /** Throws as it makes its data — a trace of a mod's that breaks. */
+    private static final class MakesNothing extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_makes_nothing_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void confirmTargetingAndContinue() {
+            throw new MadeNothing();
+        }
+    }
+
+    /** What {@link MakesNothing} throws — a class of this file's own, as are the ones below. */
+    private static final class MadeNothing extends IllegalStateException {
+        MadeNothing() {
+            super("a trace that breaks as it makes its data");
+        }
+    }
+
+    private static final class CheckBroke extends IllegalStateException {
+        CheckBroke() {
+            super("a confirm check that breaks");
+        }
+    }
+
+    private static final class ByNameCheckBroke extends IllegalStateException {
+        ByNameCheckBroke() {
+            super("a confirm check that breaks as a confirm by name makes the data");
+        }
+    }
+
+    private static final class TargetConfirmCheckBroke extends IllegalStateException {
+        TargetConfirmCheckBroke() {
+            super("a confirm check that breaks as Target Confirm asks it");
+        }
+    }
+
+    /** Throws as it goes away — a mod's own end of play that breaks. */
+    private static final class EndPlayBreaks extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_end_play_breaks_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        protected void onEndPlay() {
+            throw new EndPlayBroke();
+        }
+    }
+
+    private static final class EndPlayBroke extends IllegalStateException {
+        EndPlayBroke() {
+            super("an end of play that breaks");
+        }
+    }
+
+    /** Another mod's component that throws as it is switched off — beside an actor in its prefab, walked first. */
+    private static final class BreaksAsItGoes extends ESComponent {
+        static final String TYPE = "estest_breaks_as_it_goes";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void onDisable() {
+            throw new BesideBroke();
+        }
+    }
+
+    private static final class BesideBroke extends IllegalStateException {
+        BesideBroke() {
+            super("a component beside the actor that breaks as it is switched off");
+        }
+    }
+
+    /** Throws as it ticks — a mod's trace following the aim that breaks — and counts how often it was ticked. */
+    private static final class TickBreaks extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_tick_breaks_target_actor";
+        int ticks;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void tick(float deltaSeconds) {
+            ticks++;
+            throw new TickBroke();
+        }
+    }
+
+    private static final class TickBroke extends IllegalStateException {
+        TickBroke() {
+            super("a tick that breaks");
+        }
+    }
+
+    /** Its making of the data ends in an {@code Error} of its own — not a {@code LinkageError}, so it passes through. */
+    private static final class ErrorsAsItMakes extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_errors_as_it_makes_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void confirmTargetingAndContinue() {
+            throw new TraceErrored();
+        }
+    }
+
+    private static final class TraceErrored extends Error {
+        TraceErrored() {
+            super("a trace that ends in an Error");
+        }
+    }
+
+    /** Its making of the data throws a checked exception sneakily — as Kotlin, or a mod's sneaky throw, can. */
+    private static final class SneaksAsItMakes extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_sneaks_as_it_makes_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void confirmTargetingAndContinue() {
+            throw TargetActorGameTest.<RuntimeException>sneaky(new java.io.IOException("a trace that throws a checked one"));
+        }
+    }
+
+    /** Throws {@code thrown} as whatever the caller says — the compiler's check of checked exceptions sidestepped. */
+    @SuppressWarnings("unchecked")
+    private static <E extends Throwable> E sneaky(Throwable thrown) throws E {
+        throw (E) thrown;
+    }
+
+    /** Throws as the wait asks whether it makes the data — a mod's check that breaks. */
+    private static final class ProducesBreaks extends GameplayAbilityTargetActor {
+        static final String TYPE = "estest_produces_breaks_target_actor";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public boolean shouldProduceTargetData() {
+            throw new ProduceCheckBroke();
+        }
+    }
+
+    private static final class ProduceCheckBroke extends IllegalStateException {
+        ProduceCheckBroke() {
+            super("a check of whether it makes the data that breaks");
+        }
+    }
+
+    /**
+     * ⚠️ <b>A confirm goes whatever its making of the data throws</b> — an {@code Error} goes on out after the actor has
+     * gone, what its going threw kept under it (it used to be dropped); a checked exception thrown sneakily goes on out
+     * too, and the actor still goes: the player's confirm it was bound on is already used up.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aConfirmGoesWhateverItsMakingOfTheDataThrows(GameTestHelper helper) {
+        register();
+        PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), ERRORS_BESIDE,
+                helper.absoluteVec(new Vec3(1, 2, 1)), new Quaternionf(), null);
+        ErrorsAsItMakes errs = spawned.root().getComponent(ErrorsAsItMakes.class);
+        Throwable caught = null;
+        try {
+            errs.confirmTargeting();
+        } catch (Throwable t) {
+            caught = t;
+        }
+        assertTrue(helper, "⭐ the Error went on out, what its going threw under it", caught instanceof TraceErrored
+                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof BesideBroke);
+        assertTrue(helper, "⭐ and it went first", errs.isDestroyed());
+        SneaksAsItMakes sneaks = new SneaksAsItMakes();
+        caught = null;
+        try {
+            sneaks.confirmTargeting();
+        } catch (Throwable t) {
+            caught = t;
+        }
+        assertTrue(helper, "⭐ a checked one thrown sneakily went on out too, and it went",
+                caught instanceof java.io.IOException && sneaks.isDestroyed());
+        PrefabInstance beside = LocalPrefabs.spawn(helper.getLevel(), SNEAKS_BESIDE,
+                helper.absoluteVec(new Vec3(2, 2, 1)), new Quaternionf(), null);
+        SneaksAsItMakes sneaksBeside = beside.root().getComponent(SneaksAsItMakes.class);
+        caught = null;
+        try {
+            sneaksBeside.confirmTargeting();
+        } catch (Throwable t) {
+            caught = t;
+        }
+        assertTrue(helper, "⭐ and what its going threw is kept under the sneaky one", caught instanceof java.io.IOException
+                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof BesideBroke
+                && sneaksBeside.isDestroyed());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A cancel goes whatever what listens for it throws</b> — an {@code Error} out of a listener, which the telling
+     * does not keep, goes on out after the actor has gone: the player's cancel it was bound on is used up.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCancelGoesWhateverWhatListensForItThrows(GameTestHelper helper) {
+        Gate gate = new Gate();
+        gate.onCanceled(data -> {
+            throw new CancelErrored();
+        });
+        Throwable caught = null;
+        try {
+            gate.cancelTargeting();
+        } catch (Throwable t) {
+            caught = t;
+        }
+        assertTrue(helper, "⭐ the Error went on out, and the actor went", caught instanceof CancelErrored
+                && gate.isDestroyed());
+        helper.succeed();
+    }
+
+    private static final class CancelErrored extends Error {
+        CancelErrored() {
+            super("a cancel listener that ends in an Error");
+        }
+    }
+
+    /**
+     * ⚠️ <b>An actor whose check of whether it makes the data throws is taken as one that does not</b> — said once by the
+     * side and the ability; the wait neither confirms it nor binds it, nor does a confirm by name make anything, where the
+     * throw used to come out of the wait's start, cutting its node's flow, and out of the confirm.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anActorWhoseCheckOfWhetherItMakesTheDataThrowsIsANo(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = PRODUCES_BREAKS;
+            confirmation = ConfirmationType.INSTANT;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            boolean threw = false;
+            try {
+                f.run().callCustomScriptEvent("aim", null);
+            } catch (RuntimeException | Error unexpected) {
+                threw = true;
+            }
+            assertTrue(helper, "⭐ nothing came out of the wait's start, and nothing was confirmed", !threw
+                    && VALID.isEmpty() && CANCELLED.isEmpty());
+            threw = false;
+            try {
+                f.run().confirmTaskByInstanceName(TASK_NAME, false);
+            } catch (RuntimeException | Error unexpected) {
+                threw = true;
+            }
+            assertTrue(helper, "⭐ nor out of a confirm by name, which makes nothing either", !threw && VALID.isEmpty());
+            assertTrue(helper, "said by the side and the ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    "target-actor-threw-server-" + AIMER + "-check of whether it makes the data#"
+                            + ProduceCheckBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A confirm whose making of the data throws, and whose going throws too, hands on the first</b> — what its
+     * prefab threw as it went is kept under the trace's throw, not over it: the trace's was what went wrong, and it used
+     * to be lost.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aConfirmWhoseDataAndGoingBothThrowHandsOnTheFirst(GameTestHelper helper) {
+        register();
+        AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
+        PrefabInstance spawned = LocalPrefabs.spawn(helper.getLevel(), MAKES_NOTHING_BESIDE,
+                helper.absoluteVec(new Vec3(1, 2, 1)), new Quaternionf(), null);
+        MakesNothing actor = spawned.root().getComponent(MakesNothing.class);
+        system.addSpawnedTargetActor(actor);
+        Throwable caught = null;
+        try {
+            system.targetConfirm();
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ the trace's throw handed on, its going's under it", caught instanceof MadeNothing
+                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof BesideBroke);
+        assertTrue(helper, "and it went", actor.isDestroyed());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An actor whose tick throws is said once and ticked again</b> — a mod's trace following the aim, as the level
+     * ticks it and as a client's frame does: nothing comes out, and it is said by the side and the ability; it used to
+     * come out of the level's tick every tick.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anActorWhoseTickThrowsIsSaidOnceAndTickedAgain(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = TICK_BREAKS;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callCustomScriptEvent("aim", null);
+            TickBreaks actor = (TickBreaks) task.targetActor();
+            boolean threw = false;
+            try {
+                actor.updateTick(0.05f);
+                actor.updateTick(0.05f);
+                actor.updateFrame(0.05f);   // a client's frame, where a player's aim is followed
+            } catch (RuntimeException | Error unexpected) {
+                threw = true;
+            }
+            assertTrue(helper, "⭐ nothing came out, and it was ticked each time — by the tick and by the frame",
+                    !threw && actor.ticks == 3);
+            assertTrue(helper, "said by the side and the ability", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                    "target-actor-threw-server-" + AIMER + "-tick#" + TickBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An actor up for an ability whose end of play throws still goes, and is said by that ability</b> — placed in
+     * the world, it goes as its prefab does (the tree walked, the actor told it is gone): its own end of play, a mod's,
+     * is said once there, where it used to come out of whatever was taking the actor down — here the wait let go of as
+     * the run ends.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anActorUpForAnAbilityWhoseEndOfPlayThrowsGoesAndIsSaidByIt(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = END_PLAY_BREAKS;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callCustomScriptEvent("aim", null);
+            GameplayAbilityTargetActor actor = task.targetActor();
+            assertTrue(helper, "its actor stands in the world", actor instanceof EndPlayBreaks && actor.owner() != null
+                    && actor.owner().tree() != null && actor.owner().tree().isPlaced());
+            assertTrue(helper, "the run ends", f.system().endAbility(f.handle()));
+            assertTrue(helper, "⭐ the actor went", actor.isDestroyed() && f.system().spawnedTargetActors().isEmpty());
+            assertTrue(helper, "⭐ and its end of play was said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                            "target-actor-threw-server-" + AIMER + "-end of play#" + EndPlayBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An actor goes whatever else its prefab throws as it goes</b> — a component beside it, walked before it, throws
+     * as it is switched off and stops the tree's walk short of the actor; the actor's own end of play runs all the same:
+     * let go of the player's confirm and cancel, off its ability system's list. The tree, marked gone, is never walked
+     * again — the actor used to stay bound for good.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anActorGoesWhateverElseItsPrefabThrowsAsItGoes(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = BREAKS_BESIDE;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callCustomScriptEvent("aim", null);
+            GameplayAbilityTargetActor actor = task.targetActor();
+            assertTrue(helper, "its actor is up and listening", actor instanceof Gate
+                    && f.system().isGenericConfirmBound() && f.system().spawnedTargetActors().contains(actor));
+            assertTrue(helper, "the run ends", f.system().endAbility(f.handle()));
+            assertTrue(helper, "⭐ the actor went, let go of the confirm and off the list", actor.isDestroyed()
+                    && !f.system().isGenericConfirmBound() && !f.system().spawnedTargetActors().contains(actor));
+            assertTrue(helper, "⭐ and what the tree threw went on — said by the run letting its wait go",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                            "ability-let-go-threw-server-" + AIMER + "#" + BesideBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /** Its own confirm throws before it goes, while {@link #breaks} — a subclass's {@code confirmTargeting} that breaks. */
+    private static final class ConfirmBreaksEarly extends GameplayAbilityTargetActor {
+        boolean breaks = true;
+
+        @Override
+        public String type() {
+            return "estest_confirm_breaks_early_target_actor";
+        }
+
+        @Override
+        public void confirmTargeting() {
+            if (breaks) {
+                throw new EarlyConfirmBroke();
+            }
+            super.confirmTargeting();
+        }
+    }
+
+    private static final class EarlyConfirmBroke extends IllegalStateException {
+        EarlyConfirmBroke() {
+            super("a confirm of its own that breaks before it goes");
+        }
+    }
+
+    /** The same for its own cancel. */
+    private static final class CancelBreaksEarly extends GameplayAbilityTargetActor {
+        boolean breaks = true;
+
+        @Override
+        public String type() {
+            return "estest_cancel_breaks_early_target_actor";
+        }
+
+        @Override
+        public void cancelTargeting() {
+            if (breaks) {
+                throw new EarlyCancelBroke();
+            }
+            super.cancelTargeting();
+        }
+    }
+
+    private static final class EarlyCancelBroke extends IllegalStateException {
+        EarlyCancelBroke() {
+            super("a cancel of its own that breaks before it goes");
+        }
+    }
+
+    /**
+     * ⚠️ <b>Target Confirm and Target Cancel reach every actor up whatever one throws</b> — as Unreal walks them all
+     * ({@code AbilitySystemComponent_Abilities.cpp:2984-3021}): the one after a throw is confirmed or cancelled, one whose
+     * own confirm or cancel threw before it went stays listed for what comes next, and the first throw goes to the caller
+     * once all are through, the next under it. What is not its own confirm or cancel is said where it throws and goes no
+     * further: its check of whether it may confirm (a no, as its player's confirm takes it), its going.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void targetConfirmAndCancelReachEveryActorWhateverOneThrows(GameTestHelper helper) {
+        AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
+        MakesNothing breaks = new MakesNothing();
+        Gate checkBreaks = new Gate();
+        checkBreaks.breaks = TargetConfirmCheckBroke::new;
+        ConfirmBreaksEarly early = new ConfirmBreaksEarly();
+        Gate confirms = new Gate();
+        confirms.allowed = true;
+        Gate waits = new Gate();
+        for (GameplayAbilityTargetActor actor : List.of(breaks, checkBreaks, early, confirms, waits)) {
+            system.addSpawnedTargetActor(actor);
+        }
+        Throwable caught = null;
+        try {
+            system.targetConfirm();
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ the first throw was handed on, the next under it", caught instanceof MadeNothing
+                && caught.getSuppressed().length == 1 && caught.getSuppressed()[0] instanceof EarlyConfirmBroke);
+        assertTrue(helper, "⭐ the one after them was confirmed and went", confirms.isDestroyed() && breaks.isDestroyed());
+        assertEq(helper, "⭐ the one whose check threw (a no), the one whose own confirm threw before it went, and the one "
+                + "not allowed are still listed", List.of(checkBreaks, early, waits), system.spawnedTargetActors());
+        assertTrue(helper, "the check that threw was said", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "target-actor-threw-server-?-confirm check#" + TargetConfirmCheckBroke.class.getName()));
+
+        EndPlayBreaks goesBadly = new EndPlayBreaks();
+        CancelBreaksEarly cancelEarly = new CancelBreaksEarly();
+        system.addSpawnedTargetActor(goesBadly);
+        system.addSpawnedTargetActor(cancelEarly);
+        caught = null;
+        try {
+            system.targetCancel();
+        } catch (RuntimeException | Error e) {
+            caught = e;
+        }
+        assertTrue(helper, "⭐ only a cancel of its own was handed on", caught instanceof EarlyCancelBroke
+                && caught.getSuppressed().length == 0);
+        assertTrue(helper, "⭐ every other one was cancelled, the one whose going threw too", checkBreaks.isDestroyed()
+                && early.isDestroyed() && waits.isDestroyed() && goesBadly.isDestroyed());
+        assertEq(helper, "⭐ and the one whose own cancel threw before it went is still listed", List.of(cancelEarly),
+                system.spawnedTargetActors());
+        assertTrue(helper, "the going that threw was said", com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "target-actor-threw-server-?-end of play#" + EndPlayBroke.class.getName()));
+        cancelEarly.breaks = false;
+        system.targetCancel();
+        assertTrue(helper, "⭐ which a later Target Cancel reaches", cancelEarly.isDestroyed()
+                && system.spawnedTargetActors().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>A confirm by name of an actor whose check throws hands nothing back, and still ends the wait</b> — the data
+     * made without a confirm asks whether it may again, as Unreal's does ({@code GameplayAbilityTargetActor.cpp:77}): a
+     * check that throws is a no, said once, not handed to whoever confirmed; and the wait asked to end, ends.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aConfirmByNameOfAnActorWhoseCheckThrowsHandsNothingBack(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = GATE;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callCustomScriptEvent("aim", null);
+            Gate gate = (Gate) task.targetActor();
+            gate.breaks = ByNameCheckBroke::new;
+            boolean threw = false;
+            try {
+                f.run().confirmTaskByInstanceName(TASK_NAME, true);
+            } catch (RuntimeException | Error unexpected) {
+                threw = true;
+            }
+            assertTrue(helper, "⭐ nothing came out, and nothing was handed back", !threw && VALID.isEmpty());
+            assertTrue(helper, "and the wait ended, its actor with it", !f.run().hasTask(task) && gate.isDestroyed());
+            assertTrue(helper, "the check said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                            "target-actor-threw-server-" + AIMER + "-confirm check#" + ByNameCheckBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ⚠️ <b>An actor whose check of whether it may confirm throws takes it as no</b> — it stays up and goes on listening,
+     * so the next confirm goes through, where the throw used to leave it unbound and deaf; said by the side and the
+     * ability.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void anActorWhoseConfirmCheckThrowsTakesItAsNo(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper);
+        try {
+            targetClass = GATE;
+            confirmation = ConfirmationType.USER_CONFIRMED;
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+            f.run().callCustomScriptEvent("aim", null);
+            Gate gate = (Gate) task.targetActor();
+            gate.breaks = CheckBroke::new;
+            f.system().inputConfirm();
+            assertTrue(helper, "nothing handed back, and it is still up", VALID.isEmpty() && !gate.isDestroyed());
+            assertTrue(helper, "⭐ and still listening", f.system().isGenericConfirmBound());
+            gate.breaks = null;
+            gate.allowed = true;
+            f.system().inputConfirm();
+            assertEq(helper, "⭐ the next confirm goes through", 1, VALID.size());
+            assertTrue(helper, "and the throw was said by the side and the ability",
+                    com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                            "target-actor-threw-server-" + AIMER + "-confirm check#" + CheckBroke.class.getName()));
+        } finally {
+            cleanUp(helper, f);
         }
         helper.succeed();
     }

@@ -31,6 +31,16 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void onGiveAbility(AbilityActivation instance) {
+        ability.onGiveAbility(instance);
+    }
+
+    @Override
+    public void onRemoveAbility(AbilityActivation instance) {
+        ability.onRemoveAbility(instance);
+    }
+
+    @Override
     public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
         return ability.shouldRespondToEvent(run, payload);
     }

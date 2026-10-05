@@ -61,7 +61,8 @@ public final class AbilitySystemLibrary {
      *
      * @param actor    who to tell
      * @param eventTag what happened
-     * @param payload  everything to carry — Make Gameplay Event Data; the tag is still this call's
+     * @param payload  everything to carry — Make Gameplay Event Data; the tag is this call's, or its own when the call's
+     *                 is left empty (ours: Unreal sends under the call's tag whatever the payload's is)
      */
     @ScriptCallable(category = "es_effects")
     public static void sendGameplayEventToActor(ScriptContext context,
@@ -75,23 +76,24 @@ public final class AbilitySystemLibrary {
             }
             return;
         }
-        GameplayEventData event = eventFor(context, actor, eventTag, payload);
-        if (event != null) {
-            system.handleGameplayEvent(event);
-        }
+        system.handleGameplayEvent(eventFor(context, actor, eventTag, payload));
     }
 
     /**
      * The event a script sends: the payload under the call's tag, its empty instigator this body and its empty target
-     * {@code told}. Null when there is no tag to send under.
+     * {@code told}.
+     *
+     * <p>⚠️ The call's tag left empty, the payload's own — ours, from when this was a node, and waiting on the user's
+     * word (doc 33 §35.16; §27.3's "fill what is empty" ruled on the instigator and the target): Unreal sends under the
+     * call's whatever the payload says ({@code AbilitySystemBlueprintLibrary.cpp:82-99},
+     * {@code GameplayAbility.cpp:173-188}). Neither has one, it goes with none, as Unreal's {@code HandleGameplayEvent}
+     * takes it ({@code AbilitySystemComponent_Abilities.cpp:2564-2604}): it starts nothing, and reaches those listening
+     * with no tag.
      */
-    @Nullable
-    static GameplayEventData eventFor(ScriptContext context, @Nullable Entity told, GameplayTag eventTag,
+    static GameplayEventData eventFor(ScriptContext context, @Nullable Entity told, @Nullable GameplayTag eventTag,
                                       @Nullable GameplayEventData payload) {
-        GameplayTag tag = eventTag.isNone() && payload != null ? payload.tag() : eventTag;
-        if (tag.isNone()) {
-            return null;
-        }
+        GameplayTag tag = eventTag != null && !eventTag.isNone() ? eventTag
+                : payload != null ? payload.tag() : GameplayTag.NONE;
         if (payload == null) {
             return GameplayEventData.of(tag, context.hostEntity(), told, 0f);
         }

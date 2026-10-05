@@ -18,8 +18,10 @@ public interface ScriptTask {
     }
 
     /**
-     * Gives back whatever was taken on — the listener, the timer. ⚠️ Safe to call twice: the host cancels every task it
-     * holds when the run ends, and a task that ended itself a moment earlier is still in nobody's way.
+     * Gives back whatever was taken on — the listener, the timer. The host calls it once, for a task it still holds — as
+     * the task ends itself ({@link ScriptTaskHost#endTask}), or as the run lets go of what it holds — as Unreal's
+     * {@code EndTask} does nothing to a task already finished ({@code GameplayTask.cpp:171}); or straight away when it
+     * refuses to begin one. ⚠️ Best safe to call twice all the same: the task's own code may come back to it.
      */
     void cancel();
 

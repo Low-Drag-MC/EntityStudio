@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
@@ -187,6 +188,26 @@ public class AbilityEditorScenario implements UIScenario {
         s.check("which reached the document", ctx ->
                 view(ctx).document().toSettings().net().replicateInputDirectly());
 
+        // ---- Unreal's InstancingPolicy, the Advanced group's first row (doc 33 §35.1) ----
+        s.step("make it instanced per actor", ctx -> {
+            @SuppressWarnings("unchecked")
+            SelectorConfigurator<InstancingPolicy> row = (SelectorConfigurator<InstancingPolicy>)
+                    selectorRow(ctx, "es.ability.instancing_policy");
+            ctx.require("the row is there, at Unreal's default to start with", row != null
+                    && row.selector.getValue() == InstancingPolicy.INSTANCED_PER_EXECUTION);
+            // opened first, as an author would: the Advanced group starts collapsed
+            for (var element = (com.lowdragmc.lowdraglib2.gui.ui.UIElement) row; element != null;
+                 element = element.getParent()) {
+                if (element instanceof com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
+                    group.setCollapse(false);
+                }
+            }
+            row.selector.setSelected(InstancingPolicy.INSTANCED_PER_ACTOR);
+        });
+        s.settleMs(200);
+        s.check("which reached the document", ctx ->
+                view(ctx).document().toSettings().net().instancingPolicy() == InstancingPolicy.INSTANCED_PER_ACTOR);
+
         // ---- ⚠️⚠️ Unreal's Ability Triggers: what starts it without anybody naming it ----
         // They were carried through the document with no row to show them, so the one link that says which
         // event starts which ability could not be seen in the editor at all: an author reading a
@@ -350,6 +371,7 @@ public class AbilityEditorScenario implements UIScenario {
                             com.lowdragmc.entitystudio.core.tags.GameplayTag.of(TAG))
                     && def.settings().triggers().size() == 1
                     && def.settings().triggers().getFirst().source() == AbilityTrigger.Source.OWNED_TAG_ADDED
+                    && def.settings().net().instancingPolicy() == InstancingPolicy.INSTANCED_PER_ACTOR
                     && sidesAsWritten(def.settings());
         });
 
@@ -567,6 +589,34 @@ public class AbilityEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The Details pane's selector row labelled {@code labelKey}, or null. */
+    @org.jetbrains.annotations.Nullable
+    private static SelectorConfigurator<?> selectorRow(TestContext ctx, String labelKey) {
+        Inspector inspector = inspectorOf(view(ctx));
+        if (inspector == null) {
+            return null;
+        }
+        String wanted = net.minecraft.network.chat.Component.translatable(labelKey).getString();
+        java.util.List<SelectorConfigurator<?>> rows = new java.util.ArrayList<>();
+        collectSelectors(inspector, rows);
+        for (var row : rows) {
+            if (row.label.getText().getString().equals(wanted)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static void collectSelectors(com.lowdragmc.lowdraglib2.gui.ui.UIElement element,
+                                         java.util.List<SelectorConfigurator<?>> into) {
+        if (element instanceof SelectorConfigurator<?> row) {
+            into.add(row);
+        }
+        for (var child : element.getChildren()) {
+            collectSelectors(child, into);
+        }
     }
 
     private static void collectRows(com.lowdragmc.lowdraglib2.gui.ui.UIElement element,

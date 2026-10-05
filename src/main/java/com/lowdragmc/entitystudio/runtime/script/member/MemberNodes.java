@@ -1013,10 +1013,18 @@ public final class MemberNodes {
             if (made instanceof ScriptTask task) {
                 NodeModel node = ctx.getNode();
                 // each delegate comes back into this node, there and then — Unreal's AddDynamic of a custom event per
-                // delegate, before the task is activated
+                // delegate, before the task is activated. ⚠️ Only while its host still holds it: a task let go of —
+                // ended, or swept with the run — can still be called by a broadcast that was under way as it went
+                // and does not skip what left it (a MulticastDelegate reads what was subscribed when it began), and
+                // its chain would run in whatever the host runs next — a Per Actor ability's next run. Unreal's ended
+                // task is garbage, and nothing reaches it any more
                 for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
-                    delegate.binder().bind(task, handed -> fire(tasks, node, pin, handed));
+                    delegate.binder().bind(task, handed -> {
+                        if (tasks.hasTask(task)) {
+                            fire(tasks, node, pin, handed);
+                        }
+                    });
                 }
                 if (!tasks.beginTask(task)) {
                     WarnOnce.warn("member-task-after-end:" + memberRef(), "{} was reached after its run ended — the "

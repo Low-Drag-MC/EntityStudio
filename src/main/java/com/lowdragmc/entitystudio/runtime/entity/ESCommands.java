@@ -216,12 +216,16 @@ public final class ESCommands {
             }
             for (var spec : system.abilities()) {
                 line.append("  ").append(spec.def().id());
-                var activation = system.activation(spec.handle());
                 // ⚠️ Three states, not two. "Active" alone cannot tell a wind-up from an ability
                 // whose graph reached a dead end and will never end itself — and those are opposite
-                // bugs with the same symptom, which is that the key stops working.
-                line.append(!spec.isActive() ? "[ready]"
-                        : activation != null && activation.isWaiting() ? "[waiting]" : "[active]");
+                // bugs with the same symptom, which is that the key stops working. Waiting only when every run of it
+                // is: one run winding up must not hide another that reached a dead end beside it.
+                boolean waiting = system.activations(spec.handle()).stream().allMatch(run -> run.isWaiting());
+                line.append(!spec.isActive() ? "[ready]" : waiting ? "[waiting]" : "[active]");
+                if (spec.activeCount() > 1) {
+                    // a Per Execution ability running more than once at a time
+                    line.append('x').append(spec.activeCount());
+                }
             }
             // ⚠️ Effects and tags after the numbers, because "why is it going down" is the question
             // an attribute listing raises and cannot answer: a damage-over-time is three seconds of

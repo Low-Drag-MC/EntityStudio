@@ -23,8 +23,9 @@ import java.util.Map;
  * route (an ability from a script asset, from a datapack, from another mod) would have added a
  * fifth branch to each of them rather than one class here.
  *
- * <p>A body is built <b>per activation</b>, like Unreal's {@code InstancedPerActor} default, so it
- * may hold per-cast state.
+ * <p>A body is built <b>per instance</b>, and how many instances there are is the ability's instancing policy, as in
+ * Unreal: one per activation for {@code InstancedPerExecution} (the default), so it may hold per-cast state; one per
+ * grant for {@code InstancedPerActor}, so what it holds is kept from one activation to the next.
  *
  * <h2>⚠️ The asymmetry in {@link #onCustomScriptEvent} is real, not an accident of this split</h2>
  *
@@ -55,6 +56,18 @@ public interface AbilityBody {
     default void bind(AbilityActivation run) {
     }
 
+    /**
+     * The ability was given to a body — see {@link GameplayAbility#onGiveAbility}. Told on the instance a Per Actor
+     * grant keeps, or the one a Per Execution grant is asked things on. A graph has no such entry, as a Blueprint has
+     * no such event.
+     */
+    default void onGiveAbility(AbilityActivation instance) {
+    }
+
+    /** It was taken away — see {@link GameplayAbility#onRemoveAbility}. */
+    default void onRemoveAbility(AbilityActivation instance) {
+    }
+
     /** Runs it. ⚠️ Reaching the end of this does not end the ability — see {@link GameplayAbility}. */
     void onActivate(AbilityActivation run);
 
@@ -64,7 +77,17 @@ public interface AbilityBody {
     }
 
     /**
-     * Runs the teardown. Called exactly once, with the waits already swept.
+     * Whether {@link #shouldRespondToEvent} may answer anything but yes — a graph with that entry, and any Java
+     * ability, whose answer is a method it may have overridden. What decides whether an event is worth an instance
+     * to ask on before the gates are checked.
+     */
+    default boolean asksAboutEvents() {
+        return true;
+    }
+
+    /**
+     * Runs the teardown. Called exactly once a run, before its waits are swept — Unreal's {@code K2_OnEndAbility}
+     * runs while the ability is still whole ({@code GameplayAbility.cpp:819}).
      *
      * <p>⚠️ Called even when there is nothing to do, so that {@code AbilityActivation.end} has one
      * path rather than a test for "does this body have an end".

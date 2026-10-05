@@ -96,6 +96,48 @@ class PredictionKeyTest {
         assertFalse(PredictionKeyDelegates.isPending(key));
     }
 
+    /**
+     * ⚠️ One callback that throws costs the others nothing, on every way a key is settled — a broadcast, a rejection, an
+     * acknowledgement — whether it throws an exception or reaches a class that is not there: the entry is already
+     * forgotten, so one that stopped the rest lost them for good. Unreal runs each on its own.
+     */
+    @Test
+    void oneCallbackThatThrowsCostsTheOthersNothingHoweverTheKeyIsSettled() {
+        int rejected = PredictionKey.createNewPredictionKey(false).current();
+        int caughtUp = PredictionKey.createNewPredictionKey(false).current();
+        List<String> heard = new ArrayList<>();
+        PredictionKeyDelegates.newRejectedDelegate(rejected, () -> {
+            throw new RejectionBreaks();
+        });
+        PredictionKeyDelegates.newRejectedDelegate(rejected, () -> heard.add("rejected"));
+        PredictionKeyDelegates.newCaughtUpDelegate(caughtUp, () -> {
+            throw new CatchUpBreaks();
+        });
+        PredictionKeyDelegates.newCaughtUpDelegate(caughtUp, () -> heard.add("caught up"));
+        PredictionKeyDelegates.broadcastRejectedDelegate(rejected);
+        PredictionKeyDelegates.reject(rejected);
+        PredictionKeyDelegates.catchUpTo(caughtUp);
+        assertEquals(List.of("rejected", "rejected", "caught up"), heard,
+                "the broadcast, the rejection and the acknowledgement each reached the one after the one that threw");
+        assertTrue(com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "prediction-callback-threw-" + RejectionBreaks.class.getName())
+                && com.lowdragmc.entitystudio.core.util.WarnOnce.saidAny(
+                "prediction-callback-threw-" + CatchUpBreaks.class.getName()), "and each throw was said");
+    }
+
+    /** What the callbacks above break with — this file's own, so what is said of them is theirs alone. */
+    private static final class RejectionBreaks extends IllegalStateException {
+        RejectionBreaks() {
+            super("a rejection callback that breaks");
+        }
+    }
+
+    private static final class CatchUpBreaks extends NoClassDefFoundError {
+        CatchUpBreaks() {
+            super("com/example/missing/Class");
+        }
+    }
+
     @Test
     void rejectOrCaughtUpRunsOnWhicheverComesFirstAndOnlyOnce() {
         int key = PredictionKey.createNewPredictionKey(false).current();

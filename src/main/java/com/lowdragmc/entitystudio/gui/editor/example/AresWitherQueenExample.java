@@ -1572,11 +1572,11 @@ public final class AresWitherQueenExample {
             NodeModel down = letGo(model, after, aimedEnds + marked + 2, flags.get(FLYING_VAR), AresMoves.FLYING,
                     480, 1680);
             // the last one out lands her
-            NodeModel stillUp = hasTag(model, AresMoves.FLYING, 960, 1840);
-            NodeModel last = addNode(model, BranchNode.class, new Vector2f(1200, 1680));
+            NodeModel stillUp = hasTag(model, AresMoves.FLYING, 1200, 1840);
+            NodeModel last = addNode(model, BranchNode.class, new Vector2f(1440, 1680));
             wire(model, down, "next", last, "in");
             wire(model, stillUp, MemberNodes.RESULT, last, "cond");
-            NodeModel land = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(1440, 1680));
+            NodeModel land = addFunction(model, MovementComponent.class, "queueNextMode", new Vector2f(1680, 1680));
             setInputConstant(land, "desiredModeName", MovementModes.FALLING);
             wire(model, last, "falseExec", land, "trigger");
         }
@@ -1670,7 +1670,10 @@ public final class AresWitherQueenExample {
         wire(model, server, "authority", raise, "trigger");
     }
 
-    /** <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys, if it is still aiming. */
+    /**
+     * <b>What an aimed move puts away as it ends</b>, however it ends: the targeting keys, if it is still aiming — and
+     * the flag down with them, as {@link ComboGraphs#letGo} puts its own: the move keeps its variables between runs.
+     */
     private static void putAway(CustomGraphModelImpl model, NodeModel after, int firstOut,
                                 VariableDeclarationModelBase aimingFlag, Aiming aiming, float x, float y) {
         NodeModel stillAiming = addNode(model, BranchNode.class, new Vector2f(x, y));
@@ -1680,6 +1683,7 @@ public final class AresWitherQueenExample {
         NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(x + 240, y));
         setInputConstant(keysOff, "mappingContext", aiming.targetingRef());
         wire(model, stillAiming, "trueExec", keysOff, "trigger");
+        setFlag(model, keysOff, AIMING_VAR, false, x + 480, y);
     }
 
     /**

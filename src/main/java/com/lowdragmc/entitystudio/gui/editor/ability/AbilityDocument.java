@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -93,6 +94,7 @@ public class AbilityDocument implements IConfigurable {
     private boolean serverRespectsRemoteAbilityCancellation = true;
     private boolean retriggerInstancedAbility;
     private boolean replicateInputDirectly;
+    private InstancingPolicy instancingPolicy = InstancingPolicy.INSTANCED_PER_EXECUTION;
 
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
@@ -211,6 +213,7 @@ public class AbilityDocument implements IConfigurable {
         serverRespectsRemoteAbilityCancellation = settings.net().serverRespectsRemoteAbilityCancellation();
         retriggerInstancedAbility = settings.net().retriggerInstancedAbility();
         replicateInputDirectly = settings.net().replicateInputDirectly();
+        instancingPolicy = settings.net().instancingPolicy();
     }
 
     public AbilitySettings toSettings() {
@@ -225,7 +228,8 @@ public class AbilityDocument implements IConfigurable {
                 GameplayTagContainer.of(blockTags.explicit()),
                 costEffect, cooldownEffect, List.copyOf(additionalCosts), List.copyOf(triggers),
                 new AbilityNetSettings(netExecutionPolicy, netSecurityPolicy,
-                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly),
+                        serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly,
+                        instancingPolicy),
                 new GameplayTagRequirements(GameplayTagContainer.of(sourceRequiredTags.explicit()),
                         GameplayTagContainer.of(sourceBlockedTags.explicit()), null),
                 new GameplayTagRequirements(GameplayTagContainer.of(targetRequiredTags.explicit()),
@@ -332,6 +336,10 @@ public class AbilityDocument implements IConfigurable {
         ConfiguratorGroup advanced = new ConfiguratorGroup("es.ability.group.advanced", true);
         advanced.setTips("es.ability.group.advanced.tips");
         advanced.addConfigurators(
+                new SelectorConfigurator<>("es.ability.instancing_policy", () -> instancingPolicy,
+                        changed(value -> instancingPolicy = value), InstancingPolicy.INSTANCED_PER_EXECUTION, true,
+                        List.of(InstancingPolicy.values()), EnumAccessor::getEnumDisplayKey)
+                        .setTips("es.ability.instancing_policy.tips"),
                 new SelectorConfigurator<>("es.ability.net_execution_policy", () -> netExecutionPolicy,
                         changed(value -> netExecutionPolicy = value), NetExecutionPolicy.LOCAL_PREDICTED, true,
                         List.of(NetExecutionPolicy.values()), EnumAccessor::getEnumDisplayKey)

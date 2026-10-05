@@ -84,6 +84,19 @@ class MulticastDelegateTest {
         assertEquals(List.of("b"), heard);
     }
 
+    /** ⚠️ Nor one reaching a class that is not there — an optional mod missing is that listener broken, and no more. */
+    @Test
+    void oneListenerMissingAClassDoesNotSilenceTheRest() {
+        MulticastDelegate<String> delegate = new MulticastDelegate<>();
+        List<String> heard = new ArrayList<>();
+        delegate.add(event -> {
+            throw new NoClassDefFoundError("com/example/missing/Class");
+        });
+        delegate.add(event -> heard.add("b"));
+        delegate.broadcast("x");
+        assertEquals(List.of("b"), heard);
+    }
+
     @Test
     void aNullListenerSubscribesToNothing() {
         MulticastDelegate<String> delegate = new MulticastDelegate<>();

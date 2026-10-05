@@ -96,6 +96,7 @@ public final class AbilityCodec {
             net.putBoolean("respectsRemoteCancellation", settings.net().serverRespectsRemoteAbilityCancellation());
             net.putBoolean("retrigger", settings.net().retriggerInstancedAbility());
             net.putBoolean("replicateInputDirectly", settings.net().replicateInputDirectly());
+            net.putString("instancing", settings.net().instancingPolicy().name());
             tag.put("net", net);
         }
         return tag;
@@ -128,7 +129,9 @@ public final class AbilityCodec {
                 named(com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.values(), net.getString("security"),
                         com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy.CLIENT_OR_SERVER),
                 net.getBoolean("respectsRemoteCancellation"), net.getBoolean("retrigger"),
-                net.getBoolean("replicateInputDirectly"));
+                net.getBoolean("replicateInputDirectly"),
+                named(com.lowdragmc.entitystudio.core.ability.InstancingPolicy.values(), net.getString("instancing"),
+                        com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION));
     }
 
     private static <E extends Enum<E>> E named(E[] values, String name, E fallback) {

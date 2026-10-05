@@ -14,7 +14,8 @@ package com.lowdragmc.entitystudio.core.ability;
  * revoking one of them must not take the other's away — which is the same reason an aggregator
  * removes modifiers by source rather than by value.
  *
- * <p>The active instance lives on the ability system, keyed by this handle.
+ * <p>Its instances live on the ability system, keyed by this handle: the one a Per Actor grant keeps, and the runs
+ * going now.
  */
 public final class AbilitySpec {
 
@@ -25,7 +26,7 @@ public final class AbilitySpec {
     private final AbilityDef def;
     private final int inputId;
     private int level;
-    private boolean active;
+    private int activeCount;
     private boolean inputPressed;
 
     public AbilitySpec(int handle, AbilityDef def, int level) {
@@ -79,13 +80,32 @@ public final class AbilitySpec {
         this.inputPressed = pressed;
     }
 
-    /** Whether it is running right now — between activation and the body ending it. */
+    /**
+     * Whether any activation of it is running right now — Unreal's {@code IsActive}, {@code ActiveCount > 0}
+     * ({@code GameplayAbilitySpec.h}).
+     */
     public boolean isActive() {
-        return active;
+        return activeCount > 0;
     }
 
-    public void setActive(boolean active) {
-        this.active = active;
+    /**
+     * How many of its activations are running — Unreal's {@code ActiveCount}: never more than one for a Per Actor
+     * ability, any number for a Per Execution one.
+     */
+    public int activeCount() {
+        return activeCount;
+    }
+
+    /** One more activation running — Unreal's {@code ActiveCount++} in {@code PreActivate}. */
+    public void addActive() {
+        activeCount++;
+    }
+
+    /** One fewer — Unreal's {@code ActiveCount--} in {@code NotifyAbilityEnded}, which never goes below zero. */
+    public void removeActive() {
+        if (activeCount > 0) {
+            activeCount--;
+        }
     }
 
     private int gameplayEffectHandle;
@@ -116,9 +136,66 @@ public final class AbilitySpec {
         this.removeAfterActivation = remove;
     }
 
+    private boolean pendingRemove;
+
+    /**
+     * Whether the grant is being taken away right now — Unreal's {@code PendingRemove}: its runs are ending and it is
+     * about to go. Nothing starts it, and a run ending on the way out does not take it away a second time.
+     */
+    public boolean isPendingRemove() {
+        return pendingRemove;
+    }
+
+    public void setPendingRemove(boolean pending) {
+        this.pendingRemove = pending;
+    }
+
+    private int activating;
+    private boolean removedOnceActivated;
+
+    /**
+     * Whether a run of it is being activated right now: from the start of its setting up (its owned tags and its cancel
+     * and block sets going on, before it is counted — {@link #isActive} — and nothing ends or cancels it) until its
+     * {@code On Activate} has returned. A revoke made meanwhile waits for that ({@link #isRemovedOnceActivated}), as
+     * Unreal's waits for its ability list lock.
+     *
+     * <p>⚠️ Unreal's lock starts earlier — at the top of {@code InternalTryActivateAbility}
+     * ({@code AbilitySystemComponent_Abilities.cpp:1723-1724}), around the event question, the gates and a retrigger's
+     * end too — and covers every grant of the body. A revoke made in those (a retriggered run's On End taking its own
+     * grant away) goes at once here, and the run that would have begun is refused; Unreal begins it and ends it as the
+     * lock is let go.
+     */
+    public boolean isActivating() {
+        return activating > 0;
+    }
+
+    /** A run of it began being activated. */
+    public void beginActivation() {
+        activating++;
+    }
+
+    /** And its activation is through — begun and its On Activate returned, or given up on. */
+    public void endActivation() {
+        if (activating > 0) {
+            activating--;
+        }
+    }
+
+    /**
+     * Whether it goes once the activations of it are through — a revoke made during one: Unreal's
+     * {@code AbilityPendingRemoves}, what a {@code ClearAbility} inside the ability list lock leaves for the lock's end.
+     */
+    public boolean isRemovedOnceActivated() {
+        return removedOnceActivated;
+    }
+
+    public void setRemovedOnceActivated(boolean removed) {
+        this.removedOnceActivated = removed;
+    }
+
     @Override
     public String toString() {
         return "AbilitySpec{" + def.id() + " #" + handle + (inputId == NO_INPUT ? "" : " input " + inputId)
-                + (active ? " active" : "") + "}";
+                + (activeCount == 0 ? "" : activeCount == 1 ? " active" : " active x" + activeCount) + "}";
     }
 }

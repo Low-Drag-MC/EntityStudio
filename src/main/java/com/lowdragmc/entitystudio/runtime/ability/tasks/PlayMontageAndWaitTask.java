@@ -182,7 +182,13 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         if (!run.shouldBroadcastTaskDelegates()) {
             return;
         }
-        cancelled = run.onGameplayAbilityCancelled.add(cancel -> onGameplayAbilityCancelled());
+        // ⚠️ not once it has been let go (cancel closes this): a cancel broadcast under way as it went still calls it, and
+        // it would stop a montage it was told to leave playing — Unreal removes the binding as the task goes
+        cancelled = run.onGameplayAbilityCancelled.add(cancel -> {
+            if (cancelled != null) {
+                onGameplayAbilityCancelled();
+            }
+        });
         int id = played.instanceId();
         listener = new MontageListener() {
             @Override

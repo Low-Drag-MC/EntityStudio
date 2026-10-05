@@ -38,6 +38,9 @@ final class ScriptEventBindings {
         void resolve();
 
         void runEventEntries(List<NodeModel> entries, ESEventCall call);
+
+        /** Which machine the script runs on — "server" or "client" — for what is said of it. */
+        String side();
     }
 
     private record Entry(NodeModel node, Map<String, String> options) {
@@ -57,8 +60,13 @@ final class ScriptEventBindings {
     private record Owed(Group group, Object source, Object payload) {
     }
 
-    /** One group listening on one source. */
-    private record Bound(Group group, Object source, Subscription subscription) {
+    /** One group listening on one source — {@code held} until it is let go of, which its listener asks first. */
+    private record Bound(Group group, Object source, Subscription subscription, Held held) {
+    }
+
+    /** Whether a subscription is still held. */
+    private static final class Held {
+        boolean on = true;
     }
 
     private final Host host;
@@ -129,13 +137,19 @@ final class ScriptEventBindings {
                     kept.add(had);
                     continue;
                 }
-                kept.add(new Bound(group, source, group.event().listenUnchecked(source, Map.of(),
-                        payload -> dispatch(group, source, payload))));
+                // ⚠️ a subscription let go of runs nothing — one whose unsubscribe threw may still be on its source, and
+                // would run the old graph's entries on the new one, or run them twice once subscribed again
+                Held held = new Held();
+                kept.add(new Bound(group, source, group.event().listenUnchecked(source, Map.of(), payload -> {
+                    if (held.on) {
+                        dispatch(group, source, payload);
+                    }
+                }), held));
                 collectOwed(group, source, nowOwed);
             }
         }
         for (Bound gone : bound) {
-            gone.subscription().close();
+            close(gone);
             nowOwed.removeIf(one -> one.group() == gone.group() && one.source() == gone.source());
         }
         bound.clear();
@@ -187,11 +201,32 @@ final class ScriptEventBindings {
 
     void unbind() {
         for (Bound one : bound) {
-            one.subscription().close();
+            close(one);
         }
         bound.clear();
         subscribedMemos = null;
         owed = List.of();
+    }
+
+    /**
+     * One subscription off — no longer held first, so its listener runs nothing whatever follows — ⚠️ whatever its
+     * unsubscribe throws (its event's code, another mod's too: an event may bring its own subscriber), said once for this
+     * side, the event and where it threw, as Bind Event's are ({@code BoundEvents.close}). One that threw used to leave
+     * the rest subscribed and stop what was letting them go half-way: the script switching off (its tasks, waits and
+     * bindings kept, its End Play never run), a graph being indexed anew, the sources being looked for again (what was
+     * just subscribed, lost).
+     */
+    private void close(Bound one) {
+        one.held().on = false;
+        try {
+            one.subscription().close();
+        } catch (RuntimeException | LinkageError e) {
+            StackTraceElement[] at = e.getStackTrace();
+            String event = one.group().event().id();
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-event-close-threw-" + host.side() + "-" + event
+                            + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()), e,
+                    "unsubscribing a script's entry from '{}' threw; the rest are let go all the same", event);
+        }
     }
 
     private void dispatch(Group group, Object source, Object payload) {

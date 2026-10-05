@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -326,11 +327,15 @@ public final class GasExample {
      * <p>⚠️ Server only rather than predicted: the wait below watches the effect, and a player's predicted copy of it
      * comes off the moment the server's arrives — a predicted ward would end on the client at once and, ended there,
      * end the server's with it.
+     *
+     * <p>One ward at a time: {@code InstancedPerActor}, so a press while it is up is refused, where Unreal's default
+     * would start a second beside it.
      */
     private static AbilitySettings wardGates() {
         return AbilitySettings.of(GameplayTagContainer.parse(WARD_TAG), new GameplayTagRequirements(),
                         new GameplayTagContainer(), new GameplayTagContainer(), new GameplayTagContainer(), "", "")
-                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY));
+                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)
+                        .withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     /**
@@ -465,7 +470,7 @@ public final class GasExample {
                 GameplayTagContainer.parse(CHANNELING_TAG),
                 new GameplayTagContainer(), new GameplayTagContainer(), costRef, cooldownRef)
                 .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        false, false, false));
+                        false, false, false, InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     /**
@@ -624,7 +629,7 @@ public final class GasExample {
                 GameplayTagContainer.parse(CASTING_TAG),
                 new GameplayTagContainer(), new GameplayTagContainer(), "", "")
                 .withNet(new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        false, false, false));
+                        false, false, false, InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     /**

@@ -136,7 +136,7 @@ public final class JavaGasExample {
             // ⚠️ Check and commit are separate, as in Unreal: the gates were CHECKED before we were
             // called, and this is where they are PAID. An ability may begin, look around, and
             // decide not to happen without charging for it.
-            if (!run.system().commitAbility(run.spec().handle())) {
+            if (!run.commitAbility()) {
                 run.end(true);
                 return;
             }

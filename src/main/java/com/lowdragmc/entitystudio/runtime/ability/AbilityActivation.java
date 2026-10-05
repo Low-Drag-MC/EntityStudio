@@ -36,8 +36,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>One running ability</b> — Unreal's instanced {@code UGameplayAbility}, which is the object its
- * Blueprint graph runs on.
+ * <b>An ability's instance, and the run going on in it</b> — Unreal's instanced {@code UGameplayAbility}, which is
+ * the object its Blueprint graph runs on.
  *
  * <p>⚠️⚠️ <b>This class is the thing the first cut of the layer did not have</b>, and every gap it
  * left came from that. An ability whose body was a custom event on the character's script had no
@@ -54,12 +54,14 @@ import java.util.UUID;
  * this activation, which is exactly {@code bStopWhenAbilityEnds}: a cancelled ability does not get
  * its cast time's payoff a second later.
  *
- * <h2>One activation per grant, at a time</h2>
+ * <h2>One instance, one run or many</h2>
  *
- * <p>Unreal's default for a Blueprint ability is {@code InstancedPerActor}: one instance per body,
- * reused, and a re-activation while it runs is refused unless the ability opts in
- * ({@code bRetriggerInstancedAbility}). We refuse it, in {@code AbilitySystemComponent}. The other
- * two policies are fields on the asset when the machinery that reads them lands.
+ * <p>What the ability's {@code InstancingPolicy} says, as Unreal's: an {@code InstancedPerExecution} grant (the
+ * default, {@code GameplayAbility.cpp:102}) makes one of these for every activation, and several may run at once; an
+ * {@code InstancedPerActor} grant makes one as it is granted and runs it again and again, one run at a time, keeping
+ * what its graph or its fields hold between runs. So this object is the <b>instance</b>, and a run is a span of its
+ * life: {@link #beginRun} starts one — what the last run left behind is put back as it was — and {@link #end} ends
+ * it. Between runs it waits, ended; the instance a Per Execution grant is asked questions on never runs at all.
  */
 @ScriptClass(category = "es_ability_graph")
 public final class AbilityActivation implements LatentHost, ScriptTaskHost {
@@ -98,10 +100,23 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @Nullable
     private GameplayEventData event;
 
-    private boolean ended;
+    /**
+     * Whether it is not running — true until a run begins and again once that run has ended: a Per Actor grant's
+     * instance waits like this between activations, and so does the one a Per Execution grant is asked things on.
+     */
+    private boolean ended = true;
     private boolean cancelled;
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
     private boolean ending;
+    /** Whether the ability system has let go of the current run — see {@link #takeFinish}. */
+    private boolean finished = true;
+    /** True from {@link #beginRun} until its body is entered — the run is being set up. */
+    private boolean starting;
+    /**
+     * Which run of this instance is the current one — a Per Actor instance runs many times. What a run of the graph
+     * queued behind another carries, so that one asked for by an earlier run does not go on in a later one.
+     */
+    private int serial;
 
     /**
      * How this run stands with the other side — Unreal's {@code EGameplayAbilityActivationMode}
@@ -143,6 +158,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * <p>Null is not an error only in the sense that it cannot crash: an ability whose asset carries
      * no graph and whose name nothing registered is an ability that does nothing, and the caller
      * says so out loud rather than leaving a body with an ability that silently never fires.
+     *
+     * <p>⚠️ Throws what making a Java one throws — its factory, its constructor, a class it reaches that is not there, a
+     * factory that makes nothing ({@link GameplayAbilities#create}). The ability system catches it where it asked
+     * ({@code AbilitySystemComponent.couldNotMake}).
      */
     @Nullable
     public static AbilityActivation of(AbilitySystemComponent system, AbilitySpec spec) {
@@ -153,7 +172,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             return new AbilityActivation(system, spec, new JavaAbilityBody(written));
         }
         EsScriptRunner runner = EsScriptRunner.of(spec.def().graph(), EsAbilityGraph::new);
-        return runner == null ? null : new AbilityActivation(system, spec, new GraphAbilityBody(runner));
+        return runner == null ? null
+                : new AbilityActivation(system, spec, new GraphAbilityBody(runner, spec.def(), system.side()));
     }
 
     /** Whether there is anything to run at all — {@link AbilityBody#hasEntry}. */
@@ -169,12 +189,52 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public boolean shouldRespondToEvent(GameplayEventData event) {
         try {
             return body.shouldRespondToEvent(this, event);
-        } catch (RuntimeException e) {
-            WarnOnce.warn("ability-respond-threw-" + spec.def().id(),
-                    "the ability '{}' threw while deciding whether to respond to an event; it does not: {}",
-                    spec.def().id(), e.toString());
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn("ability-respond-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "the ability '{}' threw while deciding whether to respond to an event; it does not", spec.def().id());
             return false;
         }
+    }
+
+    /**
+     * Tells the body the ability was given — {@link AbilityBody#onGiveAbility}. A Java hook that throws is said once
+     * and the grant stands: what the body does about being given is not what makes it given.
+     *
+     * <p>⚠️ What each of the body's hooks keeps here is an exception and a {@link LinkageError} — a Java ability that
+     * reaches a class that is not there (an optional mod missing) is that ability broken and nothing else — said once
+     * for this side, the ability and where it threw ({@code AbilitySystemComponent.threwAt}). Any other {@code Error}
+     * goes on out.
+     */
+    void onGiveAbility() {
+        try {
+            body.onGiveAbility(this);
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn("ability-give-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "the ability '{}' threw while being given; it is given all the same", spec.def().id());
+        }
+    }
+
+    /** Tells the body the ability was taken away — {@link AbilityBody#onRemoveAbility}; a throw is said once, as above. */
+    void onRemoveAbility() {
+        try {
+            body.onRemoveAbility(this);
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn("ability-remove-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "the ability '{}' threw while being taken away; it is taken away all the same", spec.def().id());
+        }
+    }
+
+    /**
+     * Whether a body of this kind is told it was given and taken away at all — a Java ability's, as a C++ one is in
+     * Unreal; a graph's never, as a Blueprint has no such event. Asked before an instance is made only to tell it.
+     */
+    static boolean hearsGiveAndRemove(AbilitySpec spec) {
+        return GameplayAbilities.has(spec.def().id());
+    }
+
+    /** Whether asking it about an event can answer anything but yes — {@link AbilityBody#asksAboutEvents}. */
+    boolean asksAboutEvents() {
+        return body.asksAboutEvents();
     }
 
     /** What this activation runs. ⚠️ Nothing in the runtime may ask what <i>kind</i> it is. */
@@ -194,8 +254,105 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return event;
     }
 
-    void setEvent(@Nullable GameplayEventData event) {
+    /**
+     * <b>A run begins on this instance</b> — the instance's half of Unreal's {@code PreActivate}
+     * ({@code GameplayAbility.cpp:963-985}): it is running, its event is this run's ({@code CurrentEventData}), the
+     * other side's run has not ended ({@code RemoteInstanceEnded = false}), and nothing a run before it left behind is
+     * still here. How it stands with the other side — its mode and key — is set just before, by whoever started it.
+     *
+     * <p>⚠️ What a run leaves behind is swept as it ends — its waits, tasks, timers and cues ({@link #end},
+     * {@link #abandon}). What is put back here is the rest: who waits on the server's confirmation, the task names
+     * queued for the next tick, the bindings ({@code Unbind} closed the last run's for good), and how many of its
+     * owned tags the last run got as far as holding.
+     */
+    void beginRun(@Nullable GameplayEventData event) {
+        serial++;
+        ended = false;
+        cancelled = false;
+        ending = false;
+        finished = false;
+        starting = true;
         this.event = event;
+        remoteInstanceEnded = false;
+        confirmListeners.clear();
+        endTaskInstanceNames.clear();
+        cancelTaskInstanceNames.clear();
+        boundEvents = new BoundEvents(this::side);
+        ownedTagsHeld = 0;
+    }
+
+    /**
+     * How many of its {@code ActivationOwnedTags}, in order, this run has put on the body — all of them once it is
+     * set up, fewer only when an {@code Error} what one of them set off threw stopped the rest (an exception or a
+     * {@link LinkageError} is kept where it was thrown, {@code AbilitySystemComponent.triggeredThrew}). What its end
+     * takes off again: a tag it never got as far as holding is one some other holder has.
+     */
+    private int ownedTagsHeld;
+
+    /** One more of its owned tags is on the body. */
+    void heldOwnedTag() {
+        ownedTagsHeld++;
+    }
+
+    /** How many of its owned tags it holds — see {@link #ownedTagsHeld}. */
+    int ownedTagsHeld() {
+        return ownedTagsHeld;
+    }
+
+    /**
+     * Whether the ability system is letting go of the current run now — true once per run, so that the run that
+     * started it and the end that reached it cannot both give back what it held.
+     */
+    boolean takeFinish() {
+        if (finished) {
+            return false;
+        }
+        finished = true;
+        return true;
+    }
+
+    /** Which run of this instance is the current one — see {@link #serial}. */
+    int serial() {
+        return serial;
+    }
+
+    /**
+     * Whether a run has begun on this instance and its body has not been entered yet — what is set up first (its
+     * owned tags, its cancel and block sets) can start other abilities, and this one, again, from inside.
+     */
+    public boolean isStarting() {
+        return starting;
+    }
+
+    /**
+     * <b>Gives up on a run whose start did not go through</b> — its body's own start threw (a Java {@code onActivate}),
+     * or an {@code Error} came out of what its setting up set off (an exception or a {@link LinkageError} is kept where
+     * it was thrown), or its grant or its body went, or its ability system was switched off, while it was being set up:
+     * what {@link #end} does, without its end entries, as the run never got as far as an end of its own. A Per Actor
+     * instance runs again, and a task or timer of this run left in place would fire into that one.
+     *
+     * <p>⚠️ Told to the other side all the same, as an end is — Unreal's ended instance replicates its end
+     * ({@code GameplayAbility.cpp:864-867}), and its other half hears its remote instance went
+     * ({@code SetRemoteInstanceHasEnded}): the server may already have told the player's client the run started
+     * ({@code CLIENT_ACTIVATE_SUCCEED} goes before the body is entered), a client's own predicted run the server is
+     * starting too, and a server's run waiting on its player's data would wait for ever on a copy that is gone. ⚠️ Not
+     * while the body is being let go of ({@code tellsTheOtherSide}): a client copy switched off does not end the server's
+     * run, and a tree thrown away tells nobody — but the authority switched off as it set the run up tells its owner,
+     * whose mirror was told the run started and would run on with nothing to end it.
+     *
+     * <p>And let go of by the ability system, with what was sent about it — once: a run that ended already was let go of
+     * by its end.
+     */
+    void abandon() {
+        if (ended) {
+            return;
+        }
+        ended = true;
+        starting = false;
+        sweep();
+        system.replicateEndOrCancelAbility(this, false);
+        event = null;
+        system.onActivationEnded(this);
     }
 
     public AbilitySpec spec() {
@@ -249,14 +406,22 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * The server said yes — Unreal's {@code ConfirmActivateSucceed} ({@code GameplayAbility.cpp:1026–1037}):
-     * confirmed, and whoever waits on the confirmation is told, once.
+     * confirmed, and whoever waits on the confirmation is told, once — each whatever another throws
+     * ({@code AbilitySystemComponent.listenerThrew}).
      */
     void confirmActivateSucceed() {
         mode = ActivationMode.CONFIRMED;
         canBeEndedByOtherInstance = true;
         List<Runnable> listeners = List.copyOf(confirmListeners);
         confirmListeners.clear();
-        listeners.forEach(Runnable::run);
+        // the last added first, as Unreal's native broadcast (MulticastDelegateBase.h:299)
+        for (int i = listeners.size() - 1; i >= 0; i--) {
+            try {
+                listeners.get(i).run();
+            } catch (RuntimeException | LinkageError e) {
+                system.listenerThrew("'" + spec.def().id() + "' confirmed", e);
+            }
+        }
     }
 
     /** The server said no. */
@@ -264,10 +429,17 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         mode = ActivationMode.REJECTED;
     }
 
-    /** Hears the server confirm this predicted run; nothing if it is not predicting. */
+    /**
+     * Hears the server confirm this predicted run; nothing if it is not predicting. Told the last added first, as Unreal's
+     * native broadcast is, and dead once taken back — the confirm clears its list before it tells anybody, and one
+     * taken back by a listener told before it is not told after (Unreal broadcasts in place,
+     * {@code GameplayAbility.cpp:1035-1036}, and skips what was unbound).
+     *
+     * <p>⚠️ One added while the confirm tells is kept for its run, where Unreal's {@code Clear} after the broadcast drops
+     * it — and with it the confirm wait of a Per Actor run started again inside the broadcast.
+     */
     public Runnable onConfirm(Runnable listener) {
-        confirmListeners.add(listener);
-        return () -> confirmListeners.remove(listener);
+        return AbilitySystemComponent.waitOn(confirmListeners, listener);
     }
 
     /**
@@ -365,14 +537,30 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     void setRemoteInstanceHasEnded() {
         remoteInstanceEnded = true;
         for (ScriptTask task : List.copyOf(tasks)) {
-            if (task instanceof AbilityTask waiting && waiting.isWaitingOnRemotePlayerData()) {
+            if (task instanceof AbilityTask waiting && waitsOnRemotePlayerData(waiting)) {
                 system.forceCancelAbilityDueToReplication(this);
                 break;
             }
         }
     }
 
-    /** Whether something took it away rather than it finishing — what {@code On End} reads. */
+    /**
+     * A task's {@code isWaitingOnRemotePlayerData} — Unreal's virtual {@code IsWaitingOnRemotePlayerdata}
+     * ({@code AbilityTask.h:166}) — a throw (a mod's task) a no, said once: it used to go out to the other side's message
+     * that the run ended, leaving this run neither ended nor cancelled.
+     */
+    private boolean waitsOnRemotePlayerData(AbilityTask task) {
+        try {
+            return task.isWaitingOnRemotePlayerData();
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn("ability-task-check-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "a task of the ability '{}' threw as it was asked whether it waits on the player's data; taken as no",
+                    spec.def().id());
+            return false;
+        }
+    }
+
+    /** Whether its run was cancelled rather than ended — what {@code On End} reads. */
     public boolean wasCancelled() {
         return cancelled;
     }
@@ -388,8 +576,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return !latentActions.isEmpty();
     }
 
-    /** Runs the body. Called once, by the ability system. */
+    /** Runs the body — once for each run, by the ability system. */
     void start() {
+        starting = false;
         body.onActivate(this);
     }
 
@@ -404,10 +593,18 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return !ended || ending;
     }
 
-    /** The whole commit went through — runs the body's {@code On Commit Execute}; nothing once ended. */
+    /**
+     * The whole commit went through — runs the body's {@code On Commit Execute}; nothing once ended. A Java one that
+     * throws is said, as its other hooks are ({@link #hookThrew}), and the commit goes on to tell who listens — Unreal's
+     * {@code NotifyAbilityCommit} always follows {@code K2_CommitExecute} ({@code GameplayAbility.cpp:603}, {@code :606}).
+     */
     void commitExecute() {
         if (!ended) {
-            body.onCommitExecute(this);
+            try {
+                body.onCommitExecute(this);
+            } catch (RuntimeException | LinkageError e) {
+                hookThrew("commit", "committed", e);
+            }
         }
     }
 
@@ -433,8 +630,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * so an {@code On End} reached from the graph's own {@code End Ability} ran after all of that — reading a body
      * whose {@code ActivationOwnedTags} were already gone.
      *
-     * @param cancelled whether something took it away — {@code On End}'s pin
-     * @return false when it had already ended
+     * @param cancelled whether it is cancelled rather than ended — {@code On End}'s pin
+     * @return false when it had already ended or has not begun yet, or when what heard its cancel ended it first
      */
     public boolean end(boolean cancelled) {
         return end(cancelled, true);
@@ -446,19 +643,43 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *
      * <p>⚠️ A cancel is told <b>first</b> and an end <b>last</b>, Unreal's two orders:
      * {@code CancelAbility} replicates before it does anything else ({@code GameplayAbility.cpp:741–769}),
-     * {@code EndAbility} only once the tasks are gone ({@code :880–884}). The other side gets a cancel
+     * {@code EndAbility} only once the tasks are gone ({@code :864-867}). The other side gets a cancel
      * before anything this side's teardown sends it, and an end after.
+     *
+     * <p>⚠️ Not a run still being set up ({@link #isStarting}) — it begins, and can be ended once it runs. Unreal's
+     * {@code IsEndAbilityValid} refuses it while its grant is not counted active yet ({@code GameplayAbility.cpp:791-797},
+     * the count comes at {@code :1012}); but it asks the grant, so with another run of a Per Execution grant counted it
+     * lets the end through and the end takes that other run's count — not copied: refused here whatever else runs.
+     *
+     * @return false when it had already ended or has not begun yet, or when what heard its cancel ended it first
      */
     public boolean end(boolean cancelled, boolean replicate) {
-        if (ended) {
+        if (ended || starting) {
             return false;
         }
+        int run = serial;
         if (cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, true);
         }
         if (cancelled && !onGameplayAbilityCancelled.isEmpty()) {
             // while it is still whole, before its end — Unreal's CancelAbility (GameplayAbility.cpp:759-761)
             onGameplayAbilityCancelled.broadcast(null);
+            // ⚠️⚠️ What heard it may have ended the run already — a montage task's On Interrupted reaching End Ability,
+            // as the examples wire it — and Unreal's own EndAbility after the broadcast is then refused
+            // (IsEndAbilityValid, :775): On End runs once, told what the End Ability that came first told it. It used to
+            // run a second time here, cancelled.
+            if (ended) {
+                return false;
+            }
+            // ⚠️ And when it started it again in there — a Per Actor run, its instance going again — Unreal's EndAbility
+            // finds that run active and ends it, cancelled (:767): the cancel lands on whatever the ability is running.
+            // So does this one, and tells the other side of the run it ends now, which Unreal leaves out
+            // (bReplicateEndAbility is false there: the cancel it replicated was the first run's). Whether or not this
+            // cancel came from the other side: that one heard of the new run as it started, and nothing else would tell
+            // it the run is over — its copy would run on with nobody to end it
+            if (serial != run) {
+                system.replicateEndOrCancelAbility(this, true);
+            }
         }
         ended = true;
         this.cancelled = cancelled;
@@ -467,9 +688,37 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         ending = true;
         try {
             body.onEnd(this, cancelled);
+        } catch (RuntimeException | LinkageError e) {
+            // ⚠️ Said once, and the run ends all the same: a teardown that throws (a Java onEnd; a graph's own throws
+            // stay in its flow) must not leave a run nobody can end and a grant nobody can take away. Its waits are
+            // swept, the other side is told, the ability system lets go — as a graph's broken On End leaves them.
+            WarnOnce.warn("ability-end-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "the ability '{}' threw while ending; it has ended all the same", spec.def().id());
         } finally {
             ending = false;
         }
+        sweep();
+        if (!cancelled && replicate) {
+            system.replicateEndOrCancelAbility(this, false);
+        }
+        // Unreal resets CurrentEventData as it ends (GameplayAbility.cpp:897-900) — before the ability system lets go
+        // of the run here, as a Per Actor instance may begin its next run from inside that
+        event = null;
+        // ⚠️ Last, not first: the grant is only ready again once the end entries have run, or an
+        // On End that presses the same key would re-activate into the middle of its own teardown.
+        system.onActivationEnded(this);
+        return true;
+    }
+
+    /**
+     * Everything a run was waiting on, let go — its timers, waits, tasks, bindings and the cues it put on to last as
+     * long as it did; what {@link #end} does after the end entries and {@link #abandon} does instead of them.
+     *
+     * <p>⚠️ Every one of them, whatever another throws ({@link #letGo}): a wait's cancel, a task's, an event binding's
+     * unsubscribe, a cue's removal are code of their own, and one that threw used to leave the rest in place — firing
+     * into the instance's next run — and the run itself never let go of, its grant counted active for good.
+     */
+    private void sweep() {
         // ⚠️ Unreal's bStopWhenAbilityEnds, and the reason a task has to know its ability: a
         // cancelled cast must not deliver its payoff a second later.
         ESTimers timers = timers();
@@ -479,7 +728,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!latentActions.isEmpty()) {
             List<LatentAction> pending = List.copyOf(latentActions.values());
             latentActions.clear();
-            pending.forEach(LatentAction::cancel);
+            for (LatentAction action : pending) {
+                letGo(action::cancel);
+            }
         }
         // ⚠️⚠️ The subscriptions, which the timer sweep above cannot reach. Copied first: a task's
         // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
@@ -488,25 +739,34 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             List<ScriptTask> running = new ArrayList<>(tasks);
             tasks.clear();
             for (ScriptTask task : running) {
-                task.cancel();
+                letGo(task::cancel);
             }
         }
         // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run:
-        // there is no graph left to call back into
+        // there is no graph left to call back into. Each binding goes whatever another's unsubscribe throws (close)
         boundEvents.close();
         // the cues it put on to last as long as it did (GameplayAbility.cpp:872-877)
         if (!trackedCues.isEmpty()) {
             List<GameplayTag> tracked = List.copyOf(trackedCues);
             trackedCues.clear();
-            tracked.forEach(system::removeGameplayCue);
+            for (GameplayTag cue : tracked) {
+                letGo(() -> system.removeGameplayCue(cue));
+            }
         }
-        if (!cancelled && replicate) {
-            system.replicateEndOrCancelAbility(this, false);
+    }
+
+    /**
+     * One step of letting a run go — said once, with where it threw, and the rest goes on, as {@link #end} goes on past
+     * an {@code On End} that throws: Unreal's teardown has no exception to stop it half-way, and a Blueprint's broken
+     * handler costs its broadcast nothing.
+     */
+    private void letGo(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn("ability-let-go-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "something the ability '{}' was letting go of threw; the rest is let go all the same", spec.def().id());
         }
-        // ⚠️ Last, not first: the grant is only ready again once the end entries have run, or an
-        // On End that presses the same key would re-activate into the middle of its own teardown.
-        system.onActivationEnded(this);
-        return true;
     }
 
     // ---- the latent host: this is where an ability's waits come back ----
@@ -594,34 +854,67 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     public void onWaitingForConfirmInputBegin() {
         if (!ended) {
-            body.onWaitingForConfirmInputBegin(this);
+            try {
+                body.onWaitingForConfirmInputBegin(this);
+            } catch (RuntimeException | LinkageError e) {
+                hookThrew("confirm-wait", "began waiting on a confirm", e);
+            }
         }
     }
 
     /** And stopped — Unreal's {@code OnWaitingForConfirmInputEnd}. */
     public void onWaitingForConfirmInputEnd() {
-        body.onWaitingForConfirmInputEnd(this);
+        try {
+            body.onWaitingForConfirmInputEnd(this);
+        } catch (RuntimeException | LinkageError e) {
+            hookThrew("confirm-wait", "stopped waiting on a confirm", e);
+        }
     }
 
     /** The grant's input was pressed while this runs — Unreal's instance {@code InputPressed}. */
     void inputPressed() {
         if (!ended) {
-            body.onInputPressed(this);
+            try {
+                body.onInputPressed(this);
+            } catch (RuntimeException | LinkageError e) {
+                hookThrew("input", "heard its input", e);
+            }
         }
     }
 
     /** And released — Unreal's instance {@code InputReleased}. */
     void inputReleased() {
         if (!ended) {
-            body.onInputReleased(this);
+            try {
+                body.onInputReleased(this);
+            } catch (RuntimeException | LinkageError e) {
+                hookThrew("input", "heard its input", e);
+            }
         }
     }
 
-    /** A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well. */
+    /**
+     * A Java body's hook it is told something in threw — its input ({@code onInputPressed} / {@code onInputReleased}),
+     * a task's waiting on the player's confirm: said once, as its other hooks are ({@link #onGiveAbility}), and what told
+     * it goes on — the press still reaches the other runs, the other grants on the input and the run's own
+     * {@code Wait Input Press}; the wait still starts or stops — as Unreal's are code that cannot stop them.
+     */
+    private void hookThrew(String hook, String as, Throwable thrown) {
+        WarnOnce.warn("ability-" + hook + "-threw-" + system.threwAt(spec.def().id(), thrown), thrown,
+                "the ability '{}' threw as it {}; what told it goes on all the same", spec.def().id(), as);
+    }
+
+    /**
+     * A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well. ⚠️ Only one still
+     * held: Unreal's does nothing to a task already finished ({@code GameplayTask.cpp:171}), and one is asked twice
+     * whenever it ends itself inside what was going to end it anyway — a wait that answers as it is confirmed by name and
+     * asked to end, a task the run's end swept up that ends itself after. It used to be cancelled again each time.
+     */
     @Override
     public void endTask(ScriptTask task) {
-        tasks.removeIf(running -> running == task);
-        task.cancel();
+        if (tasks.removeIf(running -> running == task)) {
+            task.cancel();
+        }
     }
 
     /**
@@ -663,7 +956,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return body.onCustomScriptEvent(this, name, args == null ? Map.of() : args);
     }
 
-    private final BoundEvents boundEvents = new BoundEvents();
+    /** A new one for every run — {@link #end} closes the last for good. */
+    private BoundEvents boundEvents = new BoundEvents(this::side);
+
+    /** Which copy runs this — "server" or "client" — for what its bindings say. */
+    private String side() {
+        return system.side();
+    }
 
     /** What this run's graph bound with {@code Bind Event} — let go when the run ends. */
     @Override
@@ -676,6 +975,28 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * <b>this</b> as the latent host — which is how every node in the graph reaches the activation.
      */
     ScriptContext context(@Nullable Object extra) {
+        // ⚠️ Only for the run it was asked in: a Per Actor instance can begin its next run while a chain of the last
+        // one still waits behind the run under way — the next run would otherwise carry it on as its own
+        int run = serial;
+        return askingContext(extra).whileLive(() -> serial == run);
+    }
+
+    /**
+     * The same for what is wanted only while its run is still going — a wait coming back, the run's own start: a chain
+     * still queued when its run ended would otherwise go on with no ability left to act for. Unreal's latent actions
+     * are removed as the ability ends ({@code GameplayAbility.cpp:828-836}), and its {@code ActivateAbility} is called
+     * there and then, never after an end that came first.
+     */
+    ScriptContext runningContext(@Nullable Object extra) {
+        int run = serial;
+        return askingContext(extra).whileLive(() -> serial == run && isRunnable());
+    }
+
+    /**
+     * The same for a question asked of this instance before any run of it — whether an event should start it — which
+     * is answered there and then, of an instance that may well be waiting between runs, and so is never too late.
+     */
+    ScriptContext askingContext(@Nullable Object extra) {
         // ⚠️ The prediction key in force now, put back around the run whenever it happens: a resume asked for inside
         // a run of this graph — an instant Wait Target Data, a Target Confirm — is queued behind it, and would run
         // after the window it was asked in had closed, filed under another key than the server's
@@ -712,7 +1033,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     @ScriptCallable
     public boolean commitAbility() {
-        return system.commitAbility(spec.handle());
+        return system.commitAbility(this);
     }
 
     /**
@@ -948,14 +1269,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *
      * @param eventTag what happened
      * @param payload  everything to carry — Make Gameplay Event Data; an instigator or a target it leaves empty, or all
-     *                 of it unwired, is this body (ours: Unreal passes it on as it is)
+     *                 of it unwired, is this body, and its own tag is sent when the call's is left empty (ours: Unreal
+     *                 passes it on as it is, under the call's tag)
      */
     @ScriptCallable
     public void sendGameplayEvent(ScriptContext context, GameplayTag eventTag, @Nullable GameplayEventData payload) {
-        GameplayEventData event = AbilitySystemLibrary.eventFor(context, system.hostEntity(), eventTag, payload);
-        if (event != null) {
-            system.handleGameplayEvent(event);
-        }
+        system.handleGameplayEvent(AbilitySystemLibrary.eventFor(context, system.hostEntity(), eventTag, payload));
     }
 
     /**
@@ -1001,19 +1320,31 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * ({@code GameplayAbility.cpp:1591-1611}). What that means is the task's: a {@code Wait Target Data} hands back its
      * data. Now, not next tick.
      *
+     * <p>⚠️ Every one, whatever another's confirm throws, and each ended when asked whatever its own confirm threw — as
+     * Unreal's {@code ExternalConfirm(bEndTask)} always ends it ({@code GameplayTask.cpp:185-195}): one that threw used to
+     * stop the rest unconfirmed and itself not ended. The first throw goes to the caller once all are through; what an
+     * end throws is said once.
+     *
      * @param instanceName the name its factory was given
      * @param endTask      end it as well
      */
     @ScriptCallable
     public void confirmTaskByInstanceName(String instanceName, boolean endTask) {
+        Throwable thrown = null;
         for (ScriptTask task : named(instanceName)) {
             if (hasTask(task)) {
-                task.externalConfirm();
-                if (endTask) {
-                    endTask(task);
+                try {
+                    task.externalConfirm();
+                } catch (RuntimeException | LinkageError e) {
+                    thrown = com.lowdragmc.entitystudio.core.util.Thrown.first(thrown, e);
+                } finally {
+                    if (endTask) {
+                        letGo(() -> endTask(task));
+                    }
                 }
             }
         }
+        com.lowdragmc.entitystudio.core.util.Thrown.handOn(thrown);
     }
 
     /**
@@ -1065,19 +1396,25 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     /**
      * Unreal's {@code EndOrCancelTasksByInstanceName} ({@code GameplayAbility.cpp:1613-1672}): every name to end first,
      * then every name to cancel — so a task both ended and cancelled in one tick is ended, and says nothing.
+     *
+     * <p>⚠️ As Unreal's: each list walked as it stands — a name a task's end adds is ended in this same pass — and then
+     * emptied; it used to walk a copy and then empty the list, dropping such a name for good. And each task let go of
+     * whatever another's end throws ({@link #letGo}): one that threw used to stop the pass, leaving the rest running and
+     * both lists full, so a later End Task By Instance Name ended the stale names — a newer task of one of them included.
      */
     private void endOrCancelTasksByInstanceName() {
-        for (String name : List.copyOf(endTaskInstanceNames)) {
-            for (ScriptTask task : named(name)) {
-                endTask(task);
+        for (int j = 0; j < endTaskInstanceNames.size(); j++) {
+            for (ScriptTask task : named(endTaskInstanceNames.get(j))) {
+                letGo(() -> endTask(task));
             }
         }
         endTaskInstanceNames.clear();
-        for (String name : List.copyOf(cancelTaskInstanceNames)) {
-            for (ScriptTask task : named(name)) {
+        for (int j = 0; j < cancelTaskInstanceNames.size(); j++) {
+            for (ScriptTask task : named(cancelTaskInstanceNames.get(j))) {
                 if (hasTask(task)) {
-                    task.externalCancel();
-                    endTask(task);
+                    // each on its own: Unreal's ExternalCancel ends the task whatever (GameplayTask.cpp:197-204)
+                    letGo(task::externalCancel);
+                    letGo(() -> endTask(task));
                 }
             }
         }
@@ -1094,11 +1431,26 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         List<ScriptTask> found = new ArrayList<>(2);
         for (int i = tasks.size() - 1; i >= 0; i--) {
             ScriptTask task = tasks.get(i);
-            if (wanted.equalsIgnoreCase(task.instanceName())) {
+            if (wanted.equalsIgnoreCase(nameOf(task))) {
                 found.add(task);
             }
         }
         return found;
+    }
+
+    /**
+     * A task's {@code instanceName}, a throw (a mod's task) taken as a name nothing asks for, said once — it used to stop
+     * a confirm by name before any task was confirmed, and the next tick's pass with both name lists left full.
+     */
+    @Nullable
+    private String nameOf(ScriptTask task) {
+        try {
+            return task.instanceName();
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn("ability-task-name-threw-" + system.threwAt(spec.def().id(), e), e,
+                    "a task of the ability '{}' threw as it was asked its name; it answers to none", spec.def().id());
+            return null;
+        }
     }
 
     /**
@@ -1147,7 +1499,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     @Override
     public String toString() {
-        return "AbilityActivation{" + spec.def().id() + " #" + spec.handle()
-                + (ended ? (cancelled ? " cancelled" : " ended") : " running") + "}";
+        return "AbilityActivation{" + spec.def().id() + " #" + spec.handle() + " run " + serial
+                + (serial == 0 ? " idle" : ended ? (cancelled ? " cancelled" : " ended") : " running") + "}";
     }
 }

@@ -63,6 +63,9 @@ public final class ScriptContext {
     /** See {@link #clocked} — where the time owed comes from when a context outlives one run. */
     @Nullable
     private final Clock clock;
+    /** See {@link #whileLive} — null for a run that is always wanted. */
+    @Nullable
+    private final java.util.function.BooleanSupplier live;
 
     /** The time owed to whichever run a context kept between runs is serving now. */
     @FunctionalInterface
@@ -82,12 +85,12 @@ public final class ScriptContext {
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
                           @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope) {
-        this(owner, component, deltaSeconds, extra, latentHost, scope, null);
+        this(owner, component, deltaSeconds, extra, latentHost, scope, null, null);
     }
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
                           @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope,
-                          @Nullable Clock clock) {
+                          @Nullable Clock clock, @Nullable java.util.function.BooleanSupplier live) {
         this.owner = owner;
         this.component = component;
         this.deltaSeconds = deltaSeconds;
@@ -95,6 +98,7 @@ public final class ScriptContext {
         this.latentHost = latentHost;
         this.scope = scope;
         this.clock = clock;
+        this.live = live;
     }
 
     /**
@@ -103,7 +107,7 @@ public final class ScriptContext {
      */
     public static ScriptContext clocked(@Nullable ESObject owner, @Nullable ESComponent component, Clock clock,
                                         @Nullable Object extra) {
-        return new ScriptContext(owner, component, 0f, extra, null, null, clock);
+        return new ScriptContext(owner, component, 0f, extra, null, null, clock, null);
     }
 
     /**
@@ -145,7 +149,21 @@ public final class ScriptContext {
      * was asked for inside a window and queued until after it closed.
      */
     public ScriptContext withScope(RunScope scope) {
-        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock);
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live);
+    }
+
+    /**
+     * The same context, for a run that is only still wanted while {@code live} answers true — asked as the run starts,
+     * which for a run queued behind another is later than the context was made: a Per Actor ability's chain asked for
+     * by one of its runs, still queued when its next run has begun, is not run as that one's.
+     */
+    public ScriptContext whileLive(java.util.function.BooleanSupplier live) {
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live);
+    }
+
+    /** Whether the run this context is for is still wanted — see {@link #whileLive}. */
+    public boolean isLive() {
+        return live == null || live.getAsBoolean();
     }
 
     /** Opens what the run is wrapped in; runs the returned closer when it ends. */

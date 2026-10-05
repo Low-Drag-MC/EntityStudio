@@ -60,7 +60,8 @@ import org.jetbrains.annotations.Nullable;
  * @param costEffect             the effect applied to the caster on commit, or empty
  * @param cooldownEffect         the effect whose duration is the cooldown, or empty
  * @param additionalCosts        further effects paid alongside the cost — see the field note
- * @param net                    where it runs and what a client may ask of it — {@link AbilityNetSettings}
+ * @param net                    what it runs on, where it runs and what a client may ask of it — Unreal's Advanced
+ *                               category, {@link AbilityNetSettings}
  * @param sourceRequirements     what an event's instigator must and must not have held, by the event's own
  *                               {@code instigatorTags}
  * @param targetRequirements     what its target must and must not have held, by its {@code targetTags}

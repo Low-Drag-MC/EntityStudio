@@ -145,6 +145,20 @@ class ESTimersTest {
         assertEquals(1, timers.size());
     }
 
+    /** ⚠️ The same for one reaching a class that is not there — an optional mod missing is that timer broken, no more. */
+    @Test
+    void aCallbackMissingAClassIsClearedAndTheOthersStillRun() {
+        timers.set(owner, 0.05f, true, -1f, () -> {
+            fired.add("missing");
+            throw new NoClassDefFoundError("com/example/missing/Class");
+        });
+        timers.set(owner, 0.05f, true, -1f, () -> fired.add("steady"));
+        ticks(2);
+        assertEquals(List.of("missing", "steady", "steady"), fired,
+                "the breaking loop ran once and was cleared; the other loop kept going");
+        assertEquals(1, timers.size());
+    }
+
     @Test
     void handlesAreNeverReusedSoAStaleOneNamesNothing() {
         ESTimers.Handle first = timers.set(owner, 0.05f, () -> fired.add("first"));

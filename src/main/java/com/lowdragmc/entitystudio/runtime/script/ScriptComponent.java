@@ -147,10 +147,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             }
             active.execute(context(ScriptContext.timeOf(call), call), entries);
         }
+
+        @Override
+        public String side() {
+            return ScriptComponent.this.side();
+        }
     });
 
     /** What this graph bound with {@code Bind Event} — let go with the graph. */
-    private final BoundEvents boundEvents = new BoundEvents();
+    private final BoundEvents boundEvents = new BoundEvents(this::side);
 
     /**
      * The remote calls this script declares — one per rpc entry node, by name, sorted so both ends
@@ -624,9 +629,15 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return true;
     }
 
+    /**
+     * A task ending itself — ⚠️ only one still held, as Unreal's {@code EndTask} does nothing to a task already finished
+     * ({@code GameplayTask.cpp:171}): one the graph's going let go of that ends itself after is not cancelled again.
+     */
     @Override
     public void endTask(ScriptTask task) {
-        tasks.removeIf(running -> running == task);
+        if (!tasks.removeIf(running -> running == task)) {
+            return;
+        }
         task.cancel();
         EsScriptRunner active = runner;
         if (active != null) {
@@ -658,13 +669,45 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         }
     }
 
-    /** The graph is going: its tasks are given back. Copied first — a task's cancel may end another. */
+    /**
+     * The graph is going: its tasks are given back. Copied first — a task's cancel may end another. ⚠️ Each whatever
+     * another's cancel throws ({@link #letGo}).
+     */
     private void forgetTasks() {
         if (!tasks.isEmpty()) {
             List<ScriptTask> running = new ArrayList<>(tasks);
             tasks.clear();
-            running.forEach(ScriptTask::cancel);
+            for (ScriptTask task : running) {
+                letGo(task::cancel);
+            }
         }
+    }
+
+    /**
+     * One thing of the outgoing graph's let go of — a task's cancel, a latent wait's: what it throws (a mod's task, a
+     * class it reaches that is not there) said once for this side, the script going and where it threw, and the rest
+     * let go all the same, as an ability's run lets go of its own. It used to stop the graph's going there: the rest
+     * left waiting into the next graph, its bindings open, its End Play never run.
+     *
+     * <p>⚠️ The script going is the one resolved ({@code resolvedScript}), not the reference: re-resolving retires the
+     * old graph after the reference already names the next one, and dropping it after it is cleared.
+     */
+    private void letGo(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException | LinkageError e) {
+            StackTraceElement[] at = e.getStackTrace();
+            String going = resolvedScript;
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-let-go-threw-" + side() + "-" + going + "#"
+                            + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()), e,
+                    "something the script '{}' was letting go of threw; the rest is let go all the same", going);
+        }
+    }
+
+    /** Which machine this copy is, for what it says — its level's side; the server's when it has no level. */
+    private String side() {
+        net.minecraft.world.level.Level level = level();
+        return level != null && level.isClientSide() ? "client" : "server";
     }
 
     // ---- the latent calls' host (doc 24 §14): Delay and the timer nodes wait on the tree's timers ----
@@ -806,14 +849,16 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return boundEvents;
     }
 
-    /** The graph is going: whatever its latent nodes were waiting for is off. */
+    /** The graph is going: whatever its latent nodes were waiting for is off — each whatever another's throws. */
     private void forgetLatentActions() {
         if (latentActions.isEmpty()) {
             return;
         }
         List<LatentAction> pending = List.copyOf(latentActions.values());
         latentActions.clear();
-        pending.forEach(LatentAction::cancel);
+        for (LatentAction action : pending) {
+            letGo(action::cancel);
+        }
     }
 
     /** Only from {@link #beginNow}, whose callers have already asked {@link #runsHere}. */

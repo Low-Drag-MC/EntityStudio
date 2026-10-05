@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.target;
 
+import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GenericReplicatedEvent;
@@ -135,11 +136,11 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         this.shouldProduceTargetDataOnServer = onServer;
     }
 
-    public boolean shouldProduceTargetDataOnServer() {
+    public final boolean shouldProduceTargetDataOnServer() {
         return shouldProduceTargetDataOnServer;
     }
 
-    public boolean destroyOnConfirmation() {
+    public final boolean destroyOnConfirmation() {
         return destroyOnConfirmation;
     }
 
@@ -196,34 +197,52 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /**
-     * Unreal's {@code ConfirmTargetingAndContinue}: the data is produced and handed on, without asking
-     * whether a confirm is allowed and without ending — the base produces nothing.
+     * Unreal's {@code ConfirmTargetingAndContinue}: the data is produced and handed on, without ending — the base
+     * produces nothing, and only when a confirm is allowed ({@link #mayConfirm}), as Unreal's asks again
+     * ({@code GameplayAbilityTargetActor.cpp:77}).
      */
     public void confirmTargetingAndContinue() {
-        if (isConfirmTargetingAllowed()) {
+        if (mayConfirm()) {
             broadcastTargetDataReady(TargetDataHandle.EMPTY);
         }
     }
 
     /**
-     * <b>Confirmed</b> — Unreal's {@code ConfirmTargeting} ({@code GameplayAbilityTargetActor.cpp:74–95}):
+     * <b>Confirmed</b> — Unreal's {@code ConfirmTargeting} ({@code GameplayAbilityTargetActor.cpp:83-104}):
      * if a confirm is allowed now, the data is produced and the actor goes away.
      *
      * <p>⚠️⚠️ And if it is not, <b>it keeps listening</b> — ours (§17.10.4 #3). Unreal's player confirm is a
      * one-shot list the ability system empties before it tells anybody, so a confirm the actor refused (a
      * ground trace on no ground) used to be the last one it ever heard: the circle stayed up, red, and no
      * click did anything. The actor binds itself again when it refuses.
+     *
+     * <p>⚠️ Asking whether it may that throws (a mod's check) is a refusal, said once — it binds again and keeps
+     * listening — where the throw used to leave it up, unbound, deaf to every confirm after.
      */
     public void confirmTargeting() {
         if (replicatedConfirmBinding != null) {
             replicatedConfirmBinding.run();
             replicatedConfirmBinding = null;
         }
-        if (isConfirmTargetingAllowed()) {
-            confirmTargetingAndContinue();
-            if (destroyOnConfirmation) {
-                destroy();
+        if (mayConfirm()) {
+            Throwable thrown = null;
+            try {
+                confirmTargetingAndContinue();
+            } catch (Throwable e) {
+                thrown = e;   // whatever it is — an Error, a checked one thrown sneakily — it goes on out once the actor has gone
             }
+            // ⚠️ gone whatever its own making of the data threw (a mod's trace): the player's confirm list it was bound on
+            // is already emptied, so nothing but a cancel or its ability's end would take it down. What its going throws —
+            // what else its prefab holds; its own end of play is said (endPlay) — is kept under the trace's throw, not
+            // over it, as a try-with-resources keeps what closing threw
+            if (destroyOnConfirmation) {
+                try {
+                    destroy();
+                } catch (Throwable e) {
+                    thrown = Thrown.first(thrown, e);
+                }
+            }
+            Thrown.handOn(thrown);
             return;
         }
         AbilityActivation ability = owningAbility;
@@ -240,16 +259,63 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         }
     }
 
-    /** Unreal's {@code CancelTargeting}: it hands back nothing, and goes away. */
+    /**
+     * {@link #onReplicatedTargetDataReceived}, as the server's wait of {@code run} asks it — a throw (a mod's check)
+     * taken as no and said once, by that run's ability (the aim may come before the actor starts targeting for it): the
+     * aim turned into a cancel, so the wait goes on, where the throw used to leave it sitting until its run ended.
+     * Final: a subclass says by {@link #onReplicatedTargetDataReceived}.
+     */
+    public final boolean acceptsReplicatedTargetData(TargetDataHandle data, AbilityActivation run) {
+        try {
+            return onReplicatedTargetDataReceived(data);
+        } catch (RuntimeException | LinkageError e) {
+            said("check of a player's aim", e, run);
+            return false;
+        }
+    }
+
+    /**
+     * <b>Whether a confirm goes through now</b> — {@link #isConfirmTargetingAllowed}, as everything here asks it: the
+     * player's confirm ({@link #confirmTargeting}), the data made without a confirm ({@link #confirmTargetingAndContinue})
+     * and Target Confirm. A check that throws (a mod's) is a no, said once — as a start's gate that cannot be asked is a
+     * refusal — where it used to leave the actor up, unbound and deaf, or go to whoever confirmed. Final: a subclass
+     * says whether by {@link #isConfirmTargetingAllowed}, and this asks it the same way everywhere.
+     */
+    public final boolean mayConfirm() {
+        try {
+            return isConfirmTargetingAllowed();
+        } catch (RuntimeException | LinkageError e) {
+            said("confirm check", e, owningAbility);
+            return false;
+        }
+    }
+
+    /** What this actor's own code threw where it was caught, said once for this side, the ability and the place. */
+    private void said(String what, Throwable e, @Nullable AbilityActivation ability) {
+        StackTraceElement[] at = e.getStackTrace();
+        Level level = level();
+        boolean server = ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
+        String named = ability == null ? "?" : ability.spec().def().id();
+        com.lowdragmc.entitystudio.core.util.WarnOnce.warn("target-actor-threw-" + (server ? "server" : "client") + "-"
+                        + named + "-" + what + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString()),
+                e, "the {} of a target actor of '{}' threw; it goes on all the same", what, named);
+    }
+
+    /**
+     * Unreal's {@code CancelTargeting}: it hands back nothing, and goes away — ⚠️ whatever what listens for its cancel
+     * throws past being said (an {@code Error}, a checked one thrown sneakily): the player's cancel it was bound on is
+     * used up.
+     */
     public void cancelTargeting() {
         if (replicatedCancelBinding != null) {
             replicatedCancelBinding.run();
             replicatedCancelBinding = null;
         }
-        for (Consumer<TargetDataHandle> listener : List.copyOf(canceled)) {
-            listener.accept(TargetDataHandle.EMPTY);
+        try {
+            tellEach("cancel", canceled, TargetDataHandle.EMPTY);
+        } finally {
+            destroy();
         }
-        destroy();
     }
 
     /**
@@ -261,8 +327,23 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /**
+     * <b>Whether this copy makes the data</b> — {@link #shouldProduceTargetData}, as the wait asks it: a check that throws
+     * (a mod's) is a no, said once — the wait then neither confirms it nor binds it to the player's buttons, as for a copy
+     * that does not make the data — where it used to come out of the wait's start, cutting its node's flow. Final: a
+     * subclass says by {@link #shouldProduceTargetData}.
+     */
+    public final boolean producesTargetData() {
+        try {
+            return shouldProduceTargetData();
+        } catch (RuntimeException | LinkageError e) {
+            said("check of whether it makes the data", e, owningAbility);
+            return false;
+        }
+    }
+
+    /**
      * <b>Listens for the confirm and cancel</b> — Unreal's {@code BindToConfirmCancelInputs}
-     * ({@code GameplayAbilityTargetActor.cpp:141–173}): the player's own buttons on the copy they steer,
+     * ({@code GameplayAbilityTargetActor.cpp:154-190}): the player's own buttons on the copy they steer,
      * the confirm and cancel that copy sends on the server's — a signal that already came answered at once.
      */
     public void bindToConfirmCancelInputs() {
@@ -305,18 +386,32 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     public void tick(float deltaSeconds) {
     }
 
+    /** Final, as {@link #updateFrame} is: a subclass ticks in {@link #tick}, which this asks as the level runs it. */
     @Override
-    public void updateTick(float deltaSeconds) {
+    public final void updateTick(float deltaSeconds) {
         Level level = level();
         if (level != null && !level.isClientSide() && !destroyed) {
-            tick(deltaSeconds);
+            ticked(deltaSeconds);
         }
     }
 
     @Override
-    public void updateFrame(float deltaSeconds) {
+    public final void updateFrame(float deltaSeconds) {
         if (!destroyed) {
+            ticked(deltaSeconds);
+        }
+    }
+
+    /**
+     * {@link #tick}, as the level runs it — ⚠️ what it throws (a mod's trace following the aim) said once, and it is
+     * ticked again next time, as a Blueprint's broken Tick is: nothing on the way out of the level's tick catches it,
+     * so it used to come out of the level's tick every tick.
+     */
+    private void ticked(float deltaSeconds) {
+        try {
             tick(deltaSeconds);
+        } catch (RuntimeException | LinkageError e) {
+            said("tick", e, owningAbility);
         }
     }
 
@@ -333,31 +428,81 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     protected void broadcastTargetDataReady(TargetDataHandle data) {
-        for (Consumer<TargetDataHandle> listener : List.copyOf(targetDataReady)) {
-            listener.accept(data);
+        tellEach("data", targetDataReady, data);
+    }
+
+    /**
+     * Each of {@code listeners} there as the telling began, told — not one taken out meanwhile, as Unreal's broadcast
+     * skips what was unbound while it ran ({@code MulticastDelegateBase.h:299-318}) and the ability system's own lists
+     * do — whatever another throws: an exception, or a class it reaches that is not there, said once for this side and
+     * the ability, and the rest are told and the actor goes on to go away, where a throw used to leave it up in the world.
+     * A Blueprint's broken handler costs Unreal's broadcast nothing. (First to last, where Unreal's native broadcast goes
+     * the last added first — with the other orders, waiting on the user's word.)
+     */
+    private void tellEach(String what, List<Consumer<TargetDataHandle>> listeners, TargetDataHandle data) {
+        for (Consumer<TargetDataHandle> listener : List.copyOf(listeners)) {
+            if (!holds(listeners, listener)) {
+                continue;
+            }
+            try {
+                listener.accept(data);
+            } catch (RuntimeException | LinkageError e) {
+                StackTraceElement[] at = e.getStackTrace();
+                AbilityActivation ability = owningAbility;
+                Level level = level();
+                boolean server = ability != null ? ability.system().isAuthority() : level == null || !level.isClientSide();
+                String named = ability == null ? "?" : ability.spec().def().id();
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("target-actor-listener-threw-" + (server ? "server" : "client")
+                                + "-" + named + "-" + what + "#" + e.getClass().getName() + "@"
+                                + (at.length == 0 ? "?" : at[0].toString()), e,
+                        "something listening for the {} of a target actor of '{}' threw; the others are told all the same",
+                        what, named);
+            }
         }
     }
 
-    /** <b>Goes away</b> — Unreal's {@code Destroy}: its prefab is taken out of the world. Safe to call twice. */
-    public void destroy() {
+    /** Whether {@code listener} itself is still in {@code listeners} — by identity, as one was added. */
+    private static boolean holds(List<?> listeners, Object listener) {
+        for (Object held : listeners) {
+            if (held == listener) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * <b>Goes away</b> — Unreal's {@code Destroy}: its prefab is taken out of the world. Safe to call twice.
+     *
+     * <p>⚠️ Its own end of play runs whatever the tree's going throws — another component of its prefab, a mod's, that
+     * throws as it is switched off stops the tree's walk before it reaches this one, and the tree, marked gone, is never
+     * walked again: the actor stayed bound to the player's confirm and cancel and on its ability system's list. What
+     * the tree threw still goes on to the caller. Final, as {@link #onDestroy} is: a subclass takes down what it showed
+     * in {@link #onEndPlay}.
+     */
+    public final void destroy() {
         PrefabInstance tree = tree();
-        if (tree != null && tree.isPlaced()) {
-            LocalPrefabs.destroy(tree);
-        } else {
-            endPlay();
+        try {
+            if (tree != null && tree.isPlaced()) {
+                LocalPrefabs.destroy(tree);
+            }
+        } finally {
+            endPlay();   // once: a no-op when the tree's going already reached it
         }
     }
 
     /** Unreal's {@code EndPlay}, whichever way the prefab went — destroyed, or taken down with its level. */
     @Override
-    public void onDestroy() {
+    public final void onDestroy() {
         endPlay();
     }
 
     /**
      * The player's buttons and the server's waits are let go (while bound they would take a confirm meant for
      * anything else), it leaves the ability system's list of spawned actors, and whatever it showed is taken
-     * down.
+     * down — ⚠️ whatever that throws ({@link #onEndPlay}, a mod's), said once: its going is a teardown, as a run's end
+     * is, and Unreal's {@code EndPlay} has no exception to hand anybody; it used to come out of a confirm, a cancel, a
+     * wait's end or a Target Cancel, over what they were doing.
      */
     private void endPlay() {
         if (destroyed) {
@@ -377,14 +522,18 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         if (owningAbility != null) {
             owningAbility.system().forgetSpawnedTargetActor(this);
         }
-        onEndPlay();
+        try {
+            onEndPlay();
+        } catch (RuntimeException | LinkageError e) {
+            said("end of play", e, owningAbility);
+        }
     }
 
     /** What a subclass takes down with it — a reticle. */
     protected void onEndPlay() {
     }
 
-    public boolean isDestroyed() {
+    public final boolean isDestroyed() {
         return destroyed;
     }
 }

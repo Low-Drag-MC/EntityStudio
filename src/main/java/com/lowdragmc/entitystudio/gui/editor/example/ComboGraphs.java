@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -175,10 +176,15 @@ final class ComboGraphs {
 
     // ---- gates ----
 
-    /** Unreal's defaults — predicted on the owner's client — with only the retrigger switch chosen. */
+    /**
+     * Unreal's defaults — predicted on the owner's client — with the retrigger switch chosen, on one instance kept for
+     * the grant ({@code InstancedPerActor}): a move runs once at a time, and a second press while it runs is refused —
+     * or restarts it, where {@code restarts} — rather than starting a second run beside it, which Unreal's default
+     * Per Execution would.
+     */
     static AbilityNetSettings net(boolean restarts) {
         return new AbilityNetSettings(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                true, restarts, false);
+                true, restarts, false, InstancingPolicy.INSTANCED_PER_ACTOR);
     }
 
     /**
@@ -199,7 +205,7 @@ final class ComboGraphs {
                 null, "", "", null,
                 List.of(AbilityTrigger.onEvent(event)),
                 new AbilityNetSettings(NetExecutionPolicy.SERVER_INITIATED, NetSecurityPolicy.CLIENT_OR_SERVER,
-                        true, restarts, false));
+                        true, restarts, false, InstancingPolicy.INSTANCED_PER_ACTOR));
     }
 
     // ---- the mechanism every move shares ----
@@ -218,11 +224,12 @@ final class ComboGraphs {
      * that has gone since the press refuses it here.
      *
      * <p>⚠️ <b>It asks again before it goes, and goes on listening if the answer is no.</b> A removal is
-     * told to every waiter in turn with the count it had when it happened, so with a dodge and a move
-     * both waiting for a skill, the move is told "gone" after the dodge has taken its turn and put its
-     * {@code starting} tag there. Going on that answer, it cut the dodge on its first frame. The wait
-     * keeps listening ({@code Only Trigger Once} off, Unreal's default) and {@code queued} says whether
-     * this run still wants the answer; the next removal that is real lets it go.
+     * told to every waiter in turn — the last to start waiting first, as Unreal's broadcast goes — with the
+     * count it had when it happened, so with a dodge and a move both waiting for a skill, whichever is told
+     * second is told "gone" after the other has taken its turn and put its {@code starting} tag there. Going
+     * on that answer, a move cut the dodge on its first frame. The wait keeps listening
+     * ({@code Only Trigger Once} off, Unreal's default) and {@code queued} says whether this run still wants
+     * the answer; the next removal that is real lets it go.
      *
      * <p>⚠️ <b>Its {@code starting} tag goes on before its marker comes off</b>: the marker is what a
      * waiting move is behind too, and between the two nothing would be held.
@@ -314,10 +321,14 @@ final class ComboGraphs {
     }
 
     /**
-     * {@code On End}'s share: {@code Branch(flag) → Remove Loose Tag(tag)} off the sequence's
+     * {@code On End}'s share: {@code Branch(flag) → Remove Loose Tag(tag) → flag = false} off the sequence's
      * {@code out}th pin — a tag given back only if this run still holds it, however the run ended.
      *
-     * @return the removal, whose {@code next} runs after it
+     * <p>⚠️ The flag goes back down with the tag: a move is {@code InstancedPerActor} — one at a time, refused while it
+     * runs — and so its graph's variables are still there the next time it starts. A flag left up would give back, at
+     * the end of a run that never took the tag, the count another run holds.
+     *
+     * @return the flag's reset, whose {@code next} runs after it
      */
     static NodeModel letGo(CustomGraphModelImpl model, NodeModel sequence, int out,
                            VariableDeclarationModelBase flag, String tag, float x, float y) {
@@ -327,7 +338,7 @@ final class ComboGraphs {
                 model.createVariableNode(flag, new Vector2f(x - 240, y + 120), null, null).getOutputPort());
         NodeModel remove = looseTag(model, false, tag, x + 240, y);
         wire(model, held, "trueExec", remove, "trigger");
-        return remove;
+        return setFlag(model, remove, flag.getName(), false, x + 480, y);
     }
 
     /** One bool per name, false until a run sets it — see {@link #QUEUED_VAR}. */
