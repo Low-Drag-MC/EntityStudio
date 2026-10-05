@@ -600,6 +600,44 @@ class PathFollowerTest {
         assertEquals(1, notices.ids.size());
     }
 
+    /**
+     * Stuck detection switched part way through a move — Unreal's {@code SetBlockDetectionState}: switched on, the move
+     * under way is judged from then, from a first sample; switched off and on again, its samples start over (G3c review
+     * M1: switched from a script it waited for the next move).
+     */
+    @Test
+    void stuckDetectionSwitchedDuringAMoveIsTakenUpAtOnceAndStartsOver() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        follower.setBlockDetection(false);
+        follower.requestMove(corner(), PathFollower.Goal.at(5.5, 0, 6.5), 0);
+        PathFollower.Command out = new PathFollower.Command();
+        for (int i = 0; i < 200; i++) {
+            follower.follow(body(2.0, 0, 0.5), DT, out);
+        }
+        assertTrue(notices.ids.isEmpty(), "off: never blocked");
+        follower.setBlockDetection(true);
+        int ticks = 0;
+        while (notices.ids.isEmpty() && ticks < 400) {
+            follower.follow(body(2.0 + (ticks % 2) * 0.01, 0, 0.5), DT, out);
+            ticks++;
+        }
+        assertEquals(PathFollowingResult.Code.BLOCKED, notices.last().code(), "on: the move under way judged");
+        assertTrue(ticks >= 91 && ticks <= 101, "from a first sample when it was switched on: " + ticks + " ticks");
+
+        // nine samples in, switched off and on again: the tenth sample would have ended it
+        follower.requestMove(corner(), PathFollower.Goal.at(5.5, 0, 6.5), 0);
+        for (int i = 0; i < 85; i++) {
+            follower.follow(body(2.0, 0, 0.5), DT, out);
+        }
+        follower.setBlockDetection(false);
+        follower.setBlockDetection(true);
+        for (int i = 0; i < 20; i++) {
+            follower.follow(body(2.0, 0, 0.5), DT, out);
+        }
+        assertEquals(1, notices.ids.size(), "its samples started over");
+    }
+
     @Test
     void aBodyKnockedOffItsWayAsksForANewPathOnce() {
         PathFollower follower = new PathFollower();

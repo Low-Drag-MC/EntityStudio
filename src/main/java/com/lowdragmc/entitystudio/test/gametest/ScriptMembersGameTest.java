@@ -716,7 +716,23 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.script.ColorLibrary.class,
             com.lowdragmc.entitystudio.runtime.script.ColorLibrary.ColorChannels.class,
             com.lowdragmc.entitystudio.runtime.script.ColorLibrary.HsvChannels.class,
-            com.lowdragmc.entitystudio.runtime.script.ColorLibrary.ColorFromString.class, Fixture.class, Parcel.class);
+            com.lowdragmc.entitystudio.runtime.script.ColorLibrary.ColorFromString.class,
+            // AI and navigation (doc 50 §5.11)
+            com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent.class,
+            com.lowdragmc.entitystudio.runtime.ai.AIHelperLibrary.class,
+            com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.class,
+            com.lowdragmc.entitystudio.runtime.ai.AIMoveToTask.MoveResult.class,
+            com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.ProjectedPoint.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.RandomPoint.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.RaycastHit.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.PathLength.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.PathCost.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavigationPath.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent.class,
+            com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.class,
+            Fixture.class, Parcel.class);
 
     /**
      * ⭐ Every table is found, nothing in it was refused a pin, and everything in it says what it does — the doc

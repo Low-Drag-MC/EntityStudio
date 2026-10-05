@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.event;
 
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationPath;
 import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 
 /** EntityStudio's own events — each declared on the class that raises it, listed here to be registered. */
@@ -55,6 +57,9 @@ final class BuiltInEvents {
         ESEvents.register(WarpEvents.ON_WARP_CONDITION);
         // ⚠️ Not PlayerInputComponent.ON_INPUT_ACTION: its entry is the Input Action node, with a pin per trigger
         // event — Unreal's K2Node_EnhancedInputAction, which is not a component event either
+        // AI and navigation (doc 50 §5.11)
+        ESEvents.register(AIControllerComponent.ON_MOVE_COMPLETED);
+        ESEvents.register(NavigationPath.ON_PATH_UPDATED);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

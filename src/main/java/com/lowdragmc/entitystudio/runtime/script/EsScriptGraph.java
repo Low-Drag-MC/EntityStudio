@@ -101,6 +101,7 @@ public class EsScriptGraph extends BlueprintGraph {
         EsMovementTypeHandles.init();
         MontageFilterPin.init();
         CollisionFilterPins.init();
+        NavigationPins.init();
     }
 
     /**

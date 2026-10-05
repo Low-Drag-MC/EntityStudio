@@ -10,6 +10,12 @@ import com.lowdragmc.entitystudio.core.navigation.NavCapability;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -21,6 +27,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * <b>Moves a body along the path it follows</b> — Unreal's {@code UNavMoverComponent}, the bridge between path
@@ -44,23 +52,47 @@ import org.jetbrains.annotations.Nullable;
  * capabilities (doors and gates, swimming, climbing, walking underwater, and whatever an add-on registers), the deepest
  * drop. Its size, step, jump and speeds are its own ({@link NavAgents}). Defaults as vanilla's ground navigation:
  * passes open doors, opens none.
+ *
+ * <p>From a script (doc 50 §5.11), Unreal's nav movement interface: Request Direct Move / Path Move, the speed and state
+ * path following reads, Stop Active Movement, Stop Movement Keep Pathing; and what it can do, set and asked.
  */
+@ScriptClass(category = "es_ai/es_nav_movement")
 public class NavMoverComponent extends InputProducerComponent {
 
     public static final String TYPE = "nav_mover";
+
+    /**
+     * A requested velocity under this, squared, is none — Unreal's {@code UE_KINDA_SMALL_NUMBER} on a squared speed in
+     * cm/s: 0.01 cm/s, in blocks a second, squared.
+     */
+    private static final float KINDA_SMALL_SPEED_SQ = 1.0E-8f;
+    /** Unreal's {@code GetSafeNormal} tolerance, {@code UE_SMALL_NUMBER}: shorter than this, squared, has no way. */
+    private static final float SAFE_NORMAL_SQ = 1.0E-8f;
 
     /** What it can do — a checkbox per registered capability; vanilla's ground navigation passes doors, opens none. */
     @Configurable(name = "es.nav_mover.capabilities", tips = "es.nav_mover.capabilities.tips")
     private NavCapabilitySet capabilities = NavCapabilitySet.of(NavCapabilities.PASS_DOORS, NavCapabilities.SWIM,
             NavCapabilities.CLIMB);
 
+    /** The deepest drop it takes, blocks; negative for what the body's own safe fall says. */
     @Configurable(name = "es.nav_mover.max_drop_height", tips = "es.nav_mover.max_drop_height.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 1f)
+    @ScriptProperty(getter = "maxDropHeight", setter = "setMaxDropHeight")
     private float maxDropHeight = -1f;
 
     private final PathFollower.Body body = new PathFollower.Body();
     /** It asked the mover for something last tick — a move, a look: when it stops asking, it says so once. */
     private boolean held;
+    /** A velocity a script asked for this tick, over what path following asks — or none. */
+    @Nullable
+    private Vector3f requested;
+    /**
+     * A way a script pushed the body this tick, a unit vector — taken when nothing asks for a velocity, as Unreal's
+     * Mover takes its move intent only when no velocity was asked for ("Favor velocity input",
+     * {@code MoverExamplesCharacter.cpp:199-210}).
+     */
+    @Nullable
+    private Vector3f requestedIntent;
 
     @Override
     public String type() {
@@ -82,7 +114,32 @@ public class NavMoverComponent extends InputProducerComponent {
         capabilities.set(capability, can);
     }
 
-    /** The deepest drop it takes, blocks; negative for what the body's own safe fall says. */
+    /**
+     * Whether it can do {@code capability} — open doors, swim, an add-on's — as navigation plans for it; no for one
+     * nobody registered.
+     *
+     * @param capability which
+     */
+    @ScriptCallable(name = "hasCapability", pure = true, keywords = {"can", "ability"})
+    public boolean hasCapability(@ScriptPin(kind = "nav_capability") String capability) {
+        NavCapability known = NavCapabilities.byId(capability);
+        return known != null && hasCapability(known);
+    }
+
+    /**
+     * Lets it do {@code capability}, or not — taken up by the next path it finds. One nobody registered is left alone.
+     *
+     * @param capability which
+     * @param can        whether it can
+     */
+    @ScriptCallable(name = "setCapability", side = ScriptSide.AUTHORITY_ONLY, keywords = {"can", "ability"})
+    public void setCapability(@ScriptPin(kind = "nav_capability") String capability, boolean can) {
+        NavCapability known = NavCapabilities.byId(capability);
+        if (known != null) {
+            setCapability(known, can);
+        }
+    }
+
     public float maxDropHeight() {
         return maxDropHeight;
     }
@@ -127,12 +184,139 @@ public class NavMoverComponent extends InputProducerComponent {
         stopMovementKeepPathing();
     }
 
-    /** Stops the body and leaves its move alone — Unreal's {@code StopMovementKeepPathing}. */
+    /**
+     * <b>Stops the body, and the move it was making</b> — Unreal's {@code Stop Active Movement}: the move ends Aborted.
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"stop", "halt"})
+    public void stopActiveMovement() {
+        stopMovementImmediately();
+    }
+
+    /** <b>Stops the body and leaves its move alone</b> — Unreal's {@code Stop Movement Keep Pathing}: it walks on. */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"stop", "halt"})
     public void stopMovementKeepPathing() {
         MovementComponent mover = mover();
         if (mover != null) {
             mover.stopMovementImmediately();
         }
+        // and what a script asked of this tick goes with it, as Unreal's zeroes its cached velocity and intent
+        // (NavMoverComponent.cpp:86-96)
+        requested = null;
+        requestedIntent = null;
+    }
+
+    // ---- steering from a script: Unreal's nav movement interface ----
+
+    /**
+     * <b>Moves the body at {@code moveVelocity}, this tick</b>, blocks a second, world space — Unreal's
+     * {@code Request Direct Move}, what its path following asks each tick; over what path following asks here this tick.
+     * One tick: a script that steers asks every tick. The server's, where AI runs.
+     *
+     * <p>As Unreal's Mover takes it ({@code NavMoverComponent.cpp:218-243}): next to nothing is no request at all;
+     * falling, it is held to the mode's full speed; on the ground, laid flat, as fast. Laid flat to nothing — straight
+     * up or down, on the ground — it is no request here; Unreal's writes the zero, erasing a velocity asked for earlier
+     * in its frame, and its body brakes (doc 50 §5.11 deviation 12). Force Max Speed is Unreal's pin, and its Mover does
+     * nothing with it: nor does this.
+     *
+     * @param moveVelocity  which way and how fast
+     * @param forceMaxSpeed taken no notice of, as Unreal's Mover takes none
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"steer", "velocity", "move"})
+    public void requestDirectMove(Vector3fc moveVelocity, boolean forceMaxSpeed) {
+        if (moveVelocity.lengthSquared() < KINDA_SMALL_SPEED_SQ) {
+            return;
+        }
+        Vector3f velocity = new Vector3f(moveVelocity);
+        if (isFalling()) {
+            float max = getMaxSpeedForNavMovement();
+            if (velocity.lengthSquared() > max * max) {
+                velocity.normalize(max);
+            }
+        } else if (isMovingOnGround()) {
+            flatten(velocity, velocity.length());
+        }
+        if (velocity.lengthSquared() >= KINDA_SMALL_SPEED_SQ) {
+            requested = velocity;
+        }
+    }
+
+    /**
+     * <b>Pushes the body, this tick</b> — Unreal's {@code Request Path Move}: which way, at the mode's full speed. As
+     * Unreal's Mover takes it ({@code NavMoverComponent.cpp:245-259}): on the ground or falling, laid flat first; then
+     * only its way counts, not its length. A move intent, not a velocity: taken only when nothing asks for a velocity
+     * this tick — no Request Direct Move, and path following neither steering nor stopping the body — as Unreal's
+     * Mover takes its intent only when its velocity is zero; nothing at all, no push. One tick, as Request Direct Move.
+     *
+     * @param moveInput the push, world space
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"steer", "input", "move"})
+    public void requestPathMove(Vector3fc moveInput) {
+        Vector3f push = new Vector3f(moveInput);
+        if (push.y != 0f && (isMovingOnGround() || isFalling())) {
+            flatten(push, push.length());
+        }
+        if (push.lengthSquared() > SAFE_NORMAL_SQ) {
+            requestedIntent = push.normalize();
+        }
+    }
+
+    /** {@code v} laid flat, {@code length} long — Unreal's {@code ConstrainToPlane} keeping magnitude; nothing if upright. */
+    private static void flatten(Vector3f v, float length) {
+        v.y = 0f;
+        if (v.lengthSquared() > SAFE_NORMAL_SQ) {
+            v.normalize(length);
+        } else {
+            v.zero();
+        }
+    }
+
+    /** How fast the body goes, blocks a second — Unreal's {@code Get Velocity For Nav Movement}. */
+    @ScriptCallable(pure = true)
+    public Vector3f getVelocityForNavMovement() {
+        MovementComponent mover = mover();
+        return mover == null ? new Vector3f() : mover.getVelocity();
+    }
+
+    /** Its mode's full speed, blocks a second — Unreal's {@code Get Max Speed For Nav Movement}. */
+    @ScriptCallable(pure = true)
+    public float getMaxSpeedForNavMovement() {
+        MovementComponent mover = mover();
+        return mover == null ? 0f : mover.maxSpeed();
+    }
+
+    /** Whether the body crouches — Unreal's {@code Is Crouching}. */
+    @ScriptCallable(pure = true)
+    public boolean isCrouching() {
+        return moverHas(MoverTags.IS_CROUCHING);
+    }
+
+    /** Whether the body falls — Unreal's {@code Is Falling}. */
+    @ScriptCallable(pure = true)
+    public boolean isFalling() {
+        return moverHas(MoverTags.IS_FALLING);
+    }
+
+    /** Whether the body walks on the ground — Unreal's {@code Is Moving On Ground}. */
+    @ScriptCallable(pure = true)
+    public boolean isMovingOnGround() {
+        return moverHas(MoverTags.IS_ON_GROUND);
+    }
+
+    /** Whether the body swims — Unreal's {@code Is Swimming}. */
+    @ScriptCallable(pure = true)
+    public boolean isSwimming() {
+        return moverHas(MoverTags.IS_SWIMMING);
+    }
+
+    /** Whether the body flies — Unreal's {@code Is Flying}. */
+    @ScriptCallable(pure = true)
+    public boolean isFlying() {
+        return moverHas(MoverTags.IS_FLYING);
+    }
+
+    private boolean moverHas(GameplayTag tag) {
+        MovementComponent mover = mover();
+        return mover != null && mover.hasGameplayTag(tag, true);
     }
 
     /**
@@ -172,11 +356,23 @@ public class NavMoverComponent extends InputProducerComponent {
      */
     @Override
     public void produceInput(int simTick, MoveIntentBuilder out) {
+        Vector3f asked = requested;
+        requested = null;
+        Vector3f pushed = requestedIntent;
+        requestedIntent = null;
         PathFollowingComponent following = pathFollowing();
         MovementComponent mover = mover();
         Entity host = hostEntity();
         if (!isActive() || following == null || !following.isActive() || mover == null || host == null
                 || !(level() instanceof ServerLevel)) {
+            if ((asked != null || pushed != null) && isActive() && mover != null && host != null
+                    && level() instanceof ServerLevel) {
+                // a script steering a body nothing follows a path for: its velocity, else its push
+                Vector3f velocity = asked != null ? asked : new Vector3f(pushed).mul(mover.maxSpeed());
+                out.moveVelocity(velocity.x, velocity.y, velocity.z);
+                held = true;
+                return;
+            }
             letGo(out);
             return;
         }
@@ -216,6 +412,16 @@ public class NavMoverComponent extends InputProducerComponent {
             wrote = true;
         }
         wrote |= face(controller, command, out);
+        if (asked != null) {
+            // a script asked for a velocity this tick: over what path following asked — the last asked wins, as
+            // Unreal's two writes of the one velocity do
+            out.moveVelocity(asked.x, asked.y, asked.z);
+            wrote = true;
+        } else if (pushed != null && !command.active && !command.stop) {
+            // a script's push, with no velocity asked for: path following neither steering nor stopping the body
+            out.moveVelocity(pushed.x * mover.maxSpeed(), pushed.y * mover.maxSpeed(), pushed.z * mover.maxSpeed());
+            wrote = true;
+        }
         if (wrote) {
             held = true;
         } else {

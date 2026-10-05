@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.core.navigation.NavFilterName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -15,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.NavigationPins;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -119,6 +121,9 @@ public final class PinTypes {
                 "a collision profile"));
         registerKind("movement_mode", (type, argument) -> named(type, EsMovementTypeHandles.MOVEMENT_MODE,
                 "a movement mode"));
+        registerKind("nav_filter", (type, argument) -> named(type, NavigationPins.FILTER, "a navigation query filter"));
+        registerKind("nav_capability", (type, argument) -> named(type, NavigationPins.CAPABILITY,
+                "a navigation capability"));
 
         // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
         // container's is "[a, b]" for a log, and parsed it loses its first and last tag
@@ -139,6 +144,11 @@ public final class PinTypes {
                 value -> ((com.lowdragmc.entitystudio.core.attributes.AttributeRef) value).id()));
         registerZero(com.lowdragmc.entitystudio.core.attributes.AttributeRef.class,
                 () -> com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY);
+        // a query filter rides as its id the same way: the picker of registered filters, blank for the default one
+        register(NavFilterName.class, new PinType(NavigationPins.FILTER,
+                value -> value instanceof NavFilterName name ? name : NavFilterName.of(value.toString()),
+                value -> ((NavFilterName) value).id()));
+        registerZero(NavFilterName.class, () -> NavFilterName.NONE);
         registerZero(GameplayTag.class, () -> GameplayTag.NONE);
         registerZero(GameplayTagContainer.class, GameplayTagContainer::new);
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);

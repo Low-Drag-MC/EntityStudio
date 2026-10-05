@@ -211,6 +211,11 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent::new)
                 .category(ESComponentType.CONTROL)
                 .companions(com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent.TYPE));
+        // Unreal's UNavigationInvokerComponent (doc 50 §5.11): navigation built round a body that follows no path itself
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent::new)
+                .category(ESComponentType.CONTROL));
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
         // the body, driven by the player input component above (see ScriptComponent).

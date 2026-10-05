@@ -152,6 +152,15 @@ public final class ESAccessors {
                 .copyMark(com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::copy)
                 .build(), 100);
 
+        // A query filter's name, as a profile's: a dropdown of the registered filters, a bare string on disk.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.navigation.NavFilterName.class)
+                .codec(com.lowdragmc.entitystudio.core.navigation.NavFilterName.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.navigation.NavFilterName::of,
+                        com.lowdragmc.entitystudio.core.navigation.NavFilterName::id))
+                .build(), 100);
+
         // A query is its text, immutable.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.class)

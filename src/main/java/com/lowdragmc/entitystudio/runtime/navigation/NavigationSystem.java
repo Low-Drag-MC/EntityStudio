@@ -26,6 +26,7 @@ import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,6 +34,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -243,6 +245,32 @@ public final class NavigationSystem {
         }
     }
 
+    /** The invokers registered for a body by its own name — Register Navigation Invoker's (doc 50 §5.11). */
+    private final Map<Entity, NavInvoker> bodyInvokers = new IdentityHashMap<>();
+
+    /**
+     * <b>Has navigation built round {@code body}</b>, wherever it goes in this level, within {@code generationRadius}
+     * blocks and kept within {@code removalRadius} — Unreal's {@code RegisterNavigationInvoker}, keyed by the body as
+     * Unreal's is by its actor: again for the same body, the radii change. Forgotten once the body is gone from this
+     * level — removed, or gone to another one, where it is registered again if it is to be (a player's own tree is
+     * built again there, and its scripts begin again). Server thread.
+     */
+    public void registerInvoker(Entity body, double generationRadius, double removalRadius) {
+        unregisterInvoker(body);
+        NavInvoker made = NavInvoker.following(body::position, Math.max(0, generationRadius),
+                Math.max(0, removalRadius), () -> !body.isRemoved() && body.level() == level);
+        bodyInvokers.put(body, made);
+        addInvoker(made);
+    }
+
+    /** No more building round {@code body} for its own sake — Unreal's {@code UnregisterNavigationInvoker}. */
+    public void unregisterInvoker(Entity body) {
+        NavInvoker made = bodyInvokers.remove(body);
+        if (made != null) {
+            removeInvoker(made);
+        }
+    }
+
     /**
      * <b>Keeps the sections built now within {@code radius} of {@code at} for {@code owner}</b>, until game time
      * {@code until}, however far its invoker has gone — and builds them again when they change, as ever. What a body
@@ -338,6 +366,22 @@ public final class NavigationSystem {
     /** Whether {@code key} is wanted or kept — tracked, built or not. */
     public boolean isTracked(long key) {
         return entries.containsKey(key);
+    }
+
+    /**
+     * <b>Whether {@code path} is still what a search would find on what is built</b>: every section it was found
+     * on published at the version it saw — Unreal's {@code FNavigationPath::IsUpToDate}, which a tile rebuilt under the
+     * path's corridor turns false. A section dropped since, or built since where it was not, changes it as much as a
+     * block put down does. Any thread.
+     */
+    public boolean isUpToDate(NavPath path) {
+        for (int i = 0; i < path.sectionCount(); i++) {
+            NavSection published = section(path.sectionKey(i));
+            if ((published == null ? -1L : published.version()) != path.sectionVersion(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The clock's time now: every version stamped so far is at most this. Server thread. */
@@ -640,8 +684,53 @@ public final class NavigationSystem {
         // one budget for the server thread's own navigation work — queries run here first, then copies
         long deadline = System.nanoTime() + ESServerConfig.navigationBudgetNanos();
         answer(deadline);
+        tickObservedPaths();
         schedule(table, deadline);
         lastTickNanos = System.nanoTime() - start - callbackNanos;
+    }
+
+    // ---- paths scripts hold (doc 50 §5.11) ----
+
+    /** How often a path a script holds is looked at, ticks — Unreal's {@code ObservedPathsTickInterval}, half a second. */
+    private static final int OBSERVE_PERIOD_TICKS = 10;
+    /** The paths scripts hold here, weakly: one nothing refers to any more is forgotten. Server thread. */
+    private final List<WeakReference<NavigationPath>> observedPaths = new ArrayList<>();
+    private int observeCountdown = OBSERVE_PERIOD_TICKS;
+
+    /** Looks after {@code path} from now on: drawn when it is to be, found again when what it went by changes. */
+    void observe(NavigationPath path) {
+        observedPaths.add(new WeakReference<>(path));
+    }
+
+    private void tickObservedPaths() {
+        if (observedPaths.isEmpty()) {
+            return;
+        }
+        boolean look = --observeCountdown <= 0;
+        if (look) {
+            observeCountdown = OBSERVE_PERIOD_TICKS;
+        }
+        List<WeakReference<NavigationPath>> paths = observedPaths;
+        int count = paths.size();
+        int kept = 0;
+        for (int i = 0; i < count; i++) {
+            WeakReference<NavigationPath> ref = paths.get(i);
+            NavigationPath path = ref.get();
+            if (path == null) {
+                continue;
+            }
+            paths.set(kept++, ref);
+            path.tell();
+            path.draw();
+            if (look) {
+                path.observe();
+            }
+        }
+        // the ones a handler found while this ran — told of a change, a script finds another way — kept after those
+        for (int i = count; i < paths.size(); i++) {
+            paths.set(kept++, paths.get(i));
+        }
+        paths.subList(kept, paths.size()).clear();
     }
 
     // ---- questions (G2) ----
@@ -956,6 +1045,7 @@ public final class NavigationSystem {
      */
     private void updateRange() {
         invokers.removeIf(invoker -> !invoker.isValid());
+        bodyInvokers.values().removeIf(invoker -> !invoker.isValid());
         want.clear();
         keep.clear();
         int minSection = level.getMinSection();
@@ -1130,6 +1220,8 @@ public final class NavigationSystem {
         published.clear();
         finished.clear();
         invokers.clear();
+        bodyInvokers.clear();
+        observedPaths.clear();
         pins.clear();
         accessibleChunks.clear();
         dynamicSections.clear();

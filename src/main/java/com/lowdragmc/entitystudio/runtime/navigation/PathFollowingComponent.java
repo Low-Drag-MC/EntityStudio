@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
-import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
@@ -26,6 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -56,7 +56,7 @@ public class PathFollowingComponent extends ESComponent {
     /** How often the path's ground and the goal body are looked at, in ticks — Unreal's 0.5 s. */
     private static final int OBSERVE_TICKS = 10;
     /** A goal body this far from where the path was found to is followed with a new one — Unreal's tether, 100. */
-    private static final double GOAL_TETHER = 1.0;
+    static final double GOAL_TETHER = 1.0;
     /** How many times a search that could not start (its section not built, the body on no floor) is asked again. */
     private static final int START_RETRIES = 20;
     /** A door this far away is forgotten rather than closed — vanilla's villager. */
@@ -206,6 +206,30 @@ public class PathFollowingComponent extends ESComponent {
     @Nullable
     private PathFollowingResult lastResult;
     private long lastResultTick;
+    // ---- the move's path, as Get Current Path's paths hear of it (doc 50 §5.11) ----
+    /** Told how the move's path changes — held weakly, as Unreal's observers are; the move's, let go when it ends. */
+    private final List<WeakReference<PathObserver>> pathObservers = new ArrayList<>();
+    /** Why the search out was asked for: what its path, taken, is said to be. */
+    private NavPathEvent repathReason = NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED;
+    /** The move's path last said to be out of date: said once a path. */
+    @Nullable
+    private NavPath invalidatedPath;
+    /** Whether the move's path is found again when the ground under it changes — Unreal's AI controller's: yes. */
+    private boolean recalculateOnInvalidation = true;
+
+    /**
+     * <b>Told how the path of the move under way changes</b> — what an observer of Unreal's {@code FNavigationPath} is
+     * told (doc 50 §5.11): Get Current Path's {@link NavigationPath} is one. Each is the move's — told when it ends, and
+     * let go of then. Server thread, from inside the move's tick or a search's answer: an observer that runs a script
+     * waits for its own.
+     */
+    public interface PathObserver {
+        /** The move's path is out of date, was found again, or could not be found again. */
+        void onPathEvent(NavPathEvent event, @Nullable NavPath path);
+
+        /** The move is over: its path is nobody's but the observer's from here. */
+        void onMoveEnded();
+    }
 
     /**
      * <b>The last search this body asked for, as the debug view draws it</b>: what it went through, how it ended, the
@@ -246,6 +270,20 @@ public class PathFollowingComponent extends ESComponent {
         doorsToClose.clear();
     }
 
+    /** Whether a body that stops getting anywhere ends its move {@code BLOCKED} — Unreal's {@code bUseBlockDetection}. */
+    public boolean useBlockDetection() {
+        return useBlockDetection;
+    }
+
+    /**
+     * Unreal's {@code SetBlockDetectionState}: taken up at once, by the move under way too, its samples started over
+     * (G3c review M1).
+     */
+    public void setUseBlockDetection(boolean useBlockDetection) {
+        this.useBlockDetection = useBlockDetection;
+        follower.setBlockDetection(useBlockDetection);
+    }
+
     /**
      * <b>How far round its body ground is built, and how far it is kept</b> — Unreal's
      * {@code UNavigationInvokerComponent::SetGenerationRadii}: taken up the next time the range is looked at, about a
@@ -261,10 +299,13 @@ public class PathFollowingComponent extends ESComponent {
         }
     }
 
-    /** Its body an invoker, reading the radii as they are now — while it builds ground round it at all. */
+    /**
+     * Its body an invoker in the level it is in, reading the radii as they are now — while it builds ground round it at
+     * all, and while it is there.
+     */
     private void startInvoking() {
         Entity host = hostEntity();
-        if (invoker != null || !(level() instanceof ServerLevel server) || host == null || generationRadius <= 0f) {
+        if (invoker != null || host == null || !(host.level() instanceof ServerLevel server) || generationRadius <= 0f) {
             return;
         }
         invoker = new NavInvoker() {
@@ -285,7 +326,7 @@ public class PathFollowingComponent extends ESComponent {
 
             @Override
             public boolean isValid() {
-                return isActive() && !host.isRemoved();
+                return isActive() && !host.isRemoved() && host.level() == server;
             }
         };
         invokerSystem = NavigationSystem.of(server);
@@ -474,6 +515,80 @@ public class PathFollowingComponent extends ESComponent {
     }
 
     /**
+     * Tells {@code observer} how the path of the move under way changes, until the move ends — the move being
+     * {@code requestId}; nothing when it is not, or when none is under way. Held weakly.
+     */
+    public void addPathObserver(long requestId, PathObserver observer) {
+        if (follower.status() == PathFollowingStatus.IDLE || follower.requestId() != requestId) {
+            return;
+        }
+        pathObservers.removeIf(held -> held.get() == null);
+        pathObservers.add(new WeakReference<>(observer));
+    }
+
+    /**
+     * <b>Whether move {@code requestId} finds its path again when the ground under it changes</b> — Unreal's
+     * {@code EnableRecalculationOnInvalidation} on the path being followed, which Get Current Path's shares. Off, a
+     * change under it ends the move {@code ABORTED | INVALID_PATH}, as Unreal's path following does with a path not
+     * valid and not to be found again. Each move starts with it on, as Unreal's AI controller sets it on each. Nothing
+     * when the move under way is another.
+     */
+    public void setRecalculateOnInvalidation(long requestId, boolean recalculate) {
+        if (follower.status() != PathFollowingStatus.IDLE && follower.requestId() == requestId) {
+            recalculateOnInvalidation = recalculate;
+        }
+    }
+
+    /** Whether the move under way finds its path again when the ground under it changes. */
+    public boolean recalculatesOnInvalidation() {
+        return recalculateOnInvalidation;
+    }
+
+    /** The filter the move under way searches with. */
+    public NavQueryFilter filter() {
+        return filter;
+    }
+
+    /** Tells the move's path observers {@code event}, the move's path being {@code path} now. */
+    private void sayPath(NavPathEvent event, @Nullable NavPath path) {
+        if (pathObservers.isEmpty()) {
+            return;
+        }
+        for (WeakReference<PathObserver> held : List.copyOf(pathObservers)) {
+            PathObserver observer = held.get();
+            if (observer == null) {
+                pathObservers.remove(held);
+                continue;
+            }
+            try {
+                observer.onPathEvent(event, path);
+            } catch (RuntimeException e) {
+                warnListenerThrew("path observer", observer, e);
+            }
+        }
+    }
+
+    /** The move is over: its path observers told, and let go of. */
+    private void endPathObservers() {
+        if (pathObservers.isEmpty()) {
+            return;
+        }
+        List<WeakReference<PathObserver>> told = List.copyOf(pathObservers);
+        pathObservers.clear();
+        for (WeakReference<PathObserver> held : told) {
+            PathObserver observer = held.get();
+            if (observer == null) {
+                continue;
+            }
+            try {
+                observer.onMoveEnded();
+            } catch (RuntimeException e) {
+                warnListenerThrew("path observer", observer, e);
+            }
+        }
+    }
+
+    /**
      * Whether a move asked for now would be carried out: on the server, by a running {@code nav_mover} and mover the
      * server itself drives — not one replaying a client's moves.
      */
@@ -561,6 +676,9 @@ public class PathFollowingComponent extends ESComponent {
         this.request = asked;
         this.agent = agent;
         this.filter = filter;
+        this.recalculateOnInvalidation = true;
+        this.invalidatedPath = null;
+        this.repathReason = NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED;
         this.observeCountdown = OBSERVE_TICKS;
         this.ticksUnfollowed = 0;
         this.groundWait = 0;
@@ -725,7 +843,8 @@ public class PathFollowingComponent extends ESComponent {
         // or has had its time. Only this ask: one for a goal that moved, or a way that changed, is searched for, and an
         // answer that gets no further than this end is waited past (review C4, D8, E3)
         if (command.repath && !(follower.isAtPartialEnd() && holdFor(follower.path()))) {
-            repath();
+            // at the end of a partial path, more may be built now; off its way, a reason Unreal's has no name for
+            repath(follower.isAtPartialEnd() ? NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED : NavPathEvent.CUSTOM);
         }
         if (command.door >= 0) {
             openDoor(host, command.door);
@@ -752,13 +871,13 @@ public class PathFollowingComponent extends ESComponent {
         Entity actor = request.goalActor();
         if (actor != null && !actor.isRemoved() && goalWhenFound != null
                 && actor.position().distanceToSqr(goalWhenFound) > GOAL_TETHER * GOAL_TETHER) {
-            repath();
+            repath(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED);
             return;
         }
         NavigationSystem system = NavigationSystem.of(server);
         if (goalAwaitsGround && agent != null && rawGoal != null && goalGroundBuilt(system, rawGoal, agent)) {
             // the goal's ground is all built now: a search, which puts it on the ground for good (doc 50 §5.8 review C1)
-            repath();
+            repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
             return;
         }
         // waiting at the end of a frontier path, the answer waited past: it has seen what changed on the path stood on
@@ -766,24 +885,39 @@ public class PathFollowingComponent extends ESComponent {
         if (path == null || waitedPast == null && path.size() < 2 || !request.usePathfinding()) {
             return;
         }
-        for (int i = 0; i < path.sectionCount(); i++) {
-            NavSection published = system.section(path.sectionKey(i));
-            if ((published == null ? -1L : published.version()) != path.sectionVersion(i)) {
-                repath();
+        if (system.isUpToDate(path)) {
+            return;
+        }
+        if (waitedPast == null) {
+            // the path stood on: said to be out of date, as Unreal's path is when its ground changes — and, not to be
+            // found again, the move ends as Unreal's path following ends it
+            long id = follower.requestId();
+            if (path != invalidatedPath) {
+                invalidatedPath = path;
+                sayPath(NavPathEvent.INVALIDATED, path);
+            }
+            if (follower.requestId() != id) {
+                return;   // a move asked for by whoever heard it
+            }
+            if (!recalculateOnInvalidation) {
+                follower.abortMove(PathFollowingResult.INVALID_PATH, id);
                 return;
             }
         }
+        repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
     }
 
     // ---- finding paths ----
 
-    private void repath() {
+    /** A new path for the move, for {@code reason} — what its views are told it was found again for. */
+    private void repath(NavPathEvent reason) {
         if (request == null) {
             return;
         }
+        repathReason = reason;
         if (!request.usePathfinding()) {
             // nothing to find: a straight walk is what it is
-            follower.setPath(straightPath(hostEntity().position(), request.goalPosition()));
+            takePath(straightPath(hostEntity().position(), request.goalPosition()));
             return;
         }
         follower.repathRequested();
@@ -793,6 +927,32 @@ public class PathFollowingComponent extends ESComponent {
         }
         startRetries = START_RETRIES;
         startQuery();
+    }
+
+    /**
+     * The follower given {@code path}: the move's path found again — its views told so, and why — when it had one of
+     * its own before; its first, or one that ends the move, said nothing of.
+     */
+    private void takePath(NavPath path) {
+        boolean again = follower.followingOwnPath();
+        follower.setPath(path);
+        if (again && follower.status() != PathFollowingStatus.IDLE && follower.path() == path) {
+            sayPath(repathReason, path);
+        }
+    }
+
+    /**
+     * No path for the move: the follower told, and the move ends. Its views told first, when it was its path found
+     * again that could not be — Unreal's {@code RePathFailed}, said before its path following gives the move up.
+     */
+    private void pathNotFound() {
+        long id = follower.requestId();
+        if (follower.status() != PathFollowingStatus.IDLE && follower.followingOwnPath()) {
+            sayPath(NavPathEvent.RE_PATH_FAILED, follower.path());
+        }
+        if (follower.requestId() == id) {
+            follower.pathNotFound();
+        }
     }
 
     /**
@@ -836,6 +996,7 @@ public class PathFollowingComponent extends ESComponent {
             // one out already is judged on the ground there is when it lands — asked before this came, it is asked
             // again then (onPathFound)
             if (queryId == NavigationSystem.INVALID_QUERY) {
+                repathReason = NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED;
                 startRetries = START_RETRIES;
                 startQuery();
             }
@@ -907,7 +1068,7 @@ public class PathFollowingComponent extends ESComponent {
         Vec3 goal = request.goalPosition();
         NavAgent fresh = agentNow();
         if (goal == null || fresh == null) {
-            follower.pathNotFound();
+            pathNotFound();
             return;
         }
         if (goalAwaitsGround && rawGoal != null) {
@@ -920,7 +1081,7 @@ public class PathFollowingComponent extends ESComponent {
                 rawGoal = null;
                 if (on == null) {
                     // built now, and no ground there: the move ends as it would have been refused had this been known
-                    follower.pathNotFound();
+                    pathNotFound();
                     return;
                 }
             }
@@ -947,7 +1108,7 @@ public class PathFollowingComponent extends ESComponent {
         if (queryId == NavigationSystem.INVALID_QUERY) {
             queryAsked = null;
             queryGoalActor = null;
-            follower.pathNotFound();
+            pathNotFound();
             return;
         }
         queryAsked = query;
@@ -991,11 +1152,11 @@ public class PathFollowingComponent extends ESComponent {
             case SUCCESS, PARTIAL -> {
                 NavPath path = result.path();
                 if (path == null) {
-                    follower.pathNotFound();
+                    pathNotFound();
                 } else if (follower.takes(path)) {
                     // on from here: no wait goes on — one left running would put off whatever is asked for next (D3)
                     endHold();
-                    follower.setPath(path);
+                    takePath(path);
                     keepGroundSeen();
                 } else if (built(askedAwaiting) || built(frontierKey(path))) {
                     // an answer that gets no further, worked out before the ground it waited for was built: judged, it
@@ -1012,7 +1173,7 @@ public class PathFollowingComponent extends ESComponent {
                 } else {
                     // as near as there is a way: the end
                     endHold();
-                    follower.setPath(path);
+                    takePath(path);
                 }
             }
             case START_UNKNOWN, NO_START -> {
@@ -1021,10 +1182,10 @@ public class PathFollowingComponent extends ESComponent {
                 if (startRetries-- > 0) {
                     startQuery();
                 } else {
-                    follower.pathNotFound();
+                    pathNotFound();
                 }
             }
-            default -> follower.pathNotFound();
+            default -> pathNotFound();
         }
         if (queryAgain && follower.status() != PathFollowingStatus.IDLE && queryId == NavigationSystem.INVALID_QUERY) {
             queryAgain = false;
@@ -1060,6 +1221,8 @@ public class PathFollowingComponent extends ESComponent {
         lastResult = result;
         Level level = level();
         lastResultTick = level == null ? 0L : level.getGameTime();
+        // the paths that shared it are their own before anybody hears how it ended
+        endPathObservers();
         for (PathFollower.Listener listener : List.copyOf(listeners)) {
             try {
                 listener.onRequestFinished(id, result);
@@ -1105,7 +1268,7 @@ public class PathFollowingComponent extends ESComponent {
             follower.doorOpened(index);
         } else {
             // locked to this body now (an iron door put in, the capability taken away): find another way
-            repath();
+            repath(NavPathEvent.UPDATED_DUE_TO_NAVIGATION_CHANGED);
         }
     }
 

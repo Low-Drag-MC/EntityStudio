@@ -959,6 +959,15 @@ public final class PathFollower {
         sinceSample = 0f;
     }
 
+    /**
+     * Switches stuck detection on or off, the move under way included, its samples started over — Unreal's
+     * {@code SetBlockDetectionState} ({@code PathFollowingComponent.cpp:1618-1629}).
+     */
+    public void setBlockDetection(boolean on) {
+        useBlockDetection = on;
+        clearSamples();
+    }
+
     // ---- the end of a move ----
 
     private void startOn(NavPath path) {

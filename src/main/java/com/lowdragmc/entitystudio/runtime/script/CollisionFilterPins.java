@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,16 +80,29 @@ public final class CollisionFilterPins {
 
     /**
      * The ids there are, searched by a word — and the value itself, when it names one nothing registers any more, so
-     * it is not switched out from under the author.
+     * it is not switched out from under the author. Every registry-named pin's editor ({@link NavigationPins} too).
      */
-    private static SearchComponentConfigurator<String> search(IFieldValueConfigurable value,
+    static SearchComponentConfigurator<String> search(IFieldValueConfigurable value,
                                                               Supplier<List<String>> ids) {
+        return search(value, ids, null);
+    }
+
+    /**
+     * {@link #search(IFieldValueConfigurable, Supplier)}, offering blank first as well when {@code blankKey} names it —
+     * a pin whose blank means something, a navigation filter's default — so one picked can be put back.
+     */
+    static SearchComponentConfigurator<String> search(IFieldValueConfigurable value, Supplier<List<String>> ids,
+                                                      @Nullable String blankKey) {
         // asked here, on the render thread, before the search asks on a thread of its own
         List<String> known = List.copyOf(ids.get());
+        String blank = blankKey == null ? "---" : Component.translatable(blankKey).getString();
         Consumer<String> set = value::setValue;
         return new SearchComponentConfigurator<>("", () -> valueOf(value), set, "", value.forceUpdate(), (word, results) -> {
             String needle = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
             String current = valueOf(value);
+            if (blankKey != null && (needle.isEmpty() || blank.toLowerCase(Locale.ROOT).contains(needle))) {
+                results.accept("");
+            }
             if (!current.isEmpty() && !known.contains(current) && current.contains(needle)) {
                 results.accept(current);
             }
@@ -100,7 +114,7 @@ public final class CollisionFilterPins {
                     results.accept(id);
                 }
             }
-        }, id -> id, UIElementProvider.text(id -> Component.literal(id == null || id.isEmpty() ? "---" : id)));
+        }, id -> id, UIElementProvider.text(id -> Component.literal(id == null || id.isEmpty() ? blank : id)));
     }
 
     private static Set<String> typesOf(IFieldValueConfigurable value) {
