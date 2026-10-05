@@ -77,6 +77,33 @@ public final class AttackRules {
     @Configurable(name = "es.notify.attack.line_of_sight", tips = "es.notify.attack.line_of_sight.tips")
     public boolean lineOfSight = true;
 
+    /**
+     * <b>The server decides this window's hits even for a body a player steers</b> — Unreal's
+     * {@code AGameplayAbilityTargetActor::ShouldProduceTargetDataOnServer}, off by default as Unreal's is
+     * ({@code GameplayAbilityTargetActor.cpp:21}).
+     *
+     * <p>Off, a window on a montage the steering player's client plays too — <b>predicted</b>, or mirrored from a
+     * server-initiated run — also lands what that player sees (doc 32 §10): their client sweeps it and, while it is
+     * drawing the body, reports what it met, and the server lands each report it can bear out ({@link #reportTolerance})
+     * beside what its own copy sweeps — a copy whose blade runs a tick or more ahead of a body the client's moves
+     * carry, and missed what the player watched it cut (doc 32 §9.3, §10.1). On, only the server's own sweep counts. A
+     * body no player steers is decided on the server either way, as is a window on a play only the server runs, on a
+     * clip, or opened by a script or by Java.
+     */
+    @Configurable(name = "es.notify.attack.produce_on_server", tips = "es.notify.attack.produce_on_server.tips")
+    public boolean produceHitsOnServer = false;
+
+    /**
+     * <b>How far the server lets a reported hit be from what it sees</b>, blocks (doc 32 §10.4): the struck body's
+     * surface from the point the client reported, and — added to the blade's own reach and to five ticks of the
+     * attacker's speed, which cover a body the server runs behind — that point from where the server has the
+     * attacker. Covers a target the client drew a little behind where it is. A report whose body is not there is
+     * dropped; one out of reach is asked again every tick of the grace, as the body catches up.
+     */
+    @Configurable(name = "es.notify.attack.report_tolerance", tips = "es.notify.attack.report_tolerance.tips")
+    @ConfigNumber(range = {0, 8}, wheel = 0.1)
+    public float reportTolerance = 1f;
+
     /** {@link #onlyObjectTypes} as ids. */
     public List<String> onlyObjectTypeIds() {
         List<String> ids = new ArrayList<>(onlyObjectTypes.size());
@@ -133,6 +160,16 @@ public final class AttackRules {
 
     public AttackRules lineOfSight(boolean lineOfSight) {
         this.lineOfSight = lineOfSight;
+        return this;
+    }
+
+    public AttackRules produceHitsOnServer(boolean produceHitsOnServer) {
+        this.produceHitsOnServer = produceHitsOnServer;
+        return this;
+    }
+
+    public AttackRules reportTolerance(float blocks) {
+        this.reportTolerance = Math.max(0f, blocks);
         return this;
     }
 }

@@ -618,6 +618,240 @@ class AttackWindowTest {
         assertTrue(allocated < 16_000, "ten thousand followed ticks allocated " + allocated + " bytes");
     }
 
+    // ---- reported hits (doc 32 §10) ----
+
+    /** A volume met at {@code point}, on a tree riding nothing — what a client's report names. */
+    private static HitResult met(ColliderComponent part, Vec3 point, float time) {
+        return new HitResult(null, part, null, null, part.objectType(), point, point, new Vector3f(1, 0, 0),
+                time, 0.0, Vec3.ZERO, point, false, false, null);
+    }
+
+    private static AttackWindow reporting(List<AttackWindow.Source> sources, Scripted query, List<Hit> hits,
+                                          AttackRules rules) {
+        AttackWindow window = new AttackWindow(sources, query, hits::add, info(), rules);
+        window.takeReports();
+        window.begin();
+        return window;
+    }
+
+    /** ⭐ The steering client's half: every hit the window lands is forwarded, with the source that met it. */
+    @Test
+    void aWindowForwardsEveryHitItLandsWithTheSourceThatMetIt() {
+        Puppet left = new Puppet().at(0, 0, 0);
+        Puppet right = new Puppet().at(5, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        // only the right blade's sweep meets the chest, and on every tick it moves
+        query.script = q -> q.kind().equals("cast") && q.fromX() > 4 ? List.of(contact(chest, 0.5f, false)) : List.of();
+        List<Hit> hits = new ArrayList<>();
+        List<Integer> forwardedFrom = new ArrayList<>();
+        List<Hit> forwarded = new ArrayList<>();
+        AttackWindow window = window(List.of(left, right), query, hits, true, 0f, 0);
+        window.forwardTo((hit, source) -> {
+            forwarded.add(hit);
+            forwardedFrom.add(source);
+        });
+        window.begin();
+
+        for (int i = 1; i <= 3; i++) {
+            left.at(0, i * 0.1, 0);
+            right.at(5, i * 0.1, 0);
+            window.tick(0.05f);
+        }
+
+        assertEquals(1, hits.size(), "three ticks through the chest, one hit");
+        assertEquals(List.of(1), forwardedFrom, "forwarded once, as the second source's");
+        assertSame(hits.get(0), forwarded.get(0), "the hit the sink was handed, after it");
+    }
+
+    @Test
+    void aWindowThatTakesNoReportsRefusesThem() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = window(List.of(blade), query, hits, true, 0f, 0);
+        window.begin();
+        query.script = q -> List.of(contact(chest, 0f, false));
+
+        assertEquals(AttackWindow.Verdict.REFUSED,
+                window.admit(new AttackWindow.Report(0, met(chest, new Vec3(1, 1, 0), 0.5f), 0.5f), 1f));
+        assertTrue(hits.isEmpty());
+    }
+
+    /**
+     * ⭐⭐ <b>A report lands where this side finds the same body</b> — looked for around the reported point, through
+     * the window's own query — and lands as the client saw it: its point, its fraction; this side's part.
+     */
+    @Test
+    void aReportLandsWhereThisSideFindsTheSameBodyAtThePointTheClientSaw() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules());
+        query.asked.clear();
+        // this side's copy of the chest is a little off where the client drew it
+        query.script = q -> q.kind().equals("overlap") ? List.of(contact(chest, 0f, false)) : List.of();
+
+        Vec3 seen = new Vec3(2, 1, 0);
+        assertEquals(AttackWindow.Verdict.LANDED,
+                window.admit(new AttackWindow.Report(0, met(chest, seen, 0.25f), 0.4f), 1f));
+
+        assertEquals(List.of(new Asked("overlap", 2, 1, 0, UPRIGHT, 2, 1, 0)), query.asked,
+                "looked for where the client said it struck");
+        assertEquals(1, hits.size());
+        Hit hit = hits.get(0);
+        assertTrue(hit.reported());
+        assertTrue(hit.authority());
+        assertTrue(hit.firstHitOnTarget());
+        assertSame(chest, hit.targetPart());
+        assertSame(blade.collider, hit.source());
+        assertEquals(seen, hit.point(), "the point the client saw, not this side's copy's");
+        assertEquals(0.4f, hit.fraction(), 1e-6f);
+        assertEquals(1, window.hits());
+    }
+
+    @Test
+    void aReportOfABodyThisSideDoesNotFindThereIsRefused() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        ColliderComponent somebodyElse = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules());
+        AttackWindow.Report report = new AttackWindow.Report(0, met(chest, new Vec3(2, 1, 0), 0.5f), 0.5f);
+
+        query.script = q -> List.of();
+        assertEquals(AttackWindow.Verdict.REFUSED, window.admit(report, 1f), "nothing there");
+        query.script = q -> List.of(contact(somebodyElse, 0f, false));
+        assertEquals(AttackWindow.Verdict.REFUSED, window.admit(report, 1f), "somebody, but not who was reported");
+        assertTrue(hits.isEmpty());
+    }
+
+    /** ⭐ One ledger: a body this side's own sweep struck is not struck again by the report of the same blow. */
+    @Test
+    void aReportAndTheWindowsOwnSweepGoThroughOneLedger() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules().reHitSeconds(0.2f));
+        query.script = q -> List.of(contact(chest, 0.5f, false));
+        blade.at(0, 0.1, 0);
+        window.tick(0.05f);
+        assertEquals(1, hits.size(), "this side's sweep struck it");
+        // from here the chest is only found where the report says it was struck, never by the blade's own overlaps
+        query.script = q -> q.kind().equals("overlap") && q.fromX() == 0.5 ? List.of(contact(chest, 0f, false))
+                : List.of();
+
+        AttackWindow.Report report = new AttackWindow.Report(0, met(chest, new Vec3(0.5, 1, 0), 0.5f), 0.5f);
+        assertEquals(AttackWindow.Verdict.REFUSED, window.admit(report, 1f), "struck already, within the interval");
+
+        for (int i = 0; i < 4; i++) {
+            window.tick(0.05f);
+        }
+        assertEquals(1, hits.size());
+        assertEquals(AttackWindow.Verdict.LANDED, window.admit(report, 1f), "past the re-hit interval it lands");
+        assertFalse(hits.get(1).firstHitOnTarget());
+        assertTrue(hits.get(1).reported());
+    }
+
+    @Test
+    void theCapCountsReportsAsItCountsSweeps() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        ColliderComponent head = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules().maxHits(1));
+        query.script = q -> List.of(contact(chest, 0f, false), contact(head, 0f, false));
+
+        assertEquals(AttackWindow.Verdict.LANDED,
+                window.admit(new AttackWindow.Report(0, met(chest, new Vec3(1, 1, 0), 0f), 0f), 1f));
+        assertEquals(AttackWindow.Verdict.REFUSED,
+                window.admit(new AttackWindow.Report(0, met(head, new Vec3(1, 2, 0), 0f), 0f), 1f));
+        assertEquals(1, hits.size());
+    }
+
+    @Test
+    void aReportFromASourceTheWindowDoesNotSwingOrOfABlockIsRefused() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules());
+        query.script = q -> List.of(contact(chest, 0f, false));
+        HitResult onChest = met(chest, new Vec3(1, 1, 0), 0f);
+
+        assertEquals(AttackWindow.Verdict.REFUSED, window.admit(new AttackWindow.Report(1, onChest, 0f), 1f));
+        assertEquals(AttackWindow.Verdict.REFUSED, window.admit(new AttackWindow.Report(-1, onChest, 0f), 1f));
+        HitResult wall = new HitResult(null, null, net.minecraft.core.BlockPos.ZERO, null, "es:world", Vec3.ZERO,
+                Vec3.ZERO, new Vector3f(0, 1, 0), 0f, 0.0, Vec3.ZERO, Vec3.ZERO, true, false, null);
+        assertEquals(AttackWindow.Verdict.REFUSED, window.admit(new AttackWindow.Report(0, wall, 0f), 1f));
+        assertTrue(hits.isEmpty());
+    }
+
+    /**
+     * ⚠️ A client wrote every number of a report: the point is checked, and the rest either is a number that can be
+     * or is this side's own — a normal that is no direction, a fraction past one, a trace that is not a line.
+     */
+    @Test
+    void aReportsNumbersAreOnlyTakenWhenTheyCanBe() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules().reHitSeconds(0.01f));
+        query.script = q -> List.of(contact(chest, 0f, false));   // this side's own normal: (0, 1, 0)
+        Vec3 seen = new Vec3(1, 1, 0);
+        Vec3 nowhere = new Vec3(Double.POSITIVE_INFINITY, 0, 0);
+        HitResult wild = new HitResult(null, chest, null, null, chest.objectType(), nowhere, seen,
+                new Vector3f(Float.NaN, 0, 0), new Vector3f(3, 0, 0), Float.NaN, Double.NaN, nowhere, nowhere,
+                false, true, null);
+
+        assertEquals(AttackWindow.Verdict.LANDED, window.admit(new AttackWindow.Report(0, wild, 7f), 1f));
+
+        Hit hit = hits.get(0);
+        assertEquals(seen, hit.point());
+        assertEquals(seen, hit.result().location(), "where it landed, not where the client said the shape stopped");
+        assertEquals(new Vector3f(0, 1, 0), hit.normal(), "no direction: this side's own");
+        assertEquals(new Vector3f(0, 1, 0), hit.result().impactNormal(), "three long: this side's own");
+        assertEquals(1f, hit.fraction(), "held to one");
+        assertEquals(0f, hit.result().time(), "not a number: zero");
+        assertTrue(Double.isFinite(hit.result().distance()));
+        assertEquals(seen, hit.result().traceEnd());
+        assertTrue(Double.isFinite(hit.result().traceStart().x), "the trace drawn again here");
+        assertFalse(hit.result().startPenetrating(), "this side's own");
+
+        // the chest only where the report says, never by the blade's own overlap at the origin
+        query.script = q -> q.fromX() == 1 ? List.of(contact(chest, 0f, false)) : List.of();
+        window.tick(0.05f);
+        assertEquals(1, hits.size());
+        HitResult tidy = met(chest, seen, 0.25f);
+        assertEquals(AttackWindow.Verdict.LANDED, window.admit(new AttackWindow.Report(0, tidy, 0.5f), 1f));
+        assertEquals(new Vector3f(1, 0, 0), hits.get(1).normal(), "a direction the client gave is kept");
+        assertEquals(0.5f, hits.get(1).fraction(), 1e-6f);
+        assertEquals(0.25f, hits.get(1).result().time(), 1e-6f);
+    }
+
+    /** ⚠️ The server's copy goes on sweeping while it takes reports — the first-person case, doc 32 §10.5. */
+    @Test
+    void aWindowThatTakesReportsStillSweepsItsOwnCopy() {
+        Puppet blade = new Puppet().at(0, 0, 0);
+        ColliderComponent chest = new ColliderComponent();
+        Scripted query = new Scripted();
+        query.script = q -> q.kind().equals("cast") ? List.of(contact(chest, 0.5f, false)) : List.of();
+        List<Hit> hits = new ArrayList<>();
+        AttackWindow window = reporting(List.of(blade), query, hits, new AttackRules());
+
+        blade.at(0, 1, 0);
+        window.tick(0.05f);
+
+        assertEquals(1, hits.size());
+        assertFalse(hits.get(0).reported(), "its own sweep's");
+    }
+
     private static void swing(Puppet blade, Puppet tip, int i) {
         blade.at(i * 0.1, 0, 0);
         blade.rotation.rotationY((float) Math.toRadians(i * 45 % 360));   // a sub-stepped turn each tick

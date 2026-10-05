@@ -1159,6 +1159,8 @@ public class SnowSwordScenario implements UIScenario {
     // ---- the side button's blows, where they land ----
 
     private static final String PROBE = "es.snow.probe";
+    private static final String REPORTS = "es.snow.reports";
+    private static final String STOPPED_DRAWING_AT = "es.snow.stopped_drawing_at";
 
     /**
      * ⭐ <b>A war art's blow lands on what it flew at</b> (user report, 2026-10-03: "后侧键发动的攻击老是打不到人，即便我把
@@ -1179,6 +1181,10 @@ public class SnowSwordScenario implements UIScenario {
         blowLands(s, "the special's blow lands on someone in front", SKILL, "Special", man, 2.0, 0.0, true);
         blowLands(s, "a light swing's on someone two blocks off", LIGHT, "Light1", man, 2.0, 0.5, false);
         blowLands(s, "a heavy one's too", HEAVY, "Heavy1", man, 2.5, -0.5, false);
+        // ⭐ first person: the body is not drawn, so not posed — nothing is reported, and the server's own sweep lands
+        // the blow as it did before reports (doc 32 §10.5)
+        blowLands(s, "in first person the war art's blow lands by the server's own sweep, nothing reported", SKILL,
+                "Skill1", man, 3.0, 0.0, false, true);
         // ⭐ two war arts chained at one man: s1's blow, then both of s2's — s2 dashes on 2.6 blocks after its first,
         // and a warp window for each blow keeps him in reach of the second (SnowSwordMoves.Contact)
         s.group("the first two war arts chained at someone: all three blows land", g -> {
@@ -1237,6 +1243,17 @@ public class SnowSwordScenario implements UIScenario {
     private static void blowLands(ScenarioBuilder s, String title, KeySpec press, String move,
                                   net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
                                   double ahead, double right, boolean hold) {
+        blowLands(s, title, press, move, kind, ahead, right, hold, false);
+    }
+
+    /**
+     * @param firstPerson swung from first person, where nothing draws the body and so nothing poses it: this client
+     *                    reports nothing (its blade is where the last drawn frame left it), and the blow lands by the
+     *                    server's own sweep, as every blow did before reports (doc 32 §10.5)
+     */
+    private static void blowLands(ScenarioBuilder s, String title, KeySpec press, String move,
+                                  net.minecraft.world.entity.EntityType<? extends net.minecraft.world.entity.Mob> kind,
+                                  double ahead, double right, boolean hold, boolean firstPerson) {
         SnowSwordMoves.Move played = SnowSwordMoves.MOVES.stream().filter(m -> m.name().equals(move)).findFirst()
                 .orElseThrow();
         float doneBy = played.lastBlowEnd() + 0.15f;
@@ -1245,6 +1262,7 @@ public class SnowSwordScenario implements UIScenario {
             g.server("put the target there, and write down every tick", sc -> {
                 pigsAway(sc);
                 stopProbe(sc);
+                stopReports(sc);
                 net.minecraft.server.level.ServerPlayer player = sc.player();
                 net.minecraft.server.level.ServerLevel level = sc.level();
                 MovementComponent mover = ESEntityRuntime.drivingMover(player);
@@ -1280,6 +1298,16 @@ public class SnowSwordScenario implements UIScenario {
                         net.neoforged.neoforge.event.tick.ServerTickEvent.Post.class, watcher);
                 sc.put(PROBE, watcher);
                 sc.put(PROBE + ".rows", rows);
+                // ⭐ and every hit this client's blade reported on him that the server bore out (doc 32 §10)
+                List<Boolean> reported = new CopyOnWriteArrayList<>();
+                java.util.function.Consumer<com.lowdragmc.entitystudio.runtime.combat.AttackReportEvent> heard = e -> {
+                    if (e.hit().attacker() == player && e.hit().target() != null && e.hit().target().getId() == id) {
+                        reported.add(e.hit().firstHitOnTarget());
+                    }
+                };
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(heard);
+                sc.put(REPORTS, heard);
+                sc.put(REPORTS + ".heard", reported);
             });
             g.timeoutMs(10_000).waitUntil("the target reaches this client", ctx -> {
                 List<Integer> ids = ctx.get(AIM_PIGS);
@@ -1292,6 +1320,24 @@ public class SnowSwordScenario implements UIScenario {
                 hold(g, "hold", press);
             } else {
                 tap(g, "tap", press);
+            }
+            if (firstPerson) {
+                // ⚠️ pressed behind the shoulder and turned to first person as it starts: the blade's keys are a
+                // third-person context (SnowSwordInput.controls), so a press made in first person reaches nothing
+                g.step("first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+                g.timeoutMs(5_000).waitUntil("nothing draws the body any more", ctx -> {
+                    var runtime = ESEntityRuntime.of(ctx.mc().player);
+                    if (runtime == null || runtime.drawnRecently()) {
+                        return false;
+                    }
+                    ctx.put(STOPPED_DRAWING_AT, position(ctx, move));
+                    return true;
+                });
+                g.check("before the blade's window opens — so it is swung unposed", ctx -> {
+                    float at = ctx.<Float>get(STOPPED_DRAWING_AT);
+                    ctx.log("no longer drawn at " + at + "; the first blow from " + played.blows().getFirst().from());
+                    return at >= 0f && at < played.blows().getFirst().from();
+                });
             }
             watch(g, move + "'s blows are done", ctx -> {
                 Entity pig = ctx.mc().level.getEntity(ctx.<List<Integer>>get(AIM_PIGS).getFirst());
@@ -1318,6 +1364,25 @@ public class SnowSwordScenario implements UIScenario {
                 }
                 return lost > 0f;
             });
+            // ⭐⭐ What this client saw land went up and was borne out (doc 32 §10) — the report of the blow is heard
+            // whether or not the server's own sweep struck him first; and the two together are still one blow each,
+            // never a blow and its report
+            g.checkServer(firstPerson ? "in first person this client reported nothing, and the server's own sweep landed it once"
+                    : "this client reported the blow, the server bore it out, and it landed once", sc -> {
+                List<Boolean> heard = sc.get(REPORTS + ".heard");
+                stopReports(sc);
+                var target = sc.level().getEntity(sc.<List<Integer>>get(AIM_PIGS).getFirst());
+                float lost = target instanceof net.minecraft.world.entity.LivingEntity living
+                        ? 200f - living.getHealth() : -1f;
+                float most = played.blows().size() * played.damage();
+                com.lowdragmc.entitystudio.EntityStudio.LOGGER.info(
+                        "[es_snow_sword] {}{}: {} report(s) borne out (first on him: {}), lost {} of at most {}", move,
+                        firstPerson ? " in first person" : "", heard.size(), heard, lost, most);
+                return (firstPerson ? heard.isEmpty() : !heard.isEmpty()) && lost <= most + 0.01f;
+            });
+            if (firstPerson) {
+                g.step("back behind the shoulder", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            }
             // ⭐ what it struck wears a bar with its health over its head, here too (user's ask, 2026-10-03: "给被攻击的对象
             // 挂上生命值的 worldui和ares witehred一样")
             g.timeoutMs(5_000).waitUntil("a health bar hangs over the struck one's head, here too", ctx -> {
@@ -1349,6 +1414,15 @@ public class SnowSwordScenario implements UIScenario {
             g.settleMs(400).step("let go", ctx -> release(ctx));
             settle(g);
         });
+    }
+
+    /** Stops listening for reports, if a group still is. */
+    private static void stopReports(ServerContext sc) {
+        Object heard = sc.get(REPORTS);
+        if (heard instanceof java.util.function.Consumer<?>) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(heard);
+            sc.put(REPORTS, "stopped");
+        }
     }
 
     /** Stops writing down the server's ticks, if a group still is. */

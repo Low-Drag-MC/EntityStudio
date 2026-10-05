@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,6 +60,19 @@ import java.util.List;
  * <p>The window's own state is reused from tick to tick — the samples, the interpolated rotation and the
  * query's collector. The casts themselves are the query layer's and allocate a little each (the query,
  * its two ends, what it met); a hit is worth an object.
+ *
+ * <h2>Reported hits</h2>
+ *
+ * <p>For a body a player steers, a window on a montage that player's client predicted also lands what that player
+ * sees (doc 32 §10): the client's copy sweeps as above and {@link #forwardTo forwards} what it lands to be sent up;
+ * the server's copy {@link #takeReports takes them} and {@link #admit admits} each one it can bear out — Unreal's
+ * target data the same way round, the client producing and the server receiving
+ * ({@code GameplayAbilityTargetActor.cpp:21}, {@code AbilityTask_WaitTargetData.cpp:198-216, 283-289}).
+ *
+ * <p>⚠️ <b>The server's copy still sweeps</b>, where Unreal's server takes the client's data alone, and a report and
+ * its own sweep go through one ledger. The steering client cannot always sweep: in first person nothing draws its
+ * body, so nothing poses it, and its blade stays where the last frame left it — a window that only took reports
+ * would cut nothing there that the server's own copy cut before.
  */
 public final class AttackWindow {
 
@@ -156,6 +170,37 @@ public final class AttackWindow {
         void onHit(Hit hit);
     }
 
+    /**
+     * <b>Told every hit this window lands, with which of its sources met it</b> — what the steering client sends up
+     * as a {@link Report} (doc 32 §10). After the {@link Sink}.
+     */
+    @FunctionalInterface
+    public interface Forward {
+        void hit(Hit hit, int source);
+    }
+
+    /**
+     * <b>A hit the attacker's own client met and reported</b> (doc 32 §10) — Unreal's
+     * {@code FGameplayAbilityTargetData_SingleTargetHit} as a client sends it: what was met, its entity and volume
+     * already looked up on this side, plus which of the window's sources met it and how far through that tick's
+     * sweep.
+     */
+    public record Report(int source, HitResult result, float fraction) {
+    }
+
+    /** What {@link #admit} made of a report. */
+    public enum Verdict {
+        /** It landed: the sink has it. */
+        LANDED,
+        /** Nothing this side sees bears it out — or the ledger has had its fill of the target; dropped. */
+        REFUSED,
+        /**
+         * Further from the attacker than its volumes have reached on this side yet: the window may still swing
+         * that far, so a caller holding the report may ask again after a later tick.
+         */
+        OUT_OF_REACH
+    }
+
     /** One source and where it was last sampled. */
     private static final class Tracked {
         final Source source;
@@ -185,6 +230,17 @@ public final class AttackWindow {
     private final HitLedger ledger = new HitLedger();
     private final Sample current = new Sample();
     private final Quaternionf stepRotation = new Quaternionf();
+
+    /** Told every hit landed here — see {@link #forwardTo}. */
+    @Nullable
+    private Forward forward;
+    /** This side lands what is reported as well as what it sweeps — see {@link #takeReports}. */
+    private boolean takesReports;
+    /** The furthest any volume has been from the attacker's position so far, its own size included, blocks. */
+    private double reach;
+    /** The sphere a report is looked for on this side in — see {@link #admit}. */
+    private final EsShape around = EsShape.sphere(1f);
+    private static final Quaternionf UPRIGHT = new Quaternionf();
 
     /**
      * @param rules {@link AttackRules#sweep} each source from its last sample to this one, or overlap in
@@ -216,6 +272,200 @@ public final class AttackWindow {
      */
     public void own(ColliderComponent volume) {
         owned.add(volume);
+    }
+
+    /**
+     * <b>This side lands the steering client's reports too</b> (doc 32 §10) — the server's half of Unreal's
+     * client-produced target data, {@code SetWaitingOnRemotePlayerData} ({@code AbilityTask_WaitTargetData.cpp:198-216}):
+     * {@link #admit} lets through what it can bear out, and it measures how far its volumes reach ({@link #reach}) to
+     * hold reports against. It goes on sweeping its own copy — see the class note. Before {@link #begin()}.
+     */
+    public void takeReports() {
+        takesReports = true;
+    }
+
+    /** Whether this window lands reports as well — {@link #takeReports}. */
+    public boolean takesReports() {
+        return takesReports;
+    }
+
+    /** Tells {@code forward} of every hit this window lands from now on — {@link Forward}; null for no one. */
+    public void forwardTo(@Nullable Forward forward) {
+        this.forward = forward;
+    }
+
+    /** Who is told of every hit landed here — {@link #forwardTo}; null for no one. */
+    @Nullable
+    public Forward forward() {
+        return forward;
+    }
+
+    /**
+     * The furthest any of the volumes has been from the attacker's position since the window opened, their own size
+     * included, blocks — as this side has sampled them. Zero before the first sample, and for a window with no
+     * attacker.
+     */
+    public double reach() {
+        return reach;
+    }
+
+    /**
+     * <b>A hit the steering client reported, checked against this side</b> (doc 32 §10.4). Unreal takes a client's
+     * target data as it comes — its {@code _Validate} only rejects an empty entry
+     * ({@code AbilitySystemComponent_Abilities.cpp:4033-4045}) — and a client's word is all a hit then needs. This
+     * asks of it, in this order, so a client cannot land a blow its window could not have dealt:
+     * <ol>
+     *   <li><b>in reach</b>: the point is no further from the attacker than its volumes have reached here, plus
+     *       {@code tolerance}, plus five ticks of the attacker's speed — the ticks the server's copy of a body a client
+     *       steers runs behind it (doc 32 §10.1 measured up to four). Not refused for it but
+     *       {@link Verdict#OUT_OF_REACH}: the volumes may swing further yet, and the body catch up;</li>
+     *   <li><b>the target is there</b>: within {@code tolerance} of the reported point, this side's own query — the
+     *       window's object type, who it leaves out, the only types it may cut — finds the same body. The part and
+     *       whether it blocks are what this side finds: the volume reported if it is among them, else one that blocks
+     *       as the report says;</li>
+     *   <li><b>in sight</b>, under {@link AttackRules#lineOfSight}, from where this side has the attacker;</li>
+     *   <li>{@link AttackReportEvent}: nobody on the bus refuses it;</li>
+     *   <li><b>the ledger</b> admits it — the one this side's own sweep goes through: once per body, the re-hit
+     *       interval, the cap (a window already at its cap refuses before anything else is asked). A body this side's
+     *       sweep already struck is not struck again by its report.</li>
+     * </ol>
+     * The point, the normals and the fraction are the client's — where the blow was seen to land — but only as far
+     * as they are numbers that can be: a normal that is not a unit vector is this side's own, the fraction is held
+     * to {@code [0, 1]}, and the trace is drawn again here, from the attacker's eyes to the point. Nothing else the
+     * client wrote reaches the hit.
+     *
+     * <p>⚠️ Not refused for the window being closed: a report about a window this side has already closed is the
+     * ordinary case, since this side's copy of the animation runs ahead of the body it is on. Whoever holds the
+     * reports decides how late is too late.
+     */
+    public Verdict admit(Report report, float tolerance) {
+        if (!takesReports || capped() || report.source() < 0 || report.source() >= sources.size()) {
+            return Verdict.REFUSED;
+        }
+        HitResult said = report.result();
+        Object target = targetOf(said);
+        if (target == null || said.isBlock()) {
+            return Verdict.REFUSED;
+        }
+        Tracked tracked = sources.get(report.source());
+        Vec3 point = said.impactPoint();
+        double slack = Math.max(EsShape.MIN_RADIUS, tolerance);
+        // the reach first: it is arithmetic, and a report held for it is asked again every tick
+        Entity attacker = info.attacker();
+        if (attacker != null) {
+            double far = Math.sqrt(sq(point.x - attacker.getX()) + sq(point.y - attacker.getY())
+                    + sq(point.z - attacker.getZ()));
+            if (far > reach + slack + travelPerTick(attacker) * BEHIND_TICKS) {
+                return Verdict.OUT_OF_REACH;
+            }
+        }
+        around.radius = (float) slack;
+        query.asking(tracked.source.collider());
+        HitResult found = sameTarget(query.overlap(around, point.x, point.y, point.z, UPRIGHT), target, said);
+        if (found == null) {
+            return Verdict.REFUSED;
+        }
+        // ⚠️ a client wrote every number here: only the point was checked, so the rest is either a number that can
+        // be or this side's own — a normal that is not a direction would turn a cue, a trace that is not a line
+        // would be a knock back's way
+        Vec3 from = attacker != null ? attacker.getEyePosition() : point;
+        HitResult result = new HitResult(found.entity(), found.volume(), null, null, found.objectType(),
+                point, point, direction(said.normal(), found.normal()),
+                direction(said.impactNormal(), found.impactNormal()), unit(said.time()), from.distanceTo(point),
+                from, point, found.blocking(), found.startPenetrating(), tracked.source.collider());
+        if (lineOfSight && !seen(result)) {
+            return Verdict.REFUSED;
+        }
+        Hit hit = new Hit(result, info, tracked.source.collider(), tracked.source.bone(), unit(report.fraction()),
+                !ledger.hasHit(target), true);
+        if (attacker != null) {
+            // the server's own say, Unreal's OnReplicatedTargetDataReceived — and only in a world: a window with no
+            // attacker is a test's, with no bus behind it
+            AttackReportEvent event = new AttackReportEvent(this, hit);
+            com.lowdragmc.entitystudio.runtime.collision.BodyEvents.post(event);
+            if (event.isCanceled()) {
+                return Verdict.REFUSED;
+            }
+        }
+        if (!ledger.admit(target, reHitSeconds, maxHits)) {
+            return Verdict.REFUSED;
+        }
+        sink.onHit(hit);
+        return Verdict.LANDED;
+    }
+
+    /**
+     * How many ticks of the attacker's speed a reported point may lie beyond the reach, for a body the server runs
+     * behind its client — doc 32 §10.1 measured the server's animation up to four ticks ahead of the body its moves
+     * carry, and one more is the tick the report spent on the wire.
+     */
+    static final int BEHIND_TICKS = 5;
+
+    /** {@code said} when it is a direction — finite, of about unit length — else {@code ours}. */
+    private static Vector3f direction(Vector3f said, Vector3f ours) {
+        float length = said.length();
+        return Float.isFinite(length) && Math.abs(length - 1f) < 0.01f ? new Vector3f(said) : new Vector3f(ours);
+    }
+
+    /** Held to {@code [0, 1]}; not a number is zero. */
+    private static float unit(float value) {
+        return Float.isFinite(value) ? Math.max(0f, Math.min(1f, value)) : 0f;
+    }
+
+    /**
+     * What this side's query met of {@code target}: the volume {@code said} names when it is among them, else one that
+     * blocks as {@code said} does, else the first; null when it met none of it.
+     */
+    @Nullable
+    private static HitResult sameTarget(List<HitResult> met, Object target, HitResult said) {
+        HitResult first = null;
+        HitResult alike = null;
+        for (int i = 0; i < met.size(); i++) {
+            HitResult each = met.get(i);
+            if (each.isBlock() || targetOf(each) != target) {
+                continue;
+            }
+            if (said.volume() != null && each.volume() == said.volume()) {
+                return each;
+            }
+            if (first == null) {
+                first = each;
+            }
+            if (alike == null && each.blocking() == said.blocking()) {
+                alike = each;
+            }
+        }
+        return alike != null ? alike : first;
+    }
+
+    private static double sq(double value) {
+        return value * value;
+    }
+
+    /**
+     * How far the attacker goes in a tick, blocks: its movement's own velocity when one drives it — what a dash's
+     * root motion is carrying it at — else the entity's motion.
+     */
+    private static double travelPerTick(Entity attacker) {
+        com.lowdragmc.entitystudio.runtime.movement.MovementComponent mover =
+                com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.drivingMover(attacker);
+        if (mover != null) {
+            return mover.velocity(new org.joml.Vector3f()).length() / 20.0;
+        }
+        return attacker.getDeltaMovement().length();
+    }
+
+    /** Widens {@link #reach} by where a sample has a volume. */
+    private void measure(Sample sample) {
+        Entity attacker = info.attacker();
+        if (attacker == null) {
+            return;
+        }
+        double far = Math.sqrt(sq(sample.x - attacker.getX()) + sq(sample.y - attacker.getY())
+                + sq(sample.z - attacker.getZ())) + sample.shape.boundingRadius();
+        if (far > reach) {
+            reach = far;
+        }
     }
 
     /**
@@ -321,6 +571,9 @@ public final class AttackWindow {
                 tracked.primed = false;
                 continue;
             }
+            if (takesReports) {
+                measure(current);
+            }
             query.asking(tracked.source.collider());
             if (sweep) {
                 sweep(tracked);
@@ -422,6 +675,9 @@ public final class AttackWindow {
         query.asking(tracked.source.collider());
         tracked.previous.set(current);
         tracked.primed = true;
+        if (takesReports) {
+            measure(current);
+        }
         report(query.overlap(current.shape, current.x, current.y, current.z, current.rotation),
                 tracked, 0f, 1f);
     }
@@ -569,8 +825,12 @@ public final class AttackWindow {
             if (!ledger.admit(target, reHitSeconds, maxHits)) {
                 continue;
             }
-            sink.onHit(new Hit(result, info, tracked.source.collider(), tracked.source.bone(),
-                    fractionOffset + result.time() * fractionScale, first));
+            Hit hit = new Hit(result, info, tracked.source.collider(), tracked.source.bone(),
+                    fractionOffset + result.time() * fractionScale, first);
+            sink.onHit(hit);
+            if (forward != null && !closed) {
+                forward.hit(hit, sources.indexOf(tracked));
+            }
         }
     }
 

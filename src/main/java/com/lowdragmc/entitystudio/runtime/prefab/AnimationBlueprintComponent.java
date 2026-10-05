@@ -336,6 +336,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         claimMontageClock(true);
         advanceMontagesAlone(montageStep(deltaSeconds), true);
+        // the reported hits held for being out of reach, asked again now that the body and its blade have moved
+        attackReports.tick();
         // and tell the watchers: on any change at once, and a keyframe a second in between
         if (montages.version() != publishedMontages) {
             publishedMontages = montages.version();
@@ -1987,6 +1989,95 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @SuppressWarnings("unchecked")
     private static <T> void putServiceInto(NotifyEnvironment env, Class<T> type, @Nullable Object service) {
         env.putService(type, (T) service);
+    }
+
+    /**
+     * <b>Where the hits of this component's reported attack windows go up and come in</b> (doc 32 §10): on the
+     * client that steers the body, what a window on a montage it predicted sends; on the server, the windows that
+     * take those reports. Offered to every notify as a service — declared after {@link #notifyServices}, which the
+     * offer goes into.
+     */
+    private final transient com.lowdragmc.entitystudio.runtime.combat.AttackReports attackReports =
+            new com.lowdragmc.entitystudio.runtime.combat.AttackReports(this::reportablePlay, this::gameTime,
+                    this::sendAttackReports, this::montagesArePosed);
+
+    {
+        putNotifyService(com.lowdragmc.entitystudio.runtime.combat.AttackReports.class, attackReports);
+    }
+
+    /** This component's reported windows — {@link #attackReports}. */
+    public com.lowdragmc.entitystudio.runtime.combat.AttackReports attackReports() {
+        return attackReports;
+    }
+
+    /**
+     * A montage instance as a play both sides can name — its montage and the key both copies play it under: a key
+     * the steering client predicted it under, or the negated server key of a server-initiated run its client
+     * mirrors ({@code AbilityActivation.montagePredictionKey}) — or null for a play only the server runs (no key),
+     * or one the server cannot tell its watchers of (no reference).
+     */
+    @Nullable
+    private com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play reportablePlay(int montageInstanceId) {
+        MontageInstance instance = montages.instance(montageInstanceId);
+        if (instance == null || instance.predictionKey() == 0 || instance.assetRef().isEmpty()) {
+            return null;
+        }
+        return new com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play(instance.assetRef(),
+                instance.predictionKey());
+    }
+
+    private long gameTime() {
+        var level = level();
+        return level == null ? 0L : level.getGameTime();
+    }
+
+    /**
+     * Whether the montages are being played into a pose. On a client, whether the frame has them: when nothing draws
+     * the body they go on by the tick with no pose evaluated ({@link #tickMontages}), and a bone reads where the last
+     * drawn frame left it. On a server, whether it evaluates its montages' pose before their notifies
+     * ({@link #evaluateServerPose}).
+     */
+    private boolean montagesArePosed() {
+        var level = level();
+        if (level != null && !level.isClientSide()) {
+            return serverPoseEvaluation != ServerPoseEvaluation.NEVER;
+        }
+        return montageClockKnown && !montagesWereOnTheTick;
+    }
+
+    static final String SERVER_ATTACK_REPORTS = "server_attack_reports";
+
+    private void sendAttackReports(com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play play, String source,
+                                   int notify, CompoundTag reports) {
+        rpc(SERVER_ATTACK_REPORTS, play.montage(), play.key(), source, notify, reports);
+    }
+
+    /**
+     * The call a steering client's reported windows send their hits up by (doc 32 §10) — Unreal's
+     * {@code ServerSetReplicatedTargetData}, reliable as every call here is. Who may make it is the layer's rule:
+     * the player who owns the body, on a mount with {@code CONTROL}.
+     */
+    @Override
+    protected void defineRpcs(com.lowdragmc.entitystudio.core.rpc.ESRpcSchema.Builder<ESComponent> builder) {
+        super.defineRpcs(builder);
+        builder.as(AnimationBlueprintComponent.class)
+                .server(SERVER_ATTACK_REPORTS, com.lowdragmc.entitystudio.core.rpc.RpcArgs.of(
+                                com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.STRING,
+                                com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.INT,
+                                com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.STRING,
+                                com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.INT,
+                                com.lowdragmc.entitystudio.core.rpc.RpcArgTypes.NBT),
+                        (self, args, call) -> self.receiveAttackReports((String) args[0], (Integer) args[1],
+                                (String) args[2], (Integer) args[3], (CompoundTag) args[4]));
+    }
+
+    private void receiveAttackReports(String montage, int key, String source, int notify, CompoundTag reports) {
+        var level = level();
+        if (level == null || level.isClientSide() || reports == null) {
+            return;
+        }
+        attackReports.receive(new com.lowdragmc.entitystudio.runtime.combat.AttackReports.Play(montage, key), source,
+                notify, reports, level);
     }
 
     /** Re-checks layer assets and retries broken links, both on their own cooldowns. */

@@ -36,12 +36,21 @@ import org.joml.Vector3f;
  *                         a target the volume was already inside
  * @param firstHitOnTarget whether this is the attack's first hit on this target; false for a re-hit
  *                         under a re-hit interval
+ * @param reported         whether it came from the attacker's own client's report, which the server checked, and
+ *                         not from the server's own sweep of the window (doc 32 §10) — the point, the normal and
+ *                         the fraction are then the client's
  */
 public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderComponent source, String sourceBone,
-                  float fraction, boolean firstHitOnTarget) {
+                  float fraction, boolean firstHitOnTarget, boolean reported) {
 
     public Hit {
         sourceBone = sourceBone == null ? "" : sourceBone;
+    }
+
+    /** A hit found where it is dispatched — not {@link #reported}. */
+    public Hit(HitResult result, AttackInfo attack, @Nullable ColliderComponent source, String sourceBone,
+               float fraction, boolean firstHitOnTarget) {
+        this(result, attack, source, sourceBone, fraction, firstHitOnTarget, false);
     }
 
     /**
@@ -166,6 +175,6 @@ public record Hit(HitResult result, AttackInfo attack, @Nullable ColliderCompone
         Entity target = target();
         return "Hit[" + window() + " on " + (target == null ? "nothing" : target.getName().getString())
                 + (targetPart() == null ? " (plain)" : "/" + targetPartName()) + " at " + fraction
-                + (blocked() ? " blocked" : "") + (authority() ? "" : " (client)") + "]";
+                + (blocked() ? " blocked" : "") + (authority() ? "" : " (client)") + (reported ? " reported" : "") + "]";
     }
 }

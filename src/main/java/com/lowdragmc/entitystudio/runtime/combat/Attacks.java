@@ -65,6 +65,9 @@ public final class Attacks {
         @Nullable
         private Boolean authority;
         private AttackWindow.Sink sink = HitEvents::dispatch;
+        private boolean takeReports;
+        @Nullable
+        private AttackWindow.Forward forward;
 
         private Attack(@Nullable Entity attacker, @Nullable PrefabInstance tree) {
             this.attacker = attacker;
@@ -178,6 +181,24 @@ public final class Attacks {
             return this;
         }
 
+        /**
+         * <b>The window {@link #open}s lands the steering client's reports</b> as well as what it sweeps — the
+         * server's half of a reported window ({@link AttackWindow#takeReports}, doc 32 §10).
+         */
+        public Attack takeReports() {
+            this.takeReports = true;
+            return this;
+        }
+
+        /**
+         * Every hit the window {@link #open}s lands is told to {@code forward} too, from its first — the steering
+         * client's half of a reported window ({@link AttackWindow#forwardTo}, doc 32 §10).
+         */
+        public Attack forwardTo(@Nullable AttackWindow.Forward forward) {
+            this.forward = forward;
+            return this;
+        }
+
         /** The volumes this attack swings, as they stand. */
         public List<AttackWindow.Source> sources() {
             return List.copyOf(sources);
@@ -194,6 +215,10 @@ public final class Attacks {
         public AttackWindow open() {
             AttackWindow window = build(sink);
             if (window != null) {
+                if (takeReports) {
+                    window.takeReports();
+                }
+                window.forwardTo(forward);
                 try {
                     window.begin();
                 } catch (RuntimeException | Error e) {

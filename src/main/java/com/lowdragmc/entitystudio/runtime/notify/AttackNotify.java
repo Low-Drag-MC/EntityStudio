@@ -13,10 +13,12 @@ import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
+import com.lowdragmc.entitystudio.runtime.combat.AttackReports;
 import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
 import com.lowdragmc.entitystudio.runtime.combat.AttackWindow;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
@@ -55,6 +57,13 @@ import java.util.List;
  * only they run the actions; a client's own sweep of the same window is for what it may do alone — a
  * spark, a sound, a frame of hit-stop (doc 32 §3.5). An editor preview has no world to ask and opens no
  * window.
+ *
+ * <p>⭐ <b>Except what the steering player sees land</b> (doc 32 §10): on a body a player steers, a window on a
+ * montage that player's client plays too — predicted, or mirrored from a server-initiated run — sends the client's
+ * hits up while the body is posed ({@link AttackReports}), and the server lands
+ * each one it can bear out beside its own sweep's — the server's copy of the blade runs ahead of the body the
+ * client's moves carry, and missed blows the player watched land. {@link AttackRules#produceHitsOnServer} turns it
+ * off for a window.
  */
 public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         implements RelabelableByName, PlacedNotify {
@@ -503,19 +512,68 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         } else {
             attack.volumes(sourceChannel(), sourceUnder());
         }
+        // ⭐ a body a player steers, on a montage that player predicted: what the player sees land, lands (doc 32 §10)
+        AttackReports reports = reported(ctx, tree, host);
+        AttackReports.Outbox outbox = null;
+        if (reports != null) {
+            if (host.level().isClientSide()) {
+                outbox = reports.outbox(ctx.montageInstanceId(), ctx.sourceName(), ctx.event().id());
+                attack.forwardTo(outbox);
+            } else {
+                attack.takeReports();
+            }
+        }
         AttackWindow window = attack.open();
         if (window != null) {
             // so that F3+B can draw what is being swung — see OpenAttackWindows on why this is here and
             // not inside the window
             OpenAttackWindows.opened(window);
+            if (outbox != null) {
+                outbox.flush();   // what the opening overlap met
+            } else if (window.takesReports()) {
+                reports.opened(ctx.montageInstanceId(), ctx.sourceName(), ctx.event().id(), window,
+                        rules.reportTolerance);
+            }
         }
         return window;
+    }
+
+    /**
+     * <b>Whether this window's hits are reported</b> by the client that steers the body (doc 32 §10), and the
+     * component's reports if they are — null otherwise. Both sides answer it alike, from what both can see:
+     * <ul>
+     *   <li>not {@link AttackRules#produceHitsOnServer};</li>
+     *   <li>on a montage <b>both copies play under one key</b> — one the steering client predicted, or a
+     *       server-initiated run it mirrors (Unreal's ServerInitiated, whose client sends target data under the
+     *       server's key: {@code AbilitySystemComponent_Abilities.cpp:1895-1904, 2443-2447}). A play only the server
+     *       runs is the server's to decide, as a ServerOnly ability has no client run; a clip's window has no play to
+     *       name at all;</li>
+     *   <li>on a body a player steers, through a mount with {@code CONTROL} — the reports travel by a server call,
+     *       which only such a mount may make;</li>
+     *   <li>and this is the steering client, or the server: a watcher's copy reports nothing.</li>
+     * </ul>
+     */
+    @Nullable
+    private AttackReports reported(NotifyContext ctx, PrefabInstance tree, Entity host) {
+        if (rules.produceHitsOnServer || ctx.montageInstanceId() == 0 || !tree.controlsHost()
+                || ESEntityRuntime.controllingPlayer(host) == null) {
+            return null;
+        }
+        boolean steeringHere = ESEntityRuntime.isLocallyControlled(host);
+        if (host.level().isClientSide() != steeringHere) {
+            return null;   // a watcher, or a server whose own AI steers it
+        }
+        AttackReports reports = ctx.env().service(AttackReports.class);
+        return reports != null && reports.playOf(ctx.montageInstanceId()) != null ? reports : null;
     }
 
     @Override
     public void tick(NotifyContext ctx, @Nullable AttackWindow window) {
         if (window != null) {
             window.tick(Math.max(0f, ctx.frameDelta()));
+            if (window.forward() instanceof AttackReports.Outbox outbox) {
+                outbox.flush();
+            }
         }
     }
 
@@ -526,6 +584,13 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow>
         if (window != null) {
             window.close();
             OpenAttackWindows.closed(window);
+            if (window.forward() instanceof AttackReports.Outbox outbox) {
+                outbox.flush();
+            }
+            AttackReports reports = window.takesReports() ? ctx.env().service(AttackReports.class) : null;
+            if (reports != null) {
+                reports.closed(window);   // and goes on taking the reports that come after it for a while
+            }
         }
         MontageNotify.broadcast(ctx, name, false);
     }
