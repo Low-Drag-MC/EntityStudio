@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.sounds.SoundSource;
@@ -44,8 +45,8 @@ public final class NavDoors {
 
     /**
      * <b>Opens the door or gate at {@code pos}</b> for {@code opener}, if a body that can do {@code agent}'s opening
-     * may: a wooden door ({@code canOpenByHand}) with {@link NavAgent#OPEN_DOORS}, a gate with
-     * {@link NavAgent#OPEN_GATES}. A door with {@code DoorBlock.setOpen} — sound and game event included; a gate as
+     * may: a wooden door ({@code canOpenByHand}) with {@link NavCapabilities#OPEN_DOORS}, a gate with
+     * {@link NavCapabilities#OPEN_GATES}. A door with {@code DoorBlock.setOpen} — sound and game event included; a gate as
      * its {@code useWithoutItem} opens one, swung away from the body. True when it is open now.
      */
     public static boolean open(Level level, BlockPos pos, Entity opener, NavAgent agent) {
@@ -54,14 +55,14 @@ public final class NavDoors {
             return true;
         }
         if (state.getBlock() instanceof DoorBlock door) {
-            if (!door.type().canOpenByHand() || !agent.can(NavAgent.OPEN_DOORS)) {
+            if (!door.type().canOpenByHand() || !agent.can(NavCapabilities.OPEN_DOORS)) {
                 return false;
             }
             door.setOpen(opener, level, state, pos, true);
             return true;
         }
         if (state.getBlock() instanceof FenceGateBlock gate) {
-            if (!agent.can(NavAgent.OPEN_GATES)) {
+            if (!agent.can(NavCapabilities.OPEN_GATES)) {
                 return false;
             }
             Direction facing = opener.getDirection();

@@ -141,6 +141,17 @@ public final class ESAccessors {
                 .copyMark(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer::copy)
                 .build(), 100);
 
+        // What a body can do as navigation sees it: a list of capability ids on disk, and MUTABLE — the Inspector
+        // ticks it in place — so a copy has to be a new set, as the tag container's.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet.class)
+                .codec(com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::parse,
+                        com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::write))
+                .copyMark(com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet::copy)
+                .build(), 100);
+
         // A query is its text, immutable.
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
                         com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.class)

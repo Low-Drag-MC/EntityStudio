@@ -603,6 +603,8 @@ tasks.withType(Jar).configureEach {
         // the script members' lang manifests: nothing reads them at run time, the en_us.json they are merged into
         // carries their English (gradle/lang.gradle)
         exclude 'META-INF/es-script-members/**'
+        // a GameTest's own data — the block tag of an area only NavAreaGameTest registers
+        exclude 'data/entitystudio/tags/block/nav_area/gametest_*'
     }
 }
 

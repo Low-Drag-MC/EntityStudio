@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.Stance;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -40,7 +41,7 @@ public final class NavAgentsGameTest {
         // the example characters' body, which NavAgent.HUMANOID was written down from by hand
         StudioEntity character = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         MoverPrefabs.give(character);
-        NavAgent agent = NavAgents.of(character, NavAgent.HUMANOID.abilities());
+        NavAgent agent = NavAgents.of(character, NavAgent.HUMANOID.capabilities());
         NavAgent humanoid = NavAgent.HUMANOID;
         assertTrue(helper, "a character's agent: " + agent, agent != null);
         assertTrue(helper, "its size, a character's 0.8 by 1.9: " + agent, agent.footprint() == humanoid.footprint()
@@ -54,7 +55,7 @@ public final class NavAgentsGameTest {
                 Math.abs(agent.walkSpeed() - 4.317f) < 1.0E-4f && Math.abs(agent.swimSpeed() - 2.2f) < 1.0E-4f
                         && Math.abs(agent.climbUpSpeed() - 2.4f) < 1.0E-4f && Math.abs(agent.climbDownSpeed() - 3f) < 1.0E-4f);
         assertTrue(helper, "and it swims and climbs, its mover having the modes: " + agent,
-                agent.can(NavAgent.SWIM) && agent.can(NavAgent.CLIMB));
+                agent.can(NavCapabilities.SWIM) && agent.can(NavCapabilities.CLIMB));
 
         // a body whose shape is wide and steps a whole block
         StudioEntity spider = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(4, 2, 1));
@@ -101,22 +102,22 @@ public final class NavAgentsGameTest {
         StudioEntity stays = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         CharacterMovementComponent staysMover = MoverPrefabs.give(stays);
         assertTrue(helper, "it climbs out onto a bank level with the water at first",
-                NavAgents.of(stays, NavAgent.HUMANOID.abilities()).swimExit16() == NavAgent.SWIM_EXIT);
+                NavAgents.of(stays, NavAgent.HUMANOID.capabilities()).swimExit16() == NavAgent.SWIM_EXIT);
         staysMover.settings().get(SwimmingSettings.TYPE).outOfWaterSpeed = 0f;
         assertTrue(helper, "and gets out of water nowhere higher than where it swims when its mover does not climb out",
-                NavAgents.of(stays, NavAgent.HUMANOID.abilities()).swimExit16() == NavAgent.NO_SWIM_EXIT);
+                NavAgents.of(stays, NavAgent.HUMANOID.capabilities()).swimExit16() == NavAgent.NO_SWIM_EXIT);
 
         StudioEntity dry = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 1));
         CharacterMovementComponent dryMover = MoverPrefabs.give(dry);
         dryMover.removeMovementMode(MovementModes.SWIMMING);
-        NavAgent landbound = NavAgents.of(dry, NavAgent.HUMANOID.abilities());
+        NavAgent landbound = NavAgents.of(dry, NavAgent.HUMANOID.capabilities());
         assertTrue(helper, "a mover with no swimming mode does not swim: " + landbound,
-                !landbound.can(NavAgent.SWIM) && landbound.can(NavAgent.CLIMB));
+                !landbound.can(NavCapabilities.SWIM) && landbound.can(NavCapabilities.CLIMB));
 
         StudioEntity floating = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(5, 2, 1));
         MoverPrefabs.give(floating);
         floating.setNoGravity(true);
-        NavAgent weightless = NavAgents.of(floating, NavAgent.HUMANOID.abilities());
+        NavAgent weightless = NavAgents.of(floating, NavAgent.HUMANOID.capabilities());
         assertTrue(helper, "a body nothing pulls down has no jump and no climb out planned: " + weightless,
                 weightless.jump16() == 0 && weightless.swimExit16() == NavAgent.NO_SWIM_EXIT);
 

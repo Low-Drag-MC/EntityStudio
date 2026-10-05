@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.movement.modes.ClimbingMode;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
@@ -51,11 +52,11 @@ public final class NavAgents {
     }
 
     /**
-     * The agent {@code entity} is, able to do {@code abilities} ({@link NavAgent#OPEN_DOORS} and the rest) — less
+     * The agent {@code entity} is, able to do {@code capabilities} (bits, {@link NavCapabilities#bits}) — less
      * swimming and climbing when its mover has no mode for them. Null when no mover drives it.
      */
     @Nullable
-    public static NavAgent of(Entity entity, int abilities) {
+    public static NavAgent of(Entity entity, int capabilities) {
         MovementComponent mover = DrivenEntities.drivingMover(entity);
         if (mover == null) {
             return null;
@@ -69,11 +70,11 @@ public final class NavAgents {
         // the modes the mover goes into: swimming by the id its settings name, climbing by its own
         String swimMode = character == null ? MovementModes.SWIMMING : character.swimmingMovementMode;
         if (water == null || mover.findMode(swimMode) == null) {
-            abilities &= ~NavAgent.SWIM;
+            capabilities &= ~NavCapabilities.bits(NavCapabilities.SWIM);
         }
         MovementMode climbing = mover.findMode(MovementModes.CLIMBING);
         if (climbing == null) {
-            abilities &= ~NavAgent.CLIMB;
+            capabilities &= ~NavCapabilities.bits(NavCapabilities.CLIMB);
         }
         float jumpSpeed = character == null ? 0f : character.jumpUpwardsSpeed;
         float jump = jumpSpeed <= 0f ? 0f : Math.max(0f, jumpApex(jumpSpeed, env.gravity) - JUMP_MARGIN);
@@ -94,7 +95,7 @@ public final class NavAgents {
             down = ladder.slideSpeed();
         }
         int swimExit = water == null ? NavAgent.NO_SWIM_EXIT : swimExit16(water.outOfWaterSpeed, env.gravity);
-        return NavAgent.of(size.width(), size.height(), env.stepHeight, jump, drop, walk, swim, up, down, abilities)
+        return NavAgent.of(size.width(), size.height(), env.stepHeight, jump, drop, walk, swim, up, down, capabilities)
                 .withSwimExit(swimExit);
     }
 

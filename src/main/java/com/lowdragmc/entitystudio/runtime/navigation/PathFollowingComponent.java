@@ -1105,7 +1105,7 @@ public class PathFollowingComponent extends ESComponent {
             }
             follower.doorOpened(index);
         } else {
-            // locked to this body now (an iron door put in, the ability taken away): find another way
+            // locked to this body now (an iron door put in, the capability taken away): find another way
             repath();
         }
     }

@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
@@ -155,21 +155,21 @@ public final class NavigationSystemGameTest {
                     helper.assertTrue(NavCell.has(rung, NavCell.CLIMB) && NavCell.has(rung, NavCell.NO_FLOOR),
                             "a rung with nothing under it is still a place, held on to");
                     helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(18, 2, 5), "water"))
-                            == NavArea.WATER, "standing in water");
+                            == NavAreas.WATER.index(), "standing in water");
                     helper.assertTrue(NavCell.has(need(helper, system, new BlockPos(18, 3, 5), "surface"), NavCell.SWIM),
                             "at the surface of water too deep to stand in");
                     helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(21, 2, 5), "magma"))
-                            == NavArea.DAMAGE_FIRE, "on magma");
+                            == NavAreas.DAMAGE_FIRE.index(), "on magma");
                     helper.assertTrue(NavCell.area(need(helper, system, new BlockPos(22, 2, 5), "by magma"))
-                            == NavArea.DANGER_FIRE, "next to it");
+                            == NavAreas.DANGER_FIRE.index(), "next to it");
                     long hatch = need(helper, system, new BlockPos(23, 5, 5), "hatch");
                     helper.assertTrue(NavCell.has(hatch, NavCell.CLIMB) && NavCell.has(hatch, NavCell.NO_FLOOR),
                             "an open trapdoor over a ladder of its facing is climbed through");
                     int web = hazard(helper, system, new BlockPos(25, 2, 5));
-                    helper.assertTrue(web != 0 && NavCell.hazardArea(web) == NavArea.COBWEB
+                    helper.assertTrue(web != 0 && NavCell.hazardArea(web) == NavAreas.COBWEB.index()
                             && NavCell.hazardHeight(web) == 16, "a cobweb at head height, kept for the search");
                     long plain = need(helper, system, new BlockPos(25, 2, 25), "plain ground");
-                    helper.assertTrue(NavCell.area(plain) == NavArea.DEFAULT && NavCell.floor(plain) == 0,
+                    helper.assertTrue(NavCell.area(plain) == NavAreas.DEFAULT.index() && NavCell.floor(plain) == 0,
                             "ordinary ground");
                     helper.assertTrue(NavCell.floor(need(helper, system, placed, "before the edit")) == 0,
                             "the ground before anything is put on it");
@@ -330,7 +330,7 @@ public final class NavigationSystemGameTest {
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still building: " + system.stats());
                     helper.assertTrue(key(helper, magma) != key(helper, beside), "the magma and its neighbour straddle a border");
-                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavArea.DEFAULT,
+                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavAreas.DEFAULT.index(),
                             "nothing near before");
                     helper.assertTrue(cell(helper, system, onPillar) == 0L, "nothing to stand on before");
                     helper.assertTrue(NavCell.headroom(need(helper, system, underCeiling, "under the ceiling")) == 32,
@@ -343,7 +343,7 @@ public final class NavigationSystemGameTest {
                 })
                 .thenWaitUntil(() -> {
                     helper.assertTrue(system.isSettled(), "still rebuilding: " + system.stats());
-                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavArea.DANGER_FIRE,
+                    helper.assertTrue(NavCell.area(need(helper, system, beside, "beside")) == NavAreas.DANGER_FIRE.index(),
                             "the magma across the border is near");
                     helper.assertTrue(NavCell.floor(need(helper, system, onPillar, "on the pillar")) == 0,
                             "the pillar's top is the floor of the section above it");

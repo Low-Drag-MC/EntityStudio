@@ -69,10 +69,17 @@ public final class NavPathSmoother {
     private int coverX0;
     private int coverZ0;
     private int coverWidth;
-    // the ground the line lies over now, and what a block of it costs as a multiple of the body's pace
+    // the ground the line lies over now, whether it walks the bottom there, and what a block of it costs as a multiple
+    // of the body's pace
     private int lastArea;
+    private boolean lastUnder;
     private float lastFactor;
     private int lastHazard;
+    /** Per area number, this straightening: its cost, negative where this agent never goes. */
+    private final float[] areaCost = new float[NavAreas.MAX];
+    private final float[] areaEntering = new float[NavAreas.MAX];
+    private static final int SWIM_AREA = NavAreas.SWIM.index();
+    private static final int UNDERWATER_AREA = NavAreas.UNDERWATER.index();
 
     private void begin(NavSectionSource source, NavAgent agent, NavQueryFilter filter) {
         this.source = source;
@@ -80,6 +87,12 @@ public final class NavPathSmoother {
         this.filter = filter;
         this.walkTicks = 20f / Math.max(0.01f, agent.walkSpeed());
         this.swimTicks = 20f / Math.max(0.01f, agent.swimSpeed());
+        // as the search worked it out: what this agent cannot do, and what the filter keeps it off (doc 50 §5.10)
+        int count = NavAreas.count();
+        for (int i = 0; i < NavAreas.MAX; i++) {
+            areaCost[i] = i < count ? filter.costFor(agent, i) : -1f;
+            areaEntering[i] = i < count ? filter.entering(i) : 0f;
+        }
         sections.clear();
         read.clear();
         int cover = (agent.footprint() + 2) * (agent.footprint() + 2);
@@ -174,7 +187,7 @@ public final class NavPathSmoother {
         }
         if (swim && path.kind(from) != NavPath.SWIM) {
             // going into the water is still a change of move, as it was on the path
-            lineCost += filter.entering(NavQueryFilter.SWIM);
+            lineCost += areaEntering[SWIM_AREA];
         }
         return lineCost <= path.costAt(to) - path.costAt(from) + 1.0E-3f;
     }
@@ -253,12 +266,13 @@ public final class NavPathSmoother {
         double stepLength = length / steps;
         double half = agent.width16() / 32.0 - 1.0E-3;
         int floor = (int) Math.round(ay * 16);
-        float perBlock = swim ? swimTicks * Math.max(0f, filter.cost(NavQueryFilter.SWIM)) : walkTicks;
+        float perBlock = swim ? swimTicks * Math.max(0f, areaCost[SWIM_AREA]) : walkTicks;
         reachedX = ax;
         reachedY = ay;
         reachedZ = az;
         lineCost = 0f;
         lastArea = -1;
+        lastUnder = false;
         lowestFloor = floor;
         highestFloor = floor;
         double px = ax;
@@ -310,6 +324,7 @@ public final class NavPathSmoother {
         int top = NONE;
         int worst = -1;
         float worstFactor = 0f;
+        boolean under = false;
         int n = 0;
         for (int cz = cz0; cz <= cz1; cz++) {
             for (int cx = cx0; cx <= cx1; cx++) {
@@ -318,10 +333,14 @@ public final class NavPathSmoother {
                     return NONE;
                 }
                 int area = NavPathfinder.areaFor(cell, lastHazard, agent.height16());
-                float areaCost = filter.cost(area);
+                // walking the bottom, as the search has it (NavPathfinder#situations): the bottom's area unless the
+                // ground is dearer — a walk line crosses only water the body does not swim
+                boolean bottom = !swim && NavPathfinder.waterState(cell, agent) != NavPathfinder.DRY;
+                float areaCost = this.areaCost[bottom ? over(area, UNDERWATER_AREA) : area];
                 if (areaCost < 0f) {
                     return NONE;
                 }
+                under |= bottom;
                 int slow = NavPathfinder.slowFor(cell, lastHazard, agent.height16());
                 float factor = areaCost / Math.max(0.05f, 1f - slow / 64f);
                 if (factor > worstFactor) {
@@ -340,10 +359,17 @@ public final class NavPathSmoother {
                 return NONE;
             }
         }
-        if (lastArea >= 0 && worst != lastArea) {
-            lineCost += filter.entering(worst);
+        if (lastArea >= 0) {
+            // entering costs as the search charges them: the ground's when it changes, the bottom's going under
+            if (worst != lastArea) {
+                lineCost += areaEntering[worst];
+            }
+            if (under && !lastUnder) {
+                lineCost += areaEntering[UNDERWATER_AREA];
+            }
         }
         lastArea = worst;
+        lastUnder = under;
         lastFactor = worstFactor;
         return top;
     }
@@ -362,18 +388,34 @@ public final class NavPathSmoother {
         return floor;
     }
 
+    /** The search's {@code NavPathfinder#over}: the situation, unless the ground is dearer, or the one never gone onto. */
+    private int over(int area, int situation) {
+        float ground = areaCost[area];
+        float there = areaCost[situation];
+        if (ground < 0f) {
+            return area;
+        }
+        if (there < 0f) {
+            return situation;
+        }
+        return there >= ground ? situation : area;
+    }
+
     /** Ground a straight line may cross, walking or swimming. */
     private boolean crossable(long cell, boolean swim) {
         if (swim) {
-            return NavPathfinder.waterState(cell, agent) == NavPathfinder.SURFACE && agent.can(NavAgent.SWIM);
+            return NavPathfinder.waterState(cell, agent) == NavPathfinder.SURFACE
+                    && agent.can(NavCapabilities.SWIM) && areaCost[SWIM_AREA] >= 0f;
         }
         if (NavCell.has(cell, NavCell.NO_FLOOR | NavCell.CLIMB | NavCell.SCAFFOLD | NavCell.DOOR)
                 || NavCell.has(cell, NavCell.GATE) && !NavCell.has(cell, NavCell.OPEN)) {
             return false;
         }
+        // walked, not swum, as the search has it (what the body does is its own; whether it may, the bottom's cost)
         return switch (NavPathfinder.waterState(cell, agent)) {
-            case NavPathfinder.SURFACE -> !agent.can(NavAgent.SWIM) && agent.can(NavAgent.WALK_UNDERWATER);
-            case NavPathfinder.SUBMERGED -> agent.can(NavAgent.WALK_UNDERWATER);
+            case NavPathfinder.SURFACE -> !agent.can(NavCapabilities.SWIM)
+                    && agent.can(NavCapabilities.WALK_UNDERWATER);
+            case NavPathfinder.SUBMERGED -> agent.can(NavCapabilities.WALK_UNDERWATER);
             default -> true;
         };
     }

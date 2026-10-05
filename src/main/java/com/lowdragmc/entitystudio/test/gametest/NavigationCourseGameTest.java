@@ -2,7 +2,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
-import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
@@ -67,16 +68,13 @@ public final class NavigationCourseGameTest {
     /** Cannot jump: up a block only by a stair's front or a ladder. */
     private static final NavAgent NO_JUMP = WALKER.withReach(9, 0, 48);
     /** Opens nothing and passes no door. */
-    private static final NavAgent NOBODY = WALKER.withAbilities(0);
+    private static final NavAgent NOBODY = WALKER.withCapabilities(0);
     /** Walks through open doors; opens none. */
-    private static final NavAgent PASSER = WALKER.withAbilities(NavAgent.PASS_DOORS);
+    private static final NavAgent PASSER = WALKER.withCapabilities(NavCapabilities.PASS_DOORS);
     /** Opens doors, not gates. */
-    private static final NavAgent DOORS_ONLY = WALKER.withAbilities(NavAgent.OPEN_DOORS | NavAgent.PASS_DOORS
-            | NavAgent.SWIM | NavAgent.CLIMB);
-    private static final NavAgent NO_SWIM = WALKER.withAbilities(NavAgent.OPEN_DOORS | NavAgent.OPEN_GATES
-            | NavAgent.PASS_DOORS | NavAgent.CLIMB);
-    private static final NavAgent NO_CLIMB = WALKER.withAbilities(NavAgent.OPEN_DOORS | NavAgent.OPEN_GATES
-            | NavAgent.PASS_DOORS | NavAgent.SWIM);
+    private static final NavAgent DOORS_ONLY = WALKER.without(NavCapabilities.OPEN_GATES);
+    private static final NavAgent NO_SWIM = WALKER.without(NavCapabilities.SWIM);
+    private static final NavAgent NO_CLIMB = WALKER.without(NavCapabilities.CLIMB);
     /** Under a block of room. */
     private static final NavAgent SHORT = WALKER.withSize(0.8f, 0.9f);
     /** Two blocks wide: it stands over two columns square. */
@@ -379,7 +377,7 @@ public final class NavigationCourseGameTest {
                     course.moves(shallow, NavPath.JUMP, 0, "and walked, not jumped");
                     course.fits(WALKER, shallow, "through the shallow water");
                     course.standsAt(13, 11, DECK + 0.5, "on a slab under water");
-                    NavQueryFilter dry = FILTER.toBuilder().cost(NavArea.WATER, 1f).cost(NavArea.WATER_BORDER, 1f).build();
+                    NavQueryFilter dry = FILTER.toBuilder().cost(NavAreas.WATER, 1f).cost(NavAreas.WATER_BORDER, 1f).build();
                     NavPathfinder.Result free = course.along(WALKER, dry, 11, DECK + 1, DECK + 1);
                     course.expect(free, NavPathfinder.Status.SUCCESS, "and with water costing nothing extra");
                     helper.assertTrue(shallow.path().cost() > free.path().cost() + 4 * 8 * WALK_TICKS,
@@ -394,7 +392,7 @@ public final class NavigationCourseGameTest {
 
                     course.expect(course.along(WALKER, FILTER, 17, DECK + 1, DECK + 1), NavPathfinder.Status.PARTIAL,
                             "lava is never crossed");
-                    NavQueryFilter fireproof = FILTER.toBuilder().cost(NavArea.LAVA, 1f).build();
+                    NavQueryFilter fireproof = FILTER.toBuilder().cost(NavAreas.LAVA, 1f).build();
                     course.expect(course.along(WALKER, fireproof, 17, DECK + 1, DECK + 1), NavPathfinder.Status.SUCCESS,
                             "unless the filter allows it: it is the filter that keeps out of it");
 
@@ -411,12 +409,12 @@ public final class NavigationCourseGameTest {
 
                     course.expect(course.along(WALKER, FILTER, 28, DECK + 1, DECK + 1), NavPathfinder.Status.PARTIAL,
                             "a sweet berry bush hurts: never walked through");
-                    NavQueryFilter thick = FILTER.toBuilder().cost(NavArea.DAMAGE_OTHER, 1f).build();
+                    NavQueryFilter thick = FILTER.toBuilder().cost(NavAreas.DAMAGE_OTHER, 1f).build();
                     course.expect(course.along(WALKER, thick, 28, DECK + 1, DECK + 1), NavPathfinder.Status.SUCCESS,
                             "unless the filter allows it: there is ground there, it is the filter that keeps out");
                     course.expect(course.along(WALKER, FILTER, 31, DECK + 1, DECK + 1), NavPathfinder.Status.PARTIAL,
                             "powder snow is never walked into");
-                    NavQueryFilter boots = FILTER.toBuilder().cost(NavArea.POWDER_SNOW, 1f).build();
+                    NavQueryFilter boots = FILTER.toBuilder().cost(NavAreas.POWDER_SNOW, 1f).build();
                     course.expect(course.along(WALKER, boots, 31, DECK + 1, DECK + 1), NavPathfinder.Status.SUCCESS,
                             "unless the filter allows it");
                     course.close();

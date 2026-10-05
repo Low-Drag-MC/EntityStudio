@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
@@ -138,7 +139,7 @@ public final class NavigationQueryGameTest {
                     helper.assertTrue(up.status() == NavPathfinder.Status.SUCCESS && up.path().count(NavPath.JUMP) == 0,
                             "a body that cannot jump walks up the stair's front: " + up.status());
                     NavPathfinder.Result down = system.findPathSync(query(PLAIN, at(helper, 7.5, 3, 5.5),
-                            at(helper, 7.5, 2, 14.5)).withFilter(filter.toBuilder().exclude(NavQueryFilter.DROP).build()));
+                            at(helper, 7.5, 2, 14.5)).withFilter(filter.toBuilder().exclude(NavAreas.DROP).build()));
                     helper.assertTrue(down.status() == NavPathfinder.Status.SUCCESS,
                             "and back down it, walked, with drops excluded: " + down.status());
 

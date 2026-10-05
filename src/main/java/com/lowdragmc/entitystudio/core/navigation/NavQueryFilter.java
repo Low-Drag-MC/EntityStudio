@@ -3,77 +3,121 @@ package com.lowdragmc.entitystudio.core.navigation;
 import java.util.Arrays;
 
 /**
- * <b>What a search pays for each kind of ground and each kind of move</b> — Unreal's
- * {@code FNavigationQueryFilter} (doc 50 §4.5, §5.2). Immutable; {@link #toBuilder} to change one.
+ * <b>What a search pays for each kind of ground and each kind of move</b> — Unreal's {@code UNavigationQueryFilter} and
+ * its {@code FNavigationQueryFilter} (doc 50 §4.5, §5.10). Immutable; {@link #toBuilder} to change one.
  *
- * <p>One slot per terrain {@link NavArea} and one per kind of move ({@link #JUMP} … {@link #DOOR}), each
- * with a cost multiplier and an entering cost, Unreal's {@code DefaultCost} and
- * {@code FixedAreaEnteringCost}. A negative multiplier excludes the slot: "this agent does not jump" is
- * {@code exclude(JUMP)}, the way Unreal says it — its pathfinding never reads {@code bCanJump} either.
+ * <p>Per {@link NavArea}, as Unreal's {@code Areas} entries: excluded, or its cost and entering cost overridden; what
+ * is not overridden is the area's own default. Unreal's include and exclude flags are tested against each area's
+ * {@link NavArea#flags}: an area passes when it has an included flag and no excluded one. "This body does not jump
+ * here" is {@code exclude(NavAreas.JUMP)}, the way Unreal says it — its pathfinding never reads {@code bCanJump}. What
+ * a body cannot do at all is not a filter's to say: that is {@link NavArea#requires}, checked whatever the filter.
  *
- * <p>The defaults are vanilla's path type malus: vanilla adds the malus to every node it enters, and a
- * node is a block, so an area with malus {@code m} costs {@code 1 + m} times the time to cross it.
+ * <p>Not Unreal's: an overridden cost may be under 1 — Unreal clamps an override to 1 while letting an area's own
+ * default go under it — and the estimate allows for the cheapest ground, as Unreal's {@code lowestAreaCost} does,
+ * except that it may be above 1 (Unreal's starts at 1) and a 0 stays 0 (Unreal's estimate then takes 1, and can
+ * overestimate). Like Unreal's runtime filter ({@code FRecastQueryFilter}), the last call for an area wins: a cost
+ * given after an exclusion lets the area in again.
  */
 public final class NavQueryFilter {
 
-    /** A jump onto something higher. */
-    public static final int JUMP = NavArea.COUNT;
-    /** A drop that is fallen rather than walked. */
-    public static final int DROP = NavArea.COUNT + 1;
-    /** A move up or down a ladder, or off its top. */
-    public static final int CLIMB = NavArea.COUNT + 2;
-    /** A move through deep water. */
-    public static final int SWIM = NavArea.COUNT + 3;
-    /** A move through a door or a gate. */
-    public static final int DOOR = NavArea.COUNT + 4;
-    public static final int SLOTS = NavArea.COUNT + 5;
+    private static final NavQueryFilter DEFAULTS = new NavQueryFilter(new float[NavAreas.MAX],
+            new float[NavAreas.MAX], 0L, -1, 0, 4096, 1f);
 
-    private static final NavQueryFilter DEFAULTS = createDefaults();
+    static {
+        Arrays.fill(DEFAULTS.cost, Float.NaN);
+        Arrays.fill(DEFAULTS.entering, Float.NaN);
+    }
 
+    /** Per area number: an overriding cost, or NaN for the area's own. */
     private final float[] cost;
+    /** Per area number: an overriding entering cost, or NaN for the area's own. */
     private final float[] entering;
+    /** Bit per area number: excluded. */
+    private final long excluded;
+    private final int includeFlags;
+    private final int excludeFlags;
     private final int maxSearchNodes;
     private final float heuristicScale;
 
-    private NavQueryFilter(float[] cost, float[] entering, int maxSearchNodes, float heuristicScale) {
+    private NavQueryFilter(float[] cost, float[] entering, long excluded, int includeFlags, int excludeFlags,
+                           int maxSearchNodes, float heuristicScale) {
         this.cost = cost;
         this.entering = entering;
+        this.excluded = excluded;
+        this.includeFlags = includeFlags;
+        this.excludeFlags = excludeFlags;
         this.maxSearchNodes = maxSearchNodes;
         this.heuristicScale = heuristicScale;
     }
 
+    /** Every area at its own costs, every flag included: Unreal's {@code DefaultQueryFilter}. */
     public static NavQueryFilter defaults() {
         return DEFAULTS;
     }
 
-    private static NavQueryFilter createDefaults() {
-        float[] cost = new float[SLOTS];
-        Arrays.fill(cost, 1f);
-        // vanilla's malus, as 1 + malus
-        cost[NavArea.WATER] = 9f;
-        cost[NavArea.WATER_BORDER] = 9f;
-        cost[NavArea.DANGER_FIRE] = 9f;
-        cost[NavArea.DANGER_OTHER] = 9f;
-        cost[NavArea.STICKY_HONEY] = 9f;
-        cost[NavArea.DAMAGE_FIRE] = 17f;
-        cost[NavArea.LAVA] = -1f;
-        cost[NavArea.DAMAGE_OTHER] = -1f;
-        cost[NavArea.POWDER_SNOW] = -1f;
-        return new NavQueryFilter(cost, new float[SLOTS], 4096, 1f);
+    /**
+     * What crossing area number {@code area} costs, as a multiple of the time; negative when nobody goes there by this
+     * filter — excluded, its flags not passing, or a cost or an entering cost of {@link Float#POSITIVE_INFINITY}
+     * (Unreal's {@code passFilter} keeps out of an area either of whose costs is {@code DT_UNWALKABLE_POLY_COST}).
+     */
+    public float cost(int area) {
+        NavArea of = NavAreas.byIndex(area);
+        if ((excluded >>> area & 1L) != 0 || !passes(of) || Float.isInfinite(entering(area))) {
+            return -1f;
+        }
+        float overridden = cost[area];
+        float own = Float.isNaN(overridden) ? of.defaultCost() : overridden;
+        return Float.isInfinite(own) ? -1f : own;
     }
 
-    /** What crossing slot {@code slot} costs, as a multiple of the time; negative when it is excluded. */
-    public float cost(int slot) {
-        return cost[slot];
+    public float cost(NavArea area) {
+        return cost(area.index());
     }
 
-    public boolean excludes(int slot) {
-        return cost[slot] < 0f;
+    /**
+     * What area number {@code area} costs {@code agent} by this filter: negative where it never goes — it cannot do
+     * what the area needs ({@link NavArea#requires}), whatever this filter says, or this filter keeps it off.
+     */
+    public float costFor(NavAgent agent, int area) {
+        return agent.canAll(NavAreas.byIndex(area).requires()) ? cost(area) : -1f;
     }
 
-    /** What stepping into slot {@code slot} from another costs once, in ticks. */
-    public float entering(int slot) {
-        return entering[slot];
+    /** Whether {@code agent} goes onto {@code area} at all by this filter. */
+    public boolean allows(NavAgent agent, NavArea area) {
+        return costFor(agent, area.index()) >= 0f;
+    }
+
+    public boolean excludes(int area) {
+        return cost(area) < 0f;
+    }
+
+    public boolean excludes(NavArea area) {
+        return excludes(area.index());
+    }
+
+    /** What stepping into area number {@code area} from another costs once, in ticks. */
+    public float entering(int area) {
+        float overridden = entering[area];
+        return Float.isNaN(overridden) ? NavAreas.byIndex(area).enteringCost() : overridden;
+    }
+
+    public float entering(NavArea area) {
+        return entering(area.index());
+    }
+
+    /** Whether {@code area}'s flags pass this filter's: one included, none excluded — Unreal's {@code passFilter}. */
+    public boolean passes(NavArea area) {
+        return (area.flags() & includeFlags) != 0 && (area.flags() & excludeFlags) == 0;
+    }
+
+    /** Unreal's {@code IncludeFlags}: every bit, by default. */
+    public int includeFlags() {
+        return includeFlags;
+    }
+
+    /** Unreal's {@code ExcludeFlags}: none, by default. */
+    public int excludeFlags() {
+        return excludeFlags;
     }
 
     /** At most this many nodes are expanded before the search settles for the closest it got. */
@@ -86,46 +130,74 @@ public final class NavQueryFilter {
         return heuristicScale;
     }
 
-    /** The cheapest a terrain area can be: what the estimate may assume every block costs. */
-    float cheapestTerrain() {
+    /** The cheapest ground can be by this filter: what the estimate may assume every block costs. */
+    float cheapestGround() {
         float cheapest = Float.MAX_VALUE;
-        for (int i = 0; i < NavArea.COUNT; i++) {
-            if (cost[i] >= 0f) {
-                cheapest = Math.min(cheapest, cost[i]);
+        for (NavArea area : NavAreas.all()) {
+            if (!area.isMove()) {
+                float c = cost(area.index());
+                if (c >= 0f) {
+                    cheapest = Math.min(cheapest, c);
+                }
             }
         }
         return cheapest == Float.MAX_VALUE ? 1f : cheapest;
     }
 
     public Builder toBuilder() {
-        return new Builder(cost.clone(), entering.clone(), maxSearchNodes, heuristicScale);
+        return new Builder(cost.clone(), entering.clone(), excluded, includeFlags, excludeFlags, maxSearchNodes,
+                heuristicScale);
     }
 
     public static final class Builder {
         private final float[] cost;
         private final float[] entering;
+        private long excluded;
+        private int includeFlags;
+        private int excludeFlags;
         private int maxSearchNodes;
         private float heuristicScale;
 
-        private Builder(float[] cost, float[] entering, int maxSearchNodes, float heuristicScale) {
+        private Builder(float[] cost, float[] entering, long excluded, int includeFlags, int excludeFlags,
+                        int maxSearchNodes, float heuristicScale) {
             this.cost = cost;
             this.entering = entering;
+            this.excluded = excluded;
+            this.includeFlags = includeFlags;
+            this.excludeFlags = excludeFlags;
             this.maxSearchNodes = maxSearchNodes;
             this.heuristicScale = heuristicScale;
         }
 
-        public Builder cost(int slot, float multiplier) {
-            cost[slot] = multiplier;
+        /** {@code area} costs {@code multiplier} times the time — at least 0 — and is no longer excluded. */
+        public Builder cost(NavArea area, float multiplier) {
+            cost[area.index()] = Float.isNaN(multiplier) ? Float.NaN : Math.max(0f, multiplier);
+            excluded &= ~(1L << area.index());
             return this;
         }
 
-        public Builder exclude(int slot) {
-            cost[slot] = -1f;
+        /** Nobody goes onto {@code area} by this filter — Unreal's {@code bIsExcluded}. */
+        public Builder exclude(NavArea area) {
+            excluded |= 1L << area.index();
             return this;
         }
 
-        public Builder entering(int slot, float ticks) {
-            entering[slot] = Math.max(0f, ticks);
+        /**
+         * Stepping into {@code area} costs {@code ticks} once, at least 0; {@link Float#POSITIVE_INFINITY} keeps
+         * everyone out of it, as an infinite cost does. NaN takes the override away.
+         */
+        public Builder entering(NavArea area, float ticks) {
+            entering[area.index()] = Float.isNaN(ticks) ? Float.NaN : Math.max(0f, ticks);
+            return this;
+        }
+
+        public Builder includeFlags(int flags) {
+            this.includeFlags = flags;
+            return this;
+        }
+
+        public Builder excludeFlags(int flags) {
+            this.excludeFlags = flags;
             return this;
         }
 
@@ -140,7 +212,8 @@ public final class NavQueryFilter {
         }
 
         public NavQueryFilter build() {
-            return new NavQueryFilter(cost.clone(), entering.clone(), maxSearchNodes, heuristicScale);
+            return new NavQueryFilter(cost.clone(), entering.clone(), excluded, includeFlags, excludeFlags,
+                    maxSearchNodes, heuristicScale);
         }
     }
 }

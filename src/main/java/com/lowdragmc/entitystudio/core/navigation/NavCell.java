@@ -10,7 +10,7 @@ package com.lowdragmc.entitystudio.core.navigation;
  * 0. One block can hold at most one cell, so the block's position is the cell's identity.
  *
  * <p>Everything here is about the place, not about who stands in it: the floor, the room above it,
- * the ground, the doors. Whether a body of some size and some abilities can use it is the search's
+ * the ground, the doors. Whether a body of some size and some capabilities can use it is the search's
  * question, asked with an agent's numbers — which is why one section serves every agent.
  *
  * <h2>Layout</h2>

@@ -1,58 +1,173 @@
 package com.lowdragmc.entitystudio.core.navigation;
 
 /**
- * <b>What kind of ground a cell is</b> — the terrain areas of doc 50 §4.5, Unreal's {@code UNavArea}
- * for the ones a voxel world has built in.
+ * <b>A kind of ground, or of move</b> — Unreal's {@code UNavArea} (doc 50 §4.5, §5.10): what crossing it costs by
+ * default, what stepping into it costs once, its flags, and what a body has to be able to do to go there at all.
+ * Registered with {@link NavAreas}, which numbers it; a cell holds the number of its ground.
  *
- * <p>One per cell, chosen by severity: what is in the body's space or under its feet first (lava, fire,
- * a cactus), then the water it stands in, then what is next to it. The defaults are vanilla's
- * {@code PathType} malus; what an agent pays for each is its query filter's business (G2), not the
- * cell's.
+ * <p>Ground areas are what a cell is: chosen by {@link #priority} where several apply — what is in the body's space
+ * or under its feet, the water it stands in, what is next to it; a block is given one by the block tag
+ * {@code <namespace>:nav_area/<path>} ({@code NavBlockTable.tagOf}). The rest ({@link #isMove}) are what a step is — a
+ * jump, a climb, a door opened, costing on top of the ground's — or the two situations a body is in, a doorway and the
+ * bottom of deep water, paid for instead of its ground unless the ground is dearer, and entered at their own entering
+ * cost ({@code NavPathfinder#situations}).
  *
- * <p>The movement kinds — jump, drop, climb, swim, door — are not here: they are properties of an
- * edge, not of a cell, and get areas of their own when edges do.
+ * <p>Unreal's rules, as they carry over: a default cost of {@link Float#POSITIVE_INFINITY} keeps everyone off unless a
+ * filter gives it a cost; flags of 0 keep everyone off whatever a filter says (Unreal's {@code AreaFlags == 0}); a
+ * filter's include and exclude flags are tested against {@link #flags}. Not Unreal's: {@link #requires} — a body
+ * without those capabilities never goes there, whatever the filter (its navigation data per kind of agent, in a world
+ * with one graph for all of them) — and {@link #priority}, which a voxel cell needs and a navmesh polygon does not.
  */
 public final class NavArea {
 
-    private NavArea() {
+    /** The flag every built-in area has: Unreal's default {@code AreaFlags} of 1. */
+    public static final int WALKABLE = 1;
+
+    private final String id;
+    private final int index;
+    private final float defaultCost;
+    private final float enteringCost;
+    private final int flags;
+    private final int requires;
+    private final int priority;
+    private final int color;
+    private final boolean move;
+
+    private NavArea(Builder builder, int index) {
+        this.id = builder.id;
+        this.index = index;
+        this.defaultCost = builder.cost;
+        this.enteringCost = builder.entering;
+        this.flags = builder.flags;
+        this.requires = builder.requires;
+        this.priority = builder.priority;
+        this.color = builder.color;
+        this.move = builder.move;
     }
 
-    public static final int DEFAULT = 0;
-    /** Standing in water shallow enough to walk. Vanilla {@code WATER}. */
-    public static final int WATER = 1;
-    /** In lava. Vanilla {@code LAVA}: nothing walks here by default. */
-    public static final int LAVA = 2;
-    /** In fire or on something burning. Vanilla {@code DAMAGE_FIRE}. */
-    public static final int DAMAGE_FIRE = 3;
-    /** Next to something burning. Vanilla {@code DANGER_FIRE}. */
-    public static final int DANGER_FIRE = 4;
-    /** In a berry bush, on a cactus. Vanilla {@code DAMAGE_OTHER}. */
-    public static final int DAMAGE_OTHER = 5;
-    /** Next to one. Vanilla {@code DANGER_OTHER}. */
-    public static final int DANGER_OTHER = 6;
-    /** In powder snow. Vanilla {@code POWDER_SNOW}. */
-    public static final int POWDER_SNOW = 7;
-    /** On honey. Vanilla {@code STICKY_HONEY}. */
-    public static final int STICKY_HONEY = 8;
-    /** In a cobweb — vanilla charges nothing for this; we charge the time it costs (doc 50 §4.9 ⑧). */
-    public static final int COBWEB = 9;
-    /** By a wither rose, pointed dripstone. Vanilla {@code DAMAGE_CAUTIOUS}. */
-    public static final int CAUTIOUS = 10;
-    /** Next to water. Vanilla {@code WATER_BORDER}. */
-    public static final int WATER_BORDER = 11;
-    /** On a rail. */
-    public static final int RAIL = 12;
-    /** On a shut trapdoor. Vanilla {@code DANGER_TRAPDOOR}. */
-    public static final int TRAPDOOR = 13;
+    /** An area to hand to {@link NavAreas#register}. */
+    public static Builder builder(String id) {
+        return new Builder(id);
+    }
 
-    public static final int COUNT = 14;
+    /** The registry id, {@code namespace:path} — {@code entitystudio:water}. */
+    public String id() {
+        return id;
+    }
 
-    private static final String[] NAMES = {
-            "default", "water", "lava", "damage_fire", "danger_fire", "damage_other", "danger_other",
-            "powder_snow", "sticky_honey", "cobweb", "cautious", "water_border", "rail", "trapdoor"
-    };
+    /** Its number, what a cell holds: fixed for the built-in ones, in registration order after them. */
+    public int index() {
+        return index;
+    }
 
-    public static String name(int area) {
-        return area >= 0 && area < NAMES.length ? NAMES[area] : "area_" + area;
+    /**
+     * What crossing it costs, as a multiple of the time it takes — Unreal's {@code DefaultCost}; what a filter does not
+     * override. {@link Float#POSITIVE_INFINITY}: nobody, unless a filter gives it a cost.
+     */
+    public float defaultCost() {
+        return defaultCost;
+    }
+
+    /** What stepping into it from other ground costs once, in ticks — Unreal's {@code FixedAreaEnteringCost}. */
+    public float enteringCost() {
+        return enteringCost;
+    }
+
+    /** Unreal's {@code AreaFlags}: what a filter's include and exclude flags test; 0 keeps everyone off. */
+    public int flags() {
+        return flags;
+    }
+
+    /** The capability bits a body needs to go there ({@link NavCapabilities}); 0 for none. */
+    public int requires() {
+        return requires;
+    }
+
+    /** Which area a cell is when several apply: the highest. */
+    public int priority() {
+        return priority;
+    }
+
+    /** What the navigation view draws it in, RGB — Unreal's {@code DrawColor}. */
+    public int color() {
+        return color;
+    }
+
+    /**
+     * Whether it is not ground a block gives: a kind of move, costing on top of the ground's, or a situation a body is
+     * in — a doorway, the bottom of deep water. Not given by a block tag, and not what the search's estimate assumes.
+     */
+    public boolean isMove() {
+        return move;
+    }
+
+    @Override
+    public String toString() {
+        return id;
+    }
+
+    public static final class Builder {
+        private final String id;
+        private float cost = 1f;
+        private float entering;
+        private int flags = WALKABLE;
+        private int requires;
+        private int priority;
+        private int color = 0xFF00FF;
+        private boolean move;
+
+        private Builder(String id) {
+            this.id = id;
+        }
+
+        /** Its default cost: at least 0; {@link Float#POSITIVE_INFINITY} keeps everyone off unless a filter says. */
+        public Builder cost(float cost) {
+            this.cost = Float.isNaN(cost) ? Float.POSITIVE_INFINITY : Math.max(0f, cost);
+            return this;
+        }
+
+        /**
+         * What stepping into it costs once, ticks, at least 0; {@link Float#POSITIVE_INFINITY} (or NaN) keeps everyone
+         * out unless a filter says otherwise, as Unreal's {@code DT_UNWALKABLE_POLY_COST} entering cost does.
+         */
+        public Builder entering(float ticks) {
+            this.entering = Float.isNaN(ticks) ? Float.POSITIVE_INFINITY : Math.max(0f, ticks);
+            return this;
+        }
+
+        public Builder flags(int flags) {
+            this.flags = flags;
+            return this;
+        }
+
+        /** What a body has to be able to do to go there. */
+        public Builder requires(NavCapability... capabilities) {
+            this.requires = NavCapabilities.bits(capabilities);
+            return this;
+        }
+
+        public Builder priority(int priority) {
+            this.priority = priority;
+            return this;
+        }
+
+        public Builder color(int rgb) {
+            this.color = rgb & 0xFFFFFF;
+            return this;
+        }
+
+        /** A kind of move, costing on top of the ground's. */
+        public Builder move() {
+            this.move = true;
+            return this;
+        }
+
+        NavArea build(int index) {
+            return new NavArea(this, index);
+        }
+
+        String id() {
+            return id;
+        }
     }
 }

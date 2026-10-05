@@ -108,7 +108,7 @@ class NavSectionBuilderTest {
         NavSection section = build(new Blocks().floor(0, STONE));
         long cell = cell(section, 5, 1, 5);
         assertEquals(0, NavCell.floor(cell));
-        assertEquals(NavArea.DEFAULT, NavCell.area(cell));
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell));
         assertEquals((1 + NavSectionBuilder.HEADROOM_REACH + 1) * 16 - 16, NavCell.headroom(cell),
                 "nothing within reach: at least what was looked at — the reach, and the rest of the feet block");
         assertEquals(256, section.size(), "one cell per column, nothing else");
@@ -171,9 +171,9 @@ class NavSectionBuilderTest {
                 .put(2, 1, 2, SOUL_SAND).put(2, 2, 2, CARPET)
                 .put(9, 1, 9, MAGMA).put(9, 2, 9, CARPET));
         assertEquals(38, NavCell.slow(cell(section, 2, 2, 2)), "a carpet does not keep soul sand's pull off");
-        assertEquals(NavArea.DAMAGE_FIRE, NavCell.area(cell(section, 9, 2, 9)), "nor magma's heat");
+        assertEquals(NavAreas.DAMAGE_FIRE.index(), NavCell.area(cell(section, 9, 2, 9)), "nor magma's heat");
         NavSection slab = build(new Blocks().floor(0, MAGMA).put(9, 1, 9, BOTTOM_SLAB));
-        assertEquals(NavArea.DANGER_FIRE, NavCell.area(cell(slab, 9, 1, 9)),
+        assertEquals(NavAreas.DANGER_FIRE.index(), NavCell.area(cell(slab, 9, 1, 9)),
                 "half a slab does: only the magma around it is near");
     }
 
@@ -263,20 +263,44 @@ class NavSectionBuilderTest {
         NavSection section = build(new Blocks().floor(0, STONE)
                 .put(3, 1, 4, CACTUS)
                 .put(5, 1, 4, LAVA));
-        assertEquals(NavArea.DANGER_FIRE, NavCell.area(cell(section, 4, 1, 4)),
+        assertEquals(NavAreas.DANGER_FIRE.index(), NavCell.area(cell(section, 4, 1, 4)),
                 "lava on one side beats a cactus on the other, whichever the scan meets first");
-        assertEquals(NavArea.DANGER_OTHER, NavCell.area(cell(section, 2, 1, 4)), "only the cactus near here");
-        assertEquals(NavArea.DEFAULT, NavCell.area(cell(section, 8, 1, 8)), "nothing near here");
+        assertEquals(NavAreas.DANGER_OTHER.index(), NavCell.area(cell(section, 2, 1, 4)), "only the cactus near here");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 8, 1, 8)), "nothing near here");
     }
 
     @Test
     void theWorstOfWhatIsUnderfootAndWhatIsAroundWins() {
         NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, RAIL).put(5, 1, 4, CACTUS)
                 .put(9, 1, 9, WATER).put(10, 1, 9, CACTUS));
-        assertEquals(NavArea.DANGER_OTHER, NavCell.area(cell(section, 4, 1, 4)),
+        assertEquals(NavAreas.DANGER_OTHER.index(), NavCell.area(cell(section, 4, 1, 4)),
                 "a rail next to a cactus is the cactus's danger, not just a rail");
-        assertEquals(NavArea.WATER, NavCell.area(cell(section, 9, 1, 9)),
+        assertEquals(NavAreas.WATER.index(), NavCell.area(cell(section, 9, 1, 9)),
                 "in water next to a cactus is the water, which vanilla's malus ranks worse");
+    }
+
+    @Test
+    void aBlocksOwnAreaIsTheGroundWhereABodyStandsInItOrOnIt() {
+        // what a block tag gives a block (doc 50 §5.10), honey's area standing in for an add-on's
+        int own = NavAreas.STICKY_HONEY.index();
+        long tall = NavBlockInfo.withArea(NavBlockInfo.of(NavBlockInfo.PLANT, 0, 0), own);
+        NavSection section = build(new Blocks().floor(0, STONE)
+                .put(2, 0, 2, NavBlockInfo.withArea(STONE, own))
+                .put(5, 1, 5, tall)
+                .put(8, 2, 8, tall)
+                .put(11, 1, 11, NavBlockInfo.withArea(CARPET, own))
+                .put(13, 0, 13, NavBlockInfo.withArea(STONE, own)).put(13, 1, 13, CARPET));
+        assertEquals(own, NavCell.area(cell(section, 2, 1, 2)), "on it");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 13, 1, 13)),
+                "under a carpet it is not what the body stands on: only burning and pricking reach through");
+        assertEquals(own, NavCell.area(cell(section, 5, 1, 5)), "in it, at the feet");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 8, 1, 8)),
+                "a block over the body's head is not the ground it stands on");
+        int over = section.hazard(section.find(8, 1, 8));
+        assertEquals(own, NavCell.hazardArea(over), "but it is in the body's way, a block up");
+        assertEquals(16, NavCell.hazardHeight(over));
+        assertEquals(own, NavCell.area(cell(section, 11, 1, 11)), "on a carpet that has one");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 4, 1, 4)), "and plain ground elsewhere");
     }
 
     @Test
@@ -284,19 +308,19 @@ class NavSectionBuilderTest {
         NavSection section = build(new Blocks().floor(0, STONE).put(3, 2, 3, COBWEB).put(7, 3, 7, COBWEB));
         int head = section.hazard(section.find(3, 1, 3));
         assertTrue(head != 0, "a cobweb a block up");
-        assertEquals(NavArea.COBWEB, NavCell.hazardArea(head));
+        assertEquals(NavAreas.COBWEB.index(), NavCell.hazardArea(head));
         assertEquals(16, NavCell.hazardHeight(head));
         assertEquals(48, NavCell.hazardSlow(head), "(1 - 0.25) * 64");
         assertEquals(32, NavCell.hazardHeight(section.hazard(section.find(7, 1, 7))), "two blocks up");
-        assertEquals(NavArea.DEFAULT, NavCell.area(cell(section, 3, 1, 3)), "the cell's own ground is untouched");
+        assertEquals(NavAreas.DEFAULT.index(), NavCell.area(cell(section, 3, 1, 3)), "the cell's own ground is untouched");
         assertEquals(0, section.hazard(section.find(10, 1, 10)), "nothing over here");
     }
 
     @Test
     void standingInLavaIsLavaAndOnACactusIsDamage() {
         NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, LAVA).put(8, 1, 8, CACTUS));
-        assertEquals(NavArea.LAVA, NavCell.area(cell(section, 4, 1, 4)));
-        assertEquals(NavArea.DAMAGE_OTHER, NavCell.area(cell(section, 8, 1, 8)), "the cactus top, 15/16 up");
+        assertEquals(NavAreas.LAVA.index(), NavCell.area(cell(section, 4, 1, 4)));
+        assertEquals(NavAreas.DAMAGE_OTHER.index(), NavCell.area(cell(section, 8, 1, 8)), "the cactus top, 15/16 up");
         assertEquals(15, NavCell.floor(cell(section, 8, 1, 8)));
     }
 
@@ -304,7 +328,7 @@ class NavSectionBuilderTest {
     void powderSnowIsSunkIntoNotStoodOn() {
         NavSection section = build(new Blocks().floor(0, STONE).put(4, 1, 4, POWDER_SNOW).put(4, 2, 4, POWDER_SNOW));
         long bottom = cell(section, 4, 1, 4);
-        assertEquals(NavArea.POWDER_SNOW, NavCell.area(bottom), "at the bottom, in it");
+        assertEquals(NavAreas.POWDER_SNOW.index(), NavCell.area(bottom), "at the bottom, in it");
         assertEquals(6, NavCell.slow(bottom), "(1 - 0.9) * 64");
         noCell(section, 4, 2, 4);
         noCell(section, 4, 3, 4);
@@ -316,7 +340,7 @@ class NavSectionBuilderTest {
     void shallowWaterIsWalkedInAndTheSurfaceOfDeepWaterIsSwum() {
         NavSection section = build(new Blocks().floor(0, STONE).put(7, 1, 7, WATER).put(7, 2, 7, WATER));
         long bottom = cell(section, 7, 1, 7);
-        assertEquals(NavArea.WATER, NavCell.area(bottom));
+        assertEquals(NavAreas.WATER.index(), NavCell.area(bottom));
         assertEquals((2 * 16 + 14 - 16 + 1) / 2, NavCell.water(bottom), "from the floor to the surface, in eighths");
         long surface = cell(section, 7, 2, 7);
         assertTrue(NavCell.has(surface, NavCell.SWIM) && NavCell.has(surface, NavCell.NO_FLOOR));
@@ -328,10 +352,10 @@ class NavSectionBuilderTest {
                 .put(3, 1, 3, MUD).put(3, 2, 3, WATER)
                 .put(8, 1, 8, SOUL_SAND).put(8, 2, 8, LAVA));
         long mud = cell(section, 3, 1, 3);
-        assertEquals(NavArea.WATER, NavCell.area(mud), "the water over a mangrove's mud");
+        assertEquals(NavAreas.WATER.index(), NavCell.area(mud), "the water over a mangrove's mud");
         assertEquals((2 * 16 + 14 - (16 + 14) + 1) / 2, NavCell.water(mud), "from the mud's top to the surface");
         assertTrue(NavCell.has(mud, NavCell.SWIM), "a block of water over it is deep enough to swim");
-        assertEquals(NavArea.LAVA, NavCell.area(cell(section, 8, 1, 8)), "the lava over the nether's soul sand");
+        assertEquals(NavAreas.LAVA.index(), NavCell.area(cell(section, 8, 1, 8)), "the lava over the nether's soul sand");
     }
 
     // ---- what a body holds on to ----

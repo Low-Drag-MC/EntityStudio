@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
-import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
@@ -414,22 +414,8 @@ public final class NavDebugRenderer {
         } else if (NavCell.has(cell, NavCell.CLIMB | NavCell.SCAFFOLD)) {
             rgb = 0xC0E040;
         } else {
-            rgb = switch (NavCell.area(cell)) {
-                case NavArea.WATER -> 0x3070FF;
-                case NavArea.WATER_BORDER -> 0x60B0FF;
-                case NavArea.LAVA -> 0xFF2000;
-                case NavArea.DAMAGE_FIRE -> 0xFF5000;
-                case NavArea.DANGER_FIRE -> 0xFFA000;
-                case NavArea.DAMAGE_OTHER -> 0xC00000;
-                case NavArea.DANGER_OTHER -> 0xFFE000;
-                case NavArea.POWDER_SNOW -> 0xFFFFFF;
-                case NavArea.STICKY_HONEY -> 0xD09000;
-                case NavArea.COBWEB -> 0xA0A0A0;
-                case NavArea.CAUTIOUS -> 0xFF40FF;
-                case NavArea.RAIL -> 0x806040;
-                case NavArea.TRAPDOOR -> 0x00C0A0;
-                default -> 0x20D020;
-            };
+            // the area's own colour, Unreal's DrawColor — an add-on's area draws in what it registered
+            rgb = NavAreas.byIndex(NavCell.area(cell)).color();
         }
         if (NavCell.headroom(cell) < 32) {
             rgb = (rgb >> 1) & 0x7F7F7F;

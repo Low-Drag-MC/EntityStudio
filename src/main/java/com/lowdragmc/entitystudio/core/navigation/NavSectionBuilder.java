@@ -28,7 +28,7 @@ import java.util.Arrays;
  *   <li><b>What is the body standing in?</b> The fluid from the body's lowest part up: from the floor's own
  *       block when it holds fluid, otherwise from the block above a floor inside its block — the water over
  *       a mangrove's mud, the lava over the nether's soul sand.</li>
- *   <li><b>What ground is it?</b> The worst of everything that applies ({@link #rank}): what the body is in,
+ *   <li><b>What ground is it?</b> The worst of everything that applies ({@link #worse}): what the body is in,
  *       what it stands on — and, under a floor thinner than vanilla's step-on probe, the block under that —
  *       and the worst danger among the 24 neighbours (vanilla's {@code checkNeighbourBlocks}, but the worst
  *       rather than the first found: doc 50 §4.9 ③).</li>
@@ -57,6 +57,8 @@ public final class NavSectionBuilder {
     private boolean sawUnknown;
     /** The hazard the cell being built has over its floor, or 0. */
     private int hazard;
+    /** The areas' priorities, by number, as they were when this build began ({@link NavAreas#priorities}). */
+    private int[] ranks = NavAreas.priorities();
 
     /**
      * Builds section ({@code sx}, {@code sy}, {@code sz}).
@@ -67,6 +69,7 @@ public final class NavSectionBuilder {
      */
     public NavSection build(int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles,
                             NavBlockSource src) {
+        ranks = NavAreas.priorities();
         int count = 0;
         boolean anyHazard = false;
         for (int lz = 0; lz < 16; lz++) {
@@ -238,13 +241,19 @@ public final class NavSectionBuilder {
     /** The first thing above the floor that hurts or holds a body back, if it is that. */
     private void noteHazard(long info, int height16) {
         int area = switch (NavBlockInfo.kind(info)) {
-            case NavBlockInfo.COBWEB -> NavArea.COBWEB;
-            case NavBlockInfo.POWDER_SNOW -> NavArea.POWDER_SNOW;
-            case NavBlockInfo.BURNING -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavArea.LAVA : NavArea.DAMAGE_FIRE;
-            case NavBlockInfo.DAMAGING -> NavArea.DAMAGE_OTHER;
-            case NavBlockInfo.CAUTIOUS -> NavArea.CAUTIOUS;
-            default -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavArea.LAVA : -1;
+            case NavBlockInfo.COBWEB -> NavAreas.COBWEB.index();
+            case NavBlockInfo.POWDER_SNOW -> NavAreas.POWDER_SNOW.index();
+            case NavBlockInfo.BURNING -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavAreas.LAVA.index()
+                    : NavAreas.DAMAGE_FIRE.index();
+            case NavBlockInfo.DAMAGING -> NavAreas.DAMAGE_OTHER.index();
+            case NavBlockInfo.CAUTIOUS -> NavAreas.CAUTIOUS.index();
+            default -> NavBlockInfo.fluid(info) == NavBlockInfo.FLUID_LAVA ? NavAreas.LAVA.index() : -1;
         };
+        // a block an add-on gave an area of its own, in the body's way (doc 50 §5.10)
+        int own = NavBlockInfo.area(info);
+        if (own >= 0) {
+            area = area < 0 ? own : worse(area, own);
+        }
         if (area >= 0) {
             hazard = NavCell.hazard(area, height16, NavBlockInfo.slow(info));
         }
@@ -262,48 +271,34 @@ public final class NavSectionBuilder {
     }
 
     /**
-     * <b>How bad an area is, to choose the worst of several</b> — by vanilla's malus: what no agent enters by
-     * default first, then the most expensive.
+     * <b>Which of two areas a cell is</b>: the one of higher {@link NavArea#priority} — for the built-in ground, by
+     * vanilla's malus: what no agent enters by default first, then the most expensive.
      */
-    static int rank(int area) {
-        return switch (area) {
-            case NavArea.LAVA -> 100;
-            case NavArea.DAMAGE_OTHER -> 99;
-            case NavArea.POWDER_SNOW -> 98;
-            case NavArea.DAMAGE_FIRE -> 90;
-            case NavArea.DANGER_FIRE -> 80;
-            case NavArea.WATER -> 79;
-            case NavArea.STICKY_HONEY -> 78;
-            case NavArea.DANGER_OTHER -> 77;
-            case NavArea.WATER_BORDER -> 76;
-            case NavArea.COBWEB -> 50;
-            case NavArea.CAUTIOUS -> 40;
-            case NavArea.RAIL -> 20;
-            case NavArea.TRAPDOOR -> 10;
-            default -> 0;
-        };
+    private int worse(int a, int b) {
+        return NavAreas.priority(ranks, b) > NavAreas.priority(ranks, a) ? b : a;
     }
 
-    private static int worse(int a, int b) {
-        return rank(b) > rank(a) ? b : a;
-    }
-
-    /** What the body's own blocks make of the ground: the feet's, the support's, a thin floor's underside. */
-    private static int areaOfBlock(long info, boolean feet, boolean underfoot) {
+    /**
+     * What the body's own blocks make of the ground: the feet's, the support's, a thin floor's underside — and an area
+     * an add-on gave the block, in the feet or underfoot (doc 50 §5.10).
+     */
+    private int areaOfBlock(long info, boolean feet, boolean underfoot) {
         if (info == 0L) {
-            return NavArea.DEFAULT;
+            return NavAreas.DEFAULT.index();
         }
-        return switch (NavBlockInfo.kind(info)) {
-            case NavBlockInfo.BURNING -> NavArea.DAMAGE_FIRE;
-            case NavBlockInfo.DAMAGING -> NavArea.DAMAGE_OTHER;
-            case NavBlockInfo.HONEY -> NavArea.STICKY_HONEY;
-            case NavBlockInfo.CAUTIOUS -> NavArea.CAUTIOUS;
-            case NavBlockInfo.POWDER_SNOW -> feet ? NavArea.POWDER_SNOW : NavArea.DEFAULT;
-            case NavBlockInfo.COBWEB -> feet ? NavArea.COBWEB : NavArea.DEFAULT;
-            case NavBlockInfo.RAIL -> feet ? NavArea.RAIL : NavArea.DEFAULT;
-            case NavBlockInfo.TRAPDOOR -> underfoot ? NavArea.TRAPDOOR : NavArea.DEFAULT;
-            default -> NavArea.DEFAULT;
+        int area = switch (NavBlockInfo.kind(info)) {
+            case NavBlockInfo.BURNING -> NavAreas.DAMAGE_FIRE.index();
+            case NavBlockInfo.DAMAGING -> NavAreas.DAMAGE_OTHER.index();
+            case NavBlockInfo.HONEY -> NavAreas.STICKY_HONEY.index();
+            case NavBlockInfo.CAUTIOUS -> NavAreas.CAUTIOUS.index();
+            case NavBlockInfo.POWDER_SNOW -> feet ? NavAreas.POWDER_SNOW.index() : NavAreas.DEFAULT.index();
+            case NavBlockInfo.COBWEB -> feet ? NavAreas.COBWEB.index() : NavAreas.DEFAULT.index();
+            case NavBlockInfo.RAIL -> feet ? NavAreas.RAIL.index() : NavAreas.DEFAULT.index();
+            case NavBlockInfo.TRAPDOOR -> underfoot ? NavAreas.TRAPDOOR.index() : NavAreas.DEFAULT.index();
+            default -> NavAreas.DEFAULT.index();
         };
+        int own = NavBlockInfo.area(info);
+        return own >= 0 && (feet || underfoot) ? worse(area, own) : area;
     }
 
     private int area(NavBlockSource src, long feet, long support, long thinOver, int fluid, int lx, int ly, int lz) {
@@ -315,9 +310,9 @@ public final class NavSectionBuilder {
             area = worse(area, areaOfBlock(thinOver, false, false));
         }
         if (fluid == NavBlockInfo.FLUID_LAVA) {
-            area = worse(area, NavArea.LAVA);
+            area = worse(area, NavAreas.LAVA.index());
         } else if (fluid == NavBlockInfo.FLUID_WATER) {
-            area = worse(area, NavArea.WATER);
+            area = worse(area, NavAreas.WATER.index());
         }
         int worst = NavBlockInfo.DANGER_NONE;
         for (int dx = -1; dx <= 1; dx++) {
@@ -336,11 +331,11 @@ public final class NavSectionBuilder {
             }
         }
         int danger = switch (worst) {
-            case NavBlockInfo.DANGER_FIRE -> NavArea.DANGER_FIRE;
-            case NavBlockInfo.DANGER_OTHER -> NavArea.DANGER_OTHER;
-            case NavBlockInfo.DANGER_CAUTIOUS -> NavArea.CAUTIOUS;
-            case NavBlockInfo.DANGER_WATER -> NavArea.WATER_BORDER;
-            default -> NavArea.DEFAULT;
+            case NavBlockInfo.DANGER_FIRE -> NavAreas.DANGER_FIRE.index();
+            case NavBlockInfo.DANGER_OTHER -> NavAreas.DANGER_OTHER.index();
+            case NavBlockInfo.DANGER_CAUTIOUS -> NavAreas.CAUTIOUS.index();
+            case NavBlockInfo.DANGER_WATER -> NavAreas.WATER_BORDER.index();
+            default -> NavAreas.DEFAULT.index();
         };
         return worse(area, danger);
     }

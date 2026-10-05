@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
+import com.lowdragmc.entitystudio.core.navigation.NavCapability;
+import com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollower;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
@@ -37,31 +40,19 @@ import org.jetbrains.annotations.Nullable;
  *   <li>It jumps and climbs, by the path's kinds of move (neither of Unreal's two does).</li>
  * </ul>
  *
- * <p>What the body can do as navigation sees it is set here — Unreal's {@code NavMovementProperties}: doors and gates,
- * swimming, climbing, walking underwater, the deepest drop. Its size, step, jump and speeds are its own
- * ({@link NavAgents}). Defaults as vanilla's ground navigation: passes open doors, opens none.
+ * <p>What the body can do as navigation sees it is set here — Unreal's {@code NavMovementProperties}: its
+ * capabilities (doors and gates, swimming, climbing, walking underwater, and whatever an add-on registers), the deepest
+ * drop. Its size, step, jump and speeds are its own ({@link NavAgents}). Defaults as vanilla's ground navigation:
+ * passes open doors, opens none.
  */
 public class NavMoverComponent extends InputProducerComponent {
 
     public static final String TYPE = "nav_mover";
 
-    @Configurable(name = "es.nav_mover.can_open_doors", tips = "es.nav_mover.can_open_doors.tips")
-    private boolean canOpenDoors;
-
-    @Configurable(name = "es.nav_mover.can_open_gates", tips = "es.nav_mover.can_open_gates.tips")
-    private boolean canOpenGates;
-
-    @Configurable(name = "es.nav_mover.can_pass_doors", tips = "es.nav_mover.can_pass_doors.tips")
-    private boolean canPassDoors = true;
-
-    @Configurable(name = "es.nav_mover.can_swim", tips = "es.nav_mover.can_swim.tips")
-    private boolean canSwim = true;
-
-    @Configurable(name = "es.nav_mover.can_climb", tips = "es.nav_mover.can_climb.tips")
-    private boolean canClimb = true;
-
-    @Configurable(name = "es.nav_mover.can_walk_underwater", tips = "es.nav_mover.can_walk_underwater.tips")
-    private boolean canWalkUnderwater;
+    /** What it can do — a checkbox per registered capability; vanilla's ground navigation passes doors, opens none. */
+    @Configurable(name = "es.nav_mover.capabilities", tips = "es.nav_mover.capabilities.tips")
+    private NavCapabilitySet capabilities = NavCapabilitySet.of(NavCapabilities.PASS_DOORS, NavCapabilities.SWIM,
+            NavCapabilities.CLIMB);
 
     @Configurable(name = "es.nav_mover.max_drop_height", tips = "es.nav_mover.max_drop_height.tips")
     @ConfigNumber(range = {-1f, 64f}, wheel = 1f)
@@ -78,23 +69,17 @@ public class NavMoverComponent extends InputProducerComponent {
 
     // ---- what the body can do ----
 
-    /** The abilities set here, as {@link NavAgent} bits. */
-    public int abilities() {
-        return (canOpenDoors ? NavAgent.OPEN_DOORS : 0) | (canOpenGates ? NavAgent.OPEN_GATES : 0)
-                | (canPassDoors ? NavAgent.PASS_DOORS : 0) | (canSwim ? NavAgent.SWIM : 0)
-                | (canClimb ? NavAgent.CLIMB : 0) | (canWalkUnderwater ? NavAgent.WALK_UNDERWATER : 0);
+    /** The capabilities set here, as {@link NavAgent#capabilities} bits. */
+    public int capabilities() {
+        return capabilities.bits();
     }
 
-    public void setAbility(int ability, boolean can) {
-        switch (ability) {
-            case NavAgent.OPEN_DOORS -> canOpenDoors = can;
-            case NavAgent.OPEN_GATES -> canOpenGates = can;
-            case NavAgent.PASS_DOORS -> canPassDoors = can;
-            case NavAgent.SWIM -> canSwim = can;
-            case NavAgent.CLIMB -> canClimb = can;
-            case NavAgent.WALK_UNDERWATER -> canWalkUnderwater = can;
-            default -> throw new IllegalArgumentException("not one ability: " + ability);
-        }
+    public boolean hasCapability(NavCapability capability) {
+        return capabilities.has(capability);
+    }
+
+    public void setCapability(NavCapability capability, boolean can) {
+        capabilities.set(capability, can);
     }
 
     /** The deepest drop it takes, blocks; negative for what the body's own safe fall says. */
@@ -116,7 +101,7 @@ public class NavMoverComponent extends InputProducerComponent {
         if (host == null) {
             return null;
         }
-        NavAgent agent = NavAgents.of(host, abilities());
+        NavAgent agent = NavAgents.of(host, capabilities());
         if (agent != null && maxDropHeight >= 0f) {
             agent = agent.withReach(agent.step16(), agent.jump16(), (int) Math.floor(maxDropHeight * 16f + 1.0E-3f));
         }

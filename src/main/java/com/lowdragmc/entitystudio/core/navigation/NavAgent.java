@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.core.navigation;
 
 /**
  * <b>What a body can do, as navigation needs it</b> — Unreal's {@code FNavAgentProperties} plus the
- * movement abilities a voxel world needs spelt out (doc 50 §5.2).
+ * capabilities a voxel world needs spelt out (doc 50 §5.2, §5.10).
  *
  * <p>Sizes are in sixteenths of a block, the unit cells are stored in, so every comparison the search
  * makes is between integers.
@@ -23,23 +23,11 @@ package com.lowdragmc.entitystudio.core.navigation;
  * @param swimSpeed      blocks per second at the surface of deep water
  * @param climbUpSpeed   blocks per second up a ladder
  * @param climbDownSpeed blocks per second down one
- * @param abilities      {@link #OPEN_DOORS} and the rest
+ * @param capabilities   what it can do, a bit per {@link NavCapability} — what an area may need
+ *                       ({@link NavArea#requires})
  */
 public record NavAgent(int footprint, int width16, int height16, int step16, int jump16, int drop16, int swimExit16,
-                       float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed, int abilities) {
-
-    /** Opens a door a hand can open — not an iron one. With {@link #PASS_DOORS}, as vanilla's {@code canOpenDoors}. */
-    public static final int OPEN_DOORS = 1;
-    /** Opens a fence gate. */
-    public static final int OPEN_GATES = 1 << 1;
-    /** Walks through a door that is open. Vanilla's {@code canPassDoors}, on by default there too. */
-    public static final int PASS_DOORS = 1 << 2;
-    /** Swims across deep water, at its surface. */
-    public static final int SWIM = 1 << 3;
-    /** Climbs ladders, vines and scaffolding. */
-    public static final int CLIMB = 1 << 4;
-    /** Walks along the bottom of water too deep to keep its head out. */
-    public static final int WALK_UNDERWATER = 1 << 5;
+                       float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed, int capabilities) {
 
     /**
      * What the default mover climbs out of water onto, in sixteenths above the floor of the water it swims in: a
@@ -57,21 +45,24 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
      * swims, climbs — what {@code NavAgents.of} makes of the default character.
      */
     public static final NavAgent HUMANOID = of(0.8f, 1.9f, 0.6f, 1.32f - 2f / 16f, 3f, 4.317f, 2.2f, 2.4f, 3f,
-            OPEN_DOORS | OPEN_GATES | PASS_DOORS | SWIM | CLIMB);
+            NavCapabilities.bits(NavCapabilities.OPEN_DOORS, NavCapabilities.OPEN_GATES, NavCapabilities.PASS_DOORS,
+                    NavCapabilities.SWIM, NavCapabilities.CLIMB));
 
     /**
      * An agent from a body's numbers in blocks. Sizes round so the search never claims more than the body
      * does: its width and height up, what it can step, jump and drop down. It climbs out of water as the default
      * mover does ({@link #SWIM_EXIT}); {@link #withSwimExit} for one that does not.
+     *
+     * @param capabilities a bit per {@link NavCapability} ({@link NavCapabilities#bits})
      */
     public static NavAgent of(float width, float height, float stepHeight, float jumpHeight, float maxDrop,
                               float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed,
-                              int abilities) {
+                              int capabilities) {
         return new NavAgent(footprintOf(width), width16Of(width), height16Of(height),
                 (int) Math.floor(stepHeight * 16f + 1.0E-3f),
                 jumpHeight <= 0f ? 0 : (int) Math.floor(jumpHeight * 16f + 1.0E-3f),
                 (int) Math.floor(maxDrop * 16f + 1.0E-3f), SWIM_EXIT,
-                walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, abilities);
+                walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, capabilities);
     }
 
     private static int footprintOf(float width) {
@@ -86,37 +77,52 @@ public record NavAgent(int footprint, int width16, int height16, int step16, int
         return (int) Math.ceil(height * 16f - 1.0E-3f);
     }
 
-    public boolean can(int ability) {
-        return (abilities & ability) != 0;
+    public boolean can(NavCapability capability) {
+        return (capabilities >>> capability.bit() & 1) != 0;
     }
 
-    /** The same agent with abilities changed. */
-    public NavAgent withAbilities(int abilities) {
+    /** Whether it can do everything {@code requires}, capability bits, asks — an area's ({@link NavArea#requires}). */
+    public boolean canAll(int requires) {
+        return (capabilities & requires) == requires;
+    }
+
+    /** The same agent able to do {@code capabilities}, bits ({@link NavCapabilities#bits}), and nothing else. */
+    public NavAgent withCapabilities(int capabilities) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, abilities);
+                climbUpSpeed, climbDownSpeed, capabilities);
+    }
+
+    /** The same agent able to do {@code capabilities} and nothing else. */
+    public NavAgent withCapabilities(NavCapability... capabilities) {
+        return withCapabilities(NavCapabilities.bits(capabilities));
+    }
+
+    /** The same agent, {@code capability} taken away. */
+    public NavAgent without(NavCapability capability) {
+        return withCapabilities(capabilities & ~(1 << capability.bit()));
     }
 
     /** The same agent, a different size, in blocks. */
     public NavAgent withSize(float width, float height) {
         return new NavAgent(footprintOf(width), width16Of(width), height16Of(height), step16, jump16, drop16,
-                swimExit16, walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, abilities);
+                swimExit16, walkSpeed, swimSpeed, climbUpSpeed, climbDownSpeed, capabilities);
     }
 
     /** The same agent with different reach: what it steps, jumps and drops, in sixteenths. */
     public NavAgent withReach(int step16, int jump16, int drop16) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, abilities);
+                climbUpSpeed, climbDownSpeed, capabilities);
     }
 
     /** The same agent climbing out of water onto ground up to {@code swimExit16} above where it swims. */
     public NavAgent withSwimExit(int swimExit16) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, abilities);
+                climbUpSpeed, climbDownSpeed, capabilities);
     }
 
     /** The same agent at different speeds, blocks per second. */
     public NavAgent withSpeeds(float walkSpeed, float swimSpeed, float climbUpSpeed, float climbDownSpeed) {
         return new NavAgent(footprint, width16, height16, step16, jump16, drop16, swimExit16, walkSpeed, swimSpeed,
-                climbUpSpeed, climbDownSpeed, abilities);
+                climbUpSpeed, climbDownSpeed, capabilities);
     }
 }

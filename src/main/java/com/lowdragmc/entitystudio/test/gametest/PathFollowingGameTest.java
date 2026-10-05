@@ -201,8 +201,8 @@ public final class PathFollowingGameTest {
         fill(helper, 12, DECK + 1, 2, 12, DECK + 3, 8, STONE);
         BlockPos door = new BlockPos(12, DECK + 1, 5);
         door(helper, Blocks.OAK_DOOR, door, Direction.EAST, false);
-        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setAbility(
-                com.lowdragmc.entitystudio.core.navigation.NavAgent.OPEN_DOORS, true));
+        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(
+                com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_DOORS, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "through the door", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "beyond the door");
@@ -222,8 +222,8 @@ public final class PathFollowingGameTest {
         BlockPos gate = new BlockPos(12, DECK + 1, 5);
         put(helper, gate.getX(), gate.getY(), gate.getZ(),
                 Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.EAST));
-        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setAbility(
-                com.lowdragmc.entitystudio.core.navigation.NavAgent.OPEN_GATES, true));
+        Walker walker = Walker.at(helper, 4, 5, mover -> mover.setCapability(
+                com.lowdragmc.entitystudio.core.navigation.NavCapabilities.OPEN_GATES, true));
         Vec3 goal = at(helper, 19.5, DECK + 1, 5.5);
         walker.goesTo(helper, goal, "through the gate", 400, w -> {
             assertNear(helper, w.body.position(), goal, REACH, "beyond the gate");

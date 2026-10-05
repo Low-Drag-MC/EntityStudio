@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
-import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -125,7 +125,7 @@ public final class NavDebugCommands {
         return "cell " + at.getX() + " " + at.getY() + " " + at.getZ()
                 + ": floor +" + NavCell.floor(cell) + "/16"
                 + ", headroom " + (NavCell.headroom(cell) == 255 ? "≥ 15.9" : String.format("%.2f", NavCell.headroom(cell) / 16f))
-                + ", " + NavArea.name(NavCell.area(cell))
+                + ", " + NavAreas.byIndex(NavCell.area(cell)).id()
                 + (NavCell.water(cell) > 0 ? ", water " + NavCell.water(cell) / 8f : "")
                 + (NavCell.slow(cell) > 0 ? ", speed ×" + String.format("%.2f", 1f - NavCell.slow(cell) / 64f) : "")
                 + (NavCell.profile(cell) != 0 ? ", entry profile " + NavCell.profile(cell) : "")

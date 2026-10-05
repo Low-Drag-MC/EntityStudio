@@ -73,6 +73,36 @@ class NavPathSmootherTest {
     }
 
     @Test
+    void aLineAlongTheBottomPaysWhatTheSearchDoes() {
+        // a channel three blocks deep across the map, walked straight over along its bottom by a body that walks
+        // under water, the bottom dearer than the water: a line over it is priced as the search priced the path, so
+        // straightening it leaves its cost as it was — priced as water, a line would undercut the path it replaces
+        NavTestWorld world = new NavTestWorld().ground().fill(5, 1, -8, 7, 3, 40, NavTestWorld.WATER);
+        NavAgent wader = WALKER.withReach(9, 0, 48).withCapabilities(NavCapabilities.PASS_DOORS,
+                NavCapabilities.WALK_UNDERWATER);
+        NavQueryFilter dear = NavQueryFilter.defaults().toBuilder().cost(NavAreas.UNDERWATER, 20f).build();
+        NavPath raw = new NavPathfinder().find(world, NavPathQuery.of(wader, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5)
+                .withFilter(dear)).path();
+        assertNotNull(raw);
+        assertEquals(0, raw.count(NavPath.SWIM), "walked along the bottom");
+        NavPath smoothed = new NavPathSmoother().smooth(world, wader, dear, raw);
+        assertTrue(smoothed.size() < raw.size(), "straightened where the ground is one: " + smoothed.size());
+        assertEquals(raw.cost(), smoothed.cost(), 0.01f, "the bottom costs the line what it cost the path");
+        // cheaper than the water it is in, the bottom is the water's nine, line and path alike
+        NavQueryFilter cheap = NavQueryFilter.defaults().toBuilder().cost(NavAreas.UNDERWATER, 2f).build();
+        NavPath cheapRaw = new NavPathfinder().find(world, NavPathQuery.of(wader, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5)
+                .withFilter(cheap)).path();
+        assertEquals(cheapRaw.cost(), new NavPathSmoother().smooth(world, wader, cheap, cheapRaw).cost(), 0.01f);
+        // and going under costs the line what it cost the path, once
+        NavQueryFilter entering = dear.toBuilder().entering(NavAreas.UNDERWATER, 15f).build();
+        NavPath enteringRaw = new NavPathfinder().find(world, NavPathQuery.of(wader, 0.5, 1.0, 0.5, 10.5, 1.0, 0.5)
+                .withFilter(entering)).path();
+        assertEquals(raw.cost() + 15f, enteringRaw.cost(), 0.01f);
+        assertEquals(enteringRaw.cost(), new NavPathSmoother().smooth(world, wader, entering, enteringRaw).cost(),
+                0.01f, "the line pays for going under as the path did");
+    }
+
+    @Test
     void aDipABlockDeepBetweenLevelEndsIsNotOneLine() {
         // a trench a block deep across the way, half-slab steps down into it and up out of it: walked, every step
         // within a step — but a line straight over it from level ground to level ground has the body a block below
@@ -375,7 +405,7 @@ class NavPathSmootherTest {
             assertFalse(at.x() == 4.5 && at.z() == 5.5, "never the ladder's own column: " + at);
             assertTrue(at.y() == 1.0 || at.y() == 5.0, "the field, or the wall's top: " + at);
         }
-        NavQueryFilter noWater = NavQueryFilter.defaults().toBuilder().exclude(NavArea.WATER).build();
+        NavQueryFilter noWater = NavQueryFilter.defaults().toBuilder().exclude(NavAreas.WATER).build();
         NavTestWorld wet = new NavTestWorld().ground().set(2, 1, 2, NavTestWorld.WATER);
         assertNull(search.randomReachable(wet, WALKER, noWater, 2.5, 1.0, 2.5, 4, random),
                 "standing on ground the filter excludes, there is nowhere to start from");

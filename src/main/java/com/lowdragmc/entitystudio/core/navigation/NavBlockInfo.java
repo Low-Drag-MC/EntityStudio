@@ -32,6 +32,7 @@ package com.lowdragmc.entitystudio.core.navigation;
  *   <tr><td>34–39</td><td>slowdown: {@code (1 − speed factor) × 64}</td></tr>
  *   <tr><td>40–51</td><td>entry profile ({@link NavEntryProfiles}); 0 = a flat top</td></tr>
  *   <tr><td>52</td><td>{@link #LADDER}</td></tr>
+ *   <tr><td>53–59</td><td>the block's own {@linkplain #area area}, by number + 1; 0 = none (doc 50 §5.10)</td></tr>
  *   <tr><td>63</td><td>{@link #UNKNOWN}</td></tr>
  * </table>
  */
@@ -103,6 +104,8 @@ public final class NavBlockInfo {
     private static final int FACING_SHIFT = 25;
     private static final int SLOW_SHIFT = 34;
     private static final int PROFILE_SHIFT = 40;
+    /** An area an add-on gave the block (doc 50 §5.10), its number plus one in seven bits; 0 for none. */
+    private static final int AREA_SHIFT = 53;
 
     /** A door, gate or trapdoor that is open. */
     public static final long OPEN = 1L << 27;
@@ -170,6 +173,11 @@ public final class NavBlockInfo {
         return (info & ~(0xFFFL << PROFILE_SHIFT)) | ((long) (profile & 0xFFF) << PROFILE_SHIFT);
     }
 
+    /** The block given area number {@code area} of its own — by its tag (doc 50 §5.10); −1 for none. */
+    public static long withArea(long info, int area) {
+        return (info & ~(127L << AREA_SHIFT)) | ((long) (area < 0 ? 0 : (area + 1) & 127) << AREA_SHIFT);
+    }
+
     // ---- reading ----
 
     public static int top(long info) {
@@ -207,6 +215,11 @@ public final class NavBlockInfo {
 
     public static int profile(long info) {
         return (int) (info >>> PROFILE_SHIFT) & 0xFFF;
+    }
+
+    /** The number of the area the block has of its own; −1 for none — ground the built-in rules make of it. */
+    public static int area(long info) {
+        return ((int) (info >>> AREA_SHIFT) & 127) - 1;
     }
 
     public static boolean has(long info, long flag) {

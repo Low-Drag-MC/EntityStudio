@@ -1,13 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.NavArea;
+import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.mixin.TrapDoorBlockAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.BlockGetter;
@@ -54,6 +59,7 @@ import org.jetbrains.annotations.Nullable;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -106,21 +112,53 @@ public final class NavBlockTable {
 
     private final int generation;
     private final NavEntryProfiles profiles;
+    private final AreaTag[] areaTags;
     private final int states;
     private final int colliding;
     private final int dynamic;
     private final int failed;
     private final long buildNanos;
 
-    private NavBlockTable(int generation, NavEntryProfiles profiles, int states, int colliding, int dynamic,
-                          int failed, long buildNanos) {
+    private NavBlockTable(int generation, NavEntryProfiles profiles, AreaTag[] areaTags, int states, int colliding,
+                          int dynamic, int failed, long buildNanos) {
         this.generation = generation;
         this.profiles = profiles;
+        this.areaTags = areaTags;
         this.states = states;
         this.colliding = colliding;
         this.dynamic = dynamic;
         this.failed = failed;
         this.buildNanos = buildNanos;
+    }
+
+    /** A ground area and the block tag that gives it — {@link #tagOf}. */
+    private record AreaTag(int area, TagKey<Block> tag) {
+    }
+
+    /**
+     * <b>The block tag that makes a block {@code area}</b>, where a body stands in it or on it (doc 50 §5.10):
+     * {@code <namespace>:nav_area/<path>} — {@code entitystudio:nav_area/water}. A data pack fills it; read when the
+     * table is built. Only ground is read this way: a move's or a situation's tag ({@link NavArea#isMove}), and the
+     * default ground's, which every other area beats, are not.
+     */
+    public static TagKey<Block> tagOf(NavArea area) {
+        return TagKey.create(Registries.BLOCK, ResourceLocation.parse(area.id()).withPrefix("nav_area/"));
+    }
+
+    /** Every ground area's tag, the highest {@link NavArea#priority} first — the first a state is in is its area. */
+    private static AreaTag[] areaTags() {
+        List<NavArea> ground = new ArrayList<>();
+        for (NavArea area : NavAreas.all()) {
+            if (!area.isMove() && area != NavAreas.DEFAULT) {
+                ground.add(area);
+            }
+        }
+        ground.sort(Comparator.comparingInt(NavArea::priority).reversed());
+        AreaTag[] tags = new AreaTag[ground.size()];
+        for (int i = 0; i < tags.length; i++) {
+            tags[i] = new AreaTag(ground.get(i).index(), tagOf(ground.get(i)));
+        }
+        return tags;
     }
 
     /** The table in use, or null before the first data load. */
@@ -177,6 +215,7 @@ public final class NavBlockTable {
     public static synchronized NavBlockTable rebuild() {
         long start = System.nanoTime();
         NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
+        AreaTag[] areaTags = areaTags();
         Probe probe = new Probe();
         PathTypeCache pathTypes = new PathTypeCache();
         List<BlockState> states = new ArrayList<>();
@@ -192,7 +231,7 @@ public final class NavBlockTable {
             long info;
             try {
                 probe.state = state;
-                info = compute(state, probe, BlockPos.ZERO, pathTypes, interner);
+                info = compute(state, probe, BlockPos.ZERO, pathTypes, interner, areaTags);
                 if (isDynamic(state)) {
                     info |= NavBlockInfo.DYNAMIC;
                 }
@@ -217,8 +256,8 @@ public final class NavBlockTable {
             ((NavStateInfo) states.get(i)).entitystudio$setNavInfo(infos[i]);
         }
         int generation = ++lastGeneration;
-        NavBlockTable table = new NavBlockTable(generation, interner.build(), infos.length, colliding, dynamic, failed,
-                System.nanoTime() - start);
+        NavBlockTable table = new NavBlockTable(generation, interner.build(), areaTags, infos.length, colliding, dynamic,
+                failed, System.nanoTime() - start);
         current = table;
         EntityStudio.LOGGER.info("[es] navigation block table: {} states, {} collide, {} dynamic, {} failed,"
                         + " {} entry profiles, built in {} ms", infos.length, colliding, dynamic, failed,
@@ -235,9 +274,10 @@ public final class NavBlockTable {
      * flat.
      */
     public static long computeAt(BlockGetter level, BlockPos pos, BlockState state) {
+        NavBlockTable table = current;
         long info;
         try {
-            info = compute(state, level, pos, AT_POSITION, null);
+            info = compute(state, level, pos, AT_POSITION, null, table == null ? new AreaTag[0] : table.areaTags);
         } catch (Throwable t) {
             info = CONSERVATIVE;
         }
@@ -245,7 +285,7 @@ public final class NavBlockTable {
     }
 
     static long compute(BlockState state, BlockGetter level, BlockPos pos, PathTypeCache pathTypes,
-                        @Nullable NavEntryProfiles.Interner interner) {
+                        @Nullable NavEntryProfiles.Interner interner, AreaTag[] areaTags) {
         Block block = state.getBlock();
         VoxelShape shape = shapeOf(state, level, pos);
         boolean collides = !shape.isEmpty();
@@ -361,6 +401,12 @@ public final class NavBlockTable {
         info = NavBlockInfo.withSpeed(info, speedOf(block));
         if (collides && interner != null) {
             info = NavBlockInfo.withProfile(info, interner.intern(NavEntryProfiles.profileOf(topsOf(shape))));
+        }
+        for (AreaTag tag : areaTags) {
+            if (state.is(tag.tag())) {
+                info = NavBlockInfo.withArea(info, tag.area());
+                break;
+            }
         }
         return info;
     }
