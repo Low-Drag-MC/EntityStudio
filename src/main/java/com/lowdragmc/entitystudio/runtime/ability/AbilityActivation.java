@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -1562,6 +1563,107 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable
     public void invalidateClientPredictionKey() {
         system.invalidateClientPredictionKey();
+    }
+
+    // ---- the montage it plays (doc 33 §35.31) ----
+
+    /** Unreal's {@code CurrentMontage}: what this instance last played through the ability system, as the library names it. */
+    private String currentMontage = "";
+    /** And which play of it — what {@code Play Montage And Wait} tells its own play from another of the same montage by. */
+    @Nullable
+    private MontageInstance currentMontagePlay;
+
+    /**
+     * The montage this ability is playing — Unreal's {@code GetCurrentMontage} ({@code GameplayAbility.cpp:1515-1520}):
+     * what its last Play Montage And Wait played, emptied once the body lets this ability go as the one its montage
+     * belongs to — its run ending, or its montage blending out as Play Montage And Wait says. Empty for none.
+     *
+     * <p>⚠️ Not emptied when another ability's montage cuts this one off. Unreal's Play Montage And Wait hears that cut
+     * at once — unless the other ability started from an anim notify — while this ability is still the one animating,
+     * and empties it; ours hears it at the montages' next advance, when the other ability is already the one animating
+     * (doc 33 §35.33). Nor, as Unreal's, by an end while another ability's montage is the body's: it then still names
+     * what this one last played.
+     */
+    @ScriptCallable(pure = true)
+    @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID)
+    public String getCurrentMontage() {
+        return currentMontage;
+    }
+
+    /**
+     * Sets {@link #getCurrentMontage} — Unreal's {@code SetCurrentMontage} ({@code GameplayAbility.cpp:1506-1513}), "to
+     * allow hooking up montage events to ability events": what a Java task that plays a montage of its own says. The
+     * ability system sets it as it plays one for this instance ({@code AbilitySystemComponent.playMontage}) and clears
+     * it as it lets this instance go as the animating ability.
+     *
+     * @param montage the montage, as the library names it; null or empty for none
+     */
+    public void setCurrentMontage(@Nullable String montage) {
+        setCurrentMontage(montage, null);
+    }
+
+    /** The same, with the play — see {@link #currentMontagePlay}. */
+    void setCurrentMontage(@Nullable String montage, @Nullable MontageInstance play) {
+        currentMontage = montage == null ? "" : montage;
+        currentMontagePlay = currentMontage.isEmpty() ? null : play;
+    }
+
+    /** Which play {@link #getCurrentMontage} is — the one the ability system last played for this instance — or null. */
+    @Nullable
+    public MontageInstance currentMontagePlay() {
+        return currentMontagePlay;
+    }
+
+    /**
+     * Jumps the montage this ability is playing to a section — Unreal's {@code MontageJumpToSection}
+     * ({@code GameplayAbility.cpp:1470-1481}): only while it is the ability whose montage the body is playing, and
+     * nothing at all otherwise. Done here and asked of the server; a client steering the body plays on from the section
+     * at once, and the server's older word does not pull it back.
+     *
+     * <p>⚠️ An ability that runs on both sides jumps on both, and the server then jumps again when the client's request
+     * arrives — Unreal's own way. The second jump starts the section over: what opens at its start opens twice. Jump on
+     * one side only where that matters.
+     *
+     * @param sectionName the section
+     */
+    @ScriptCallable
+    public void montageJumpToSection(String sectionName) {
+        if (system.isAnimatingAbility(this)) {
+            system.currentMontageJumpToSection(sectionName);
+        }
+    }
+
+    /**
+     * Relinks which section plays after another in the montage this ability is playing — Unreal's
+     * {@code MontageSetNextSectionName} ({@code GameplayAbility.cpp:1483-1492}): only while it is the ability whose montage
+     * the body is playing. A combo's next swing, queued while this one plays. A next section the montage has not got
+     * unlinks.
+     *
+     * <p>⚠️ An ability that runs on both sides relinks on both; if the server has already gone into the section relinked
+     * when the client's request arrives, it is moved back to where the client was and plays that stretch again —
+     * Unreal's own way.
+     *
+     * @param fromSectionName the section whose next one changes
+     * @param toSectionName   what plays after it
+     */
+    @ScriptCallable
+    public void montageSetNextSectionName(String fromSectionName, String toSectionName) {
+        if (system.isAnimatingAbility(this)) {
+            system.currentMontageSetNextSectionName(fromSectionName, toSectionName);
+        }
+    }
+
+    /**
+     * Stops the montage this ability is playing — Unreal's {@code MontageStop} ({@code GameplayAbility.cpp:1494-1504}):
+     * only while it is the ability whose montage the body is playing, and only on this side.
+     *
+     * @param overrideBlendOutTime how long its blend-out takes, in seconds; below zero, the montage's own
+     */
+    @ScriptCallable
+    public void montageStop(@ScriptPin(defaultValue = "-1") float overrideBlendOutTime) {
+        if (system.isAnimatingAbility(this)) {
+            system.currentMontageStop(overrideBlendOutTime);
+        }
     }
 
     // ---- tasks by name ----

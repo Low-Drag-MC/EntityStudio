@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
@@ -515,6 +516,229 @@ class MontageReplicationTest {
         assertEquals(REF, records.get(0).ref());
         assertEquals(0.12f, records.get(0).position(), EPS, "the fields before the broken count survived");
         assertEquals(0, records.get(0).next().length, "and the negative section count read as no links");
+    }
+
+    /**
+     * ⭐ <b>A link the owner changed ahead of the authority it asked is not undone by a record written before the
+     * authority was asked</b> (doc 33 §35.31 F) — an ability's {@code Montage Set Next Section Name} on the copy that
+     * predicts: the relink goes up under a key of its own, and until the authority is heard to have answered it, an
+     * older record still carrying the authored link is not a correction. Once the key is settled the records rule again,
+     * a relink the authority makes on its own included.
+     */
+    @Test
+    void aLinkChangedAheadOfTheAuthorityIsHeldUntilItsKeyIsSettled() {
+        Montage three = simple(clip, List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f),
+                new MontageSection("C", 0.7f)), TestNotifies.point(0.3f, "Hit"));
+        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(three, REF, 1f, 0f, true, key);
+        authority.play(three, REF, 1f, 0f, true, key);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        // the control: a relink made with nothing to hold it is undone by the very next record
+        assertTrue(copy.setNextSection("A", "C", three));
+        assertFalse(mine.isLinkHeld(0));
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(1, mine.nextSectionIndex(0), "an unheld relink is the authority's again");
+
+        // the press: relinked here under a key of its own, the authority not yet asked
+        int edit = MontagePlayer.nextPredictionKey();
+        assertTrue(copy.setNextSection("A", "C", three, edit));
+        assertTrue(mine.isLinkHeld(0));
+        assertFalse(mine.isLinkHeld(1), "only the section relinked");
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(2, mine.nextSectionIndex(0), "⭐ the older record does not undo it");
+
+        // the authority serves it, and acknowledges the key
+        assertTrue(authority.setNextSection("A", "C", three));
+        PredictionKeyDelegates.catchUpTo(edit);
+        assertFalse(mine.isLinkHeld(0), "settled");
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(2, mine.nextSectionIndex(0));
+
+        // and from here the authority's word is the link again: a relink it makes on its own arrives
+        assertTrue(authority.setNextSection("A", "B", three));
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(1, mine.nextSectionIndex(0), "the records rule once the key is settled");
+    }
+
+    /**
+     * ⭐⭐ <b>A copy that followed its own held link out of a section is not pulled back into it</b> — the relink made
+     * late in the section: this copy crosses the boundary through its new link before the authority has served the
+     * request, and a record written before then still names the section it left, with the link it replaced. Taken at its
+     * word, the copy replayed the whole of that section (and its travel was re-anchored there, which the server never
+     * bore out).
+     */
+    @Test
+    void aCopyThatFollowedItsOwnHeldLinkIsNotPulledBack() {
+        Montage three = simple(clip, List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f),
+                new MontageSection("C", 0.7f)), TestNotifies.point(0.3f, "Hit"));
+        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(three, REF, 1f, 0f, true, key);
+        authority.play(three, REF, 1f, 0f, true, key);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        // relinked to C here — before A's unlinked end set its blend-out going — and this copy runs on through its own
+        // link before the authority has served the request
+        copy.advance(0.1f);
+        int edit = MontagePlayer.nextPredictionKey();
+        assertTrue(copy.setNextSection("A", "C", three, edit));
+        copy.advance(0.35f);
+        assertEquals("C", mine.currentSection(), "followed its own link");
+        float there = mine.position();
+
+        // a record from before the request was served: A, A unlinked there, and not yet blending out
+        authority.advance(0.1f);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("C", mine.currentSection(), "⭐⭐ not pulled back into the section it left");
+        assertEquals(there, mine.position(), EPS, "nor moved at all");
+
+        // the control: with the key settled, the same record is the authority's word again
+        PredictionKeyDelegates.catchUpTo(edit);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("A", mine.currentSection(), "an unheld link that disagrees with the record is the authority's to undo");
+    }
+
+    /**
+     * <b>Only the copy's own held link says it moved on</b> — a copy that holds A's relink to B but is somewhere else for
+     * another reason (a jump of its own to C) is still put back by a record naming A.
+     */
+    @Test
+    void aHeldLinkCoversOnlyTheSectionItLeadsTo() {
+        Montage three = simple(clip, List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f),
+                new MontageSection("C", 0.7f)), TestNotifies.point(0.3f, "Hit"));
+        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(three, REF, 1f, 0f, true, key);
+        authority.play(three, REF, 1f, 0f, true, key);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+        copy.advance(0.05f);
+        assertTrue(copy.setNextSection("A", "B", three, MontagePlayer.nextPredictionKey()));
+        assertTrue(copy.jumpToSection("C", three));
+        authority.advance(0.05f);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("A", mine.currentSection(), "held A→B says nothing about being in C");
+    }
+
+    /**
+     * ⭐⭐ <b>Nor is it moved by an authority that went on through the link it replaced</b> — the relink made just before
+     * the section's end with the authority a little ahead: the authority crosses by the old link before the request
+     * reaches it, and its record names where that link leads. This copy — still in its own section, or already where its
+     * own link took it — was put into that section; and when the request then moved the authority back to where this copy
+     * had been, pulled back out again to replay its own section.
+     */
+    @Test
+    void aRecordFromAnAuthorityThatWentOnByTheReplacedLinkIsHeldOff() {
+        // A leads to B, which is long and leads nowhere; C is short, at the end
+        Montage linked = simple(clip, List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f),
+                new MontageSection("C", 0.9f)), TestNotifies.point(0.3f, "Hit"));
+        java.util.function.Function<String, Montage> resolve = ref -> REF.equals(ref) ? linked : null;
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(linked, REF, 1f, 0f, true, key);
+        authority.play(linked, REF, 1f, 0f, true, key);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        // still in the section it relinked
+        copy.advance(0.3f);
+        int edit = MontagePlayer.nextPredictionKey();
+        assertTrue(copy.setNextSection("A", "C", linked, edit));
+        authority.advance(0.5f);
+        assertEquals("B", authority.instances().getLast().currentSection(), "the authority went on by the old link");
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("A", mine.currentSection(), "⭐ not put into the section the replaced link led to");
+        PredictionKeyDelegates.catchUpTo(edit);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("B", mine.currentSection(), "the control: with the key settled, the same record is the authority's");
+
+        // already through its own link
+        int again = MontagePlayer.nextPredictionKey();
+        int second = copy.play(linked, REF, 1f, 0f, true, again);
+        authority.play(linked, REF, 1f, 0f, true, again);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        MontageInstance next = copy.instance(second);
+        assertNotNull(next);
+        copy.advance(0.3f);
+        assertTrue(copy.setNextSection("A", "C", linked, MontagePlayer.nextPredictionKey()));
+        copy.advance(0.12f);
+        assertEquals("C", next.currentSection(), "through its own link");
+        authority.advance(0.5f);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("C", next.currentSection(), "⭐ nor taken out of where its own link led");
+    }
+
+    /**
+     * ⭐⭐ <b>Two rate changes inside one round trip are not frozen a second time by the authority's echo of the
+     * first</b> — a hit-stop: slowed to 0.05, restored to 1, before any answer. Released by a record that agrees, the
+     * restore would be "confirmed" by an older record that happens to say 1 too, and the authority's record of the 0.05
+     * would then freeze this copy again. Held by the key of the last change, it is not.
+     */
+    @Test
+    void aRateSlowedAndRestoredWithinOneRoundTripIsNotFrozenAgainByTheAuthoritysEcho() {
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
+        authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        int slow = MontagePlayer.nextPredictionKey();
+        assertTrue(copy.setPlayRate(0.05f, montage, slow));
+        int restore = MontagePlayer.nextPredictionKey();
+        assertTrue(copy.setPlayRate(1f, montage, restore));
+        assertTrue(mine.isRateHeld());
+        // a record from before either was asked: it says 1, as this copy does
+        replicate(true);
+        assertEquals(1f, mine.playRate(), EPS);
+
+        // the authority serves the slow-down and acknowledges it; the restore is still on its way
+        assertTrue(authority.setPlayRate(0.05f, montage));
+        PredictionKeyDelegates.catchUpTo(slow);
+        assertTrue(mine.isRateHeld(), "held by the last change, not by the first");
+        replicate(true);
+        assertEquals(1f, mine.playRate(), EPS, "⭐⭐ not frozen again by the echo of the slow-down");
+
+        // the restore served: the records rule again
+        assertTrue(authority.setPlayRate(1f, montage));
+        PredictionKeyDelegates.catchUpTo(restore);
+        assertFalse(mine.isRateHeld());
+        assertTrue(authority.setPlayRate(0.5f, montage));
+        replicate(true);
+        assertEquals(0.5f, mine.playRate(), EPS, "a rate the authority sets on its own arrives");
+    }
+
+    /**
+     * ⚠️ <b>A key given up on is a hold let go of.</b> The stale sweep forgets a key without running anything
+     * ({@code PredictionKeyDelegates.dropStale}, Unreal's default); a hold that waited for a callback would then wait for
+     * ever and the copy would never take the authority's rate again.
+     */
+    @Test
+    void aHoldWhoseKeyIsGivenUpOnIsLetGo() {
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
+        authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+        int edit = MontagePlayer.nextPredictionKey();
+        assertTrue(copy.setPlayRate(2f, montage, edit));
+        replicate(true);
+        assertEquals(2f, mine.playRate(), EPS, "held");
+
+        // acknowledged far enough past it that the sweep gives it up
+        PredictionKeyDelegates.dropStale(edit + 129, 128);
+        assertFalse(PredictionKeyDelegates.isPending(edit));
+        assertFalse(mine.isRateHeld(), "⚠️ let go with the key, no callback needed");
+        replicate(true);
+        assertEquals(1f, mine.playRate(), EPS, "the authority's rate again");
     }
 
     @Test

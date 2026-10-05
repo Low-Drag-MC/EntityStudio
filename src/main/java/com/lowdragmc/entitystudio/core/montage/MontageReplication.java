@@ -31,7 +31,11 @@ import java.util.function.Function;
  * instance the authority no longer lists is stopped over its own blend-out. A play this copy
  * <b>predicted</b> is not stopped by any of it, confirmed or not — its rejection is an explicit
  * message, not a record or an absence (§4.5: the author's {@code Client RPC}; for an ability, the
- * prediction key's rejection) — see {@link #predictedHere}.
+ * prediction key's rejection) — see {@link #predictedHere}. And what this copy changed ahead of the
+ * authority it asked — a section it jumped to, a link or a rate the ability system's current-montage calls changed — is
+ * held against the records written before the authority was asked
+ * ({@link MontageInstance#isSectionPredicted}, {@link MontageInstance#isLinkHeld},
+ * {@link MontageInstance#isRateHeld}).
  */
 public final class MontageReplication {
 
@@ -166,7 +170,9 @@ public final class MontageReplication {
                 continue;
             }
             int id = local.instanceId();
-            if (record.playRate() != local.playRate()) {
+            // ⚠️ Not a rate this copy set ahead of the authority it asked, until the authority is heard to have answered:
+            // a record written before the request was served would undo it (MontageInstance.isRateHeld)
+            if (record.playRate() != local.playRate() && !local.isRateHeld()) {
                 player.setPlayRateOf(id, record.playRate());
             }
             if (record.stopped()) {
@@ -204,7 +210,12 @@ public final class MontageReplication {
                 boolean movedOnAsTheRecordExpects = record.section() >= 0
                         && record.section() < record.next().length
                         && record.next()[record.section()] == here;
-                if (!movedOnAsTheRecordExpects
+                // ⚠️ …or as this copy's own link says, one it set ahead of the authority and still holds: it followed that
+                // link out of the record's section, and the record — written before the request was served — names the
+                // link it replaced (MontageInstance.isLinkHeld)
+                boolean movedOnAsItsOwnLinkSays = local.isLinkHeld(record.section())
+                        && local.nextSectionIndex(record.section()) == here;
+                if (!movedOnAsTheRecordExpects && !movedOnAsItsOwnLinkSays && !wentOnByAReplacedLink(record, local, here)
                         && record.section() >= 0 && record.section() < local.montage().sectionCount()) {
                     player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
                 }
@@ -280,6 +291,27 @@ public final class MontageReplication {
         return record.predictionKey() != 0 && local.predictionKey() == record.predictionKey();
     }
 
+    /**
+     * Whether the authority went on through a link this copy has replaced and still holds — the record names where that
+     * section's old link leads — while this copy is still in that section, or already where its own link leads.
+     *
+     * <p>⚠️ A relink made just before a section's end, the authority a little ahead: it crosses by the old link before the
+     * request reaches it, and the request then moves it back to where this copy was (Unreal's
+     * {@code ServerCurrentMontageSetNextSectionName}, {@code ASC_Abilities.cpp:3657-3662}). Taken at its word in between,
+     * this copy was put into the replaced link's section, and pulled back out to replay its own when the authority's
+     * next record came.
+     */
+    private static boolean wentOnByAReplacedLink(Record record, MontageInstance local, int here) {
+        int sections = Math.min(record.next().length, local.montage().sectionCount());
+        for (int held = 0; held < sections; held++) {
+            if (local.isLinkHeld(held) && record.next()[held] == record.section()
+                    && (here == held || here == local.nextSectionIndex(held))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Nullable
     private static MontageInstance localFor(Record record, MontagePlayer player, Map<Integer, Integer> mapping) {
         Integer localId = mapping.get(record.instanceId());
@@ -304,7 +336,8 @@ public final class MontageReplication {
         }
         int sections = Math.min(record.next().length, local.montage().sectionCount());
         for (int i = 0; i < sections; i++) {
-            if (record.next()[i] != local.nextSectionIndex(i)) {
+            // ⚠️ nor a link this copy changed ahead of the authority it asked (MontageInstance.isLinkHeld)
+            if (record.next()[i] != local.nextSectionIndex(i) && !local.isLinkHeld(i)) {
                 player.setNextSectionOf(local.instanceId(), i, record.next()[i]);
             }
         }

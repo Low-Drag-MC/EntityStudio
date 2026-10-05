@@ -412,10 +412,20 @@ public final class MontagePlayer {
 
     /** {@code Montage_SetNextSection}. */
     public boolean setNextSection(String from, String to, @Nullable Montage montage) {
+        return setNextSection(from, to, montage, 0);
+    }
+
+    /**
+     * The same, made ahead of the authority this copy has asked to do the same under the prediction key
+     * {@code heldUnder}: the link is held against the authority's older records until the key is settled — see
+     * {@link MontageInstance#isLinkHeld}. 0 holds nothing.
+     */
+    public boolean setNextSection(String from, String to, @Nullable Montage montage, int heldUnder) {
         MontageInstance instance = target(montage);
         boolean linked = instance != null && instance.setNextSection(from, to);
         if (linked) {
             version++;
+            instance.holdLink(instance.montage().sectionIndex(from), heldUnder);
         }
         return linked;
     }
@@ -434,6 +444,15 @@ public final class MontagePlayer {
      * @return whether anything was set at all
      */
     public boolean setPlayRate(float playRate, @Nullable Montage montage) {
+        return setPlayRate(playRate, montage, 0);
+    }
+
+    /**
+     * The same, made ahead of the authority this copy has asked to do the same under the prediction key
+     * {@code heldUnder}: the rate is held against the authority's older records until the key is settled — see
+     * {@link MontageInstance#isRateHeld}. 0 holds nothing.
+     */
+    public boolean setPlayRate(float playRate, @Nullable Montage montage, int heldUnder) {
         if (montage != null) {
             MontageInstance instance = target(montage);
             if (instance == null) {
@@ -441,6 +460,7 @@ public final class MontagePlayer {
             }
             applyPlayRate(instance, playRate);
             version++;
+            instance.holdRate(heldUnder);
             return true;
         }
         boolean any = false;
@@ -454,6 +474,7 @@ public final class MontagePlayer {
                     (changed == null ? changed = new ArrayList<>() : changed).add(instance);
                 }
                 instance.setPlayRate(playRate);
+                instance.holdRate(heldUnder);
                 any = true;
             }
         }

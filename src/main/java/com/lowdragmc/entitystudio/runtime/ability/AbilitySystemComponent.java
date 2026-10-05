@@ -16,6 +16,10 @@ import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -57,10 +61,12 @@ import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -4022,6 +4028,11 @@ public class AbilitySystemComponent extends ESComponent
         }
         // "If we're still blocking other abilities, cancel now" (:885-889): what this run counted, uncounted
         countBlocks(run, false);
+        // NotifyAbilityEnded, first: "If AnimatingAbility ended, clear the pointer" (AbilitySystemComponent_Abilities.cpp
+        // :1240-1244) — once its tasks have gone (GameplayAbility.cpp:857 before :894), so a Play Montage And Wait that
+        // stops its montage as the run ends still found it animating. ⚠️ Whether or not its grant is still here: Unreal
+        // returns first for one that is not (:1228-1233), by when the instance is garbage and its weak pointer reads empty
+        clearAnimatingAbility(run);
         if (counted) {
             spec.removeActive();
         }
@@ -4151,6 +4162,412 @@ public class AbilitySystemComponent extends ESComponent
     /** Every effect currently on this body. */
     public ActiveEffects effects() {
         return effects;
+    }
+
+    // ---- montages: what this body's abilities play (doc 33 §35.31) -----------------------------
+
+    /**
+     * The montage this body's abilities last played — Unreal's {@code FGameplayAbilityLocalAnimMontage}
+     * ({@code AbilitySystemComponent.h:1794}): which montage, and on which animation blueprint (which play of it is the
+     * animating ability's own, {@code AbilityActivation.currentMontagePlay}). Never cleared, as Unreal's
+     * {@code AnimMontage} is not: {@link #getCurrentMontage} answers for it only while it is active.
+     *
+     * @param blueprint what it plays on; null on a copy the server told of it, which looks for it ({@link #current})
+     * @param montage   the montage; null on a copy told of it, which resolves it when asked
+     * @param ref       the montage as the library names it — what the server's records and a client's requests name it by
+     */
+    private record LocalAnimMontage(@Nullable AnimationBlueprintComponent blueprint, @Nullable Montage montage,
+                                    String ref) {
+    }
+
+    /** What the current-montage calls act on: the current montage and the player it plays on. */
+    private record Current(MontagePlayer player, Montage montage, String ref) {
+    }
+
+    @Nullable
+    private LocalAnimMontage localAnimMontage;
+    /** Unreal's {@code LocalAnimMontageInfo.AnimatingAbility}: the instance whose montage the current one is. */
+    @Nullable
+    private AbilityActivation animatingAbility;
+
+    static final String SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME = "server_current_montage_set_next_section_name";
+    static final String SERVER_CURRENT_MONTAGE_JUMP_TO_SECTION_NAME = "server_current_montage_jump_to_section_name";
+    static final String SERVER_CURRENT_MONTAGE_SET_PLAY_RATE = "server_current_montage_set_play_rate";
+
+    /**
+     * Plays a montage for an ability — Unreal's {@code PlayMontage} ({@code AbilitySystemComponent_Abilities.cpp:3035-3140}):
+     * on this body's animation blueprint, under the prediction key the run's two copies share, and taken back if the
+     * server refuses the run. Once it plays it is the current montage, {@code animatingAbility} the animating ability, and
+     * the run's own current montage too.
+     *
+     * <p>⚠️ Started <b>at</b> its starting section, where Unreal plays it and then jumps there ({@code :3080-3084}): a
+     * root-motion move is anchored where a play starts (doc 24).
+     *
+     * @param animatingAbility the instance playing it; null plays it as nobody's
+     * @param montage          the montage, as the library names it
+     * @param playRate         how fast
+     * @param startSectionName the section to start at; empty for {@code startTimeSeconds}
+     * @param startTimeSeconds where to start, in seconds
+     * @return the montage's length, or -1 when nothing played — Unreal's {@code Duration}
+     */
+    public float playMontage(@Nullable AbilityActivation animatingAbility, String montage, float playRate,
+                             @Nullable String startSectionName, float startTimeSeconds) {
+        MontagePlays.Played played = playMontage(animatingAbility, MontagePlays.blueprintOf(owner()), montage, playRate,
+                startSectionName, startTimeSeconds, true, 0, RootMotionMix.DEFAULT, "Play Montage");
+        return played.played() ? played.length() : -1f;
+    }
+
+    /**
+     * {@link #playMontage(AbilityActivation, String, float, String, float)} on a chosen blueprint, with what
+     * {@code Play Montage And Wait} adds over Unreal's: whether what else plays in the montage's group stops, the
+     * prediction key, and how its root motion mixes with the movement mode's.
+     *
+     * @param blueprint     what it plays on; null plays nothing, and says so
+     * @param predictionKey the key to file it under; 0 for the run's own
+     * @param what          the caller's name, for what is said
+     * @return the play — the player and the instance to listen to
+     */
+    public MontagePlays.Played playMontage(@Nullable AbilityActivation animatingAbility,
+                                           @Nullable AnimationBlueprintComponent blueprint, @Nullable String montage,
+                                           float playRate, @Nullable String startSectionName, float startTimeSeconds,
+                                           boolean stopAllMontages, int predictionKey, RootMotionMix mix, String what) {
+        ESObject object = owner();
+        MontagePlays.Played played = MontagePlays.play(object == null ? null : object.tree(), animatingAbility,
+                !isAuthority() && isLocallyControlled(), object == null ? "?" : object.name(), blueprint, montage,
+                playRate, startTimeSeconds, startSectionName, stopAllMontages, predictionKey, mix, what);
+        MontagePlayer player = played.player();
+        MontageInstance instance = player == null || !played.played() ? null : player.instance(played.instanceId());
+        if (instance == null || blueprint == null) {
+            return played;
+        }
+        // :3071-3078. ⚠️ Unreal's comment at :3054-3057 says the ability that was animating "will have already gotten the
+        // 'interrupted' callback": a play from gameplay code fires the blend-out of what it cuts at once — unless the anim
+        // instance's montage events are queued just then (AnimInstance.cpp:2275-2579: an ability started from an anim
+        // notify). Ours always queue it to the next advance, so that ability hears it after this one is recorded — see
+        // PlayMontageAndWaitTask.onBlendingOut (doc 33 §35.33)
+        localAnimMontage = new LocalAnimMontage(blueprint, instance.montage(), instance.assetRef());
+        this.animatingAbility = animatingAbility;
+        if (animatingAbility != null) {
+            animatingAbility.setCurrentMontage(instance.assetRef(), instance);
+        }
+        markStateDirty();   // what a watcher is told is current (writeCurrentMontage)
+        return played;
+    }
+
+    /**
+     * Stops the current montage — Unreal's {@code CurrentMontageStop} ({@code :3504-3521}): its active play, over its own
+     * blend-out unless {@code overrideBlendOutTime} is zero or more. Only here: Unreal sends no request for a stop.
+     * "Expectation is caller should only be stopping it if they are the current animating ability (or have good reason
+     * not to check)".
+     *
+     * @param overrideBlendOutTime the blend-out, in seconds; below zero, the montage's own
+     */
+    public void currentMontageStop(float overrideBlendOutTime) {
+        Current current = current();
+        // "!Montage_GetIsStopped": an active play of it
+        if (current != null && current.player().activeInstance(current.montage()) != null) {
+            current.player().stop(overrideBlendOutTime >= 0f ? overrideBlendOutTime : -1f, current.montage());
+        }
+    }
+
+    /** {@link #currentMontageStop(float)} over the montage's own blend-out. */
+    public void currentMontageStop() {
+        currentMontageStop(-1f);
+    }
+
+    /**
+     * Stops the current montage if it is {@code montage} — Unreal's {@code StopMontageIfCurrent} ({@code :3523-3529}).
+     *
+     * @param montage              the montage, as the library names it
+     * @param overrideBlendOutTime the blend-out, in seconds; below zero, the montage's own
+     */
+    public void stopMontageIfCurrent(String montage, float overrideBlendOutTime) {
+        LocalAnimMontage local = localAnimMontage;
+        if (local != null && local.ref().equals(montage)) {
+            currentMontageStop(overrideBlendOutTime);
+        }
+    }
+
+    /**
+     * Lets go of {@code ability} as the animating ability, if it still is — Unreal's {@code ClearAnimatingAbility}
+     * ({@code :3531-3538}): its own current montage goes with it. The montage plays on.
+     */
+    public void clearAnimatingAbility(@Nullable AbilityActivation ability) {
+        if (ability != null && animatingAbility == ability) {
+            ability.setCurrentMontage(null);
+            animatingAbility = null;
+        }
+    }
+
+    /**
+     * Jumps the current montage to a section — Unreal's {@code CurrentMontageJumpToSection} ({@code :3540-3574}): here,
+     * and asked of the server from a client. The client that steers the body jumps ahead of the server it asks, and
+     * the server's older records do not pull it back ({@code MontageInstance.isSectionPredicted}).
+     *
+     * <p>⚠️ Ours: a client with no active play of the current montage — it has blended out here — neither jumps nor
+     * asks ({@link #asksWithNothingHere}).
+     */
+    public void currentMontageJumpToSection(String sectionName) {
+        Current current = current();
+        if (sectionName == null || sectionName.isEmpty() || current == null || asksWithNothingHere(current)) {
+            return;
+        }
+        current.player().jumpToSection(sectionName, current.montage(), !isAuthority() && isLocallyControlled());
+        if (!isAuthority()) {
+            // "If we are NOT the authority, then let the server handling jumping the montage"
+            rpc(SERVER_CURRENT_MONTAGE_JUMP_TO_SECTION_NAME, current.ref(), sectionName);
+        }
+    }
+
+    /**
+     * Relinks which section of the current montage plays after another — Unreal's
+     * {@code CurrentMontageSetNextSectionName} ({@code :3576-3596}): here, and asked of the server from a client, with
+     * where this copy's playhead is (the server moves there if it is in another section). A next section the montage has
+     * not got unlinks, as Unreal's does ({@code AnimMontage.cpp:1839-1873}).
+     *
+     * <p>⚠️ Ours: the client that steers the body asks under a prediction key of its own, and holds the link against the
+     * server's older records until that key is answered (doc 33 §35.31 F) — Unreal's owner never applies the records.
+     * And a client with no active play of the current montage neither relinks nor asks ({@link #asksWithNothingHere}).
+     *
+     * <p>⚠️ An ability that runs on both sides relinks on both, and the client's request may then reach a server that has
+     * already crossed into the section relinked: moved back to where the client was, it plays the end of that section
+     * again — Unreal's own way.
+     */
+    public void currentMontageSetNextSectionName(String fromSectionName, String toSectionName) {
+        Current current = current();
+        if (current == null || asksWithNothingHere(current)) {
+            return;
+        }
+        String from = fromSectionName == null ? "" : fromSectionName;
+        String to = toSectionName == null ? "" : toSectionName;
+        if (isAuthority()) {
+            current.player().setNextSection(from, to, current.montage());
+            return;
+        }
+        PredictionKey key = isLocallyControlled() ? PredictionKey.createNewPredictionKey(false) : PredictionKey.NONE;
+        current.player().setNextSection(from, to, current.montage(), key.current());
+        float position = current.player().position(current.montage());
+        if (!rpc(SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME, current.ref(), position, from, to, key.current())
+                && key.isValidKey()) {
+            PredictionKeyDelegates.reject(key.current());   // nobody will answer it: let the link go back to the records
+        }
+    }
+
+    /**
+     * The section the current montage plays after the one it is in — Unreal's {@code CurrentMontageGetNextSectionName}
+     * ({@code :3598-3611}); empty when it is not active, or nothing follows.
+     */
+    public String currentMontageGetNextSectionName() {
+        MontageInstance active = activeCurrentMontage();
+        return active == null ? "" : active.montage().sectionName(active.nextSectionIndex(active.currentSectionIndex()));
+    }
+
+    /**
+     * Changes how fast the current montage plays — Unreal's {@code CurrentMontageSetPlayRate} ({@code :3613-3632}): here,
+     * and asked of the server from a client. ⚠️ Held the way {@link #currentMontageSetNextSectionName} holds a link, and
+     * not asked with nothing here ({@link #asksWithNothingHere}).
+     */
+    public void currentMontageSetPlayRate(float playRate) {
+        Current current = current();
+        if (current == null || asksWithNothingHere(current)) {
+            return;
+        }
+        if (isAuthority()) {
+            current.player().setPlayRate(playRate, current.montage());
+            return;
+        }
+        PredictionKey key = isLocallyControlled() ? PredictionKey.createNewPredictionKey(false) : PredictionKey.NONE;
+        current.player().setPlayRate(playRate, current.montage(), key.current());
+        if (!rpc(SERVER_CURRENT_MONTAGE_SET_PLAY_RATE, current.ref(), playRate, key.current()) && key.isValidKey()) {
+            PredictionKeyDelegates.reject(key.current());
+        }
+    }
+
+    /**
+     * Whether a client would ask the server about a montage it has no active play of — and so asks nothing.
+     *
+     * <p>⚠️ Ours. Unreal's client does nothing to it here (no active instance) and asks anyway
+     * ({@code :3540-3632}), and the server — whose own play is a little behind and still going — does it to that: it
+     * jumps a montage the client has let go of, and for a relink it moves to the position the client sent, which is
+     * {@code Montage_GetPosition}'s 0 for a montage not playing ({@code :3591}, {@code :3657-3662}), and plays the montage
+     * again from its start, every window in it. A client asks only for what it did itself.
+     */
+    private boolean asksWithNothingHere(Current current) {
+        return !isAuthority() && current.player().activeInstance(current.montage()) == null;
+    }
+
+    /** Whether {@code ability} is the one whose montage is the current one — Unreal's {@code IsAnimatingAbility}. */
+    public boolean isAnimatingAbility(@Nullable AbilityActivation ability) {
+        return animatingAbility == ability;
+    }
+
+    /** The instance whose montage is the current one, or null — Unreal's {@code GetAnimatingAbility}. */
+    @Nullable
+    public AbilityActivation getAnimatingAbility() {
+        return animatingAbility;
+    }
+
+    /**
+     * The montage this body's abilities are playing, as the library names it, while it is active — empty once it blends
+     * out, or before one plays: Unreal's {@code GetCurrentMontage} ({@code :3772-3781}).
+     */
+    public String getCurrentMontage() {
+        LocalAnimMontage local = localAnimMontage;
+        return local != null && activeCurrentMontage() != null ? local.ref() : "";
+    }
+
+    /** The section the current montage is in, by index; -1 when it is not active — {@code GetCurrentMontageSectionID}. */
+    public int getCurrentMontageSectionID() {
+        MontageInstance active = activeCurrentMontage();
+        return active == null ? -1 : active.currentSectionIndex();
+    }
+
+    /** The section the current montage is in; empty when it is not active — {@code GetCurrentMontageSectionName}. */
+    public String getCurrentMontageSectionName() {
+        MontageInstance active = activeCurrentMontage();
+        return active == null ? "" : active.currentSection();
+    }
+
+    /**
+     * How long the section the current montage is in lasts — {@code GetCurrentMontageSectionLength}
+     * ({@code :3813-3841}): to the next section's start, or the montage's end; the whole montage when it has no
+     * section there; 0 when it is not active.
+     */
+    public float getCurrentMontageSectionLength() {
+        MontageInstance active = activeCurrentMontage();
+        if (active == null) {
+            return 0f;
+        }
+        int section = active.currentSectionIndex();
+        return section < 0 ? active.montage().length() : active.montage().sectionLength(section);
+    }
+
+    /**
+     * How long is left of the section the current montage is in, in its own seconds — {@code GetCurrentMontageSectionTimeLeft}
+     * ({@code :3843-3854}); -1 when it is not active or has no section there.
+     */
+    public float getCurrentMontageSectionTimeLeft() {
+        MontageInstance active = activeCurrentMontage();
+        int section = active == null ? -1 : active.currentSectionIndex();
+        return section < 0 ? -1f : active.montage().sectionEnd(section) - active.position();
+    }
+
+    /**
+     * The client relinked its current montage — Unreal's {@code ServerCurrentMontageSetNextSectionName}
+     * ({@code :3639-3672}): only when it names the montage that is current here, whoever is animating; and when this
+     * playhead is not in the section the client's was, or not in the section relinked, it is moved to the client's —
+     * the server follows the client's chain. Under the client's key, acknowledged as it is done whatever was done (doc
+     * 33 §35.31 F).
+     *
+     * <p>⚠️ The client's position is kept inside the montage — Unreal moves to it as it is ({@code AnimMontage.h:558}).
+     */
+    public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition, String sectionName,
+                                                       String nextSectionName, PredictionKey predictionKey) {
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
+            Current current = current();
+            if (current == null || !current.ref().equals(clientAnimation)) {
+                return;
+            }
+            current.player().setNextSection(sectionName, nextSectionName, current.montage());
+            MontageInstance active = current.player().activeInstance(current.montage());
+            if (active == null) {
+                return;
+            }
+            Montage montage = active.montage();
+            float position = Math.max(0f, Math.min(clientPosition, montage.length()));
+            String here = active.currentSection();
+            String there = montage.sectionName(montage.sectionIndexFromPosition(position));
+            if (!here.equals(there) || !here.equals(sectionName)) {
+                // "We are in an invalid section, jump to client's position" (:3657-3662) — said as a section change, as
+                // every way a playhead reaches another section is (MontagePlayer.setPositionOf)
+                current.player().setPositionOf(active.instanceId(), position, false);
+            }
+        }
+    }
+
+    /**
+     * The client jumped its current montage — Unreal's {@code ServerCurrentMontageJumpToSectionName}
+     * ({@code :3679-3712}): only when it names the montage that is current here.
+     */
+    public void serverCurrentMontageJumpToSectionName(String clientAnimation, String sectionName) {
+        Current current = current();
+        if (current != null && current.ref().equals(clientAnimation)) {
+            current.player().jumpToSection(sectionName, current.montage());
+        }
+    }
+
+    /**
+     * The client changed how fast its current montage plays — Unreal's {@code ServerCurrentMontageSetPlayRate}
+     * ({@code :3719-3739}): only when it names the montage that is current here; under the client's key, acknowledged
+     * as it is done.
+     */
+    public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate, PredictionKey predictionKey) {
+        try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
+            Current current = current();
+            if (current != null && current.ref().equals(clientAnimation)) {
+                current.player().setPlayRate(playRate, current.montage());
+            }
+        }
+    }
+
+    /**
+     * The current montage and the player it plays on, or null before one has played — or on a copy told of one this
+     * side cannot resolve. A copy told of it finds the blueprint playing it, else the body's own (Unreal's simulated
+     * proxy has one anim instance).
+     */
+    @Nullable
+    private Current current() {
+        LocalAnimMontage local = localAnimMontage;
+        if (local == null) {
+            return null;
+        }
+        Montage montage = local.montage();
+        ESObject object = owner();
+        if (montage == null) {
+            PrefabInstance tree = object == null ? null : object.tree();
+            montage = tree == null ? null : tree.assets().get(ESAssetKinds.MONTAGE, local.ref());
+        }
+        if (montage == null) {
+            return null;
+        }
+        AnimationBlueprintComponent blueprint = local.blueprint();
+        if (blueprint == null && object != null) {
+            Montage playing = montage;
+            blueprint = object.getComponentInChildren(AnimationBlueprintComponent.class,
+                    candidate -> candidate.montages().activeInstance(playing) != null);
+            if (blueprint == null) {
+                blueprint = MontagePlays.blueprintOf(object);
+            }
+        }
+        return blueprint == null ? null : new Current(blueprint.montages(), montage, local.ref());
+    }
+
+    /** The current montage's active play — Unreal's {@code GetActiveInstanceForMontage(AnimMontage)}; null when none. */
+    @Nullable
+    private MontageInstance activeCurrentMontage() {
+        Current current = current();
+        return current == null ? null : current.player().activeInstance(current.montage());
+    }
+
+    /** The current montage's name, for every copy — Unreal's {@code RepAnimMontageInfo.Animation} (COND_None). */
+    private void writeCurrentMontage(ESStateOut out) {
+        LocalAnimMontage local = localAnimMontage;
+        out.utf(local == null ? "" : local.ref());
+    }
+
+    /**
+     * What a copy is told is current — Unreal's {@code PlayMontageSimulated} setting {@code AnimMontage}
+     * ({@code :3142-3156}), the montage itself played by its blueprint's own records. Never an animating ability, as
+     * Unreal's simulated proxy has none. ⚠️ The copy that steers the body keeps its own, as Unreal's
+     * {@code OnRep_ReplicatedAnimMontage} does nothing for one that is locally controlled ({@code :3303}).
+     */
+    private void readCurrentMontage(ESStateIn in) {
+        String ref = in.utf();
+        if (isLocallyControlled() || ref.isEmpty()
+                || (localAnimMontage != null && localAnimMontage.ref().equals(ref))) {
+            return;
+        }
+        localAnimMontage = new LocalAnimMontage(null, null, ref);
     }
 
     // ---- what happens to effects, for whoever wants to hear (doc 33 §26) ----------------------
@@ -7299,6 +7716,22 @@ public class AbilitySystemComponent extends ESComponent
                                         (Integer) args[1], key(args[2], args[3]));
                             }
                         })
+                // Unreal's three ServerCurrentMontage* (reliable, AbilitySystemComponent.h:1802-1812), the two that hold
+                // what the client did carrying the key they hold it under (doc 33 §35.31 F). ⚠️ A rate or a position that
+                // is not a number is refused, where Unreal's _Validate says yes to everything (:3634-3637, :3714-3717)
+                .server(SERVER_CURRENT_MONTAGE_SET_NEXT_SECTION_NAME, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.FLOAT,
+                                RpcArgTypes.STRING, RpcArgTypes.STRING, RpcArgTypes.INT),
+                        (self, args, call) -> self.serverCurrentMontageSetNextSectionName((String) args[0],
+                                (Float) args[1], (String) args[2], (String) args[3], key(args[4], false)),
+                        (self, args, call) -> Float.isFinite((Float) args[1]))
+                .server(SERVER_CURRENT_MONTAGE_JUMP_TO_SECTION_NAME, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.STRING),
+                        (self, args, call) -> self.serverCurrentMontageJumpToSectionName((String) args[0],
+                                (String) args[1]))
+                .server(SERVER_CURRENT_MONTAGE_SET_PLAY_RATE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.FLOAT,
+                                RpcArgTypes.INT),
+                        (self, args, call) -> self.serverCurrentMontageSetPlayRate((String) args[0], (Float) args[1],
+                                key(args[2], false)),
+                        (self, args, call) -> Float.isFinite((Float) args[1]))
                 .multicast(MULTICAST_GAMEPLAY_CUE, RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.INT,
                                 RpcArgTypes.NBT, RpcArgTypes.INT, RpcArgTypes.BOOL),
                         (self, args, call) -> self.multicastGameplayCue((String) args[0], (Integer) args[1],
@@ -7347,6 +7780,10 @@ public class AbilitySystemComponent extends ESComponent
                         AbilitySystemComponent::readHeldCues)
                 .custom("minimalCues", ESStateField.NET, AbilitySystemComponent::writeMinimalCues,
                         AbilitySystemComponent::readMinimalCues)
+                // Unreal's RepAnimMontageInfo (COND_None, AbilitySystemComponent.cpp:1852-1855) — only which montage is
+                // current: the montages themselves travel with the animation blueprint's records (doc 24 §4.5)
+                .custom("currentMontage", ESStateField.NET, AbilitySystemComponent::writeCurrentMontage,
+                        AbilitySystemComponent::readCurrentMontage)
                 // Unreal's ActivatableAbilities, COND_ReplayOrOwner (AbilitySystemComponent.cpp:1861)
                 .custom("abilities", ESStateField.OWNER, AbilitySystemComponent::writeAbilities,
                         AbilitySystemComponent::readAbilities)

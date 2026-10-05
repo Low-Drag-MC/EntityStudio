@@ -1,11 +1,16 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.notify.ConfiguredInstantNotify;
@@ -32,14 +37,24 @@ public final class GameplayCueNotifies {
 
     /**
      * What both are told — Unreal's {@code ProcessGameplayCue} ({@code :14-66}): the body's own as the instigator, and
-     * played on the object the montage animates, as Unreal's on its mesh ({@code :55}). Its ability's level is not
-     * found here (Unreal's own comment: it often cannot be).
+     * played on the object the montage animates, as Unreal's on its mesh ({@code :55}); the level of the ability whose
+     * montage it is when the montage is the body's current one and an ability is animating ({@code :39-49}) — "this may
+     * not be able to find the ability level in cases where a blend out is happening or two abilities are trying to play
+     * animations", and a copy that only watches the body has no animating ability at all.
      */
     private static GameplayCueParameters parametersFor(NotifyContext ctx, ESObject body) {
         PrefabInstance tree = body.tree();
         Entity host = tree == null ? null : tree.host();
-        return GameplayCueParameters.of(EffectContext.from(host, host))
+        GameplayCueParameters parameters = GameplayCueParameters.of(EffectContext.from(host, host))
                 .withTargetAttachComponent(ctx.host() instanceof ESObject animated ? animated : null);
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        AbilityActivation animating = system == null ? null : system.getAnimatingAbility();
+        MontagePlayer player = ctx.montages();
+        MontageInstance montage = player == null ? null : player.instance(ctx.montageInstanceId());
+        if (animating != null && montage != null && montage.assetRef().equals(system.getCurrentMontage())) {
+            parameters = parameters.withAbilityLevel(animating.level());
+        }
+        return parameters;
     }
 
     @Nullable

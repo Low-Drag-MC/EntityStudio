@@ -83,6 +83,25 @@ final class AbilityCopies {
         public void serverCancelAbility(int handle, com.lowdragmc.entitystudio.core.ability.PredictionKey activationKey) {
             told.add("cancel " + activationKey.current());
         }
+
+        @Override
+        public void serverCurrentMontageJumpToSectionName(String clientAnimation, String sectionName) {
+            told.add("jump " + clientAnimation + " " + sectionName);
+        }
+
+        @Override
+        public void serverCurrentMontageSetNextSectionName(String clientAnimation, float clientPosition,
+                                                           String sectionName, String nextSectionName,
+                                                           com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+            told.add("next " + clientAnimation + " " + clientPosition + " " + sectionName + " " + nextSectionName + " "
+                    + key.current());
+        }
+
+        @Override
+        public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate,
+                                                    com.lowdragmc.entitystudio.core.ability.PredictionKey key) {
+            told.add("rate " + clientAnimation + " " + playRate + " " + key.current());
+        }
     }
 
     /**

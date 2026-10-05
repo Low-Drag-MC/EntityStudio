@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.animgraph.ClipResolver;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
@@ -72,6 +73,10 @@ public final class MontageInstance {
     private boolean interrupted;
     /** See {@link #isSectionPredicted()}. */
     private boolean sectionPredicted;
+    /** Per section, the prediction key its link was last changed under ahead of the authority; 0 for none — see {@link #isLinkHeld}. */
+    private final int[] heldLinks;
+    /** The prediction key the rate was last changed under ahead of the authority; 0 for none — see {@link #isRateHeld}. */
+    private int heldRate;
     private float notifyWeight;
     private boolean enableAutoBlendOut = true;
     /**
@@ -144,6 +149,7 @@ public final class MontageInstance {
         this.blend.setValueRange(0f, 1f);
         this.nextSections = new int[montage.sectionCount()];
         this.prevSections = new int[montage.sectionCount()];
+        this.heldLinks = new int[montage.sectionCount()];
         refreshNextPrevSections();
     }
 
@@ -299,6 +305,60 @@ public final class MontageInstance {
 
     void confirmSection() {
         sectionPredicted = false;
+    }
+
+    /**
+     * Whether this copy changed {@code section}'s link ahead of the authority it has asked, and the authority has not
+     * yet been heard to answer — the request's prediction key neither acknowledged nor given up on. While it is, a
+     * record still carrying the old link was written before the request was served, not a correction
+     * ({@code MontageReplication.apply}).
+     *
+     * <p>⚠️ Released by the key, never by a record that agrees: two changes inside one round trip — linked, then
+     * unlinked — meet an old record that agrees with the second, which would release it early, and the authority's
+     * record of the first then arrives and undoes it.
+     */
+    public boolean isLinkHeld(int section) {
+        if (section < 0 || section >= heldLinks.length) {
+            return false;
+        }
+        if (heldLinks[section] != 0 && !PredictionKeyDelegates.isPending(heldLinks[section])) {
+            heldLinks[section] = 0;   // settled, or given up on as stale without being told (dropStale)
+        }
+        return heldLinks[section] != 0;
+    }
+
+    /** The rate's half of {@link #isLinkHeld}: a hit-stop slowed and restored inside one round trip is the case it is for. */
+    public boolean isRateHeld() {
+        if (heldRate != 0 && !PredictionKeyDelegates.isPending(heldRate)) {
+            heldRate = 0;
+        }
+        return heldRate != 0;
+    }
+
+    /** Holds {@code section}'s link against the authority's records until {@code key} is settled; 0 holds nothing. */
+    void holdLink(int section, int key) {
+        if (key == 0 || section < 0 || section >= heldLinks.length) {
+            return;
+        }
+        heldLinks[section] = key;
+        PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> {
+            if (heldLinks[section] == key) {
+                heldLinks[section] = 0;
+            }
+        });
+    }
+
+    /** Holds the rate against the authority's records until {@code key} is settled; 0 holds nothing. */
+    void holdRate(int key) {
+        if (key == 0) {
+            return;
+        }
+        heldRate = key;
+        PredictionKeyDelegates.newRejectOrCaughtUpDelegate(key, () -> {
+            if (heldRate == key) {
+                heldRate = 0;
+            }
+        });
     }
 
     public boolean hasRootMotion() {

@@ -10,11 +10,13 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Playing a montage from a script</b> (doc 24 §4.8, §4.9.3) — the one play every script-facing way of playing goes
- * through: {@code Montage Play}, {@code Play Montage} and {@code Play Montage And Wait}. What it adds over
+ * through: {@code Montage Play}, {@code Play Montage}, and the ability system's {@code playMontage} that
+ * {@code Play Montage And Wait} plays through (doc 33 §35.31). What it adds over
  * {@link MontagePlayer#play}: the montage named through the tree's library, starting <b>at</b> a section rather than
  * jumping to it, the prediction key a play is filed under, and a predicted play taken back when the server refuses it.
  */
@@ -54,16 +56,36 @@ public final class MontagePlays {
     public static Played play(@Nullable ScriptContext context, @Nullable AnimationBlueprintComponent blueprint,
                               @Nullable String ref, float rate, float startAt, @Nullable String section,
                               boolean stopAll, int predictionKey, RootMotionMix mix, String what) {
+        AbilityActivation run = context != null && context.latent() instanceof AbilityActivation activation
+                ? activation : null;
+        return play(context == null ? null : context.tree(), run,
+                context != null && context.isClient() && context.isLocallyControlled(),
+                context == null || context.owner() == null ? "?" : context.owner().name(),
+                blueprint, ref, rate, startAt, section, stopAll, predictionKey, mix, what);
+    }
+
+    /**
+     * The same, for a caller with no script — the ability system's own {@code PlayMontage}.
+     *
+     * @param tree       whose library the montage is named in
+     * @param run        the ability run playing it, if one is: what files it under the key its two copies share, and
+     *                   what takes a predicted play back when the server refuses the run
+     * @param predicting whether this copy plays the body's montages ahead of the server — the client that steers it
+     * @param owner      who is playing it, for what is said
+     */
+    public static Played play(@Nullable PrefabInstance tree, @Nullable AbilityActivation run, boolean predicting,
+                              String owner, @Nullable AnimationBlueprintComponent blueprint, @Nullable String ref,
+                              float rate, float startAt, @Nullable String section, boolean stopAll, int predictionKey,
+                              RootMotionMix mix, String what) {
         String montageRef = ref == null ? "" : ref;
         if (blueprint == null) {
-            String owner = context == null || context.owner() == null ? "?" : context.owner().name();
             WarnOnce.warn("play-montage-no-blueprint:" + what + ":" + owner, "[es] {} on '{}' found no animation "
                     + "blueprint to play on", what, owner);
             return Played.NONE;
         }
         MontagePlayer player = blueprint.montages();
-        Montage montage = context == null || context.tree() == null || montageRef.isEmpty() ? null
-                : context.tree().assets().get(ESAssetKinds.MONTAGE, montageRef);
+        Montage montage = tree == null || montageRef.isEmpty() ? null
+                : tree.assets().get(ESAssetKinds.MONTAGE, montageRef);
         if (montage == null) {
             if (montageRef.isEmpty()) {
                 // an unwired, unchosen pin: quietly playing nothing is how a montage lost to a rename goes unnoticed
@@ -76,13 +98,12 @@ public final class MontagePlays {
             return new Played(player, -1, 0f, predictionKey);
         }
         int key = predictionKey;
-        AbilityActivation run = context.latent() instanceof AbilityActivation activation ? activation : null;
         if (key == 0 && run != null) {
             // ⚠️ an ability runs on both copies, so both file the play under the key they share — the window's, or the
             // run's own (AbilityActivation.montagePredictionKey)
             key = run.montagePredictionKey();
         }
-        if (key == 0 && context.isClient() && context.isLocallyControlled()) {
+        if (key == 0 && predicting) {
             // a predicted play: the authority's record confirms it by this rather than arriving as a second play
             key = MontagePlayer.nextPredictionKey();
         }

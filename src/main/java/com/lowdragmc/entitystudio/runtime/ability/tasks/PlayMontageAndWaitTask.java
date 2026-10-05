@@ -16,18 +16,21 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask.MontageEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
-import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Plays a montage and waits for it</b> — Unreal's {@code UAbilityTask_PlayMontageAndWait}
- * ({@code AbilityTask_PlayMontageAndWait.cpp}), the task most abilities are built out of: the montage is the ability's,
- * so an ability cut short stops it ({@code bStopWhenAbilityEnds}, on by default), and a cancel says {@code On Interrupted}.
+ * ({@code AbilityTask_PlayMontageAndWait.cpp}), the task most abilities are built out of: played through the ability
+ * system ({@code AbilitySystemComponent.playMontage}), so it is the body's current montage and this ability the one
+ * animating — what the ability's own Montage Jump To Section, Set Next Section Name and Stop act on. While it is still the
+ * ability's — the ability the one animating and this montage the body's current one — an ability cut short stops it
+ * ({@code bStopWhenAbilityEnds}, on by default), and a cancel stops it and says {@code On Interrupted}.
  *
  * <p>What Unreal's has not got, kept from before: the two notify delegates with the notify's name (Unreal's
  * {@code PlayMontageAndWaitForEvent} is sample content), and so the name on every delegate, empty on the others; whose
@@ -50,7 +53,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     @ScriptDelegate
     public final MulticastDelegate<MontageEvent> onBlendOut = new MulticastDelegate<>();
 
-    /** Something cut it short — another montage, or the ability being cancelled. */
+    /** Something cut it short — another montage, or the ability being cancelled while the montage was still its own. */
     @ScriptDelegate
     public final MulticastDelegate<MontageEvent> onInterrupted = new MulticastDelegate<>();
 
@@ -67,7 +70,6 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     public final MulticastDelegate<MontageEvent> onNotifyEnd = new MulticastDelegate<>();
 
     private final AbilityActivation run;
-    private final ScriptContext context;
     private final String instanceName;
     @Nullable
     private final String montage;
@@ -83,18 +85,20 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     private final int predictionKey;
     private final RootMotionMix mix;
     private MontagePlays.Played played = MontagePlays.Played.NONE;
+    /** The play itself — what tells it from another play of the same montage (see {@link #onBlendingOut}). */
+    @Nullable
+    private MontageInstance play;
     @Nullable
     private MontageListener listener;
     @Nullable
     private Subscription cancelled;
 
-    private PlayMontageAndWaitTask(AbilityActivation run, ScriptContext context, @Nullable String instanceName,
-                                   @Nullable String montage, float rate, @Nullable String startSection,
-                                   boolean stopWhenAbilityEnds, float startTimeSeconds,
-                                   boolean allowInterruptAfterBlendOut, @Nullable ESObject object,
-                                   boolean stopAllMontages, int predictionKey, RootMotionMix mix) {
+    private PlayMontageAndWaitTask(AbilityActivation run, @Nullable String instanceName, @Nullable String montage,
+                                   float rate, @Nullable String startSection, boolean stopWhenAbilityEnds,
+                                   float startTimeSeconds, boolean allowInterruptAfterBlendOut,
+                                   @Nullable ESObject object, boolean stopAllMontages, int predictionKey,
+                                   RootMotionMix mix) {
         this.run = run;
-        this.context = context;
         this.instanceName = instanceName == null ? "" : instanceName;
         this.montage = montage;
         this.rate = rate;
@@ -112,12 +116,11 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
      * Plays a montage and waits for it — Unreal's {@code PlayMontageAndWait}.
      *
      * @param owningAbility               the ability it plays in
-     * @param context                     the run
      * @param taskInstanceName            a name to end or cancel it by
      * @param montageToPlay               the montage
      * @param rate                        how fast
      * @param startSection                the section to start at; empty for the montage's start
-     * @param stopWhenAbilityEnds         stop the montage if the ability ends first
+     * @param stopWhenAbilityEnds         stop the montage if the ability ends first, while it is still the ability's
      * @param startTimeSeconds            where to start, in seconds
      * @param allowInterruptAfterBlendOut still say On Interrupted for an interruption after the blend-out began
      * @param object                      whose animation blueprint plays it — the object's own, else the first below it;
@@ -130,7 +133,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
      */
     @ScriptCallable
     public static PlayMontageAndWaitTask playMontageAndWait(
-            @ScriptPin(hidden = true) AbilityActivation owningAbility, ScriptContext context, String taskInstanceName,
+            @ScriptPin(hidden = true) AbilityActivation owningAbility, String taskInstanceName,
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
             @ScriptPin(defaultValue = "1") float rate, String startSection,
             @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds, float startTimeSeconds,
@@ -138,7 +141,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
             @ScriptPin(defaultValue = "true") boolean stopAllMontages, int predictionKey,
             @ScriptPin(defaultValue = "OVERRIDE_ALL") MoveMixMode rootMotionMixMode,
             RootMotionTurn turnDuringRootMotion) {
-        return new PlayMontageAndWaitTask(owningAbility, context, taskInstanceName, montageToPlay, rate, startSection,
+        return new PlayMontageAndWaitTask(owningAbility, taskInstanceName, montageToPlay, rate, startSection,
                 stopWhenAbilityEnds, startTimeSeconds, allowInterruptAfterBlendOut, object, stopAllMontages,
                 predictionKey, new RootMotionMix(rootMotionMixMode, turnDuringRootMotion));
     }
@@ -169,10 +172,11 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     /** Unreal's {@code Activate} ({@code :123-187}). */
     @Override
     public void activate() {
-        played = MontagePlays.play(context, MontagePlays.blueprintOf(object), montage, rate, startTimeSeconds,
-                startSection, stopAllMontages, predictionKey, mix, "Play Montage And Wait");
+        played = run.system().playMontage(run, MontagePlays.blueprintOf(object), montage, rate, startSection,
+                startTimeSeconds, stopAllMontages, predictionKey, mix, "Play Montage And Wait");
         MontagePlayer player = played.player();
-        if (!played.played() || player == null) {
+        play = player == null || !played.played() ? null : player.instance(played.instanceId());
+        if (play == null) {
             if (run.shouldBroadcastTaskDelegates()) {
                 onCancelled.broadcast(MontageEvent.NONE);
             }
@@ -229,8 +233,23 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         player.addListener(listener);
     }
 
-    /** Unreal's {@code OnMontageBlendingOut} ({@code :18-57}). */
+    /**
+     * Unreal's {@code OnMontageBlendingOut} ({@code :18-57}): while this play is still the ability's montage, a cut —
+     * or any blend-out, unless it may still be interrupted afterwards — lets the ability go as the one animating
+     * ({@code :32-38}), whatever the delegates then say.
+     *
+     * <p>⚠️ <b>This play</b>, where Unreal compares the montage ({@code :20}). Compared by the montage, an ability that
+     * plays the same montage again is let go of when it hears its first play cut, if it hears that after its second play
+     * was recorded — its Stop When Ability Ends and its own Montage Jump To Section then never reach its montage again.
+     * Unreal hears a cut made from gameplay code at once, inside the play, before it is recorded, and takes the ability
+     * straight back; only a play made while the anim instance's montage events are queued — an ability started from an
+     * anim notify ({@code AnimInstance.cpp:960} before {@code :963}; the queue is open {@code :2275-2579}) — hears it late
+     * and is let go of for good. Ours always hear it late, at the montages' next advance (doc 33 §35.33).
+     */
     private void onBlendingOut(boolean interrupted) {
+        if (play != null && run.currentMontagePlay() == play && (interrupted || !allowInterruptAfterBlendOut)) {
+            run.system().clearAnimatingAbility(run);
+        }
         if (!run.shouldBroadcastTaskDelegates()) {
             return;
         }
@@ -273,19 +292,20 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     }
 
     /**
-     * Unreal's {@code StopPlayingMontage} ({@code :217}): this play, if it still plays — without hearing its own
-     * stop, as Unreal unbinds the instance's delegates first.
+     * Unreal's {@code StopPlayingMontage} ({@code :217-259}): while this ability is the one animating and its montage the
+     * body's current one, still active — paused included — the current montage stops over its own blend-out, without
+     * this task hearing its own stop, as Unreal unbinds the delegates first. Once another ability's montage has taken
+     * the body over, nothing.
      *
      * @return whether it stopped one
      */
     private boolean stopPlayingMontage() {
-        MontagePlayer player = played.player();
-        MontageInstance instance = player == null ? null : player.instance(played.instanceId());
-        if (instance == null || !instance.isPlaying()) {
+        AbilitySystemComponent system = run.system();
+        if (play == null || system.getAnimatingAbility() != run || !play.assetRef().equals(system.getCurrentMontage())) {
             return false;
         }
         unlisten();
-        player.stopInstance(played.instanceId(), -1f);
+        system.currentMontageStop();
         return true;
     }
 
