@@ -215,9 +215,13 @@ public final class EffectComponents {
             return KIND;
         }
 
-        /** Whether this active effect turns away {@code incoming}. */
+        /**
+         * Whether this active effect turns away {@code incoming} — asked of all its asset tags, the effect's own and
+         * the ones its application added (Unreal's {@code GetAllAssetTags}, {@code GameplayEffect.cpp:6130-6141}): a
+         * poison an attack tagged {@code poison} is still a poison.
+         */
         public boolean blocks(EffectSpec incoming) {
-            return query != null && !query.isEmpty() && query.matches(incoming.def().assetTags());
+            return query != null && !query.isEmpty() && query.matches(incoming.allAssetTags());
         }
     }
 
@@ -233,12 +237,16 @@ public final class EffectComponents {
             return KIND;
         }
 
-        /** ⚠️ On every application: an antidote is usually instant, and would never fire otherwise. */
+        /**
+         * ⚠️ On every application: an antidote is usually instant, and would never fire otherwise. And never its own
+         * effect: a stance that replaces other stances leaves the stack it just landed on alone (Unreal ignores the
+         * handles of its own definition, {@code RemoveOtherGameplayEffectComponent.cpp:25-48}).
+         */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
             // removal is never predicted (RemoveOtherGameplayEffectComponent.cpp:20)
             if (query != null && !query.isEmpty() && target.hasAuthority()) {
-                target.removeMatching(query);
+                target.removeMatching(query, spec.def().id());
             }
         }
     }

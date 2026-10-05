@@ -3,21 +3,31 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,27 +50,266 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EffectDocumentTest {
 
     /**
-     * ⭐ <b>A full effect survives a round trip through the editor.</b> Every list, every policy,
-     * every number.
+     * ⭐⭐⭐ <b>An effect comes back from the editor exactly as it went in</b> — compared as the codec writes it,
+     * every byte, not field by field.
+     *
+     * <p>⚠️⚠️ This used to compare counts and two numbers, and it passed while the editor dropped a duration's Set By
+     * Caller form, every level curve, the overflow effects, a scoped modifier's magnitude and capture, and two tag
+     * queries — each of them a field this test never looked at. The asset is what the codec writes, so that is what
+     * is compared.
      */
     @Test
     void everythingAnEffectHasSurvivesBeingOpenedAndSaved() {
-        EffectDef original = full();
+        EffectDef original = everything();
 
         EffectDef round = EffectDocument.of(original).toDef(original.id());
 
-        assertEquals(original.duration(), round.duration());
-        assertEquals(original.durationMagnitude().value(), round.durationMagnitude().value(), 1e-4f);
-        assertEquals(original.period().value(), round.period().value(), 1e-4f);
-        assertEquals(original.executeOnApplication(), round.executeOnApplication());
-        assertEquals(original.stacking(), round.stacking());
-        assertEquals(original.stackLimit(), round.stackLimit());
-        assertEquals(original.stackDuration(), round.stackDuration());
-        assertEquals(original.stackPeriod(), round.stackPeriod());
-        assertEquals(original.stackExpiration(), round.stackExpiration());
-        assertEquals(original.modifiers().size(), round.modifiers().size(), "modifiers");
-        assertEquals(original.components().size(), round.components().size(), "components");
-        assertEquals(original.executions().size(), round.executions().size(), "executions");
+        assertEquals(EffectCodec.write(original), EffectCodec.write(round));
+    }
+
+    /** And one read back from a file, as an author's asset is when it is opened. */
+    @Test
+    void anEffectReadFromAFileSurvivesBeingOpenedAndSaved() {
+        var written = EffectCodec.write(everything());
+        EffectDef read = EffectCodec.read("estest:everything", written);
+
+        assertEquals(written, EffectCodec.write(EffectDocument.of(read).toDef(read.id())));
+    }
+
+    /**
+     * ⚠️⚠️ The fixture above has to <b>be</b> everything, or the round trip proves nothing about what it leaves out:
+     * every component of the record differs from what an empty builder makes. A field added to {@link EffectDef}
+     * later fails here until the fixture sets it — and then the round trip holds the editor to it.
+     */
+    @Test
+    void theFixtureSetsEveryFieldAnEffectHas() throws ReflectiveOperationException {
+        EffectDef full = everything();
+        EffectDef empty = EffectDef.builder("estest:empty").build();
+        for (var component : EffectDef.class.getRecordComponents()) {
+            Object set = component.getAccessor().invoke(full);
+            Object unset = component.getAccessor().invoke(empty);
+            assertFalse(java.util.Objects.equals(set, unset),
+                    "the fixture leaves " + component.getName() + " at its default");
+        }
+    }
+
+    /**
+     * ⚠️⚠️ Every component kind the <b>runtime</b> has, not the editor's own list: a kind the editor did not know would
+     * fall through its row and be dropped on Save, and a check against the editor's list could never see that. Each
+     * one must be offered by the editor and be in the fixture, so the round trip holds its row to every field.
+     */
+    @Test
+    void everyComponentKindIsOfferedByTheEditorAndHeldToTheRoundTrip() throws ReflectiveOperationException {
+        var inFixture = everything().components().stream()
+                .map(com.lowdragmc.entitystudio.core.effects.EffectComponent::kind).toList();
+        int kinds = 0;
+        for (Class<?> nested : EffectComponents.class.getDeclaredClasses()) {
+            if (!nested.isRecord()
+                    || !com.lowdragmc.entitystudio.core.effects.EffectComponent.class.isAssignableFrom(nested)) {
+                continue;
+            }
+            String kind = (String) nested.getField("KIND").get(null);
+            kinds++;
+            assertTrue(EffectComponentRow.KINDS.contains(kind), "the editor does not offer " + kind);
+            assertTrue(inFixture.contains(kind), "the fixture has no " + kind);
+        }
+        assertEquals(EffectComponentRow.KINDS.size(), kinds, "and the editor offers nothing the runtime lacks");
+    }
+
+    /**
+     * ⚠️ The records an effect is made of below its own fields, by how many fields each has. The reflection guard above
+     * sees only {@link EffectDef}'s; a field added to one of these would be rebuilt at its default by the row that
+     * edits it, and nothing would notice. When one of these numbers changes, the row that edits that record has to
+     * keep the new field, and {@link #everything()} has to set it.
+     */
+    @Test
+    void theRecordsBelowAnEffectHaveTheFieldsTheEditorKeeps() {
+        assertEquals(9, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
+        assertEquals(4, AttributeCapture.class.getRecordComponents().length, "AttributeCapture → MagnitudeRow, ScopedRow");
+        assertEquals(5, EffectModifier.class.getRecordComponents().length, "EffectModifier → EffectDocument.Row");
+        assertEquals(4, ScopedModifier.class.getRecordComponents().length, "ScopedModifier → EffectExecutionRow.ScopedRow");
+        assertEquals(4, ExecutionDef.class.getRecordComponents().length, "ExecutionDef → EffectExecutionRow");
+        assertEquals(2, ConditionalEffect.class.getRecordComponents().length, "ConditionalEffect → ConditionalRow");
+        assertEquals(4, com.lowdragmc.entitystudio.core.effects.EffectCue.class.getRecordComponents().length,
+                "EffectCue → EffectDocument.CueRow");
+        assertEquals(4, EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
+                "AbilityGrant → EffectComponentRow.GrantRow");
+        assertEquals(3, EffectComponents.TargetTagRequirements.class.getRecordComponents().length,
+                "TargetTagRequirements → EffectComponentRow");
+        assertEquals(2, EffectComponents.AdditionalEffects.class.getRecordComponents().length,
+                "AdditionalEffects → EffectComponentRow");
+        assertEquals(3, EffectComponents.UIData.class.getRecordComponents().length, "UIData → EffectComponentRow");
+    }
+
+    /** A level curve's keys are saved in level order, a repeated level once, so an author may add them in any order. */
+    @Test
+    void levelCurveKeysAreSavedInOrder() {
+        MagnitudeRow row = new MagnitudeRow();
+        row.value = 2f;
+        row.curve.add(key(3f, 9f));
+        row.curve.add(key(1f, 1f));
+        row.curve.add(key(3f, 4f));
+        row.curve.add(key(2f, 5f));
+
+        ClipCurve curve = row.toMagnitude().curve();
+
+        assertEquals(3, curve.keyCount());
+        assertArrayEquals(new float[]{1f, 2f, 3f}, curve.copyTimes());
+        assertArrayEquals(new float[]{1f, 5f, 9f}, curve.copyValues(), "the first row at a level wins");
+        assertEquals(10f, row.toMagnitude().compute(2, null, null, null), 1e-4f, "2 × curve(2)");
+    }
+
+    /**
+     * ⚠️ An effect without a duration carries no length at all (the file keeps one for Has Duration alone), so opening
+     * it must not invent a zero: an author who makes it last finds the editor's default, not an effect that ends as it
+     * lands. The editor opens every effect through a round trip, so a new one is exactly this case.
+     */
+    @Test
+    void anEffectMadeToLastAfterOpeningLastsTheDefaultRatherThanNothing() {
+        EffectDocument document = EffectDocument.of(new EffectDocument().toDef("estest:new"));
+
+        document.setDuration(com.lowdragmc.entitystudio.core.effects.EffectDuration.HAS_DURATION);
+
+        assertEquals(5f, document.toDef("estest:new").durationMagnitude().compute(1, null, null, null), 1e-4f);
+    }
+
+    /** No keys is no curve: the number does not scale with level. */
+    @Test
+    void aMagnitudeWithNoKeysHasNoCurve() {
+        assertNull(new MagnitudeRow().toMagnitude().curve());
+    }
+
+    /** An Infinite effect stays one — the fixture lasts for a while, which leaves the third policy to this. */
+    @Test
+    void anInfiniteEffectStaysInfinite() {
+        EffectDef infinite = EffectDef.builder("estest:infinite").infinite()
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f)).build();
+
+        assertEquals(EffectCodec.write(infinite), EffectCodec.write(EffectDocument.of(infinite).toDef(infinite.id())));
+    }
+
+    /** And made to last for a while after opening, it lasts the default — an Infinite effect says no length either. */
+    @Test
+    void anInfiniteEffectMadeToLastLastsTheDefault() {
+        EffectDocument document = EffectDocument.of(EffectDef.builder("estest:infinite").infinite().build());
+
+        document.setDuration(com.lowdragmc.entitystudio.core.effects.EffectDuration.HAS_DURATION);
+
+        assertEquals(5f, document.toDef("estest:infinite").durationMagnitude().compute(1, null, null, null), 1e-4f);
+    }
+
+    /**
+     * ⚠️ An effect whose period is nothing says nothing about Execute On Application, whatever its builder was told —
+     * the file keeps the flag beside the period alone — so opening it must not invent a "no": a period given after
+     * opening executes on application, Unreal's default.
+     */
+    @Test
+    void aPeriodGivenToAnEffectBuiltWithNoneExecutesOnApplicationByDefault() {
+        EffectDocument document = EffectDocument.of(EffectDef.builder("estest:still").lasting(3f).every(0f, false).build());
+
+        document.period().value = 1f;
+
+        assertTrue(document.toDef("estest:still").executeOnApplication());
+    }
+
+    /** A period in a form Java gave it — the editor offers a scalable float alone, as Unreal does — is kept, not lost. */
+    @Test
+    void aPeriodInAnotherFormIsKept() {
+        EffectDef paced = EffectDef.builder("estest:paced").lasting(3f)
+                .every(EffectMagnitude.setByCaller(AMOUNT), true).build();
+
+        assertEquals(EffectCodec.write(paced), EffectCodec.write(EffectDocument.of(paced).toDef(paced.id())));
+    }
+
+    /** A requirement that asks nothing is written as nothing, whether it is null or empty. */
+    @Test
+    void anEmptyRequirementIsWrittenAsNothing() {
+        assertTrue(com.lowdragmc.entitystudio.runtime.asset.TagNbt.writeRequirements(null).isEmpty());
+        assertTrue(com.lowdragmc.entitystudio.runtime.asset.TagNbt.writeRequirements(new GameplayTagRequirements(
+                GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY)).isEmpty());
+    }
+
+    /** A key at level 0 is a key — the lowest a curve can have, and kept. */
+    @Test
+    void aKeyAtLevelZeroIsKept() {
+        MagnitudeRow row = new MagnitudeRow();
+        row.value = 1f;
+        row.curve.add(key(0f, 2f));
+        row.curve.add(key(1f, 3f));
+
+        assertArrayEquals(new float[]{0f, 1f}, row.toMagnitude().curve().copyTimes());
+    }
+
+    /**
+     * Going to Cubic while no key has a tangent gives them all automatic ones — the central difference through the
+     * neighbours by level, flat at both ends ({@code FRichCurve::AutoSetTangents}, as the clip editor does) — and a curve
+     * with any tangent of an author's is left as it is, every key of it.
+     */
+    @Test
+    void switchingToCubicGivesAutomaticTangentsWhenNoKeyHasAny() {
+        MagnitudeRow row = new MagnitudeRow();
+        row.curve.add(key(3f, 4f));
+        row.curve.add(key(1f, 1f));
+        row.curve.add(key(2f, 2f));
+
+        row.setCurveInterp(Interpolation.CUBIC);
+
+        // by level 1 → 1, 2 → 2, 3 → 4: the middle key's slope is (4 − 1) / (3 − 1)
+        MagnitudeRow.CurveKey middle = row.curve.get(2);
+        assertEquals(1.5f, middle.inTangent, 1e-4f);
+        assertEquals(1.5f, middle.outTangent, 1e-4f);
+        assertEquals(0f, row.curve.get(0).inTangent, 1e-4f, "flat at the ends");
+        assertEquals(0f, row.curve.get(1).outTangent, 1e-4f);
+
+        // one tangent of an author's, on an end key: the middle one, which would have had an automatic one, keeps its 0
+        MagnitudeRow authored = new MagnitudeRow();
+        authored.curve.add(key(1f, 1f));
+        authored.curve.add(key(2f, 2f));
+        authored.curve.add(key(3f, 4f));
+        authored.curve.getFirst().outTangent = 7f;
+        authored.setCurveInterp(Interpolation.CUBIC);
+        assertEquals(7f, authored.curve.getFirst().outTangent, 1e-4f, "an author's tangent stays");
+        assertEquals(0f, authored.curve.get(1).inTangent, 1e-4f, "and no key is given one");
+        assertEquals(0f, authored.curve.get(1).outTangent, 1e-4f);
+    }
+
+    /**
+     * An attribute-based magnitude's coefficient starts at 1, as Unreal's {@code FAttributeBasedFloat::Coefficient}
+     * does — not at the number a scalable float had, which a −5 damage would make a coefficient of −5. And each form
+     * keeps its own number through a switch and back.
+     */
+    @Test
+    void anAttributeBasedMagnitudeStartsAtACoefficientOfOne() {
+        MagnitudeRow row = new MagnitudeRow();
+        row.value = -5f;
+
+        row.type = com.lowdragmc.entitystudio.core.effects.MagnitudeType.ATTRIBUTE_BASED;
+        assertEquals(1f, row.toMagnitude().value(), 1e-4f);
+
+        row.type = com.lowdragmc.entitystudio.core.effects.MagnitudeType.SCALABLE_FLOAT;
+        assertEquals(-5f, row.toMagnitude().value(), 1e-4f);
+    }
+
+    /**
+     * A capture an author starts reads the source's attribute, live — Unreal's
+     * {@code FGameplayEffectAttributeCaptureDefinition} defaults ({@code GameplayEffectAttributeCaptureDefinition.h:27-31}),
+     * for a magnitude's and a scoped modifier's alike.
+     */
+    @Test
+    void aNewCaptureIsTheSourcesAndLive() {
+        MagnitudeRow row = new MagnitudeRow();
+        assertEquals(AttributeCapture.Side.SOURCE, row.captureSide);
+        assertFalse(row.snapshot);
+        EffectExecutionRow.ScopedRow scoped = new EffectExecutionRow.ScopedRow();
+        assertEquals(AttributeCapture.Side.SOURCE, scoped.side);
+        assertFalse(scoped.snapshot);
+    }
+
+    private static MagnitudeRow.CurveKey key(float level, float multiplier) {
+        MagnitudeRow.CurveKey key = new MagnitudeRow.CurveKey();
+        key.level = level;
+        key.multiplier = multiplier;
+        return key;
     }
 
     /** Its cues and their two switches (doc 33 §29), field by field — and a cue row with no tags is not saved. */
@@ -154,6 +403,83 @@ class EffectDocumentTest {
 
         assertEquals(DamageExecution.ID, built.executions().getFirst().calculation());
         assertFalse(built.executions().getFirst().passedInTags().explicit().isEmpty());
+    }
+
+    private static final GameplayTag AMOUNT = GameplayTag.of("data.test.amount");
+
+    private static ClipCurve linear(float... levelsThenValues) {
+        int n = levelsThenValues.length / 2;
+        float[] times = java.util.Arrays.copyOfRange(levelsThenValues, 0, n);
+        float[] values = java.util.Arrays.copyOfRange(levelsThenValues, n, levelsThenValues.length);
+        return new ClipCurve("level", Interpolation.LINEAR, times, values);
+    }
+
+    /**
+     * <b>Every field an effect has, each away from its default</b> — {@link #theFixtureSetsEveryFieldAnEffectHas}
+     * holds it to that. Every magnitude form somewhere, curves linear and cubic, every component kind with its fields
+     * filled, an execution with both scoped shapes and a conditional effect, the overflow, a cue.
+     */
+    private static EffectDef everything() {
+        GameplayTagContainer fire = GameplayTagContainer.parse("damage.fire");
+        GameplayTagContainer enraged = GameplayTagContainer.parse("state.enraged");
+        // ⚠️ a curve name and an interpolation of their own: the document's defaults are "level" and Linear, and a
+        // field held at its default is a field the round trip cannot tell was dropped
+        ClipCurve cubic = new ClipCurve("by_rank", Interpolation.CUBIC, new float[]{1f, 4f},
+                new float[]{0f, 1f, 0.5f, 0.25f, 3f, 0f});
+        ClipCurve steps = new ClipCurve("level", Interpolation.STEP, new float[]{1f, 3f}, new float[]{2f, 4f});
+        return EffectDef.builder("estest:everything")
+                .lasting(EffectMagnitude.setByCaller(AMOUNT))
+                // false: the document's own default is Unreal's true
+                .every(EffectMagnitude.scalable(1.5f, cubic), false)
+                .periodInhibitionPolicy(com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy.RESET_PERIOD)
+                .modifier(new EffectModifier(AttributeRef.of(AttributeSets.HEALTH), ModOp.ADD_BASE,
+                        EffectMagnitude.scalable(-2f, linear(1f, 5f, 1f, 3f)), fire, enraged))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.MULTIPLY_ADDITIVE,
+                        EffectMagnitude.fromAttribute(0.5f, new AttributeCapture(AttributeRef.of(AttributeSets.MAX_HEALTH),
+                                AttributeCapture.Side.SOURCE, AttributeCapture.Calculation.BASE_VALUE, false), 1f, 2f)))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE,
+                        EffectMagnitude.setByCallerName("legacy_amount")))
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.custom("estest:calc")))
+                .execution(new ExecutionDef(DamageExecution.ID, fire,
+                        List.of(ScopedModifier.over(
+                                        new AttributeCapture(AttributeRef.of(AttributeSets.ARMOR),
+                                                AttributeCapture.Side.SOURCE,
+                                                AttributeCapture.Calculation.BASE_VALUE, true),
+                                        ModOp.MULTIPLY_ADDITIVE, EffectMagnitude.setByCaller(AMOUNT)),
+                                ScopedModifier.transientValue(DamageExecution.MULTIPLIER,
+                                        ModOp.DIVIDE_ADDITIVE, EffectMagnitude.scalable(2f, steps))),
+                        List.of(new ConditionalEffect("estest:ignite", enraged))))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse("state.burning")))
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("effect.poison")))
+                .component(new EffectComponents.TargetTagRequirements(
+                        new GameplayTagRequirements(GameplayTagContainer.parse("state.wet"),
+                                GameplayTagContainer.parse("state.dry"), GameplayTagQuery.parse("any(state.cold)")),
+                        new GameplayTagRequirements(GameplayTagContainer.parse("state.alive"),
+                                GameplayTagContainer.parse("state.warded"), GameplayTagQuery.parse("none(state.immune)")),
+                        GameplayTagQuery.parse("any(state.cured)")))
+                .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
+                .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.parse("ability.channel")))
+                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(effect.frost)")))
+                .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(effect.regen)")))
+                .component(new EffectComponents.ChanceToApply(0.5f))
+                .component(new EffectComponents.AdditionalEffects(List.of("estest:spark"), List.of("estest:ash")))
+                .component(new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
+                        "estest:flame", EffectMagnitude.scalable(1f, linear(1f, 2f, 1f, 2f)), 3,
+                        EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END))))
+                .component(new EffectComponents.UIData("estest.name", "estest.description", "estest:icon"))
+                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 2))
+                .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 3)
+                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION, Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
+                .overflow(List.of("estest:burst"), true)
+                .clearStackOnOverflow(true)
+                .factorInStackCount(false)
+                .cue(new com.lowdragmc.entitystudio.core.effects.EffectCue(
+                        GameplayTagContainer.parse("gameplaycue.burn"), AttributeRef.of(AttributeSets.HEALTH), 1f, 5f))
+                .requireModifierSuccessToTriggerCues(false)
+                .suppressStackingCues(true)
+                .build();
     }
 
     /** An effect with one of everything. */

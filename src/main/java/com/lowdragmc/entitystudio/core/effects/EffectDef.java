@@ -43,7 +43,8 @@ import java.util.Locale;
  *                          rather than a number, so a buff can last longer at a higher level or by
  *                          the caller's say-so
  * @param period            seconds between executions; {@code 0} for an effect that does not tick
- * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b>. Unreal's
+ * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b> — and, when a new stack
+ *                          starts its period over, once on the next tick. Unreal's
  *                          {@code bExecutePeriodicEffectOnApplication}: a damage-over-time that does
  *                          nothing for its first second feels broken, and one that does feels right
  * @param periodInhibitionPolicy what a periodic effect's clock does when it stops being inhibited — Unreal's
@@ -56,11 +57,17 @@ import java.util.Locale;
  * @param stacking          what a second application does
  * @param stackLimit        how many stacks; {@code 0} for no limit
  * @param stackDuration     what a new stack does to the clock
- * @param stackPeriod       what a new stack does to the tick
+ * @param stackPeriod       what a new stack does to the tick — ⚠️ reset by default, as Unreal's
+ *                          {@code StackPeriodResetPolicy} is ({@code GameplayEffect.cpp:193})
  * @param stackExpiration   what happens when the clock runs out
- * @param overflowEffects   ⚠️ applied when a stack arrives at the limit — the "and at five stacks it
- *                          detonates" shape
- * @param denyOverflowApplication whether hitting the limit refuses the application outright
+ * @param overflowEffects   ⚠️ applied when an application would take the stack past its limit — the "and the
+ *                          hit after five stacks detonates" shape — linked to that application
+ * @param denyOverflowApplication whether such an application is turned away: at the limit it lands nothing, and
+ *                          short of it only the stacks that fit — Unreal 5.8's {@code ApplyRemainingStacksWhenOverflow}
+ * @param clearStackOnOverflow whether an overflowing application also takes the whole stack off — Unreal's
+ *                          {@code bClearStackOnOverflow}, read only with {@code denyOverflowApplication}
+ *                          ({@code GameplayEffect.cpp:3721-3727}): "five stacks and it bursts", the burst being an
+ *                          overflow effect
  * @param factorInStackCount ⚠️ whether the stack count scales this effect's modifiers — Unreal's
  *                          {@code bFactorInStackCount}, <b>on by default there and here</b>. Off is
  *                          for an effect whose stacks mean something other than "more of it": five
@@ -84,6 +91,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
                         Stacking.DurationPolicy stackDuration, Stacking.PeriodPolicy stackPeriod,
                         Stacking.ExpirationPolicy stackExpiration,
                         List<String> overflowEffects, boolean denyOverflowApplication,
+                        boolean clearStackOnOverflow,
                         boolean factorInStackCount, List<EffectCue> cues,
                         boolean requireModifierSuccessToTriggerCues, boolean suppressStackingCues) {
 
@@ -112,7 +120,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         stacking = stacking == null ? Stacking.Type.NONE : stacking;
         stackDuration = stackDuration == null
                 ? Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION : stackDuration;
-        stackPeriod = stackPeriod == null ? Stacking.PeriodPolicy.NEVER_RESET : stackPeriod;
+        stackPeriod = stackPeriod == null ? Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION : stackPeriod;
         stackExpiration = stackExpiration == null
                 ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : stackExpiration;
         stackLimit = Math.max(0, stackLimit);
@@ -199,7 +207,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private EffectDuration duration = EffectDuration.INSTANT;
         private EffectMagnitude durationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude period = EffectMagnitude.ZERO;
-        private boolean executeOnApplication;
+        /** ⚠️ True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is ({@code GameplayEffect.cpp:187}). */
+        private boolean executeOnApplication = true;
         private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
         private List<EffectModifier> modifiers = new ArrayList<>();
         private final List<ExecutionDef> executions = new ArrayList<>();
@@ -207,10 +216,12 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private Stacking.Type stacking = Stacking.Type.NONE;
         private int stackLimit;
         private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
-        private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.NEVER_RESET;
+        /** ⚠️ Reset, as Unreal's is — see the record component. */
+        private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION;
         private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
         private final List<String> overflowEffects = new ArrayList<>();
         private boolean denyOverflowApplication;
+        private boolean clearStackOnOverflow;
         /** ⚠️ True, as Unreal's is — see the record component. */
         private boolean factorInStackCount = true;
         private final List<EffectCue> cues = new ArrayList<>();
@@ -309,6 +320,12 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             return this;
         }
 
+        /** Unreal's {@code bClearStackOnOverflow} — see the record component. */
+        public Builder clearStackOnOverflow(boolean value) {
+            this.clearStackOnOverflow = value;
+            return this;
+        }
+
         /** Unreal's {@code bFactorInStackCount}. See the record component for when to turn it off. */
         public Builder factorInStackCount(boolean value) {
             this.factorInStackCount = value;
@@ -368,7 +385,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
                     periodInhibitionPolicy, modifiers, executions, components, stacking, stackLimit,
                     stackDuration, stackPeriod,
-                    stackExpiration, overflowEffects, denyOverflowApplication, factorInStackCount, cues,
+                    stackExpiration, overflowEffects, denyOverflowApplication, clearStackOnOverflow,
+                    factorInStackCount, cues,
                     requireModifierSuccessToTriggerCues, suppressStackingCues);
         }
     }

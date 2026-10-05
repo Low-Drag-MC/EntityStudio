@@ -30,7 +30,11 @@ final class Body implements EffectComponent.EffectTarget {
     final Map<GameplayTag, Integer> tagCounts = new HashMap<>();
     /** Told of each tag as it goes on, after it went on — where a tag-triggered ability would start. */
     java.util.function.Consumer<GameplayTag> onTagAdded = tag -> { };
+    /** Told of each tag as it comes off — where a tag-held ability would be cancelled. */
+    java.util.function.Consumer<GameplayTag> onTagRemoved = tag -> { };
     float nextRandom = 0f;
+    /** Whether this copy decides — false for a client predicting, which may not take an effect off. */
+    boolean authority = true;
 
     Body() {
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
@@ -62,6 +66,12 @@ final class Body implements EffectComponent.EffectTarget {
         // never below none, as GameplayTagCountContainer counts: a release of what nobody holds is lost, so a grant
         // that comes after it is held for good
         tagCounts.put(tag, Math.max(0, tagCount(tag) - count));
+        onTagRemoved.accept(tag);
+    }
+
+    @Override
+    public boolean hasAuthority() {
+        return authority;
     }
 
     int tagCount(GameplayTag tag) {
@@ -74,8 +84,8 @@ final class Body implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public int removeMatching(GameplayTagQuery query) {
-        return effects.removeMatching(query);
+    public int removeMatching(GameplayTagQuery query, @org.jetbrains.annotations.Nullable String sparedId) {
+        return effects.removeMatching(query, sparedId);
     }
 
     @Override

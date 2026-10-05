@@ -11,14 +11,14 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CalculationConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,9 +37,9 @@ import java.util.function.Supplier;
  * asset still loading and the hit quietly doing nothing afterwards. The round trip is the fix; the
  * inspector below is what makes the feature reachable at all.
  *
- * <p>⚠️ The same "one row with every field" shape as {@link EffectComponentRow}, for the same
- * reason: the three lists an execution carries are of different shapes, and a row that changed as a
- * dropdown moved would throw away whatever was typed into the previous one.
+ * <p>Everything an execution carries is always drawn — the formula, its passed-in tags, the scoped modifiers and the
+ * follow-ups all mean something whatever the formula is. A scoped modifier's own row is the exception that shows two
+ * shapes in one (see {@link ScopedRow}); its magnitude is a {@link MagnitudeRow}, held whole.
  */
 public class EffectExecutionRow {
 
@@ -67,28 +67,39 @@ public class EffectExecutionRow {
         public boolean isTransient;
         public String transientName = "";
         public AttributeRef attribute = AttributeRef.of("");
-        public AttributeCapture.Side side = AttributeCapture.Side.TARGET;
+        /** Whose — the source's to begin with, as Unreal's captured attribute is (see {@link MagnitudeRow#captureSide}). */
+        public AttributeCapture.Side side = AttributeCapture.Side.SOURCE;
+        /**
+         * ⚠️ Which reading of the attribute it adjusts — part of what a scoped modifier is matched to the formula's
+         * capture by ({@code ExecutionContext.keyOf}: side, calculation, attribute). It was always written as the
+         * attribute's value, so a scoped modifier over a formula's base-value capture reached nothing.
+         */
+        public AttributeCapture.Calculation calculation = AttributeCapture.Calculation.MAGNITUDE;
+        /** Whether the source side is read as it was when the spec was made — {@code EffectSpec.sourceFor}. */
+        public boolean snapshot;
         public ModOp op = ModOp.ADD_BASE;
-        public float magnitude;
+        /** By how much — the whole magnitude, see {@link MagnitudeRow}; it was saved as a constant whatever it was. */
+        public MagnitudeRow magnitude = new MagnitudeRow();
 
         public ScopedRow() {
         }
 
         public ScopedRow(ScopedModifier from) {
-            this.isTransient = !from.transientName().isEmpty();
+            this.isTransient = from.isTransient();
             this.transientName = from.transientName();
             this.attribute = from.capture().attribute();
             this.side = from.capture().side();
+            this.calculation = from.capture().calculation();
+            this.snapshot = from.capture().snapshot();
             this.op = from.op();
-            this.magnitude = from.magnitude().value();
+            this.magnitude = MagnitudeRow.of(from.magnitude());
         }
 
         public ScopedModifier toModifier() {
-            EffectMagnitude value = EffectMagnitude.constant(magnitude);
+            EffectMagnitude value = magnitude.toMagnitude();
             return isTransient
                     ? ScopedModifier.transientValue(transientName, op, value)
-                    : ScopedModifier.over(new AttributeCapture(attribute, side,
-                            AttributeCapture.Calculation.MAGNITUDE, false), op, value);
+                    : ScopedModifier.over(new AttributeCapture(attribute, side, calculation, snapshot), op, value);
         }
     }
 
@@ -208,7 +219,7 @@ public class EffectExecutionRow {
                 value -> {
                     get.get().isTransient = Boolean.TRUE.equals(value);
                     set.accept(get.get());
-                }, false, true));
+                }, false, true).setTips("es.effect.scoped_is_transient.tips"));
         // ⚠️ A picker over the names the formula declares, not a free text box — a transient whose
         // name the formula never mentions is a modifier that silently does nothing, and this is the
         // one place the author could have been told.
@@ -217,7 +228,7 @@ public class EffectExecutionRow {
                 value -> {
                     get.get().transientName = value == null ? "" : value;
                     set.accept(get.get());
-                }, formula));
+                }, formula).setTips("es.effect.scoped_transient_name.tips"));
         row.addConfigurators(new AttributeConfigurator("es.effect.scoped_attribute",
                 () -> get.get().attribute.id(),
                 id -> {
@@ -225,39 +236,54 @@ public class EffectExecutionRow {
                     set.accept(get.get());
                 }, true, false,
                 id -> com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup
-                        .allowsScopedModifier(formula.get(), id)));
+                        .allowsScopedModifier(formula.get(), id)).setTips("es.effect.scoped_attribute.tips"));
         row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_side",
                 () -> get.get().side,
                 value -> {
-                    get.get().side = value == null ? AttributeCapture.Side.TARGET : value;
+                    get.get().side = value == null ? AttributeCapture.Side.SOURCE : value;
                     set.accept(get.get());
-                }, AttributeCapture.Side.TARGET, true,
-                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey));
+                }, AttributeCapture.Side.SOURCE, true,
+                List.of(AttributeCapture.Side.values()), EnumAccessor::getEnumDisplayKey)
+                .setTips("es.effect.scoped_side.tips"));
+        row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_calculation",
+                () -> get.get().calculation,
+                value -> {
+                    get.get().calculation = value == null ? AttributeCapture.Calculation.MAGNITUDE : value;
+                    set.accept(get.get());
+                }, AttributeCapture.Calculation.MAGNITUDE, true,
+                List.of(AttributeCapture.Calculation.values()), EnumAccessor::getEnumDisplayKey)
+                .setTips("es.effect.scoped_calculation.tips"));
+        row.addConfigurators(new BooleanConfigurator("es.effect.snapshot",
+                () -> get.get().snapshot,
+                value -> {
+                    get.get().snapshot = Boolean.TRUE.equals(value);
+                    set.accept(get.get());
+                }, false, true).setTips("es.effect.snapshot.tips"));
         row.addConfigurators(new SelectorConfigurator<>("es.effect.scoped_op",
                 () -> get.get().op,
                 value -> {
                     get.get().op = value == null ? ModOp.ADD_BASE : value;
                     set.accept(get.get());
-                }, ModOp.ADD_BASE, true, List.of(ModOp.values()), EnumAccessor::getEnumDisplayKey));
-        row.addConfigurators(new NumberConfigurator("es.effect.scoped_magnitude",
-                () -> get.get().magnitude,
-                value -> {
-                    get.get().magnitude = value.floatValue();
-                    set.accept(get.get());
-                }, 0f, false));
+                }, ModOp.ADD_BASE, true, List.of(ModOp.values()), EnumAccessor::getEnumDisplayKey)
+                .setTips("es.effect.scoped_op.tips"));
+        row.addConfigurators(MagnitudeRow.configurator("es.effect.scoped_magnitude",
+                "es.effect.scoped_magnitude.tips", () -> get.get().magnitude, () -> set.accept(get.get()),
+                "es_effect_scoped"));
         return row;
     }
 
     private static Configurator conditionalRow(Supplier<ConditionalRow> get, Consumer<ConditionalRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        row.addConfigurators(new StringConfigurator("es.effect.conditional_effect",
+        // a picker over the library, as every other reference row is (doc 33 §24.1)
+        row.addConfigurators(AssetPickers.row("es.effect.conditional_effect", ESAssetKinds.EFFECT,
                 () -> get.get().effect,
                 value -> {
                     get.get().effect = value == null ? "" : value;
                     set.accept(get.get());
-                }, "", true));
+                }).setTips("es.effect.conditional_effect.tips"));
         row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.conditional_required_source_tags",
-                () -> get.get().requiredSourceTags, value -> set.accept(get.get()), true));
+                () -> get.get().requiredSourceTags, value -> set.accept(get.get()), true)
+                .setTips("es.effect.conditional_required_source_tags.tips"));
         return row;
     }
 }

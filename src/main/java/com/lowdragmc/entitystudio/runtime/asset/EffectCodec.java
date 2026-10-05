@@ -56,7 +56,9 @@ public final class EffectCodec {
         if (effect.duration() == EffectDuration.HAS_DURATION) {
             tag.put("durationMagnitude", writeMagnitude(effect.durationMagnitude()));
         }
-        if (effect.period() != EffectMagnitude.ZERO) {
+        // ⚠️ by value (EffectMagnitude.isNothing) — a zero period read back from a file is not the ZERO instance, and the
+        // reference comparison this was wrote it out again as a period on every save
+        if (!effect.period().isNothing()) {
             tag.put("period", writeMagnitude(effect.period()));
             if (effect.executeOnApplication()) {
                 tag.putBoolean("executeOnApplication", true);
@@ -101,6 +103,9 @@ public final class EffectCodec {
             }
             if (effect.denyOverflowApplication()) {
                 stacking.putBoolean("denyOverflow", true);
+            }
+            if (effect.clearStackOnOverflow()) {
+                stacking.putBoolean("clearStackOnOverflow", true);
             }
             // ⚠️ Written only when OFF, and read back defaulting to on — so an asset saved before
             // this flag existed keeps scaling its modifiers by the stack count, which is what it did.
@@ -177,7 +182,8 @@ public final class EffectCodec {
             builder.stackPolicies(Stacking.DurationPolicy.byName(stacking.getString("duration")),
                     Stacking.PeriodPolicy.byName(stacking.getString("period")),
                     Stacking.ExpirationPolicy.byName(stacking.getString("expiration")));
-            builder.overflow(readStrings(stacking, "overflow"), stacking.getBoolean("denyOverflow"));
+            builder.overflow(readStrings(stacking, "overflow"), stacking.getBoolean("denyOverflow"))
+                    .clearStackOnOverflow(stacking.getBoolean("clearStackOnOverflow"));
             builder.factorInStackCount(!stacking.contains("factorInStackCount")
                     || stacking.getBoolean("factorInStackCount"));
         }

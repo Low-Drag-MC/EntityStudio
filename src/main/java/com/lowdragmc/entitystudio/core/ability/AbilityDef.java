@@ -36,7 +36,8 @@ import java.util.Locale;
  * every one of them is enforced <b>before</b> the graph is entered. A gate written as the first
  * branch of the graph is a gate that has already run the ability.
  *
- * <p>⚠️⚠️ Still to come (doc 33 §6.1b, M4): instancing policy and the four activation routes.
+ * <p>⚠️⚠️ Still to come: Unreal's instancing policy (doc 33 §32.3). The activation routes — by handle, by tag, by
+ * event and by input — are done.
  *
  * <h2>⚠️ The graph is nullable, and that is the honest shape</h2>
  *

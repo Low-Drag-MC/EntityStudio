@@ -318,7 +318,7 @@ public final class WitheredGasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.HEALTH);
         row.op = ModOp.ADD_BASE;
-        row.value = -damage;
+        row.magnitude.value = -damage;
         document.rows().add(row);
         return document;
     }
@@ -343,7 +343,7 @@ public final class WitheredGasExample {
         EffectDocument.Row row = new EffectDocument.Row();
         row.attribute = AttributeRef.of(AttributeSets.HEALTH);
         row.op = ModOp.ADD_BASE;
-        row.value = -PLAGUE_BITE;
+        row.magnitude.value = -PLAGUE_BITE;
         document.rows().add(row);
 
         // the tag is the half that makes it more than damage: anything can ask "is this body

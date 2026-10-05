@@ -379,6 +379,977 @@ class ActiveEffectsTest {
         assertTrue(body.effects.list().isEmpty(), "and the last one takes the effect with it");
     }
 
+    // ---- a stack is the application that landed (Unreal replaces the spec, GameplayEffect.cpp:4280) ----------
+
+    private static final GameplayTag AMOUNT = GameplayTag.of("data.test.amount");
+    private static final GameplayTag MARKED = GameplayTag.of("state.marked");
+    private static final GameplayTag BRANDED = GameplayTag.of("state.branded");
+
+    /** {@code amount} armour per stack, read under {@link #AMOUNT}, stacking to {@code limit}. */
+    private static EffectDef.Builder sunder(String id, int limit) {
+        return EffectDef.builder(id).lasting(10f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, limit)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)));
+    }
+
+    /**
+     * ⚠️⚠️ A second application stacks as <b>itself</b>: its Set By Caller number is what every stack is worth from
+     * then on. The stack used to keep the first application's spec for ever, so a stronger second hit stacked as the
+     * weaker first one.
+     */
+    @Test
+    void aStackIsWorthWhatTheApplicationThatLandedSays() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder", 0).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        assertEquals(2f, body.armour(), EPS);
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 5f), 0);
+        assertEquals(10f, body.armour(), EPS, "two stacks of the second hit's five, not of the first one's two");
+        assertEquals(5f, body.effects.list().getFirst().spec().callerMagnitudes().get(AMOUNT), EPS);
+    }
+
+    /** And its level: a scalable float reads the level of the stack that landed last. */
+    @Test
+    void aStackAtAHigherLevelRaisesTheWholeEffect() {
+        Body body = new Body();
+        com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR,
+                new float[]{1f, 2f}, new float[]{1f, 3f});
+        EffectDef rally = EffectDef.builder("es:rally").lasting(10f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0).factorInStackCount(false)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.scalable(2f, byLevel)))
+                .build();
+        body.effects.apply(new EffectSpec(rally, 1, EffectContext.NONE, null), 0);
+        assertEquals(2f, body.armour(), EPS);
+
+        body.effects.apply(new EffectSpec(rally, 2, EffectContext.NONE, null), 0);
+        assertEquals(2, body.effects.list().getFirst().spec().level());
+        assertEquals(6f, body.armour(), EPS, "2 × curve(2) = 6, the level-two application's worth");
+    }
+
+    /** At the limit too: a stack that is not refused still replaces what the effect is made of. */
+    @Test
+    void aStackAtTheLimitStillTakesTheNewApplication() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_one", 1).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 7f), 0);
+        assertEquals(1, body.effects.list().getFirst().stacks());
+        assertEquals(7f, body.armour(), EPS);
+    }
+
+    /** But a refused one does not: the effect stays the application it was. */
+    @Test
+    void aRefusedOverflowLeavesTheEffectAsItWas() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_deny", 1).overflow(List.of(), true).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 7f), 0) < 0, "refused");
+        assertEquals(2f, body.armour(), EPS);
+    }
+
+    /**
+     * ⚠️ The tags an application grants on top of its effect's come off with the application they came with: a stack
+     * from the fire totem after one from the frost totem leaves the body branded, not marked — and holding neither
+     * once the effect is gone.
+     */
+    @Test
+    void aStackSwapsTheTagsItsApplicationGranted() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_tags", 0).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        assertTrue(body.tags.hasTagExact(MARKED));
+
+        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(BRANDED)), 0);
+        assertFalse(body.tags.hasTagExact(MARKED), "the first application's tag went with it");
+        assertTrue(body.tags.hasTagExact(BRANDED));
+
+        assertTrue(body.effects.remove(handle));
+        assertEquals(0, body.tagCount(MARKED));
+        assertEquals(0, body.tagCount(BRANDED), "and nothing is left held after the effect");
+    }
+
+    // ---- overflow ---------------------------------------------------------------------------
+
+    /**
+     * ⚠️⚠️ An overflow effect is linked to the stack that overflowed (Unreal's {@code InitializeFromLinkedSpec},
+     * {@code GameplayEffect.cpp:3711-3719}): it reads that stack's Set By Caller numbers — "at five stacks it bursts
+     * for the hit's damage" — where it used to read nothing and burst for zero.
+     */
+    @Test
+    void anOverflowEffectReadsTheSetByCallerOfTheStackThatOverflowed() {
+        Body body = new Body();
+        body.library.put("es:burst", EffectDef.instant("es:burst",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
+        EffectDef sunder = sunder("es:sunder_burst", 1).overflow(List.of("es:burst"), false).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, -3f), 0);
+        assertEquals(20f, body.health(), EPS);
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, -4f), 0);
+        assertEquals(16f, body.health(), EPS, "the burst read the overflowing hit's −4");
+    }
+
+    /**
+     * And what the overflowing application said about itself carries on as source tags — Unreal copies its
+     * {@code CapturedSourceTags}. That they stay out of the overflow effect's asset tags is
+     * {@link #anInheritedTagIsNotWhatImmunityOrACureSees}'s.
+     */
+    @Test
+    void anOverflowEffectCarriesTheOverflowingApplicationsTagsAsSourceTags() {
+        Body body = new Body();
+        List<Boolean> fromFire = new ArrayList<>();
+        // ⚠️ Read by a formula, which is handed the source's tags with the spec's in them — Unreal's
+        // FGameplayEffectCustomExecutionParameters (GameplayEffect.cpp:1665). Not by an instant modifier's tag
+        // requirement: Unreal asks that of the applier's own tags alone (:3116), see ActiveEffects.sourceTags
+        Executions.define("test:flare", (context, output) -> fromFire.add(context.sourceTags().hasTag(FIRE)));
+        try {
+            body.library.put("es:flare", EffectDef.builder("es:flare").execution("test:flare").build());
+            EffectDef sunder = sunder("es:sunder_flare", 1).overflow(List.of("es:flare"), false).build();
+            body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+
+            body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+            body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                    .addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0);
+            assertEquals(List.of(false, true), fromFire, "a plain hit's flare is not from fire, a fire hit's is");
+        } finally {
+            Executions.resetForTests();
+        }
+    }
+
+    /** Unreal's {@code bClearStackOnOverflow}: refused at the limit, and the whole stack bursts with it. */
+    @Test
+    void aClearedOverflowTakesTheStackOff() {
+        Body body = new Body();
+        body.library.put("es:burst", EffectDef.instant("es:burst",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef sunder = sunder("es:sunder_clear", 2).overflow(List.of("es:burst"), true)
+                .clearStackOnOverflow(true).build();
+        for (int i = 0; i < 2; i++) {
+            body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        }
+        assertEquals(2f, body.armour(), EPS);
+
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0);
+        assertTrue(body.effects.list().isEmpty(), "the stack came off");
+        assertEquals(0f, body.armour(), EPS);
+        assertEquals(19f, body.health(), EPS, "and the overflow effect still went off");
+    }
+
+    /** It reads only alongside Deny: a stack that is let through is not cleared. */
+    @Test
+    void clearingTheStackNeedsTheOverflowDenied() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_keep", 1).clearStackOnOverflow(true).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) > 0);
+        assertEquals(1, body.effects.list().size());
+    }
+
+    // ---- what an effect brings along, fresh or linked -------------------------------------------
+
+    /**
+     * An effect a removal brings is linked to the effect that came off ({@code AdditionalEffectsGameplayEffectComponent
+     * .cpp:111}): "when the freeze wears off, slow by as much as the freeze was".
+     */
+    @Test
+    void anEffectOnRemovalReadsTheSetByCallerOfTheEffectThatCameOff() {
+        Body body = new Body();
+        body.library.put("es:aftermath", EffectDef.instant("es:aftermath",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
+        EffectDef freeze = EffectDef.builder("es:freeze").lasting(1f)
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:aftermath")))
+                .build();
+        body.effects.apply(EffectSpec.of(freeze).setByCaller(AMOUNT, -2f), 0);
+        body.effects.tick(1.1f);
+        assertEquals(18f, body.health(), EPS);
+    }
+
+    /**
+     * ⚠️ One an application brings is made afresh from the context and the level, as Unreal's {@code CreateSpec} does
+     * (the same file, {@code :54}) — not linked. So it reads none of the application's Set By Caller numbers.
+     */
+    @Test
+    void anEffectOnApplicationIsMadeAfreshAndReadsNoSetByCaller() {
+        Body body = new Body();
+        // a row of its own beside the caller's: it ran, and read nothing from the caller
+        body.library.put("es:follow", EffectDef.builder("es:follow")
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                .build());
+        EffectDef strike = EffectDef.builder("es:strike").lasting(5f)
+                .component(new EffectComponents.AdditionalEffects(List.of("es:follow"), List.of()))
+                .build();
+        body.effects.apply(EffectSpec.of(strike).setByCaller(AMOUNT, -2f), 0);
+        assertEquals(19f, body.health(), EPS, "its own −1, and the missing Set By Caller as zero, as in Unreal");
+    }
+
+    // ---- an application's own asset tags count ------------------------------------------------
+
+    /** Immunity is asked of all an application's asset tags — the effect's and the ones it was given. */
+    @Test
+    void immunityTurnsAwayAnApplicationTaggedAtRuntime() {
+        Body body = new Body();
+        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fireproof").lasting(10f)
+                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + FIRE.name() + ")")))
+                .build()), 0);
+        EffectDef burn = EffectDef.instant("es:hit", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+
+        assertTrue(body.effects.apply(EffectSpec.of(burn), 0) >= 0, "a hit nobody called fire lands");
+        assertTrue(body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0) < 0,
+                "the same hit, said to be fire, does not");
+        assertEquals(19f, body.health(), EPS);
+    }
+
+    /** And so is a removal by query — a cure for poison takes off a poison an attack said was one. */
+    @Test
+    void removingByQueryFindsAnApplicationTaggedAtRuntime() {
+        Body body = new Body();
+        EffectDef sting = EffectDef.builder("es:sting").lasting(10f)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
+        body.effects.apply(EffectSpec.of(sting).addDynamicAssetTags(GameplayTagContainer.of(POISONED)), 0);
+
+        assertEquals(1, body.effects.removeMatching(GameplayTagQuery.parse("any(" + POISONED.name() + ")")));
+        assertTrue(body.effects.list().isEmpty());
+    }
+
+    // ---- a stack starts the period over ----------------------------------------------------------
+
+    /** A bite a second, each worth one whatever the stacks, so the count of bites is the health lost. */
+    private static EffectDef.Builder venom(String id, Stacking.PeriodPolicy onStack) {
+        return EffectDef.builder(id).lasting(10f).every(1f, true)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0).factorInStackCount(false)
+                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, onStack,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f));
+    }
+
+    /**
+     * ⚠️⚠️ Reset is the period starting over as it does on application: an effect that executes on application
+     * executes again — on the next tick, as Unreal sets it (the period's first tick for the next frame,
+     * {@code GameplayEffect.cpp:4494-4507}) — and the next regular tick is a whole period after the stack.
+     */
+    @Test
+    void aStackThatResetsThePeriodExecutesAgainOnTheNextTick() {
+        Body body = new Body();
+        EffectDef venom = venom("es:venom_reset", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION).build();
+        body.effects.apply(EffectSpec.of(venom), 0);
+        assertEquals(19f, body.health(), EPS, "a bite on application");
+        body.effects.tick(0.5f);
+        body.effects.apply(EffectSpec.of(venom), 0);
+        assertEquals(19f, body.health(), EPS, "not where the stack lands");
+        body.effects.tick(0.05f);
+        assertEquals(18f, body.health(), EPS, "but on the next tick");
+        body.effects.tick(0.9f);
+        assertEquals(18f, body.health(), EPS, "the period started over at the stack");
+        body.effects.tick(0.1f);
+        assertEquals(17f, body.health(), EPS, "a whole period after it");
+    }
+
+    /** ⚠️ And owed to the effect, not to the stack: one taken off before the next tick does not bite. */
+    @Test
+    void anEffectTakenOffBeforeItsOwedTickDoesNotBite() {
+        Body body = new Body();
+        EffectDef venom = venom("es:venom_cured", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION).build();
+        body.effects.apply(EffectSpec.of(venom), 0);
+        int handle = body.effects.apply(EffectSpec.of(venom), 0);
+        assertTrue(body.effects.remove(handle));
+        body.effects.tick(0.05f);
+        assertEquals(19f, body.health(), EPS, "the application's bite and nothing else");
+    }
+
+    /**
+     * ⚠️⚠️ A periodic effect whose tick applies itself again: each stack owes one tick, so it bites once a tick rather
+     * than recursing — the bite used to run where the stack landed, and the stack it applied landed inside it.
+     */
+    @Test
+    void aPeriodicEffectThatAppliesItselfBitesOnceATickRatherThanRecursing() {
+        Body body = new Body();
+        ExecutionDef again = new ExecutionDef("", GameplayTagContainer.EMPTY, List.of(),
+                List.of(ConditionalEffect.of("es:venom_again")));
+        EffectDef venom = venom("es:venom_again", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
+                .execution(again).build();
+        body.library.put("es:venom_again", venom);
+        body.effects.apply(EffectSpec.of(venom), 0);   // bites, which applies a stack, which owes a bite
+        for (int i = 0; i < 3; i++) {
+            body.effects.tick(0.05f);
+        }
+        assertEquals(16f, body.health(), EPS, "the application's bite, then one a tick");
+    }
+
+    /** Never Reset keeps the rhythm: no bite for the stack — not as it lands, not on the next tick — until its own. */
+    @Test
+    void aStackThatKeepsThePeriodBitesOnlyOnItsOldRhythm() {
+        Body body = new Body();
+        EffectDef venom = venom("es:venom_keep", Stacking.PeriodPolicy.NEVER_RESET).build();
+        body.effects.apply(EffectSpec.of(venom), 0);
+        body.effects.tick(0.5f);
+        body.effects.apply(EffectSpec.of(venom), 0);
+        assertEquals(19f, body.health(), EPS);
+        body.effects.tick(0.45f);
+        assertEquals(19f, body.health(), EPS, "no tick owed — Reset's would have bitten here");
+        body.effects.tick(0.1f);
+        assertEquals(18f, body.health(), EPS, "on its old rhythm");
+    }
+
+    /**
+     * Nor does an inhibited one, as it lands or on the tick it would have owed — the periodic execution skips it
+     * (Unreal's {@code :4765}) — and waking does not pay it.
+     */
+    @Test
+    void anInhibitedStackNeitherBitesAsItLandsNorOnItsOwedTick() {
+        Body body = new Body();
+        EffectDef venom = venom("es:venom_asleep", Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION)
+                .component(new EffectComponents.TargetTagRequirements(null,
+                        new GameplayTagRequirements(GameplayTagContainer.of(MARKED), GameplayTagContainer.EMPTY,
+                                GameplayTagQuery.EMPTY), null))
+                .build();
+        body.effects.apply(EffectSpec.of(venom), 0);
+        body.effects.apply(EffectSpec.of(venom), 0);
+        assertTrue(body.effects.list().getFirst().isInhibited());
+        assertEquals(20f, body.health(), EPS);
+        // the tick it would have owed comes and goes without a bite, and owes nothing after
+        body.effects.tick(0.05f);
+        assertEquals(20f, body.health(), EPS, "skipped while it sleeps");
+        body.tags.add(MARKED);
+        body.effects.tick(0.05f);
+        assertFalse(body.effects.list().getFirst().isInhibited());
+        assertEquals(20f, body.health(), EPS, "and not paid on waking either");
+    }
+
+    // ---- what a stack swaps, and what it must not touch ---------------------------------------------
+
+    /**
+     * ⚠️⚠️ A tag both applications grant is never touched by the stack: a body's tags are heard as they change, so one
+     * that left and came back would cancel an ability that runs while it is held, and start it again, every stack.
+     */
+    @Test
+    void aTagBothApplicationsGrantStaysOnThroughTheStack() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_same", 0).build();
+        List<GameplayTag> heard = new ArrayList<>();
+        body.onTagAdded = tag -> heard.add(tag);
+        body.onTagRemoved = tag -> heard.add(tag);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        heard.clear();
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        assertEquals(List.of(), heard, "nothing came off and nothing went on");
+        assertEquals(1, body.tagCount(MARKED));
+    }
+
+    /** A dormant effect holds none of them, so a stack onto it swaps nothing on the body — and its waking puts on the new. */
+    @Test
+    void aStackOntoADormantEffectGrantsItsTagsWhenItWakes() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_dormant", 0)
+                .component(new EffectComponents.TargetTagRequirements(null,
+                        new GameplayTagRequirements(GameplayTagContainer.of(STUNNED), GameplayTagContainer.EMPTY,
+                                GameplayTagQuery.EMPTY), null))
+                .build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED)), 0);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(BRANDED)), 0);
+        assertEquals(0, body.tagCount(MARKED));
+        assertEquals(0, body.tagCount(BRANDED), "dormant: nothing it grants is held");
+
+        body.addTag(STUNNED, 1);
+        body.effects.tick(0.05f);
+        assertEquals(1, body.tagCount(BRANDED), "awake: the application it is made of now");
+        assertEquals(0, body.tagCount(MARKED));
+    }
+
+    /** The effect's spec is its own: what the caller does with theirs after the stack lands is not the effect. */
+    @Test
+    void aStackKeepsACopyOfTheApplication() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_copy", 0).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        EffectSpec second = EffectSpec.of(sunder).setByCaller(AMOUNT, 2f);
+        body.effects.apply(second, 0);
+
+        second.setByCaller(AMOUNT, 50f);
+        body.effects.tick(0.05f);
+        assertEquals(2f, body.effects.list().getFirst().spec().callerMagnitudes().get(AMOUNT), EPS);
+    }
+
+    /** And it says how many stacks there are, as Unreal's {@code OurCopyOfSpec} does — not how many the stack added. */
+    @Test
+    void theSpecAStackLandsCarriesTheEffectsStackCount() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_count", 0).build();
+        for (int i = 0; i < 3; i++) {
+            body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        }
+        ActiveEffect effect = body.effects.list().getFirst();
+        assertEquals(3, effect.stacks());
+        assertEquals(3, effect.spec().stacks());
+    }
+
+    /**
+     * The same definition by value stacks — read again from an unchanged file, built again by the same Java — and a
+     * different one does not, though the name is the same: what the first put on came off under the first.
+     */
+    @Test
+    void aStackNeedsTheSameDefinitionNotJustTheSameName() {
+        Body body = new Body();
+        body.effects.apply(EffectSpec.of(sunder("es:sunder_def", 0).build()).setByCaller(AMOUNT, 1f), 0);
+        body.effects.apply(EffectSpec.of(sunder("es:sunder_def", 0).build()).setByCaller(AMOUNT, 1f), 0);
+        assertEquals(1, body.effects.list().size(), "rebuilt the same: one effect, two stacks");
+        assertEquals(2, body.effects.list().getFirst().stacks());
+
+        body.effects.apply(EffectSpec.of(sunder("es:sunder_def", 0).factorInStackCount(false).build())
+                .setByCaller(AMOUNT, 1f), 0);
+        assertEquals(2, body.effects.list().size(), "edited: an effect of its own");
+    }
+
+    // ---- overflow, as Unreal 5.8 has it ---------------------------------------------------------------
+
+    /**
+     * ⚠️ An application that would take the stack past its limit overflows, not only one onto a stack already there —
+     * Unreal 5.8's HandleOverflowingStacksAlways ({@code GameplayEffect.cpp:79-90}). Let through, what fits lands.
+     */
+    @Test
+    void anApplicationCrossingTheLimitOverflows() {
+        Body body = new Body();
+        body.library.put("es:burst", EffectDef.instant("es:burst",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef sunder = sunder("es:sunder_cross", 3).overflow(List.of("es:burst"), false).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
+        assertEquals(20f, body.health(), EPS);
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
+        assertEquals(19f, body.health(), EPS, "two onto two of three overflows");
+        assertEquals(3, body.effects.list().getFirst().stacks(), "and lands what fits");
+    }
+
+    /** Denied short of the limit, what fits still lands — Unreal's ApplyRemainingStacksWhenOverflow ({@code :3708-3709}). */
+    @Test
+    void aDeniedApplicationShortOfTheLimitLandsWhatFits() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_fits", 3).overflow(List.of(), true).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0) > 0);
+        assertEquals(3, body.effects.list().getFirst().stacks());
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0, "and at the limit it is refused");
+    }
+
+    /** With Clear, crossing the limit bursts the stack, short of it or not. */
+    @Test
+    void aClearedOverflowBurstsAStackCrossingTheLimit() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_burst_cross", 3).overflow(List.of(), true).clearStackOnOverflow(true).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0);
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(2), 0) < 0);
+        assertTrue(body.effects.list().isEmpty());
+    }
+
+    /** A first application worth more than the limit overflows too — and with Deny + Clear it does not land at all. */
+    @Test
+    void aFirstApplicationWorthMoreThanTheLimitOverflows() {
+        Body body = new Body();
+        body.library.put("es:burst", EffectDef.instant("es:burst",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef capped = sunder("es:sunder_first", 2).overflow(List.of("es:burst"), false).build();
+        body.effects.apply(EffectSpec.of(capped).setByCaller(AMOUNT, 1f).withStacks(5), 0);
+        assertEquals(19f, body.health(), EPS, "the overflow went off");
+        assertEquals(2, body.effects.list().getFirst().stacks());
+
+        Body other = new Body();
+        EffectDef bursting = sunder("es:sunder_first_clear", 2).overflow(List.of(), true).clearStackOnOverflow(true).build();
+        assertTrue(other.effects.apply(EffectSpec.of(bursting).setByCaller(AMOUNT, 1f).withStacks(5), 0) < 0);
+        assertTrue(other.effects.list().isEmpty());
+        assertTrue(other.effects.apply(EffectSpec.of(bursting).setByCaller(AMOUNT, 1f), 0) > 0,
+                "⚠️ a first application that fits lands — Unreal 5.8 refuses even this one, not copied");
+    }
+
+    /**
+     * Clearing is the authority's: a client predicting the overflow does not take the stack off, as Unreal's does not
+     * ({@code :3721-3727}) — it is refused, and the authority's answer clears it.
+     */
+    @Test
+    void onlyTheAuthorityClearsAnOverflowingStack() {
+        Body body = new Body();
+        body.authority = false;
+        EffectDef sunder = sunder("es:sunder_predicted", 1).overflow(List.of(), true).clearStackOnOverflow(true).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        ActiveEffects.PredictionSink sink = new ActiveEffects.PredictionSink() {
+            @Override
+            public void added(ActiveEffect effect) {
+            }
+
+            @Override
+            public void stacked(ActiveEffect effect, int stacks) {
+            }
+        };
+        assertTrue(body.effects.applyPredicted(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0, sink) < 0, "refused");
+        assertEquals(1, body.effects.list().size(), "but not cleared");
+    }
+
+    /**
+     * ⚠️ An overflow effect that takes the stack off — a detonation that cleanses — leaves nothing to land on: the
+     * application is refused and nothing it would have put on is left behind under a handle that is gone.
+     */
+    @Test
+    void anOverflowThatTakesTheStackOffLeavesNothingBehind() {
+        Body body = new Body();
+        body.library.put("es:detonate", EffectDef.builder("es:detonate")
+                .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(" + MARKED.name() + ")")))
+                .build());
+        EffectDef sunder = sunder("es:sunder_detonate", 1).overflow(List.of("es:detonate"), false)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED))).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 3f), 0);
+        assertEquals(3f, body.armour(), EPS);
+
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 3f), 0) < 0);
+        assertTrue(body.effects.list().isEmpty());
+        assertEquals(0f, body.armour(), EPS, "no modifier left under the gone handle");
+    }
+
+    /** A stack that lands brings what it brings on application, as a first application does (Unreal's OnApplied, :1165). */
+    @Test
+    void aStackThatLandsAppliesItsEffectsOnApplication() {
+        Body body = new Body();
+        body.library.put("es:jolt", EffectDef.instant("es:jolt",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef sunder = sunder("es:sunder_jolt", 0)
+                .component(new EffectComponents.AdditionalEffects(List.of("es:jolt"), List.of())).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        assertEquals(18f, body.health(), EPS, "a jolt for each application, the stack's too");
+    }
+
+    // ---- a linked spec, field by field ----------------------------------------------------------------
+
+    /**
+     * Unreal's {@code InitializeFromLinkedSpec} ({@code GameplayEffect.cpp:1738-1759}): the original's spec tags less
+     * its own asset tags carry on as source tags — never as the linked effect's asset tags, which immunity and removal
+     * read — and every Set By Caller number by tag and by name.
+     */
+    @Test
+    void aLinkedSpecCarriesTheOriginalsSpecTagsAsSourceTagsAndItsNumbers() {
+        EffectDef original = EffectDef.builder("es:original").lasting(1f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build();
+        EffectDef follow = EffectDef.builder("es:follow").lasting(1f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(CURED))).build();
+        EffectSpec from = EffectSpec.of(original).addDynamicAssetTags(GameplayTagContainer.of(FIRE))
+                .setByCaller(AMOUNT, 4f).setByCallerName("legacy", 2f);
+
+        EffectSpec linked = EffectSpec.of(follow).linkFrom(from);
+
+        assertTrue(linked.sourceSpecTags().hasTagExact(FIRE), "what the blow was said to be carries on");
+        assertFalse(linked.sourceSpecTags().hasTagExact(POISONED), "what the original effect was does not");
+        assertTrue(linked.aggregatedSourceTags().hasTagExact(FIRE));
+        assertFalse(linked.allAssetTags().hasTagExact(FIRE), "and never as the linked effect's own asset tag");
+        assertTrue(linked.allAssetTags().hasTagExact(CURED));
+        assertEquals(4f, linked.callerMagnitudes().get(AMOUNT), EPS);
+        assertEquals(2f, linked.callerMagnitudes().getByName("legacy"), EPS);
+    }
+
+    /** ⚠️ Reset is the default, as Unreal's is ({@code GameplayEffect.cpp:193}) — for a built effect and a read one. */
+    @Test
+    void resetIsTheDefaultPeriodPolicy() {
+        assertEquals(Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
+                EffectDef.builder("es:any").build().stackPeriod());
+        assertEquals(Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION, Stacking.PeriodPolicy.byName(""));
+    }
+
+    /** A linked spec of a linked spec still carries what the first blow was said to be ({@code CapturedSourceTags} copied whole). */
+    @Test
+    void aLinkCarriesWhatTheOriginalInheritedToo() {
+        EffectDef first = EffectDef.builder("es:first").lasting(1f).build();
+        EffectDef second = EffectDef.builder("es:second").lasting(1f).build();
+        EffectDef third = EffectDef.builder("es:third").lasting(1f).build();
+        EffectSpec blow = EffectSpec.of(first).addDynamicAssetTags(GameplayTagContainer.of(FIRE));
+
+        EffectSpec last = EffectSpec.of(third).linkFrom(EffectSpec.of(second).linkFrom(blow));
+
+        assertTrue(last.sourceSpecTags().hasTagExact(FIRE));
+    }
+
+    /** ⚠️ And a lasting effect made from a link keeps it: its own spec is a copy, and the copy has to take it along. */
+    @Test
+    void aLastingLinkedEffectKeepsWhatItInherited() {
+        Body body = new Body();
+        body.library.put("es:smoulder", EffectDef.builder("es:smoulder").lasting(5f).build());
+        EffectDef burn = EffectDef.builder("es:burn").lasting(1f)
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:smoulder"))).build();
+        body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0);
+        body.effects.tick(1.1f);
+
+        ActiveEffect smoulder = body.effects.list().getFirst();
+        assertEquals("es:smoulder", smoulder.def().id());
+        assertTrue(smoulder.spec().sourceSpecTags().hasTagExact(FIRE), "what the burn was said to be is still there");
+    }
+
+    /**
+     * What an effect inherits is a source tag, never an asset tag: an immunity or a cure asks the asset tags (Unreal's
+     * {@code GetAllAssetTags}, which the linked spec's {@code DynamicAssetTags} are left out of —
+     * {@code GameplayEffect.cpp:1738-1763}), so a fire blow's after-effect is not a fire effect.
+     */
+    @Test
+    void anInheritedTagIsNotWhatImmunityOrACureSees() {
+        Body body = new Body();
+        body.library.put("es:smoulder", EffectDef.builder("es:smoulder").lasting(5f).build());
+        GameplayTagQuery fire = GameplayTagQuery.parse("any(" + FIRE.name() + ")");
+        EffectDef burn = EffectDef.builder("es:burn").lasting(1f)
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("es:smoulder"))).build();
+        body.effects.apply(EffectSpec.of(burn).addDynamicAssetTags(GameplayTagContainer.of(FIRE)), 0);
+        body.effects.apply(EffectSpec.of(EffectDef.builder("es:fireproof").infinite()
+                .component(new EffectComponents.Immunity(fire)).build()), 0);
+        body.effects.tick(1.1f);
+
+        assertTrue(body.effects.list().stream().anyMatch(e -> e.def().id().equals("es:smoulder")),
+                "the immunity to fire did not turn it away");
+        assertEquals(0, body.effects.removeMatching(fire), "nor does a cure for fire take it off");
+    }
+
+    /**
+     * ⚠️ The period a stack starts over is the period this application works out — a caller's number can make it
+     * another — and it is what the effect says its period is from then on (what crosses the wire).
+     */
+    @Test
+    void aStackThatResetsThePeriodTakesTheNewPeriod() {
+        Body body = new Body();
+        EffectDef venom = EffectDef.builder("es:venom_paced").lasting(10f).every(EffectMagnitude.setByCaller(AMOUNT), true)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)).build();
+        body.effects.apply(EffectSpec.of(venom).setByCaller(AMOUNT, 1f), 0);
+        body.effects.apply(EffectSpec.of(venom).setByCaller(AMOUNT, 3f), 0);
+        assertEquals(3f, body.effects.list().getFirst().periodSeconds(), EPS);
+    }
+
+    /** Clear without Deny does nothing: a first application worth more than the limit still lands, at the limit. */
+    @Test
+    void aFirstApplicationOverTheLimitWithClearButNoDenyLands() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_clear_only", 2).clearStackOnOverflow(true).build();
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(5), 0) > 0);
+        assertEquals(2, body.effects.list().getFirst().stacks());
+    }
+
+    /** A first application's overflow is linked to it like any other — the burst reads the hit's Set By Caller numbers. */
+    @Test
+    void aFirstApplicationsOverflowReadsItsSetByCaller() {
+        Body body = new Body();
+        body.library.put("es:burst_caller", EffectDef.instant("es:burst_caller", new EffectModifier(
+                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.HEALTH), ModOp.ADD_BASE,
+                EffectMagnitude.setByCaller(BRANDED), GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY)));
+        EffectDef sunder = sunder("es:sunder_first_caller", 2).overflow(List.of("es:burst_caller"), false).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).setByCaller(BRANDED, -6f).withStacks(3), 0);
+        assertEquals(14f, body.health(), EPS);
+    }
+
+    /**
+     * ⚠️ An overflow effect that puts this same effect on — a first application worth more than the limit, whose burst
+     * applies a stack of it — leaves one entry, not two side by side: Unreal's entry is there before its overflow is
+     * asked ({@code GameplayEffect.cpp:4310-4364}), so the nested application stacks, and so does this one.
+     */
+    @Test
+    void anOverflowThatPutsTheSameEffectOnLeavesOneEntry() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_reentrant", 3).overflow(List.of("es:sunder_reentrant"), false).build();
+        body.library.put("es:sunder_reentrant", sunder);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f).withStacks(4), 0);
+
+        assertEquals(1, body.effects.list().size(), "one entry");
+        assertEquals(3, body.effects.list().getFirst().stacks(), "at the limit");
+    }
+
+    // ---- what a component does on application, and when -----------------------------------------------
+
+    /**
+     * ⚠️⚠️ What a component does on application is for an application that landed: Unreal's {@code OnApplied} comes
+     * after its container took the stack ({@code AbilitySystemComponent.cpp:1080-1084}, {@code :1165}). A sixth hit a
+     * full, denying stack turns away cancels nobody's ability and cures nothing — it did both, refused or not.
+     */
+    @Test
+    void aRefusedStackCancelsNothingAndCuresNothing() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_refused", 1).overflow(List.of(), true)
+                .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.of(STUNNED)))
+                .component(new EffectComponents.RemoveOtherEffects(
+                        GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
+                .build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        assertEquals(List.of(STUNNED.name()), body.cancelled, "the stack that landed cancelled");
+        body.cancelled.clear();
+        body.effects.apply(EffectSpec.of(EffectDef.builder("es:poison").lasting(10f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build()), 0);
+
+        assertTrue(body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0) < 0, "refused at the limit");
+        assertEquals(List.of(), body.cancelled, "and cancelled nothing");
+        assertTrue(body.effects.list().stream().anyMatch(e -> e.def().id().equals("es:poison")), "nor cured anything");
+    }
+
+    /**
+     * Remove Other Effects never takes off its own effect — a stance that replaces other stances leaves the stack it
+     * landed on alone (Unreal ignores the handles of its own definition, {@code RemoveOtherGameplayEffectComponent.cpp:25-48}).
+     */
+    @Test
+    void removeOtherEffectsSparesItsOwnEffect() {
+        Body body = new Body();
+        GameplayTagQuery stances = GameplayTagQuery.parse("any(" + MARKED.name() + ")");
+        EffectDef guard = EffectDef.builder("es:stance_guard").infinite()
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED)))
+                .component(new EffectComponents.RemoveOtherEffects(stances)).build();
+        EffectDef rush = EffectDef.builder("es:stance_rush").infinite()
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(MARKED)))
+                .component(new EffectComponents.RemoveOtherEffects(stances)).build();
+
+        body.effects.apply(EffectSpec.of(guard), 0);
+        body.effects.apply(EffectSpec.of(guard), 0);
+        assertEquals(1, body.effects.list().size());
+        assertEquals(2, body.effects.list().getFirst().stacks(), "stacked, not taken off and put on afresh");
+
+        body.effects.apply(EffectSpec.of(rush), 0);
+        assertEquals(List.of("es:stance_rush"), body.effects.list().stream().map(e -> e.def().id()).toList(),
+                "another stance takes it off");
+    }
+
+    // ---- what may happen while a stack lands ----------------------------------------------------------
+
+    /**
+     * ⚠️ A stack that lands is an application that landed, even when what hears its new count takes the effect off —
+     * "consumed at two stacks": it is told and brings what it brings, as a first application taken off as it lands is,
+     * and as Unreal's is (its container hands back the effect the removal is pending on, and its OnApplied and
+     * applied follow, {@code AbilitySystemComponent.cpp:1165-1170}).
+     */
+    @Test
+    void aStackTakenOffAsItLandsStillLanded() {
+        Body body = new Body();
+        body.library.put("es:jolt", EffectDef.instant("es:jolt",
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        EffectDef sunder = sunder("es:sunder_consumed", 0)
+                .component(new EffectComponents.AdditionalEffects(List.of("es:jolt"), List.of())).build();
+        List<String> told = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void applied(EffectSpec spec, int handle) {
+                if (spec.def() == sunder) {
+                    told.add("applied " + spec.stacks());
+                }
+            }
+        });
+        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        body.effects.byHandle(handle).events().onStackChanged.add(change -> {
+            if (change.newStackCount() >= 2) {
+                body.effects.remove(change.activeHandle());
+            }
+        });
+
+        assertEquals(handle, body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0), "it landed");
+        assertTrue(body.effects.list().isEmpty(), "and was consumed");
+        assertEquals(List.of("applied 1", "applied 2"), told);
+        assertEquals(18f, body.health(), EPS, "both applications' jolts");
+        assertEquals(0f, body.armour(), EPS, "nothing left under the gone handle");
+    }
+
+    /**
+     * ⚠️⚠️ Taken off by what hears its modifiers move, mid-reinstall — a Wait Attribute Change that removes the effect —
+     * it comes off once the stack is whole, and nothing is left installed under its handle. The removal used to be done
+     * at once, and the reinstall went on regardless: an armour bonus for good.
+     */
+    @Test
+    void aStackTakenOffByWhatHearsItsModifiersLeavesNothingBehind() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_watched", 0).build();
+        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        assertEquals(2f, body.armour(), EPS);
+        body.attributes.addListener((owner, def, before, after) -> {
+            if (def.id().equals(AttributeSets.ARMOR) && after == 0f) {
+                body.effects.remove(handle);   // heard as the stack's modifiers come off to go back on
+            }
+        });
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        assertTrue(body.effects.list().isEmpty());
+        assertEquals(0f, body.armour(), EPS, "no modifier under the gone handle");
+    }
+
+    /**
+     * ⚠️⚠️ A swap that a tag starts — the stack's new tag triggers an ability that applies the effect again, granting
+     * another — sees what is held then, and every tag ends held by what grants it. Swapped by the list, the nested one
+     * took off a tag the outer had not put on yet, and the outer then put it on: held by nobody, for good.
+     */
+    @Test
+    // a swap that does not re-read what it should hold goes round for ever — failed, not hung
+    @org.junit.jupiter.api.Timeout(value = 10,
+            threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    void aSwapStartedByATagItGrantsLeavesEveryTagWithItsHolder() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_nested", 0).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)), 0);
+        // on the first of the two new tags, whichever goes on first — so the other is still to go on when it runs
+        boolean[] once = {false};
+        body.onTagAdded = tag -> {
+            if ((tag == MARKED || tag == BRANDED) && !once[0]) {
+                once[0] = true;
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                        .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)), 0);
+            }
+        };
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED, BRANDED)), 0);
+
+        ActiveEffect effect = body.effects.list().getFirst();
+        assertEquals(3, effect.stacks());
+        assertTrue(effect.spec().dynamicGrantedTags().hasTagExact(POISONED), "the last application is what it is made of");
+        assertEquals(1, body.tagCount(POISONED), "held by it");
+        assertEquals(0, body.tagCount(MARKED), "let go of");
+        assertEquals(0, body.tagCount(BRANDED), "never left held by nobody");
+        assertTrue(body.effects.remove(effect.handle()));
+        assertEquals(0, body.tagCount(POISONED), "and what it held comes off with it");
+    }
+
+    /**
+     * ⚠️ A removal asked for while the stack swaps its tags — a cure that a new tag starts — waits until the swap is
+     * done: taken off half-swapped, it let go of tags it had not put on yet, and then put them on for good.
+     */
+    @Test
+    void aCureThatTheStacksNewTagStartsWaitsForTheSwap() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_cured", 0).build();
+        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(POISONED)), 0);
+        body.onTagAdded = tag -> {
+            if (tag == MARKED) {
+                body.effects.remove(handle);
+            }
+        };
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicGrantedTags(GameplayTagContainer.of(MARKED, BRANDED)), 0);
+        assertTrue(body.effects.list().isEmpty());
+        for (GameplayTag tag : List.of(POISONED, MARKED, BRANDED)) {
+            assertEquals(0, body.tagCount(tag), tag.name());
+        }
+    }
+
+    /**
+     * ⚠️⚠️ "Consume it at two stacks and start again": an application while the effect is on its way off is an effect of
+     * its own, as Unreal's is — its iterator passes over one pending removal
+     * ({@code ActiveGameplayEffectIterator.h:125-129}). It landed on the one about to go, went with it, and — with no
+     * limit — heard its own count again, for ever.
+     */
+    @Test
+    // a stack that lands on the one going off hears its count again — failed, not hung, if that comes back
+    @org.junit.jupiter.api.Timeout(value = 10,
+            threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    void anApplicationWhileTheEffectComesOffIsAnEffectOfItsOwn() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_restart", 0).build();
+        int first = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        body.effects.byHandle(first).events().onStackChanged.add(change -> {
+            if (change.newStackCount() >= 2) {
+                body.effects.remove(change.activeHandle());
+                body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+            }
+        });
+
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+
+        assertEquals(1, body.effects.list().size(), "the consumed one went, and a fresh one is on");
+        ActiveEffect fresh = body.effects.list().getFirst();
+        assertTrue(fresh.handle() != first);
+        assertEquals(1, fresh.stacks());
+        assertEquals(1f, body.armour(), EPS, "worth its one stack, and nothing of the one that went");
+    }
+
+    /** Nor does an immunity on its way off turn anything away — a ward its own tag ends lets in what comes after. */
+    @Test
+    void anImmunityOnItsWayOffShieldsNothing() {
+        Body body = new Body();
+        EffectDef ward = EffectDef.builder("es:ward").lasting(10f)
+                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(" + POISONED.name() + ")")))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MARKED))).build();
+        EffectDef poison = EffectDef.builder("es:poison").lasting(10f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(POISONED))).build();
+        // the ward's own tag ends it, and a poison comes in the same moment
+        body.onTagAdded = tag -> {
+            if (tag == MARKED) {
+                body.effects.list().stream().filter(effect -> effect.def() == ward).findFirst()
+                        .ifPresent(effect -> body.effects.remove(effect.handle()));
+                body.effects.apply(EffectSpec.of(poison), 0);
+            }
+        };
+
+        body.effects.apply(EffectSpec.of(ward), 0);
+
+        assertEquals(List.of("es:poison"), body.effects.list().stream().map(effect -> effect.def().id()).toList());
+    }
+
+    /**
+     * ⚠️ Every reinstall of the modifiers is one nothing takes the effect off part-way through — here a stack running
+     * out on its own (Remove Single Stack): a listener that ends the effect on the dip ends it once the stack is
+     * reinstalled, and leaves nothing installed under its handle.
+     */
+    @Test
+    void anEffectTakenOffAsAStackRunsOutLeavesNothingBehind() {
+        Body body = new Body();
+        EffectDef sunder = sunder("es:sunder_fading", 0)
+                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION).build();
+        int handle = body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 2f), 0);
+        assertEquals(4f, body.armour(), EPS);
+        body.attributes.addListener((owner, def, before, after) -> {
+            if (def.id().equals(AttributeSets.ARMOR) && after == 0f) {
+                body.effects.remove(handle);   // heard as the stack's modifiers come off to go back on
+            }
+        });
+
+        body.effects.tick(10.1f);   // it lasts ten seconds: one stack runs out
+
+        assertTrue(body.effects.list().isEmpty());
+        assertEquals(0f, body.armour(), EPS, "no modifier under the gone handle");
+    }
+
+    /**
+     * A client's predicted stack keeps the authority's spec (the deviation in land), and is told what landed as
+     * Unreal's swapped spec would say it: a Wait Effect Applied filtered on the heavy hit hears the heavy hit.
+     */
+    @Test
+    void aPredictedStackKeepsItsSpecAndIsToldWhatLanded() {
+        Body body = new Body();
+        GameplayTag heavy = GameplayTag.of("attack.heavy");
+        EffectDef sunder = sunder("es:sunder_predicted_spec", 0).build();
+        body.effects.apply(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f), 0);
+        EffectSpec held = body.effects.list().getFirst().spec();
+        List<EffectSpec> told = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void applied(EffectSpec spec, int handle) {
+                told.add(spec);
+            }
+        });
+
+        body.effects.applyPredicted(EffectSpec.of(sunder).setByCaller(AMOUNT, 1f)
+                .addDynamicAssetTags(GameplayTagContainer.of(heavy)), 0, new ActiveEffects.PredictionSink() {
+                    @Override
+                    public void added(ActiveEffect effect) {
+                    }
+
+                    @Override
+                    public void stacked(ActiveEffect effect, int stacks) {
+                    }
+                });
+
+        assertTrue(body.effects.list().getFirst().spec() == held, "the prediction swapped nothing");
+        assertEquals(1, told.size());
+        assertTrue(told.getFirst().allAssetTags().hasTagExact(heavy), "but was told of the heavy hit");
+        assertEquals(2, told.getFirst().stacks(), "at the count it made");
+    }
+
     // ---- components -------------------------------------------------------------------------
 
     @Test
