@@ -150,6 +150,11 @@ public class AresWitherQueenScenario implements UIScenario {
     private static final String ARROWS = "es.ares.arrows";
     private static final String ARROW_COUNTER = "es.ares.arrow_counter";
     private static final String SKELETON = "es.ares.skeleton";
+    /** The server's game time when the skeleton was put down, and how many ticks its four arrows took. */
+    private static final String ARROWS_FROM = "es.ares.arrows_from";
+    private static final String ARROWS_TOOK = "es.ares.arrows_took";
+    /** A minute of the server's: three times what four arrows take, misses and all. */
+    private static final long ARROW_TICKS = 1200;
     private static final String HEALTH_BEFORE = "es.ares.health_before";
     private static final String COLD_CLIP = "es.ares.cold_clip";
     private static final String READ_BEFORE = "es.ares.read_before";
@@ -2374,10 +2379,15 @@ public class AresWitherQueenScenario implements UIScenario {
                 skeleton.setTarget(player);
                 sc.put(SKELETON, skeleton.getId());
                 sc.put(HEALTH_BEFORE, player.getHealth());
+                sc.put(ARROWS_FROM, sc.level().getGameTime());
             });
             g.step("keep the block up", ctx -> ClientKeys.hold(BLOCK, 1f));
             // watched from her client, which traces what it holds meanwhile — the arrows each say what the server's did
-            watch(g, "four of its arrows have reached her", ctx -> ctx.<List<String>>get(ARROWS).size() >= 4, 40_000);
+            // ⚠️ Given the server's ticks, not seconds: the skeleton draws and shoots on its own ticks, and some
+            // miss — four took 16 to 19 s in the sweeps around it, and once, under three shards at once, not in
+            // 40 (2026-10-05). The seconds are only there for a server that has stopped
+            watch(g, "four of its arrows have reached her", ctx -> ctx.<List<String>>get(ARROWS).size() >= 4
+                    || serverTicksSince(ctx, ARROWS_FROM) > ARROW_TICKS, 120_000);
             g.server("take the skeleton away, and stop counting", sc -> {
                 var skeleton = sc.level().getEntity(sc.<Integer>get(SKELETON));
                 if (skeleton != null) {
@@ -2385,12 +2395,13 @@ public class AresWitherQueenScenario implements UIScenario {
                 }
                 NeoForge.EVENT_BUS.unregister(sc.<Object>get(ARROW_COUNTER));
                 sc.put(HEALTH_AFTER, sc.player().getHealth());
+                sc.put(ARROWS_TOOK, sc.level().getGameTime() - sc.<Long>get(ARROWS_FROM));
             });
             g.check("every arrow that reached her was refused, and her health is untouched", ctx -> {
                 List<String> arrows = ctx.get(ARROWS);
                 float before = ctx.get(HEALTH_BEFORE);
                 float after = ctx.get(HEALTH_AFTER);
-                ctx.log("arrows " + arrows + ", health " + before + " → " + after);
+                ctx.log("arrows " + arrows + " in " + ctx.get(ARROWS_TOOK) + " ticks, health " + before + " → " + after);
                 return arrows.size() >= 4 && arrows.stream().allMatch(arrow -> arrow.startsWith("refused"))
                         && Math.abs(before - after) < 1e-3f;
             });
@@ -3150,6 +3161,13 @@ public class AresWitherQueenScenario implements UIScenario {
         var server = ctx.mc().getSingleplayerServer();
         var player = ctx.mc().player;
         return server == null || player == null ? null : server.getPlayerList().getPlayer(player.getUUID());
+    }
+
+    /** How many ticks her server level has run since the game time a server step put under {@code key}. */
+    private static long serverTicksSince(TestContext ctx, String key) {
+        Entity player = serverPlayer(ctx);
+        Long from = ctx.get(key);
+        return player == null || from == null ? 0L : player.level().getGameTime() - from;
     }
 
     private static boolean hasTag(TestContext ctx, String tag) {
