@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -1744,13 +1745,15 @@ public class AresWitherQueenScenario implements UIScenario {
                     // ⚠️ In sixtieths of a second: a slow frame moves the skulls further for no jump at all (0.072 in
                     // one stalled frame, five scenarios run in one client, 2026-10-02), and a jump is a jump in any
                     // frame. The frame is the client's own, not the gap between two polls
-                    float frame = Math.max(ctx.mc().getTimer().getRealtimeDeltaTicks() / 20f, 1f / 60f);
+                    // ⚠️⚠️ and it is the one the pose was advanced by — ESFrameDriver's, timed at RenderFrameEvent.Pre.
+                    // DeltaTracker's realtime delta is timed at the top of runTick, before the client ticks that run
+                    // ahead of the frame, so a frame that ran a tick after one that ran none moved the skulls a tick's
+                    // work further than it said. Alone a tick is quick; under parallel clients it is not — 0.067 a
+                    // sixtieth under four, 0.075 under two, on a swing that runs at 0.043 alone (2026-10-03 to -05)
+                    float frame = Math.max(ESFrameDriver.frameSeconds(), 1f / 60f);
                     float moved = Math.max(dist(now, before, 0), dist(now, before, 3));
-                    // ⚠️⚠️ Over two frames, as parrySeam measures: the pose is advanced by the animation's own step and
-                    // the frame read off the client's clock, and under four parallel clients the two disagree by a
-                    // frame's fraction — 0.067 a sixtieth on a smooth swing that runs at 0.042 alone (2026-10-03 and
-                    // -04, the only red in two sweeps). A real jump still shows: the 0.1 out and back this guards is
-                    // 0.1 over both frames, and a 0.1 step beside an ordinary frame is 0.07
+                    // over two frames, as parrySeam measures. A real jump still shows: the 0.1 out and back this guards
+                    // is 0.1 over both frames, and a 0.1 step beside an ordinary frame is 0.07
                     float[] last = ctx.get(SKULL_LAST);
                     if (last.length == 2) {
                         float jump = (last[0] + moved) / ((last[1] + frame) * 60f);
