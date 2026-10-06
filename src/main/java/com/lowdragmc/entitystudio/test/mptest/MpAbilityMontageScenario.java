@@ -168,7 +168,8 @@ public class MpAbilityMontageScenario implements MPScenario {
     @Nullable
     private static AbilitySpec strike(AbilitySystemComponent system) {
         for (AbilitySpec spec : system.abilities()) {
-            if (spec.def().id().contains("StrikeAbility")) {
+            // ⚠️ case aside: a library names an asset by its file, which it writes in lower case
+            if (spec.def().id().toLowerCase(java.util.Locale.ROOT).contains("strikeability")) {
                 return spec;
             }
         }
