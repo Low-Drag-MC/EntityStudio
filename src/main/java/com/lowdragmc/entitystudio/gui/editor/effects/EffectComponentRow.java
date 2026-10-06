@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
+import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
@@ -10,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
@@ -76,10 +78,14 @@ public class EffectComponentRow {
     /** Removal query: meeting it removes the effect for good. */
     public String removalQuery = "";
     public float chance = 1f;
-    /** The effects an Additional Effects component brings on application, each picked from the library. */
-    public final List<String> onApplication = new ArrayList<>();
-    /** And on removal. */
-    public final List<String> onRemoval = new ArrayList<>();
+    /** Whether what an Additional Effects component brings on application is made from that application. */
+    public boolean copyDataFromOriginalSpec;
+    /** The effects it brings on application, each picked from the library, with its condition and removal policy. */
+    public final List<EffectExecutionRow.ConditionalRow> onApplication = new ArrayList<>();
+    /** And as it comes off, however it ends; by running out; taken off early. */
+    public final List<String> onCompleteAlways = new ArrayList<>();
+    public final List<String> onCompleteNormal = new ArrayList<>();
+    public final List<String> onCompletePrematurely = new ArrayList<>();
     public String text = "";
     public String description = "";
     public String icon = "";
@@ -146,8 +152,13 @@ public class EffectComponentRow {
             case EffectComponents.RemoveOtherEffects c -> row.query = queryText(c.query());
             case EffectComponents.ChanceToApply c -> row.chance = c.chance();
             case EffectComponents.AdditionalEffects c -> {
-                row.onApplication.addAll(c.onApplication());
-                row.onRemoval.addAll(c.onRemoval());
+                row.copyDataFromOriginalSpec = c.onApplicationCopyDataFromOriginalSpec();
+                for (ConditionalEffect conditional : c.onApplication()) {
+                    row.onApplication.add(new EffectExecutionRow.ConditionalRow(conditional));
+                }
+                row.onCompleteAlways.addAll(c.onCompleteAlways());
+                row.onCompleteNormal.addAll(c.onCompleteNormal());
+                row.onCompletePrematurely.addAll(c.onCompletePrematurely());
             }
             case EffectComponents.GrantAbilities c -> {
                 for (EffectComponents.GrantAbilities.AbilityGrant grant : c.abilities()) {
@@ -205,7 +216,11 @@ public class EffectComponentRow {
                     new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse(query));
             case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance);
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
-                    EffectRefList.filled(onApplication), EffectRefList.filled(onRemoval));
+                    copyDataFromOriginalSpec,
+                    onApplication.stream().map(EffectExecutionRow.ConditionalRow::toConditional)
+                            .filter(conditional -> !conditional.isEmpty()).toList(),
+                    EffectRefList.filled(onCompleteAlways), EffectRefList.filled(onCompleteNormal),
+                    EffectRefList.filled(onCompletePrematurely));
             case EffectComponents.GrantAbilities.KIND ->
                     new EffectComponents.GrantAbilities(grants.stream().map(GrantRow::toGrant).toList());
             case EffectComponents.UIData.KIND ->
@@ -293,13 +308,7 @@ public class EffectComponentRow {
                         get.get().chance = value.floatValue();
                         set.accept(get.get());
                     }, 1f, true).setRange(0f, 1f).setTips("es.effect.chance.tips"));
-            case EffectComponents.AdditionalEffects.KIND -> {
-                rows.addConfigurator(EffectRefList.of("es.effect.component_refs", "es.effect.component_refs.tips",
-                        () -> get.get().onApplication, () -> set.accept(get.get()), "es_effect_additional_add"));
-                rows.addConfigurator(EffectRefList.of("es.effect.component_refs_removal",
-                        "es.effect.component_refs_removal.tips",
-                        () -> get.get().onRemoval, () -> set.accept(get.get()), "es_effect_additional_removal_add"));
-            }
+            case EffectComponents.AdditionalEffects.KIND -> additionalEffects(rows, get, set);
             case EffectComponents.GrantAbilities.KIND -> rows.addConfigurator(grantList(get, set));
             case EffectComponents.UIData.KIND -> {
                 text(rows, "es.effect.component_text", "es.effect.component_text.tips", get, set,
@@ -321,6 +330,46 @@ public class EffectComponentRow {
             }
             default -> { }   // a kind this build has not got: nothing it could read is known
         }
+    }
+
+    /**
+     * An Additional Effects component, as Unreal 5.8's details panel lays it out
+     * ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}): on application, whether what it brings is made from
+     * the application and the list — a row each, as an execution's conditional effects are, with the removal policy;
+     * on completion, the three lists.
+     */
+    private static void additionalEffects(ConfiguratorGroup rows, Supplier<EffectComponentRow> get,
+                                          Consumer<EffectComponentRow> set) {
+        rows.addConfigurator(new BooleanConfigurator("es.effect.additional_copy_data",
+                () -> get.get().copyDataFromOriginalSpec,
+                value -> {
+                    get.get().copyDataFromOriginalSpec = value;
+                    set.accept(get.get());
+                }, false, true).setTips("es.effect.additional_copy_data.tips"));
+        ArrayConfiguratorGroup<EffectExecutionRow.ConditionalRow> onApplication = new ArrayConfiguratorGroup<>(
+                "es.effect.additional_on_application", false, () -> get.get().onApplication,
+                (row, update) -> EffectExecutionRow.conditionalRow(row, update, true), true);
+        onApplication.setAddDefault(EffectExecutionRow.ConditionalRow::new);
+        onApplication.setCanAdd(true);
+        onApplication.setCanRemove(true);
+        // ⚠️ Written back on every change, or a row added, removed or reordered is lost at save
+        onApplication.setOnUpdate(list -> {
+            get.get().onApplication.clear();
+            get.get().onApplication.addAll(list);
+            set.accept(get.get());
+        });
+        onApplication.setTips("es.effect.additional_on_application.tips");
+        onApplication.addButton.setId("es_effect_additional_add");
+        rows.addConfigurator(onApplication);
+        rows.addConfigurator(EffectRefList.of("es.effect.additional_on_complete_always",
+                "es.effect.additional_on_complete_always.tips", () -> get.get().onCompleteAlways,
+                () -> set.accept(get.get()), "es_effect_additional_always_add"));
+        rows.addConfigurator(EffectRefList.of("es.effect.additional_on_complete_normal",
+                "es.effect.additional_on_complete_normal.tips", () -> get.get().onCompleteNormal,
+                () -> set.accept(get.get()), "es_effect_additional_normal_add"));
+        rows.addConfigurator(EffectRefList.of("es.effect.additional_on_complete_prematurely",
+                "es.effect.additional_on_complete_prematurely.tips", () -> get.get().onCompletePrematurely,
+                () -> set.accept(get.get()), "es_effect_additional_prematurely_add"));
     }
 
     /**

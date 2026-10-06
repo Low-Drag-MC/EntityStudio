@@ -10,10 +10,8 @@ import java.util.function.Supplier;
 /**
  * <b>A list of effects, each picked from the library</b> — an effect's overflow effects (Unreal's
  * {@code OverflowEffects}, a {@code TArray<TSubclassOf<UGameplayEffect>>}, each entry a class picker), and the ones an
- * Additional Effects component brings on application and on removal. ⚠️ Those two are plain lists here, where Unreal
- * 5.8's are richer — on application a {@code FConditionalGameplayEffect} each, with its own required source tags, and
- * on removal three lists by how the effect ended ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}): the
- * runtime's record has not got them yet (doc 33 §32, the third batch).
+ * Additional Effects component brings as it comes off, by how it ended ({@code AdditionalEffectsGameplayEffectComponent.h:55-64}).
+ * What it brings on application is a list of conditional effects, drawn as an execution's are.
  *
  * <p>⚠️ They were one text box of {@code ;}-separated references, which an author had to spell right with nothing to
  * pick from and nothing to say when they had not — the same defect doc 33 §24.1 took out of every other reference row.

@@ -255,18 +255,40 @@ public final class EffectCodec {
             each.put("scoped", scoped);
         }
         if (!execution.conditionalEffects().isEmpty()) {
-            ListTag conditional = new ListTag();
-            for (ConditionalEffect effect : execution.conditionalEffects()) {
-                CompoundTag row = new CompoundTag();
-                row.putString("effect", effect.effect());
-                if (!effect.requiredSourceTags().isEmpty()) {
-                    row.put("requiredSourceTags", writeTags(effect.requiredSourceTags()));
-                }
-                conditional.add(row);
-            }
-            each.put("conditional", conditional);
+            each.put("conditional", writeConditionals(execution.conditionalEffects()));
         }
         return each;
+    }
+
+    /** Conditional effects, an execution's or an Additional Effects component's — the removal policy only when set. */
+    private static ListTag writeConditionals(List<ConditionalEffect> effects) {
+        ListTag list = new ListTag();
+        for (ConditionalEffect effect : effects) {
+            CompoundTag row = new CompoundTag();
+            row.putString("effect", effect.effect());
+            if (!effect.requiredSourceTags().isEmpty()) {
+                row.put("requiredSourceTags", writeTags(effect.requiredSourceTags()));
+            }
+            if (effect.removedWithItsApplier()) {
+                // by name, as every enum in an asset is
+                row.putString("removalPolicy", effect.removalPolicy().name());
+                row.putInt("stackCountToRemove", effect.stackCountToRemove());
+            }
+            list.add(row);
+        }
+        return list;
+    }
+
+    private static List<ConditionalEffect> readConditionals(CompoundTag tag, String key) {
+        List<ConditionalEffect> conditional = new ArrayList<>();
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag row = list.getCompound(i);
+            conditional.add(new ConditionalEffect(row.getString("effect"), readTags(row, "requiredSourceTags"),
+                    conditionalRemovalPolicy(row.getString("removalPolicy")),
+                    row.contains("stackCountToRemove") ? row.getInt("stackCountToRemove") : -1));
+        }
+        return conditional;
     }
 
     private static ExecutionDef readExecution(CompoundTag each) {
@@ -280,15 +302,8 @@ public final class EffectCodec {
                     row.contains("op") ? ModOp.byName(row.getString("op")) : ModOp.ADD_BASE,
                     readMagnitude(row.getCompound("magnitude"))));
         }
-        List<ConditionalEffect> conditional = new ArrayList<>();
-        ListTag conditionalTag = each.getList("conditional", Tag.TAG_COMPOUND);
-        for (int i = 0; i < conditionalTag.size(); i++) {
-            CompoundTag row = conditionalTag.getCompound(i);
-            conditional.add(new ConditionalEffect(row.getString("effect"),
-                    readTags(row, "requiredSourceTags")));
-        }
         return new ExecutionDef(each.getString("calculation"), readTags(each, "passedInTags"),
-                scoped, conditional);
+                scoped, readConditionals(each, "conditional"));
     }
 
     // ---- a magnitude ------------------------------------------------------------------------
@@ -392,8 +407,13 @@ public final class EffectCodec {
                     tag.putString("query", c.query() == null ? "" : c.query().toString());
             case EffectComponents.ChanceToApply c -> tag.putFloat("chance", c.chance());
             case EffectComponents.AdditionalEffects c -> {
-                tag.put("onApplication", strings(c.onApplication()));
-                tag.put("onRemoval", strings(c.onRemoval()));
+                if (c.onApplicationCopyDataFromOriginalSpec()) {
+                    tag.putBoolean("copyDataFromOriginalSpec", true);
+                }
+                tag.put("onApplication", writeConditionals(c.onApplication()));
+                tag.put("onCompleteAlways", strings(c.onCompleteAlways()));
+                tag.put("onCompleteNormal", strings(c.onCompleteNormal()));
+                tag.put("onCompletePrematurely", strings(c.onCompletePrematurely()));
             }
             case EffectComponents.GrantAbilities c -> {
                 ListTag grants = new ListTag();
@@ -449,7 +469,9 @@ public final class EffectCodec {
             case EffectComponents.ChanceToApply.KIND ->
                     new EffectComponents.ChanceToApply(tag.getFloat("chance"));
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
-                    readStrings(tag, "onApplication"), readStrings(tag, "onRemoval"));
+                    tag.getBoolean("copyDataFromOriginalSpec"), readConditionals(tag, "onApplication"),
+                    readStrings(tag, "onCompleteAlways"), readStrings(tag, "onCompleteNormal"),
+                    readStrings(tag, "onCompletePrematurely"));
             case EffectComponents.GrantAbilities.KIND -> {
                 List<EffectComponents.GrantAbilities.AbilityGrant> grants = new ArrayList<>();
                 ListTag list = tag.getList("abilities", Tag.TAG_COMPOUND);
@@ -484,6 +506,16 @@ public final class EffectCodec {
             }
         }
         return EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
+    }
+
+    /** A conditional effect's removal policy by its name; one this build does not know is Unreal's default. */
+    private static ConditionalEffect.RemovalPolicy conditionalRemovalPolicy(String name) {
+        for (ConditionalEffect.RemovalPolicy policy : ConditionalEffect.RemovalPolicy.values()) {
+            if (policy.name().equals(name)) {
+                return policy;
+            }
+        }
+        return ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME;
     }
 
     // ---- small shared forms -----------------------------------------------------------------

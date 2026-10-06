@@ -438,13 +438,18 @@ public final class ActiveEffects {
      * {@code UGameplayEffect::OnApplied} ({@code AbilitySystemComponent.cpp:1165}): for an instant one, a lasting one
      * and a stack alike, and <b>never for one that was refused</b> — a denied sixth hit cancels nobody's ability and
      * cures nothing. Additional Effects' on-application list is this moment's too
-     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:24}), each made afresh (see {@link #applyByRef}).
+     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:24-67}): each whose required source tags the applier holds,
+     * made afresh from the application's context and level, or from the application itself when the component says so
+     * (see {@link #applyByRef}).
      */
     private void onApplied(EffectSpec spec) {
         for (EffectComponent component : spec.def().components()) {
             if (component instanceof EffectComponents.AdditionalEffects additional) {
-                for (String ref : additional.onApplication()) {
-                    applyByRef(ref, spec, false);
+                GameplayTagContainer applier = additional.onApplication().isEmpty() ? null : applierTags(spec);
+                for (ConditionalEffect conditional : additional.onApplication()) {
+                    if (conditional.canApply(applier)) {
+                        applyByRef(conditional.effect(), spec, additional.onApplicationCopyDataFromOriginalSpec());
+                    }
                 }
             } else {
                 component.onApplied(target, spec);
@@ -843,14 +848,45 @@ public final class ActiveEffects {
     }
 
     /**
-     * The effects a removal brings along, each linked to the effect that came off (Unreal's
-     * {@code InitializeFromLinkedSpec}, {@code AdditionalEffectsGameplayEffectComponent.cpp:111}) — so what a poison
-     * leaves behind reads its Set By Caller numbers. What an application brings is {@link #onApplied}'s.
+     * What a removal brings along — Unreal's {@code OnActiveGameplayEffectRemoved}
+     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:74-123}): first what comes on, by how it ended
+     * ({@link EffectComponents.AdditionalEffects#onComplete}), each linked to the effect that came off (Unreal's
+     * {@code InitializeFromLinkedSpec}, {@code :107-108}) so what a poison leaves behind reads its Set By Caller numbers;
+     * then what its applications brought that goes with it.
+     *
+     * <p>⚠️ As Unreal's, "what goes with it" is every effect of that definition on this body, whoever applied it — a
+     * query by definition ({@code :112-122}), not a list of what this one put on. What an application brings is
+     * {@link #onApplied}'s.
      */
-    private void applyOnRemoval(EffectSpec spec) {
+    private void applyOnRemoval(EffectSpec spec, boolean premature) {
         for (var additional : EffectComponents.of(spec.def(), EffectComponents.AdditionalEffects.class)) {
-            for (String ref : additional.onRemoval()) {
+            for (String ref : additional.onComplete(premature)) {
                 applyByRef(ref, spec, true);
+            }
+            for (ConditionalEffect conditional : additional.onApplication()) {
+                if (conditional.removedWithItsApplier() && !conditional.isEmpty()) {
+                    removeDefinition(conditional.effect(), spec, conditional.stackCountToRemove());
+                }
+            }
+        }
+    }
+
+    /**
+     * Takes {@code stacks} off every awake-or-asleep effect on this body that {@code ref} names — Unreal's
+     * {@code RemoveActiveEffects} with a query by definition ({@code GameplayEffect.cpp:5695-5712}), newest first.
+     */
+    private void removeDefinition(String ref, EffectSpec from, int stacks) {
+        EffectDef def = definitionOf(ref, from);
+        if (def == null) {
+            return;
+        }
+        for (int i = active.size() - 1; i >= 0; i--) {
+            if (i >= active.size()) {
+                continue;   // what an earlier removal set off took more than one with it
+            }
+            ActiveEffect effect = active.get(i);
+            if (!effect.comingOff() && !effect.isRemoved() && effect.def().id().equals(def.id())) {
+                removeStacks(effect, stacks);
             }
         }
     }
@@ -890,14 +926,8 @@ public final class ActiveEffects {
      */
     @Nullable
     private EffectSpec resolve(String ref, EffectSpec from) {
-        EffectDef def = from.library() == null ? null : from.library().apply(ref);
-        if (def == null && resolver != null) {
-            def = resolver.apply(ref);
-        }
+        EffectDef def = definitionOf(ref, from);
         if (def == null) {
-            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-ref-" + ref,
-                    "[es] the effect '%s' names '%s', which is not an effect in the library",
-                    from.def().id(), ref);
             return null;
         }
         // ⚠️ The LIVE source, not the origin's snapshot: Unreal makes a conditional effect's spec
@@ -914,6 +944,21 @@ public final class ActiveEffects {
             derived.captureSourceTags(from.capturedSourceTags());
         }
         return derived;
+    }
+
+    /** The effect {@code ref} names, looked up as {@link #resolve} says — or null, said once. */
+    @Nullable
+    private EffectDef definitionOf(String ref, EffectSpec from) {
+        EffectDef def = from.library() == null ? null : from.library().apply(ref);
+        if (def == null && resolver != null) {
+            def = resolver.apply(ref);
+        }
+        if (def == null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("effect-ref-" + ref,
+                    "[es] the effect '%s' names '%s', which is not an effect in the library",
+                    from.def().id(), ref);
+        }
+        return def;
     }
 
     @Nullable
@@ -1146,6 +1191,37 @@ public final class ActiveEffects {
     }
 
     /**
+     * Takes {@code stacks} stacks off the effect with this handle — the whole effect when that is all it has or more, or
+     * when {@code stacks} is 0 or less: Unreal's {@code RemoveActiveGameplayEffect(Handle, StacksToRemove)}
+     * ({@code GameplayEffect.cpp:4851-4858}).
+     *
+     * @return true when the whole effect came off; a count only taken down is no removal, as Unreal's is not
+     */
+    public boolean remove(int handle, int stacks) {
+        ActiveEffect effect = byHandle(handle);
+        return effect != null && removeStacks(effect, stacks);
+    }
+
+    /**
+     * ⚠️ A count taken down is not a removal: nothing a removal sets off — what comes on as it comes off, "removed" — is
+     * set off, only what a changed count does (Unreal's {@code OnStackCountChange}, {@code GameplayEffect.cpp:3572-3591}):
+     * its modifiers worth the new count, and the count's listeners told.
+     */
+    private boolean removeStacks(ActiveEffect effect, int stacks) {
+        if (effect.isRemoved()) {
+            return false;
+        }
+        if (stacks > 0 && effect.stacks() > stacks) {
+            int before = effect.stacks();
+            effect.setStacks(before - stacks);
+            reinstallModifiers(effect);
+            tellStacks(effect, before);
+            return false;
+        }
+        return remove(effect, true, false);
+    }
+
+    /**
      * Takes {@code effect} off: its modifiers, what its components hold, and then tells whoever listens — Unreal's
      * {@code InternalOnActiveGameplayEffectRemoved} ({@code GameplayEffect.cpp:4920-4947}): the tags and the
      * modifiers are gone by the time {@code OnEffectRemoved} and then {@code OnAnyGameplayEffectRemovedDelegate} are
@@ -1180,7 +1256,7 @@ public final class ActiveEffects {
         tellRemoved(effect, EffectRemovalInfo.of(effect, premature, predictionRejected));
         // what a removal brings is the authority's to apply (AdditionalEffectsGameplayEffectComponent.cpp:15)
         if (target.hasAuthority()) {
-            applyOnRemoval(effect.spec());
+            applyOnRemoval(effect.spec(), premature);
         }
         return true;
     }

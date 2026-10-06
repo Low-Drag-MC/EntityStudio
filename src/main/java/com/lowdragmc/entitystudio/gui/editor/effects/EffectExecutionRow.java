@@ -18,6 +18,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 
 import java.util.ArrayList;
@@ -103,10 +105,16 @@ public class EffectExecutionRow {
         }
     }
 
-    /** One effect the row brings along when the calculation says the hit landed. */
+    /**
+     * One effect another brings along — the row brings it when the calculation says the hit landed; an Additional
+     * Effects component, on application, where its removal policy is drawn too.
+     */
     public static class ConditionalRow {
         public String effect = "";
         public final GameplayTagContainer requiredSourceTags = new GameplayTagContainer();
+        public ConditionalEffect.RemovalPolicy removalPolicy =
+                ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME;
+        public int stackCountToRemove = -1;
 
         public ConditionalRow() {
         }
@@ -114,11 +122,14 @@ public class EffectExecutionRow {
         public ConditionalRow(ConditionalEffect from) {
             this.effect = from.effect();
             this.requiredSourceTags.addAll(from.requiredSourceTags());
+            this.removalPolicy = from.removalPolicy();
+            this.stackCountToRemove = from.stackCountToRemove();
         }
 
         public ConditionalEffect toConditional() {
             return new ConditionalEffect(effect,
-                    GameplayTagContainer.of(requiredSourceTags.explicit()).immutable());
+                    GameplayTagContainer.of(requiredSourceTags.explicit()).immutable(), removalPolicy,
+                    stackCountToRemove);
         }
     }
 
@@ -273,6 +284,16 @@ public class EffectExecutionRow {
     }
 
     private static Configurator conditionalRow(Supplier<ConditionalRow> get, Consumer<ConditionalRow> set) {
+        return conditionalRow(get, set, false);
+    }
+
+    /**
+     * One conditional effect's row — with {@code withRemoval}, its removal policy too, and how many stacks come off only
+     * when it comes off at all (Unreal's {@code EditCondition}, {@code GameplayEffect.h:517}). An execution's are drawn
+     * without it: Unreal reads the policy only for an Additional Effects component's ({@code :510-511}).
+     */
+    static Configurator conditionalRow(Supplier<ConditionalRow> get, Consumer<ConditionalRow> set,
+                                       boolean withRemoval) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         // a picker over the library, as every other reference row is (doc 33 §24.1)
         row.addConfigurators(AssetPickers.row("es.effect.conditional_effect", ESAssetKinds.EFFECT,
@@ -284,6 +305,31 @@ public class EffectExecutionRow {
         row.addConfigurators(GameplayTagContainerConfigurator.of("es.effect.conditional_required_source_tags",
                 () -> get.get().requiredSourceTags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.conditional_required_source_tags.tips"));
+        if (withRemoval) {
+            var policy = new ConfiguratorSelectorConfigurator<ConditionalEffect.RemovalPolicy>(
+                    "es.effect.conditional_removal_policy",
+                    () -> get.get().removalPolicy,
+                    chosen -> {
+                        get.get().removalPolicy = chosen == null
+                                ? ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME : chosen;
+                        set.accept(get.get());
+                    }, ConditionalEffect.RemovalPolicy.GRANTED_EFFECT_CONTROLS_OWN_LIFETIME, true,
+                    List.of(ConditionalEffect.RemovalPolicy.values()), EnumAccessor::getEnumDisplayKey,
+                    (chosen, rows) -> {
+                        if (chosen == ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END) {
+                            rows.addConfigurator(new NumberConfigurator("es.effect.conditional_stack_count_to_remove",
+                                    () -> get.get().stackCountToRemove,
+                                    value -> {
+                                        int count = value.intValue();
+                                        get.get().stackCountToRemove = count <= 0 ? -1 : count;
+                                        set.accept(get.get());
+                                    }, -1, true).setRange(-1, Integer.MAX_VALUE)
+                                    .setTips("es.effect.conditional_stack_count_to_remove.tips"));
+                        }
+                    });
+            policy.setTips("es.effect.conditional_removal_policy.tips");
+            row.addConfigurators(policy);
+        }
         return row;
     }
 }

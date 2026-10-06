@@ -91,6 +91,31 @@ class EffectCodecTest {
     }
 
     /**
+     * An Additional Effects component with every field of Unreal 5.8's set survives a save — what it brings on
+     * application with its condition and removal policy, whether that is made from the application, and the three lists
+     * of what it brings as it comes off; and a conditional effect that keeps its own lifetime writes no policy, reading
+     * back as Unreal's default.
+     */
+    @Test
+    void anAdditionalEffectsComponentSurvivesTheRoundTripWithEveryFieldSet() {
+        EffectComponents.AdditionalEffects additional = new EffectComponents.AdditionalEffects(true, List.of(
+                new ConditionalEffect("es:spark",
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer.parse("state.enraged"),
+                        ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 2),
+                new ConditionalEffect("es:glow", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, -1),
+                ConditionalEffect.of("es:smoke")),
+                List.of("es:ash"), List.of("es:ember"), List.of("es:shatter", "es:shards"));
+        EffectDef written = EffectDef.builder("es:freeze").lasting(4f).component(additional).build();
+
+        EffectDef read = EffectCodec.read("es:freeze", EffectCodec.write(written));
+
+        assertEquals(additional, EffectComponents.first(read, EffectComponents.AdditionalEffects.class));
+        net.minecraft.nbt.ListTag rows = EffectCodec.write(written).getList("components", 10).getCompound(0)
+                .getList("onApplication", 10);
+        assertFalse(rows.getCompound(2).contains("removalPolicy"), "a policy left at Unreal's default is not written");
+    }
+
+    /**
      * ⚠️⚠️ An execution row with <b>everything on it</b>, because a codec loses a field quietly.
      * Comparing the whole record is what makes this assert the fields nobody thought about — a
      * scoped modifier's operator, a conditional effect's required tags, the passed-in tags — rather

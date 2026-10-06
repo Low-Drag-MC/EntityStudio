@@ -129,14 +129,14 @@ class EffectDocumentTest {
         assertEquals(5, EffectModifier.class.getRecordComponents().length, "EffectModifier → EffectDocument.Row");
         assertEquals(4, ScopedModifier.class.getRecordComponents().length, "ScopedModifier → EffectExecutionRow.ScopedRow");
         assertEquals(4, ExecutionDef.class.getRecordComponents().length, "ExecutionDef → EffectExecutionRow");
-        assertEquals(2, ConditionalEffect.class.getRecordComponents().length, "ConditionalEffect → ConditionalRow");
+        assertEquals(4, ConditionalEffect.class.getRecordComponents().length, "ConditionalEffect → ConditionalRow");
         assertEquals(4, com.lowdragmc.entitystudio.core.effects.EffectCue.class.getRecordComponents().length,
                 "EffectCue → EffectDocument.CueRow");
         assertEquals(4, EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
                 "AbilityGrant → EffectComponentRow.GrantRow");
         assertEquals(3, EffectComponents.TargetTagRequirements.class.getRecordComponents().length,
                 "TargetTagRequirements → EffectComponentRow");
-        assertEquals(2, EffectComponents.AdditionalEffects.class.getRecordComponents().length,
+        assertEquals(5, EffectComponents.AdditionalEffects.class.getRecordComponents().length,
                 "AdditionalEffects → EffectComponentRow");
         assertEquals(3, EffectComponents.UIData.class.getRecordComponents().length, "UIData → EffectComponentRow");
     }
@@ -463,7 +463,11 @@ class EffectDocumentTest {
                 .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(effect.frost)")))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(effect.regen)")))
                 .component(new EffectComponents.ChanceToApply(0.5f))
-                .component(new EffectComponents.AdditionalEffects(List.of("estest:spark"), List.of("estest:ash")))
+                .component(new EffectComponents.AdditionalEffects(true, List.of(
+                        new ConditionalEffect("estest:spark", GameplayTagContainer.parse("state.enraged"),
+                                ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 2),
+                        ConditionalEffect.of("estest:glow")),
+                        List.of("estest:ash"), List.of("estest:ember"), List.of("estest:shatter")))
                 .component(new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
                         "estest:flame", EffectMagnitude.scalable(1f, linear(1f, 2f, 1f, 2f)), 3,
                         EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END))))

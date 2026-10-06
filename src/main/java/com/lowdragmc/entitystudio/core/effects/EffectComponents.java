@@ -272,23 +272,55 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>More effects, applied with this one</b> — Unreal's
-     * {@code UAdditionalEffectsGameplayEffectComponent}.
+     * <b>More effects, applied with this one and as it comes off</b> — Unreal 5.8's
+     * {@code UAdditionalEffectsGameplayEffectComponent} ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}).
      *
      * <p>How a one-line asset becomes a combo: a fire attack that also applies a burn, and a burn
-     * that is its own asset with its own duration and stacking.
+     * that is its own asset with its own duration and stacking; and the "when the freeze wears off, they are slowed for a
+     * second, but a freeze broken early shatters" shape, which has no other home.
      *
-     * @param onApplication applied when this one lands
-     * @param onRemoval     ⚠️ applied when it <b>ends</b> — the "and when the freeze wears off, they
-     *                      are slowed for a second" shape, which has no other home
+     * @param onApplicationCopyDataFromOriginalSpec whether what it applies on landing is made from this application —
+     *                                              its level, context, Set By Caller numbers and the rest, Unreal's
+     *                                              {@code InitializeFromLinkedSpec} — rather than afresh from its
+     *                                              context and level ({@code .cpp:41-50})
+     * @param onApplication         applied with each application of this one, each when the applier holds its required
+     *                              source tags — and, by its removal policy, taken off as this one comes off
+     * @param onCompleteAlways      applied as this one comes off, however it ends
+     * @param onCompleteNormal      applied as it comes off by running out
+     * @param onCompletePrematurely applied as it is taken off before it ran out
      */
-    public record AdditionalEffects(List<String> onApplication, List<String> onRemoval)
+    public record AdditionalEffects(boolean onApplicationCopyDataFromOriginalSpec, List<ConditionalEffect> onApplication,
+                                    List<String> onCompleteAlways, List<String> onCompleteNormal,
+                                    List<String> onCompletePrematurely)
             implements EffectComponent {
         public static final String KIND = "additional_effects";
 
         public AdditionalEffects {
             onApplication = onApplication == null ? List.of() : List.copyOf(onApplication);
-            onRemoval = onRemoval == null ? List.of() : List.copyOf(onRemoval);
+            onCompleteAlways = onCompleteAlways == null ? List.of() : List.copyOf(onCompleteAlways);
+            onCompleteNormal = onCompleteNormal == null ? List.of() : List.copyOf(onCompleteNormal);
+            onCompletePrematurely = onCompletePrematurely == null ? List.of() : List.copyOf(onCompletePrematurely);
+        }
+
+        /** The common shape: these on landing, with no condition, and those however it comes off. */
+        public AdditionalEffects(List<String> onApplication, List<String> onCompleteAlways) {
+            this(false, onApplication == null ? List.of()
+                            : onApplication.stream().map(ConditionalEffect::of).toList(),
+                    onCompleteAlways, List.of(), List.of());
+        }
+
+        /**
+         * What comes on as it comes off — Unreal's {@code OnCompleteNormal} or {@code OnCompletePrematurely} by how it
+         * ended, then {@code OnCompleteAlways} ({@code .cpp:96-100}).
+         */
+        public List<String> onComplete(boolean premature) {
+            List<String> byHow = premature ? onCompletePrematurely : onCompleteNormal;
+            if (onCompleteAlways.isEmpty()) {
+                return byHow;
+            }
+            List<String> all = new java.util.ArrayList<>(byHow);
+            all.addAll(onCompleteAlways);
+            return all;
         }
 
         @Override
