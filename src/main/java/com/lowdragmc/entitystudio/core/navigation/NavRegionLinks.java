@@ -39,7 +39,7 @@ public final class NavRegionLinks {
     static final int MAX_LABELS = 4;
 
     static final NavRegionLinks NONE = new NavRegionLinks(new int[1], new int[0], new long[0], new long[0],
-            new long[0]);
+            new long[0], new char[0]);
 
     private final int[] start;
     /** ⚠️ Not chars: a section's regions fit, but a coarse cell's groups can run past 65536 (doc 50 §5.12). */
@@ -47,13 +47,16 @@ public final class NavRegionLinks {
     private final long[] need;
     private final long[] all;
     private final long[] any;
+    /** Per edge: where its steps leave from, on the average ({@link #portal}). */
+    private final char[] portal;
 
-    private NavRegionLinks(int[] start, int[] other, long[] need, long[] all, long[] any) {
+    private NavRegionLinks(int[] start, int[] other, long[] need, long[] all, long[] any, char[] portal) {
         this.start = start;
         this.other = other;
         this.need = need;
         this.all = all;
         this.any = any;
+        this.portal = portal;
     }
 
     /** The first edge of region {@code region}. */
@@ -83,13 +86,42 @@ public final class NavRegionLinks {
         return any[e];
     }
 
+    /**
+     * <b>Where edge {@code e}'s steps leave from</b> — the cell they leave, on the average over every step the edge
+     * stands for, in the leaving section: {@link #portalX}, {@link #portalZ}, {@link #portalFloor}. The crossing a way
+     * through the regions is measured through, as Detour's is through the middle of a polygon's portal edge (doc 50
+     * §5.12 G4c-2). A coarse level's edges have none: 0.
+     */
+    public int portal(int e) {
+        return portal[e];
+    }
+
+    /** The column across of a {@link #portal}, in its section. */
+    public static int portalX(int portal) {
+        return portal & 15;
+    }
+
+    public static int portalZ(int portal) {
+        return portal >>> 4 & 15;
+    }
+
+    /** Its floor, sixteenths above its section's bottom. */
+    public static int portalFloor(int portal) {
+        return portal >>> 8 & 255;
+    }
+
+    /** Cell {@code cell} as a step's leaving place, for {@link Builder#add(int, int, long, long, long, int)}. */
+    static int leaving(long cell) {
+        return NavCell.x(cell) | NavCell.z(cell) << 4 | (NavCell.y(cell) * 16 + NavCell.floor(cell)) << 8;
+    }
+
     /** How many edges there are, every region's. */
     public int size() {
         return other.length;
     }
 
     long memoryBytes() {
-        return 16 + 4L * start.length + 4L * other.length + 24L * other.length;
+        return 16 + 4L * start.length + 4L * other.length + 26L * other.length;
     }
 
     // ---- labels ----
@@ -164,6 +196,11 @@ public final class NavRegionLinks {
         private long[] alls = new long[64 * MAX_LABELS];
         private long[] anys = new long[64 * MAX_LABELS];
         private int[] labelCount = new int[64];
+        /** Per pair: its steps' leaving places summed, and how many — the {@link #portal} is their average. */
+        private int[] sumX = new int[64];
+        private int[] sumZ = new int[64];
+        private int[] sumFloor = new int[64];
+        private int[] steps = new int[64];
         private int pairCount;
 
         Builder() {
@@ -179,8 +216,16 @@ public final class NavRegionLinks {
             return pairCount == 0;
         }
 
-        /** A step from region {@code from} to region {@code to} with this label. */
+        /** A step from region {@code from} to region {@code to} with this label — between groups, from nowhere in particular. */
         void add(int from, int to, long need, long all, long any) {
+            add(from, to, need, all, any, -1);
+        }
+
+        /**
+         * A step from region {@code from} to region {@code to} with this label, leaving from {@code leaving}
+         * ({@link #leaving}), or from nowhere in particular for −1.
+         */
+        void add(int from, int to, long need, long all, long any, int leaving) {
             long key = (long) from << 32 | to;
             int pair = pairs.get(key);
             if (pair < 0) {
@@ -193,11 +238,26 @@ public final class NavRegionLinks {
                     needs = Arrays.copyOf(needs, grown * MAX_LABELS);
                     alls = Arrays.copyOf(alls, grown * MAX_LABELS);
                     anys = Arrays.copyOf(anys, grown * MAX_LABELS);
+                    sumX = Arrays.copyOf(sumX, grown);
+                    sumZ = Arrays.copyOf(sumZ, grown);
+                    sumFloor = Arrays.copyOf(sumFloor, grown);
+                    steps = Arrays.copyOf(steps, grown);
                 }
                 pairs.put(key, pair);
                 pairFrom[pair] = from;
                 pairTo[pair] = to;
                 labelCount[pair] = 0;
+                sumX[pair] = 0;
+                sumZ[pair] = 0;
+                sumFloor[pair] = 0;
+                steps[pair] = 0;
+            }
+            if (leaving >= 0) {
+                // every step, whatever its label: where the two regions meet, not where one way of crossing does
+                sumX[pair] += portalX(leaving);
+                sumZ[pair] += portalZ(leaving);
+                sumFloor[pair] += portalFloor(leaving);
+                steps[pair]++;
             }
             int base = pair * MAX_LABELS;
             int count = labelCount[pair];
@@ -257,18 +317,23 @@ public final class NavRegionLinks {
             long[] need = new long[total];
             long[] all = new long[total];
             long[] any = new long[total];
+            char[] portal = new char[total];
             for (int p = 0; p < pairCount; p++) {
                 int region = byFrom ? pairFrom[p] : pairTo[p];
                 int base = p * MAX_LABELS;
+                int n = steps[p];
+                char at = n == 0 ? 0 : (char) (Math.round((float) sumX[p] / n) | Math.round((float) sumZ[p] / n) << 4
+                        | Math.round((float) sumFloor[p] / n) << 8);
                 for (int i = 0; i < labelCount[p]; i++) {
                     int e = fill[region]++;
                     other[e] = byFrom ? pairTo[p] : pairFrom[p];
                     need[e] = needs[base + i];
                     all[e] = alls[base + i];
                     any[e] = anys[base + i];
+                    portal[e] = at;
                 }
             }
-            return new NavRegionLinks(start, other, need, all, any);
+            return new NavRegionLinks(start, other, need, all, any, portal);
         }
 
         /** The numbers both labels let through: the smaller need of each, the larger room. */

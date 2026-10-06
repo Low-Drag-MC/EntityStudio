@@ -23,6 +23,10 @@ abstract class NavRegionGraphSearch<U> {
     private static final byte FORWARD = 1;
     private static final byte BACKWARD = 2;
     private static final byte GOAL = 4;
+    /** {@link #corridor}: gone on from — its cost so far final. */
+    private static final byte DONE = 8;
+    /** {@link #corridor}: one of the regions the corridor is made of. */
+    private static final byte CORRIDOR = 16;
 
     private NavAgent agent;
     private long allowed;
@@ -34,6 +38,35 @@ abstract class NavRegionGraphSearch<U> {
     private int[] sideSlot = new int[64 * 27];
     private NavSideLinks[] sideLinks = new NavSideLinks[64 * 27];
     private int slotCount;
+
+    /**
+     * Per slot and region, for {@link #corridor}: the cost so far, the node it came from, and where it was come into —
+     * x, y and z, three a region; read only where reached.
+     */
+    private float[][] costs = new float[64][];
+    private long[][] cameFrom = new long[64][];
+    private double[][] cameInAt = new double[64][];
+    private long[] corridorNodes = new long[256];
+    private int corridorSize;
+    private final double[] fromAt = new double[3];
+    private final double[] toAt = new double[3];
+    @Nullable
+    private Pricing<U> pricing;
+    private float leastPerBlock;
+    private float fromPerBlock;
+
+    /** What a region costs the search that asks for a corridor — its own pricing of the ground. */
+    interface Pricing<U> {
+        /** At least what a block across region {@code region} of {@code unit} costs; negative where it never goes. */
+        float perBlock(U unit, int region);
+
+        /**
+         * What stepping from region {@code fromRegion} of {@code fromUnit} into region {@code region} of {@code unit}
+         * costs once, on top — what is entered there that was not before: Detour's area entering cost
+         * ({@code DetourNavMeshQuery.h} {@code getInlineCost}, {@code WITH_FIXED_AREA_ENTERING_COST}).
+         */
+        float entering(U fromUnit, int fromRegion, U unit, int region);
+    }
 
     private final Heap forward = new Heap();
     private final Heap backward = new Heap();
@@ -94,6 +127,12 @@ abstract class NavRegionGraphSearch<U> {
     /** How far region {@code region} of {@code unit} is from a point, at least, in blocks. */
     abstract double distanceOf(U unit, int region, double x, double y, double z);
 
+    /**
+     * Where an edge out of region {@code region} of {@code unit} with portal {@code portal} ({@link NavRegionLinks#portal})
+     * crosses, in blocks — x, y and z into {@code into}: where {@link #corridor} measures through.
+     */
+    abstract void portalOf(U unit, int region, int portal, double[] into);
+
     /** What else the level lets go of at the end of a question. */
     void release() {
     }
@@ -114,6 +153,7 @@ abstract class NavRegionGraphSearch<U> {
         goalSealed = false;
         visited = 0;
         startNode = -1;
+        corridorSize = 0;
     }
 
     /**
@@ -498,6 +538,221 @@ abstract class NavRegionGraphSearch<U> {
         forward.push(node, (float) distance(node, goalX, goalY, goalZ));
     }
 
+    // ---- a corridor for the cell-by-cell search (doc 50 §5.12 G4c-2) ----
+
+    /**
+     * <b>A way through the regions to the goal, and the corridor round it</b>: A* from the body's region along the edges
+     * its body and filter pass — Detour's over its polygons ({@code DetourNavMeshQuery.cpp} {@code findPath}), measured
+     * as Detour measures. A region is come into at the portal of the edge that led there ({@link NavRegionLinks#portal},
+     * the middle of where the two meet, as Detour's node is at the middle of its polygon's portal edge; the body's own
+     * region at its point), and going on costs the distance from there to the next edge's portal at the region's price a
+     * block ({@code pricing}: the asking search's own, by the ground there); into a region near enough the goal, the rest
+     * of the way to the goal point at its price as well. The estimate is how far a portal is from the goal point at
+     * {@code leastPerBlock}, the least any block costs — never more than the costs on from there. At most {@code budget}
+     * regions gone on from; ground nobody has built, and a cell waiting to be made again, not gone into. The corridor is
+     * the way's regions and every region an edge of theirs the body passes leads into — room for the cell-by-cell search
+     * where the way's own steps are not all as the regions take them, and for a shorter way than the regions' measure
+     * shows: {@link #corridorSize} of them. False when there is no way within the budget.
+     */
+    public final boolean corridor(int budget, Pricing<U> pricing, float leastPerBlock) {
+        corridorSize = 0;
+        forward.clear();
+        visited = 0;
+        if (startNode < 0) {
+            return false;
+        }
+        this.pricing = pricing;
+        this.leastPerBlock = leastPerBlock;
+        try {
+            return wayThrough(budget);
+        } finally {
+            this.pricing = null;
+        }
+    }
+
+    private boolean wayThrough(int budget) {
+        toAt[0] = startX;
+        toAt[1] = startY;
+        toAt[2] = startZ;
+        reachOnTheWay(startNode, 0f, -1L, (float) toGoal(toAt) * leastPerBlock);
+        long end = -1L;
+        int spent = 0;
+        while (!forward.isEmpty()) {
+            long node = forward.pop();
+            int slot = slotIn(node);
+            int region = regionIn(node);
+            byte mark = marks[slot][region];
+            if ((mark & DONE) != 0) {
+                continue;
+            }
+            marks[slot][region] = (byte) (mark | DONE);
+            if ((mark & GOAL) != 0) {
+                end = node;
+                break;
+            }
+            if (spent++ >= budget) {
+                return false;
+            }
+            stepsFrom(node, false);
+        }
+        if (end < 0) {
+            return false;
+        }
+        for (long node = end; node >= 0; node = cameFrom[slotIn(node)][regionIn(node)]) {
+            intoCorridor(node);
+        }
+        for (int i = 0, way = corridorSize; i < way; i++) {
+            stepsFrom(corridorNodes[i], true);
+        }
+        return true;
+    }
+
+    /** After {@link #corridor}: how many regions the corridor is made of. */
+    public final int corridorSize() {
+        return corridorSize;
+    }
+
+    /** The unit of the corridor's {@code i}th region — the very one the question read. */
+    final U corridorUnit(int i) {
+        return unit(slotIn(corridorNodes[i]));
+    }
+
+    final int corridorRegion(int i) {
+        return regionIn(corridorNodes[i]);
+    }
+
+    /**
+     * Along every edge out of {@code node} the body passes: on with {@link #corridor}'s search, or — {@code round}, the
+     * way found — the region it leads into taken into the corridor.
+     */
+    private void stepsFrom(long node, boolean round) {
+        int slot = slotIn(node);
+        int region = regionIn(node);
+        U unit = unit(slot);
+        float cost = 0f;
+        if (!round) {
+            double[] at = cameInAt[slot];
+            fromAt[0] = at[region * 3];
+            fromAt[1] = at[region * 3 + 1];
+            fromAt[2] = at[region * 3 + 2];
+            cost = costs[slot][region];
+            fromPerBlock = price(unit, region);
+        }
+        NavRegionLinks own = outOf(unit);
+        for (int e = own.start(region), end = own.end(region); e < end; e++) {
+            if (passes(own, e)) {
+                stepTo(node, cost, unit, region, own.portal(e), slot, own.other(e), round);
+            }
+        }
+        int reach = reachOf(unit, region);
+        for (int d = 0; d < 27; d++) {
+            if ((reach >>> d & 1) == 0) {
+                continue;
+            }
+            NavSideLinks side = side(slot, d);
+            if (side == null) {
+                // ground nobody has built, or a cell waiting to be made again: no way the search can take
+                continue;
+            }
+            int there = sideSlot[slot * 27 + d];
+            for (int e = side.out.start(region), end = side.out.end(region); e < end; e++) {
+                if (passes(side.out, e)) {
+                    stepTo(node, cost, unit, region, side.out.portal(e), there, side.out.other(e), round);
+                }
+            }
+        }
+    }
+
+    /** From {@code from} — region {@code fromRegion} of {@code fromUnit} — across an edge with {@code portal}. */
+    private void stepTo(long from, float cost, U fromUnit, int fromRegion, int portal, int slot, int region,
+                        boolean round) {
+        long node = node(slot, region);
+        if (round) {
+            intoCorridor(node);
+            return;
+        }
+        byte mark = marks[slot][region];
+        if ((mark & DONE) != 0) {
+            return;
+        }
+        U unit = unit(slot);
+        float perBlock = price(unit, region);
+        if (perBlock < 0f) {
+            // ground the asking search never goes onto, whatever the edge says
+            return;
+        }
+        portalOf(fromUnit, fromRegion, portal, toAt);
+        double dx = toAt[0] - fromAt[0];
+        double dy = toAt[1] - fromAt[1];
+        double dz = toAt[2] - fromAt[2];
+        // across the region it leaves, at its price — Detour's getCost, the segment in the polygon it is in — and into
+        // the next, what entering it costs
+        float total = cost + (float) Math.sqrt(dx * dx + dy * dy + dz * dz) * fromPerBlock
+                + pricing.entering(fromUnit, fromRegion, unit, region);
+        float key;
+        if ((mark & GOAL) != 0) {
+            // and the rest of the way to the goal point, in the region near enough it: nothing left to estimate
+            total += (float) toGoal(toAt) * perBlock;
+            key = total;
+        } else {
+            key = total + (float) toGoal(toAt) * leastPerBlock;
+        }
+        if ((mark & FORWARD) == 0 || total < costs[slot][region]) {
+            reachOnTheWay(node, total, from, key);
+        }
+    }
+
+    /** What a block across region {@code region} of {@code unit} costs — never under the least, which keeps the estimate true. */
+    private float price(U unit, int region) {
+        float perBlock = pricing.perBlock(unit, region);
+        return perBlock < 0f ? perBlock : Math.max(leastPerBlock, perBlock);
+    }
+
+    private double toGoal(double[] at) {
+        double dx = at[0] - goalX;
+        double dy = at[1] - goalY;
+        double dz = at[2] - goalZ;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * {@link #corridor}'s search reaches {@code node} at {@code cost}, from {@code from}, at {@link #toAt}: on the open list
+     * by {@code key}.
+     */
+    private void reachOnTheWay(long node, float cost, long from, float key) {
+        int slot = slotIn(node);
+        int region = regionIn(node);
+        byte[] mark = marks[slot];
+        if (costs[slot] == null || costs[slot].length < mark.length) {
+            costs[slot] = new float[mark.length];
+            cameFrom[slot] = new long[mark.length];
+            cameInAt[slot] = new double[mark.length * 3];
+        }
+        costs[slot][region] = cost;
+        cameFrom[slot][region] = from;
+        cameInAt[slot][region * 3] = toAt[0];
+        cameInAt[slot][region * 3 + 1] = toAt[1];
+        cameInAt[slot][region * 3 + 2] = toAt[2];
+        if ((mark[region] & FORWARD) == 0) {
+            mark[region] |= FORWARD;
+            visited++;
+        }
+        forward.push(node, key);
+    }
+
+    private void intoCorridor(long node) {
+        byte[] mark = marks[slotIn(node)];
+        int region = regionIn(node);
+        if ((mark[region] & CORRIDOR) != 0) {
+            return;
+        }
+        mark[region] |= CORRIDOR;
+        if (corridorSize == corridorNodes.length) {
+            corridorNodes = Arrays.copyOf(corridorNodes, corridorSize * 2);
+        }
+        corridorNodes[corridorSize++] = node;
+    }
+
     // ---- units ----
 
     /**
@@ -538,6 +793,9 @@ abstract class NavRegionGraphSearch<U> {
             int grown = slot * 2;
             units = Arrays.copyOf(units, grown);
             marks = Arrays.copyOf(marks, grown);
+            costs = Arrays.copyOf(costs, grown);
+            cameFrom = Arrays.copyOf(cameFrom, grown);
+            cameInAt = Arrays.copyOf(cameInAt, grown);
             sideSlot = Arrays.copyOf(sideSlot, grown * 27);
             sideLinks = Arrays.copyOf(sideLinks, grown * 27);
         }

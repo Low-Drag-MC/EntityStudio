@@ -129,4 +129,11 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
                 (section.y() << 4) + regions.minFloor(region) / 16.0, (section.y() << 4) + regions.maxFloor(region) / 16.0,
                 (section.z() << 4) + regions.minZ(region), (section.z() << 4) + regions.maxZ(region) + 1, x, y, z);
     }
+
+    @Override
+    void portalOf(NavSection section, int region, int portal, double[] into) {
+        into[0] = (section.x() << 4) + NavRegionLinks.portalX(portal) + 0.5;
+        into[1] = (section.y() << 4) + NavRegionLinks.portalFloor(portal) / 16.0;
+        into[2] = (section.z() << 4) + NavRegionLinks.portalZ(portal) + 0.5;
+    }
 }

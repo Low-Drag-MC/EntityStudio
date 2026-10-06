@@ -84,7 +84,7 @@ public final class NavRegionBuilder {
         char[] region = regionOf;
         links.clear();
         moves.enumerate(section, section, region, (from, to, need, all, any) ->
-                links.add(region[from], region[to], need, all, any));
+                links.add(region[from], region[to], need, all, any, NavRegionLinks.leaving(section.cell(from))));
         NavRegionLinks out = links.build(count, true);
         NavRegionLinks in = links.build(count, false);
         return new NavRegions(regionOf, count, Arrays.copyOf(bounds, count), Arrays.copyOf(size, count),

@@ -63,12 +63,12 @@ final class NavSideLinks {
         NavRegions own = section.regions();
         NavRegions theirs = neighbour.regions();
         builder.clear();
-        moves.enumerate(section, neighbour, (from, to, need, all, any) ->
-                builder.add(own.region(from), theirs.region(to), need, all, any));
+        moves.enumerate(section, neighbour, (from, to, need, all, any) -> builder.add(own.region(from),
+                theirs.region(to), need, all, any, NavRegionLinks.leaving(section.cell(from))));
         NavRegionLinks out = builder.build(own.count(), true);
         builder.clear();
-        moves.enumerate(neighbour, section, (from, to, need, all, any) ->
-                builder.add(theirs.region(from), own.region(to), need, all, any));
+        moves.enumerate(neighbour, section, (from, to, need, all, any) -> builder.add(theirs.region(from),
+                own.region(to), need, all, any, NavRegionLinks.leaving(neighbour.cell(from))));
         NavRegionLinks in = builder.build(own.count(), false);
         return new NavSideLinks(neighbour.version(), neighbour.generation(), neighbour.size(), out, in);
     }

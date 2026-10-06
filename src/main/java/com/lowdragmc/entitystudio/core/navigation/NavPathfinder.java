@@ -306,6 +306,7 @@ public final class NavPathfinder {
     public NavPathfinder() {
         slots.defaultReturnValue(NONE);
         virtualOf.defaultReturnValue(NONE);
+        corridorIndex.defaultReturnValue(NONE);
     }
 
     // ---- finding a path ----
@@ -504,6 +505,159 @@ public final class NavPathfinder {
      * off: most that reach their goal do so first, and pay nothing for asking.
      */
     private static final int PROVE_AFTER = 512;
+
+    /**
+     * How many regions the way to the goal is looked for through, for a corridor (doc 50 §5.12 G4c-2) — Unreal's
+     * {@code RECAST_MAX_SEARCH_NODES}, as its hierarchical test has ({@link #HIERARCHICAL_NODES}).
+     */
+    private static final int CORRIDOR_REGIONS = 2048;
+    /** Set while a search opens only cells within the corridor {@link #corridor} found. */
+    private boolean corridorOn;
+    /** Set by a search that went through its corridor without coming to the goal: it is had again without one. */
+    private boolean corridorEmptied;
+    /** Set while it is: no corridor. */
+    private boolean corridorRefused;
+    /** The corridor, by section key: the section the region graph read there, and which of its regions are in it. */
+    private final Long2IntOpenHashMap corridorIndex = new Long2IntOpenHashMap();
+    private NavSection[] corridorSection = new NavSection[64];
+    private long[][] corridorRegions = new long[64][];
+    private int corridorCount;
+    /** Per slot, while {@link #corridorOn}: which of its section's regions are in the corridor, a bit each; null, all. */
+    private long[][] corridorBits = new long[64][];
+    private static final long[] NO_REGIONS = new long[0];
+
+    /**
+     * <b>Narrows the search to a corridor</b> (doc 50 §5.12 G4c-2): the way through the sections' regions from
+     * {@code start} to the cells near enough the goal ({@link NavRegionGraphSearch#corridor}), and the regions round it —
+     * from now on the search opens no cell outside them. False, the search left as it was, when there is none: a body
+     * the region graph does not cover, an end whose cells cannot all be listed, or no way within
+     * {@link #CORRIDOR_REGIONS} regions.
+     */
+    private boolean corridor(int start, int goal, double accept) {
+        if (!useRegions || !NavRegionSearch.eligible(agent)) {
+            return false;
+        }
+        // ⚠️ the look round the goal is not the search meeting ground nobody built (review G4c-1 L3)
+        boolean met = metUnknown;
+        try {
+            if (!seeds(goal, accept) || seedCount == 0 || beginRegions(start, 1) == null
+                    || !regionSearch.corridor(CORRIDOR_REGIONS, regionPricing, estimatePerBlock)) {
+                return false;
+            }
+            for (int i = 0, size = regionSearch.corridorSize(); i < size; i++) {
+                NavSection section = regionSearch.corridorUnit(i);
+                int at = corridorIndex.get(section.key());
+                if (at == NONE) {
+                    at = corridorCount++;
+                    if (at == corridorSection.length) {
+                        corridorSection = Arrays.copyOf(corridorSection, at * 2);
+                        corridorRegions = Arrays.copyOf(corridorRegions, at * 2);
+                    }
+                    int words = section.regions().count() + 63 >>> 6;
+                    if (corridorRegions[at] == null || corridorRegions[at].length < words) {
+                        corridorRegions[at] = new long[words];
+                    } else {
+                        Arrays.fill(corridorRegions[at], 0L);
+                    }
+                    corridorSection[at] = section;
+                    corridorIndex.put(section.key(), at);
+                }
+                int region = regionSearch.corridorRegion(i);
+                corridorRegions[at][region >>> 6] |= 1L << region;
+            }
+            corridorOn = true;
+            for (int slot = 0; slot < slotCount; slot++) {
+                corridorBits[slot] = regionsInCorridor(sectionOf[slot]);
+            }
+            return true;
+        } finally {
+            regionSearch.finish();
+            metUnknown = met;
+        }
+    }
+
+    /**
+     * How this search prices the regions a corridor's way goes through (doc 50 §5.12 G4c-2): each region by its cells'
+     * own ground — the region groups cells of one ground and one kind ({@link NavRegionBuilder}), so any is all of
+     * them — as Detour's way is by its polygons' areas.
+     */
+    private final NavRegionGraphSearch.Pricing<NavSection> regionPricing = new NavRegionGraphSearch.Pricing<>() {
+        /**
+         * What a block across it costs, walked or swum level on its ground, before what a kind of move adds; negative
+         * where this search never goes.
+         */
+        @Override
+        public float perBlock(NavSection section, int region) {
+            int i = section.regions().first(region);
+            long cell = section.cell(i);
+            int hazard = section.hazard(i);
+            float multiplier = areaCost[situated(areaOf(cell, hazard, agent.height16()), situations(cell))];
+            if (multiplier < 0f) {
+                return -1f;
+            }
+            float ticks = walkTicks;
+            if (swimsIn(cell)) {
+                float swim = areaCost[SWIM_AREA];
+                if (swim < 0f) {
+                    return -1f;
+                }
+                ticks = swimTicks * swim;
+            }
+            return ticks * multiplier / Math.max(0.05f, 1f - slowOf(cell, hazard, agent.height16()) / 64f);
+        }
+
+        /** What stepping into it costs on top, as {@link #cost} has it: its ground's entering, and a situation's. */
+        @Override
+        public float entering(NavSection fromSection, int fromRegion, NavSection section, int region) {
+            int height = agent.height16();
+            int i = section.regions().first(region);
+            long cell = section.cell(i);
+            int from = fromSection.regions().first(fromRegion);
+            long fromCell = fromSection.cell(from);
+            int ground = areaOf(cell, section.hazard(i), height);
+            float total = ground != areaOf(fromCell, fromSection.hazard(from), height) ? areaEntering[ground] : 0f;
+            int entered = situations(cell) & ~situations(fromCell);
+            if ((entered & IN_DOORWAY) != 0) {
+                total += areaEntering[DOORWAY_AREA];
+            }
+            if ((entered & UNDER) != 0) {
+                total += areaEntering[UNDERWATER_AREA];
+            }
+            return total;
+        }
+    };
+
+    /**
+     * Which of {@code section}'s regions are in the corridor, a bit each: none of one it does not go through; null — all
+     * of them — for one the region graph read as another section than this, built again since and numbered otherwise.
+     */
+    private long[] regionsInCorridor(NavSection section) {
+        int at = corridorIndex.get(section.key());
+        if (at == NONE) {
+            return NO_REGIONS;
+        }
+        return corridorSection[at] == section ? corridorRegions[at] : null;
+    }
+
+    /** Whether cell {@code index} of the section in {@code slot} is in the corridor. */
+    private boolean inCorridor(int slot, int index) {
+        long[] bits = corridorBits[slot];
+        if (bits == null) {
+            return true;
+        }
+        int region = sectionOf[slot].regions().region(index);
+        return region >>> 6 < bits.length && (bits[region >>> 6] >>> region & 1L) != 0;
+    }
+
+    /** Lets go of the corridor and the sections it names. */
+    private void dropCorridor() {
+        corridorOn = false;
+        if (corridorCount > 0) {
+            Arrays.fill(corridorSection, 0, corridorCount, null);
+            corridorIndex.clear();
+            corridorCount = 0;
+        }
+    }
 
     /**
      * <b>How near the body can come to a goal shown sealed off</b> — {@code regions} the question that showed it, at
@@ -817,9 +971,30 @@ public final class NavPathfinder {
         return columnX(node) + 0.5 == x && columnZ(node) + 0.5 == z && floorOf(node) / 16.0 == y ? node : NONE;
     }
 
-    /** One search; {@code spent}: what a first one in built ground spent of the budget this one shares with it. */
+    /**
+     * One search; {@code spent}: what a first one in built ground spent of the budget this one shares with it. One that
+     * narrowed itself to a corridor and went through all of it short of the goal is had again without one (doc 50 §5.12
+     * G4c-2): the region graph lets through more than the search walks, and a step on its way may be one the body
+     * cannot take. Rare; twice the work then.
+     */
     private Result search(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
                           int spent) {
+        corridorEmptied = false;
+        Result result = searchOnce(source, query, build, onThroughUnbuilt, spent);
+        if (!corridorEmptied) {
+            return result;
+        }
+        corridorEmptied = false;
+        corridorRefused = true;
+        try {
+            return searchOnce(source, query, build, onThroughUnbuilt, spent);
+        } finally {
+            corridorRefused = false;
+        }
+    }
+
+    private Result searchOnce(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
+                              int spent) {
         try {
             begin(source, query.agent(), query.filter());
             costLimit = query.costLimit();
@@ -874,7 +1049,15 @@ public final class NavPathfinder {
             // sealed off — and stops at the nearest the body can come (doc 50 §5.12 G4c)
             boolean askBound = build && query.allowPartialPaths() && !onThroughUnbuilt && !optimistic && goal != UNKNOWN;
             boolean asked = false;
-            while (heapSize > 0) {
+            // and any search in built ground, gone as long without getting there, goes on only through the corridor the
+            // region graph shows the way in (doc 50 §5.12 G4c-2)
+            boolean narrow = !onThroughUnbuilt && !optimistic && goal != UNKNOWN && !corridorRefused;
+            boolean emptied = false;
+            while (true) {
+                if (heapSize == 0) {
+                    emptied = true;
+                    break;
+                }
                 int node = pop();
                 if ((node & VIRTUAL) != 0) {
                     if (node == WAY_ON) {
@@ -900,6 +1083,10 @@ public final class NavPathfinder {
                 int slot = node >>> 12;
                 int index = node & 0xFFF;
                 if (state[slot][index] == CLOSED) {
+                    continue;
+                }
+                if (corridorOn && !inCorridor(slot, index)) {
+                    // opened before there was a corridor, and outside it: left where it is
                     continue;
                 }
                 state[slot][index] = CLOSED;
@@ -941,7 +1128,16 @@ public final class NavPathfinder {
                         break;
                     }
                 }
+                if (narrow && expanded == PROVE_AFTER && !provenUnreachable) {
+                    // what is open already stays open, what is closed closed: from here on, nothing outside it
+                    corridor(start, goal, accept);
+                }
                 expand(node);
+            }
+            if (emptied && corridorOn) {
+                // all of the corridor gone through, and the goal not in what the body got to: had again without one
+                corridorEmptied = true;
+                return Result.of(Status.FAIL, metUnknown);
             }
             // short of the goal: looked round only now, as a search that reaches it never needs to
             goalNearUnbuilt = goal == UNKNOWN || metUnknown && nearUnbuilt(goalSx, goalSy, goalSz);
@@ -1304,6 +1500,7 @@ public final class NavPathfinder {
         for (int i = 0; i < slotCount; i++) {
             sectionOf[i] = null;
         }
+        dropCorridor();
         slotCount = 0;
         source = null;
         agent = null;
@@ -1351,8 +1548,10 @@ public final class NavPathfinder {
             reached = Arrays.copyOf(reached, grown);
             arrived = Arrays.copyOf(arrived, grown);
             state = Arrays.copyOf(state, grown);
+            corridorBits = Arrays.copyOf(corridorBits, grown);
         }
         sectionOf[slot] = section;
+        corridorBits[slot] = corridorOn ? regionsInCorridor(section) : null;
         int cells = section.size();
         if (state[slot] == null || state[slot].length < cells) {
             int size = Math.max(cells, 64);
@@ -1572,7 +1771,7 @@ public final class NavPathfinder {
         int slot = to >>> 12;
         int index = to & 0xFFF;
         byte seen = state[slot][index];
-        if (seen == CLOSED) {
+        if (seen == CLOSED || corridorOn && !inCorridor(slot, index)) {
             return;
         }
         if (flood) {

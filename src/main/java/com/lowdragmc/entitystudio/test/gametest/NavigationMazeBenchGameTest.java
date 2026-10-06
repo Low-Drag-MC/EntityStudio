@@ -283,9 +283,10 @@ public final class NavigationMazeBenchGameTest {
 
     /**
      * Many searches at once in a maze 127 a side, between random rooms, on the workers: how long until all are
-     * answered; and, for a round that asked as many as the level's stats keep, each search's own time on its worker.
+     * answered; and, for a round that asked as many as the level's stats keep, each search's own time on its worker —
+     * then the same round again with the region graph turned off, what its corridor (doc 50 §5.12 G4c-2) does to them.
      */
-    @GameTest(template = "nav_maze", batch = "navigation_bench_concurrent", timeoutTicks = 2400)
+    @GameTest(template = "nav_maze", batch = CONCURRENT_BATCH, timeoutTicks = 2400)
     @PrefixGameTestTemplate(false)
     public static void reportsManySearchesAtOnce(GameTestHelper helper) {
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
@@ -300,14 +301,31 @@ public final class NavigationMazeBenchGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
                 .thenExecute(() -> ask(helper, system, maze[0], counts[0], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
-                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt))
+                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt, ""))
                 .thenExecute(() -> ask(helper, system, maze[0], counts[1], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
-                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt))
+                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt, ""))
                 .thenExecute(() -> ask(helper, system, maze[0], counts[2], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
-                .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt))
+                .thenExecute(() -> reportRound(helper, system, counts[2], answered, askedAt, ""))
+                // the very same searches — the rooms come of the count — cell by cell
+                .thenExecute(() -> {
+                    regionGraph().set(false);
+                    ask(helper, system, maze[0], counts[2], asked, answered, askedAt);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
+                .thenExecute(() -> {
+                    regionGraph().set(true);
+                    reportRound(helper, system, counts[2], answered, askedAt, " without the region graph");
+                })
                 .thenSucceed();
+    }
+
+    private static final String CONCURRENT_BATCH = "navigation_bench_concurrent";
+
+    @AfterBatch(batch = CONCURRENT_BATCH)
+    public static void restoreRegionGraphAfterConcurrent(ServerLevel level) {
+        regionGraph().set(true);
     }
 
     private static void ask(GameTestHelper helper, NavigationSystem system, NavMaze maze, int count, int[] asked,
@@ -330,7 +348,7 @@ public final class NavigationMazeBenchGameTest {
     }
 
     private static void reportRound(GameTestHelper helper, NavigationSystem system, int count, int[] answered,
-                                    long[] askedAt) {
+                                    long[] askedAt, String how) {
         NavigationSystem.Stats stats = system.stats();
         long since = stats.queries() - askedAt[2];
         helper.assertTrue(since == count, "nothing but this round's searches answered meanwhile: " + since);
@@ -338,9 +356,9 @@ public final class NavigationMazeBenchGameTest {
         // asked that many
         String each = count < NavigationSystem.TIMINGS ? "" : String.format(Locale.ROOT, "; one search p50 %d µs,"
                 + " p99 %d µs on its worker", stats.queryP50Nanos() / 1000, stats.queryP99Nanos() / 1000);
-        EntityStudio.LOGGER.info("[es] nav bench maze: {} searches at once in a 127 maze, {} worker(s) — {} found the"
+        EntityStudio.LOGGER.info("[es] nav bench maze: {} searches at once in a 127 maze{}, {} worker(s) — {} found the"
                         + " whole way (the rest partial: the default budget); all answered {} tick(s) after asking, {}"
-                        + " ms on the clock{}", count, NavWorkers.threads(), answered[1],
+                        + " ms on the clock{}", count, how, NavWorkers.threads(), answered[1],
                 helper.getLevel().getServer().getTickCount() - askedAt[1], (System.nanoTime() - askedAt[0]) / 1_000_000,
                 each);
     }

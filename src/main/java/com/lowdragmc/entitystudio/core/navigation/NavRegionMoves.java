@@ -114,7 +114,7 @@ final class NavRegionMoves {
                                 } else if (dx == 0 || dz == 0) {
                                     side(from, u, cellU, into, v, cellV, rise, dx, dz, sink);
                                 } else {
-                                    diagonal(from, u, cellU, into, v, cellV, rise, sink);
+                                    diagonal(from, u, cellU, into, v, cellV, rise, lx, lz, dx, dz, sink);
                                 }
                             }
                         }
@@ -280,19 +280,66 @@ final class NavRegionMoves {
     /**
      * Across a corner — {@code NavPathfinder.diagonal}: level within a step, between two sides the body walks or swims
      * level too; never out of a doorway or a shut gate, whose sides are not both open, and never onto a rung, the
-     * surface of deep water, a doorway or a shut gate.
+     * surface of deep water, a doorway or a shut gate. The step from column ({@code lx}, {@code lz}) of {@code fs} by
+     * ({@code dx}, {@code dz}); the two sides beside it looked at ({@link #sideRise}): with nothing either side a body
+     * walks level into, nobody takes it — a terrace's corner, a wall's — and the least rise into each is a step the body
+     * needs as well.
      */
-    private static void diagonal(NavSection fs, int u, long cellU, NavSection ts, int v, long cellV, int rise,
-                                 Sink sink) {
+    private static void diagonal(NavSection fs, int u, long cellU, NavSection ts, int v, long cellV, int rise, int lx,
+                                 int lz, int dx, int dz, Sink sink) {
         if (Math.abs(rise) > STEP || NavCell.has(cellU, NavCell.DOOR)
                 || NavCell.has(cellU, NavCell.GATE) && !NavCell.has(cellU, NavCell.OPEN)
                 || NavCell.has(cellV, NavCell.NO_FLOOR | NavCell.DOOR | NavCell.CLIMB | NavCell.SCAFFOLD)
                 || NavCell.has(cellV, NavCell.GATE) && !NavCell.has(cellV, NavCell.OPEN)) {
             return;
         }
+        int floorU = floor(fs, cellU);
+        int alongX = sideRise(fs, ts, lx + dx, lz, floorU);
+        int alongZ = sideRise(fs, ts, lx, lz + dz, floorU);
+        if (alongX < 0 || alongZ < 0) {
+            return;
+        }
         int room = Math.min(NavCell.headroom(cellV) - Math.max(0, -rise), NavCell.headroom(cellU) - Math.max(0, rise));
-        long need = NavRegionLinks.need(Math.abs(rise), 0, 0, 0, room, false);
+        long need = NavRegionLinks.need(Math.max(Math.abs(rise), Math.max(alongX, alongZ)), 0, 0, 0, room, false);
         sink.step(u, v, need, ground(ts, v, cellV), NavCell.has(cellV, NavCell.SWIM) ? SWIM | UNDERWATER : 0L);
+    }
+
+    /**
+     * <b>The least rise into column ({@code cx}, {@code cz}) a diagonal's side could be</b> — {@code fs}'s own coordinates,
+     * a column over the edge of it at most — from a floor at {@code floor}: the search walks a side level into a cell
+     * within the body's step, with a floor, no doorway and no gate ({@code NavPathfinder.walkInto}), and takes the
+     * diagonal only with both sides so. −1 when no cell there is within {@link #STEP}, the most any body steps. Of the
+     * column that near, what lies in neither section is not looked at — what the edges between two sections say depends
+     * on the two alone, as what they are kept against does ({@link NavSideLinks#matches}) — and taken to hold a cell as
+     * near as it begins: the section under a floor a block up, a block off; one beside it at the floor's height, no
+     * rise at all, which says nothing.
+     */
+    private static int sideRise(NavSection fs, NavSection ts, int cx, int cz, int floor) {
+        int sx = fs.x() + (cx < 0 ? -1 : cx > 15 ? 1 : 0);
+        int sz = fs.z() + (cz < 0 ? -1 : cz > 15 ? 1 : 0);
+        int lx = cx & 15;
+        int lz = cz & 15;
+        int low = floor - STEP;
+        int high = floor + STEP;
+        int least = Integer.MAX_VALUE;
+        for (int sy = low >> 8; sy <= high >> 8; sy++) {
+            NavSection section = fs.x() == sx && fs.y() == sy && fs.z() == sz ? fs
+                    : ts.x() == sx && ts.y() == sy && ts.z() == sz ? ts : null;
+            if (section == null) {
+                int bottom = Math.max(low, sy << 8);
+                int top = Math.min(high, (sy << 8) + 255);
+                least = Math.min(least, floor < bottom ? bottom - floor : floor > top ? floor - top : 0);
+                continue;
+            }
+            for (int i = section.columnStart(lx, lz), end = section.columnEnd(lx, lz); i < end; i++) {
+                long cell = section.cell(i);
+                int at = floor(section, cell);
+                if (at >= low && at <= high && !NavCell.has(cell, NavCell.NO_FLOOR | NavCell.DOOR | NavCell.GATE)) {
+                    least = Math.min(least, Math.abs(at - floor));
+                }
+            }
+        }
+        return least == Integer.MAX_VALUE ? -1 : least;
     }
 
     /**
