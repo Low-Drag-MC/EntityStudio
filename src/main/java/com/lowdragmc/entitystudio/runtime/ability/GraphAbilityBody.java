@@ -76,10 +76,13 @@ public final class GraphAbilityBody implements AbilityBody {
      * <p>It used to be kept only while a {@code Delay} was pending ({@link AbilityActivation#isWaiting}), so a
      * chain resumed by a task — a montage's pins, a wait's answer — read nothing of what came before it: the
      * blast searched round the world's origin.
+     *
+     * <p>⚠️ And through the end, until the run has let go of its tasks: a Start Ability State's last word runs its chain
+     * then, and reads what came before as Unreal's does — the frame is let go after ({@link AbilityActivation#end}).
      */
     @Override
     public void bind(AbilityActivation run) {
-        runner.retainExecOutputsWhile(() -> !run.hasEnded());
+        runner.retainExecOutputsWhile(() -> !run.hasEnded() || run.isTearingDown());
     }
 
     /** Either entry: Unreal's {@code bHasBlueprintActivate || bHasBlueprintActivateFromEvent}. */

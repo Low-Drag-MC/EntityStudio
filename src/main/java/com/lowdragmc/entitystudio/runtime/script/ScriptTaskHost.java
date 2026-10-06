@@ -26,6 +26,15 @@ public interface ScriptTaskHost {
     boolean hasTask(ScriptTask task);
 
     /**
+     * Whether {@code task} is being let go of right now — its {@link ScriptTask#cancel} running, as Unreal's
+     * {@code OnDestroy}: what it says then is still its own and still heard (Start Ability State says how its state
+     * ended), where what reaches it after is not. None by default.
+     */
+    default boolean isLettingGo(ScriptTask task) {
+        return false;
+    }
+
+    /**
      * Runs the chain from {@code node} for a delegate its task broadcast, <b>before returning</b> — Unreal's VM runs
      * the event bound to a task's delegate inside the broadcast, so the chain is done by the time the task goes on:
      * one the task fires from inside its activation runs before {@code Then}, and a guard the task holds around its

@@ -575,11 +575,23 @@ public class ESObject implements ESTarget, Destroyable {
         // built as Set World Rotation builds it, so a Get Transform's reading round-trips
         Quaternionf inLevel = new Quaternionf().rotationYXZ((float) Math.toRadians(rotation.y),
                 (float) Math.toRadians(rotation.x), (float) Math.toRadians(rotation.z));
+        return spawnPrefab(level, prefabClass, new Vec3(location.x, location.y, location.z), inLevel, serverOnly,
+                instigator);
+    }
+
+    /**
+     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3f, Vector3f, boolean, Entity)} from Java, at a place and a
+     * rotation in the level — what an ability task that spawns spawns with.
+     *
+     * @return its root; nothing when the class could not be spawned here
+     */
+    @Nullable
+    public static ESObject spawnPrefab(Level level, PrefabClass<? extends ESComponent> prefabClass, Vec3 where,
+                                       Quaternionf inLevel, boolean serverOnly, @Nullable Entity instigator) {
         Consumer<PrefabInstance> beforeBeginPlay = spawned -> {
             spawned.setInstigator(instigator);
             SpawnParameters.apply(spawned, prefabClass.parameters());
         };
-        Vec3 where = new Vec3(location.x, location.y, location.z);
         PrefabInstance made;
         if (level instanceof ServerLevel server) {
             StudioEntity body = StudioEntities.spawn(server, prefabClass.prefab(), where, inLevel,

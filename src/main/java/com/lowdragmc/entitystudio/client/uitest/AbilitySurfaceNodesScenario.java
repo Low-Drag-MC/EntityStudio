@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.RepeatTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.StartAbilityStateTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.VisualizeTargetingTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeRatioThresholdTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeThresholdTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
@@ -75,8 +78,14 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
     private static final String ABILITY_FOLDER = "es_ability_graph";
     /** The menu folder the ability tasks are in. */
     private static final String TASK_FOLDER = "es_ability_task";
-    /** The tasks doc 33 §37.1 adds (37a1). */
+    /** The ability's End Ability State (doc 33 §37.5). */
+    private static final String END_STATE = ScriptMembers.ref(AbilityActivation.class, "endAbilityState");
+    /** The tasks doc 33 §37.1 and §37.5 add (37a1, 37a2). */
     private static final List<String> TASKS = List.of(
+            ScriptMembers.ref(StartAbilityStateTask.class, "startAbilityState"),
+            ScriptMembers.ref(SpawnActorTask.class, "spawnActor"),
+            ScriptMembers.ref(VisualizeTargetingTask.class, "visualizeTargeting"),
+            ScriptMembers.ref(VisualizeTargetingTask.class, "visualizeTargetingUsingActor"),
             ScriptMembers.ref(WaitDelayTask.class, "waitDelay"),
             ScriptMembers.ref(RepeatTask.class, "repeatAction"),
             ScriptMembers.ref(WaitAttributeChangeThresholdTask.class, "waitForAttributeChangeThreshold"),
@@ -129,9 +138,11 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
         s.check("and its Get Current Source Object (doc 33 §36.1)", ctx -> inMenu(ctx,
                 MemberDocs.title(ScriptMembers.function(SOURCE_OBJECT)).getString()));
         for (String task : TASKS) {
-            s.check("and the task " + task + " (doc 33 §37.1)", ctx -> inMenu(ctx, TASK_FOLDER,
+            s.check("and the task " + task + " (doc 33 §37)", ctx -> inMenu(ctx, TASK_FOLDER,
                     MemberDocs.title(ScriptMembers.function(task)).getString()));
         }
+        s.check("and its End Ability State (doc 33 §37.5)", ctx -> inMenu(ctx,
+                MemberDocs.title(ScriptMembers.function(END_STATE)).getString()));
         s.check("⭐ Activate Ability From Event draws the event it was started with", ctx ->
                 portElement(ctx, node(ctx, EsAbilityGraphNodes.OnActivateFromEvent.class), "eventData", true) != null);
         s.check("⭐ Edit Spec Values draws the spec", ctx ->

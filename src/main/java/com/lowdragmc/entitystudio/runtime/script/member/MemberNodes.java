@@ -1017,11 +1017,12 @@ public final class MemberNodes {
                 // ended, or swept with the run — can still be called by a broadcast that was under way as it went
                 // and does not skip what left it (a MulticastDelegate reads what was subscribed when it began), and
                 // its chain would run in whatever the host runs next — a Per Actor ability's next run. Unreal's ended
-                // task is garbage, and nothing reaches it any more
+                // task is garbage, and nothing reaches it any more. What it says as it is let go of is still heard, as
+                // Unreal's OnDestroy broadcasts are (Start Ability State's)
                 for (MemberDelegate delegate : ScriptMembers.delegatesOf(function.result().type())) {
                     String pin = delegate.name();
                     delegate.binder().bind(task, handed -> {
-                        if (tasks.hasTask(task)) {
+                        if (tasks.hasTask(task) || tasks.isLettingGo(task)) {
                             fire(tasks, node, pin, handed);
                         }
                     });

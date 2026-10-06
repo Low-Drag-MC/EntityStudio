@@ -509,7 +509,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (perActor) {
             active = false;
         }
-        sweepRest();
+        sweepRest(false);
         system.replicateEndOrCancelAbility(this, false);
         event = null;
         system.onActivationEnded(this);
@@ -849,6 +849,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             }
         }
         ended = true;
+        tearingDown = true;
         this.cancelled = cancelled;
         // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
         // have an end", and `ending` being true around a no-op is unobservable.
@@ -873,7 +874,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (perActor) {
             active = false;
         }
-        sweepRest();
+        sweepRest(true);
+        // what the graph published is let go only now: a task's last word in the sweep still read it
+        tearingDown = false;
+        EsScriptRunner runner = body.runner();
+        if (runner != null) {
+            runner.settle();
+        }
         if (!cancelled && replicate) {
             system.replicateEndOrCancelAbility(this, false);
         }
@@ -932,16 +939,37 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         }
     }
 
-    /** The rest of {@link #clearWaits}: its tasks, bindings and cues. */
-    private void sweepRest() {
+    /**
+     * The rest of {@link #clearWaits}: its tasks, bindings and cues.
+     *
+     * @param ending whether this is {@link #end}'s sweep, in which a task's own end still runs its chain in the graph
+     *               ({@link #sweeping}) — not {@link #abandon}'s, which runs none of the run's ending
+     */
+    private void sweepRest(boolean ending) {
         // ⚠️⚠️ The subscriptions, which the timer sweep above cannot reach. Copied first: a task's
         // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
         // a ConcurrentModificationException inside `end` would leave the ability half-ended.
         if (!tasks.isEmpty()) {
             List<ScriptTask> running = new ArrayList<>(tasks);
             tasks.clear();
-            for (ScriptTask task : running) {
-                letGo(task::cancel);
+            sweeping = ending;
+            try {
+                // the last started first, as Unreal walks its ActiveTasks from the back (GameplayAbility.cpp:852)
+                for (int i = running.size() - 1; i >= 0; i--) {
+                    ScriptTask task = running.get(i);
+                    letGo(() -> cancelLettingGo(task));
+                }
+            } finally {
+                sweeping = false;
+            }
+            // and a timer what they said as they went set under this run (Set Timer by Event), which the sweep of the run's
+            // timers came too early for, as Unreal's does (GameplayAbility.cpp:831-835, then :852) — for a Per Execution
+            // instance, which is gone once it has ended: Unreal marks it garbage (AbilitySystemComponent_Abilities.cpp:1282)
+            // and a timer whose object is gone never fires (TimerManager.cpp:417-430; a looping one is dropped,
+            // :1344-1356). A Per Actor instance lives on, and so does its timer, as Unreal's
+            ESTimers timers = timers();
+            if (timers != null && !spec.def().settings().net().instancedPerActor()) {
+                timers.clearAll(this);
             }
         }
         // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run:
@@ -1115,8 +1143,28 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @Override
     public void endTask(ScriptTask task) {
         if (tasks.removeIf(running -> running == task)) {
-            task.cancel();
+            cancelLettingGo(task);
         }
+    }
+
+    /** The task being let go of right now — see {@link ScriptTaskHost#isLettingGo}. */
+    @Nullable
+    private ScriptTask lettingGo;
+
+    /** {@code task}'s cancel, known to be its letting go while it runs — one it lets go of in there after it. */
+    private void cancelLettingGo(ScriptTask task) {
+        ScriptTask outer = lettingGo;
+        lettingGo = task;
+        try {
+            task.cancel();
+        } finally {
+            lettingGo = outer;
+        }
+    }
+
+    @Override
+    public boolean isLettingGo(ScriptTask task) {
+        return lettingGo == task;
     }
 
     /**
@@ -1130,12 +1178,53 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return isRunnable();
     }
 
-    /** Runs the node's delegate chain there and then — see {@link ScriptTaskHost#fireTask}. */
+    /**
+     * Runs the node's delegate chain there and then — see {@link ScriptTaskHost#fireTask}. Also while {@link #end} sweeps
+     * the run's tasks ({@link #sweeping}): Unreal's tasks go after its ability is no longer active
+     * ({@code GameplayAbility.cpp:845-859}), and what one says as it goes still runs the Blueprint's chain — Start
+     * Ability State's {@code On State Ended} / {@code Interrupted}, which asks whether its ability is still there, not
+     * whether it is active. Every other task asks {@link #shouldBroadcastTaskDelegates} first, which says no by then.
+     */
     @Override
     public void fireTask(NodeModel node, Object extra) {
-        if (isRunnable()) {
+        if (isRunnable() || sweeping) {
             body.resumeNow(this, node, extra);
         }
+    }
+
+    /** True while {@link #end} lets go of the run's tasks — see {@link #fireTask}. */
+    private boolean sweeping;
+
+    /**
+     * True from the moment {@link #end} marks the run ended until its tasks are let go of: what its graph published stays
+     * readable for the chains its tasks' last words run ({@link GraphAbilityBody#bind}), as Unreal's ubergraph frame
+     * outlives the end.
+     */
+    private boolean tearingDown;
+
+    /** See {@link #tearingDown}. */
+    boolean isTearingDown() {
+        return tearingDown;
+    }
+
+    // ---- ability states: Unreal's StartAbilityState / EndAbilityState ----
+
+    /**
+     * Told when a state of this ability ends, by its name — empty for every state — Unreal's
+     * {@code OnGameplayAbilityStateEnded} ({@code GameplayAbility.h:252-253}): what a Start Ability State task listens to.
+     */
+    public final MulticastDelegate<String> onGameplayAbilityStateEnded = new MulticastDelegate<>();
+
+    /**
+     * Ends a state this ability is in, or every one — Unreal's {@code EndAbilityState}
+     * ({@code GameplayAbility.cpp:1688-1696}): its Start Ability State tasks hear it, the one of that name or all of
+     * them, and say {@code On State Ended}.
+     *
+     * @param optionalStateNameToEnd the state; none for every state
+     */
+    @ScriptCallable
+    public void endAbilityState(String optionalStateNameToEnd) {
+        onGameplayAbilityStateEnded.broadcast(optionalStateNameToEnd == null ? "" : optionalStateNameToEnd);
     }
 
     @Override
@@ -1228,7 +1317,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     ScriptContext runningContext(@Nullable Object extra) {
         int run = serial;
-        return askingContext(extra).whileLive(() -> serial == run && isRunnable());
+        // and while its end lets go of its tasks: what one says as it goes runs its chain through ({@link #fireTask})
+        return askingContext(extra).whileLive(() -> serial == run && (isRunnable() || sweeping));
     }
 
     /**
