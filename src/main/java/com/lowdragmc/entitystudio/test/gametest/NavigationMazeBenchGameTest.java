@@ -19,6 +19,8 @@ import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Marker;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -26,7 +28,11 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.SplittableRandom;
@@ -472,6 +478,274 @@ public final class NavigationMazeBenchGameTest {
     @AfterBatch(batch = FOLLOWING_BATCH)
     public static void discardWalkers(ServerLevel level) {
         Mazer.discardAll();
+    }
+
+    // ---- many bodies chasing one (doc 50 §4.12 G5) ----
+
+    private static final String CHASE_MAZE_BATCH = "navigation_bench_chase_maze";
+    private static final String CHASE_FIELD_BATCH = "navigation_bench_chase_field";
+    private static final String CHASE_CROWD_BATCH = "navigation_bench_chase_crowd";
+    /** The leader's pace, blocks a second: a little faster than the chasers' 4.317, so they stay behind it. */
+    private static final double LEADER_SPEED = 4.5;
+    /** How near a chaser has to come for its move to end; one is told to chase again once it is a block past that. */
+    private static final float CHASE_ACCEPT = 2f;
+    /** Ticks the chase runs before it is measured. */
+    private static final int CHASE_WARM = 100;
+    /** Ticks it is measured over: the hundred the server keeps its tick times for. */
+    private static final int CHASE_MEASURED = 100;
+
+    @GameTest(template = "nav_maze", batch = CHASE_MAZE_BATCH, timeoutTicks = 3000)
+    @PrefixGameTestTemplate(false)
+    public static void reportsFiftyBodiesChasingOneThroughAMaze(GameTestHelper helper) {
+        chase(helper, NavMaze.generate(31, 3, 0xBE_0006L, 0.3, false), 50, "a maze of rooms three wide");
+    }
+
+    @GameTest(template = "nav_maze", batch = CHASE_FIELD_BATCH, timeoutTicks = 3000)
+    @PrefixGameTestTemplate(false)
+    public static void reportsFiftyBodiesChasingOneOverAField(GameTestHelper helper) {
+        chase(helper, fieldWithWalls(0xBE_0007L), 50, "a field with walls across it");
+    }
+
+    @GameTest(template = "nav_maze", batch = CHASE_CROWD_BATCH, timeoutTicks = 3000)
+    @PrefixGameTestTemplate(false)
+    public static void reportsAHundredBodiesChasingOneOverAField(GameTestHelper helper) {
+        chase(helper, fieldWithWalls(0xBE_0007L), 100, "a field with walls across it");
+    }
+
+    @AfterBatch(batch = CHASE_MAZE_BATCH)
+    public static void discardMazeChasers(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = CHASE_FIELD_BATCH)
+    public static void discardFieldChasers(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    @AfterBatch(batch = CHASE_CROWD_BATCH)
+    public static void discardCrowd(ServerLevel level) {
+        Mazer.discardAll();
+    }
+
+    /**
+     * <b>{@code count} bodies chasing one</b> — the way out of doc 50 §4.12's G5: a leader walks from room to room the
+     * shortest way at {@link #LEADER_SPEED}, and each body is told to move to it, and told again whenever its move has
+     * ended farther than a block past {@link #CHASE_ACCEPT} — a behaviour that keeps chasing. Each body's path following
+     * looks again every half second and finds a new path once the leader has gone a block from where its last was
+     * asked for to. Reported: what the server's tick pays for the chase, against the same bodies standing; how many
+     * searches a second of game time they ask, what one costs on its worker and the workers' time that comes to; and
+     * where the chasers are at the end.
+     *
+     * <p>⚠️ The GameTest server runs its ticks back to back, so a second of game time is far less than a second on the
+     * clock: the workers have less time to answer in than they would on a server keeping time, and a chaser waits more
+     * ticks for a path than it would there. The tick's own time is the server thread's, the test's own loop over the
+     * chasers in it (a status read each).
+     */
+    private static void chase(GameTestHelper helper, NavMaze maze, int count, String where) {
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
+        NavMaze built = buildAndCover(helper, maze);
+        SplittableRandom random = new SplittableRandom(count);
+        int[] start = openRoom(built, random, null, 0);
+        Leader leader = new Leader(helper, built, helper.spawn(EntityType.MARKER, BlockPos.ZERO), start, random);
+        List<Mazer> chasers = new ArrayList<>();
+        while (chasers.size() < count) {
+            chasers.add(Mazer.untracked(helper, built, openRoom(built, random, start, 30)));
+        }
+        boolean[] on = {false};
+        int[] told = {0};
+        long[] standing = new long[1];
+        long[] before = new long[2];
+        helper.onEachTick(() -> {
+            if (!on[0]) {
+                return;
+            }
+            leader.step();
+            for (Mazer chaser : chasers) {
+                if (chaser.following.status() == PathFollowingStatus.IDLE
+                        && chaser.body.position().distanceTo(leader.marker.position()) > CHASE_ACCEPT + 1) {
+                    chaser.ai.moveToActor(leader.marker, CHASE_ACCEPT);
+                    told[0]++;
+                }
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> chasers.forEach(Mazer::ready))
+                .thenIdle(100)
+                .thenExecute(() -> standing[0] = averageTick(helper))
+                .thenExecute(() -> on[0] = true)
+                .thenIdle(CHASE_WARM)
+                .thenExecute(() -> {
+                    before[0] = system.stats().queries();
+                    before[1] = told[0];
+                })
+                .thenIdle(CHASE_MEASURED)
+                .thenExecute(() -> {
+                    long chasing = averageTick(helper);
+                    NavigationSystem.Stats stats = system.stats();
+                    long searches = stats.queries() - before[0];
+                    double seconds = CHASE_MEASURED / 20.0;
+                    int moving = 0;
+                    int waiting = 0;
+                    double[] behind = new double[chasers.size()];
+                    for (int i = 0; i < chasers.size(); i++) {
+                        Mazer chaser = chasers.get(i);
+                        PathFollowingStatus status = chaser.following.status();
+                        moving += status == PathFollowingStatus.MOVING ? 1 : 0;
+                        waiting += status == PathFollowingStatus.WAITING ? 1 : 0;
+                        behind[i] = chaser.body.position().distanceTo(leader.marker.position());
+                    }
+                    Arrays.sort(behind);
+                    double perSecond = searches / seconds;
+                    EntityStudio.LOGGER.info("[es] nav bench chase: {} bodies chasing one through {} at {} b/s — the"
+                                    + " server's tick {} µs with them standing, {} µs chasing: {} µs a body; {} searches"
+                                    + " in {} s of game time ({} a second, {} told to chase again), one p50 {} µs, p99 {}"
+                                    + " µs on its worker ⇒ {}–{} ms of the workers' time a second ({} worker(s)), {}"
+                                    + " still waiting; at the end {} moving, {} waiting for a path, the median {}"
+                                    + " blocks from the leader, the farthest {}",
+                            count, where, LEADER_SPEED, format(standing[0] / 1000.0), format(chasing / 1000.0),
+                            format((chasing - standing[0]) / 1000.0 / count), searches, format(seconds),
+                            format(perSecond), told[0] - before[1], stats.queryP50Nanos() / 1000,
+                            stats.queryP99Nanos() / 1000, format(perSecond * stats.queryP50Nanos() / 1e6),
+                            format(perSecond * stats.queryP99Nanos() / 1e6), NavWorkers.threads(),
+                            stats.pendingQueries(), moving, waiting, format(behind[behind.length / 2]),
+                            format(behind[behind.length - 1]));
+                    helper.assertTrue(searches > 0, "the chasers searched");
+                    helper.assertTrue(moving + waiting >= count / 2, "most still chasing: " + moving + " moving, "
+                            + waiting + " waiting");
+                    on[0] = false;
+                    chasers.forEach(chaser -> chaser.body.discard());
+                    leader.marker.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A room's middle column that is open, at random — and, given {@code awayFrom}, at least {@code apart} blocks'
+     * walk from it.
+     */
+    private static int[] openRoom(NavMaze maze, SplittableRandom random, @Nullable int[] awayFrom, int apart) {
+        while (true) {
+            int[] room = maze.room(random.nextInt(maze.rooms), random.nextInt(maze.rooms));
+            if (maze.isOpen(room[0], room[1]) && (awayFrom == null
+                    || maze.distance(awayFrom[0], awayFrom[1], room[0], room[1]) >= apart)) {
+                return room;
+            }
+        }
+    }
+
+    /**
+     * An open field as wide as the maze of 31 rooms three wide, with thirty straight walls 6 to 20 blocks long across
+     * it at random — open ground with something to go round, the way most bodies chase a player.
+     */
+    private static NavMaze fieldWithWalls(long seed) {
+        NavMaze field = NavMaze.field(31, 3);
+        SplittableRandom random = new SplittableRandom(seed);
+        for (int i = 0; i < 30; i++) {
+            boolean alongX = random.nextBoolean();
+            int x = 4 + random.nextInt(field.size - 8);
+            int z = 4 + random.nextInt(field.size - 8);
+            int length = 6 + random.nextInt(15);
+            for (int k = 0; k < length; k++) {
+                int cx = alongX ? x + k : x;
+                int cz = alongX ? z : z + k;
+                if (cx < field.size - 1 && cz < field.size - 1) {
+                    field.close(cx, cz);
+                }
+            }
+        }
+        return field;
+    }
+
+    /** The one chased: a marker walking from room to room the shortest way, a column at a time, at {@link #LEADER_SPEED}. */
+    private static final class Leader {
+        private final GameTestHelper helper;
+        private final NavMaze maze;
+        final Marker marker;
+        private final SplittableRandom random;
+        private final List<int[]> route = new ArrayList<>();
+        private int next;
+        /** Where it is, in the maze's columns: a column's middle is its number and a half. */
+        private double x;
+        private double z;
+
+        Leader(GameTestHelper helper, NavMaze maze, Marker marker, int[] start, SplittableRandom random) {
+            this.helper = helper;
+            this.maze = maze;
+            this.marker = marker;
+            this.random = random;
+            this.x = start[0] + 0.5;
+            this.z = start[1] + 0.5;
+            place();
+        }
+
+        /** A tick's walk on, a new room to walk to once at the last. */
+        void step() {
+            double left = LEADER_SPEED * 0.05;
+            while (left > 1e-9) {
+                if (next >= route.size()) {
+                    plan();
+                    if (route.isEmpty()) {
+                        break;
+                    }
+                }
+                int[] to = route.get(next);
+                double dx = to[0] + 0.5 - x;
+                double dz = to[1] + 0.5 - z;
+                double gap = Math.hypot(dx, dz);
+                if (gap <= left) {
+                    x = to[0] + 0.5;
+                    z = to[1] + 0.5;
+                    next++;
+                    left -= gap;
+                } else {
+                    x += dx / gap * left;
+                    z += dz / gap * left;
+                    left = 0;
+                }
+            }
+            place();
+        }
+
+        /** The shortest way to an open room two dozen blocks' walk off or more, a column at a time. */
+        private void plan() {
+            int fromX = (int) Math.floor(x);
+            int fromZ = (int) Math.floor(z);
+            int[] to = openRoom(maze, random, new int[]{fromX, fromZ}, 24);
+            route.clear();
+            next = 0;
+            int size = maze.size;
+            int[] came = new int[size * size];
+            Arrays.fill(came, -1);
+            ArrayDeque<Integer> queue = new ArrayDeque<>();
+            int from = fromX * size + fromZ;
+            int goal = to[0] * size + to[1];
+            came[from] = from;
+            queue.add(from);
+            while (!queue.isEmpty() && came[goal] < 0) {
+                int at = queue.poll();
+                int ax = at / size;
+                int az = at % size;
+                for (int side = 0; side < 4; side++) {
+                    int nx = ax + (side == 0 ? 1 : side == 1 ? -1 : 0);
+                    int nz = az + (side == 2 ? 1 : side == 3 ? -1 : 0);
+                    if (nx >= 0 && nz >= 0 && nx < size && nz < size && maze.isOpen(nx, nz)
+                            && came[nx * size + nz] < 0) {
+                        came[nx * size + nz] = at;
+                        queue.add(nx * size + nz);
+                    }
+                }
+            }
+            for (int at = goal; came[at] >= 0 && at != from; at = came[at]) {
+                route.addFirst(new int[]{at / size, at % size});
+            }
+        }
+
+        private void place() {
+            BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+            int column = (int) Math.floor(x);
+            int row = (int) Math.floor(z);
+            marker.teleportTo(origin.getX() + x, origin.getY() + BASE + maze.stand(column, row), origin.getZ() + z);
+        }
     }
 
     // ---- helpers ----
