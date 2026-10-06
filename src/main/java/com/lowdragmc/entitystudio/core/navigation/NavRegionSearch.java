@@ -65,6 +65,16 @@ public final class NavRegionSearch extends NavRegionGraphSearch<NavSection> {
     }
 
     @Override
+    public boolean sealedIn(NavSection section, int cell) {
+        return reachedBackward(section, section.regions().region(cell));
+    }
+
+    @Override
+    public boolean reachedIn(NavSection section, int cell) {
+        return reachedForward(section, section.regions().region(cell));
+    }
+
+    @Override
     void release() {
         source = null;
     }

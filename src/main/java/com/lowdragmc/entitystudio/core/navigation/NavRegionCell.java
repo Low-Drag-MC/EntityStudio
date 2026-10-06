@@ -161,8 +161,10 @@ public final class NavRegionCell {
 
     /**
      * <b>Whether a step could go from somewhere in the box into a part of this cell nobody knows, or come from one</b> —
-     * a child not there, or missing some of what is under it. The box is blocks across and sixteenths up, as a group's
-     * bounds are; a step reaches a column over, and sixteen blocks up or down.
+     * a child not there; or, in a child there missing some of what is under it, one of those parts (looked into, not the
+     * whole child taken as unknown: a coarse cell beside the edge of what is built would otherwise count the built half of
+     * it unknown too, and nothing near that edge be gone through whole). The box is blocks across and sixteenths up, as a
+     * group's bounds are; a step reaches a column over, and sixteen blocks up or down.
      */
     public boolean nearUnknown(int minX, int maxX, int minFloor, int maxFloor, int minZ, int maxZ) {
         if (unknownChildren == 0) {
@@ -179,7 +181,10 @@ public final class NavRegionCell {
             if (maxX + 1 >= childMinX && minX - 1 < childMinX + blocks
                     && maxZ + 1 >= childMinZ && minZ - 1 < childMinZ + blocks
                     && maxFloor + 256 >= childMinY * 16 && minFloor - 256 < (childMinY + blocks) * 16) {
-                return true;
+                if (!(children[i] instanceof NavRegionCell made)
+                        || made.nearUnknown(minX, maxX, minFloor, maxFloor, minZ, maxZ)) {
+                    return true;
+                }
             }
         }
         return false;

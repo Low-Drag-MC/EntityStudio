@@ -1242,7 +1242,11 @@ class NavPathfinderTest {
         world.maxSz = 5;
         world.fill(-60, 0, -60, 79, 0, 79, STONE).fill(75, 1, 75, 75, 5, 75, STONE);
         NavQueryFilter budget = NavQueryFilter.defaults().toBuilder().maxSearchNodes(16_300).build();
-        NavPathfinder.Result result = new NavPathfinder().find(world,
+        // ⚠️ cell by cell alone: the region graph shows the pillar's top sealed off and stops the search at its foot
+        // (doc 50 §5.12 G4c) — a few hundred nodes, not the sixteen thousand this is about
+        NavPathfinder finder = new NavPathfinder();
+        finder.setRegionGraph(false);
+        NavPathfinder.Result result = finder.find(world,
                 NavPathQuery.of(PLAIN, 0.5, 1.0, 0.5, 75.5, 6.0, 75.5).withFilter(budget).withRecordExplored(true));
         assertEquals(NavPathfinder.Status.PARTIAL, result.status());
         NavSearchTrace trace = result.explored();

@@ -107,6 +107,19 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
         return up != null && goalRegion(up, mapped);
     }
 
+    @Override
+    public boolean sealedIn(NavSection section, int cell) {
+        NavRegionCell up = up(section, section.regions().region(cell));
+        return up != null && reachedBackward(up, mapped);
+    }
+
+    @Override
+    public boolean reachedIn(NavSection section, int cell) {
+        NavRegionCell up = up(section, section.regions().region(cell));
+        // not carried up to a cell any more — made again in between: maybe the body's (reachedIn)
+        return up == null || reachedForward(up, mapped);
+    }
+
     /** The cell at this question's level over region {@code region} of {@code section}, its group in {@link #mapped}. */
     @Nullable
     private NavRegionCell up(NavSection section, int region) {

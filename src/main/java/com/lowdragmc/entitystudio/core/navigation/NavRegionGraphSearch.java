@@ -171,6 +171,63 @@ abstract class NavRegionGraphSearch<U> {
         return goalSealed;
     }
 
+    /**
+     * After {@link #prove} showed the goal sealed off ({@link #goalSealed}): whether cell {@code cell} of {@code section}
+     * is on the goal's side — in a region, or group, from which the goal may be reached. The body cannot get to any such
+     * cell: it is not on that side, and the side holds every region with a way into it. False for one the question never
+     * read, or read as another unit than now — the side it is safe to be wrong on.
+     */
+    public abstract boolean sealedIn(NavSection section, int cell);
+
+    /**
+     * After {@link #proveSealed} showed the goal sealed off: goes on from the body's side until it has gone through all
+     * of it — every region the body may get to, and maybe more — within {@code budget} more. True when it has, without
+     * coming to ground nobody has built: then nothing the body can reach is off {@link #reachedIn}.
+     */
+    public final boolean exhaustForward(int budget) {
+        int spent = 0;
+        while (!forward.isEmpty()) {
+            if (forwardUnknown || spent++ >= budget) {
+                // ⚠️ come to ground nobody has built: never whole, whatever more is gone through
+                return false;
+            }
+            expand(forward.pop(), true);
+            if (met) {
+                // never, after the goal's side ran out — but then it is not all the body's side
+                return false;
+            }
+        }
+        return !forwardUnknown;
+    }
+
+    /**
+     * After {@link #exhaustForward}: whether cell {@code cell} of {@code section} may be on the body's side. True also for
+     * one whose unit the question read as another than now — made again in between, its cells maybe the body's — the side
+     * it is safe to be wrong on here (review G4c-1 L2).
+     */
+    public abstract boolean reachedIn(NavSection section, int cell);
+
+    /** Whether region {@code region} of {@code unit} was reached going backward — the very unit the question read. */
+    final boolean reachedBackward(U unit, int region) {
+        return reached(unit, region, BACKWARD, false);
+    }
+
+    /** Whether region {@code region} of {@code unit} was reached going forward — or the unit the question read is another. */
+    final boolean reachedForward(U unit, int region) {
+        return reached(unit, region, FORWARD, true);
+    }
+
+    private boolean reached(U unit, int region, byte side, boolean another) {
+        int slot = slots.get(keyOf(unit));
+        if (slot < 0) {
+            return false;
+        }
+        if (units[slot] != unit) {
+            return another;
+        }
+        return region >= 0 && (marks[slot][region] & side) != 0;
+    }
+
     // ---- whether it is out of reach ----
 
     /**
@@ -225,6 +282,47 @@ abstract class NavRegionGraphSearch<U> {
                 }
             }
         }
+    }
+
+    /**
+     * <b>Whether the goal is sealed off</b> — {@link #prove} going from the goal's side only, up to {@code budget}
+     * regions: that side running out without coming to the body's region or to ground nobody has built is
+     * {@link NavRegionSearch.Reach#UNREACHABLE}, {@link #goalSealed} set; coming to the body's region,
+     * {@link NavRegionSearch.Reach#REACHABLE}. The body's side is not gone through — its own region marked, whatever
+     * the answer, for {@link #exhaustForward} to go on from. What a question that only cares for a goal sealed off asks:
+     * half the work of proving, and none of the body's side, which for a goal in the open is the bigger.
+     */
+    public final NavRegionSearch.Reach proveSealed(int budget) {
+        for (int slot = 0; slot < slotCount; slot++) {
+            byte[] mark = marks[slot];
+            for (int region = 0; region < mark.length; region++) {
+                if ((mark[region] & GOAL) != 0) {
+                    reachBackward(node(slot, region));
+                }
+            }
+        }
+        if (backward.isEmpty()) {
+            // nowhere near enough to be there — and the body's region marked all the same: a side gone on from nothing
+            // is not one gone through whole (review G4c-1 H1)
+            reachForward(startNode);
+            goalSealed = true;
+            return NavRegionSearch.Reach.UNREACHABLE;
+        }
+        if (met || reachForward(startNode)) {
+            return NavRegionSearch.Reach.REACHABLE;
+        }
+        int spent = 0;
+        while (!backward.isEmpty()) {
+            if (spent++ >= budget) {
+                return NavRegionSearch.Reach.UNKNOWN;
+            }
+            expand(backward.pop(), false);
+            if (met) {
+                return NavRegionSearch.Reach.REACHABLE;
+            }
+        }
+        goalSealed = !backwardUnknown;
+        return goalSealed ? NavRegionSearch.Reach.UNREACHABLE : NavRegionSearch.Reach.UNKNOWN;
     }
 
     /** Marks {@code node} reached going forward; true when the backward side reached it first. */

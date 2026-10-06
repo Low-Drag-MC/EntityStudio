@@ -398,7 +398,7 @@ public final class NavigationSystem {
      * levels waits for. They have no counterpart in Unreal, whose clusters are one level, built with the tiles; where they
      * are not made yet, a search goes by the sections' own regions — a proof needs them made at both ends and passes
      * nothing it does not know, and the hierarchical test that finds no way past one not made again asks the sections —
-     * so nothing else needs to wait for them.
+     * so no answer waits on them. A test timing its asks against the workers may: making them is the workers' work too.
      */
     public boolean isHierarchySettled() {
         return isSettled() && !remaking.get() && !hierarchy.hasDirty();

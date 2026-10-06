@@ -413,11 +413,20 @@ public final class NavPathfinder {
     /**
      * <b>Whether the region graph shows the goal out of reach for certain</b> — from {@code start}, to {@code goal} (a
      * node, or {@link #NONE}) or any cell the search would take as near enough; with {@code sealedGoal}, only by the
-     * goal's side running out, the goal sealed off. Asked at the coarsest level made over both ends first (doc 50 §5.12),
-     * then at the sections' own regions. False when it cannot say: a body it does not cover, a radius too wide to list,
-     * near-enough ground not built, or a search either way that ran past its budget or into ground nobody has built.
+     * goal's side running out, the goal sealed off — and only that side gone through. Asked at the coarsest level made
+     * over both ends first (doc 50 §5.12), then at the sections' own regions. False when it cannot say: a body it does
+     * not cover, a radius too wide to list, near-enough ground not built, or a side gone through that ran past its budget
+     * or into ground nobody has built.
      */
     private boolean provenUnreachable(int start, int goal, double accept, boolean sealedGoal) {
+        return provenUnreachable(start, goal, accept, sealedGoal, false);
+    }
+
+    /**
+     * {@link #provenUnreachable}, and with {@code bound}, the goal shown sealed off, {@link #goalBound} — and where the
+     * body's side is all gone through, {@link #nearest} — worked out from the two sides.
+     */
+    private boolean provenUnreachable(int start, int goal, double accept, boolean sealedGoal, boolean bound) {
         if (!useRegions || !NavRegionSearch.eligible(agent) || !seeds(goal, accept)) {
             return false;
         }
@@ -426,17 +435,172 @@ public final class NavPathfinder {
         try {
             if (coarse >= 2) {
                 NavRegionGraphSearch<?> regions = beginRegions(start, coarse);
-                if (regions != null && regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE
-                        && (!sealedGoal || regions.goalSealed())) {
-                    return true;
+                if (regions != null) {
+                    if (proven(regions, coarse, sealedGoal, bound)) {
+                        return true;
+                    }
+                    if (bound) {
+                        // ⚠️ part way through a search, one level asked and no more: most that get that far reach their
+                        // goal after all, and pay for every question. One shown nothing here is asked again at the end,
+                        // by both levels — the coarse one shows less for a body short of the default one (review G4c-1 M1)
+                        return false;
+                    }
                 }
             }
             NavRegionGraphSearch<?> regions = beginRegions(start, 1);
-            return regions != null && regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE
-                    && (!sealedGoal || regions.goalSealed());
+            return regions != null && proven(regions, 1, sealedGoal, bound);
         } finally {
             regionSearch.finish();
             coarseSearch.finish();
+        }
+    }
+
+    /**
+     * One level's question: out of reach for certain — with {@code sealedGoal}, by the goal's side alone, which is all such
+     * a question asks for and so all it goes through (a smaller budget when part way through a search, {@code bound}: it
+     * must cost little to the many that reach their goal after all).
+     */
+    private boolean proven(NavRegionGraphSearch<?> regions, int level, boolean sealedGoal, boolean bound) {
+        if (!sealedGoal) {
+            return regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE;
+        }
+        if (regions.proveSealed(bound ? SEALED_REGIONS : PROVING_REGIONS) != NavRegionSearch.Reach.UNREACHABLE) {
+            return false;
+        }
+        if (bound) {
+            bound(regions, level);
+        }
+        return true;
+    }
+
+    /** How many regions the goal's side is gone through part way through a search, to see whether it is sealed off. */
+    private static final int SEALED_REGIONS = 64;
+
+    /**
+     * How near the goal anything the body may reach comes, at least, with the goal sealed off (doc 50 §5.12 G4c) — as
+     * {@link #distanceToGoal} measures it; −1 when none is worked out. A search that pops a node this near ends there:
+     * only a nearer one would take the best's place.
+     */
+    private double goalBound = -1;
+    /**
+     * Where, with the goal sealed off and every place the body may get to known ({@link #bound}), the nearest of those
+     * to the goal is — the point a body's feet stand at — or null; and the cell itself, its section's key and index there.
+     */
+    @Nullable
+    private double[] nearest;
+    private long nearestKey;
+    private int nearestIndex;
+    /**
+     * How far from the goal the nearest place the body reaches is looked for: wherever it is all known, the one beyond is
+     * not looked for — searched for cell by cell, as ever.
+     */
+    private static final double NEAREST_RADIUS = 32.0;
+    /** How far, with only the goal's side known, the cells off it are looked at for the bound. */
+    private static final double BOUND_RADIUS = 16.0;
+    /** How many regions more the body's side is gone on through, to know all it may get to. */
+    private static final int REACH_REGIONS = 1024;
+    /**
+     * How many nodes a search taking a partial path expands before it asks the region graph whether its goal is sealed
+     * off: most that reach their goal do so first, and pay nothing for asking.
+     */
+    private static final int PROVE_AFTER = 512;
+
+    /**
+     * <b>How near the body can come to a goal shown sealed off</b> — {@code regions} the question that showed it, at
+     * {@code level}. If the body's side can be gone through whole, nothing the body may reach is off it: the nearest of
+     * its cells within {@link #NEAREST_RADIUS} gives {@link #goalBound}, and is {@link #nearest} — gone for at once — where
+     * that side is as true of this body as the level makes it: the sections' own regions, or a coarse level's groups for
+     * a body that walks as the default one ({@link NavRegionHierarchy#walksAsReference}); a body short of it may find
+     * its coarse side's nearest cell up a step it cannot take, and the search for it, and then the whole search again,
+     * would cost twice what it saves (review G4c-1 M2). If the side cannot be gone through, no cell on the goal's side is
+     * reachable, and the nearest off it within {@link #BOUND_RADIUS} — ground nobody knows counting as near as its column
+     * is across — is only a bound.
+     */
+    private void bound(NavRegionGraphSearch<?> regions, int level) {
+        boolean whole = regions.exhaustForward(REACH_REGIONS);
+        // a coarse level's groups are joined as the default body walks by the default filter: a filter keeping it off
+        // some of that is a body short of it (review G4c-1 round 2, F2)
+        boolean aim = whole && (level == 1 || NavRegionHierarchy.walksAsReference(agent)
+                && filter == NavQueryFilter.defaults());
+        double radius = whole ? NEAREST_RADIUS : BOUND_RADIUS;
+        boundBest = radius;
+        boundFound = false;
+        int reach = (int) Math.ceil(radius);
+        int centreX = (int) Math.floor(goalX);
+        int centreZ = (int) Math.floor(goalZ);
+        int top = (int) Math.floor((goalY + radius) * 16.0);
+        int bottom = (int) Math.ceil((goalY - radius) * 16.0);
+        // ring by ring out from the goal's column, as far as a ring could still hold one nearer: a column r rings out is
+        // r − ½ across from the goal at least
+        for (int r = 0; r <= reach && r - 0.5 < boundBest; r++) {
+            for (int gz = centreZ - r; gz <= centreZ + r; gz++) {
+                // the ring's first and last rows whole; the ones between, their two ends
+                int step = gz == centreZ - r || gz == centreZ + r ? 1 : 2 * r;
+                for (int gx = centreX - r; gx <= centreX + r; gx += step) {
+                    boundColumn(regions, whole, gx, gz, top, bottom);
+                }
+            }
+        }
+        goalBound = boundBest;
+        nearest = aim && boundFound ? new double[]{boundX + 0.5, boundFloor / 16.0, boundZ + 0.5} : null;
+        nearestKey = boundKey;
+        nearestIndex = boundIndex;
+    }
+
+    private double boundBest;
+    private boolean boundFound;
+    private int boundX;
+    private int boundFloor;
+    private int boundZ;
+    private long boundKey;
+    private int boundIndex;
+
+    /** {@link #bound}'s look at one column: every cell of it within the floors, and ground nobody knows. */
+    private void boundColumn(NavRegionGraphSearch<?> regions, boolean whole, int gx, int gz, int top, int bottom) {
+        double dx = gx + 0.5 - goalX;
+        double dz = gz + 0.5 - goalZ;
+        double across = dx * dx + dz * dz;
+        if (across >= boundBest * boundBest) {
+            return;
+        }
+        // ⚠️ every cell of the column, not through column(): the sixteen it keeps would drop some
+        int sx = gx >> 4;
+        int sz = gz >> 4;
+        int lx = gx & 15;
+        int lz = gz & 15;
+        for (int sy = top >> 8; sy >= bottom >> 8; sy--) {
+            int slot = slot(sx, sy, sz);
+            if (slot == UNKNOWN_SLOT) {
+                if (!whole) {
+                    // nobody knows what stands there: as near as the column is (a side gone through whole came to none)
+                    double near = Math.sqrt(across);
+                    if (near < boundBest) {
+                        boundBest = near;
+                        boundFound = false;
+                    }
+                }
+                continue;
+            }
+            NavSection section = sectionOf[slot];
+            for (int i = section.columnStart(lx, lz), end = section.columnEnd(lx, lz); i < end; i++) {
+                int floor = floorOf(section, section.cell(i));
+                if (floor < bottom || floor > top
+                        || (whole ? !regions.reachedIn(section, i) : regions.sealedIn(section, i))) {
+                    continue;
+                }
+                // ⚠️ worked out as distanceToGoal works it out, to the bit: the search stops on equal
+                double dy = floor / 16.0 - goalY;
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                if (distance < boundBest) {
+                    boundBest = distance;
+                    boundX = gx;
+                    boundFloor = floor;
+                    boundZ = gz;
+                    boundKey = section.key();
+                    boundIndex = i;
+                    boundFound = true;
+                }
+            }
         }
     }
 
@@ -562,9 +726,30 @@ public final class NavPathfinder {
      * left, and only when that is more than the first spent — it goes through all of that again before it gets
      * anywhere new. On the server's own thread a search so costs no more than it did before ground not built was gone
      * on through (review D5).
+     *
+     * <p>A first search taking a partial path, its goal shown sealed off part way and every place the body may get to
+     * known, goes for the nearest of those at once instead of on round toward the goal (doc 50 §5.12 G4c): the path to
+     * it is the partial path — the one Unreal's {@code lastBestNode} is, given nodes enough. That search has what the
+     * first left of the filter's nodes; not reached after all — the region graph lets through more than the search
+     * walks — the query is searched for as it ever was, with the filter's nodes again: rare, and twice the work then.
      */
     private Result search(NavSectionSource source, NavPathQuery query, boolean build) {
+        // ⚠️ never left over from a query before, whatever it ended on
+        towardNearest = false;
         Result first = search(source, query, build, false, 0);
+        if (towardNearest) {
+            towardNearest = false;
+            Result there = searchNearest(source, query, build);
+            if (there != null) {
+                return there;
+            }
+            nearestRefused = true;
+            try {
+                first = search(source, query, build, false, 0);
+            } finally {
+                nearestRefused = false;
+            }
+        }
         // ⚠️ read before the next search begins: whether this one went on through ground not built yet already, and
         // whether its goal is in or next to such ground — and not shown out of reach by the region graph, which a way
         // on through ground nobody has built would never lead to
@@ -591,6 +776,46 @@ public final class NavPathfinder {
 
     /** Set by a search: whether its goal is in or next to ground not built yet. */
     private boolean goalNearUnbuilt;
+    /** Set by a first search that stopped to go for {@link #nearest} instead. */
+    private boolean towardNearest;
+    /** Set while a first search is had again after the nearest place was not reached: it goes for it no more. */
+    private boolean nearestRefused;
+    /** Set while a search heads for {@link #nearest}: reaching it is the partial path, and only reaching it. */
+    private boolean reachAsPartial;
+
+    /**
+     * The search for {@link #nearest}, from the same start, by the same filter with what the first search left of its
+     * nodes: its path, as a partial one — or null, not reached.
+     */
+    @Nullable
+    private Result searchNearest(NavSectionSource source, NavPathQuery query, boolean build) {
+        double[] at = nearest;
+        nearest = null;
+        NavQueryFilter left = query.filter().toBuilder()
+                .maxSearchNodes(Math.max(1, query.filter().maxSearchNodes() - PROVE_AFTER)).build();
+        NavPathQuery toward = new NavPathQuery(query.agent(), left, query.startX(), query.startY(), query.startZ(), at[0],
+                at[1], at[2], 0.0, false, true, query.costLimit(), query.recordExplored());
+        reachAsPartial = true;
+        try {
+            Result there = search(source, toward, build, false, 0);
+            return there.status() == Status.PARTIAL && (there.path() != null || !build) ? there : null;
+        } finally {
+            reachAsPartial = false;
+        }
+    }
+
+    /**
+     * The node of the cell {@link #nearest} names — the very cell, not the highest within half a block of its point, as
+     * {@link #project} would take (review G4c-1 L1); {@link #NONE} when its section is not that one any more.
+     */
+    private int nearestNode(double x, double y, double z) {
+        int slot = slot(NavSection.keyX(nearestKey), NavSection.keyY(nearestKey), NavSection.keyZ(nearestKey));
+        if (slot == UNKNOWN_SLOT || nearestIndex >= sectionOf[slot].size()) {
+            return NONE;
+        }
+        int node = slot << 12 | nearestIndex;
+        return columnX(node) + 0.5 == x && columnZ(node) + 0.5 == z && floorOf(node) / 16.0 == y ? node : NONE;
+    }
 
     /** One search; {@code spent}: what a first one in built ground spent of the budget this one shares with it. */
     private Result search(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
@@ -603,6 +828,8 @@ public final class NavPathfinder {
             goalZ = query.goalZ();
             goalNearUnbuilt = false;
             provenUnreachable = false;
+            goalBound = -1;
+            nearest = null;
             opened = 0;
             double accept = query.acceptRadius();
             acceptReach = accept * OCTILE_DISC;
@@ -613,7 +840,7 @@ public final class NavPathfinder {
             if (start == NONE) {
                 return Result.of(Status.NO_START, metUnknown);
             }
-            int goal = project(goalX, goalY, goalZ);
+            int goal = reachAsPartial ? nearestNode(goalX, goalY, goalZ) : project(goalX, goalY, goalZ);
             // a goal on ground not built yet is not one known to be off the ground: it is headed for (doc 50 §5.8)
             if (goal == NONE && query.requireNavigableEndLocation()) {
                 return Result.of(Status.NO_END, metUnknown);
@@ -626,7 +853,7 @@ public final class NavPathfinder {
             goalSx = (int) Math.floor(goalX) >> 4;
             goalSy = (int) Math.floor(goalY) >> 4;
             goalSz = (int) Math.floor(goalZ) >> 4;
-            if (!onThroughUnbuilt && goal != UNKNOWN && (!build || !query.allowPartialPaths())
+            if (!onThroughUnbuilt && !reachAsPartial && goal != UNKNOWN && (!build || !query.allowPartialPaths())
                     && provenUnreachable(start, goal, accept, false)) {
                 // the region graph shows it out of reach: all a search could find is a partial path, and none is asked
                 // for — answered without expanding a node (doc 50 §5.12)
@@ -643,6 +870,10 @@ public final class NavPathfinder {
             int best = start;
             double bestDistance = distanceToGoal(start);
             int expanded = 0;
+            // a search taking a partial path asks, once it has gone a while without getting there, whether the goal is
+            // sealed off — and stops at the nearest the body can come (doc 50 §5.12 G4c)
+            boolean askBound = build && query.allowPartialPaths() && !onThroughUnbuilt && !optimistic && goal != UNKNOWN;
+            boolean asked = false;
             while (heapSize > 0) {
                 int node = pop();
                 if ((node & VIRTUAL) != 0) {
@@ -673,23 +904,50 @@ public final class NavPathfinder {
                 }
                 state[slot][index] = CLOSED;
                 expanded++;
-                if (node == goal || accepted(node, accept)) {
-                    return new Result(Status.SUCCESS, build ? path(node, false, expanded) : null, metUnknown,
-                            explored(query));
+                // ⚠️ heading for the nearest place the body may reach: that place, and no other near it
+                if (node == goal || !reachAsPartial && accepted(node, accept)) {
+                    return new Result(reachAsPartial ? Status.PARTIAL : Status.SUCCESS,
+                            build ? path(node, reachAsPartial, expanded) : null, metUnknown, explored(query));
                 }
                 double distance = distanceToGoal(node);
                 if (distance < bestDistance) {
                     bestDistance = distance;
                     best = node;
                 }
+                if (bestDistance <= goalBound) {
+                    // nothing the body can reach is nearer the goal, and only a nearer one takes the best's place: where
+                    // the rest of the search would end anyway, Unreal's lastBestNode — got to without the rest
+                    break;
+                }
                 if (expanded >= budget) {
                     break;
+                }
+                if (askBound && expanded == PROVE_AFTER) {
+                    askBound = false;
+                    // ⚠️ the question's own look round the goal is not the search meeting ground nobody built: what
+                    // the search met is what it says it met, and what decides on a second search (review G4c-1 L3)
+                    boolean met = metUnknown;
+                    provenUnreachable = provenUnreachable(start, goal, accept, true, true);
+                    metUnknown = met;
+                    asked = provenUnreachable;
+                    if (bestDistance <= goalBound) {
+                        nearest = null;
+                        break;
+                    }
+                    if (nearest != null && !nearestRefused) {
+                        // every place the body may get to known, and the nearest of them not got to yet: gone for at
+                        // once (search(source, query, build)), not round on toward a goal it cannot reach
+                        towardNearest = true;
+                        break;
+                    }
                 }
                 expand(node);
             }
             // short of the goal: looked round only now, as a search that reaches it never needs to
             goalNearUnbuilt = goal == UNKNOWN || metUnknown && nearUnbuilt(goalSx, goalSy, goalSz);
-            if (goalNearUnbuilt && !optimistic && goal != UNKNOWN && build && query.allowPartialPaths()) {
+            // ⚠️ not asked again once shown sealed part way through; shown nothing then — one level, a smaller budget —
+            // asked as ever (review G4c-1 M1)
+            if (goalNearUnbuilt && !optimistic && goal != UNKNOWN && build && query.allowPartialPaths() && !asked) {
                 // about to be searched for again on through ground not built yet — not when the region graph shows the
                 // goal sealed off in built ground, which no way on through what is not built leads into. Only the goal's
                 // side: a body sealed in still has the second search's larger budget to find a closer place in with
@@ -1057,15 +1315,22 @@ public final class NavPathfinder {
     private int slot(int sx, int sy, int sz) {
         long key = NavSection.key(sx, sy, sz);
         int hash = (int) (key ^ key >>> 21 ^ key >>> 42) & 63;
+        int found;
         if (cacheKey[hash] == key) {
-            return cacheSlot[hash];
+            found = cacheSlot[hash];
+        } else {
+            found = slots.get(key);
+            if (found == NONE) {
+                found = load(key, sx, sy, sz);
+            }
+            cacheKey[hash] = key;
+            cacheSlot[hash] = found;
         }
-        int found = slots.get(key);
-        if (found == NONE) {
-            found = load(key, sx, sy, sz);
+        // ⚠️ met every time it is read, not only the first: a question's look round the goal that read it first, its
+        // meeting put back, must not hide the search's own (review G4c-1 round 2, F1)
+        if (found == UNKNOWN_SLOT) {
+            metUnknown = true;
         }
-        cacheKey[hash] = key;
-        cacheSlot[hash] = found;
         return found;
     }
 

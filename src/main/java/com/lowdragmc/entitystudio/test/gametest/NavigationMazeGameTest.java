@@ -1569,7 +1569,9 @@ public final class NavigationMazeGameTest {
         void ready() {
             NavigationSystem system = NavigationSystem.of(helper.getLevel());
             helper.assertTrue(body.onGround(), "not standing yet");
-            helper.assertTrue(system.isSettled(), "still building: " + system.stats());
+            // ⚠️ the region graph's coarse levels made too: still being made, they are the workers' — and a walker's first
+            // ask, waited for a second of the GameTest server's fast ticks, can come after them (doc 50 §5.12)
+            helper.assertTrue(system.isHierarchySettled(), "still building: " + system.stats());
             helper.assertTrue(system.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4)
                     != null, "its own section not built");
         }

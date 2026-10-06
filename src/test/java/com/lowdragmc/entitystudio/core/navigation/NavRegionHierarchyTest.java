@@ -201,6 +201,39 @@ class NavRegionHierarchyTest {
         assertTrue(hierarchical.visited() <= 16, "at a coarse level: " + hierarchical);
     }
 
+    @Test
+    void aPartialPathToTheIslandEndsOnTheShoreNearestItAtOnce() {
+        // NavigationRegionGameTest's island: a field 127 a side on the floor of the world, built round it a section and
+        // no further, and nothing past that. A body that cannot swim, taking a partial path: the island is sealed off at
+        // the third level, and the body's side gone through whole there — the edge of what is built a step past the
+        // field's, the third level's cell beside it half unknown but the half next to the field built (review: a coarse
+        // cell missing a child's part is looked into, not taken unknown whole). The search stops where it has already
+        // been, on the shore nearest the island, as soon as it asks
+        NavTestWorld world = new NavTestWorld();
+        world.minSx = -1;
+        world.maxSx = 8;
+        world.minSz = -1;
+        world.maxSz = 8;
+        world.worldMinSy = 0;
+        roughIsland(world, 0, 126, 36, 90, 44, 82, 0, 4);
+        world.remakeHierarchy();
+        assertEquals(3, NavCoarseSearch.levelOf(world.hierarchy, world.section(1, 0, 3), true));
+        NavPathQuery partial = NavPathQuery.of(NON_SWIMMER, 20.5, 5.0, 63.5, 61.5, 5.0, 62.5);
+        NavPathfinder.Result with = new NavPathfinder().find(world, partial);
+        NavPathfinder alone = new NavPathfinder();
+        alone.setRegionGraph(false);
+        NavPathfinder.Result without = alone.find(world, partial);
+        assertEquals(NavPathfinder.Status.PARTIAL, with.status());
+        assertTrue(with.path().explored() <= 1024, "at once: " + with.path().explored() + " nodes");
+        assertEquals(4096, without.path().explored(), "the search alone through all its nodes");
+        assertEquals(endOf(without.path()), endOf(with.path()), "on the same shore cell");
+    }
+
+    private static String endOf(NavPath path) {
+        int last = path.size() - 1;
+        return path.x(last) + " " + path.y(last) + " " + path.z(last);
+    }
+
     /**
      * Ground over x, z {@code from..to}, its top at {@code top}, from {@code bottom}: a lake ring three deep over
      * {@code lakeFrom..lakeTo} round an island over {@code islandFrom..islandTo}, and a block-high bump on every other
@@ -345,8 +378,10 @@ class NavRegionHierarchyTest {
         NavRegionCell three = world.hierarchy.cell(3, 0, 0, 0);
         assertNotNull(three);
         assertFalse(three.isComplete());
-        assertTrue(three.nearUnknown(20, 31, 16, 16, 0, 10), "a step from x 31 goes into the part missing some");
-        assertFalse(three.nearUnknown(0, 30, 16, 16, 0, 10), "one from x 30 does not");
+        // its child over x 32..63 is there, missing only the section over x 48..63: looked into, not taken whole
+        assertTrue(three.nearUnknown(40, 47, 16, 16, 0, 10), "a step from x 47 goes into the section nobody knows");
+        assertFalse(three.nearUnknown(40, 46, 16, 16, 0, 10), "one from x 46 does not");
+        assertFalse(three.nearUnknown(20, 31, 16, 16, 0, 10), "nor one from x 31, into the half of the child that is built");
     }
 
     @Test

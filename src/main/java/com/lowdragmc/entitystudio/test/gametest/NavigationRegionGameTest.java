@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
+import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfindingMode;
@@ -22,6 +23,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.Locale;
 
 /**
  * <b>The region graph in a real level</b> (doc 50 §5.12): a goal walled in, on a pillar, or on an island a body cannot
@@ -286,6 +289,33 @@ public final class NavigationRegionGameTest {
                     }
                     EntityStudio.LOGGER.info("[es] nav regions: an island of rough ground, a body that cannot swim — {} µs"
                             + " with the region graph, {} µs cell by cell", nanos[0] / 1000, nanos[1] / 1000);
+                    // taking a partial path, as a move does: the shore nearest the island, gone for once the island is
+                    // shown sealed off — no farther than the search alone gets (doc 50 §5.12 G4c)
+                    NavPathQuery partial = query(NON_SWIMMER, shore, island);
+                    long began = System.nanoTime();
+                    NavPathfinder.Result near = system.findPathSync(partial);
+                    long nearNanos = System.nanoTime() - began;
+                    NavPathfinder.Result alone;
+                    regionGraph().set(false);
+                    try {
+                        began = System.nanoTime();
+                        alone = system.findPathSync(partial);
+                        began = System.nanoTime() - began;
+                    } finally {
+                        regionGraph().set(true);
+                    }
+                    helper.assertTrue(near.status() == NavPathfinder.Status.PARTIAL && near.path() != null
+                            && alone.path() != null, "a partial path, either way: " + near.status() + ", " + alone.status());
+                    double nearEnd = endDistance(near.path(), island);
+                    double aloneEnd = endDistance(alone.path(), island);
+                    helper.assertTrue(nearEnd <= aloneEnd + 1e-6, "on the shore no farther from the island: " + nearEnd
+                            + " against " + aloneEnd);
+                    // ⚠️ a path's own count is its last search's: one gone for the nearest place had 512 more before it
+                    helper.assertTrue(near.path().explored() + 512 < alone.path().explored(), "with fewer nodes: "
+                            + near.path().explored() + " (and up to 512 before it) against " + alone.path().explored());
+                    EntityStudio.LOGGER.info("[es] nav regions: a partial path to the island — {} µs with the region graph,"
+                            + " {} µs cell by cell, ending {} and {} blocks off", nearNanos / 1000, began / 1000,
+                            String.format(Locale.ROOT, "%.2f", nearEnd), String.format(Locale.ROOT, "%.2f", aloneEnd));
                     // ⚠️ a failed assertion here is not the one reported: the steps after it run in the same tick, and
                     // the last to fail is what the test says — so each says what it saw
                     NavPathfinder.TestResult swum = system.testPath(query(NavAgent.HUMANOID, shore, island)
@@ -332,6 +362,13 @@ public final class NavigationRegionGameTest {
     }
 
     private static final String COARSE_BATCH = "navigation_regions_coarse";
+
+    /** How far from {@code goal} a path ends. */
+    private static double endDistance(NavPath path, Vec3 goal) {
+        int last = path.size() - 1;
+        return Math.sqrt(Math.pow(path.x(last) - goal.x, 2) + Math.pow(path.y(last) - goal.y, 2)
+                + Math.pow(path.z(last) - goal.z, 2));
+    }
 
     @AfterBatch(batch = COARSE_BATCH)
     public static void restoreRegionGraphAfterCoarse(ServerLevel level) {

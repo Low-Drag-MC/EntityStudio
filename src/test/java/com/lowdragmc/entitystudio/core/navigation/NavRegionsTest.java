@@ -372,6 +372,126 @@ class NavRegionsTest {
         assertTrue(into, "an edge from the west ground into the gap");
     }
 
+    // ---- a partial path to a goal sealed off: stopped where nothing nearer can be reached (doc 50 §5.12 G4c) ----
+
+    /**
+     * {@code query} taking a partial path, with the region graph and without it: both partial, the one with the graph
+     * ending no farther from the goal. The nodes the last search of each expanded, and how far from the goal each ends.
+     */
+    private static double[] partialBothWays(NavTestWorld world, NavPathQuery query) {
+        NavPathfinder.Result with = new NavPathfinder().find(world, query);
+        NavPathfinder alone = new NavPathfinder();
+        alone.setRegionGraph(false);
+        NavPathfinder.Result without = alone.find(world, query);
+        assertEquals(NavPathfinder.Status.PARTIAL, without.status());
+        assertEquals(without.status(), with.status());
+        assertTrue(with.path().isPartial());
+        double near = endDistance(with.path(), query);
+        double far = endDistance(without.path(), query);
+        assertTrue(near <= far + 1e-9, "no farther from the goal: " + near + " against " + far);
+        return new double[]{with.path().explored(), without.path().explored(), near, far};
+    }
+
+    /** How far from the goal a path ends. */
+    private static double endDistance(NavPath path, NavPathQuery query) {
+        int last = path.size() - 1;
+        double dx = path.x(last) - query.goalX();
+        double dy = path.y(last) - query.goalY();
+        double dz = path.z(last) - query.goalZ();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** The nodes a partial-path search expands before it asks whether its goal is sealed off: NavPathfinder's. */
+    private static final int PROVE_AFTER = 512;
+
+    @Test
+    void aPartialPathToAGoalOnAPillarStopsAtItsFoot() {
+        // four blocks high: no jumping onto it, the top sealed off. The search is at its foot well before it asks: told
+        // nothing the body reaches is nearer, it stops there — the very path it ends on going through the whole field
+        NavTestWorld world = new NavTestWorld().ground().fill(20, 1, 20, 21, 4, 21, STONE);
+        NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 20.5, 5.0, 20.5);
+        double[] got = partialBothWays(world, query);
+        assertEquals(PROVE_AFTER, got[0], "stopped as soon as it asked: " + got[0] + " nodes");
+        assertTrue(got[1] > 4 * PROVE_AFTER, "the field gone through without: " + got[1]);
+        NavPathfinder alone = new NavPathfinder();
+        alone.setRegionGraph(false);
+        assertTrue(samePoints(new NavPathfinder().find(world, query).path(), alone.find(world, query).path()),
+                "the very path, point by point");
+    }
+
+    @Test
+    void aPartialPathToAPointInTheAirNoCellIsNearStopsNoSooner() {
+        // a body in a U of walls three high, open to the south; the goal five blocks over the ground north of the U's
+        // bottom wall, a point nothing stands near enough to be at — a move with no navigable end asked. The goal's side is
+        // nothing: shown sealed, the body's side gone through whole from its own region, not from nothing (review G4c-1
+        // H1 — from nothing, the bound was the radius, and the search stopped inside the U)
+        NavTestWorld world = new NavTestWorld().fill(-24, 0, -24, 40, 0, 40, STONE)
+                .fill(-20, 1, 10, 20, 3, 10, STONE).fill(-20, 1, -20, -20, 3, 10, STONE).fill(20, 1, -20, 20, 3, 10, STONE);
+        NavPathQuery query = NavPathQuery.of(WALKER, 0.5, 1.0, 0.5, 0.5, 6.0, 30.5).withAcceptRadius(0.0)
+                .withRequireNavigableEndLocation(false);
+        double[] got = partialBothWays(world, query);
+        assertEquals(5.0, got[2], 1e-9, "round the U, under the goal");
+        assertEquals(got[3], got[2], 1e-9);
+    }
+
+    @Test
+    void aNearestPlaceNotReachedInWhatIsLeftIsSearchedForAsEver() {
+        // a pillar in the middle of rings of wall three high, each open on one side, the sides taking turns: the nearest
+        // place to the goal on top, beside the pillar, is hundreds of blocks of corridor in. With a budget of 1024, the
+        // search for it has 512 left and does not get there — and the query is searched for again as it would have been
+        // without the region graph: the same path, the same nodes
+        NavTestWorld world = new NavTestWorld().ground().fill(16, 1, 16, 16, 4, 16, STONE);
+        for (int d = 2; d <= 22; d += 2) {
+            for (int i = -d; i <= d; i++) {
+                world.fill(16 + i, 1, 16 - d, 16 + i, 3, 16 - d, STONE).fill(16 + i, 1, 16 + d, 16 + i, 3, 16 + d, STONE)
+                        .fill(16 - d, 1, 16 + i, 16 - d, 3, 16 + i, STONE).fill(16 + d, 1, 16 + i, 16 + d, 3, 16 + i, STONE);
+            }
+            int gap = d / 2 % 2 == 0 ? 16 - d : 16 + d;
+            world.fill(gap, 1, 16, gap, 3, 16, 0L);
+        }
+        NavQueryFilter small = NavQueryFilter.defaults().toBuilder().maxSearchNodes(1024).build();
+        NavPathQuery query = NavPathQuery.of(WALKER, 40.5, 1.0, 16.5, 16.5, 5.0, 16.5).withFilter(small);
+        NavPathfinder.Result with = new NavPathfinder().find(world, query);
+        NavPathfinder alone = new NavPathfinder();
+        alone.setRegionGraph(false);
+        NavPathfinder.Result without = alone.find(world, query);
+        assertEquals(without.status(), with.status());
+        assertTrue(samePoints(with.path(), without.path()), "the path the search alone finds");
+        assertEquals(without.path().explored(), with.path().explored(), "searched for again, all of it");
+        assertTrue(endDistance(with.path(), query) > 5.0, "short of the rings' middle in 1024 nodes");
+    }
+
+    @Test
+    void aPartialPathToAGoalWalledInFarOffGoesStraightOutsideTheWall() {
+        // a room thirteen a side, walls three high and nothing over it — the tops of the walls on the goal's side too, a
+        // body there dropping in — in the far corner of a field 128 a side: when the search asks, it is nowhere near.
+        // Every place the body gets to known (the field), it goes for the nearest of them, outside the wall, at once
+        NavTestWorld world = new NavTestWorld();
+        world.minSx = -1;
+        world.maxSx = 8;
+        world.minSz = -1;
+        world.maxSz = 8;
+        world.fill(0, 0, 0, 127, 0, 127, STONE);
+        world.fill(110, 1, 110, 122, 3, 110, STONE).fill(110, 1, 122, 122, 3, 122, STONE)
+                .fill(110, 1, 110, 110, 3, 122, STONE).fill(122, 1, 110, 122, 3, 122, STONE);
+        double[] got = partialBothWays(world, NavPathQuery.of(WALKER, 4.5, 1.0, 4.5, 116.5, 1.0, 116.5));
+        assertTrue(got[0] < 1024, "straight outside the wall: " + got[0] + " nodes");
+        assertEquals(7.0, got[2], 1e-9, "beside the wall, across it from the goal");
+        assertTrue(got[1] >= 4096, "the search alone through all its nodes: " + got[1]);
+        assertEquals(got[3], got[2], 1e-9, "and as near in the end");
+    }
+
+    @Test
+    void aPartialPathToAGoalPastWaterItCannotCrossEndsOnTheNearestGroundItReaches() {
+        // the pillar in a moat a body that cannot swim does not cross: the water nearer the goal than any ground it
+        // reaches, and not on the goal's side — the nearest place it gets to is the moat's edge, as the search alone has it
+        NavTestWorld world = new NavTestWorld().ground().fill(17, -2, 17, 24, -2, 24, STONE)
+                .fill(17, -1, 17, 24, 0, 24, WATER).fill(20, -1, 20, 21, 4, 21, STONE);
+        double[] got = partialBothWays(world, NavPathQuery.of(WALKER.without(NavCapabilities.SWIM), 0.5, 1.0, 0.5, 20.5,
+                5.0, 20.5));
+        assertEquals(got[3], got[2], 1e-9);
+    }
+
     // ---- random worlds: never out of reach where the search reaches ----
 
     @Test
@@ -381,7 +501,12 @@ class NavRegionsTest {
         int reached = 0;
         int partials = 0;
         int sealedSkipped = 0;
+        int stoppedEarly = 0;
+        int wentNearest = 0;
         int crossings = 0;
+        // ⚠️ one search for every partial path with the region graph, as a worker's thread keeps one: what one query
+        // leaves set must not change the next
+        NavPathfinder shared = new NavPathfinder();
         int coarse = 0;
         int deep = 0;
         int cutShort = 0;
@@ -433,7 +558,10 @@ class NavRegionsTest {
                     // taking a partial path: the same search either way, but for the second one through ground not
                     // built yet — which a goal the region graph shows sealed off is not searched for again with
                     partials++;
-                    sealedSkipped += samePartialPath(world, query.withAllowPartialPaths(true), round, q) ? 0 : 1;
+                    int same = samePartialPath(shared, world, query.withAllowPartialPaths(true), round, q);
+                    sealedSkipped += same < 0 ? 1 : 0;
+                    stoppedEarly += same == 1 ? 1 : 0;
+                    wentNearest += same == 2 ? 1 : 0;
                     continue;
                 }
                 boolean truth = truth(world, query);
@@ -452,6 +580,8 @@ class NavRegionsTest {
         assertTrue(crossings > 200, "between sections one over another " + crossings + " times");
         assertTrue(partials > 1000, "partial paths compared " + partials + " times, " + sealedSkipped
                 + " with the goal sealed off and not searched for again");
+        assertTrue(stoppedEarly + wentNearest > 20, "a partial path to a goal sealed off got with fewer nodes: the same"
+                + " one stopped early " + stoppedEarly + " times, the nearest place gone for " + wentNearest + " times");
         // ⚠️ the coarse levels asked, not only made: both ends under whole cells of them — a level that is never whole
         // would leave every query to the first level, and this test green
         assertTrue(coarse > 1000, "both ends under whole cells of the second level or above " + coarse + " times");
@@ -466,30 +596,49 @@ class NavRegionsTest {
     }
 
     /**
-     * Whether {@code query}, taking a partial path, finds the same with the region graph as without it — the one
-     * difference allowed being the second search through ground not built yet left out for a goal sealed off: then the
-     * path without the graph goes on into that ground and the one with it does not.
+     * Whether {@code query}, taking a partial path, finds the same with the region graph as without it, point by point —
+     * 0, or 1 found expanding fewer nodes, stopped where nothing nearer the goal could be reached (doc 50 §5.12 G4c).
+     * Two differences are allowed: the second search through ground not built yet left out for a goal sealed off — the
+     * path without the graph goes on into that ground and the one with it does not (−1); and a goal sealed off in ground
+     * all known, the nearest place the body gets to gone for at once — ending as near the goal or nearer than the
+     * search alone got within its budget (2).
      */
-    private static boolean samePartialPath(NavTestWorld world, NavPathQuery query, int round, int q) {
-        NavPathfinder.Result with = new NavPathfinder().find(world, query);
+    private static int samePartialPath(NavPathfinder shared, NavTestWorld world, NavPathQuery query, int round, int q) {
+        NavPathfinder.Result with = shared.find(world, query);
         NavPathfinder alone = new NavPathfinder();
         alone.setRegionGraph(false);
         NavPathfinder.Result without = alone.find(world, query);
         boolean same = with.status() == without.status() && (with.path() == null) == (without.path() == null)
-                && (with.path() == null || with.path().size() == without.path().size()
-                && with.path().x(with.path().size() - 1) == without.path().x(without.path().size() - 1)
-                && with.path().y(with.path().size() - 1) == without.path().y(without.path().size() - 1)
-                && with.path().z(with.path().size() - 1) == without.path().z(without.path().size() - 1)
+                && (with.path() == null || samePoints(with.path(), without.path())
                 && with.path().isFrontier() == without.path().isFrontier());
-        if (!same) {
-            String what = "round " + round + " query " + q + ": " + describe(query) + " — with the graph "
-                    + with.status() + ", without " + without.status();
-            assertTrue(without.path() != null && without.path().isFrontier(),
-                    what + ": the only difference allowed is a way on into ground not built, left out");
-            assertTrue(with.path() == null || !with.path().isFrontier(), what + ": and left out with the graph");
-            assertEquals(NavPathfinder.Status.PARTIAL, with.status(), what);
+        if (same) {
+            return with.path() != null && with.path().explored() < without.path().explored() ? 1 : 0;
         }
-        return same;
+        String what = "round " + round + " query " + q + ": " + describe(query) + " — with the graph "
+                + with.status() + ", without " + without.status();
+        assertEquals(NavPathfinder.Status.PARTIAL, with.status(), what);
+        if (without.path() != null && without.path().isFrontier()) {
+            assertTrue(with.path() == null || !with.path().isFrontier(), what + ": and left out with the graph");
+            return -1;
+        }
+        assertEquals(NavPathfinder.Status.PARTIAL, without.status(), what);
+        assertTrue(with.path() != null && !with.path().isFrontier() && with.path().isPartial(), what);
+        assertTrue(endDistance(with.path(), query) <= endDistance(without.path(), query) + 1e-9, what
+                + ": the nearest place gone for ends no farther from the goal — " + endDistance(with.path(), query)
+                + " against " + endDistance(without.path(), query));
+        return 2;
+    }
+
+    private static boolean samePoints(NavPath a, NavPath b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (a.x(i) != b.x(i) || a.y(i) != b.y(i) || a.z(i) != b.z(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String describe(NavPathQuery query) {
