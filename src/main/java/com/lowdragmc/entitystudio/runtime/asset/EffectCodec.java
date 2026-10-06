@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy;
@@ -401,10 +402,8 @@ public final class EffectCodec {
                 tag.put("ongoing", writeRequirements(c.ongoing()));
                 tag.putString("removal", c.removal() == null ? "" : c.removal().toString());
             }
-            case EffectComponents.Immunity c ->
-                    tag.putString("query", c.query() == null ? "" : c.query().toString());
-            case EffectComponents.RemoveOtherEffects c ->
-                    tag.putString("query", c.query() == null ? "" : c.query().toString());
+            case EffectComponents.Immunity c -> tag.put("queries", writeEffectQueries(c.queries()));
+            case EffectComponents.RemoveOtherEffects c -> tag.put("queries", writeEffectQueries(c.queries()));
             case EffectComponents.ChanceToApply c -> tag.putFloat("chance", c.chance());
             case EffectComponents.AdditionalEffects c -> {
                 if (c.onApplicationCopyDataFromOriginalSpec()) {
@@ -462,10 +461,9 @@ public final class EffectCodec {
                     readRequirements(tag.getCompound("application")),
                     readRequirements(tag.getCompound("ongoing")),
                     GameplayTagQuery.parse(tag.getString("removal")));
-            case EffectComponents.Immunity.KIND ->
-                    new EffectComponents.Immunity(GameplayTagQuery.parse(tag.getString("query")));
+            case EffectComponents.Immunity.KIND -> new EffectComponents.Immunity(readEffectQueries(tag, "queries"));
             case EffectComponents.RemoveOtherEffects.KIND ->
-                    new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse(tag.getString("query")));
+                    new EffectComponents.RemoveOtherEffects(readEffectQueries(tag, "queries"));
             case EffectComponents.ChanceToApply.KIND ->
                     new EffectComponents.ChanceToApply(tag.getFloat("chance"));
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
@@ -506,6 +504,51 @@ public final class EffectCodec {
             }
         }
         return EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
+    }
+
+    /**
+     * Effect queries, as an immunity or a "removes other effects" component holds them — the parts an asset can say:
+     * the four tag queries, the attribute and the definition. A source object, handles to ignore and a custom match are
+     * a running game's, not an asset's, as Unreal's details panel cannot set them either.
+     */
+    private static ListTag writeEffectQueries(List<EffectQuery> queries) {
+        ListTag list = new ListTag();
+        for (EffectQuery query : queries) {
+            CompoundTag row = new CompoundTag();
+            putQuery(row, "owningTagQuery", query.owningTagQuery());
+            putQuery(row, "effectTagQuery", query.effectTagQuery());
+            putQuery(row, "sourceSpecTagQuery", query.sourceSpecTagQuery());
+            putQuery(row, "sourceAggregateTagQuery", query.sourceAggregateTagQuery());
+            if (query.modifyingAttribute() != null) {
+                row.putString("modifyingAttribute", query.modifyingAttribute().id());
+            }
+            if (!query.effectDefinition().isEmpty()) {
+                row.putString("effectDefinition", query.effectDefinition());
+            }
+            list.add(row);
+        }
+        return list;
+    }
+
+    private static void putQuery(CompoundTag row, String key, GameplayTagQuery query) {
+        if (!query.isEmpty()) {
+            row.putString(key, query.toString());
+        }
+    }
+
+    private static List<EffectQuery> readEffectQueries(CompoundTag tag, String key) {
+        List<EffectQuery> queries = new ArrayList<>();
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag row = list.getCompound(i);
+            queries.add(new EffectQuery(GameplayTagQuery.parse(row.getString("owningTagQuery")),
+                    GameplayTagQuery.parse(row.getString("effectTagQuery")),
+                    GameplayTagQuery.parse(row.getString("sourceSpecTagQuery")),
+                    GameplayTagQuery.parse(row.getString("sourceAggregateTagQuery")),
+                    row.contains("modifyingAttribute") ? AttributeRef.of(row.getString("modifyingAttribute")) : null,
+                    null, row.getString("effectDefinition"), List.of(), null));
+        }
+        return queries;
     }
 
     /** A conditional effect's removal policy by its name; one this build does not know is Unreal's default. */

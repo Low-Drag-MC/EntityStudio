@@ -165,7 +165,7 @@ public interface EffectComponent {
          * @param sparedId the effect whose instances stay, or null for none
          * @return how many went
          */
-        int removeMatching(com.lowdragmc.entitystudio.core.tags.GameplayTagQuery query, @Nullable String sparedId);
+        int removeMatching(EffectQuery query, @Nullable String sparedId);
 
         /** Cancels every running ability whose asset tags match — what Cancel Ability Tags needs. */
         int cancelAbilities(com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags);

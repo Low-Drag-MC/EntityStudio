@@ -635,6 +635,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.effects.ExecutionContext.class,
             com.lowdragmc.entitystudio.core.effects.ExecutionOutput.class,
             com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo.class,
+            com.lowdragmc.entitystudio.core.effects.EffectQuery.class,
             com.lowdragmc.entitystudio.core.effects.ActiveEffectEvents.StackChange.class,
             com.lowdragmc.entitystudio.core.effects.EffectComponents.UIData.class,
             com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements.class,

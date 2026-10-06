@@ -1202,6 +1202,124 @@ public final class ActiveEffects {
         return effect != null && removeStacks(effect, stacks);
     }
 
+    // ---- by query (Unreal's FGameplayEffectQuery) ----
+
+    /**
+     * Every effect on the body that answers {@code query} — awake or asleep, not one on its way off — in the order they
+     * went on: Unreal's {@code GetActiveEffects} ({@code AbilitySystemComponent.cpp}). The empty query answers them all.
+     */
+    public List<ActiveEffect> matching(EffectQuery query) {
+        List<ActiveEffect> found = new ArrayList<>();
+        for (ActiveEffect effect : List.copyOf(active)) {
+            if (!effect.isRemoved() && !effect.comingOff() && query.matches(effect)) {
+                found.add(effect);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Takes {@code stacks} off every effect that answers {@code query}, or the whole of each with 0 or less — Unreal's
+     * {@code RemoveActiveEffects(Query, StacksToRemove)} ({@code GameplayEffect.cpp:5695-5712}), newest first.
+     *
+     * @return how many matched, a count taken down included, as Unreal's
+     */
+    public int removeMatching(EffectQuery query, int stacks) {
+        int matched = 0;
+        for (ActiveEffect effect : matching(query).reversed()) {
+            if (!effect.isRemoved()) {
+                removeStacks(effect, stacks);
+                matched++;
+            }
+        }
+        return matched;
+    }
+
+    // ---- changing one that is on ----
+
+    /**
+     * Sets an effect's level — Unreal's {@code SetActiveGameplayEffectLevel} ({@code GameplayEffect.cpp:3859-3876}):
+     * what it is made of from now on is at that level, and its modifiers are worth what they are worth there.
+     *
+     * <p>⚠️ Its clock is left as it was. Unreal's {@code SetLevel} works the duration and period out again into the spec
+     * ({@code :1902-1916}) while the timers set at application keep running on the old ones, so what it reports and when
+     * it ends disagree; ours keeps both as they were (doc 33 §38.2).
+     *
+     * @return whether there was such an effect to change — a copy of the server's is never changed here: the server's
+     *         next word on it would put it back
+     */
+    public boolean setLevel(int handle, int level) {
+        ActiveEffect effect = byHandle(handle);
+        if (effect == null || effect.isMirror() || effect.isRemoved()) {
+            return false;
+        }
+        if (effect.spec().level() != Math.max(1, level)) {
+            adopt(effect, effect.spec().copyWithLevel(level));
+            reworkModifiers(effect);
+        }
+        return true;
+    }
+
+    /**
+     * Its modifiers worked out again — installed again while it is awake; asleep, only their numbers, as Unreal works them
+     * out whatever the inhibition ({@code GameplayEffect.cpp:3870, 3883, 3898}) and a client's copy, deciding its own
+     * sleep, installs what it is sent.
+     */
+    private void reworkModifiers(ActiveEffect effect) {
+        if (effect.isInhibited()) {
+            evaluate(effect);
+        } else {
+            reinstallModifiers(effect);
+        }
+    }
+
+    /**
+     * What one stack of the first modifier on {@code attributeId} of the effect under {@code handle} is worth — Unreal's
+     * {@code GetGameplayEffectMagnitude} ({@code GameplayEffect.cpp:3833-3857}), which works out every row whatever its
+     * tag requirements ({@code :2033-2046}). A copy of the server's has only the numbers it was sent, and a row that did
+     * not qualify there was sent none. -1 when there is no such effect or modifier, or no number to give.
+     */
+    public float magnitudeOf(int handle, String attributeId) {
+        ActiveEffect effect = byHandle(handle);
+        if (effect == null || attributeId == null) {
+            return -1f;
+        }
+        List<EffectModifier> modifiers = effect.def().modifiers();
+        for (int i = 0; i < modifiers.size(); i++) {
+            if (!modifiers.get(i).attribute().id().equals(attributeId)) {
+                continue;
+            }
+            if (!effect.isMirror()) {
+                return effect.spec().magnitudeOf(modifiers.get(i), target.attributes());
+            }
+            float[] sent = effect.evaluatedMagnitudes();
+            return sent == null || i >= sent.length || Float.isNaN(sent[i]) ? -1f : sent[i];
+        }
+        return -1f;
+    }
+
+    /**
+     * Sets Set By Caller numbers on an effect that is on — Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitude}
+     * and its plural ({@code GameplayEffect.cpp:3878-3903}): its modifiers are worked out again with them.
+     *
+     * @return whether there was such an effect to change — never a copy of the server's, as {@link #setLevel}
+     */
+    public boolean setSetByCaller(int handle, Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> values) {
+        ActiveEffect effect = byHandle(handle);
+        if (effect == null || effect.isMirror() || effect.isRemoved()) {
+            return false;
+        }
+        EffectSpec updated = effect.spec().copy();
+        for (Map.Entry<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> value : values.entrySet()) {
+            if (value.getKey() != null && value.getValue() != null) {
+                updated.setByCaller(value.getKey(), value.getValue());
+            }
+        }
+        adopt(effect, updated);
+        reworkModifiers(effect);
+        return true;
+    }
+
     /**
      * ⚠️ A count taken down is not a removal: nothing a removal sets off — what comes on as it comes off, "removed" — is
      * set off, only what a changed count does (Unreal's {@code OnStackCountChange}, {@code GameplayEffect.cpp:3572-3591}):
@@ -1275,10 +1393,20 @@ public final class ActiveEffects {
     }
 
     /**
-     * Takes off every effect whose <b>asset tags</b> match, but none of {@code sparedId}'s — what Remove Other Effects
-     * does, which never takes off its own (see {@link EffectComponent.EffectTarget#removeMatching}).
+     * Takes off every effect whose <b>asset tags</b> match — the effect's own and the ones its application added,
+     * Unreal's {@code GetAllAssetTags}, what an effect query's {@code EffectTagQuery} is asked of
+     * ({@code GameplayEffect.cpp:6130-6141}) — but none of {@code sparedId}'s.
      */
     public int removeMatching(GameplayTagQuery query, @Nullable String sparedId) {
+        return query == null || query.isEmpty() ? 0 : removeMatching(EffectQuery.ofEffectTags(query), sparedId);
+    }
+
+    /**
+     * Takes off every effect that answers {@code query}, but none of {@code sparedId}'s — what Remove Other Effects
+     * does, which never takes off its own (see {@link EffectComponent.EffectTarget#removeMatching}). An empty query
+     * takes off nothing here.
+     */
+    public int removeMatching(EffectQuery query, @Nullable String sparedId) {
         if (query == null || query.isEmpty()) {
             return 0;
         }
@@ -1287,9 +1415,7 @@ public final class ActiveEffects {
             if (sparedId != null && effect.def().id().equals(sparedId)) {
                 continue;
             }
-            // the effect's own asset tags and the ones its application added — Unreal's GetAllAssetTags, what an
-            // effect query's EffectTagQuery is asked of (GameplayEffect.cpp:6130-6141)
-            if (query.matches(effect.spec().allAssetTags()) && remove(effect, true, false)) {
+            if (query.matches(effect) && remove(effect, true, false)) {
                 removed++;
             }
         }

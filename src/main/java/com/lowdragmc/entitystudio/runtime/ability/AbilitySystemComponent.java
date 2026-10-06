@@ -41,6 +41,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.core.effects.EffectRemovalInfo;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
@@ -5898,9 +5899,9 @@ public class AbilitySystemComponent extends ESComponent
         return applyEffect(spec, 0) >= 0;
     }
 
-    /** What Remove Other Effects asks — {@link #removeEffectsMatching}, sparing every instance of {@code sparedId}. */
+    /** What Remove Other Effects asks — every effect {@code query} names, sparing every instance of {@code sparedId}. */
     @Override
-    public int removeMatching(GameplayTagQuery query, @Nullable String sparedId) {
+    public int removeMatching(EffectQuery query, @Nullable String sparedId) {
         if (!isAuthority()) {
             return 0;
         }
@@ -5913,10 +5914,10 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Takes off every effect whose asset tags match {@code query} — a cure, a dispel. Unreal's
-     * {@code RemoveActiveEffects(Query)}; authority only, as every removal is.
+     * {@code RemoveActiveEffects(Query)} with an effect tag query; authority only, as every removal is.
      */
     public int removeEffectsMatching(GameplayTagQuery query) {
-        return removeMatching(query, null);
+        return query == null || query.isEmpty() ? 0 : removeMatching(EffectQuery.ofEffectTags(query), null);
     }
 
     /**
@@ -6555,12 +6556,321 @@ public class AbilitySystemComponent extends ESComponent
      * handle, as that is the only form that can mean this one: two copies of one asset from two casters are two
      * active effects.
      *
-     * @param handle the active effect
-     * @return whether there was one with that handle to take off
+     * @param handle         the active effect
+     * @param stacksToRemove how many of its stacks; -1, or as many as it has, for the whole effect — fewer only take the
+     *                       count down, which is no removal: nothing that comes with one, its "removed" included, is set
+     *                       off ({@code GameplayEffect.cpp:4851-4858})
+     * @return whether there was such an effect to take stacks off — true for a count taken down too, as Unreal's
+     *         ({@code GameplayEffect.cpp:4751-4754})
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public boolean removeActiveGameplayEffect(int handle, @ScriptPin(defaultValue = "-1") int stacksToRemove) {
+        if (handle <= 0 || !isAuthority() || effects.byHandle(handle) == null) {
+            return false;
+        }
+        effects.remove(handle, stacksToRemove);
+        markStateDirty();
+        return true;
+    }
+
+    /** {@link #removeActiveGameplayEffect(int, int)}, the whole effect. */
     public boolean removeActiveGameplayEffect(int handle) {
-        return handle > 0 && removeEffect(handle);
+        return removeActiveGameplayEffect(handle, -1);
+    }
+
+    /**
+     * Takes off every active effect of one definition — and with an instigator, only the ones it applied — Unreal's
+     * {@code RemoveActiveGameplayEffectBySourceEffect} ({@code AbilitySystemComponent.cpp:1292-1318}).
+     *
+     * @param gameplayEffect                   the effect
+     * @param instigatorAbilitySystemComponent only what this body applied; unwired, whoever applied it
+     * @param stacksToRemove                   how many stacks of each; -1 for all of them
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public void removeActiveGameplayEffectBySourceEffect(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffect,
+            @Nullable AbilitySystemComponent instigatorAbilitySystemComponent,
+            @ScriptPin(defaultValue = "-1") int stacksToRemove) {
+        if (gameplayEffect == null || gameplayEffect.isEmpty()) {
+            return;
+        }
+        int instigator = instigatorAbilitySystemComponent == null ? 0
+                : instigatorAbilitySystemComponent.hostEntity() == null ? -1
+                : instigatorAbilitySystemComponent.hostEntity().getId();
+        String id = EffectDef.idOf(gameplayEffect);
+        removeActiveEffects(EffectQuery.matching(effect -> id.equals(effect.def().id())
+                && (instigatorAbilitySystemComponent == null
+                || effect.spec().context().instigatorId() == instigator)), stacksToRemove);
+    }
+
+    /**
+     * Takes off every active effect that answers {@code query} — Unreal's {@code RemoveActiveEffects}
+     * ({@code AbilitySystemComponent.cpp:1832-1839}), the authority's alone.
+     *
+     * @param stacksToRemove how many stacks of each; -1 for all of them
+     * @return how many answered it
+     */
+    public int removeActiveEffects(EffectQuery query, int stacksToRemove) {
+        if (query == null || !isAuthority()) {
+            return 0;
+        }
+        int matched = effects.removeMatching(query, stacksToRemove);
+        if (matched > 0) {
+            markStateDirty();
+        }
+        return matched;
+    }
+
+    /**
+     * Takes off every active effect whose asset tags hold any of these — Unreal's {@code RemoveActiveEffectsWithTags}
+     * ({@code :1796-1803}).
+     *
+     * @param tags any of these
+     * @return how many came off
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public int removeActiveEffectsWithTags(GameplayTagContainer tags) {
+        return tags == null ? 0 : removeActiveEffects(EffectQuery.matchAnyEffectTags(tags), -1);
+    }
+
+    /**
+     * Takes off every active effect whose application said any of these about itself — Unreal's
+     * {@code RemoveActiveEffectsWithSourceTags} ({@code :1805-1812}).
+     *
+     * @param tags any of these
+     * @return how many came off
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public int removeActiveEffectsWithSourceTags(GameplayTagContainer tags) {
+        return tags == null ? 0 : removeActiveEffects(EffectQuery.matchAnySourceSpecTags(tags), -1);
+    }
+
+    /**
+     * Takes off every active effect whose asset or granted tags hold any of these — Unreal's
+     * {@code RemoveActiveEffectsWithAppliedTags} ({@code :1814-1821}).
+     *
+     * @param tags any of these
+     * @return how many came off
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public int removeActiveEffectsWithAppliedTags(GameplayTagContainer tags) {
+        return tags == null ? 0 : removeActiveEffects(EffectQuery.matchAnyOwningTags(tags), -1);
+    }
+
+    /**
+     * The same as {@link #removeActiveEffectsWithAppliedTags}, as Unreal's {@code RemoveActiveEffectsWithGrantedTags} is
+     * ({@code :1823-1830} asks the same query).
+     *
+     * @param tags any of these
+     * @return how many came off
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public int removeActiveEffectsWithGrantedTags(GameplayTagContainer tags) {
+        return tags == null ? 0 : removeActiveEffects(EffectQuery.matchAnyOwningTags(tags), -1);
+    }
+
+    /**
+     * The handles of every active effect that answers {@code query} — Unreal's {@code GetActiveEffects}, Get Active
+     * Gameplay Effects For Query. A client finds the copies it was sent and its own predictions.
+     *
+     * @param query which; unwired, every one
+     * @return their handles, in the order they went on
+     */
+    @ScriptCallable(category = "es_effects")
+    public List<Integer> getActiveEffects(@Nullable EffectQuery query) {
+        List<Integer> handles = new ArrayList<>();
+        for (ActiveEffect effect : effects.matching(query == null ? EffectQuery.EMPTY : query)) {
+            handles.add(effect.handle());
+        }
+        return handles;
+    }
+
+    /**
+     * The handles of every active effect whose asset tags hold all of these — Unreal's {@code GetActiveEffectsWithAllTags}.
+     *
+     * @param tags all of these
+     * @return their handles
+     */
+    @ScriptCallable(category = "es_effects")
+    public List<Integer> getActiveEffectsWithAllTags(GameplayTagContainer tags) {
+        return tags == null ? List.of() : getActiveEffects(EffectQuery.matchAllEffectTags(tags));
+    }
+
+    /** Seconds left of each active effect that answers {@code query} — Unreal's {@code GetActiveEffectsTimeRemaining}. */
+    public List<Float> getActiveEffectsTimeRemaining(EffectQuery query) {
+        List<Float> left = new ArrayList<>();
+        for (ActiveEffect effect : effects.matching(query)) {
+            left.add(effects.timeRemaining(effect));
+        }
+        return left;
+    }
+
+    /** How long each active effect that answers {@code query} lasts — Unreal's {@code GetActiveEffectsDuration}. */
+    public List<Float> getActiveEffectsDuration(EffectQuery query) {
+        List<Float> lasts = new ArrayList<>();
+        for (ActiveEffect effect : effects.matching(query)) {
+            lasts.add(effectDuration(effect.handle()));
+        }
+        return lasts;
+    }
+
+    /**
+     * When the last of the effects that answer {@code query} ends, in world seconds — Unreal's
+     * {@code GetActiveEffectsEndTime}: -1 when one of them never does, 0 when none answers.
+     */
+    public float getActiveEffectsEndTime(EffectQuery query) {
+        float end = 0f;
+        for (ActiveEffect effect : effects.matching(query)) {
+            float ends = getActiveGameplayEffectExpectedEndTime(effect.handle());
+            if (ends < 0f) {
+                return -1f;
+            }
+            end = Math.max(end, ends);
+        }
+        return end;
+    }
+
+    /**
+     * Sets an active effect's level — Unreal's {@code SetActiveGameplayEffectLevel}: its modifiers worked out again at
+     * it. ⚠️ Its clock is left as it was, where Unreal's reports one worked out at the new level and still ends on the
+     * old (doc 33 §38.2).
+     *
+     * @param activeHandle the active effect
+     * @param newLevel     its level from now on
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public void setActiveGameplayEffectLevel(int activeHandle, int newLevel) {
+        if (isAuthority() && effects.setLevel(activeHandle, newLevel)) {
+            markStateDirty();
+        }
+    }
+
+    /**
+     * The same for every active effect that answers {@code query} — Unreal's {@code SetActiveGameplayEffectLevelUsingQuery}.
+     *
+     * @param query    which; unwired, every one
+     * @param newLevel their level from now on
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public void setActiveGameplayEffectLevelUsingQuery(@Nullable EffectQuery query, int newLevel) {
+        for (ActiveEffect effect : effects.matching(query == null ? EffectQuery.EMPTY : query)) {
+            setActiveGameplayEffectLevel(effect.handle(), newLevel);
+        }
+    }
+
+    /**
+     * Sets one Set By Caller number on an active effect — Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitude}:
+     * its modifiers worked out again with it.
+     *
+     * @param activeHandle   the active effect
+     * @param setByCallerTag the number's tag
+     * @param newValue       the number from now on
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public void updateActiveGameplayEffectSetByCallerMagnitude(int activeHandle, GameplayTag setByCallerTag,
+                                                               float newValue) {
+        if (setByCallerTag != null && !setByCallerTag.isNone()) {
+            updateActiveGameplayEffectSetByCallerMagnitudes(activeHandle, Map.of(setByCallerTag, newValue));
+        }
+    }
+
+    /** Several at once — Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitudes}. */
+    public void updateActiveGameplayEffectSetByCallerMagnitudes(int activeHandle, Map<GameplayTag, Float> newValues) {
+        if (isAuthority() && newValues != null && effects.setSetByCaller(activeHandle, newValues)) {
+            markStateDirty();
+        }
+    }
+
+    /**
+     * What one stack of an active effect's first modifier on {@code attribute} is worth — Unreal's
+     * {@code GetGameplayEffectMagnitude} ({@code GameplayEffect.cpp:3833-3857}), whatever the modifier's tag requirements:
+     * -1 when it has no such modifier or there is no such effect. A client's copy gives what it was sent.
+     *
+     * @param handle    the active effect
+     * @param attribute the attribute its modifier is on
+     */
+    @ScriptCallable(category = "es_effects")
+    public float getGameplayEffectMagnitude(int handle, AttributeRef attribute) {
+        return attribute == null ? -1f : effects.magnitudeOf(handle, attribute.id());
+    }
+
+    /**
+     * How many stacks an active effect has — Unreal's {@code GetActiveGameplayEffectStackCount}; 0 for none.
+     *
+     * @param activeHandle the active effect
+     */
+    @ScriptCallable(category = "es_effects")
+    public int getActiveGameplayEffectStackCount(int activeHandle) {
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        return effect == null ? 0 : effect.stacks();
+    }
+
+    /**
+     * How many stacks its effect allows — Unreal's {@code GetActiveGameplayEffectStackLimitCount}; 0 for none.
+     *
+     * @param activeHandle the active effect
+     */
+    @ScriptCallable(category = "es_effects")
+    public int getActiveGameplayEffectStackLimitCount(int activeHandle) {
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        return effect == null ? 0 : effect.def().stackLimit();
+    }
+
+    /**
+     * When an active effect's clock last started, in world seconds — Unreal's {@code GetActiveGameplayEffectStartTime}
+     * ({@code StartWorldTime}); 0 for none.
+     *
+     * @param activeHandle the active effect
+     */
+    @ScriptCallable(category = "es_effects")
+    public float getActiveGameplayEffectStartTime(int activeHandle) {
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        return effect == null ? 0f : effect.startTick() / 20f;
+    }
+
+    /**
+     * When an active effect runs out, in world seconds — Unreal's {@code GetActiveGameplayEffectExpectedEndTime}
+     * ({@code GetEndTime}): -1 for one that never does, 0 for none.
+     *
+     * @param activeHandle the active effect
+     */
+    @ScriptCallable(category = "es_effects")
+    public float getActiveGameplayEffectExpectedEndTime(int activeHandle) {
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        if (effect == null) {
+            return 0f;
+        }
+        float lasts = effectDuration(activeHandle);
+        return lasts < 0f ? -1f : effect.startTick() / 20f + lasts;
+    }
+
+    /**
+     * The effect an active one is — Unreal's {@code GetGameplayEffectFromActiveEffectHandle}; empty for none.
+     *
+     * @param activeHandle the active effect
+     */
+    @ScriptCallable(category = "es_effects")
+    public String getGameplayEffectFromActiveEffectHandle(int activeHandle) {
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        return effect == null ? "" : effect.def().id();
+    }
+
+    /**
+     * A line saying what an active effect is and how it stands — Unreal's {@code GetActiveGameplayEffectDebugString}
+     * ({@code GetActiveGEDebugString}): its effect, its stacks, its level and its time.
+     *
+     * @param activeHandle the active effect
+     */
+    @ScriptCallable(category = "es_effects")
+    public String getActiveGameplayEffectDebugString(int activeHandle) {
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        if (effect == null) {
+            return "";
+        }
+        return effect.def().id() + " [" + activeHandle + "] stacks " + effect.stacks() + ", level "
+                + effect.spec().level() + ", " + (effectDuration(activeHandle) < 0f ? "infinite"
+                : String.format(java.util.Locale.ROOT, "%.2fs of %.2fs left", effects.timeRemaining(effect),
+                effectDuration(activeHandle))) + (effect.isInhibited() ? ", inhibited" : "");
     }
 
     /**

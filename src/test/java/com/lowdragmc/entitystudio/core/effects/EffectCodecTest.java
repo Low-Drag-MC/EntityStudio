@@ -116,6 +116,30 @@ class EffectCodecTest {
     }
 
     /**
+     * An immunity's and a "removes other effects" component's effect queries survive a save with every part an asset can
+     * say set — the four tag queries, the attribute and the definition — and a part left unset reads back unset.
+     */
+    @Test
+    void effectQueriesSurviveTheRoundTripWithEveryPartAnAssetCanSay() {
+        EffectQuery full = new EffectQuery(
+                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("any(state.wet)"),
+                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("any(effect.frost)"),
+                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("all(source.spell)"),
+                com.lowdragmc.entitystudio.core.tags.GameplayTagQuery.parse("none(state.calm)"),
+                com.lowdragmc.entitystudio.core.attributes.AttributeRef.of(AttributeSets.ARMOR), null, "es:chill",
+                List.of(), null);
+        EffectQuery bare = EffectQuery.ofDefinition("es:burn");
+        EffectDef written = EffectDef.builder("es:ward").lasting(4f)
+                .component(new EffectComponents.Immunity(List.of(full, bare)))
+                .component(new EffectComponents.RemoveOtherEffects(List.of(bare)))
+                .build();
+
+        EffectDef read = EffectCodec.read("es:ward", EffectCodec.write(written));
+
+        assertEquals(written.components(), read.components());
+    }
+
+    /**
      * ⚠️⚠️ An execution row with <b>everything on it</b>, because a codec loses a field quietly.
      * Comparing the whole record is what makes this assert the fields nobody thought about — a
      * scoped modifier's operator, a conditional effect's required tags, the passed-in tags — rather

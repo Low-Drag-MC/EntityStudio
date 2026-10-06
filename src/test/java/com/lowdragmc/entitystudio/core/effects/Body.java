@@ -84,7 +84,7 @@ final class Body implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public int removeMatching(GameplayTagQuery query, @org.jetbrains.annotations.Nullable String sparedId) {
+    public int removeMatching(EffectQuery query, @org.jetbrains.annotations.Nullable String sparedId) {
         return effects.removeMatching(query, sparedId);
     }
 

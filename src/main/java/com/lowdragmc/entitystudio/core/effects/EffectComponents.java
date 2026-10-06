@@ -205,8 +205,17 @@ public final class EffectComponents {
      * on a body and turns away anything whose asset tags match the query. "Immune to poison for ten
      * seconds" is a ten-second effect with this on it.
      */
-    public record Immunity(GameplayTagQuery query) implements EffectComponent {
+    public record Immunity(List<EffectQuery> queries) implements EffectComponent {
         public static final String KIND = "immunity";
+
+        public Immunity {
+            queries = queries == null ? List.of() : List.copyOf(queries);
+        }
+
+        /** Immune to what one query of its asset tags names — the commonest shape. */
+        public Immunity(GameplayTagQuery query) {
+            this(query == null || query.isEmpty() ? List.of() : List.of(EffectQuery.ofEffectTags(query)));
+        }
 
         @Override
         public String kind() {
@@ -214,12 +223,19 @@ public final class EffectComponents {
         }
 
         /**
-         * Whether this active effect turns away {@code incoming} — asked of all its asset tags, the effect's own and
-         * the ones its application added (Unreal's {@code GetAllAssetTags}, {@code GameplayEffect.cpp:6130-6141}): a
-         * poison an attack tagged {@code poison} is still a poison.
+         * Whether this active effect turns away {@code incoming} — Unreal 5.8's {@code ImmunityQueries}
+         * ({@code ImmunityGameplayEffectComponent.cpp:63-70}): any query that asks something and answers it. Asset tags
+         * are asked of all of them, the effect's own and the ones its application added (Unreal's
+         * {@code GetAllAssetTags}, {@code GameplayEffect.cpp:6130-6141}): a poison an attack tagged {@code poison} is
+         * still a poison.
          */
         public boolean blocks(EffectSpec incoming) {
-            return query != null && !query.isEmpty() && query.matches(incoming.allAssetTags());
+            for (EffectQuery query : queries) {
+                if (!query.isEmpty() && query.matches(incoming)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 
@@ -227,8 +243,17 @@ public final class EffectComponents {
      * <b>Effects this one takes off when it lands</b> — Unreal's
      * {@code URemoveOtherGameplayEffectComponent}. A cure, a dispel, a stance that replaces another.
      */
-    public record RemoveOtherEffects(GameplayTagQuery query) implements EffectComponent {
+    public record RemoveOtherEffects(List<EffectQuery> queries) implements EffectComponent {
         public static final String KIND = "remove_others";
+
+        public RemoveOtherEffects {
+            queries = queries == null ? List.of() : List.copyOf(queries);
+        }
+
+        /** Takes off what one query of their asset tags names — the commonest shape, a cure. */
+        public RemoveOtherEffects(GameplayTagQuery query) {
+            this(query == null || query.isEmpty() ? List.of() : List.of(EffectQuery.ofEffectTags(query)));
+        }
 
         @Override
         public String kind() {
@@ -236,15 +261,24 @@ public final class EffectComponents {
         }
 
         /**
-         * ⚠️ On every application: an antidote is usually instant, and would never fire otherwise. And never its own
-         * effect: a stance that replaces other stances leaves the stack it just landed on alone (Unreal ignores the
-         * handles of its own definition, {@code RemoveOtherGameplayEffectComponent.cpp:25-48}).
+         * Unreal 5.8's {@code RemoveGameplayEffectQueries} ({@code RemoveOtherGameplayEffectComponent.cpp:25-48}): every
+         * effect any query that asks something answers comes off, every stack of it.
+         *
+         * <p>⚠️ On every application: an antidote is usually instant, and would never fire otherwise. And never its own
+         * effect: a stance that replaces other stances leaves the stack it just landed on alone — for every query, where
+         * Unreal's moves its list of handles to spare into the first query and leaves the rest without it
+         * ({@code :39-44}, {@code MoveTemp} in the loop).
          */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
             // removal is never predicted (RemoveOtherGameplayEffectComponent.cpp:20)
-            if (query != null && !query.isEmpty() && target.hasAuthority()) {
-                target.removeMatching(query, spec.def().id());
+            if (!target.hasAuthority()) {
+                return;
+            }
+            for (EffectQuery query : queries) {
+                if (!query.isEmpty()) {
+                    target.removeMatching(query, spec.def().id());
+                }
             }
         }
     }

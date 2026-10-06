@@ -61,8 +61,8 @@ public class EffectComponentRow {
      * time; only the editor was speaking strings.
      */
     public final GameplayTagContainer tags = new GameplayTagContainer();
-    /** The query the immunity and removal kinds read. ⚠️ Text by nature — a query is an expression. */
-    public String query = "";
+    /** The effect queries the immunity and removal kinds read — Unreal 5.8's arrays of {@code FGameplayEffectQuery}. */
+    public final List<EffectQueryRow> queries = new ArrayList<>();
     /**
      * Application requirement — the tag-requirements kind only: Unreal's {@code FGameplayTagRequirements}, the two
      * lists and the query beside them. ⚠️ The query used to be dropped on the way out, so an application requirement
@@ -148,8 +148,9 @@ public class EffectComponentRow {
                 }
                 row.removalQuery = queryText(c.removal());
             }
-            case EffectComponents.Immunity c -> row.query = queryText(c.query());
-            case EffectComponents.RemoveOtherEffects c -> row.query = queryText(c.query());
+            case EffectComponents.Immunity c -> c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
+            case EffectComponents.RemoveOtherEffects c ->
+                    c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
             case EffectComponents.ChanceToApply c -> row.chance = c.chance();
             case EffectComponents.AdditionalEffects c -> {
                 row.copyDataFromOriginalSpec = c.onApplicationCopyDataFromOriginalSpec();
@@ -189,6 +190,11 @@ public class EffectComponentRow {
         return query == null || query.isEmpty() ? "" : query.toString();
     }
 
+    /** The queries worth saving — one that asks nothing is a row added and never filled in. */
+    private List<com.lowdragmc.entitystudio.core.effects.EffectQuery> builtQueries() {
+        return queries.stream().map(EffectQueryRow::toQuery).filter(query -> !query.isEmpty()).toList();
+    }
+
     /** @return the component this row describes, or null for a kind this build has not got */
     @Nullable
     public EffectComponent toComponent() {
@@ -210,10 +216,8 @@ public class EffectComponentRow {
                     new GameplayTagRequirements(copyOf(requireOngoing), copyOf(ignoreOngoing),
                             GameplayTagQuery.parse(ongoingQuery)),
                     GameplayTagQuery.parse(removalQuery));
-            case EffectComponents.Immunity.KIND ->
-                    new EffectComponents.Immunity(GameplayTagQuery.parse(query));
-            case EffectComponents.RemoveOtherEffects.KIND ->
-                    new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse(query));
+            case EffectComponents.Immunity.KIND -> new EffectComponents.Immunity(builtQueries());
+            case EffectComponents.RemoveOtherEffects.KIND -> new EffectComponents.RemoveOtherEffects(builtQueries());
             case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance);
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
                     copyDataFromOriginalSpec,
@@ -300,8 +304,9 @@ public class EffectComponentRow {
                         r -> r.removalQuery, (r, v) -> r.removalQuery = v);
             }
             case EffectComponents.Immunity.KIND, EffectComponents.RemoveOtherEffects.KIND ->
-                    queryRow(rows, "es.effect.component_query", "es.effect.component_query.tips", get, set,
-                            r -> r.query, (r, v) -> r.query = v);
+                    rows.addConfigurator(EffectQueryRow.list("es.effect.component_queries",
+                            "es.effect.component_queries.tips", () -> get.get().queries, () -> set.accept(get.get()),
+                            "es_effect_query_add"));
             case EffectComponents.ChanceToApply.KIND -> rows.addConfigurator(new NumberConfigurator("es.effect.chance",
                     () -> get.get().chance,
                     value -> {

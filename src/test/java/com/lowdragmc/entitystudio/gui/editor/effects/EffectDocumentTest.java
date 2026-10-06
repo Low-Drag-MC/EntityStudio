@@ -130,6 +130,9 @@ class EffectDocumentTest {
         assertEquals(4, ScopedModifier.class.getRecordComponents().length, "ScopedModifier → EffectExecutionRow.ScopedRow");
         assertEquals(4, ExecutionDef.class.getRecordComponents().length, "ExecutionDef → EffectExecutionRow");
         assertEquals(4, ConditionalEffect.class.getRecordComponents().length, "ConditionalEffect → ConditionalRow");
+        // the editor keeps six: the source object, the handles to ignore and the custom match are a running game's
+        assertEquals(9, com.lowdragmc.entitystudio.core.effects.EffectQuery.class.getRecordComponents().length,
+                "EffectQuery → EffectQueryRow");
         assertEquals(4, com.lowdragmc.entitystudio.core.effects.EffectCue.class.getRecordComponents().length,
                 "EffectCue → EffectDocument.CueRow");
         assertEquals(4, EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
@@ -460,7 +463,13 @@ class EffectDocumentTest {
                         GameplayTagQuery.parse("any(state.cured)")))
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
                 .component(new EffectComponents.CancelAbilityTags(GameplayTagContainer.parse("ability.channel")))
-                .component(new EffectComponents.Immunity(GameplayTagQuery.parse("any(effect.frost)")))
+                .component(new EffectComponents.Immunity(List.of(
+                        new com.lowdragmc.entitystudio.core.effects.EffectQuery(GameplayTagQuery.parse("any(state.wet)"),
+                                GameplayTagQuery.parse("any(effect.frost)"), GameplayTagQuery.parse("all(source.spell)"),
+                                GameplayTagQuery.parse("none(state.calm)"), AttributeRef.of(AttributeSets.ARMOR), null,
+                                "estest:chill", List.of(), null),
+                        com.lowdragmc.entitystudio.core.effects.EffectQuery.ofEffectTags(
+                                GameplayTagQuery.parse("any(effect.ice)")))))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(effect.regen)")))
                 .component(new EffectComponents.ChanceToApply(0.5f))
                 .component(new EffectComponents.AdditionalEffects(true, List.of(

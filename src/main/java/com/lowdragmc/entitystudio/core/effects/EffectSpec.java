@@ -168,8 +168,19 @@ public final class EffectSpec {
      * is set (off by default, {@code :15}).
      */
     public EffectSpec copyWithContext(@Nullable EffectContext newContext) {
-        EffectSpec copy = new EffectSpec(def, level, newContext == null ? EffectContext.NONE : newContext,
-                sourceSnapshot, liveSource);
+        return copyOf(level, newContext == null ? EffectContext.NONE : newContext);
+    }
+
+    /**
+     * The same at another level — what an active effect is made of once its level is set, Unreal's
+     * {@code Spec.SetLevel} on the effect's own copy ({@code GameplayEffect.cpp:3859-3876}). Never below one.
+     */
+    public EffectSpec copyWithLevel(int newLevel) {
+        return copyOf(Math.max(1, newLevel), context);
+    }
+
+    private EffectSpec copyOf(int atLevel, EffectContext withContext) {
+        EffectSpec copy = new EffectSpec(def, atLevel, withContext, sourceSnapshot, liveSource);
         copy.setByCaller.putAll(setByCaller);
         copy.library = library;
         copy.calculations = calculations;
