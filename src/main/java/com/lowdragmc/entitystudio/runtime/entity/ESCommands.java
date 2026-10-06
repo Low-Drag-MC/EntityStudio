@@ -438,6 +438,8 @@ public final class ESCommands {
                         .then(Commands.argument("enabled", BoolArgumentType.bool())
                                 .executes(ESCommands::setMoveLog)))
                 .then(com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands.create())
+                .then(com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands.ability())
+                .then(com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands.effect())
                 .then(Commands.literal("clear").executes(ESCommands::clear));
     }
 

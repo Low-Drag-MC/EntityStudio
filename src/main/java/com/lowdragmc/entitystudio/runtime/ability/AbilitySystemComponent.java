@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
@@ -3363,15 +3364,21 @@ public class AbilitySystemComponent extends ESComponent
         if (userAbilityActivationInhibited) {
             return "the user's ability activation is inhibited";
         }
-        boolean offCooldown = source != null ? source.checkCooldown(relevant)
-                : checkCooldownTags(cooldownTagsOf(cooldownGameplayEffectOf(spec)), cooldownGameplayEffectOf(spec), relevant);
-        if (!offCooldown) {
-            return "on cooldown";
+        // neither asked while the cheats say so (GameplayAbility.cpp:508, 518)
+        if (!AbilitySystemCheats.ignoreCooldowns) {
+            boolean offCooldown = source != null ? source.checkCooldown(relevant)
+                    : checkCooldownTags(cooldownTagsOf(cooldownGameplayEffectOf(spec)), cooldownGameplayEffectOf(spec),
+                    relevant);
+            if (!offCooldown) {
+                return "on cooldown";
+            }
         }
-        boolean affordable = source != null ? source.checkCost(relevant)
-                : checkCostEffects(spec, costGameplayEffectOf(spec), relevant);
-        if (!affordable) {
-            return "cannot afford the cost";
+        if (!AbilitySystemCheats.ignoreCosts) {
+            boolean affordable = source != null ? source.checkCost(relevant)
+                    : checkCostEffects(spec, costGameplayEffectOf(spec), relevant);
+            if (!affordable) {
+                return "cannot afford the cost";
+            }
         }
         if (!satisfiesTagRequirements(spec, source, sourceTags, targetTags, relevant)) {
             // what the built-in finds first — asked again, as it changes nothing; a Java ability that answered no for a
@@ -3658,12 +3665,17 @@ public class AbilitySystemComponent extends ESComponent
      * {@code CommitExecute}: the cooldown, then the cost ({@code :684-689}); then the run's own {@code On Commit Execute};
      * then whoever hears commits on this body ({@link #onAbilityCommitted}).
      *
+     * <p>⚠️ With the cheats ignoring cooldowns or costs ({@link AbilitySystemCheats}) the check does not ask them, and
+     * the cooldown and the cost are applied all the same — Unreal's {@code CommitCheck} and {@code CommitExecute}
+     * ({@code :671, 676, 684-689}).
+     *
      * @return false when the check failed, in which case <b>nothing was applied</b> — the ability is
      *         expected to end itself, as Unreal's is
      */
     public boolean commitAbility(AbilityActivation run) {
         AbilitySpec spec = run.spec();
-        if (ability(spec.handle()) != spec || !run.checkCooldown(null) || !run.checkCost(null)) {
+        if (ability(spec.handle()) != spec || (!AbilitySystemCheats.ignoreCooldowns && !run.checkCooldown(null))
+                || (!AbilitySystemCheats.ignoreCosts && !run.checkCost(null))) {
             return false;
         }
         run.applyCooldown();
@@ -3690,13 +3702,17 @@ public class AbilitySystemComponent extends ESComponent
      * cost to start and spends it on the hit.
      *
      * <p>⚠️ {@code broadcastCommitEvent} tells the committed listeners <b>before</b> the check, so they
-     * hear it even when the body could not pay — Unreal's order, kept.
+     * hear it even when the body could not pay — Unreal's order, kept. With the cheats ignoring costs it goes through
+     * paying nothing ({@code :633-636}).
      *
      * @return false when it could not pay, and then nothing was spent
      */
     public boolean commitAbilityCost(AbilityActivation run, boolean broadcastCommitEvent) {
         if (broadcastCommitEvent) {
             notifyAbilityCommit(run);
+        }
+        if (AbilitySystemCheats.ignoreCosts) {
+            return true;
         }
         if (!run.checkCost(null)) {
             return false;
@@ -3715,13 +3731,17 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * <b>Starts the cooldown, alone</b> — Unreal's {@code K2_CommitAbilityCooldown}
      * ({@code GameplayAbility.cpp:611–629, 1414–1425}); {@code force} starts it even when one is
-     * already running. Listeners are told first, as for the cost.
+     * already running. Listeners are told first, as for the cost. With the cheats ignoring cooldowns it goes through
+     * starting none ({@code :613-616}).
      *
      * @return false when it was already cooling down and not forced
      */
     public boolean commitAbilityCooldown(AbilityActivation run, boolean broadcastCommitEvent, boolean force) {
         if (broadcastCommitEvent) {
             notifyAbilityCommit(run);
+        }
+        if (AbilitySystemCheats.ignoreCooldowns) {
+            return true;
         }
         if (!force && !run.checkCooldown(null)) {
             return false;
@@ -3737,21 +3757,33 @@ public class AbilitySystemComponent extends ESComponent
         return instance != null && commitAbilityCooldown(instance, broadcastCommitEvent, force);
     }
 
-    /** Unreal's {@code K2_CheckAbilityCost}, of a grant: whether the body could pay right now. */
+    /**
+     * Unreal's {@code K2_CheckAbilityCost}, of a grant: whether the body could pay right now — or the cheats ignore costs
+     * ({@code GameplayAbility.cpp:1446-1450}).
+     */
     public boolean checkAbilityCost(int handle) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return false;
         }
+        if (AbilitySystemCheats.ignoreCosts) {
+            return true;
+        }
         AbilityActivation instance = instanceFor(spec);
         return instance != null ? instance.checkCost(null) : checkCostEffects(spec, costGameplayEffectOf(spec), null);
     }
 
-    /** Unreal's {@code K2_CheckAbilityCooldown}, of a grant: true when it is <b>not</b> cooling down. */
+    /**
+     * Unreal's {@code K2_CheckAbilityCooldown}, of a grant: true when it is <b>not</b> cooling down — or the cheats ignore
+     * cooldowns ({@code :1440-1444}).
+     */
     public boolean checkAbilityCooldown(int handle) {
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return false;
+        }
+        if (AbilitySystemCheats.ignoreCooldowns) {
+            return true;
         }
         AbilityActivation instance = instanceFor(spec);
         EffectDef cooldown = instance == null ? cooldownGameplayEffectOf(spec) : null;

@@ -1,0 +1,440 @@
+package com.lowdragmc.entitystudio.runtime.ability;
+
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
+import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.mojang.brigadier.arguments.BoolArgumentType;
+import com.mojang.brigadier.arguments.FloatArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.TreeSet;
+
+/**
+ * <b>The ability system's cheats</b> — Unreal's {@code UAbilitySystemCheatManagerExtension}
+ * ({@code AbilitySystemCheatManagerExtension.cpp:146-530}) and its three {@code AbilitySystem.*} switches
+ * ({@code AbilitySystemGlobals.cpp:34-42}), as {@code /es ability …} and {@code /es effect …}: grant, activate, cancel and
+ * list abilities; apply, remove and list effects; ignore cooldowns, ignore costs, scale abilities' time. A name is found
+ * as Unreal finds a class ({@code :23-78}): the name itself, else the shortest one holding it, case aside.
+ *
+ * <p>⚠️ Ours, said where it is decided (doc 33 §37.13): on whichever bodies the selector names, where Unreal's act on the
+ * issuing player's own pawn; run on the server, where Unreal's run in the issuing client's console — an ability a player's
+ * client predicts is started there through the server's {@code Client Try Activate Ability}, as Unreal's console would
+ * have started it locally; and the switches are sent to every client ({@link AbilityCheatsNetwork}), where Unreal's are
+ * each process's own. A level left out is 1, where Unreal's is the invalid level.
+ */
+public final class AbilityCheatCommands {
+
+    private AbilityCheatCommands() {
+    }
+
+    private static final SuggestionProvider<CommandSourceStack> ABILITIES = (context, builder) ->
+            SharedSuggestionProvider.suggest(quoted(abilityIds()), builder);
+    private static final SuggestionProvider<CommandSourceStack> EFFECTS = (context, builder) ->
+            SharedSuggestionProvider.suggest(quoted(effectIds()), builder);
+
+    /** {@code /es ability …}. */
+    public static LiteralArgumentBuilder<CommandSourceStack> ability() {
+        return Commands.literal("ability")
+                .then(Commands.literal("list")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .executes(AbilityCheatCommands::abilityList)))
+                .then(Commands.literal("grant")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .then(Commands.argument("ability", StringArgumentType.string()).suggests(ABILITIES)
+                                        .executes(AbilityCheatCommands::abilityGrant))))
+                .then(Commands.literal("activate")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .then(Commands.argument("ability", StringArgumentType.string()).suggests(ABILITIES)
+                                        .executes(AbilityCheatCommands::abilityActivate))))
+                .then(Commands.literal("cancel")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .then(Commands.argument("ability", StringArgumentType.string()).suggests(ABILITIES)
+                                        .executes(AbilityCheatCommands::abilityCancel))))
+                .then(Commands.literal("ignorecooldowns")
+                        .executes(context -> saySwitches(context.getSource()))
+                        .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
+                            AbilitySystemCheats.ignoreCooldowns = BoolArgumentType.getBool(context, "enabled");
+                            return switched(context.getSource());
+                        })))
+                .then(Commands.literal("ignorecosts")
+                        .executes(context -> saySwitches(context.getSource()))
+                        .then(Commands.argument("enabled", BoolArgumentType.bool()).executes(context -> {
+                            AbilitySystemCheats.ignoreCosts = BoolArgumentType.getBool(context, "enabled");
+                            return switched(context.getSource());
+                        })))
+                .then(Commands.literal("globalscale")
+                        .executes(context -> saySwitches(context.getSource()))
+                        .then(Commands.argument("scale", FloatArgumentType.floatArg(0f, 100f)).executes(context -> {
+                            AbilitySystemCheats.globalAbilityScale = FloatArgumentType.getFloat(context, "scale");
+                            return switched(context.getSource());
+                        })));
+    }
+
+    /** {@code /es effect …}. */
+    public static LiteralArgumentBuilder<CommandSourceStack> effect() {
+        return Commands.literal("effect")
+                .then(Commands.literal("list")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .executes(AbilityCheatCommands::effectList)))
+                .then(Commands.literal("apply")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .then(Commands.argument("effect", StringArgumentType.string()).suggests(EFFECTS)
+                                        .executes(context -> effectApply(context, 1))
+                                        .then(Commands.argument("level", IntegerArgumentType.integer(1))
+                                                .executes(context -> effectApply(context,
+                                                        IntegerArgumentType.getInteger(context, "level")))))))
+                .then(Commands.literal("remove")
+                        .then(Commands.argument("targets", EntityArgument.entities())
+                                .then(Commands.argument("effect", StringArgumentType.string()).suggests(EFFECTS)
+                                        .executes(AbilityCheatCommands::effectRemove))));
+    }
+
+    // ---- the switches ----
+
+    /** Says them, and tells every client — the three switches are one message. */
+    private static int switched(CommandSourceStack source) {
+        AbilityCheatsNetwork.tellEveryone(source.getServer());
+        source.sendSuccess(() -> Component.literal(switches()), true);
+        return 1;
+    }
+
+    private static int saySwitches(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal(switches()), false);
+        return 1;
+    }
+
+    private static String switches() {
+        return "ability cheats: ignore cooldowns " + AbilitySystemCheats.ignoreCooldowns + ", ignore costs "
+                + AbilitySystemCheats.ignoreCosts + ", global ability scale " + AbilitySystemCheats.globalAbilityScale;
+    }
+
+    // ---- abilities ----
+
+    /** Unreal's {@code AbilityListGranted} ({@code :207-230}). */
+    private static int abilityList(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        int listed = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(context.getSource(), entity);
+            if (system == null) {
+                continue;
+            }
+            List<String> lines = new ArrayList<>();
+            lines.add("granted abilities of " + entity.getName().getString() + ":");
+            for (AbilitySpec spec : system.abilities()) {
+                lines.add("   " + spec.def().id() + " (" + spec.def().settings().net().executionPolicy() + " - "
+                        + spec.def().settings().net().securityPolicy() + ")" + (spec.isActive() ? " **ACTIVE**" : ""));
+                listed++;
+            }
+            context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        }
+        return listed;
+    }
+
+    /** Unreal's {@code AbilityGrant} ({@code :146-205}): not again when it is granted already. */
+    private static int abilityGrant(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String search = StringArgumentType.getString(context, "ability");
+        String id = fuzzyFind(search, abilityIds());
+        CommandSourceStack source = context.getSource();
+        if (id == null) {
+            source.sendFailure(Component.literal("could not find a gameplay ability by '" + search + "'"));
+            return 0;
+        }
+        int granted = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(source, entity);
+            AbilityDef def = system == null ? null : system.resolveAbility(id);
+            if (system == null) {
+                continue;
+            }
+            String who = entity.getName().getString();
+            if (def == null) {
+                source.sendFailure(Component.literal("'" + id + "' is no ability " + who + " can be given"));
+            } else if (system.abilityNamed(def.id()) != null) {
+                source.sendSuccess(() -> Component.literal("'" + def.id() + "' is already granted to " + who), false);
+            } else if (system.grantAbility(def, 1) != 0) {
+                granted++;
+                source.sendSuccess(() -> Component.literal("granted '" + def.id() + "' to " + who), true);
+            } else {
+                source.sendFailure(Component.literal("failed to grant '" + def.id() + "' to " + who));
+            }
+        }
+        return granted;
+    }
+
+    /**
+     * Unreal's {@code AbilityActivate} ({@code :232-366}): a tag something has named starts what carries it — the ones
+     * that carry it listed whatever their tag requirements, started only where those hold ({@code :250-281}); else a name,
+     * started when it is granted and granted for one run when it is not ({@code :320-349}).
+     */
+    private static int abilityActivate(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String search = StringArgumentType.getString(context, "ability");
+        CommandSourceStack source = context.getSource();
+        GameplayTag tag = registeredTag(search);
+        int started = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(source, entity);
+            if (system == null) {
+                continue;
+            }
+            String who = entity.getName().getString();
+            if (tag != null) {
+                GameplayTagContainer tags = GameplayTagContainer.of(tag);
+                List<AbilitySpec> carrying = system.activatableAbilitiesWithAllTags(tags, false);
+                if (carrying.isEmpty()) {
+                    source.sendFailure(Component.literal("the tag '" + tag.name() + "' matched no ability granted to "
+                            + who));
+                    continue;
+                }
+                String names = String.join(", ", carrying.stream().map(spec -> spec.def().id()).toList());
+                if (system.tryActivateAbilitiesByTag(tags, true)) {
+                    started++;
+                    source.sendSuccess(() -> Component.literal("the tag '" + tag.name() + "' started one of " + names
+                            + " on " + who), true);
+                } else {
+                    source.sendFailure(Component.literal("the tag '" + tag.name() + "' was to start one of " + names
+                            + " on " + who + ", but their tag requirements are not met"));
+                }
+                continue;
+            }
+            String id = fuzzyFind(search, abilityIds());
+            AbilityDef def = id == null ? null : system.resolveAbility(id);
+            if (def == null) {
+                source.sendFailure(Component.literal("could not find a gameplay ability by '" + search + "'"));
+                return started;
+            }
+            AbilitySpec granted = system.abilityNamed(def.id());
+            if (granted != null) {
+                if (system.tryActivateAbility(granted.handle(), true)) {
+                    started++;
+                    source.sendSuccess(() -> Component.literal("started '" + def.id() + "' on " + who), true);
+                } else {
+                    String why = system.whyNotActivate(granted.handle());
+                    source.sendFailure(Component.literal("failed to start '" + def.id() + "' on " + who
+                            + (why == null ? "" : ": " + why)));
+                }
+            } else if (system.grantAbilityAndActivateOnce(def, 1, 0, null) != 0) {
+                started++;
+                source.sendSuccess(() -> Component.literal("granted, then started '" + def.id() + "' on " + who), true);
+            } else {
+                source.sendFailure(Component.literal("failed to grant and start '" + def.id() + "' on " + who));
+            }
+        }
+        return started;
+    }
+
+    /** Unreal's {@code AbilityCancel} ({@code :368-419}): every running instance whose name holds the text, cancelled. */
+    private static int abilityCancel(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String search = StringArgumentType.getString(context, "ability").toLowerCase(Locale.ROOT);
+        CommandSourceStack source = context.getSource();
+        int cancelled = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(source, entity);
+            if (system == null) {
+                continue;
+            }
+            for (AbilitySpec spec : system.abilities()) {
+                if (!spec.isActive() || !spec.def().id().toLowerCase(Locale.ROOT).contains(search)) {
+                    continue;
+                }
+                for (AbilityActivation run : system.activations(spec.handle())) {
+                    // Unreal's CancelAbility (:399), which one Set Can Be Canceled made uncancellable refuses
+                    run.cancelAbility();
+                    if (run.hasEnded()) {
+                        cancelled++;
+                        source.sendSuccess(() -> Component.literal("cancelled '" + spec.def().id() + "' on "
+                                + entity.getName().getString()), true);
+                    }
+                }
+            }
+        }
+        if (cancelled == 0) {
+            source.sendFailure(Component.literal("found no running ability holding '" + search + "'"));
+        }
+        return cancelled;
+    }
+
+    // ---- effects ----
+
+    /** Unreal's {@code EffectListActive} ({@code :421-444}). */
+    private static int effectList(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        int listed = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(context.getSource(), entity);
+            if (system == null) {
+                continue;
+            }
+            List<String> lines = new ArrayList<>();
+            lines.add("active gameplay effects on " + entity.getName().getString() + ":");
+            for (ActiveEffect effect : system.effects().list()) {
+                lines.add(" [" + effect.handle() + "] " + effect.def().id() + ": "
+                        + (effect.isInhibited() ? "Inhibited" : "Active (Stack: " + effect.stacks() + ")"));
+                listed++;
+            }
+            context.getSource().sendSuccess(() -> Component.literal(String.join("\n", lines)), false);
+        }
+        return listed;
+    }
+
+    /**
+     * Unreal's {@code EffectApply} ({@code :446-486}): from the body itself — its instigator and causer, from where it
+     * stands — at {@code level}.
+     */
+    private static int effectApply(CommandContext<CommandSourceStack> context, int level) throws CommandSyntaxException {
+        String search = StringArgumentType.getString(context, "effect");
+        CommandSourceStack source = context.getSource();
+        String id = fuzzyFind(search, effectIds());
+        if (id == null) {
+            source.sendFailure(Component.literal("could not find a gameplay effect by '" + search + "'"));
+            return 0;
+        }
+        int applied = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(source, entity);
+            EffectDef def = system == null || system.owner() == null || system.owner().tree() == null ? null
+                    : system.owner().tree().assets().get(ESAssetKinds.EFFECT, id);
+            if (system == null) {
+                continue;
+            }
+            String who = entity.getName().getString();
+            if (def == null) {
+                source.sendFailure(Component.literal("'" + id + "' is no effect " + who + " can be given"));
+                continue;
+            }
+            EffectContext from = EffectContext.from(entity, entity).withOrigin(entity.position());
+            int handle = system.applyEffect(system.makeOutgoingSpec(def, level, from), entity.getId());
+            if (handle > 0) {
+                applied++;
+                source.sendSuccess(() -> Component.literal("applied '" + def.id() + "' to " + who + " [" + handle + "]"),
+                        true);
+            } else if (handle == 0) {
+                applied++;
+                source.sendSuccess(() -> Component.literal("executed (instant) '" + def.id() + "' on " + who), true);
+            } else {
+                source.sendFailure(Component.literal("failed to apply '" + def.id() + "' to " + who));
+            }
+        }
+        return applied;
+    }
+
+    /**
+     * Unreal's {@code EffectRemove} ({@code :488-530}): a number is a handle; anything else the text an effect's name holds
+     * — every match, every stack of it.
+     */
+    private static int effectRemove(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String search = StringArgumentType.getString(context, "effect");
+        CommandSourceStack source = context.getSource();
+        int handleWanted = 0;
+        try {
+            handleWanted = Integer.parseInt(search.trim());
+        } catch (NumberFormatException ignored) {
+            // a name
+        }
+        String text = search.toLowerCase(Locale.ROOT);
+        int removed = 0;
+        for (Entity entity : EntityArgument.getEntities(context, "targets")) {
+            AbilitySystemComponent system = systemOf(source, entity);
+            if (system == null) {
+                continue;
+            }
+            for (ActiveEffect effect : system.effects().list()) {
+                boolean match = handleWanted > 0 ? effect.handle() == handleWanted
+                        : effect.def().id().toLowerCase(Locale.ROOT).contains(text);
+                if (match && system.removeActiveGameplayEffect(effect.handle())) {
+                    removed++;
+                    source.sendSuccess(() -> Component.literal("removed [" + effect.handle() + "] " + effect.def().id()
+                            + " from " + entity.getName().getString()), true);
+                }
+            }
+        }
+        if (removed == 0) {
+            source.sendFailure(Component.literal("found no active gameplay effect by '" + search + "'"));
+        }
+        return removed;
+    }
+
+    // ---- finding things ----
+
+    /** The ability system on {@code entity}, or null, said. */
+    @Nullable
+    private static AbilitySystemComponent systemOf(CommandSourceStack source, Entity entity) {
+        AbilitySystemComponent system = AbilitySystems.of(entity);
+        if (system == null) {
+            source.sendFailure(Component.literal(entity.getName().getString() + " has no ability system"));
+        }
+        return system;
+    }
+
+    /** A tag something has named already — Unreal's {@code RequestGameplayTag(name, false)} ({@code :251-255}). */
+    @Nullable
+    private static GameplayTag registeredTag(String name) {
+        try {
+            return GameplayTags.lookup(name);
+        } catch (IllegalArgumentException notATag) {
+            return null;
+        }
+    }
+
+    /**
+     * Unreal's {@code FuzzyFindClass} ({@code :23-78}): the name itself when there is one; else the shortest of them that
+     * holds it, case aside — the first in order among equals, where Unreal's is whichever it met first.
+     */
+    @Nullable
+    static String fuzzyFind(String search, Collection<String> names) {
+        if (names.contains(search)) {
+            return search;
+        }
+        String wanted = search.toLowerCase(Locale.ROOT);
+        String best = null;
+        for (String name : names) {
+            if (name.toLowerCase(Locale.ROOT).contains(wanted)
+                    && (best == null || name.length() < best.length()
+                    || (name.length() == best.length() && name.compareTo(best) < 0))) {
+                best = name;
+            }
+        }
+        return best;
+    }
+
+    /** Every ability this side can name: registered in code, or in the server's library. */
+    private static Collection<String> abilityIds() {
+        TreeSet<String> ids = new TreeSet<>(ESAssets.server().refs(ESAssetKinds.ABILITY));
+        ids.addAll(GameplayAbilities.all());
+        return ids;
+    }
+
+    /** Every effect this side can name. */
+    private static Collection<String> effectIds() {
+        TreeSet<String> ids = new TreeSet<>(ESAssets.server().refs(ESAssetKinds.EFFECT));
+        ids.addAll(GameplayEffects.all());
+        return ids;
+    }
+
+    private static List<String> quoted(Collection<String> names) {
+        return names.stream().map(StringArgumentType::escapeIfRequired).toList();
+    }
+}

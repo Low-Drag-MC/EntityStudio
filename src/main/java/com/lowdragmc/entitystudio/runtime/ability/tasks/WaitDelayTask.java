@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
@@ -36,7 +37,8 @@ public final class WaitDelayTask implements AbilityTask {
     }
 
     /**
-     * Waits a while — Unreal's {@code WaitDelay}.
+     * Waits a while — Unreal's {@code WaitDelay}; shortened as it is made by the cheats' global ability scale
+     * ({@code :17-24}).
      *
      * @param owningAbility the ability it waits in
      * @param time          how long, in seconds; none at all is the next tick
@@ -44,7 +46,7 @@ public final class WaitDelayTask implements AbilityTask {
      */
     @ScriptCallable
     public static WaitDelayTask waitDelay(@ScriptPin(hidden = true) AbilityActivation owningAbility, float time) {
-        return new WaitDelayTask(owningAbility, time);
+        return new WaitDelayTask(owningAbility, AbilitySystemCheats.scaleDuration(time));
     }
 
     @Override

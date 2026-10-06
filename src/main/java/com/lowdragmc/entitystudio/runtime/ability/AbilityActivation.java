@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
@@ -1391,16 +1392,22 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return system.commitAbilityCooldown(this, broadcastCommitEvent, forceCooldown);
     }
 
-    /** Whether the body could pay the cost now — Unreal's {@code CheckAbilityCost}. */
+    /**
+     * Whether the body could pay the cost now — Unreal's {@code CheckAbilityCost}: always, while the cheats ignore costs
+     * ({@code GameplayAbility.cpp:1446-1450}).
+     */
     @ScriptCallable
     public boolean checkAbilityCost() {
-        return checkCost(null);
+        return AbilitySystemCheats.ignoreCosts || checkCost(null);
     }
 
-    /** Whether the ability is off cooldown — true when it is not cooling down: Unreal's {@code CheckAbilityCooldown}. */
+    /**
+     * Whether the ability is off cooldown — true when it is not cooling down: Unreal's {@code CheckAbilityCooldown}; always,
+     * while the cheats ignore cooldowns ({@code :1440-1444}).
+     */
     @ScriptCallable
     public boolean checkAbilityCooldown() {
-        return checkCooldown(null);
+        return AbilitySystemCheats.ignoreCooldowns || checkCooldown(null);
     }
 
     /**

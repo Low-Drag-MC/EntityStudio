@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -114,7 +115,8 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
     }
 
     /**
-     * Plays a montage and waits for it — Unreal's {@code PlayMontageAndWait}.
+     * Plays a montage and waits for it — Unreal's {@code PlayMontageAndWait}; sped up as it is made by the cheats' global
+     * ability scale ({@code :109}).
      *
      * @param owningAbility               the ability it plays in
      * @param taskInstanceName            a name to end or cancel it by
@@ -142,9 +144,10 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
             @ScriptPin(defaultValue = "true") boolean stopAllMontages, int predictionKey,
             @ScriptPin(defaultValue = "OVERRIDE_ALL") MoveMixMode rootMotionMixMode,
             RootMotionTurn turnDuringRootMotion) {
-        return new PlayMontageAndWaitTask(owningAbility, taskInstanceName, montageToPlay, rate, startSection,
-                stopWhenAbilityEnds, startTimeSeconds, allowInterruptAfterBlendOut, object, stopAllMontages,
-                predictionKey, new RootMotionMix(rootMotionMixMode, turnDuringRootMotion));
+        return new PlayMontageAndWaitTask(owningAbility, taskInstanceName, montageToPlay,
+                AbilitySystemCheats.scaleRate(rate), startSection, stopWhenAbilityEnds, startTimeSeconds,
+                allowInterruptAfterBlendOut, object, stopAllMontages, predictionKey,
+                new RootMotionMix(rootMotionMixMode, turnDuringRootMotion));
     }
 
     /** This play — what the {@code On Montage} events name it by; -1 when nothing played. */

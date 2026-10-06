@@ -56,6 +56,8 @@ public final class ESClientRuntime {
             // and the notifies' scripts, which the assets hold for the life of the game: what they kept between
             // runs — the last entity one ran for among it — is the old world's
             com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner.releaseClientSide();
+            // and the ability cheats a server we played on switched here — they must not follow us into our own world
+            com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork.forgetServer();
         }
 
         /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */
