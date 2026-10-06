@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
+import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -44,7 +45,7 @@ import java.util.UUID;
  * wired in: there is no one kind of component to look for below an object ({@code MemberTargets}).
  */
 @ScriptClass(category = "es_script")
-public abstract class ESComponent implements IConfigurable, IPersistedSerializable, ESTarget {
+public abstract class ESComponent implements IConfigurable, IPersistedSerializable, ESTarget, Destroyable {
 
     /** {@link #updates} bit: this class overrides {@link #updateTick}. */
     static final int TICKS = 1;
@@ -516,6 +517,15 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         if (timers != null) {
             timers.clearAll(this);
         }
+    }
+
+    /**
+     * Whether {@link #destroy()} has run — its tree thrown away, or it taken off its object — Unreal's component marked
+     * garbage ({@code DestroyComponent}, {@code ActorComponent.cpp:2204}; its actor's, {@code LevelActor.cpp:1057}).
+     */
+    @Override
+    public boolean isDestroyed() {
+        return destroyed;
     }
 
     /**

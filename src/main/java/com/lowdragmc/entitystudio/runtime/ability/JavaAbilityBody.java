@@ -114,6 +114,13 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     @Override
+    public void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run,
+                                                     com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
+                                                     @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+        ability.applyAbilityTagsToGameplayEffectSpec(run, spec, grant);
+    }
+
+    @Override
     public void onWaitingForConfirmInputBegin(AbilityActivation run) {
         ability.onWaitingForConfirmInputBegin(run);
     }

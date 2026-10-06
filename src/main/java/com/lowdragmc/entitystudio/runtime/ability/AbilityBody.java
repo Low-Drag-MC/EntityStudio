@@ -169,6 +169,13 @@ public interface AbilityBody {
     default void editSpecValues(AbilityActivation run, com.lowdragmc.entitystudio.core.effects.EffectSpec spec) {
     }
 
+    /** What a spec it made carries from it — see {@link GameplayAbility#applyAbilityTagsToGameplayEffectSpec}. */
+    default void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run,
+                                                      com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
+                                                      @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+        run.applyAbilityTagsToSpec(spec, grant);
+    }
+
     /** A task began waiting on the player's confirm — see {@link GameplayAbility#onWaitingForConfirmInputBegin}. */
     default void onWaitingForConfirmInputBegin(AbilityActivation run) {
     }

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -64,7 +65,7 @@ import java.util.function.Predicate;
  * owner; a component wired in means the object it sits on. Where it is lives on its {@link ESTransform}.
  */
 @ScriptClass(category = "es_script")
-public class ESObject implements ESTarget {
+public class ESObject implements ESTarget, Destroyable {
 
     private String name;
     /** Stable, persisted, and kept by {@link #copy()}. */
@@ -437,12 +438,25 @@ public class ESObject implements ESTarget {
      * back from.
      */
     void destroySubtree() {
+        destroyed = true;
         for (int i = 0; i < components.size(); i++) {
             components.get(i).destroy();
         }
         for (int i = 0; i < children.size(); i++) {
             children.get(i).destroySubtree();
         }
+    }
+
+    /** Set by {@link #destroySubtree()}. */
+    private boolean destroyed;
+
+    /**
+     * Whether its tree has been thrown away — Unreal's actor and its components marked garbage ({@code DestroyActor},
+     * {@code LevelActor.cpp:1055-1057}).
+     */
+    @Override
+    public boolean isDestroyed() {
+        return destroyed;
     }
 
     // ---- hierarchy ----

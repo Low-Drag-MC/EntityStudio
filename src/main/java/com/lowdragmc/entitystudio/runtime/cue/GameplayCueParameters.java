@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayEventWire;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.DoubleTag;
@@ -35,8 +36,10 @@ import java.util.Map;
  * @param abilityLevel        the level of the ability that played it
  * @param targetAttachComponent the object of the body's tree it plays on instead of the body — a montage's cue plays
  *                            on the object the montage animates, as Unreal's sets its mesh
- *                            ({@code AnimNotify_GameplayCue.cpp:55}); none for the body. ⚠️ Unlike Unreal's, only an
- *                            object of the body's own tree crosses the wire: another tree's is dropped there
+ *                            ({@code AnimNotify_GameplayCue.cpp:55}); none for the body. Crosses the wire as
+ *                            {@code NetObjects} names it — any mount's, on an entity; on none, an object of the
+ *                            body's own tree. ⚠️ Played on only when it is of the body's own tree
+ *                            ({@code CueSpawnContext})
  * @param matchedTagName      the tag the notify that plays it answers — the cue's own, or the nearest parent with one;
  *                            filled in as it is played
  * @param originalTag         the cue's own tag; filled in as it is played
@@ -135,15 +138,28 @@ public record GameplayCueParameters(@ScriptProperty float normalizedMagnitude, @
         tag.putInt("abilityLevel", abilityLevel);
         if (targetAttachComponent != null) {
             tag.putUUID("attach", targetAttachComponent.uuid());   // the same object has the same id on every copy
+            // and on an entity, which of its mounts: one prefab mounted twice has the same ids in both
+            CompoundTag at = NetObjects.write(targetAttachComponent);
+            if (at != null) {
+                tag.put("attachAt", at);
+            }
         }
         return tag;
     }
 
-    /** @param body the body it plays on, whose tree the attach component is looked for in */
+    /**
+     * @param body the body it plays on, whose tree the attach component is looked for in when it is on no entity — on
+     *             one, it is found where it was sent from
+     */
     public static GameplayCueParameters read(CompoundTag tag, @Nullable Level level, @Nullable ESObject body) {
         EffectContext context = level == null ? EffectContext.NONE
                 : GameplayEventWire.readContext(tag.getCompound("context"), level);
-        ESObject attach = body != null && tag.hasUUID("attach") ? body.root().findByUuid(tag.getUUID("attach")) : null;
+        ESObject attach;
+        if (tag.contains("attachAt", Tag.TAG_COMPOUND)) {
+            attach = NetObjects.read(tag.getCompound("attachAt"), level) instanceof ESObject found ? found : null;
+        } else {
+            attach = body != null && tag.hasUUID("attach") ? body.root().findByUuid(tag.getUUID("attach")) : null;
+        }
         return new GameplayCueParameters(tag.getFloat("normalized"), tag.getFloat("raw"), context,
                 vector(tag, "location"), vector(tag, "normal"), tag.getInt("level"), tag.getInt("abilityLevel"),
                 attach, null, null);

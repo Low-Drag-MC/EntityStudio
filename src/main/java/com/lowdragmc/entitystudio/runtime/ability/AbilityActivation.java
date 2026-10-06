@@ -1476,11 +1476,19 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Where an effect this ability makes comes from — Unreal's {@code MakeEffectContext}
-     * ({@code GameplayAbility.cpp:1907-1928}): this body as instigator and causer, this ability and its level.
+     * ({@code GameplayAbility.cpp:1907-1928}): this body as instigator and causer, this ability and its level, and what
+     * its grant came from ({@link AbilitySpec#sourceObject}).
      */
     public EffectContext makeEffectContext() {
         Entity body = system.hostEntity();
-        return EffectContext.from(body, body).withAbility(spec.def().id(), level());
+        return withGrantSource(EffectContext.from(body, body).withAbility(spec.def().id(), level()));
+    }
+
+    /** {@code context} saying it came from what this run's grant came from — {@code AddSourceObject} (:1922). */
+    EffectContext withGrantSource(EffectContext context) {
+        AbilitySpec grant = system.ability(spec.handle());
+        Object source = grant == null ? null : grant.sourceObject();
+        return source == null ? context : context.withSourceObject(source);
     }
 
     /**
@@ -1500,6 +1508,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      */
     public EffectSpec makeOutgoingGameplayEffectSpec(EffectDef effect, int level, @Nullable EffectContext context) {
         EffectSpec made = system.makeOutgoingSpec(effect, level, context);
+        // the grant's part (GameplayAbility.cpp:1366-1375): its tags, then its set-by-callers in place of the spec's
+        AbilitySpec grant = system.ability(spec.handle());
+        try {
+            body.applyAbilityTagsToGameplayEffectSpec(this, made, grant);
+        } catch (RuntimeException | LinkageError e) {
+            hookThrew("ability-tags", "put its tags on a spec", e);
+        }
+        if (grant != null) {
+            made.callerMagnitudes().replaceTags(grant.setByCallerTagMagnitudes());
+        }
         if (editingSpecValues > 0) {
             WarnOnce.warn("ability-edit-spec-values-nested-" + spec.def().id(), "the ability '{}' made a gameplay effect "
                     + "spec from inside its own Edit Spec Values; that spec is not edited again", spec.def().id());
@@ -1518,6 +1536,34 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /** How deep this instance is inside its own Edit Spec Values — see {@link #makeOutgoingGameplayEffectSpec}. */
     private int editingSpecValues;
+
+    /**
+     * <b>What a spec this ability makes carries from it</b> — the built-in {@code ApplyAbilityTagsToGameplayEffectSpec}
+     * ({@code GameplayAbility.cpp:1381-1403}), which a Java ability may replace
+     * ({@link GameplayAbility#applyAbilityTagsToGameplayEffectSpec}): as its source's own tags (Unreal's
+     * {@code CapturedSourceTags.SpecTags}, here {@link EffectSpec#sourceSpecTags}) the ability's asset tags, then — when
+     * the grant is still here — the grant's dynamic source tags and its source object's tags (when it owns any:
+     * {@link com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface}), and the grant's set-by-caller numbers the
+     * spec does not have yet.
+     *
+     * @param effectSpec the spec being made
+     * @param grant      this run's grant, or null when it has gone
+     */
+    public void applyAbilityTagsToSpec(EffectSpec effectSpec, @Nullable AbilitySpec grant) {
+        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer sourceTags = effectSpec.sourceSpecTags();
+        sourceTags.addAll(spec.def().settings().assetTags());
+        if (grant == null) {
+            return;
+        }
+        sourceTags.addAll(grant.dynamicSpecSourceTags());
+        if (grant.sourceObject() instanceof com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface owner) {
+            com.lowdragmc.entitystudio.core.tags.GameplayTagContainer theirs =
+                    new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+            owner.getOwnedGameplayTags(theirs);
+            sourceTags.addAll(theirs);
+        }
+        effectSpec.callerMagnitudes().mergeTags(grant.setByCallerTagMagnitudes());
+    }
 
     /**
      * Puts an effect on the body this ability runs on, from it — Unreal's C++ {@code ApplyGameplayEffectToOwner}
@@ -1844,16 +1890,43 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
+     * What this ability's grant came from — Unreal's {@code GetCurrentSourceObject} ({@code GameplayAbility.cpp:1897-1905}):
+     * a weapon, a pickup, what the effect that granted it came from; nothing for a grant given from nothing, or gone.
+     */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public Object getCurrentSourceObject() {
+        AbilitySpec grant = system.ability(spec.handle());
+        return grant == null ? null : grant.sourceObject();
+    }
+
+    /**
+     * What a grant came from — Unreal's {@code GetSourceObject_BP}, "Get Source Object Non Instanced"
+     * ({@code GameplayAbility.cpp:1875-1895}): asked of the ability system the actor info names; nothing for a grant it
+     * has not got, or actor info with none.
+     *
+     * @param handle    the grant
+     * @param actorInfo whose — Get Actor Info for this body's
+     */
+    @Nullable
+    @ScriptCallable(pure = true, displayName = "Get Source Object Non Instanced")
+    public Object getSourceObjectNonInstanced(int handle, @Nullable GameplayAbilityActorInfo actorInfo) {
+        AbilitySystemComponent asc = actorInfo == null ? null : actorInfo.abilitySystemComponent();
+        AbilitySpec grant = asc == null ? null : asc.ability(handle);
+        return grant == null ? null : grant.sourceObject();
+    }
+
+    /**
      * A context of this ability's own, with what the target data says written on it — Unreal's
-     * {@code GetContextFromOwner} ({@code GameplayAbility.cpp:1789-1803}): this body as instigator and causer, this
-     * ability and its level, then each entry's bodies, its hit (the first only) and its origin.
+     * {@code GetContextFromOwner} ({@code GameplayAbility.cpp:1789-1803}): the ability's own context — this body as
+     * instigator and causer, this ability and its level, what its grant came from — then each entry's bodies, its hit (the
+     * first only) and its origin.
      *
      * @param optionalTargetData what to write on it; nothing for none
      */
     @ScriptCallable(pure = true)
     public EffectContext getContextFromOwner(@Nullable TargetDataHandle optionalTargetData) {
-        Entity body = system.hostEntity();
-        EffectContext context = EffectContext.from(body, body).withAbility(spec.def().id(), level());
+        EffectContext context = makeEffectContext();
         if (optionalTargetData != null) {
             for (TargetData entry : optionalTargetData.entries()) {
                 context = entry.addTo(context, true);

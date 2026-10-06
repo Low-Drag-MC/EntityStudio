@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
+import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -23,9 +24,9 @@ import java.util.List;
  * carry ({@code FGameplayEventData}'s replicated properties): the tag, the two bodies, the magnitude,
  * both tag sets, the context and the target data.
  *
- * <p>Bodies travel as ids and are looked up again on arrival. Of the two optional objects only a body
- * can travel — Unreal sends a {@code UObject} only when it has a network address, and a body is the
- * only thing here that has one. The context's source object stays behind for the same reason.
+ * <p>Bodies travel as ids and are looked up again on arrival. The two optional objects and the context's
+ * source object travel as whatever {@link NetObjects} can find again on the other side — Unreal sends a
+ * {@code UObject} only when it has a network address — and anything else arrives as nothing.
  */
 public final class GameplayEventWire {
 
@@ -44,12 +45,8 @@ public final class GameplayEventWire {
         if (!event.targetData().isEmpty()) {
             out.put("targetData", TargetDataTypes.write(event.targetData()));
         }
-        if (event.optionalObject() instanceof Entity entity) {
-            out.putInt("optional", entity.getId());
-        }
-        if (event.optionalObject2() instanceof Entity entity) {
-            out.putInt("optional2", entity.getId());
-        }
+        putObject(out, "optional", event.optionalObject());
+        putObject(out, "optional2", event.optionalObject2());
         return out;
     }
 
@@ -74,10 +71,13 @@ public final class GameplayEventWire {
                 tags(in.getList("targetTags", Tag.TAG_STRING)), readContext(in.getCompound("context"), level),
                 in.contains("targetData", Tag.TAG_COMPOUND)
                         ? TargetDataTypes.read(in.getCompound("targetData"), level) : TargetDataHandle.EMPTY,
-                entity(in, "optional", level), entity(in, "optional2", level));
+                object(in, "optional", level), object(in, "optional2", level));
     }
 
-    /** Unreal's {@code FGameplayEffectContext::NetSerialize}, less the source object. */
+    /**
+     * Unreal's {@code FGameplayEffectContext::NetSerialize} — the source object too when it can cross
+     * ({@code bReplicateSourceObject}, {@code GameplayEffectTypes.h:334-337}; here {@link NetObjects}).
+     */
     public static CompoundTag writeContext(EffectContext context, @Nullable Level level) {
         CompoundTag out = new CompoundTag();
         out.putInt("instigator", context.instigatorId());
@@ -95,6 +95,10 @@ public final class GameplayEventWire {
             out.putDouble("originZ", context.origin().z);
         }
         out.putIntArray("actors", context.actorIds().stream().mapToInt(Integer::intValue).toArray());
+        CompoundTag source = NetObjects.write(context.sourceObject());
+        if (source != null) {
+            out.put("source", source);
+        }
         return out;
     }
 
@@ -107,8 +111,10 @@ public final class GameplayEventWire {
         for (int id : in.getIntArray("actors")) {
             actors.add(id);
         }
+        Object source = in.contains("source", Tag.TAG_COMPOUND) ? NetObjects.read(in.getCompound("source"), level) : null;
         return new EffectContext(in.getInt("instigator"), in.getInt("causer"), in.getString("ability"),
-                Math.max(1, in.getInt("level")), hit, origin, actors, null);
+                Math.max(1, in.getInt("level")), hit, origin, actors,
+                source == null ? null : new java.lang.ref.WeakReference<>(source));
     }
 
     private static void putEntity(CompoundTag out, String key, @Nullable Entity entity) {
@@ -120,6 +126,18 @@ public final class GameplayEventWire {
     @Nullable
     private static Entity entity(CompoundTag in, String key, Level level) {
         return in.contains(key, Tag.TAG_INT) ? level.getEntity(in.getInt(key)) : null;
+    }
+
+    private static void putObject(CompoundTag out, String key, @Nullable Object object) {
+        CompoundTag written = NetObjects.write(object);
+        if (written != null) {
+            out.put(key, written);
+        }
+    }
+
+    @Nullable
+    private static Object object(CompoundTag in, String key, Level level) {
+        return in.contains(key, Tag.TAG_COMPOUND) ? NetObjects.read(in.getCompound(key), level) : null;
     }
 
     private static ListTag names(GameplayTagContainer tags) {

@@ -20,6 +20,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Sheep;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -176,12 +177,15 @@ public final class TargetDataWireGameTest {
         try {
             HitResult hit = HitResult.found(target, null, new Vec3(0, 1, 0), null, true);
             EffectContext context = EffectContext.from(instigator, instigator).withAbility("es:test_ability", 3)
-                    .withKeptHit(KeptHit.of(hit), true);
+                    .withKeptHit(KeptHit.of(hit), true).withSourceObject(Items.BOW);
             GameplayEventData event = new GameplayEventData(GameplayTag.of("event.test.wire"), instigator, target,
                     2.5f, GameplayTagContainer.of(GameplayTag.of("state.a")), GameplayTagContainer.of(GameplayTag.of("state.b")),
-                    context, TargetDataHandle.of(new TargetData.SingleTargetHit(hit)), target, "not a body");
+                    context, TargetDataHandle.of(new TargetData.SingleTargetHit(hit)), target, Items.STICK);
             GameplayEventData back = GameplayEventWire.read(
                     GameplayEventWire.write(event, helper.getLevel()).copy(), helper.getLevel());
+            GameplayEventData stranger = GameplayEventWire.read(GameplayEventWire.write(new GameplayEventData(
+                    GameplayTag.of("event.test.wire"), null, null, 0f, null, null, null, null, "not a body", null),
+                    helper.getLevel()).copy(), helper.getLevel());
             assertEq(helper, "the tag", GameplayTag.of("event.test.wire"), back.tag());
             assertTrue(helper, "the bodies", back.instigator() == instigator && back.target() == target);
             assertEq(helper, "the magnitude", 2.5f, back.magnitude());
@@ -190,9 +194,11 @@ public final class TargetDataWireGameTest {
             assertEq(helper, "the context's ability", "es:test_ability", back.context().abilityId());
             assertEq(helper, "and its level", 3, back.context().abilityLevel());
             assertTrue(helper, "and its hit", back.context().hit() != null);
+            assertTrue(helper, "⭐ and its source object (doc 33 §36)", back.context().sourceObject() == Items.BOW);
             assertEq(helper, "the target data", 1, back.targetData().size());
             assertTrue(helper, "a body as the optional object", back.optionalObject() == target);
-            assertTrue(helper, "and nothing for what cannot travel", back.optionalObject2() == null);
+            assertTrue(helper, "⭐ and anything else that can cross — an item", back.optionalObject2() == Items.STICK);
+            assertTrue(helper, "and nothing for what cannot travel", stranger.optionalObject() == null);
         } finally {
             instigator.discard();
             target.discard();

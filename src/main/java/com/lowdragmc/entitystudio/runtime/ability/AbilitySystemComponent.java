@@ -74,6 +74,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -84,6 +85,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.ByteArrayInputStream;
@@ -137,7 +139,8 @@ import java.util.function.Consumer;
 @ScriptClass(category = "es_abilities")
 public class AbilitySystemComponent extends ESComponent
         implements EffectComponent.EffectTarget,
-        com.lowdragmc.entitystudio.runtime.combat.HitReceiver {
+        com.lowdragmc.entitystudio.runtime.combat.HitReceiver,
+        com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface {
 
     public static final String TYPE = "ability_system";
 
@@ -352,6 +355,16 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<Integer, EncodedContext> contextWire = new HashMap<>(0);
 
     private record EncodedContext(EffectContext context, byte[] bytes) {
+    }
+
+    /**
+     * Each grant's source object as it crosses the wire, by the grant's handle — written once each time it is set
+     * ({@link AbilitySpec#sourceObjectReference}), as an effect's context is: a source removed or collected afterwards
+     * does not change what is sent, which would read as a change nobody declared.
+     */
+    private final Map<Integer, EncodedSource> sourceWire = new HashMap<>(0);
+
+    private record EncodedSource(@Nullable java.lang.ref.WeakReference<Object> reference, @Nullable CompoundTag tag) {
     }
     /** For a chance-to-apply — rolled where {@code canApply} runs, the authority's and a predicting client's. */
     private static final java.util.Random RANDOM = new java.util.Random();
@@ -608,6 +621,17 @@ public class AbilitySystemComponent extends ESComponent
             owned.addAll(layer.explicitTags());
         }
         return owned;
+    }
+
+    /**
+     * The same, into a container — Unreal's ability system answering its {@code IGameplayTagAssetInterface}: what a grant
+     * whose source object is this body's ability system gives the effects its ability makes.
+     */
+    @Override
+    public void getOwnedGameplayTags(GameplayTagContainer into) {
+        if (into != null) {
+            into.addAll(ownedTags());
+        }
     }
 
     /**
@@ -1703,7 +1727,7 @@ public class AbilitySystemComponent extends ESComponent
      * a press of {@code inputId} ({@link #abilityLocalInputPressed}) starts it, or tells it while it runs.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId) {
-        return grant(ability, level, inputId, 0, List.of());
+        return grantAbility(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId));
     }
 
     /**
@@ -1713,19 +1737,39 @@ public class AbilitySystemComponent extends ESComponent
      * copy of an ability also answers an event the asset does not name.
      */
     public int grantAbility(AbilityDef ability, int level, int inputId, List<AbilityTrigger> dynamicAbilityTriggers) {
-        return grant(ability, level, inputId, 0, dynamicAbilityTriggers);
+        return grantAbility(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId)
+                .withDynamicAbilityTriggers(dynamicAbilityTriggers));
+    }
+
+    /**
+     * The same, from something — Unreal's {@code GiveAbility(FGameplayAbilitySpec(Class, Level, InputID, SourceObject))}
+     * ({@code GameplayAbilityTypes.cpp:316-342}): every effect the ability makes says it came from {@code sourceObject}
+     * and carries its tags ({@code GameplayAbility.cpp:1392-1399}, {@code :1907-1928}). ⚠️ Held weakly, as Unreal's is:
+     * something somebody else keeps alive — a body, an item, an object of a tree.
+     */
+    public int grantAbility(AbilityDef ability, int level, int inputId, @Nullable Object sourceObject) {
+        return grantAbility(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId)
+                .withSourceObject(sourceObject));
+    }
+
+    /**
+     * <b>Gives this body a grant built in full</b> — Unreal's {@code GiveAbility(FGameplayAbilitySpec)}
+     * ({@code AbilitySystemComponent_Abilities.cpp:292-331}) with the spec its caller filled in: its level, input,
+     * source object, dynamic source tags, set-by-caller numbers and triggers are all in place before its ability is told
+     * it was given. The server's, as every grant is.
+     *
+     * @return the grant's handle, or 0 when it was not given
+     */
+    public int grantAbility(AbilitySpec.Grant grant) {
+        return grant(grant, 0);
     }
 
     /**
      * @param effectHandle the active effect granting it, or 0 — linked before the ability is told it was given, as
      *                     Unreal's {@code OnGiveAbility} links it ({@code AbilitySystemComponent_Abilities.cpp:560-575})
      */
-    private int grant(AbilityDef ability, int level, int inputId, int effectHandle) {
-        return grant(ability, level, inputId, effectHandle, List.of());
-    }
-
-    private int grant(AbilityDef ability, int level, int inputId, int effectHandle,
-                      List<AbilityTrigger> dynamicAbilityTriggers) {
+    private int grant(AbilitySpec.Grant grant, int effectHandle) {
+        AbilityDef ability = grant.ability();
         if (!isAuthority()) {
             // Unreal's GiveAbility: "called on ability %s on the client, not allowed!"
             // (AbilitySystemComponent_Abilities.cpp:301-306) — the grant is the server's, and its
@@ -1734,7 +1778,7 @@ public class AbilitySystemComponent extends ESComponent
                     "a client asked to grant '{}'; only the server grants abilities — its owner is told", ability.id());
             return 0;
         }
-        AbilitySpec spec = new AbilitySpec(nextHandle++, ability, level, inputId);
+        AbilitySpec spec = new AbilitySpec(nextHandle++, ability, grant.level(), grant.inputId());
         spec.setGameplayEffectHandle(effectHandle);
         // and the effect says it made this grant, which its copies are told — Unreal's OnGiveAbility
         // (AbilitySystemComponent_Abilities.cpp:560-572)
@@ -1742,7 +1786,10 @@ public class AbilitySystemComponent extends ESComponent
         if (granting != null) {
             granting.addGrantedAbilityHandle(spec.handle());
         }
-        spec.setDynamicAbilityTriggers(dynamicAbilityTriggers);
+        spec.setDynamicAbilityTriggers(grant.dynamicAbilityTriggers());
+        spec.setSourceObject(grant.sourceObject());
+        spec.dynamicSpecSourceTags().addAll(grant.dynamicSpecSourceTags());
+        spec.setByCallerTagMagnitudes().putAll(grant.setByCallerTagMagnitudes());
         abilities.add(spec);
         onGiveAbility(spec);
         markStateDirty();
@@ -2481,6 +2528,16 @@ public class AbilitySystemComponent extends ESComponent
      */
     public int grantAbilityAndActivateOnce(AbilityDef ability, int level, int inputId,
                                            @Nullable GameplayEventData event) {
+        return grantAbilityAndActivateOnce(AbilitySpec.Grant.of(ability).withLevel(level).withInputId(inputId), event);
+    }
+
+    /**
+     * The same, with a grant built in full — Unreal's {@code GiveAbilityAndActivateOnce} takes its caller's whole spec
+     * ({@code AbilitySystemComponent_Abilities.cpp:333}): its source object, dynamic source tags and set-by-caller numbers
+     * go into what the one run makes, as {@link #grantAbility(AbilitySpec.Grant)}'s do.
+     */
+    public int grantAbilityAndActivateOnce(AbilitySpec.Grant grant, @Nullable GameplayEventData event) {
+        AbilityDef ability = grant.ability();
         if (ability.settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_ONLY) {
             ESRpc.warnOnce("give-activate-once-local:" + ability.id(), "Give Ability And Activate Once cannot run '{}', "
                     + "which only ever runs on its player's client", ability.id());
@@ -2491,7 +2548,7 @@ public class AbilitySystemComponent extends ESComponent
                     "a client asked to grant and run '{}'; only the server grants abilities", ability.id());
             return 0;
         }
-        int handle = grantAbility(ability, level, inputId);
+        int handle = grantAbility(grant);
         AbilitySpec spec = ability(handle);
         if (spec == null) {
             return 0;
@@ -3429,10 +3486,14 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Whether the body could pay {@code cost} at {@code level} — see {@link #canAfford}. Nothing to pay is paid. */
     private boolean canPay(@Nullable EffectDef cost, int level) {
+        return canPay(cost, level, EffectContext.NONE);
+    }
+
+    private boolean canPay(@Nullable EffectDef cost, int level, EffectContext context) {
         if (cost == null) {
             return true;
         }
-        EffectSpec spec = new EffectSpec(cost, level, EffectContext.NONE, attributes).captureSourceTags(ownedTags());
+        EffectSpec spec = new EffectSpec(cost, level, context, attributes).captureSourceTags(ownedTags());
         for (EffectModifier modifier : cost.modifiers()) {
             if (modifier.op() != ModOp.ADD_BASE) {
                 continue;
@@ -3546,10 +3607,13 @@ public class AbilitySystemComponent extends ESComponent
      */
     public boolean checkCostEffects(AbilitySpec spec, @Nullable EffectDef cost,
                                     @Nullable GameplayTagContainer optionalRelevantTags) {
-        boolean affordable = canPay(cost, spec.level());
+        // from the ability's own context, as Unreal's CheckCost asks (:1123) — a bare spec all the same: no tags of the
+        // ability, no set-by-caller numbers, no Edit Spec Values (GameplayEffect.cpp:5497-5527)
+        EffectContext context = abilityEffectContext(spec);
+        boolean affordable = canPay(cost, spec.level(), context);
         for (String ref : spec.def().settings().additionalCosts()) {
             if (affordable && !ref.isEmpty()) {
-                affordable = canPay(resolveCost(ref), spec.level());
+                affordable = canPay(resolveCost(ref), spec.level(), context);
             }
         }
         if (!affordable) {
@@ -3924,9 +3988,14 @@ public class AbilitySystemComponent extends ESComponent
         tellEach("the refusal of '" + spec.def().id() + "'", failedListeners, listener -> listener.accept(failed));
     }
 
-    /** Unreal's {@code MarkAbilitySpecDirty}, as far as who hears of it: the authority's listeners. */
-    private void markAbilitySpecDirty(AbilitySpec spec) {
+    /**
+     * A grant changed — Unreal's {@code MarkAbilitySpecDirty} ({@code AbilitySystemComponent.h:1126-1129}): what its
+     * changer calls after changing it in place (its {@link AbilitySpec#dynamicSpecSourceTags}, as Unreal's caller does), so
+     * its owner's client is sent it again and the authority's listeners hear ({@link #onAbilitySpecDirtied}).
+     */
+    public void markAbilitySpecDirty(AbilitySpec spec) {
         if (isAuthority()) {
+            markStateDirty();
             tellEach("a change to '" + spec.def().id() + "'", specDirtiedListeners, listener -> listener.accept(spec));
         }
     }
@@ -5098,9 +5167,15 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * One cue put on by itself — Unreal's {@code FActiveGameplayCue} ({@code GameplayCueInterface.h}): the tag, the key
-     * it went on under and what it was told, filed under an id of the authority's.
+     * it went on under and what it was told, filed under an id of the authority's — and what it was told as it crosses
+     * the wire, written once as it goes on, as Unreal sends an item once as it is added: a source object removed or
+     * collected afterwards does not change what is sent ({@link #sourceWire}).
      */
-    private record HeldCue(int id, GameplayTag tag, PredictionKey key, GameplayCueParameters parameters) {
+    private record HeldCue(int id, GameplayTag tag, PredictionKey key, GameplayCueParameters parameters, byte[] wire) {
+    }
+
+    private HeldCue heldCue(GameplayTag tag, PredictionKey key, GameplayCueParameters parameters) {
+        return new HeldCue(nextCueId++, tag, key, parameters, nbtBytes(parameters.write(wireLevel())));
     }
 
     /** A client's copy of one, by the authority's id — and whether this client predicted it off already. */
@@ -5171,7 +5246,7 @@ public class AbilitySystemComponent extends ESComponent
         GameplayCueParameters told = parameters == null ? GameplayCueParameters.NONE : parameters;
         if (isAuthority()) {
             boolean wasHeld = holdsCue(heldCues, gameplayCueTag);
-            heldCues.add(new HeldCue(nextCueId++, gameplayCueTag, scopedPredictionKey, told));
+            heldCues.add(heldCue(gameplayCueTag, scopedPredictionKey, told));
             addLocalCueTag(gameplayCueTag);
             markStateDirty();
             // a server key under Mixed is dropped, as Unreal's is (:1585-1590) — it would trip the owner's absorption
@@ -5296,7 +5371,7 @@ public class AbilitySystemComponent extends ESComponent
             GameplayCueParameters told = GameplayCueParameters.of(cue, spec.level(), spec.context(), modified);
             for (GameplayTag tag : cue.tags()) {
                 if (event == GameplayCueEvent.ON_ACTIVE) {
-                    minimalCues.add(new HeldCue(nextCueId++, tag, PredictionKey.NONE, told));
+                    minimalCues.add(heldCue(tag, PredictionKey.NONE, told));
                     markStateDirty();
                     sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
                 } else {
@@ -5354,14 +5429,12 @@ public class AbilitySystemComponent extends ESComponent
 
     private void writeCueList(ESStateOut out, List<HeldCue> held) {
         out.varInt(held.size());
-        Entity host = hostEntity();
         for (HeldCue cue : held) {
             out.varInt(cue.id());
             TagWire.write(out, cue.tag());
             out.varInt(cue.key().current());
             out.bool(cue.key().isServerInitiated());
-            byte[] bytes = nbtBytes(cue.parameters().write(host == null ? null : host.level()));
-            out.bytes(bytes, 0, bytes.length);
+            out.bytes(cue.wire(), 0, cue.wire().length);
         }
     }
 
@@ -5780,7 +5853,12 @@ public class AbilitySystemComponent extends ESComponent
                     "the effect '{}' grants '{}', which is not an ability", source.def().id(), abilityRef);
             return 0;
         }
-        return grant(def, level, inputId, source.handle());
+        // from what the effect came from, with the numbers its spec was given — Unreal's GrantAbilities
+        // (AbilitiesGameplayEffectComponent.cpp:93-96): its context's source object and its tag set-by-callers, not its
+        // named ones
+        return grant(AbilitySpec.Grant.of(def).withLevel(level).withInputId(inputId)
+                .withSourceObject(source.spec().context().sourceObject())
+                .withSetByCallerTagMagnitudes(source.spec().callerMagnitudes().byTag()), source.handle());
     }
 
     @Override
@@ -6527,15 +6605,28 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * The context an effect a grant's ability makes starts from, asked of the grant — Unreal's {@code MakeEffectContext}
+     * ({@code GameplayAbility.cpp:1907-1928}): this body as instigator and causer, the ability and the grant's level, and
+     * what the grant came from. What its cost is checked with; a run's own is {@link AbilityActivation#makeEffectContext}.
+     */
+    public EffectContext abilityEffectContext(AbilitySpec grant) {
+        Entity body = hostEntity();
+        EffectContext context = EffectContext.from(body, body).withAbility(grant.def().id(), grant.level());
+        Object source = grant.sourceObject();
+        return source == null ? context : context.withSourceObject(source);
+    }
+
+    /**
      * Where an effect a script applies came from — Unreal's {@code MakeEffectContext}: this body as instigator and
-     * causer, the ability the run is inside (read off the run's activation, so it is right across a wait) and the hit
-     * it is answering.
+     * causer, the ability the run is inside (read off the run's activation, so it is right across a wait) and what its
+     * grant came from, and the hit it is answering.
      */
     public EffectContext scriptEffectContext(@Nullable ScriptContext context) {
         Entity body = scriptBody();
         EffectContext made = EffectContext.from(body, body);
         if (context != null && context.latent() instanceof AbilityActivation running) {
-            made = made.withAbility(running.spec().def().id(), running.level());
+            // and what its grant came from, as the ability's own MakeEffectContext says (GameplayAbility.cpp:1907-1928)
+            made = running.withGrantSource(made.withAbility(running.spec().def().id(), running.level()));
         }
         com.lowdragmc.entitystudio.runtime.combat.Hit hit = context == null ? null
                 : context.extra(com.lowdragmc.entitystudio.runtime.combat.Hit.class);
@@ -8136,6 +8227,7 @@ public class AbilitySystemComponent extends ESComponent
      * is what every request above names a grant by.
      */
     private void writeAbilities(ESStateOut out) {
+        sourceWire.keySet().removeIf(handle -> ability(handle) == null);
         out.varInt(abilities.size());
         for (AbilitySpec spec : abilities) {
             out.varInt(spec.handle());
@@ -8149,7 +8241,60 @@ public class AbilitySystemComponent extends ESComponent
                 TagWire.write(out, trigger.tag());
                 out.varInt(trigger.source().ordinal());
             }
+            // its dynamic source tags and what it came from (both UPROPERTYs, GameplayAbilitySpec.h:209-211, 241-249) —
+            // not its set-by-caller numbers, which Unreal does not send either (:271-272)
+            TagWire.write(out, spec.dynamicSpecSourceTags());
+            writeNbt(out, sourceWire(spec));
         }
+    }
+
+    /** How {@code spec}'s source object crosses the wire: written again only when it was set since ({@link #sourceWire}). */
+    @Nullable
+    private CompoundTag sourceWire(AbilitySpec spec) {
+        java.lang.ref.WeakReference<Object> reference = spec.sourceObjectReference();
+        EncodedSource encoded = sourceWire.get(spec.handle());
+        // ⚠️ by identity: setting it again is a new reference, the same object or not
+        if (encoded == null || encoded.reference() != reference) {
+            encoded = new EncodedSource(reference, NetObjects.write(spec.sourceObject()));
+            sourceWire.put(spec.handle(), encoded);
+        }
+        return encoded.tag();
+    }
+
+    /** A tag of NBT, or none, on the wire. */
+    private static void writeNbt(ESStateOut out, @Nullable CompoundTag tag) {
+        out.bool(tag != null);
+        if (tag != null) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            try (DataOutputStream data = new DataOutputStream(bytes)) {
+                NbtIo.write(tag, data);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            byte[] written = bytes.toByteArray();
+            out.bytes(written, 0, written.length);
+        }
+    }
+
+    /** What {@link #writeNbt} wrote; null for none, or bytes that are not NBT. */
+    @Nullable
+    private static CompoundTag readNbt(ESStateIn in) {
+        if (!in.bool()) {
+            return null;
+        }
+        byte[] bytes = in.bytes();
+        try (DataInputStream data = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            return NbtIo.read(data);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** The level what crosses is found again in — the body's; none for a body on none. */
+    @Nullable
+    private Level wireLevel() {
+        Entity host = hostEntity();
+        return host == null ? null : host.level();
     }
 
     /**
@@ -8171,11 +8316,17 @@ public class AbilitySystemComponent extends ESComponent
             int level = in.varInt();
             int inputId = in.varInt() - 1;
             List<AbilityTrigger> dynamicTriggers = readDynamicTriggers(in);
+            GameplayTagContainer dynamicSourceTags = new GameplayTagContainer();
+            TagWire.read(in, dynamicSourceTags);
+            Object sourceObject = NetObjects.read(readNbt(in), wireLevel());
             AbilitySpec existing = ability(handle);
             // ⚠️ the grant's own triggers are not compared: they are its from the moment it is given, as Unreal reads them
-            // only then (RegisterAbilityTriggers in OnGiveAbility)
+            // only then (RegisterAbilityTriggers in OnGiveAbility). Its level, dynamic source tags and source object are
+            // replicated properties, so a change reaches the owner's grant
             if (existing != null && existing.def().id().equals(id) && existing.inputId() == inputId) {
                 existing.setLevel(level);
+                existing.dynamicSpecSourceTags().set(dynamicSourceTags);
+                existing.setSourceObject(sourceObject);
                 next.add(existing);
                 continue;
             }
@@ -8187,6 +8338,8 @@ public class AbilitySystemComponent extends ESComponent
             }
             AbilitySpec spec = new AbilitySpec(handle, def, level, inputId);
             spec.setDynamicAbilityTriggers(dynamicTriggers);
+            spec.dynamicSpecSourceTags().set(dynamicSourceTags);
+            spec.setSourceObject(sourceObject);
             next.add(spec);
             added.add(spec);
         }

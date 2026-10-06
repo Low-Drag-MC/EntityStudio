@@ -235,6 +235,26 @@ public interface GameplayAbility {
     }
 
     /**
+     * <b>What a spec this ability makes carries from it</b> — Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec}
+     * ({@code GameplayAbility.h:212-213}, a C++ virtual "likely to be overridden per project"; {@code GameplayAbility.cpp:1381-1403}),
+     * asked before {@link #editSpecValues} for every spec the ability makes. Built in
+     * ({@link AbilityActivation#applyAbilityTagsToSpec}): its asset tags, its grant's dynamic source tags and source
+     * object's tags as the spec's source tags, and the grant's set-by-caller numbers it has not got. An override that adds
+     * to that calls {@code GameplayAbility.super.applyAbilityTagsToGameplayEffectSpec}, as a C++ one calls {@code Super}.
+     * ⚠️ The grant's set-by-caller numbers replace the spec's tag numbers right after, as Unreal's do
+     * ({@code :1372-1375}): put set-by-caller numbers in {@link #editSpecValues}.
+     *
+     * @param run   the run making it
+     * @param spec  the spec
+     * @param grant the run's grant, or null when it has gone
+     */
+    default void applyAbilityTagsToGameplayEffectSpec(AbilityActivation run,
+                                                      com.lowdragmc.entitystudio.core.effects.EffectSpec spec,
+                                                      @Nullable com.lowdragmc.entitystudio.core.ability.AbilitySpec grant) {
+        run.applyAbilityTagsToSpec(spec, grant);
+    }
+
+    /**
      * A task of this run began waiting on the player's confirm or cancel ({@code Wait Confirm Cancel}) —
      * Unreal's {@code OnWaitingForConfirmInputBegin}, the moment a HUD shows "click to confirm".
      */

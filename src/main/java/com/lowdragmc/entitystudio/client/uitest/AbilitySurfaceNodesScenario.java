@@ -59,6 +59,7 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
     private static final String IS_ACTIVE = ScriptMembers.ref(AbilitySystemLibrary.class, "isGameplayAbilityActive");
     private static final String END = ScriptMembers.ref(AbilityActivation.class, "endAbility");
     private static final String ACTOR_INFO = ScriptMembers.ref(AbilityActivation.class, "getActorInfo");
+    private static final String SOURCE_OBJECT = ScriptMembers.ref(AbilityActivation.class, "getCurrentSourceObject");
     /**
      * The menu folder the ability's entries and its own members are in. ⚠️ Looked for there: a script's Is Locally
      * Controlled carries the same title, in its own folder.
@@ -103,6 +104,8 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
         }
         s.check("and the ability's own Get Actor Info", ctx -> inMenu(ctx,
                 MemberDocs.title(ScriptMembers.function(ACTOR_INFO)).getString()));
+        s.check("and its Get Current Source Object (doc 33 §36.1)", ctx -> inMenu(ctx,
+                MemberDocs.title(ScriptMembers.function(SOURCE_OBJECT)).getString()));
         s.check("⭐ Activate Ability From Event draws the event it was started with", ctx ->
                 portElement(ctx, node(ctx, EsAbilityGraphNodes.OnActivateFromEvent.class), "eventData", true) != null);
         s.check("⭐ Edit Spec Values draws the spec", ctx ->

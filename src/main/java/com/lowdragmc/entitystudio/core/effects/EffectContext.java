@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.util.Destroyable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -126,9 +127,9 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
     }
 
     /**
-     * Unreal's {@code AddSourceObject} — held weakly, as Unreal's is. ⚠️ So hand it something that lives
-     * elsewhere — an item stack, an object of a tree; a value made on the spot for the call is gone by the
-     * time anyone asks.
+     * Unreal's {@code AddSourceObject} — held weakly, as Unreal's is. ⚠️ So hand it something somebody else keeps alive
+     * — a body, an item, an object of a tree. A value made on the spot for the call is gone whenever the collector
+     * runs, and an item stack is no better: a slot hands out a new one on many of its changes.
      */
     public EffectContext withSourceObject(@Nullable Object source) {
         return new EffectContext(instigatorId, causerId, abilityId, abilityLevel, hit, origin, actorIds,
@@ -166,10 +167,25 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
         return out;
     }
 
-    /** Unreal's {@code GetSourceObject}, or null once it is gone. */
+    /** Unreal's {@code GetSourceObject}, or null once it is gone ({@link #liveSource}). */
     @Nullable
     public Object sourceObject() {
-        return sourceObjectRef == null ? null : sourceObjectRef.get();
+        return liveSource(sourceObjectRef);
+    }
+
+    /**
+     * What a source object held weakly reads as — nothing once it is gone; and a body is gone as it is removed, an
+     * object or a component of a tree as it is destroyed ({@link Destroyable}), rather than when it is collected:
+     * Unreal's weak pointer reads null for an actor and its components as soon as they are destroyed
+     * ({@code DestroyActor} marks them garbage, {@code LevelActor.cpp:1055-1057}, which {@code FWeakObjectPtr::Get} does
+     * not answer with, {@code WeakObjectPtr.h:215-218}). Anything else lasts until it is collected.
+     */
+    @Nullable
+    public static Object liveSource(@Nullable WeakReference<Object> reference) {
+        Object source = reference == null ? null : reference.get();
+        boolean gone = source instanceof Entity entity ? entity.isRemoved()
+                : source instanceof Destroyable destroyable && destroyable.isDestroyed();
+        return gone ? null : source;
     }
 
     /** Unreal's {@code HasOrigin}. */

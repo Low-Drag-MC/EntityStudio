@@ -62,6 +62,27 @@ public final class SetByCallerMagnitudes {
         names.putAll(other.names);
     }
 
+    /**
+     * The tag numbers this does not hold yet — Unreal's {@code MergeSetByCallerMagnitudes}
+     * ({@code GameplayEffect.cpp:1766-1775}): one already here is kept.
+     */
+    public void mergeTags(Map<GameplayTag, Float> more) {
+        for (Map.Entry<GameplayTag, Float> entry : more.entrySet()) {
+            if (entry.getKey() != null && entry.getKey().isValid() && entry.getValue() != null) {
+                tags.putIfAbsent(entry.getKey(), entry.getValue());
+            }
+        }
+    }
+
+    /**
+     * The tag numbers in place of this one's, the named ones kept — Unreal's {@code SetByCallerTagMagnitudes = …}, as an
+     * ability's spec takes its grant's ({@code GameplayAbility.cpp:1372-1375}).
+     */
+    public void replaceTags(Map<GameplayTag, Float> replacement) {
+        tags.clear();
+        mergeTags(replacement);
+    }
+
     public boolean isEmpty() {
         return tags.isEmpty() && names.isEmpty();
     }

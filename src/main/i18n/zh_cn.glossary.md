@@ -224,6 +224,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | inhibited / dormant / wake | 被抑制 / 被抑制 / 恢复 |
 | immunity | 免疫 |
 | instigator / source (of an effect) | 发起者 / 来源 |
+| source object（Source Object，技能授予 / 效果上下文的） | 源对象 |
 | removal info / premature removal / removal policy | 移除信息 / 提前移除 / 移除策略 |
 | async task（任务节点上的 Async Task 引脚） | 异步任务 |
 | Wait X（技能任务） | 等待X；`_Query` 版本 → 「（查询）」 |

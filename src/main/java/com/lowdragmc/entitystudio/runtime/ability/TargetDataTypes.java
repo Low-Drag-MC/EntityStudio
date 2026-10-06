@@ -3,9 +3,8 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -22,7 +21,6 @@ import org.joml.Vector3f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -36,8 +34,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>Bodies travel as entity ids and are looked up again on arrival: a body the receiver cannot find
  * is left out, as Unreal's weak pointers resolve to nothing. A volume and a place on a tree travel as
- * the body plus the object's id, which both sides share because both build the tree from the same
- * prefab. What Unreal never sends is not sent here either: the ability a location came from, and the
+ * {@link com.lowdragmc.entitystudio.runtime.rpc.NetObjects} names them — the body, the mount and the ids
+ * there, which both sides share because both build the tree from the same prefab. What Unreal never
+ * sends is not sent here either: the ability a location came from, and the
  * attack a hit came out of.
  *
  * <p>⚠️ No limit on a list of bodies. Unreal's {@code ActorArray} silently drops everything past the
@@ -195,15 +194,15 @@ public final class TargetDataTypes {
     // ---- the pieces every kind is made of ----
 
     /**
-     * A hit as Unreal's {@code FHitResult::NetSerialize} sends one: the body and the volume it met, the
-     * block, and every number.
+     * A hit as Unreal's {@code FHitResult::NetSerialize} sends one: the body and the volume it met — that very
+     * component, as {@link NetObjects} names it — the block, and every number.
      */
     public static void writeHit(HitResult hit, CompoundTag out) {
         if (hit.entity() != null) {
             out.putInt("entity", hit.entity().getId());
-            UUID volume = objectOf(hit.volume());
+            CompoundTag volume = NetObjects.write(hit.volume());
             if (volume != null) {
-                out.putUUID("volume", volume);
+                out.put("volume", volume);
             }
         }
         if (hit.blockPos() != null) {
@@ -227,8 +226,8 @@ public final class TargetDataTypes {
 
     public static HitResult readHit(CompoundTag in, Level level) {
         Entity entity = in.contains("entity", Tag.TAG_INT) ? level.getEntity(in.getInt("entity")) : null;
-        ColliderComponent volume = entity != null && in.hasUUID("volume")
-                ? find(entity, in.getUUID("volume"), ColliderComponent.class) : null;
+        ColliderComponent volume = entity != null && in.contains("volume", Tag.TAG_COMPOUND)
+                && NetObjects.read(in.getCompound("volume"), level) instanceof ColliderComponent found ? found : null;
         return new HitResult(entity, volume,
                 in.contains("block", Tag.TAG_LONG) ? BlockPos.of(in.getLong("block")) : null,
                 in.contains("face", Tag.TAG_BYTE) ? Direction.from3DDataValue(in.getByte("face")) : null,
@@ -260,12 +259,10 @@ public final class TargetDataTypes {
             }
             case ACTOR -> out.putInt("entity", location.actor() == null ? 0 : location.actor().getId());
             case OBJECT -> {
-                ESObject object = location.object();
-                PrefabInstance tree = object == null ? null : object.tree();
-                Entity host = tree == null ? null : tree.host();
-                out.putInt("entity", host == null ? 0 : host.getId());
+                // the mount as well as the id: one prefab mounted twice has the same ids in both
+                CompoundTag object = NetObjects.write(location.object());
                 if (object != null) {
-                    out.putUUID("object", object.uuid());
+                    out.put("object", object);
                 }
             }
         }
@@ -289,34 +286,11 @@ public final class TargetDataTypes {
                 yield actor == null ? TargetingLocation.literal(Vec3.ZERO) : TargetingLocation.of(actor);
             }
             case OBJECT -> {
-                Entity host = level.getEntity(in.getInt("entity"));
-                ESObject object = host != null && in.hasUUID("object")
-                        ? find(host, in.getUUID("object"), null) : null;
+                ESObject object = in.contains("object", Tag.TAG_COMPOUND)
+                        && NetObjects.read(in.getCompound("object"), level) instanceof ESObject found ? found : null;
                 yield object == null ? TargetingLocation.literal(Vec3.ZERO) : TargetingLocation.of(object);
             }
         };
-    }
-
-    @Nullable
-    private static UUID objectOf(@Nullable ColliderComponent volume) {
-        return volume == null || volume.owner() == null ? null : volume.owner().uuid();
-    }
-
-    /** The object with {@code id} on any of {@code host}'s trees — or its component of {@code type}. */
-    @Nullable
-    @SuppressWarnings("unchecked")
-    private static <T> T find(Entity host, UUID id, @Nullable Class<T> type) {
-        ESEntityRuntime runtime = ESEntityRuntime.of(host);
-        if (runtime == null) {
-            return null;
-        }
-        for (PrefabInstance tree : runtime.all()) {
-            ESObject object = tree.root().findByUuid(id);
-            if (object != null) {
-                return type == null ? (T) object : object.getComponent(type);
-            }
-        }
-        return null;
     }
 
     private static void writeVec(CompoundTag out, String key, Vec3 value) {

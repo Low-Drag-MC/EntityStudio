@@ -149,6 +149,136 @@ public final class AbilitySpec {
         return def.settings().hasTriggers() || !dynamicAbilityTriggers.isEmpty();
     }
 
+    // ---- what the grant puts into the effects its ability makes (doc 33 §36.1) ----
+
+    /** See {@link #sourceObject}. */
+    @org.jetbrains.annotations.Nullable
+    private java.lang.ref.WeakReference<Object> sourceObject;
+
+    /**
+     * What this grant came from — Unreal's {@code SourceObject} ({@code GameplayAbilitySpec.h:209-211}): a weapon, a
+     * pickup, the effect's own source when an effect granted it. Held weakly, as Unreal's is; it goes into the context of
+     * every effect the ability makes ({@code MakeEffectContext}) and gives them its tags when it has any
+     * ({@link com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface}). Told to the owner's client with the grant
+     * when it can cross the wire. Null for none, and once it is gone
+     * ({@link com.lowdragmc.entitystudio.core.effects.EffectContext#liveSource}).
+     */
+    @org.jetbrains.annotations.Nullable
+    public Object sourceObject() {
+        return com.lowdragmc.entitystudio.core.effects.EffectContext.liveSource(sourceObject);
+    }
+
+    /**
+     * Set as it is granted, or told. Unreal's is a public field a project may change afterwards; a change made here is
+     * told to the owner's client once the grant is marked changed ({@code AbilitySystemComponent.markAbilitySpecDirty}).
+     * ⚠️ Held weakly: something somebody else keeps alive.
+     */
+    public void setSourceObject(@org.jetbrains.annotations.Nullable Object source) {
+        this.sourceObject = source == null ? null : new java.lang.ref.WeakReference<>(source);
+    }
+
+    /**
+     * The reference {@link #sourceObject} is read through — a new one each time it is set: what how it crosses the wire
+     * is kept against, written once for each, so a source removed or collected later does not change what was sent.
+     */
+    @org.jetbrains.annotations.Nullable
+    public java.lang.ref.WeakReference<Object> sourceObjectReference() {
+        return sourceObject;
+    }
+
+    private final com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags =
+            new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
+
+    /**
+     * Tags every effect this grant's ability makes carries as its source's — Unreal's {@code GetDynamicSpecSourceTags}
+     * ({@code GameplayAbilitySpec.h:241-249}), told to the owner's client with the grant. Changed in place, as Unreal's is,
+     * and then the grant is marked changed so its owner hears ({@code AbilitySystemComponent.markAbilitySpecDirty}).
+     * ⚠️ Only the effects' source tags: not the ability's own tags, as no query or block reads them in Unreal either.
+     */
+    public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags() {
+        return dynamicSpecSourceTags;
+    }
+
+    private final java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes =
+            new java.util.LinkedHashMap<>(0);
+
+    /**
+     * The set-by-caller numbers every effect this grant's ability makes starts with — Unreal's
+     * {@code SetByCallerTagMagnitudes} ({@code GameplayAbilitySpec.h:271-272}): what the effect that granted it carried,
+     * or what its granter put in. Changed in place. ⚠️ Not told to the owner's client, as Unreal's is not replicated: a
+     * client's prediction makes its effects without them.
+     */
+    public java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes() {
+        return setByCallerTagMagnitudes;
+    }
+
+    /**
+     * <b>A grant to be given</b> — what Unreal's caller builds as an {@code FGameplayAbilitySpec} before
+     * {@code GiveAbility} ({@code GameplayAbilityTypes.cpp:316-342}): everything a grant starts with, so its ability is
+     * told it was given with all of it in place.
+     *
+     * @param ability                  the ability
+     * @param level                    its level; at least 1
+     * @param inputId                  the input it answers to, or {@link #NO_INPUT}
+     * @param sourceObject             what it came from, or null — ⚠️ held weakly once granted, so something somebody
+     *                                 else keeps alive: a body, an item, an object of a tree
+     * @param dynamicSpecSourceTags    tags its effects carry as their source's
+     * @param setByCallerTagMagnitudes numbers its effects start with
+     * @param dynamicAbilityTriggers   triggers beyond its ability's own
+     */
+    public record Grant(AbilityDef ability, int level, int inputId, @org.jetbrains.annotations.Nullable Object sourceObject,
+                        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags,
+                        java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes,
+                        java.util.List<AbilityTrigger> dynamicAbilityTriggers) {
+
+        public Grant {
+            level = Math.max(1, level);
+            inputId = inputId < 0 ? NO_INPUT : inputId;
+            dynamicSpecSourceTags = dynamicSpecSourceTags == null
+                    ? new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer()
+                    : dynamicSpecSourceTags.copy();
+            setByCallerTagMagnitudes = setByCallerTagMagnitudes == null ? java.util.Map.of()
+                    : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(setByCallerTagMagnitudes));
+            dynamicAbilityTriggers = dynamicAbilityTriggers == null ? java.util.List.of()
+                    : java.util.List.copyOf(dynamicAbilityTriggers);
+        }
+
+        /** {@code ability} at level 1, on no input, from nothing — Unreal's spec constructor's defaults. */
+        public static Grant of(AbilityDef ability) {
+            return new Grant(ability, 1, NO_INPUT, null, null, null, null);
+        }
+
+        public Grant withLevel(int newLevel) {
+            return new Grant(ability, newLevel, inputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+                    dynamicAbilityTriggers);
+        }
+
+        public Grant withInputId(int newInputId) {
+            return new Grant(ability, level, newInputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+                    dynamicAbilityTriggers);
+        }
+
+        public Grant withSourceObject(@org.jetbrains.annotations.Nullable Object source) {
+            return new Grant(ability, level, inputId, source, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+                    dynamicAbilityTriggers);
+        }
+
+        public Grant withDynamicSpecSourceTags(
+                @org.jetbrains.annotations.Nullable com.lowdragmc.entitystudio.core.tags.GameplayTagContainer tags) {
+            return new Grant(ability, level, inputId, sourceObject, tags, setByCallerTagMagnitudes, dynamicAbilityTriggers);
+        }
+
+        public Grant withSetByCallerTagMagnitudes(@org.jetbrains.annotations.Nullable
+                                                  java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> magnitudes) {
+            return new Grant(ability, level, inputId, sourceObject, dynamicSpecSourceTags, magnitudes, dynamicAbilityTriggers);
+        }
+
+        public Grant withDynamicAbilityTriggers(@org.jetbrains.annotations.Nullable java.util.List<AbilityTrigger> triggers) {
+            return new Grant(ability, level, inputId, sourceObject, dynamicSpecSourceTags, setByCallerTagMagnitudes,
+                    triggers);
+        }
+    }
+
     private int gameplayEffectHandle;
     private boolean removeAfterActivation;
 
