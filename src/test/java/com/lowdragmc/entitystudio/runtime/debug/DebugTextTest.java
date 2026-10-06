@@ -40,6 +40,16 @@ class DebugTextTest {
     }
 
     @Test
+    void aReferenceIsItsShortName() {
+        assertEquals("swing", DebugText.shortId("file(./ldlib2/assets/anims/swing.es_animation.nbt)"));
+        assertEquals("swing on UpperBody x2.50", DebugText.shortId(new com.lowdragmc.entitystudio.core.montage
+                        .DynamicMontage("file(./ldlib2/assets/anims/swing.es_animation.nbt)", "UpperBody", 0f, 0f, 2.5f)
+                        .ref()), "a clip played as a montage: the clip, where, and how many times");
+        assertEquals("swing on DefaultSlot", DebugText.shortId(new com.lowdragmc.entitystudio.core.montage
+                .DynamicMontage("file(./ldlib2/assets/anims/swing.es_animation.nbt)", "DefaultSlot", 0f, 0f, 1f).ref()));
+    }
+
+    @Test
     void aVectorIsItsColumns() {
         assertEquals("1.00, 2.50, 0.00", DebugText.value(new Vector3f(1f, 2.5f, 0f)));
     }

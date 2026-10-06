@@ -2289,9 +2289,9 @@ public abstract class MovementComponent extends ESComponent
         boolean changed = state.layered.cancel(MontageRootMotionMove.TYPE);
         var montage = env.assets == null ? null : env.assets.montage(ref);
         if (montage == null) {
-            com.lowdragmc.entitystudio.EntityStudio.LOGGER.warn(
-                    "montage '{}' was asked to move a body this side cannot resolve it for; its travel is dropped",
-                    ref);
+            // ⚠️ once, not once a request: the reference is a client's to name, a new one every tick if it likes
+            WarnOnce.warn("montage-travel-unresolved", "montage '{}' was asked to move a body this side cannot resolve "
+                    + "it for; its travel is dropped — said for the first such montage only", ref);
             return changed;
         }
         var tree = tree();
@@ -2331,15 +2331,20 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Says why a client's montage travel was not run — once per montage and reason, on the tick it
-     * happens and on no other. The body being pulled back is all anybody sees otherwise, and the
-     * usual cause is a script that never hands the server its play's key.
+     * Says why a client's montage travel was not run — once per reason, on the tick it happens and
+     * on no other, naming the montage it happened to first. The body being pulled back is all
+     * anybody sees otherwise, and the usual cause is a script that never hands the server its play's
+     * key.
+     *
+     * <p>⚠️ Not once per montage: the montage is the client's to name — a clip played as a montage
+     * is a reference anybody can spell anew every tick — and a key made of it was one more entry,
+     * for every request, in a set that never empties (doc 33 §37.12).
      */
     private static void warnRefusedTravel(String ref, int key, @Nullable MontageClaims.Refusal reason) {
         if (reason == null) {
             return;
         }
-        String said = "montage-travel:" + reason + ":" + ref;
+        String said = "montage-travel:" + reason;
         switch (reason) {
             case NO_KEY -> WarnOnce.warn(said, "montage '{}' did not move the body on the server: its request "
                     + "carried no prediction key, so there is no play to hold the travel to. Play Montage on "

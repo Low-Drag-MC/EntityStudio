@@ -175,6 +175,113 @@ class ESAssetsTest {
         assertEquals(1, derivations.get());
     }
 
+    // ---- composed references (Unreal's dynamic montage: a recipe made of another asset) ----
+
+    private static final AtomicInteger COMPOSITIONS = new AtomicInteger();
+    /** A {@code made:<word>} reference is a value made of that word; {@code made:bad} makes none. */
+    private static final ESAssetKind<StringBuilder> MADE = ESAssetKind.builder("estest_made", StringBuilder.class)
+            .composedOf(WORD, ref -> ref.startsWith("made:") ? ref.substring("made:".length()) : null, (ref, word) -> {
+                COMPOSITIONS.incrementAndGet();
+                return ref.equals("made:bad") ? null : new StringBuilder(word);
+            }).build();
+
+    /** Asked through a frame of its own, so nothing on this one's stack holds what it hands back. */
+    private static java.lang.ref.WeakReference<StringBuilder> weakly(ESAssets library, String ref) {
+        return new java.lang.ref.WeakReference<>(library.get(MADE, ref));
+    }
+
+    /**
+     * ⭐ The same reference is the same value while anything holds it — what a montage's identity is compared by — and
+     * made again of a part that changed; another library makes its own.
+     */
+    @Test
+    void aComposedReferenceIsMadeOfItsPartAndTheSameWhileHeld() {
+        COMPOSITIONS.set(0);
+        String[] current = {"a"};
+        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "w".equals(ref) ? current[0] : null));
+        StringBuilder first = library.get(MADE, "made:w");
+        assertEquals("a", first.toString());
+        assertSame(first, library.get(MADE, "made:w"));
+        assertEquals(1, COMPOSITIONS.get());
+        assertNull(library.get(MADE, "w"), "a reference of no composed shape names nothing");
+        assertNull(library.get(MADE, "made:nowhere"), "nor one whose part this side has not got");
+
+        current[0] = "b";
+        StringBuilder again = library.get(MADE, "made:w");
+        assertEquals("b", again.toString(), "the part changed: made again of it");
+        assertNotSame(first, again);
+        assertNotSame(again, ESAssets.of(AssetSource.of(WORD, ref -> current[0])).get(MADE, "made:w"),
+                "each library makes its own");
+    }
+
+    /**
+     * ⭐⭐ Nothing is kept of a value nothing holds — the references are anybody's to make up, a client's included, and
+     * every one kept for good would be kept for good — nor of a reference that makes none.
+     */
+    @Test
+    void nothingIsKeptOfAComposedValueNothingHoldsNorOfOneThatMakesNone() throws InterruptedException {
+        COMPOSITIONS.set(0);
+        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "w"));
+        java.lang.ref.WeakReference<StringBuilder> made = weakly(library, "made:w");
+        for (int i = 0; i < 50 && made.get() != null; i++) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertNull(made.get(), "⭐ the library let go of it once nothing else held it");
+        assertNotNull(library.get(MADE, "made:w"), "and makes it again when asked");
+        assertEquals(2, COMPOSITIONS.get());
+
+        assertNull(library.get(MADE, "made:bad"));
+        assertNull(library.get(MADE, "made:bad"));
+        assertEquals(4, COMPOSITIONS.get(), "⭐ one that makes nothing is tried again rather than kept");
+    }
+
+    /**
+     * ⭐ And its entry goes too, once its value has: the next composition sweeps out what was collected — down to the
+     * reference's own text, which a client makes as long as it likes.
+     */
+    @Test
+    void theEntryOfACollectedValueIsSweptOutByTheNextComposition() throws InterruptedException {
+        ESAssets library = ESAssets.of(AssetSource.of(WORD, ref -> "w"));
+        java.lang.ref.WeakReference<String> text = askedWithTextOfItsOwn(library);
+        for (int i = 0; i < 50 && text.get() != null; i++) {
+            System.gc();
+            Thread.sleep(10);
+            library.get(MADE, "made:w");
+        }
+        assertNull(text.get(), "⭐ nothing is left of a value nothing held, not even the text it was asked for by");
+    }
+
+    /** Asks for {@code made:w} with a text nobody else holds, and holds on to neither it nor what it was handed. */
+    private static java.lang.ref.WeakReference<String> askedWithTextOfItsOwn(ESAssets library) {
+        String ref = new String("made:w");
+        library.get(MADE, ref);
+        return new java.lang.ref.WeakReference<>(ref);
+    }
+
+    @Test
+    void aComposedReferenceHandedOverDirectlyIsNotComposed() {
+        COMPOSITIONS.set(0);
+        StringBuilder given = new StringBuilder("given");
+        ESAssets library = ESAssets.builder().put(MADE, "made:w", given).source(AssetSource.of(WORD, ref -> "w")).build();
+        assertSame(given, library.get(MADE, "made:w"));
+        assertEquals(0, COMPOSITIONS.get());
+    }
+
+    @Test
+    void aServerComposesNothingOfAPartItDoesNotLoad() {
+        ESAssetKind<StringBuilder> ofDrawn = ESAssetKind.builder("estest_made_of_drawn", StringBuilder.class)
+                .composedOf(DRAWN, ref -> ref, (ref, drawn) -> new StringBuilder(drawn)).build();
+        assertNull(ESAssets.builder().source(AssetSource.of(DRAWN, ref -> "drawn")).server().build().get(ofDrawn, "x"));
+        assertNotNull(ESAssets.of(AssetSource.of(DRAWN, ref -> "drawn")).get(ofDrawn, "x"), "while a client does");
+    }
+
+    @Test
+    void aKindIsNotBothDerivedAndComposed() {
+        assertThrows(IllegalStateException.class, () -> ESAssetKind.builder("estest_both", String.class)
+                .derivedFrom(WORD, (ref, word) -> word).composedOf(WORD, ref -> ref, (ref, word) -> word).build());
+    }
+
     @Test
     void anIdIsOneKind() {
         assertSame(ESAssetKinds.MONTAGE, ESAssetKinds.register(ESAssetKinds.MONTAGE), "the same kind again is harmless");

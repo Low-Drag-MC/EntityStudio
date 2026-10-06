@@ -137,9 +137,22 @@ class MontageMoveIntentBlockTest {
         nameless.sanitise();
         assertTrue(nameless.isEmpty(), "a START naming no asset asks for nothing");
 
-        MontageMoveIntentBlock endless = new MontageMoveIntentBlock().start("x".repeat(300), 0f, 1f, 1);
+        MontageMoveIntentBlock endless = new MontageMoveIntentBlock()
+                .start("x".repeat(MontageMoveIntentBlock.MAX_REF_LENGTH + 1), 0f, 1f, 1);
         endless.sanitise();
         assertTrue(endless.isEmpty(), "and neither does one whose reference cannot be one");
+
+        // a clip played as a montage is named by the clip's reference and its recipe (DynamicMontage.ref)
+        MontageMoveIntentBlock atTheCap = new MontageMoveIntentBlock()
+                .start("x".repeat(MontageMoveIntentBlock.MAX_REF_LENGTH), 0f, 1f, 1);
+        atTheCap.sanitise();
+        assertTrue(atTheCap.isStart(), "one as long as a reference may be still asks");
+        String longestClip = "file(./" + "x".repeat(256 - "file(./)".length()) + ")";
+        MontageMoveIntentBlock clipAsMontage = new MontageMoveIntentBlock().start(
+                new com.lowdragmc.entitystudio.core.montage.DynamicMontage(longestClip, "UpperBody", 0.25f, 0.25f, 2.5f)
+                        .ref(), 0f, 1f, 1);
+        clipAsMontage.sanitise();
+        assertTrue(clipAsMontage.isStart(), "⭐ a clip with as long a reference as any had, played as a montage, still asks");
 
         MontageMoveIntentBlock cancel = new MontageMoveIntentBlock().cancel();
         cancel.sanitise();

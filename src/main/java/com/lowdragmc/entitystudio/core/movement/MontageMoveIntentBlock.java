@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
@@ -58,12 +59,15 @@ public final class MontageMoveIntentBlock implements MoveIntentBlock {
     /** End the montage move, whatever it was. */
     public static final int CANCEL = 2;
 
-    /** An hour: no montage is longer, and a position past this is a corrupt or hostile packet. */
-    public static final float MAX_POSITION = 3600f;
+    /** {@link Montage#MAX_LENGTH}: no montage is longer, and a position past this is a corrupt or hostile packet. */
+    public static final float MAX_POSITION = Montage.MAX_LENGTH;
     /** Play rates a montage editor lets an author type, with room to spare. */
     public static final float MAX_RATE = 16f;
-    /** An asset reference longer than this is not one. */
-    public static final int MAX_REF_LENGTH = 256;
+    /**
+     * An asset reference longer than this is not one — room for a clip played as a montage, whose reference is the
+     * clip's and its recipe ({@code DynamicMontage.ref}).
+     */
+    public static final int MAX_REF_LENGTH = 512;
 
     /**
      * <b>All of it travels</b>, for the reason {@link CharacterIntentBlock#SCHEMA} gives: a request

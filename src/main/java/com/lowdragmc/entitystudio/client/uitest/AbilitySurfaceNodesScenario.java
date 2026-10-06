@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.RepeatTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.StartAbilityStateTask;
@@ -80,8 +81,9 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
     private static final String TASK_FOLDER = "es_ability_task";
     /** The ability's End Ability State (doc 33 §37.5). */
     private static final String END_STATE = ScriptMembers.ref(AbilityActivation.class, "endAbilityState");
-    /** The tasks doc 33 §37.1 and §37.5 add (37a1, 37a2). */
+    /** The tasks doc 33 §37.1, §37.5 and §37.9 add (37a1, 37a2, 37a3). */
     private static final List<String> TASKS = List.of(
+            ScriptMembers.ref(PlayAnimAndWaitTask.class, "playAnimAndWait"),
             ScriptMembers.ref(StartAbilityStateTask.class, "startAbilityState"),
             ScriptMembers.ref(SpawnActorTask.class, "spawnActor"),
             ScriptMembers.ref(VisualizeTargetingTask.class, "visualizeTargeting"),

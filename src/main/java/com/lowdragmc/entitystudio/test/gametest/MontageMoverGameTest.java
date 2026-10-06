@@ -196,6 +196,37 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * ⭐⭐ <b>A clip played as a montage carries the body through its mover too</b> — the move finds the montage by its
+     * reference, as it finds any, and the library makes it of the clip (doc 33 §37.9): half a play of a four-block
+     * lunge is two blocks, and the move is gone once it has carried all of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClipPlayedAsAMontageCarriesTheBodyThroughItsMover(GameTestHelper helper) {
+        Clip lunge = lunge();
+        var component = onAMovingPig(helper, lunge, ESGameTestHelpers.montageOf("unplayed", lunge));
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+        com.lowdragmc.entitystudio.core.montage.DynamicMontage recipe =
+                new com.lowdragmc.entitystudio.core.montage.DynamicMontage(lunge.name(), MontageSlotTrack.DEFAULT_SLOT,
+                        0f, 0f, 0.5f);
+        Montage montage = component.owner().tree().assets().get(
+                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MONTAGE, recipe.ref());
+        assertTrue(helper, "the library made it of the clip", montage != null);
+        int id = component.montages().play(montage, recipe.ref(), 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+        assertTrue(helper, "⭐ a root-motion move was queued on the mover for it", mover.state().layered.size() == 1
+                && mover.state().layered.moves().getFirst() instanceof MontageRootMotionMove);
+        for (int i = 0; i < 20; i++) {
+            frameThenTick(pigOf);
+        }
+        // facing +z, the model's +x points along the world's −x
+        assertEq(helper, "⭐ half a play of a four-block lunge: two blocks", -2f, (float) (pigOf.getX() - x0), 0.3f);
+        assertTrue(helper, "and the move gone once it has carried it all", mover.state().layered.isEmpty());
+        helper.succeed();
+    }
+
+    /**
      * A montage ends where its section chain ends, not where its asset does — and its move has to
      * go with it. Four unlinked one-second sections over four lunges, the example's dodge in
      * miniature: the first plays out at a second and the montage ends, while the move's own
@@ -1035,6 +1066,7 @@ public class MontageMoverGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aStartTheServerIsNotPlayingRunsOnlyForTheGraceAndIsTakenBack(GameTestHelper helper) {
+        WarnOnce.forget();
         Clip lunge = lunge();
         Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         var component = onAMovingPig(helper, lunge, montage);
@@ -1055,8 +1087,7 @@ public class MontageMoverGameTest {
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
         // ⚠️ the body being pulled back is all a player would see; the log is where it says why
-        assertTrue(helper, "and it said why, naming the montage",
-                WarnOnce.said("montage-travel:NOT_PLAYED:" + MONTAGE_REF));
+        assertTrue(helper, "and it said why", WarnOnce.said("montage-travel:NOT_PLAYED"));
         double atTakeBack = pigOf.getX();
         receiveAndTick(mover, new MoveIntent(seq++));
         receiveAndTick(mover, new MoveIntent(seq++));
@@ -1065,7 +1096,7 @@ public class MontageMoverGameTest {
         receiveAndTick(mover, startRequest(seq++, 0f, 1f, KEY + 1));
         assertTrue(helper, "a second START nothing plays is refused outright", montageMove(mover) == null);
         assertEq(helper, "counted as refused", 1, mover.montageClaimsRejected());
-        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:UNPROVEN:" + MONTAGE_REF));
+        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:UNPROVEN"));
 
         int id = component.montages().play(montage, MONTAGE_REF, 1f, 0f, true, KEY + 2);
         assertTrue(helper, "the server plays one", id > 0);
@@ -1075,10 +1106,14 @@ public class MontageMoverGameTest {
         helper.succeed();
     }
 
-    /** A START under no key names no play, and runs nothing — even with the montage playing here. */
+    /**
+     * A START under no key names no play, and runs nothing — even with the montage playing here. Said once for the
+     * reason, not once per montage named: the name is the client's (doc 33 §37.12).
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aStartUnderNoKeyIsRefusedAndMovesNothing(GameTestHelper helper) {
+        WarnOnce.forget();
         Clip lunge = lunge();
         Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
         var component = onAMovingPig(helper, lunge, montage);
@@ -1096,7 +1131,30 @@ public class MontageMoverGameTest {
         assertTrue(helper, "no travel: " + mover.state().layered.moves(), montageMove(mover) == null);
         assertEq(helper, "the body stood still", 0f, (float) (pigOf.getX() - x0), 1e-3f);
         assertEq(helper, "counted as refused", 1, mover.montageClaimsRejected());
-        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:NO_KEY:" + MONTAGE_REF));
+        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:NO_KEY"));
+        MoveIntent another = new MoveIntent(8);
+        another.block(MontageMoveIntentBlock.TYPE).start("estest:another_montage", 0f, 1f, 0);
+        receiveAndTick(mover, another);
+        assertEq(helper, "another refused the same way", 2, mover.montageClaimsRejected());
+        assertTrue(helper, "⭐ and nothing kept of the name it gave", !WarnOnce.saidAny("montage-travel:NO_KEY:"));
+        helper.succeed();
+    }
+
+    /** A START naming a montage this side has not got runs nothing, and says so — once, whatever it names next. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStartNamingAMontageThisSideHasNotGotSaysSoOnce(GameTestHelper helper) {
+        WarnOnce.forget();
+        Clip lunge = lunge();
+        Montage montage = ESGameTestHelpers.montageOf("lunge_montage", lunge);
+        onAMovingPig(helper, lunge, montage);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        receiveAndTick(mover, new MoveIntent(1));
+        MoveIntent nowhere = new MoveIntent(2);
+        nowhere.block(MontageMoveIntentBlock.TYPE).start("estest:montage_nowhere", 0f, 1f, KEY);
+        receiveAndTick(mover, nowhere);
+        assertTrue(helper, "no travel: " + mover.state().layered.moves(), montageMove(mover) == null);
+        assertTrue(helper, "⭐ said so", WarnOnce.said("montage-travel-unresolved"));
         helper.succeed();
     }
 
@@ -1161,6 +1219,7 @@ public class MontageMoverGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aClaimedTravelThatOutlivesItsPlayIsTakenBack(GameTestHelper helper) {
+        WarnOnce.forget();
         Clip lunge = lunge();
         Clip retreat = retreat();
         Montage montage = lungeThenRetreat(lunge, retreat);
@@ -1185,7 +1244,7 @@ public class MontageMoverGameTest {
         assertTrue(helper, "and past it the server took the travel back: " + mover.state().layered.moves(),
                 montageMove(mover) == null);
         assertEq(helper, "counted as taken back", 1, mover.montageClaimsCancelled());
-        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:OUTLIVED:" + MONTAGE_REF));
+        assertTrue(helper, "and said why", WarnOnce.said("montage-travel:OUTLIVED"));
         helper.succeed();
     }
 }

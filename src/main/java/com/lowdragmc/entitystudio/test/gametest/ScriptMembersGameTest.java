@@ -666,6 +666,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.class,
             com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.Spawned.class,
             com.lowdragmc.entitystudio.runtime.ability.tasks.VisualizeTargetingTask.class,
+            com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask.class,
             com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.class,
             com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask.Received.class,
             com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAbilityActivateTask.class,

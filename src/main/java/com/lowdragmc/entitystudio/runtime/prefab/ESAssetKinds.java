@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
@@ -116,9 +117,16 @@ public final class ESAssetKinds {
     /** A script's graph model — the asset is the graph. */
     public static final ESAssetKind<CompoundTag> SCRIPT =
             register(ESAssetKind.builder(SCRIPT_ID, CompoundTag.class).file(ScriptFile.TYPE, data -> data).build());
-    /** Advanced by a server itself: its notify windows are where gameplay is decided (doc 24 §4.5). */
-    public static final ESAssetKind<Montage> MONTAGE =
-            register(ESAssetKind.builder(MONTAGE_ID, Montage.class).file("es_montage", MontageCodec::read).build());
+    /**
+     * Advanced by a server itself: its notify windows are where gameplay is decided (doc 24 §4.5). A clip played as a
+     * montage ({@link DynamicMontage}) is one too, composed from the clip by whichever side is asked for it.
+     */
+    public static final ESAssetKind<Montage> MONTAGE = register(ESAssetKind.builder(MONTAGE_ID, Montage.class)
+            .file("es_montage", MontageCodec::read)
+            .composedOf(CLIP, DynamicMontage::clipOf, (ref, clip) -> {
+                DynamicMontage recipe = DynamicMontage.parse(ref);
+                return recipe == null ? null : recipe.build(clip.duration());
+            }).build());
     /** The asset tag; what runs is {@link #COMPILED_MOVE_GRAPH}. */
     public static final ESAssetKind<CompoundTag> MOVE_GRAPH =
             register(ESAssetKind.builder(MOVE_GRAPH_ID, CompoundTag.class).file("move_graph", data -> data).build());

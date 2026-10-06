@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -54,9 +56,30 @@ public final class ESAssets {
         }
     }
 
+    /**
+     * One composed value ({@link ESAssetKind.Builder#composedOf}), kept only while something else holds it — Unreal's
+     * transient montage, collected once nothing plays it ({@code AnimMontage.cpp:3245}). Its references are for anybody
+     * to make up — a recipe's numbers, a client's included — so nothing one names may stay for good.
+     */
+    private static final class Composed extends WeakReference<Object> {
+        private final Map<String, Composed> in;
+        private final String ref;
+        private final WeakReference<Object> part;
+
+        Composed(Object value, ReferenceQueue<Object> collected, Map<String, Composed> in, String ref, Object part) {
+            super(value, collected);
+            this.in = in;
+            this.ref = ref;
+            this.part = new WeakReference<>(part);
+        }
+    }
+
     private final AssetSource[] sources;
     private final boolean stripsClientOnly;
     private final Map<ESAssetKind<?>, Map<String, Slot>> derived = new ConcurrentHashMap<>();
+    private final Map<ESAssetKind<?>, Map<String, Composed>> composed = new ConcurrentHashMap<>();
+    /** Where a {@link Composed} whose value was collected goes, to be taken out of {@link #composed}. */
+    private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
 
     private ESAssets(List<AssetSource> sources, boolean stripsClientOnly) {
         this.sources = sources.toArray(AssetSource[]::new);
@@ -114,7 +137,8 @@ public final class ESAssets {
 
     /**
      * The asset, or null when this side has none. A derived kind nobody hands over directly is derived
-     * from its base here, once per base instance.
+     * from its base here, once per base instance; a composed reference nobody hands over is composed from
+     * its part here ({@link ESAssetKind.Builder#composedOf}), kept for as long as something holds it.
      */
     @Nullable
     public <T> T get(ESAssetKind<T> kind, @Nullable String ref) {
@@ -125,7 +149,14 @@ public final class ESAssets {
         if (found == null) {
             found = find(sources, kind, ref);
         }
-        return found != null || !kind.isDerived() ? found : derive(kind, ref);
+        if (found != null) {
+            return found;
+        }
+        if (kind.isDerived()) {
+            return derive(kind, ref);
+        }
+        String part = kind.partRef(ref);
+        return part == null || part.isEmpty() ? null : compose(kind, part, ref);
     }
 
     /**
@@ -182,6 +213,41 @@ public final class ESAssets {
                 slot.generation = generation;
             }
             return kind.cast(slot.value);
+        }
+    }
+
+    /**
+     * The value {@code ref} is composed into from its part: the same one for as long as it is held anywhere, made again
+     * once the part has changed or nothing held it ({@link Composed}); the entry of one that was collected is swept out
+     * by the next composition. A reference nothing can be composed of is not kept either — asked again, it is tried
+     * again. ⚠️ Under the kind's lock, the part looked up outside it, as a derivation's is: one composition of a
+     * reference at a time, so two asking at once are handed the same value — only a part changed while what was made of
+     * the old one still plays leaves two, the old and the new.
+     */
+    @Nullable
+    private <T> T compose(ESAssetKind<T> kind, String partRef, String ref) {
+        ESAssetKind<?> partKind = kind.part();
+        Object part = partKind == null ? null : get(partKind, partRef);
+        if (part == null) {
+            return null;
+        }
+        for (Reference<?> gone; (gone = collected.poll()) != null; ) {
+            Composed was = (Composed) gone;
+            was.in.remove(was.ref, was);
+        }
+        Map<String, Composed> byRef = composed.computeIfAbsent(kind, k -> new ConcurrentHashMap<>());
+        synchronized (byRef) {
+            Composed held = byRef.get(ref);
+            Object value = held == null || held.part.get() != part ? null : held.get();
+            if (value == null) {
+                value = kind.compose(ref, part);
+                if (value == null) {
+                    byRef.remove(ref);
+                    return null;
+                }
+                byRef.put(ref, new Composed(value, collected, byRef, ref, part));
+            }
+            return kind.cast(value);
         }
     }
 

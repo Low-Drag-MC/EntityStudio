@@ -38,6 +38,12 @@ public final class Montage {
     public static final String DEFAULT_SECTION = "Default";
     /** {@code BlendOutTriggerTime}'s "use the blend-out time" sentinel. */
     public static final float BLEND_OUT_TRIGGER_DEFAULT = -1f;
+    /**
+     * An hour: the longest a montage is taken to be — the travel a client asks for is not read past it
+     * ({@code MontageMoveIntentBlock.MAX_POSITION}), and a clip played as a montage is made no longer
+     * ({@link DynamicMontage#build}).
+     */
+    public static final float MAX_LENGTH = 3600f;
 
     /** One instant a branching-point notify wants the sub-stepper to stop on. */
     public record BranchingPoint(float triggerTime, int notifyIndex, boolean begin) {

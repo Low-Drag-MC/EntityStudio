@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -4618,6 +4619,61 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * Plays a clip as a montage for an ability — Unreal's {@code PlaySlotAnimationAsDynamicMontage}
+     * ({@code AbilitySystemComponent_Abilities.cpp:3741-3746}): the montage made of it ({@link DynamicMontage}), played as
+     * {@link #playMontage} plays one — the current montage, the ability animating, its prediction, and every copy that
+     * watches the body making the same montage of its own copy of the clip.
+     *
+     * @param animAsset the clip, as the library names it
+     * @param slotName  the slot it plays on; one must be named, as Unreal's
+     * @return the montage's reference — what the current-montage calls and {@link #stopMontageIfCurrent} name it by; null
+     *         when it could not be made, or did not play. ⚠️ Unreal hands back the montage it made whether or not it
+     *         played ({@code :3762-3769})
+     */
+    @Nullable
+    public String playSlotAnimationAsDynamicMontage(@Nullable AbilityActivation animatingAbility, @Nullable String animAsset,
+                                                    @Nullable String slotName, float blendInTime, float blendOutTime,
+                                                    float playRate, float startTimeSeconds) {
+        return playSlotAnimationAsDynamicMontageWithFractionalLoops(animatingAbility, animAsset, slotName, blendInTime,
+                blendOutTime, playRate, startTimeSeconds, 1f);
+    }
+
+    /**
+     * The same, the clip played {@code playCount} times, a fraction of it included — Unreal's
+     * {@code PlaySlotAnimationAsDynamicMontage_WithFractionalLoops} ({@code :3762-3770}).
+     */
+    @Nullable
+    public String playSlotAnimationAsDynamicMontageWithFractionalLoops(@Nullable AbilityActivation animatingAbility,
+                                                                       @Nullable String animAsset,
+                                                                       @Nullable String slotName, float blendInTime,
+                                                                       float blendOutTime, float playRate,
+                                                                       float startTimeSeconds, float playCount) {
+        DynamicMontage recipe = new DynamicMontage(animAsset, slotName, blendInTime, blendOutTime, playCount);
+        MontagePlays.Played played = playDynamicMontage(animatingAbility, recipe, playRate, startTimeSeconds,
+                "Play Slot Animation As Dynamic Montage");
+        return played.played() ? recipe.ref() : null;
+    }
+
+    /**
+     * {@link #playSlotAnimationAsDynamicMontageWithFractionalLoops} answering with the play itself — what a task listens
+     * to. A recipe no montage can be made of is said once and plays nothing, as Unreal says why it makes none
+     * ({@code AnimMontage.cpp:3169-3172, 3222-3235}).
+     *
+     * @param what the caller's name, for what is said
+     */
+    public MontagePlays.Played playDynamicMontage(@Nullable AbilityActivation animatingAbility, DynamicMontage recipe,
+                                                  float playRate, float startTimeSeconds, String what) {
+        String problem = recipe.problem();
+        if (problem != null) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("dynamic-montage-invalid:" + what + ":" + recipe.ref(),
+                    "[es] {} makes no montage of '{}': {}", what, recipe.clip(), problem);
+            return MontagePlays.Played.NONE;
+        }
+        return playMontage(animatingAbility, MontagePlays.blueprintOf(owner()), recipe.ref(), playRate, null,
+                startTimeSeconds, true, 0, RootMotionMix.DEFAULT, what);
+    }
+
+    /**
      * Stops the current montage — Unreal's {@code CurrentMontageStop} ({@code :3504-3521}): its active play, over its own
      * blend-out unless {@code overrideBlendOutTime} is zero or more. Only here: Unreal sends no request for a stop.
      * "Expectation is caller should only be stopping it if they are the current animating ability (or have good reason
@@ -4828,7 +4884,7 @@ public class AbilitySystemComponent extends ESComponent
                                                        String nextSectionName, PredictionKey predictionKey) {
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
             Current current = current();
-            if (current == null || !current.ref().equals(clientAnimation)) {
+            if (current == null || !namesCurrent(current, clientAnimation)) {
                 return;
             }
             current.player().setNextSection(sectionName, nextSectionName, current.montage());
@@ -4854,7 +4910,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void serverCurrentMontageJumpToSectionName(String clientAnimation, String sectionName) {
         Current current = current();
-        if (current != null && current.ref().equals(clientAnimation)) {
+        if (current != null && namesCurrent(current, clientAnimation)) {
             current.player().jumpToSection(sectionName, current.montage());
         }
     }
@@ -4867,10 +4923,28 @@ public class AbilitySystemComponent extends ESComponent
     public void serverCurrentMontageSetPlayRate(String clientAnimation, float playRate, PredictionKey predictionKey) {
         try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, predictionKey)) {
             Current current = current();
-            if (current != null && current.ref().equals(clientAnimation)) {
+            if (current != null && namesCurrent(current, clientAnimation)) {
                 current.player().setPlayRate(playRate, current.montage());
             }
         }
+    }
+
+    /**
+     * Whether what a client's request names is the montage current here — the montage, or for one made of a clip the
+     * clip alone: Unreal's three requests send a dynamic montage's first animation rather than the montage
+     * ({@code AbilitySystemComponent_Abilities.cpp:3570, 3592, 3628}) and each handler compares that
+     * ({@code :3644-3645, 3684-3685, 3724-3725}), so a client whose recipe differs from the server's but plays the same
+     * clip is heard. ⚠️ Our client sends the montage's whole reference, the recipe with the clip; compared by the clip
+     * here, it comes to the same.
+     */
+    private static boolean namesCurrent(Current current, @Nullable String clientAnimation) {
+        return clientAnimation != null && animationOf(current.ref()).equals(animationOf(clientAnimation));
+    }
+
+    /** What Unreal names a montage by in those requests: a dynamic montage's clip, any other montage itself. */
+    private static String animationOf(String montage) {
+        String clip = DynamicMontage.clipOf(montage);
+        return clip != null ? clip : montage;
     }
 
     /**

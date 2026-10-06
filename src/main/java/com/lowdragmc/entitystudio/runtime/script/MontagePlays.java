@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -91,6 +92,9 @@ public final class MontagePlays {
                 // an unwired, unchosen pin: quietly playing nothing is how a montage lost to a rename goes unnoticed
                 WarnOnce.warn("play-montage-empty:" + what, "[es] {} has no montage chosen — pick one or wire the pin",
                         what);
+            } else if (DynamicMontage.isDynamic(montageRef)) {
+                WarnOnce.warn("play-montage-clip-missing:" + montageRef, "[es] {} cannot play the clip '{}' as a montage "
+                        + "here — there is no such clip, or it has no length", what, DynamicMontage.clipOf(montageRef));
             } else {
                 WarnOnce.warn("play-montage-missing:" + montageRef, "[es] {} found no montage at '{}'", what,
                         montageRef);

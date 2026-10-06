@@ -19,6 +19,8 @@ import java.util.function.IntSupplier;
  *   <li>{@link Builder#derivedFrom} — data computed from another kind's asset (a blueprint's compiled
  *       graph), cached per side by that asset's identity: Unreal's derived data. It names nothing of
  *       its own, so it is never registered.</li>
+ *   <li>{@link Builder#composedOf} — references of this kind that name no asset but a recipe made of another
+ *       kind's (a montage of one clip), composed per side from that asset and kept while anything holds it.</li>
  * </ul>
  *
  * <p>Compared by identity, so a kind is immutable once built.
@@ -53,6 +55,12 @@ public final class ESAssetKind<T> {
     private final Derivation<Object, ? extends T> derivation;
     @Nullable
     private final IntSupplier generation;
+    @Nullable
+    private final ESAssetKind<?> part;
+    @Nullable
+    private final Function<String, String> partRef;
+    @Nullable
+    private final Derivation<Object, ? extends T> composition;
 
     private ESAssetKind(Builder<T> builder) {
         this.id = builder.id;
@@ -63,6 +71,9 @@ public final class ESAssetKind<T> {
         this.base = builder.base;
         this.derivation = builder.derivation;
         this.generation = builder.generation;
+        this.part = builder.part;
+        this.partRef = builder.partRef;
+        this.composition = builder.composition;
         StringBuilder name = new StringBuilder();
         for (String word : id.split("_")) {
             if (word.isEmpty()) {
@@ -129,6 +140,23 @@ public final class ESAssetKind<T> {
         return derivation == null ? null : derivation.derive(ref, baseValue);
     }
 
+    /** The kind a composed reference of this kind is made of; null when it has none ({@link Builder#composedOf}). */
+    @Nullable
+    public ESAssetKind<?> part() {
+        return part;
+    }
+
+    /** The part {@code ref} is composed of, by the part's own reference; null when {@code ref} is no composed one. */
+    @Nullable
+    public String partRef(String ref) {
+        return partRef == null ? null : partRef.apply(ref);
+    }
+
+    @Nullable
+    T compose(String ref, Object partValue) {
+        return composition == null ? null : composition.derive(ref, partValue);
+    }
+
     int generation() {
         return generation == null ? 0 : generation.getAsInt();
     }
@@ -158,6 +186,12 @@ public final class ESAssetKind<T> {
         private Derivation<Object, ? extends T> derivation;
         @Nullable
         private IntSupplier generation;
+        @Nullable
+        private ESAssetKind<?> part;
+        @Nullable
+        private Function<String, String> partRef;
+        @Nullable
+        private Derivation<Object, ? extends T> composition;
 
         private Builder(String id, Class<T> valueClass) {
             if (id == null || id.isEmpty()) {
@@ -207,7 +241,30 @@ public final class ESAssetKind<T> {
             return this;
         }
 
+        /**
+         * Some references of this kind name no asset but a recipe made of one of {@code part}'s — a montage made of one
+         * clip, Unreal's dynamic montage. Asked for such a reference, a library with nothing under it composes the
+         * value from its own copy of the part — so every side that is asked for it makes its own. The same reference is
+         * the same value for as long as anything holds it, and until the part changes; ⚠️ nothing is kept of one that
+         * nothing holds, nor of one that composes into nothing: such references are anybody's to make up.
+         *
+         * @param partRef the part's reference in a reference of this shape; null for any other reference
+         * @param compose the value, from the reference and the part; null when the recipe makes none
+         */
+        @SuppressWarnings("unchecked")
+        public <B> Builder<T> composedOf(ESAssetKind<B> part, Function<String, String> partRef,
+                                         Derivation<? super B, ? extends T> compose) {
+            this.part = part;
+            this.partRef = partRef;
+            this.composition = (Derivation<Object, ? extends T>) (Derivation<?, ?>) compose;
+            return this;
+        }
+
+        /** @throws IllegalStateException for a kind both derived and composed: a derived kind names nothing of its own */
         public ESAssetKind<T> build() {
+            if (base != null && part != null) {
+                throw new IllegalStateException("'" + id + "' is derived, and so composes no reference of its own");
+            }
             return new ESAssetKind<>(this);
         }
     }

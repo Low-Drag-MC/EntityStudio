@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.debug;
 
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -39,6 +40,12 @@ public final class DebugText {
      * the drawing is abbreviated.
      */
     public static String shortId(String id) {
+        DynamicMontage dynamic = DynamicMontage.parse(id);
+        if (dynamic != null) {
+            // a clip played as a montage: the clip, and where and how many times
+            return shortId(dynamic.clip()) + " on " + dynamic.slot()
+                    + (dynamic.playCount() == 1f ? "" : " x" + number(dynamic.playCount()));
+        }
         String text = id;
         int open = text.indexOf('(');
         int close = text.lastIndexOf(')');
