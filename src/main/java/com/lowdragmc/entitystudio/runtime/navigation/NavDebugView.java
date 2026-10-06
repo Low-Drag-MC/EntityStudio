@@ -32,7 +32,7 @@ public final class NavDebugView {
     private static String traceSummary = "";
     private static boolean showingPaths;
     private static int showingCells;
-    private static boolean showingRegions;
+    private static int showingRegions;
 
     /** One body's reading, with the words over it worked out when it arrives rather than every frame. */
     public static final class Body {
@@ -190,13 +190,16 @@ public final class NavDebugView {
         return showingCells;
     }
 
-    /** Whether the cells are coloured by their region (doc 50 §5.12) rather than their ground. */
-    public static boolean showingRegions() {
+    /**
+     * Which level of the region graph the cells are coloured by (doc 50 §5.12), 1 its first; 0 when they are coloured by
+     * their ground.
+     */
+    public static int showingRegions() {
         return showingRegions;
     }
 
     /** What is being shown: what the server says, or what F3+R has just asked, ahead of the server's word. */
-    public static void setShowing(boolean paths, int cells, boolean regions) {
+    public static void setShowing(boolean paths, int cells, int regions) {
         showingPaths = paths;
         showingCells = cells;
         showingRegions = regions;
@@ -212,6 +215,6 @@ public final class NavDebugView {
         traceSummary = "";
         showingPaths = false;
         showingCells = 0;
-        showingRegions = false;
+        showingRegions = 0;
     }
 }

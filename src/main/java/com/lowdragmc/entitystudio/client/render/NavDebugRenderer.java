@@ -119,7 +119,7 @@ public final class NavDebugRenderer {
     // ---- the cells ----
 
     private static void cellSquares(VertexConsumer quads, Matrix4f pose, Vec3 eye) {
-        boolean byRegion = NavDebugView.showingRegions();
+        int level = NavDebugView.showingRegions();
         for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
             long key = section.getLongKey();
             int bx = NavSection.keyX(key) << 4;
@@ -129,7 +129,11 @@ public final class NavDebugRenderer {
                 continue;
             }
             // by region: every cell a square, a rung and the surface of deep water too — each is in a region
-            char[] regions = byRegion ? NavDebugView.regions(key) : null;
+            char[] regions = level > 0 ? NavDebugView.regions(key) : null;
+            // a coarser level's group is its cell's: coloured by that cell and the group, the same over every section
+            int shift = Math.max(0, level - 1);
+            long unit = NavSection.key(NavSection.keyX(key) >> shift, NavSection.keyY(key) >> shift,
+                    NavSection.keyZ(key) >> shift);
             long[] cells = section.getValue();
             for (int i = 0; i < cells.length; i++) {
                 long cell = cells[i];
@@ -139,7 +143,7 @@ public final class NavDebugRenderer {
                 float x = (float) (bx + NavCell.x(cell) - eye.x);
                 float y = (float) (by + NavCell.y(cell) + NavCell.floor(cell) / 16.0 + LIFT - eye.y);
                 float z = (float) (bz + NavCell.z(cell) - eye.z);
-                int argb = regions != null ? regionColour(key, regions[i]) : colour(cell);
+                int argb = regions != null ? regionColour(unit, regions[i]) : colour(cell);
                 quads.addVertex(pose, x + INSET, y, z + INSET).setColor(argb);
                 quads.addVertex(pose, x + INSET, y, z + 1 - INSET).setColor(argb);
                 quads.addVertex(pose, x + 1 - INSET, y, z + 1 - INSET).setColor(argb);
@@ -419,7 +423,10 @@ public final class NavDebugRenderer {
     private static final int[] REGION_COLOURS = {0xE04040, 0xE08030, 0xE0D040, 0x40C0E0, 0x4060E0, 0x9050E0,
             0xE040C0, 0xF0A0A0, 0xA0A0F0, 0xC08050, 0xB06030, 0x60A0A0};
 
-    /** Region {@code region} of section {@code key}'s colour: the same every frame, most likely not its neighbours'. */
+    /**
+     * Region or group {@code region} of the unit {@code key} — a section, or a coarser level's cell — 's colour: the same
+     * every frame, most likely not its neighbours'.
+     */
     static int regionColour(long key, int region) {
         long mixed = (key * 0x9E3779B97F4A7C15L) ^ (region * 0xC2B2AE3D27D4EB4FL);
         mixed ^= mixed >>> 31;

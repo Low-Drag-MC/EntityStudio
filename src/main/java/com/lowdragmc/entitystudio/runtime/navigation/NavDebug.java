@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMaps;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -91,8 +93,11 @@ public final class NavDebug {
     private static final class Viewer {
         /** How far the cells are shown; 0 when they are not. */
         int cells;
-        /** Whether the cells are coloured by their region (doc 50 §5.12) — sent with each region's number then. */
-        boolean regions;
+        /**
+         * Which level of the region graph the cells are coloured by (doc 50 §5.12), 1 its first; 0 for their ground —
+         * sent with each cell's region or group at that level then.
+         */
+        int regions;
         /** Whether the paths, and the search looked at, are shown. */
         boolean paths;
         /**
@@ -108,6 +113,8 @@ public final class NavDebug {
         NavInvoker invoker;
         /** What this viewer has, by key — the very section object, so a rebuild is a different one. */
         final Long2ObjectOpenHashMap<NavSection> sent = new Long2ObjectOpenHashMap<>();
+        /** By key, the stamp of the coarse cell whose groups a section was sent coloured by; −1 sent by its ground. */
+        final Long2LongOpenHashMap sentStamp = new Long2LongOpenHashMap();
         /** The body looked at, by entity id, and the search of it this viewer was sent; −1 and null for none. */
         int focus = -1;
         @Nullable
@@ -174,22 +181,26 @@ public final class NavDebug {
         boolean withCells = payload.what() == NavDebugPayloads.SHOW_PATHS_AND_CELLS
                 || payload.what() == NavDebugPayloads.SHOW_PATHS_AND_REGIONS;
         int cells = !withCells ? 0 : was != null && was.cells > 0 ? was.cells : DEFAULT_RADIUS;
-        configure(player, cells, true, payload.what() == NavDebugPayloads.SHOW_PATHS_AND_REGIONS);
+        // by region: at the level a command chose, if it did — the first, if not
+        int regions = payload.what() != NavDebugPayloads.SHOW_PATHS_AND_REGIONS ? 0
+                : was != null && was.regions > 0 ? was.regions : 1;
+        configure(player, cells, true, regions);
     }
 
     /**
-     * Starts (or restarts, with a new radius) showing {@code player} the cells around them, coloured by their region or
-     * not — the paths as they were.
+     * Starts (or restarts, with a new radius) showing {@code player} the cells around them, coloured by their region at
+     * level {@code regions} of the region graph (doc 50 §5.12), or by their ground at 0 — the paths as they were.
      */
-    public static void show(ServerPlayer player, int radius, boolean regions) {
+    public static void show(ServerPlayer player, int radius, int regions) {
         Viewer was = VIEWERS.get(player.getUUID());
-        configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths, regions);
+        configure(player, Mth.clamp(radius, 8, MAX_RADIUS), was != null && was.paths,
+                Mth.clamp(regions, 0, NavRegionHierarchy.TOP));
     }
 
-    /** Whether {@code player} is shown the cells coloured by their region. */
-    public static boolean isViewingRegions(ServerPlayer player) {
+    /** The level of the region graph {@code player} is shown the cells coloured by; 0 for none. */
+    public static int viewingRegions(ServerPlayer player) {
         Viewer viewer = VIEWERS.get(player.getUUID());
-        return viewer != null && viewer.regions && viewer.cells > 0;
+        return viewer != null && viewer.cells > 0 ? viewer.regions : 0;
     }
 
     public static boolean isViewing(ServerPlayer player) {
@@ -212,17 +223,19 @@ public final class NavDebug {
     }
 
     /**
-     * Shows {@code player} the cells within {@code cells} (0: none), coloured by their region or not, and the paths or
-     * not; what stops being shown is forgotten on their side — and only that — and they are told what they are shown
-     * now.
+     * Shows {@code player} the cells within {@code cells} (0: none), coloured by their region at level {@code regions} (0:
+     * by their ground), and the paths or not; what stops being shown is forgotten on their side — and only that — and
+     * they are told what they are shown now.
      */
-    private static void configure(ServerPlayer player, int cells, boolean paths, boolean regions) {
+    private static void configure(ServerPlayer player, int cells, boolean paths, int regions) {
         if (cells <= 0 && !paths) {
             hide(player);
             return;
         }
         Viewer viewer = VIEWERS.computeIfAbsent(player.getUUID(), id -> new Viewer());
-        regions &= cells > 0;
+        if (cells <= 0) {
+            regions = 0;
+        }
         if (viewer.cells != cells) {
             dropCells(viewer);
             viewer.cells = cells;
@@ -248,7 +261,7 @@ public final class NavDebug {
         ESPackets.sendTo(player, new NavDebugPayloads.Forget(new long[0], true));
         ESPackets.sendTo(player, new NavDebugPayloads.Paths(List.of()));
         ESPackets.sendTo(player, NavDebugPayloads.Trace.none());
-        ESPackets.sendTo(player, new NavDebugPayloads.Showing(false, 0, false));
+        ESPackets.sendTo(player, new NavDebugPayloads.Showing(false, 0, 0));
     }
 
     private static void detach(Viewer viewer) {
@@ -267,6 +280,7 @@ public final class NavDebug {
         }
         viewer.invoker = null;
         viewer.sent.clear();
+        viewer.sentStamp.clear();
     }
 
     private static void dropPaths(Viewer viewer) {
@@ -384,6 +398,7 @@ public final class NavDebug {
             long key = had.next().getLongKey();
             if (!inRange.containsKey(key)) {
                 had.remove();
+                viewer.sentStamp.remove(key);
                 forget.add(key);
             }
         }
@@ -392,16 +407,31 @@ public final class NavDebug {
                 break;
             }
             NavSection section = each.getValue();
-            if (viewer.sent.get(each.getLongKey()) == section) {
+            // by a coarser level: its groups, and the stamp of the cell over the section they are that cell's in — a cell
+            // made again numbers its groups again, and the section is sent again with them
+            int[] groups = null;
+            long[] stamp = {0L};
+            if (viewer.regions >= 2) {
+                groups = system.regionGroups(section, viewer.regions, stamp);
+                if (groups == null) {
+                    // not under cells made of it yet: sent coloured by its ground, and again once it is
+                    stamp[0] = -1L;
+                }
+            }
+            if (viewer.sent.get(each.getLongKey()) == section
+                    && (viewer.regions < 2 || viewer.sentStamp.get(each.getLongKey()) == stamp[0])) {
                 continue;
             }
             viewer.sent.put(each.getLongKey(), section);
+            viewer.sentStamp.put(each.getLongKey(), stamp[0]);
             long[] cells = new long[section.size()];
-            char[] regions = new char[viewer.regions ? cells.length : 0];
+            boolean byRegion = viewer.regions == 1 || groups != null;
+            char[] regions = new char[byRegion ? cells.length : 0];
             for (int i = 0; i < cells.length; i++) {
                 cells[i] = section.cell(i);
-                if (viewer.regions) {
-                    regions[i] = (char) section.regions().region(i);
+                if (byRegion) {
+                    int region = section.regions().region(i);
+                    regions[i] = (char) (groups == null ? region : groups[region]);
                 }
             }
             batch.add(new NavDebugPayloads.SectionCells(section.key(), cells, regions));

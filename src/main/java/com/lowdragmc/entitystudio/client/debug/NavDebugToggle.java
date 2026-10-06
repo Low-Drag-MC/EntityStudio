@@ -41,7 +41,7 @@ public final class NavDebugToggle {
         }
         boolean paths = NavDebugView.showingPaths();
         int cells = NavDebugView.showingCells();
-        boolean regions = cells > 0 && NavDebugView.showingRegions();
+        boolean regions = cells > 0 && NavDebugView.showingRegions() > 0;
         int next = !paths ? cells == 0 ? NavDebugPayloads.SHOW_PATHS
                 : regions ? NavDebugPayloads.SHOW_PATHS_AND_REGIONS : NavDebugPayloads.SHOW_PATHS_AND_CELLS
                 : cells == 0 ? NavDebugPayloads.SHOW_PATHS_AND_CELLS
@@ -63,7 +63,7 @@ public final class NavDebugToggle {
                 boolean withCells = next == NavDebugPayloads.SHOW_PATHS_AND_CELLS
                         || next == NavDebugPayloads.SHOW_PATHS_AND_REGIONS;
                 NavDebugView.setShowing(true, withCells ? cells > 0 ? cells : NavDebug.DEFAULT_RADIUS : 0,
-                        next == NavDebugPayloads.SHOW_PATHS_AND_REGIONS);
+                        next != NavDebugPayloads.SHOW_PATHS_AND_REGIONS ? 0 : regions ? NavDebugView.showingRegions() : 1);
             }
             said = switch (next) {
                 case NavDebugPayloads.SHOW_PATHS -> "es.nav_debug.paths";

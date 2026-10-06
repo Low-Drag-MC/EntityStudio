@@ -382,16 +382,47 @@ class NavRegionsTest {
         int partials = 0;
         int sealedSkipped = 0;
         int crossings = 0;
+        int coarse = 0;
+        int deep = 0;
+        int cutShort = 0;
         for (int round = 0; round < 200; round++) {
             NavEntryProfiles.Interner interner = new NavEntryProfiles.Interner();
             NavTestWorld world = randomWorld(random, interner);
+            if (round % 4 == 0) {
+                // the world's floor and top round the ground, and known far enough every way that the fourth and fifth
+                // levels are whole over it — but for a half nobody has built
+                world.worldMinSy = -2;
+                world.worldMaxSy = 3;
+                world.maxSx = world.maxSx == 3 ? 15 : world.maxSx;
+                world.maxSz = world.maxSz == 3 ? 15 : world.maxSz;
+            }
             LongArrayList cells = cellsOf(world);
             if (cells.size() < 2) {
                 continue;
             }
+            if (round % 2 == 0) {
+                // the coarser levels too (doc 50 §5.12): asked first, so a goal they show out of reach must be
+                world.remakeHierarchy();
+            }
             for (int q = 0; q < 24; q++) {
+                if (round % 4 == 2 && q % 6 == 5) {
+                    // a block changed: only the sections round it built again, and the cells over them made again a
+                    // few at a time, the rest of the hierarchy kept — as a level's navigation does
+                    int x = 16 + random.nextInt(32);
+                    int z = 16 + random.nextInt(32);
+                    int top = topOf(world, x, z);
+                    world.change(x, top + random.nextInt(3) - 1, z, random.nextBoolean() ? STONE : 0L);
+                    while (!world.hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MIN_VALUE)) {
+                        cutShort++;
+                    }
+                }
                 long from = cells.getLong(random.nextInt(cells.size()));
                 long to = cells.getLong(random.nextInt(cells.size()));
+                if (world.hierarchy != null) {
+                    int levels = Math.min(levelAt(world, from), levelAt(world, to));
+                    coarse += levels >= 2 ? 1 : 0;
+                    deep += levels >= 4 ? 1 : 0;
+                }
                 NavAgent agent = AGENTS.get(random.nextInt(AGENTS.size()));
                 NavQueryFilter filter = FILTERS.get(random.nextInt(FILTERS.size()));
                 double accept = new double[]{0.5, 0.5, 1.0, 2.0, 3.5}[random.nextInt(5)];
@@ -421,6 +452,17 @@ class NavRegionsTest {
         assertTrue(crossings > 200, "between sections one over another " + crossings + " times");
         assertTrue(partials > 1000, "partial paths compared " + partials + " times, " + sealedSkipped
                 + " with the goal sealed off and not searched for again");
+        // ⚠️ the coarse levels asked, not only made: both ends under whole cells of them — a level that is never whole
+        // would leave every query to the first level, and this test green
+        assertTrue(coarse > 1000, "both ends under whole cells of the second level or above " + coarse + " times");
+        assertTrue(deep > 300, "of the fourth or fifth " + deep + " times");
+        assertTrue(cutShort > 500, "a rebuild cut short and gone on with " + cutShort + " times");
+    }
+
+    /** The coarsest level the section of {@code cell} is under whole cells of, as a proof asks. */
+    private static int levelAt(NavTestWorld world, long cell) {
+        NavSection section = world.section(x(cell) >> 4, (int) Math.floor(y(cell)) >> 4, z(cell) >> 4);
+        return section == null ? 1 : NavCoarseSearch.levelOf(world.hierarchy, section, true);
     }
 
     /**
@@ -500,17 +542,18 @@ class NavRegionsTest {
     private static NavTestWorld randomWorld(Random random, NavEntryProfiles.Interner interner) {
         NavTestWorld world = new NavTestWorld();
         world.profiles = stairs(interner);
-        // known a section beyond the ground every way: what is off the ground is known to be empty
-        world.minSx = -1;
-        world.maxSx = 2;
-        world.minSz = -1;
-        world.maxSz = 2;
+        // the ground over x, z 16..47: across the cells of 32 of the region graph's second level, all four of them one
+        // cell of its third; known a section beyond it every way, what is off the ground known to be empty
+        world.minSx = 0;
+        world.maxSx = 3;
+        world.minSz = 0;
+        world.maxSz = 3;
         if (random.nextInt(4) == 0) {
             // ground nobody has built: the far half east, or south
             if (random.nextBoolean()) {
-                world.maxSx = 0;
+                world.maxSx = 1;
             } else {
-                world.maxSz = 0;
+                world.maxSz = 1;
             }
         }
         int[][] height = new int[32][32];
@@ -532,7 +575,7 @@ class NavRegionsTest {
         for (int x = 0; x < 32; x++) {
             for (int z = 0; z < 32; z++) {
                 for (int y = 0; y <= height[x][z]; y++) {
-                    world.blocks.put(packed(x, y, z), STONE);
+                    world.blocks.put(shifted(x, y, z), STONE);
                 }
             }
         }
@@ -548,7 +591,7 @@ class NavRegionsTest {
                     boolean edge = x == x0 || z == z0 || x == Math.min(31, x0 + w - 1) || z == Math.min(31, z0 + d - 1);
                     if (edge) {
                         for (int y = 1; y <= tall; y++) {
-                            world.blocks.put(packed(x, height[x][z] + y, z), STONE);
+                            world.blocks.put(shifted(x, height[x][z] + y, z), STONE);
                         }
                     }
                 }
@@ -556,69 +599,69 @@ class NavRegionsTest {
         }
         for (int x = 0; x < 32; x++) {
             for (int z = 0; z < 32; z++) {
-                int top = topOf(world, x, z);
+                int top = topOf(world, SHIFT + x, SHIFT + z);
                 int roll = random.nextInt(100);
                 int facing = random.nextInt(4);
                 if (roll < 6) {
-                    world.blocks.put(packed(x, top + 1, z), SLAB);
+                    world.blocks.put(shifted(x, top + 1, z), SLAB);
                 } else if (roll < 10) {
                     int[] sides = {NavEntryProfiles.NORTH, NavEntryProfiles.SOUTH, NavEntryProfiles.WEST,
                             NavEntryProfiles.EAST};
-                    world.blocks.put(packed(x, top + 1, z), stair(interner, sides[facing]));
+                    world.blocks.put(shifted(x, top + 1, z), stair(interner, sides[facing]));
                 } else if (roll < 12) {
-                    world.blocks.put(packed(x, top + 1, z), CARPET);
+                    world.blocks.put(shifted(x, top + 1, z), CARPET);
                 } else if (roll < 15) {
-                    world.blocks.put(packed(x, top + 1, z), FENCE);
+                    world.blocks.put(shifted(x, top + 1, z), FENCE);
                 } else if (roll < 17) {
                     int up = 1 + random.nextInt(4);
                     for (int y = 1; y <= up; y++) {
-                        world.blocks.put(packed(x, top + y, z), LADDER);
+                        world.blocks.put(shifted(x, top + y, z), LADDER);
                     }
                 } else if (roll < 18) {
                     // a ladder that faces a way, an open trapdoor of its facing over it: a hatch climbed through
                     int up = 1 + random.nextInt(3);
                     for (int y = 1; y <= up; y++) {
-                        world.blocks.put(packed(x, top + y, z), facedLadder(facing));
+                        world.blocks.put(shifted(x, top + y, z), facedLadder(facing));
                     }
-                    world.blocks.put(packed(x, top + up + 1, z), openTrapdoor(facing));
+                    world.blocks.put(shifted(x, top + up + 1, z), openTrapdoor(facing));
                 } else if (roll < 19) {
                     int up = 1 + random.nextInt(4);
                     for (int y = 1; y <= up; y++) {
-                        world.blocks.put(packed(x, top + y, z), SCAFFOLDING);
+                        world.blocks.put(shifted(x, top + y, z), SCAFFOLDING);
                     }
                 } else if (roll < 20) {
                     // vines hanging off nothing, a block or two up
-                    world.blocks.put(packed(x, top + 2 + random.nextInt(2), z), VINE);
+                    world.blocks.put(shifted(x, top + 2 + random.nextInt(2), z), VINE);
                 } else if (roll < 25 && top >= 6) {
                     // a pond two to four deep, its bottom stone
                     int deep = 2 + random.nextInt(3);
                     for (int y = 0; y < deep; y++) {
-                        world.blocks.put(packed(x, top - y, z), WATER);
+                        world.blocks.put(shifted(x, top - y, z), WATER);
                     }
                 } else if (roll < 27) {
-                    world.blocks.put(packed(x, top, z), LAVA);
+                    world.blocks.put(shifted(x, top, z), LAVA);
                 } else if (roll < 28) {
-                    world.blocks.put(packed(x, top + 1, z), FIRE);
+                    world.blocks.put(shifted(x, top + 1, z), FIRE);
                 } else if (roll < 29) {
-                    world.blocks.put(packed(x, top + 1 + random.nextInt(2), z), POWDER_SNOW);
+                    world.blocks.put(shifted(x, top + 1 + random.nextInt(2), z), POWDER_SNOW);
                 } else if (roll < 30) {
-                    world.blocks.put(packed(x, top + 1, z), HONEY);
+                    world.blocks.put(shifted(x, top + 1, z), HONEY);
                 } else if (roll < 33) {
                     boolean open = random.nextBoolean();
                     boolean hand = random.nextInt(4) != 0;
-                    world.blocks.put(packed(x, top + 1, z), door(facing, open, hand));
-                    world.blocks.put(packed(x, top + 2, z), door(facing, open, hand) | NavBlockInfo.UPPER);
+                    world.blocks.put(shifted(x, top + 1, z), door(facing, open, hand));
+                    world.blocks.put(shifted(x, top + 2, z), door(facing, open, hand) | NavBlockInfo.UPPER);
                 } else if (roll < 36) {
-                    world.blocks.put(packed(x, top + 1, z), gate(facing, random.nextBoolean(), random.nextInt(4) != 0));
+                    world.blocks.put(shifted(x, top + 1, z), gate(facing, random.nextBoolean(), random.nextInt(4) != 0));
                 } else if (roll < 38) {
-                    world.blocks.put(packed(x, top + 2, z), NavBlockInfo.withSpeed(
+                    world.blocks.put(shifted(x, top + 2, z), NavBlockInfo.withSpeed(
                             NavBlockInfo.of(NavBlockInfo.COBWEB, 0, 0), 0.25f));
                 } else if (roll < 40) {
-                    world.blocks.put(packed(x, top + 1, z), NavTestWorld.CACTUS);
+                    world.blocks.put(shifted(x, top + 1, z), NavTestWorld.CACTUS);
                 } else if (roll < 43) {
-                    world.blocks.put(packed(x, top + 2, z), TOP_SLAB);
+                    world.blocks.put(shifted(x, top + 2, z), TOP_SLAB);
                 } else if (roll < 45) {
-                    world.blocks.put(packed(x, top + 2 + random.nextInt(2), z), STONE);
+                    world.blocks.put(shifted(x, top + 2 + random.nextInt(2), z), STONE);
                 }
             }
         }
@@ -659,6 +702,14 @@ class NavRegionsTest {
     /** {@code NavTestWorld}'s own packing, for filling its map directly. */
     private static long packed(int x, int y, int z) {
         return ((long) (x + 4096) << 40) | ((long) (y + 4096) << 20) | (z + 4096);
+    }
+
+    /** Where a random world's ground begins, x and z. */
+    private static final int SHIFT = 16;
+
+    /** {@link #packed} of a random world's (x, y, z), x and z from where its ground begins. */
+    private static long shifted(int x, int y, int z) {
+        return packed(SHIFT + x, y, SHIFT + z);
     }
 
     /** Every cell of every known section, as x | y | z packed. */

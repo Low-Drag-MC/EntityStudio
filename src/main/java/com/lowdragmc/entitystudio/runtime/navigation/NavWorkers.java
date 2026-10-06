@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
@@ -64,6 +65,8 @@ public final class NavWorkers {
         return pathfinder;
     });
     private static final ThreadLocal<NavPathSmoother> SMOOTHERS = ThreadLocal.withInitial(NavPathSmoother::new);
+    private static final ThreadLocal<NavRegionHierarchy.Scratch> HIERARCHY_SCRATCH =
+            ThreadLocal.withInitial(NavRegionHierarchy.Scratch::new);
 
     private NavWorkers() {
     }
@@ -101,6 +104,11 @@ public final class NavWorkers {
 
     static NavPathSmoother smoother() {
         return SMOOTHERS.get();
+    }
+
+    /** What making the region hierarchy's cells needs, this thread's (doc 50 §5.12). */
+    static NavRegionHierarchy.Scratch hierarchyScratch() {
+        return HIERARCHY_SCRATCH.get();
     }
 
     /** The priority of a path query handed out in server tick {@code tick}. */

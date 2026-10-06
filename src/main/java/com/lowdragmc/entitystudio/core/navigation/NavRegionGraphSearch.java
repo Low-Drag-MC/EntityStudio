@@ -1,0 +1,562 @@
+package com.lowdragmc.entitystudio.core.navigation;
+
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Arrays;
+
+/**
+ * <b>Searches over the regions of one level of the region graph</b> (doc 50 §5.12) — a section's regions
+ * ({@link NavRegionSearch}), or a coarser cell's groups ({@link NavCoarseSearch}): whether a goal is out of a body's reach
+ * for certain, and Unreal's hierarchical {@code TestPath}. One per thread, keeping its scratch.
+ *
+ * <p>A unit once read is the one read for the rest of the question — the regions an edge names are that unit's. The edges
+ * to the units round one are worked out the first time any search needs them and kept on the unit.
+ *
+ * @param <U> what a unit of the level is
+ */
+abstract class NavRegionGraphSearch<U> {
+
+    private static final int PENDING_SLOT = -3;
+    private static final int UNKNOWN_SLOT = -2;
+    private static final int UNFETCHED = -1;
+    private static final byte FORWARD = 1;
+    private static final byte BACKWARD = 2;
+    private static final byte GOAL = 4;
+
+    private NavAgent agent;
+    private long allowed;
+
+    private final Long2IntOpenHashMap slots = new Long2IntOpenHashMap();
+    private Object[] units = new Object[64];
+    private byte[][] marks = new byte[64][];
+    /** Per slot and direction: the slot of the unit that way, or {@link #UNFETCHED} / {@link #UNKNOWN_SLOT}. */
+    private int[] sideSlot = new int[64 * 27];
+    private NavSideLinks[] sideLinks = new NavSideLinks[64 * 27];
+    private int slotCount;
+
+    private final Heap forward = new Heap();
+    private final Heap backward = new Heap();
+    private boolean forwardUnknown;
+    private boolean backwardUnknown;
+    private boolean met;
+    private boolean goalSealed;
+    private boolean passedPending;
+    private int visited;
+
+    private long startNode = -1;
+    private double startX;
+    private double startY;
+    private double startZ;
+    private double goalX;
+    private double goalY;
+    private double goalZ;
+
+    NavRegionGraphSearch() {
+        slots.defaultReturnValue(UNFETCHED);
+    }
+
+    // ---- the level ----
+
+    /** The unit's key: unique among the units of the level. */
+    abstract long keyOf(U unit);
+
+    /** The unit in direction {@code d} ({@link NavRegions#direction}) of {@code unit}; null when nobody knows it. */
+    @Nullable
+    abstract U neighbour(U unit, int d);
+
+    abstract int countOf(U unit);
+
+    abstract NavRegionLinks outOf(U unit);
+
+    abstract NavRegionLinks inOf(U unit);
+
+    /** The directions region {@code region}'s steps may go into or come from. */
+    abstract int reachOf(U unit, int region);
+
+    /**
+     * Whether region {@code region} of {@code unit} could step into, or be stepped to from, a part of {@code other} — the
+     * unit itself or one round it — that is not there: a coarse cell missing a child. Steps there are not all known.
+     */
+    abstract boolean nearUnknown(U unit, int region, U other);
+
+    /** The edges between {@code unit} and {@code neighbour}, in direction {@code d} from it, kept or worked out. */
+    abstract NavSideLinks linksOf(U unit, U neighbour, int d);
+
+    /**
+     * Whether {@code unit}, as {@link #neighbour} gave it, stands for one not made again yet since what is under it changed
+     * — not gone into, as ground nobody has built is not, but not taken for it either. A section never does.
+     */
+    boolean isPending(U unit) {
+        return false;
+    }
+
+    /** How far region {@code region} of {@code unit} is from a point, at least, in blocks. */
+    abstract double distanceOf(U unit, int region, double x, double y, double z);
+
+    /** What else the level lets go of at the end of a question. */
+    void release() {
+    }
+
+    // ---- a question ----
+
+    /** Begins a question for {@code agent}, whose filter lets it onto {@code allowed}, a bit per area number. */
+    final void beginQuestion(NavAgent agent, long allowed) {
+        this.agent = agent;
+        this.allowed = allowed;
+        slots.clear();
+        slotCount = 0;
+        forward.clear();
+        backward.clear();
+        forwardUnknown = false;
+        backwardUnknown = false;
+        met = false;
+        goalSealed = false;
+        visited = 0;
+        startNode = -1;
+    }
+
+    /**
+     * Where the body is: region {@code region} of {@code unit}, and its point. False when the question has read another
+     * unit under its key already — one made again since, numbered otherwise — and cannot be asked.
+     */
+    final boolean fromRegion(U unit, int region, double x, double y, double z) {
+        int slot = slotOf(unit);
+        if (units[slot] != unit) {
+            return false;
+        }
+        startNode = node(slot, region);
+        startX = x;
+        startY = y;
+        startZ = z;
+        return true;
+    }
+
+    /** Where it is going, the point; {@link #goalRegion} each region that is near enough. */
+    public final void toward(double x, double y, double z) {
+        goalX = x;
+        goalY = y;
+        goalZ = z;
+    }
+
+    /** One region the search would take as there. False as {@link #fromRegion} is. */
+    final boolean goalRegion(U unit, int region) {
+        int slot = slotOf(unit);
+        if (units[slot] != unit) {
+            return false;
+        }
+        marks[slot][region] |= GOAL;
+        return true;
+    }
+
+    /** Lets go of everything the question read. */
+    public final void finish() {
+        Arrays.fill(units, 0, slotCount, null);
+        Arrays.fill(sideLinks, 0, slotCount * 27, null);
+        slotCount = 0;
+        agent = null;
+        release();
+    }
+
+    /** How many nodes the last question opened — Unreal's {@code NumVisitedNodes}. */
+    public final int visited() {
+        return visited;
+    }
+
+    /**
+     * After {@link #prove} said {@link NavRegionSearch.Reach#UNREACHABLE}: whether it was the goal's side that ran out —
+     * the goal sealed off in built ground — rather than the body's own.
+     */
+    public final boolean goalSealed() {
+        return goalSealed;
+    }
+
+    // ---- whether it is out of reach ----
+
+    /**
+     * <b>Whether the goal is out of reach for certain</b>: from the body's region forward and from the goal's regions
+     * backward, each side up to {@code budget} regions, nearest the other end first. A side that runs out of regions
+     * without meeting the other, and without coming to ground nobody has built, has gone through everything there is
+     * on its side: the goal is {@link NavRegionSearch.Reach#UNREACHABLE}. The two meeting is
+     * {@link NavRegionSearch.Reach#REACHABLE}.
+     */
+    public final NavRegionSearch.Reach prove(int budget) {
+        // the goal's regions, found as the body's own or as where the backward side begins
+        for (int slot = 0; slot < slotCount; slot++) {
+            byte[] mark = marks[slot];
+            for (int region = 0; region < mark.length; region++) {
+                if ((mark[region] & GOAL) != 0) {
+                    reachBackward(node(slot, region));
+                }
+            }
+        }
+        if (backward.isEmpty()) {
+            // nowhere near enough to be there
+            goalSealed = true;
+            return NavRegionSearch.Reach.UNREACHABLE;
+        }
+        if (met || reachForward(startNode)) {
+            return NavRegionSearch.Reach.REACHABLE;
+        }
+        int forwardSpent = 0;
+        int backwardSpent = 0;
+        while (true) {
+            goalSealed = backward.isEmpty() && !backwardUnknown;
+            if (goalSealed || forward.isEmpty() && !forwardUnknown) {
+                return NavRegionSearch.Reach.UNREACHABLE;
+            }
+            boolean forwardOn = !forward.isEmpty() && forwardSpent < budget;
+            boolean backwardOn = !backward.isEmpty() && backwardSpent < budget;
+            if (!forwardOn && !backwardOn) {
+                return NavRegionSearch.Reach.UNKNOWN;
+            }
+            if (forwardOn) {
+                forwardSpent++;
+                expand(forward.pop(), true);
+                if (met) {
+                    return NavRegionSearch.Reach.REACHABLE;
+                }
+            }
+            if (backwardOn) {
+                backwardSpent++;
+                expand(backward.pop(), false);
+                if (met) {
+                    return NavRegionSearch.Reach.REACHABLE;
+                }
+            }
+        }
+    }
+
+    /** Marks {@code node} reached going forward; true when the backward side reached it first. */
+    private boolean reachForward(long node) {
+        byte[] mark = marks[slotIn(node)];
+        int region = regionIn(node);
+        if ((mark[region] & FORWARD) != 0) {
+            return false;
+        }
+        mark[region] |= FORWARD;
+        visited++;
+        if ((mark[region] & (BACKWARD | GOAL)) != 0) {
+            met = true;
+            return true;
+        }
+        forward.push(node, (float) distance(node, goalX, goalY, goalZ));
+        return false;
+    }
+
+    private boolean reachBackward(long node) {
+        byte[] mark = marks[slotIn(node)];
+        int region = regionIn(node);
+        if ((mark[region] & BACKWARD) != 0) {
+            return false;
+        }
+        mark[region] |= BACKWARD;
+        visited++;
+        if ((mark[region] & FORWARD) != 0) {
+            met = true;
+            return true;
+        }
+        backward.push(node, (float) distance(node, startX, startY, startZ));
+        return false;
+    }
+
+    /** Goes on from {@code node} — forward along the edges out of it, or backward along those into it. */
+    private void expand(long node, boolean forwards) {
+        int slot = slotIn(node);
+        int region = regionIn(node);
+        U unit = unit(slot);
+        if (nearUnknown(unit, region, unit)) {
+            unknownOn(forwards);
+        }
+        NavRegionLinks own = forwards ? outOf(unit) : inOf(unit);
+        for (int e = own.start(region), end = own.end(region); e < end && !met; e++) {
+            if (passes(own, e)) {
+                reach(node(slot, own.other(e)), forwards);
+            }
+        }
+        int reach = reachOf(unit, region);
+        for (int d = 0; d < 27 && !met; d++) {
+            if ((reach >>> d & 1) == 0) {
+                continue;
+            }
+            NavSideLinks side = side(slot, d);
+            if (side == null) {
+                unknownOn(forwards);
+                continue;
+            }
+            int there = sideSlot[slot * 27 + d];
+            if (nearUnknown(unit, region, unit(there))) {
+                // some of what lies that way is not there: the steps into it are not all among these
+                unknownOn(forwards);
+            }
+            NavRegionLinks links = forwards ? side.out : side.in;
+            for (int e = links.start(region), end = links.end(region); e < end && !met; e++) {
+                if (passes(links, e)) {
+                    reach(node(there, links.other(e)), forwards);
+                }
+            }
+        }
+    }
+
+    private void reach(long node, boolean forwards) {
+        if (forwards) {
+            reachForward(node);
+        } else {
+            reachBackward(node);
+        }
+    }
+
+    private void unknownOn(boolean forwards) {
+        if (forwards) {
+            forwardUnknown = true;
+        } else {
+            backwardUnknown = true;
+        }
+    }
+
+    private boolean passes(NavRegionLinks links, int e) {
+        return NavRegionLinks.passes(links.need(e), links.all(e), links.any(e), agent, allowed);
+    }
+
+    // ---- Unreal's hierarchical TestPath ----
+
+    /**
+     * <b>Whether some way through the regions leads to the goal</b> — Unreal's {@code testClusterPath}
+     * ({@code DetourNavMeshQuery.cpp}): from the body's region, the one nearest the goal first, at most {@code budget}
+     * regions looked at; reaching a goal region is true, and so is nothing else — running out of regions is false, as
+     * Unreal's running out of nodes is. Ground nobody has built is not gone through; whether a cell not made again yet
+     * was passed by, at a coarse level, says {@link #passedPending}.
+     */
+    public final boolean test(int budget) {
+        passedPending = false;
+        for (int slot = 0; slot < slotCount; slot++) {
+            byte[] mark = marks[slot];
+            for (int region = 0; region < mark.length; region++) {
+                if ((mark[region] & GOAL) != 0 && node(slot, region) == startNode) {
+                    visited = 1;
+                    return true;
+                }
+            }
+        }
+        forward.clear();
+        marks[slotIn(startNode)][regionIn(startNode)] |= FORWARD;
+        forward.push(startNode, 0f);
+        visited = 1;
+        while (!forward.isEmpty()) {
+            long node = forward.pop();
+            int slot = slotIn(node);
+            int region = regionIn(node);
+            if ((marks[slot][region] & GOAL) != 0) {
+                return true;
+            }
+            U unit = unit(slot);
+            NavRegionLinks own = outOf(unit);
+            for (int e = own.start(region), end = own.end(region); e < end; e++) {
+                if (passes(own, e)) {
+                    open(node(slot, own.other(e)), budget);
+                }
+            }
+            int reach = reachOf(unit, region);
+            for (int d = 0; d < 27; d++) {
+                if ((reach >>> d & 1) == 0) {
+                    continue;
+                }
+                NavSideLinks side = side(slot, d);
+                if (side == null) {
+                    // ground nobody has built is no way at any level; a cell not made again yet may hide one the
+                    // sections under it show
+                    passedPending |= sideSlot[slot * 27 + d] == PENDING_SLOT;
+                    continue;
+                }
+                int there = sideSlot[slot * 27 + d];
+                for (int e = side.out.start(region), end = side.out.end(region); e < end; e++) {
+                    if (passes(side.out, e)) {
+                        open(node(there, side.out.other(e)), budget);
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * After {@link #test}: whether it passed by a cell not made again yet since what is under it changed — so a way the
+     * sections themselves show may go through it. A cell made is whole as of then: a part of it missing is ground nobody
+     * has built, which the sections do not go through either.
+     */
+    public final boolean passedPending() {
+        return passedPending;
+    }
+
+    /** Opens {@code node} for {@link #test} — unless it has been, or the budget of regions is spent. */
+    private void open(long node, int budget) {
+        byte[] mark = marks[slotIn(node)];
+        int region = regionIn(node);
+        if ((mark[region] & FORWARD) != 0 || visited >= budget) {
+            return;
+        }
+        mark[region] |= FORWARD;
+        visited++;
+        forward.push(node, (float) distance(node, goalX, goalY, goalZ));
+    }
+
+    // ---- units ----
+
+    /**
+     * A node: a unit's slot and one of its regions. ⚠️ Not packed into an int: a section has at most 4096 regions, but a
+     * coarse cell's groups are as many as its children's that stay apart — a jungle's vines, each a region of its own and
+     * never walked between, run to tens of thousands in a cell of the coarsest level.
+     */
+    private static long node(int slot, int region) {
+        return (long) slot << 32 | region;
+    }
+
+    private static int slotIn(long node) {
+        return (int) (node >>> 32);
+    }
+
+    private static int regionIn(long node) {
+        return (int) node;
+    }
+
+    @SuppressWarnings("unchecked")
+    private U unit(int slot) {
+        return (U) units[slot];
+    }
+
+    /** The slot of {@code unit} — the very object, taken as the one read for the rest of the question. */
+    private int slotOf(U unit) {
+        long key = keyOf(unit);
+        int slot = slots.get(key);
+        if (slot >= 0) {
+            return slot;
+        }
+        return add(key, unit);
+    }
+
+    private int add(long key, U unit) {
+        int slot = slotCount++;
+        if (slot == units.length) {
+            int grown = slot * 2;
+            units = Arrays.copyOf(units, grown);
+            marks = Arrays.copyOf(marks, grown);
+            sideSlot = Arrays.copyOf(sideSlot, grown * 27);
+            sideLinks = Arrays.copyOf(sideLinks, grown * 27);
+        }
+        units[slot] = unit;
+        int regions = countOf(unit);
+        if (marks[slot] == null || marks[slot].length < regions) {
+            marks[slot] = new byte[Math.max(regions, 16)];
+        } else {
+            // all of it: prove looks for the goal's marks over the whole array
+            Arrays.fill(marks[slot], (byte) 0);
+        }
+        Arrays.fill(sideSlot, slot * 27, slot * 27 + 27, UNFETCHED);
+        slots.put(key, slot);
+        return slot;
+    }
+
+    /**
+     * The edges between the unit in {@code slot} and the one in direction {@code d} — worked out again if the neighbour
+     * is not the one they were worked out against. Null when that unit is not known, or waits to be made again.
+     */
+    @Nullable
+    private NavSideLinks side(int slot, int d) {
+        int at = slot * 27 + d;
+        if (sideSlot[at] == UNFETCHED) {
+            U unit = unit(slot);
+            U neighbour = neighbour(unit, d);
+            int there;
+            if (neighbour == null) {
+                there = UNKNOWN_SLOT;
+            } else if (isPending(neighbour)) {
+                // waiting to be made again: not gone into, nor taken for ground nobody built (test() asks the sections)
+                there = PENDING_SLOT;
+            } else {
+                // the one already read under that key, if any: what this question's edges name
+                long key = keyOf(neighbour);
+                there = slots.get(key);
+                if (there < 0) {
+                    there = add(key, neighbour);
+                }
+            }
+            sideSlot[at] = there;
+            if (there >= 0) {
+                sideLinks[at] = linksOf(unit, unit(there), d);
+            }
+        }
+        return sideSlot[at] < 0 ? null : sideLinks[at];
+    }
+
+    private double distance(long node, double x, double y, double z) {
+        return distanceOf(unit(slotIn(node)), regionIn(node), x, y, z);
+    }
+
+    /** How far a box is from a point, blocks; 0 inside it. */
+    static double distance(double minX, double maxX, double minY, double maxY, double minZ, double maxZ, double x,
+                           double y, double z) {
+        double dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+        double dy = y < minY ? minY - y : y > maxY ? y - maxY : 0;
+        double dz = z < minZ ? minZ - z : z > maxZ ? z - maxZ : 0;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** A binary heap of nodes by key, least first. */
+    private static final class Heap {
+        private long[] nodes = new long[64];
+        private float[] keys = new float[64];
+        private int size;
+
+        void clear() {
+            size = 0;
+        }
+
+        boolean isEmpty() {
+            return size == 0;
+        }
+
+        void push(long node, float key) {
+            if (size == nodes.length) {
+                nodes = Arrays.copyOf(nodes, size * 2);
+                keys = Arrays.copyOf(keys, size * 2);
+            }
+            int i = size++;
+            while (i > 0) {
+                int up = (i - 1) >>> 1;
+                if (keys[up] <= key) {
+                    break;
+                }
+                nodes[i] = nodes[up];
+                keys[i] = keys[up];
+                i = up;
+            }
+            nodes[i] = node;
+            keys[i] = key;
+        }
+
+        long pop() {
+            long top = nodes[0];
+            long lastNode = nodes[--size];
+            float lastKey = keys[size];
+            int i = 0;
+            while (true) {
+                int child = 2 * i + 1;
+                if (child >= size) {
+                    break;
+                }
+                if (child + 1 < size && keys[child + 1] < keys[child]) {
+                    child++;
+                }
+                if (keys[child] >= lastKey) {
+                    break;
+                }
+                nodes[i] = nodes[child];
+                keys[i] = keys[child];
+                i = child;
+            }
+            nodes[i] = lastNode;
+            keys[i] = lastKey;
+            return top;
+        }
+    }
+}

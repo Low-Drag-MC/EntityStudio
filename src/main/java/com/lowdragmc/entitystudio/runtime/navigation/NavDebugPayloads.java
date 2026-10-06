@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
+import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSearchTrace;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
@@ -50,8 +51,8 @@ public final class NavDebugPayloads {
     }
 
     /**
-     * One section's cells, and — when the regions are shown — the region of each, by the cell's index; empty when they
-     * are not.
+     * One section's cells, and — when the regions are shown — the region or group of each at the level shown, by the
+     * cell's index; empty when they are not, or the section is not under cells of that level made of it.
      */
     public record SectionCells(long key, long[] cells, char[] regions) {
 
@@ -153,9 +154,10 @@ public final class NavDebugPayloads {
      *
      * @param paths   whether the paths and the search are shown
      * @param cells   how far the cells are shown; 0 when they are not
-     * @param regions whether the cells are coloured by their region rather than their ground
+     * @param regions which level of the region graph the cells are coloured by (doc 50 §5.12), 1 its first; 0 when they
+     *                are coloured by their ground
      */
-    public record Showing(boolean paths, int cells, boolean regions) implements CustomPacketPayload {
+    public record Showing(boolean paths, int cells, int regions) implements CustomPacketPayload {
 
         public static final Type<Showing> TYPE = new Type<>(
                 ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "nav_debug_showing"));
@@ -164,9 +166,10 @@ public final class NavDebugPayloads {
                 (buf, payload) -> {
                     buf.writeBoolean(payload.paths);
                     buf.writeVarInt(payload.cells);
-                    buf.writeBoolean(payload.regions);
+                    buf.writeVarInt(payload.regions);
                 },
-                buf -> new Showing(buf.readBoolean(), buf.readVarInt(), buf.readBoolean()));
+                buf -> new Showing(buf.readBoolean(), buf.readVarInt(), Math.clamp(buf.readVarInt(), 0,
+                        NavRegionHierarchy.TOP)));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

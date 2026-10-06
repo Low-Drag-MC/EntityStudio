@@ -334,7 +334,10 @@ public final class NavPathfinder {
      * {@link #HIERARCHICAL_NODES} of them, cell-by-cell steps unchecked (doc 50 §5.12). With any other filter it is the
      * regular test — Unreal's fallback; ours also falls back with the region graph turned off, for a body it does not
      * cover, with an end on no cell, and where the cells near enough the goal cannot all be listed (an accept radius
-     * past {@link #PROVING_ACCEPT}, or ground not built within it).
+     * past {@link #PROVING_ACCEPT}, or ground not built within it). It goes by the coarsest level made over both ends —
+     * for a body that walks wherever the default one does ({@link NavRegionHierarchy#walksAsReference}); any other goes
+     * by the sections' own regions, as Unreal's clusters are its own agent type's. A coarse level that finds no way after
+     * passing a cell not made again yet leaves the question to the sections' regions too, which may show one there.
      */
     public TestResult test(NavSectionSource source, NavPathQuery query, NavPathfindingMode mode) {
         if (mode == NavPathfindingMode.HIERARCHICAL && useRegions && query.filter() == NavQueryFilter.defaults()
@@ -346,14 +349,28 @@ public final class NavPathfinder {
                 goalZ = query.goalZ();
                 int start = project(query.startX(), query.startY(), query.startZ());
                 int goal = project(goalX, goalY, goalZ);
-                if (start >= 0 && goal >= 0) {
-                    NavRegionSearch regions = regionSearch;
+                if (start >= 0 && goal >= 0 && seeds(goal, query.acceptRadius())) {
                     try {
-                        if (seed(regions, start, goal, query.acceptRadius())) {
+                        // the coarsest level made over both ends, as Unreal's clusters are coarser than its polygons — for
+                        // a body that walks wherever the default one does: Unreal's are its own agent type's (review
+                        // round 2), and a coarse level's groups are joined as the default body walks
+                        int level = NavRegionHierarchy.walksAsReference(agent) ? coarseLevel(start, false) : 1;
+                        NavRegionGraphSearch<?> regions = level >= 2 ? beginRegions(start, level) : null;
+                        if (regions != null) {
+                            boolean reached = regions.test(HIERARCHICAL_NODES);
+                            // ⚠️ no way found past a cell not made again yet is not an answer: the sections under it may
+                            // show one — asked of them (review H1)
+                            if (reached || !regions.passedPending()) {
+                                return new TestResult(reached, regions.visited());
+                            }
+                        }
+                        regions = beginRegions(start, 1);
+                        if (regions != null) {
                             return new TestResult(regions.test(HIERARCHICAL_NODES), regions.visited());
                         }
                     } finally {
-                        regions.finish();
+                        regionSearch.finish();
+                        coarseSearch.finish();
                     }
                 }
             } finally {
@@ -384,52 +401,57 @@ public final class NavPathfinder {
 
     private boolean useRegions = true;
     private final NavRegionSearch regionSearch = new NavRegionSearch();
+    private final NavCoarseSearch coarseSearch = new NavCoarseSearch();
     /** Set by a search: the region graph showed its goal out of reach. */
     private boolean provenUnreachable;
     /** How many nodes the last search opened — Unreal's {@code NumVisitedNodes}; 0 for one never begun. */
     private int opened;
+    /** The cells the search takes as at the goal ({@link #seeds}), as nodes. */
+    private int[] seedNodes = new int[64];
+    private int seedCount;
 
     /**
      * <b>Whether the region graph shows the goal out of reach for certain</b> — from {@code start}, to {@code goal} (a
      * node, or {@link #NONE}) or any cell the search would take as near enough; with {@code sealedGoal}, only by the
-     * goal's side running out, the goal sealed off. False when it cannot say: a body it does not cover, a radius too wide
-     * to list, near-enough ground not built, or a search either way that ran past its budget or into ground nobody has
-     * built.
+     * goal's side running out, the goal sealed off. Asked at the coarsest level made over both ends first (doc 50 §5.12),
+     * then at the sections' own regions. False when it cannot say: a body it does not cover, a radius too wide to list,
+     * near-enough ground not built, or a search either way that ran past its budget or into ground nobody has built.
      */
     private boolean provenUnreachable(int start, int goal, double accept, boolean sealedGoal) {
-        if (!useRegions || !NavRegionSearch.eligible(agent)) {
+        if (!useRegions || !NavRegionSearch.eligible(agent) || !seeds(goal, accept)) {
             return false;
         }
-        NavRegionSearch regions = regionSearch;
+        // the coarsest level whose cells at both ends have all their children: one missing some shows nothing out of reach
+        int coarse = coarseLevel(start, true);
         try {
-            return seed(regions, start, goal, accept) && regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE
+            if (coarse >= 2) {
+                NavRegionGraphSearch<?> regions = beginRegions(start, coarse);
+                if (regions != null && regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE
+                        && (!sealedGoal || regions.goalSealed())) {
+                    return true;
+                }
+            }
+            NavRegionGraphSearch<?> regions = beginRegions(start, 1);
+            return regions != null && regions.prove(PROVING_REGIONS) == NavRegionSearch.Reach.UNREACHABLE
                     && (!sealedGoal || regions.goalSealed());
         } finally {
-            regions.finish();
+            regionSearch.finish();
+            coarseSearch.finish();
         }
     }
 
     /**
-     * Begins {@code regions} at {@code start}, toward {@code goal} and every cell within the accept radius and a block
-     * up or down of the goal point — what the search takes as there. False when those cannot all be listed: a radius
-     * too wide, or some of it not built.
+     * Lists the cells the search would take as there, into {@link #seedNodes}: {@code goal} (a node, or {@link #NONE})
+     * and every cell within the accept radius and a block up or down of the goal point. False when they cannot all be
+     * listed: a radius too wide, or some of it not built.
      */
-    private boolean seed(NavRegionSearch regions, int start, int goal, double accept) {
+    private boolean seeds(int goal, double accept) {
+        seedCount = 0;
         if (accept > PROVING_ACCEPT) {
             return false;
         }
-        long allowed = 0L;
-        for (int area = 0; area < NavAreas.MAX; area++) {
-            if (areaCost[area] >= 0f) {
-                allowed |= 1L << area;
-            }
-        }
-        regions.begin(source, agent, allowed);
-        regions.from(sectionOf(start), start & 0xFFF, columnX(start) + 0.5, floorOf(start) / 16.0,
-                columnZ(start) + 0.5);
-        regions.toward(goalX, goalY, goalZ);
         if (goal >= 0) {
-            regions.goal(sectionOf(goal), goal & 0xFFF);
+            addSeed(goal);
         }
         int reach = (int) Math.ceil(accept) + 1;
         int centreX = (int) Math.floor(goalX);
@@ -448,11 +470,84 @@ public final class NavPathfinder {
                     return false;
                 }
                 for (int c = 0; c < colCount; c++) {
-                    regions.goal(sectionOf(colNode[c]), colNode[c] & 0xFFF);
+                    addSeed(colNode[c]);
                 }
             }
         }
         return true;
+    }
+
+    private void addSeed(int node) {
+        if (seedCount == seedNodes.length) {
+            seedNodes = Arrays.copyOf(seedNodes, seedCount * 2);
+        }
+        seedNodes[seedCount++] = node;
+    }
+
+    /**
+     * The coarsest level of the source's {@link NavRegionHierarchy} that {@code start} and every seed can be carried up
+     * to, through cells with all their children if {@code complete} — 1 when there is none, or not even level 2 for one of
+     * them.
+     */
+    private int coarseLevel(int start, boolean complete) {
+        NavRegionHierarchy hierarchy = source.hierarchy();
+        if (hierarchy == null) {
+            return 1;
+        }
+        int level = NavCoarseSearch.levelOf(hierarchy, sectionOf(start), complete);
+        NavSection last = null;
+        for (int i = 0; i < seedCount && level >= 2; i++) {
+            NavSection section = sectionOf(seedNodes[i]);
+            if (section != last) {
+                level = Math.min(level, NavCoarseSearch.levelOf(hierarchy, section, complete));
+                last = section;
+            }
+        }
+        return level;
+    }
+
+    /**
+     * Begins a search over the regions of {@code level} — the sections' own at 1, the hierarchy's cells' above — from
+     * {@code start} toward the seeds; null when one of them cannot be carried up to it after all, or is carried up to
+     * a cell other than one the search already read under its key — made again in between (review S1).
+     */
+    @Nullable
+    private NavRegionGraphSearch<?> beginRegions(int start, int level) {
+        long allowed = 0L;
+        for (int area = 0; area < NavAreas.MAX; area++) {
+            if (areaCost[area] >= 0f) {
+                allowed |= 1L << area;
+            }
+        }
+        double startX = columnX(start) + 0.5;
+        double startY = floorOf(start) / 16.0;
+        double startZ = columnZ(start) + 0.5;
+        if (level < 2) {
+            NavRegionSearch regions = regionSearch;
+            regions.begin(source, agent, allowed);
+            if (!regions.from(sectionOf(start), start & 0xFFF, startX, startY, startZ)) {
+                return null;
+            }
+            regions.toward(goalX, goalY, goalZ);
+            for (int i = 0; i < seedCount; i++) {
+                if (!regions.goal(sectionOf(seedNodes[i]), seedNodes[i] & 0xFFF)) {
+                    return null;
+                }
+            }
+            return regions;
+        }
+        NavCoarseSearch coarse = coarseSearch;
+        coarse.begin(source, level, agent, allowed);
+        if (!coarse.from(sectionOf(start), start & 0xFFF, startX, startY, startZ)) {
+            return null;
+        }
+        coarse.toward(goalX, goalY, goalZ);
+        for (int i = 0; i < seedCount; i++) {
+            if (!coarse.goal(sectionOf(seedNodes[i]), seedNodes[i] & 0xFFF)) {
+                return null;
+            }
+        }
+        return coarse;
     }
 
     /**

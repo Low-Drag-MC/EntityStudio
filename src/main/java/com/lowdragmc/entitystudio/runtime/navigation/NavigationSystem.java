@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavBlockInfo;
+import com.lowdragmc.entitystudio.core.navigation.NavCoarseSearch;
 import com.lowdragmc.entitystudio.core.navigation.NavEntryProfiles;
 import com.lowdragmc.entitystudio.core.navigation.NavLocation;
 import com.lowdragmc.entitystudio.core.navigation.NavPath;
@@ -11,6 +12,7 @@ import com.lowdragmc.entitystudio.core.navigation.NavPathSmoother;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfindingMode;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionBuilder;
 import com.lowdragmc.entitystudio.core.navigation.NavSectionSource;
@@ -46,6 +48,7 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -121,7 +124,32 @@ public final class NavigationSystem {
     private final int minSection;
     private final int maxSection;
     private final LoadedLevelReader reader;
-    private final NavSectionSource searchSource = this::searchSection;
+    /** The coarser levels of the region graph over this level's sections (doc 50 §5.12). */
+    private final NavRegionHierarchy hierarchy = new NavRegionHierarchy();
+    /** A worker is making the hierarchy's marked cells again. Set on the server thread, cleared by the worker. */
+    private final AtomicBoolean remaking = new AtomicBoolean();
+    private final NavSectionSource searchSource = new NavSectionSource() {
+        @Nullable
+        @Override
+        public NavSection section(int sx, int sy, int sz) {
+            return searchSection(sx, sy, sz);
+        }
+
+        @Override
+        public NavRegionHierarchy hierarchy() {
+            return hierarchy;
+        }
+
+        @Override
+        public int minSectionY() {
+            return minSection;
+        }
+
+        @Override
+        public int maxSectionY() {
+            return maxSection - 1;
+        }
+    };
     /** The level unloaded: nothing more is asked or answered. */
     private volatile boolean closed;
     private final Long2ObjectOpenHashMap<Entry> entries = new Long2ObjectOpenHashMap<>();
@@ -357,11 +385,23 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Nothing left to do</b>: every wanted section has been built from the latest change it saw. What a
-     * test waits for.
+     * <b>Nothing left to do</b>: every wanted section has been built from the latest change it saw, its regions with it.
+     * What a test waits for — and Unreal's build in progress, whose tiles are built with their clusters. The region
+     * graph's coarser levels are made after, and may lag behind ({@link #isHierarchySettled}).
      */
     public boolean isSettled() {
         return !rangeStale && dirtyCount == 0 && inFlight == 0 && finished.isEmpty() && changedElsewhere.isEmpty();
+    }
+
+    /**
+     * <b>Settled, and the region graph's coarser levels made over all of it</b> (doc 50 §5.12) — what a test of those
+     * levels waits for. They have no counterpart in Unreal, whose clusters are one level, built with the tiles; where they
+     * are not made yet, a search goes by the sections' own regions — a proof needs them made at both ends and passes
+     * nothing it does not know, and the hierarchical test that finds no way past one not made again asks the sections —
+     * so nothing else needs to wait for them.
+     */
+    public boolean isHierarchySettled() {
+        return isSettled() && !remaking.get() && !hierarchy.hasDirty();
     }
 
     /** Whether {@code key} is wanted or kept — tracked, built or not. */
@@ -659,8 +699,48 @@ public final class NavigationSystem {
     private void retire(Entry entry) {
         entry.dropped = true;
         unmarkDirty(entry);
-        published.remove(entry.key);
+        if (published.remove(entry.key) != null) {
+            hierarchy.changed(NavSection.keyX(entry.key), NavSection.keyY(entry.key), NavSection.keyZ(entry.key));
+        }
     }
+
+    /** Publishes {@code section} under {@code key}, and tells the hierarchy — after, so a cell made from now sees it. */
+    private void publish(long key, NavSection section) {
+        published.put(key, section);
+        hierarchy.changed(NavSection.keyX(key), NavSection.keyY(key), NavSection.keyZ(key));
+    }
+
+    /**
+     * <b>Has the hierarchy's marked cells made again</b> (doc 50 §5.12) — on a worker, one task at a time, after this tick's
+     * builds; without workers, here within what is left of the tick's budget. What is not made by then stays marked.
+     */
+    private void remakeHierarchy(long deadline) {
+        if (!hierarchy.hasDirty() || !remaking.compareAndSet(false, true)) {
+            return;
+        }
+        Runnable work = () -> remake(System.nanoTime() + REMAKE_NANOS);
+        if (NavWorkers.threads() <= 0 || !NavWorkers.submit(NavWorkers.buildPriority(level.getServer().getTickCount()),
+                work)) {
+            remake(deadline);
+        }
+    }
+
+    /** One go at the hierarchy's marked cells, until {@code deadline}; {@link #remaking} cleared whatever happens. */
+    private void remake(long deadline) {
+        try {
+            hierarchy.rebuild(searchSource, NavWorkers.hierarchyScratch(), deadline);
+        } catch (RuntimeException e) {
+            // ⚠️ reported and given up, never left running — nor thrown out of the server's tick on the server thread
+            // (review M2): a hierarchy that cannot be made is a level the searches do without, not a level that stops
+            WarnOnce.warn("nav-hierarchy-" + e.getClass().getName(), "[es] making the navigation region levels"
+                    + " failed: {}", e.toString());
+        } finally {
+            remaking.set(false);
+        }
+    }
+
+    /** How long one task making the hierarchy's cells may run before it leaves the rest to the next: a few ticks' worth. */
+    private static final long REMAKE_NANOS = 20_000_000L;
 
     // ---- the tick ----
 
@@ -687,6 +767,7 @@ public final class NavigationSystem {
         answer(deadline);
         tickObservedPaths();
         schedule(table, deadline);
+        remakeHierarchy(deadline);
         lastTickNanos = System.nanoTime() - start - callbackNanos;
     }
 
@@ -1066,7 +1147,7 @@ public final class NavigationSystem {
                 markDirty(entry);
                 continue;
             }
-            published.put(entry.key, built.section());
+            publish(entry.key, built.section());
             builds++;
             buildTimings[(int) (timingCount++ % TIMINGS)] = built.nanos();
             if (built.version() != entry.version) {
@@ -1197,7 +1278,7 @@ public final class NavigationSystem {
                     continue;
                 }
                 if (NavSnapshot.cannotHoldCells(chunk, sy)) {
-                    published.put(key, NavSection.empty(sx, sy, sz, entry.version, table.generation()));
+                    publish(key, NavSection.empty(sx, sy, sz, entry.version, table.generation()));
                     empties++;
                     continue;
                 }
@@ -1256,6 +1337,7 @@ public final class NavigationSystem {
         }
         dirtyCount = 0;
         published.clear();
+        hierarchy.clear();
         finished.clear();
         invokers.clear();
         bodyInvokers.clear();
@@ -1306,12 +1388,18 @@ public final class NavigationSystem {
 
     /**
      * What {@code /es nav stats} prints. {@code lastTickNanos} is navigation's own server-thread time, without
-     * the query listeners it called.
+     * the query listeners it called; {@code regionCells} the cells the region hierarchy has made over this level,
+     * {@code regionCellBytes} what they hold, {@code regionCellsMade} / {@code regionMakeNanos} how many it has made
+     * since the level loaded and in how long, on workers, {@code regionCellsWaiting} how many wait to be made again,
+     * {@code regionRemaking} whether a worker is making some now, and {@code regionSlots} how many places the hierarchy
+     * keeps a cell or a last change for (doc 50 §5.12).
      */
     public record Stats(int invokers, int tracked, int published, int withCells, int cells, int dirty, int inFlight,
                         long builds, long empties, long discarded, long failed, long changesSeen, long buildP50Nanos,
                         long buildP99Nanos, long memoryBytes, long lastTickNanos, long lastCopies,
-                        long queries, int pendingQueries, long queryP50Nanos, long queryP99Nanos, long queryNodes) {
+                        long queries, int pendingQueries, long queryP50Nanos, long queryP99Nanos, long queryNodes,
+                        long regionCells, long regionCellBytes, long regionCellsMade, long regionMakeNanos,
+                        long regionCellsWaiting, boolean regionRemaking, long regionSlots) {
     }
 
     public Stats stats() {
@@ -1327,9 +1415,21 @@ public final class NavigationSystem {
         }
         long[] build = percentiles(buildTimings, timingCount);
         long[] query = percentiles(queryTimings, queryTimingCount);
+        long[] regions = hierarchy.stats();
         return new Stats(invokers.size(), entries.size(), published.size(), withCells, cells, dirtyCount, inFlight,
                 builds, empties, discarded, failed, changesSeen, build[0], build[1], memory, lastTickNanos, lastCopies,
-                queriesAnswered, queries.size(), query[0], query[1], queryNodes);
+                queriesAnswered, queries.size(), query[0], query[1], queryNodes, regions[0], regions[1], regions[2],
+                regions[3], regions[4], remaking.get(), regions[5]);
+    }
+
+    /**
+     * Each region of {@code section} carried up to its group at {@code level} of the region hierarchy, by region number,
+     * and that level's cell's stamp in {@code stamp[0]} — null when it is not under cells of that level made of it (doc
+     * 50 §5.12). For the debug view; any thread.
+     */
+    @Nullable
+    public int[] regionGroups(NavSection section, int level, long[] stamp) {
+        return NavCoarseSearch.groupsOf(hierarchy, section, level, stamp);
     }
 
     /** The p50 and p99 of the last {@link #TIMINGS} of {@code count} timings. */

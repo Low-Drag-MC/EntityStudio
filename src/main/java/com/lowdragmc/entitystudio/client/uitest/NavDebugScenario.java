@@ -100,7 +100,11 @@ public class NavDebugScenario implements UIScenario {
         s.setGameMode(GameType.SPECTATOR);
         s.server("build a black platform in the sky with a stone wall across it, and hang the player over it", sc -> {
             var player = sc.player();
-            BlockPos centre = player.blockPosition().above(LIFT);
+            BlockPos above = player.blockPosition().above(LIFT);
+            // ⚠️ the platform across the border of two sections inside one cell of level 2, both ways — 16 into a cell of
+            // 32 — so that level has the floor of four sections in one cell to join (review H3)
+            BlockPos centre = new BlockPos(Math.floorDiv(above.getX(), 32) * 32 + 16, above.getY(),
+                    Math.floorDiv(above.getZ(), 32) * 32 + 16);
             List<BlockPos> at = new ArrayList<>();
             List<BlockState> was = new ArrayList<>();
             for (int dx = -HALF; dx <= HALF; dx++) {
@@ -240,7 +244,7 @@ public class NavDebugScenario implements UIScenario {
         // ---- the third press: the cells by region ----
         press(s, "Navigation: paths, searches and regions shown");
         s.timeoutMs(20_000).waitUntil("the platform's sections have come again, each cell's region with them",
-                        ctx -> NavDebugView.showingRegions() && platformRegions(ctx) >= 2)
+                        ctx -> NavDebugView.showingRegions() == 1 && platformRegions(ctx) >= 2)
                 .settleMs(500).step("let them draw", ctx -> {
                 })
                 .check("the same cells, in the regions' colours — none of them ground's green", ctx -> {
@@ -279,10 +283,11 @@ public class NavDebugScenario implements UIScenario {
         s.timeoutMs(10_000).waitUntilServer("the paths go on top, the command's cells kept",
                 sc -> NavDebug.isViewingPaths(sc.player()))
                 .check("as the server says too", ctx -> NavDebugView.showingPaths()
-                        && NavDebugView.showingCells() == COMMAND_RADIUS && !NavDebugView.showingRegions());
+                        && NavDebugView.showingCells() == COMMAND_RADIUS && NavDebugView.showingRegions() == 0);
         press(s, "Navigation: paths, searches and regions shown");
-        s.timeoutMs(10_000).waitUntilServer("the command's cells, by region now", sc -> NavDebug.isViewingRegions(sc.player()))
-                .check("as the server says too", ctx -> NavDebugView.showingRegions()
+        s.timeoutMs(10_000).waitUntilServer("the command's cells, by region now",
+                        sc -> NavDebug.viewingRegions(sc.player()) == 1)
+                .check("as the server says too", ctx -> NavDebugView.showingRegions() == 1
                         && NavDebugView.showingCells() == COMMAND_RADIUS);
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes", sc -> !NavDebug.isViewing(sc.player()));
@@ -290,13 +295,35 @@ public class NavDebugScenario implements UIScenario {
         // ---- a command's regions, and F3+R on top of them ----
         EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " regions");
         s.timeoutMs(10_000).waitUntil("the server says the cells are shown by region, and no paths",
-                ctx -> NavDebugView.showingRegions() && NavDebugView.showingCells() == COMMAND_RADIUS
+                ctx -> NavDebugView.showingRegions() == 1 && NavDebugView.showingCells() == COMMAND_RADIUS
                         && !NavDebugView.showingPaths() && platformRegions(ctx) >= 2);
         press(s, "Navigation: paths, searches and regions shown");
         s.timeoutMs(10_000).waitUntilServer("the paths go on top, the regions kept",
-                sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.isViewingRegions(sc.player()));
+                sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.viewingRegions(sc.player()) == 1);
         press(s, "Navigation: hidden");
         s.timeoutMs(10_000).waitUntilServer("and all of it goes again", sc -> !NavDebug.isViewing(sc.player()));
+
+        // ---- a coarser level: the platform's floor one group in each cell of 32 over it (doc 50 §5.12) ----
+        EsUiTest.esCommand(s, "nav show " + COMMAND_RADIUS + " regions 2");
+        // ⚠️ waited for whole: the sections come 32 a message, and with their groups only once the cell over them is made —
+        // checked on fewer than the four, the floor of one section in one cell would be one group whatever level 2 did
+        s.timeoutMs(20_000).waitUntil("the platform's four sections have come by the groups of level 2, in one cell of it",
+                        ctx -> NavDebugView.showingRegions() == 2 && floorSectionsInACell(ctx) == 4)
+                .check("every floor cell of the platform under that cell of level 2 is in one group there — four sections'"
+                        + " regions joined", ctx -> {
+                    ctx.log("level 2: " + floorGroups(ctx, 2) + " cells of 32 over the platform's floor, the floor of "
+                            + floorSectionsInACell(ctx) + " sections in one");
+                    return floorGroupsSplit(ctx) == 0;
+                })
+                .settleMs(500).step("let them draw", ctx -> {
+                })
+                .screenshot("05_level_2");
+        // and F3+R on top keeps the level the command chose
+        press(s, "Navigation: paths, searches and regions shown");
+        s.timeoutMs(10_000).waitUntilServer("the paths go on top, level 2 kept",
+                sc -> NavDebug.isViewingPaths(sc.player()) && NavDebug.viewingRegions(sc.player()) == 2);
+        press(s, "Navigation: hidden");
+        s.timeoutMs(10_000).waitUntilServer("and all of it goes a third time", sc -> !NavDebug.isViewing(sc.player()));
 
         s.teardownServer("hide, take the walker and the platform away, give the game mode and the view back", sc -> {
             NavDebug.hide(sc.player());
@@ -432,6 +459,117 @@ public class NavDebugScenario implements UIScenario {
             }
         }
         return seen.size();
+    }
+
+    /**
+     * The platform's floor cells the client holds with their group at the level shown, by the cell of {@code level} over
+     * them: x, z and group, packed. Null while a section of it came without its cells' groups.
+     */
+    @Nullable
+    private static java.util.Map<Long, List<int[]>> floorByCell(TestContext ctx, int level) {
+        Platform platform = ctx.get(PLATFORM);
+        if (platform == null) {
+            return null;
+        }
+        int floorY = platform.centre().getY() + 1;
+        java.util.Map<Long, List<int[]>> byCell = new java.util.HashMap<>();
+        for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
+            long key = section.getLongKey();
+            int bx = NavSection.keyX(key) << 4;
+            int by = NavSection.keyY(key) << 4;
+            int bz = NavSection.keyZ(key) << 4;
+            long[] cells = section.getValue();
+            char[] groups = NavDebugView.regions(key);
+            int shift = level - 1;
+            long cellKey = NavSection.key(NavSection.keyX(key) >> shift, NavSection.keyY(key) >> shift,
+                    NavSection.keyZ(key) >> shift);
+            for (int i = 0; i < cells.length; i++) {
+                int x = bx + NavCell.x(cells[i]);
+                int y = by + NavCell.y(cells[i]);
+                int z = bz + NavCell.z(cells[i]);
+                if (y != floorY || NavCell.floor(cells[i]) != 0 || Math.abs(x - platform.centre().getX()) > HALF
+                        || Math.abs(z - platform.centre().getZ()) > HALF) {
+                    continue;
+                }
+                if (groups == null) {
+                    return null;
+                }
+                byCell.computeIfAbsent(cellKey, any -> new ArrayList<>()).add(new int[]{x, z, groups[i]});
+            }
+        }
+        return byCell;
+    }
+
+    /** How many cells of {@code level} the platform's floor is under, each floor cell with its group; −1 while not. */
+    private static int floorGroups(TestContext ctx, int level) {
+        java.util.Map<Long, List<int[]>> byCell = floorByCell(ctx, level);
+        return byCell == null ? -1 : byCell.size();
+    }
+
+    /** The most sections whose floor one cell of level 2 over the platform holds; −1 while not known. */
+    private static int floorSectionsInACell(TestContext ctx) {
+        java.util.Map<Long, List<int[]>> byCell = floorByCell(ctx, 2);
+        if (byCell == null) {
+            return -1;
+        }
+        int most = 0;
+        for (List<int[]> floor : byCell.values()) {
+            java.util.Set<Long> sections = new java.util.HashSet<>();
+            for (int[] cell : floor) {
+                sections.add((long) (cell[0] >> 4) << 32 | (cell[1] >> 4 & 0xFFFFFFFFL));
+            }
+            most = Math.max(most, sections.size());
+        }
+        return most;
+    }
+
+    /**
+     * Of the cells of level 2 over the platform's floor, how many hold a different number of groups from the pieces the
+     * floor under them falls into, a block to the next along an axis — one piece, the wall across the platform leaving a
+     * way round it, over the floor of four sections: four regions at the first level, one group at the second.
+     */
+    private static int floorGroupsSplit(TestContext ctx) {
+        java.util.Map<Long, List<int[]>> byCell = floorByCell(ctx, 2);
+        if (byCell == null) {
+            return -1;
+        }
+        int split = 0;
+        for (List<int[]> floor : byCell.values()) {
+            java.util.Map<Long, Integer> index = new java.util.HashMap<>();
+            for (int i = 0; i < floor.size(); i++) {
+                index.put((long) floor.get(i)[0] << 32 | (floor.get(i)[1] & 0xFFFFFFFFL), i);
+            }
+            int[] piece = new int[floor.size()];
+            java.util.Arrays.fill(piece, -1);
+            int pieces = 0;
+            for (int start = 0; start < floor.size(); start++) {
+                if (piece[start] >= 0) {
+                    continue;
+                }
+                java.util.ArrayDeque<Integer> open = new java.util.ArrayDeque<>();
+                open.add(start);
+                piece[start] = pieces;
+                while (!open.isEmpty()) {
+                    int[] at = floor.get(open.poll());
+                    for (int[] step : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                        Integer next = index.get((long) (at[0] + step[0]) << 32 | (at[1] + step[1] & 0xFFFFFFFFL));
+                        if (next != null && piece[next] < 0) {
+                            piece[next] = pieces;
+                            open.add(next);
+                        }
+                    }
+                }
+                pieces++;
+            }
+            java.util.Set<Integer> groups = new java.util.HashSet<>();
+            for (int[] cell : floor) {
+                groups.add(cell[2]);
+            }
+            if (groups.size() != pieces) {
+                split++;
+            }
+        }
+        return split;
     }
 
     /**

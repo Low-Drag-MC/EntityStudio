@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 
 import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCell;
+import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -18,8 +19,9 @@ import java.util.List;
 /**
  * <b>{@code /es nav ...}</b> — navigation's console commands (doc 50 G1):
  * <ul>
- *   <li>{@code show [radius [regions]]} — see the cells around you (and have them built while you look), coloured by
- *       their region with {@code regions} (doc 50 §5.12);</li>
+ *   <li>{@code show [radius [regions [level]]]} — see the cells around you (and have them built while you look),
+ *       coloured by their region with {@code regions}, or by their group at a coarser level of the region graph, 2 to
+ *       5, with a level (doc 50 §5.12);</li>
  *   <li>{@code hide};</li>
  *   <li>{@code cell} — the cell your feet are in, every field of it;</li>
  *   <li>{@code stats} — the block table, the workers, and this level's sections: how many, how long a build
@@ -35,13 +37,18 @@ public final class NavDebugCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
         return Commands.literal("nav")
                 .then(Commands.literal("show")
-                        .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS, false))
+                        .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS, 0))
                         .then(Commands.argument("radius", IntegerArgumentType.integer(8, NavDebug.MAX_RADIUS))
                                 .executes(context -> show(context.getSource(),
-                                        IntegerArgumentType.getInteger(context, "radius"), false))
+                                        IntegerArgumentType.getInteger(context, "radius"), 0))
                                 .then(Commands.literal("regions")
                                         .executes(context -> show(context.getSource(),
-                                                IntegerArgumentType.getInteger(context, "radius"), true)))))
+                                                IntegerArgumentType.getInteger(context, "radius"), 1))
+                                        .then(Commands.argument("level",
+                                                        IntegerArgumentType.integer(1, NavRegionHierarchy.TOP))
+                                                .executes(context -> show(context.getSource(),
+                                                        IntegerArgumentType.getInteger(context, "radius"),
+                                                        IntegerArgumentType.getInteger(context, "level")))))))
                 .then(Commands.literal("hide")
                         .executes(context -> {
                             ServerPlayer player = context.getSource().getPlayerOrException();
@@ -62,7 +69,7 @@ public final class NavDebugCommands {
                         }));
     }
 
-    private static int show(CommandSourceStack source, int radius, boolean regions)
+    private static int show(CommandSourceStack source, int radius, int regions)
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer player = source.getPlayerOrException();
         if (!NavDebug.mayView(player)) {
@@ -71,7 +78,8 @@ public final class NavDebugCommands {
         }
         NavDebug.show(player, radius, regions);
         source.sendSuccess(() -> Component.literal("showing navigation within " + radius + " blocks"
-                + (regions ? ", coloured by region," : "")
+                + (regions == 1 ? ", coloured by region," : regions > 1 ? ", coloured by the groups of region level "
+                + regions + " (cells " + (16 << (regions - 1)) + " blocks a side)," : "")
                 + " — and building it there while you look, since nothing else may be asking for it"), false);
         return 1;
     }
@@ -170,6 +178,13 @@ public final class NavDebugCommands {
         source.sendSuccess(() -> Component.literal("memory " + stats.memoryBytes() / 1024 + " KiB; last tick "
                 + stats.lastTickNanos() / 1000 + " µs on the server thread (" + stats.lastCopies()
                 + " sections copied)"), false);
+        source.sendSuccess(() -> Component.literal("region levels: " + stats.regionCells() + " cells over the"
+                + " sections (" + stats.regionSlots() + " places kept), " + stats.regionCellBytes() / 1024 + " KiB, "
+                + stats.regionCellsWaiting()
+                + " to make again" + (stats.regionRemaking() ? " (making some now)" : "") + "; "
+                + stats.regionCellsMade() + " made so far, "
+                + (stats.regionCellsMade() == 0 ? 0 : stats.regionMakeNanos() / stats.regionCellsMade() / 1000)
+                + " µs each on average"), false);
         if (stats.queries() > 0 || stats.pendingQueries() > 0) {
             source.sendSuccess(() -> Component.literal("path queries: " + stats.queries() + " answered ("
                     + stats.queryNodes() + " nodes expanded in all), " + stats.pendingQueries() + " waiting; one"

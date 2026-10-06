@@ -38,16 +38,17 @@ public final class NavRegionLinks {
     /** How many labels one edge keeps that do not cover each other; past it they are merged into one. */
     static final int MAX_LABELS = 4;
 
-    static final NavRegionLinks NONE = new NavRegionLinks(new int[1], new char[0], new long[0], new long[0],
+    static final NavRegionLinks NONE = new NavRegionLinks(new int[1], new int[0], new long[0], new long[0],
             new long[0]);
 
     private final int[] start;
-    private final char[] other;
+    /** ⚠️ Not chars: a section's regions fit, but a coarse cell's groups can run past 65536 (doc 50 §5.12). */
+    private final int[] other;
     private final long[] need;
     private final long[] all;
     private final long[] any;
 
-    private NavRegionLinks(int[] start, char[] other, long[] need, long[] all, long[] any) {
+    private NavRegionLinks(int[] start, int[] other, long[] need, long[] all, long[] any) {
         this.start = start;
         this.other = other;
         this.need = need;
@@ -88,7 +89,7 @@ public final class NavRegionLinks {
     }
 
     long memoryBytes() {
-        return 16 + 4L * start.length + 2L * other.length + 24L * other.length;
+        return 16 + 4L * start.length + 4L * other.length + 24L * other.length;
     }
 
     // ---- labels ----
@@ -252,7 +253,7 @@ public final class NavRegionLinks {
                 start[r + 1] += start[r];
             }
             int[] fill = Arrays.copyOf(start, regions);
-            char[] other = new char[total];
+            int[] other = new int[total];
             long[] need = new long[total];
             long[] all = new long[total];
             long[] any = new long[total];
@@ -261,7 +262,7 @@ public final class NavRegionLinks {
                 int base = p * MAX_LABELS;
                 for (int i = 0; i < labelCount[p]; i++) {
                     int e = fill[region]++;
-                    other[e] = (char) (byFrom ? pairTo[p] : pairFrom[p]);
+                    other[e] = byFrom ? pairTo[p] : pairFrom[p];
                     need[e] = needs[base + i];
                     all[e] = alls[base + i];
                     any[e] = anys[base + i];
