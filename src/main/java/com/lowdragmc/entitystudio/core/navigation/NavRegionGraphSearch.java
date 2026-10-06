@@ -48,12 +48,30 @@ abstract class NavRegionGraphSearch<U> {
     private double[][] cameInAt = new double[64][];
     private long[] corridorNodes = new long[256];
     private int corridorSize;
+    private int wayLength;
     private final double[] fromAt = new double[3];
     private final double[] toAt = new double[3];
     @Nullable
     private Pricing<U> pricing;
     private float leastPerBlock;
     private float fromPerBlock;
+    @Nullable
+    private Restriction<U> restriction;
+    /** Per slot, while {@link #restriction} is set: whether worked out yet, and which regions may be gone into. */
+    private byte[] restricted = new byte[64];
+    private long[][] allowedRegions = new long[64][];
+    private static final byte NOT_ASKED = 0;
+    private static final byte ALL_ALLOWED = 1;
+    private static final byte SOME_ALLOWED = 2;
+
+    /** Which regions of a unit a way may go into — those under the corridor a level up (doc 50 §5.12 G4c-2). */
+    interface Restriction<U> {
+        /**
+         * Sets in {@code into} — zeroed, a bit per region of {@code unit} — the regions a way may go into, and answers
+         * true; false when the unit is not held to any, its regions all allowed.
+         */
+        boolean restrict(U unit, long[] into);
+    }
 
     /** What a region costs the search that asks for a corridor — its own pricing of the ground. */
     interface Pricing<U> {
@@ -154,6 +172,7 @@ abstract class NavRegionGraphSearch<U> {
         visited = 0;
         startNode = -1;
         corridorSize = 0;
+        wayLength = 0;
     }
 
     /**
@@ -518,9 +537,9 @@ abstract class NavRegionGraphSearch<U> {
     }
 
     /**
-     * After {@link #test}: whether it passed by a cell not made again yet since what is under it changed — so a way the
-     * sections themselves show may go through it. A cell made is whole as of then: a part of it missing is ground nobody
-     * has built, which the sections do not go through either.
+     * After {@link #test} or {@link #corridor}: whether it passed by a cell not made again yet since what is under it
+     * changed — so a way the sections themselves show may go through it. A cell made is whole as of then: a part of it
+     * missing is ground nobody has built, which the sections do not go through either.
      */
     public final boolean passedPending() {
         return passedPending;
@@ -552,10 +571,14 @@ abstract class NavRegionGraphSearch<U> {
      * regions gone on from; ground nobody has built, and a cell waiting to be made again, not gone into. The corridor is
      * the way's regions and every region an edge of theirs the body passes leads into — room for the cell-by-cell search
      * where the way's own steps are not all as the regions take them, and for a shorter way than the regions' measure
-     * shows: {@link #corridorSize} of them. False when there is no way within the budget.
+     * shows: {@link #corridorSize} of them. With a {@code restriction}, the way and the corridor go only into regions it
+     * allows — the body's own always. False when there is no way within the budget.
      */
-    public final boolean corridor(int budget, Pricing<U> pricing, float leastPerBlock) {
+    public final boolean corridor(int budget, Pricing<U> pricing, float leastPerBlock,
+                                  @Nullable Restriction<U> restriction) {
         corridorSize = 0;
+        wayLength = 0;
+        passedPending = false;
         forward.clear();
         visited = 0;
         if (startNode < 0) {
@@ -563,11 +586,36 @@ abstract class NavRegionGraphSearch<U> {
         }
         this.pricing = pricing;
         this.leastPerBlock = leastPerBlock;
+        this.restriction = restriction;
+        if (restriction != null) {
+            Arrays.fill(restricted, 0, slotCount, NOT_ASKED);
+        }
         try {
             return wayThrough(budget);
         } finally {
             this.pricing = null;
+            this.restriction = null;
         }
+    }
+
+    /** Whether region {@code region} of the unit in {@code slot} is one {@link #restriction} lets a way into. */
+    private boolean allowed(int slot, int region) {
+        if (restriction == null) {
+            return true;
+        }
+        byte state = restricted[slot];
+        if (state == NOT_ASKED) {
+            int words = Math.max(1, countOf(unit(slot)) + 63 >>> 6);
+            long[] bits = allowedRegions[slot];
+            if (bits == null || bits.length < words) {
+                allowedRegions[slot] = bits = new long[words];
+            } else {
+                Arrays.fill(bits, 0L);
+            }
+            state = restriction.restrict(unit(slot), bits) ? SOME_ALLOWED : ALL_ALLOWED;
+            restricted[slot] = state;
+        }
+        return state == ALL_ALLOWED || (allowedRegions[slot][region >>> 6] >>> region & 1L) != 0;
     }
 
     private boolean wayThrough(int budget) {
@@ -601,7 +649,8 @@ abstract class NavRegionGraphSearch<U> {
         for (long node = end; node >= 0; node = cameFrom[slotIn(node)][regionIn(node)]) {
             intoCorridor(node);
         }
-        for (int i = 0, way = corridorSize; i < way; i++) {
+        wayLength = corridorSize;
+        for (int i = 0; i < wayLength; i++) {
             stepsFrom(corridorNodes[i], true);
         }
         return true;
@@ -610,6 +659,24 @@ abstract class NavRegionGraphSearch<U> {
     /** After {@link #corridor}: how many regions the corridor is made of. */
     public final int corridorSize() {
         return corridorSize;
+    }
+
+    /**
+     * After {@link #corridor}: how many of them are the way's own — the first {@code wayLength} of the corridor's, from
+     * the goal's region back to the body's.
+     */
+    public final int wayLength() {
+        return wayLength;
+    }
+
+    /** Where the way comes into its {@code i}th region ({@link #corridorUnit}) — x, y and z into {@code into}. */
+    final void wayEntry(int i, double[] into) {
+        long node = corridorNodes[i];
+        double[] at = cameInAt[slotIn(node)];
+        int region = regionIn(node);
+        into[0] = at[region * 3];
+        into[1] = at[region * 3 + 1];
+        into[2] = at[region * 3 + 2];
     }
 
     /** The unit of the corridor's {@code i}th region — the very one the question read. */
@@ -651,7 +718,9 @@ abstract class NavRegionGraphSearch<U> {
             }
             NavSideLinks side = side(slot, d);
             if (side == null) {
-                // ground nobody has built, or a cell waiting to be made again: no way the search can take
+                // ground nobody has built, or a cell waiting to be made again: no way the search can take — the latter
+                // one it may have to go round
+                passedPending |= !round && sideSlot[slot * 27 + d] == PENDING_SLOT;
                 continue;
             }
             int there = sideSlot[slot * 27 + d];
@@ -666,6 +735,9 @@ abstract class NavRegionGraphSearch<U> {
     /** From {@code from} — region {@code fromRegion} of {@code fromUnit} — across an edge with {@code portal}. */
     private void stepTo(long from, float cost, U fromUnit, int fromRegion, int portal, int slot, int region,
                         boolean round) {
+        if (!allowed(slot, region)) {
+            return;
+        }
         long node = node(slot, region);
         if (round) {
             intoCorridor(node);
@@ -796,6 +868,8 @@ abstract class NavRegionGraphSearch<U> {
             costs = Arrays.copyOf(costs, grown);
             cameFrom = Arrays.copyOf(cameFrom, grown);
             cameInAt = Arrays.copyOf(cameInAt, grown);
+            restricted = Arrays.copyOf(restricted, grown);
+            allowedRegions = Arrays.copyOf(allowedRegions, grown);
             sideSlot = Arrays.copyOf(sideSlot, grown * 27);
             sideLinks = Arrays.copyOf(sideLinks, grown * 27);
         }
@@ -808,6 +882,7 @@ abstract class NavRegionGraphSearch<U> {
             Arrays.fill(marks[slot], (byte) 0);
         }
         Arrays.fill(sideSlot, slot * 27, slot * 27 + 27, UNFETCHED);
+        restricted[slot] = NOT_ASKED;
         slots.put(key, slot);
         return slot;
     }

@@ -284,9 +284,10 @@ public final class NavigationMazeBenchGameTest {
     /**
      * Many searches at once in a maze 127 a side, between random rooms, on the workers: how long until all are
      * answered; and, for a round that asked as many as the level's stats keep, each search's own time on its worker —
-     * then the same round again with the region graph turned off, what its corridor (doc 50 §5.12 G4c-2) does to them.
+     * then the same round again with the region graph turned off, what its corridor (doc 50 §5.12 G4c-2) does to them;
+     * then other rooms as many, with the edges between the sections the rounds before went through worked out.
      */
-    @GameTest(template = "nav_maze", batch = CONCURRENT_BATCH, timeoutTicks = 2400)
+    @GameTest(template = "nav_maze", batch = CONCURRENT_BATCH, timeoutTicks = 6000)
     @PrefixGameTestTemplate(false)
     public static void reportsManySearchesAtOnce(GameTestHelper helper) {
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
@@ -298,26 +299,36 @@ public final class NavigationMazeBenchGameTest {
         int[] counts = {32, 128, NavigationSystem.TIMINGS};
         helper.startSequence()
                 .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(63, 1, 0xBE_0004L, 0.3, false)))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
-                .thenExecute(() -> ask(helper, system, maze[0], counts[0], asked, answered, askedAt))
+                // ⚠️ the coarser levels too: made on the same workers after the sections, and a search missing them is
+                // another search (review G4c-3)
+                .thenWaitUntil(() -> helper.assertTrue(system.isSettled() && system.isHierarchySettled(), "building"))
+                .thenExecute(() -> ask(helper, system, maze[0], counts[0], counts[0], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
                 .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt, ""))
-                .thenExecute(() -> ask(helper, system, maze[0], counts[1], asked, answered, askedAt))
+                .thenExecute(() -> ask(helper, system, maze[0], counts[1], counts[1], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
                 .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt, ""))
-                .thenExecute(() -> ask(helper, system, maze[0], counts[2], asked, answered, askedAt))
+                .thenExecute(() -> ask(helper, system, maze[0], counts[2], counts[2], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
-                .thenExecute(() -> reportRound(helper, system, counts[2], answered, askedAt, ""))
-                // the very same searches — the rooms come of the count — cell by cell
+                .thenExecute(() -> reportRound(helper, system, counts[2], answered, askedAt,
+                        " with the region graph, the 160 before having worked out some of its edges"))
+                // the very same searches — the rooms come of the seed — cell by cell
                 .thenExecute(() -> {
                     regionGraph().set(false);
-                    ask(helper, system, maze[0], counts[2], asked, answered, askedAt);
+                    ask(helper, system, maze[0], counts[2], counts[2], asked, answered, askedAt);
                 })
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
                 .thenExecute(() -> {
                     regionGraph().set(true);
                     reportRound(helper, system, counts[2], answered, askedAt, " without the region graph");
                 })
+                // and with it once more, between other rooms: the rounds before worked out the edges between the
+                // sections they went through as they went, which a level does once — what the graph costs a search
+                // after that, not the same searches' second time
+                .thenExecute(() -> ask(helper, system, maze[0], counts[2], counts[2] + 1, asked, answered, askedAt))
+                .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
+                .thenExecute(() -> reportRound(helper, system, counts[2], answered, askedAt,
+                        " with the region graph, other rooms, its edges worked out"))
                 .thenSucceed();
     }
 
@@ -328,9 +339,9 @@ public final class NavigationMazeBenchGameTest {
         regionGraph().set(true);
     }
 
-    private static void ask(GameTestHelper helper, NavigationSystem system, NavMaze maze, int count, int[] asked,
-                            int[] answered, long[] askedAt) {
-        SplittableRandom random = new SplittableRandom(count);
+    private static void ask(GameTestHelper helper, NavigationSystem system, NavMaze maze, int count, long seed,
+                            int[] asked, int[] answered, long[] askedAt) {
+        SplittableRandom random = new SplittableRandom(seed);
         asked[0] = count;
         answered[0] = 0;
         answered[1] = 0;

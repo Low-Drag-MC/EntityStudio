@@ -308,6 +308,253 @@ class NavCorridorTest {
         assertTrue(found >= foundAlone + 50, "found more often: " + found + " against " + foundAlone);
     }
 
+    /**
+     * Hills over x, z 0..{@code size}−1 as {@link #hills}, a section high either side of the world's floor and top so the
+     * coarser levels are whole over them; {@code columns} every third column, to stand on top of.
+     */
+    static NavTestWorld bigHills(long seed, int size, List<int[]> columns) {
+        SplittableRandom random = new SplittableRandom(seed);
+        int[][] height = new int[size][size];
+        for (int[] row : height) {
+            Arrays.fill(row, 8);
+        }
+        for (int i = 0; i < size * size / 136; i++) {
+            int x0 = random.nextInt(size);
+            int z0 = random.nextInt(size);
+            int r = 3 + random.nextInt(14);
+            int by = random.nextInt(5) - 2;
+            for (int x = Math.max(0, x0 - r); x < Math.min(size, x0 + r); x++) {
+                for (int z = Math.max(0, z0 - r); z < Math.min(size, z0 + r); z++) {
+                    if ((x - x0) * (x - x0) + (z - z0) * (z - z0) <= r * r) {
+                        height[x][z] = Math.max(2, Math.min(20, height[x][z] + by));
+                    }
+                }
+            }
+        }
+        NavTestWorld world = new NavTestWorld();
+        world.minSx = 0;
+        world.minSz = 0;
+        world.maxSx = size / 16 - 1;
+        world.maxSz = size / 16 - 1;
+        world.worldMinSy = -1;
+        world.worldMaxSy = 2;
+        for (int x = 0; x < size; x++) {
+            for (int z = 0; z < size; z++) {
+                for (int y = 0; y <= height[x][z]; y++) {
+                    world.blocks.put(pack(x, y, z), STONE);
+                }
+            }
+        }
+        for (int i = 0; i < size * 12 / 128; i++) {
+            boolean alongX = random.nextBoolean();
+            int at = 8 + random.nextInt(size - 16);
+            int from = random.nextInt(size / 2);
+            int length = 20 + random.nextInt(size / 2);
+            int gap = from + random.nextInt(length);
+            for (int k = from; k < Math.min(size, from + length); k++) {
+                if (Math.abs(k - gap) <= 1) {
+                    continue;
+                }
+                int x = alongX ? k : at;
+                int z = alongX ? at : k;
+                for (int y = 1; y <= 3; y++) {
+                    world.blocks.put(pack(x, height[x][z] + y, z), STONE);
+                }
+            }
+        }
+        world.built.clear();
+        world.version++;
+        for (int x = 0; x < size; x += 3) {
+            for (int z = 0; z < size; z += 3) {
+                columns.add(new int[]{x, z, topOf(world, x, z) + 1});
+            }
+        }
+        return world;
+    }
+
+    /**
+     * What long ways came to (doc 50 §5.12, the coarser levels' corridor): how many of them there are at all; how many
+     * the search found whole within the filter's budget with the coarser levels, with the sections' own regions only,
+     * and alone; how much dearer what it found with the coarser levels is than the cheapest — mean and worst; and the
+     * times, a search each.
+     */
+    private record LongWays(int reachable, int found, int foundLevelOne, int foundAlone, double mean, double worst,
+                            String times) {
+    }
+
+    private static LongWays longWays(NavTestWorld world, List<NavPathQuery> queries) {
+        NavPathfinder alone = new NavPathfinder();
+        alone.setRegionGraph(false);
+        double[] cheapest = new double[queries.size()];
+        int reachable = 0;
+        for (int q = 0; q < queries.size(); q++) {
+            NavPathfinder.Result truth = alone.find(world, queries.get(q).withFilter(UNLIMITED));
+            cheapest[q] = truth.status() == NavPathfinder.Status.SUCCESS ? truth.path().cost() : -1;
+            reachable += cheapest[q] > 0 ? 1 : 0;
+        }
+        world.remakeHierarchy();
+        NavRegionHierarchy hierarchy = world.hierarchy;
+        NavPathfinder with = new NavPathfinder();
+        int found = 0;
+        double sum = 0;
+        double worst = 0;
+        long[] nanos = new long[queries.size()];
+        for (int q = 0; q < queries.size(); q++) {
+            long begin = System.nanoTime();
+            NavPathfinder.Result result = with.find(world, queries.get(q));
+            nanos[q] = System.nanoTime() - begin;
+            NavPathfinder.Result fresh = new NavPathfinder().find(world, queries.get(q));
+            assertTrue(result.status() == fresh.status() && NavRegionsTest.samePoints(result.path(), fresh.path())
+                    && result.path().explored() == fresh.path().explored(), "a search used before answers as a new one");
+            if (result.status() == NavPathfinder.Status.SUCCESS) {
+                assertTrue(cheapest[q] > 0, "a way found is a way there is");
+                double ratio = result.path().cost() / cheapest[q];
+                assertTrue(ratio > 0.99, "none cheaper than the cheapest: " + ratio);
+                sum += ratio;
+                worst = Math.max(worst, ratio);
+                found++;
+            }
+        }
+        // warm, a second time round
+        for (int q = 0; q < queries.size(); q++) {
+            long begin = System.nanoTime();
+            with.find(world, queries.get(q));
+            nanos[q] = System.nanoTime() - begin;
+        }
+        long[] aloneNanos = new long[queries.size()];
+        int foundAlone = 0;
+        for (int round = 0; round < 2; round++) {
+            foundAlone = 0;
+            for (int q = 0; q < queries.size(); q++) {
+                long begin = System.nanoTime();
+                foundAlone += alone.find(world, queries.get(q)).status() == NavPathfinder.Status.SUCCESS ? 1 : 0;
+                aloneNanos[q] = System.nanoTime() - begin;
+            }
+        }
+        world.hierarchy = null;
+        NavPathfinder levelOne = new NavPathfinder();
+        int foundLevelOne = 0;
+        for (NavPathQuery query : queries) {
+            foundLevelOne += levelOne.find(world, query).status() == NavPathfinder.Status.SUCCESS ? 1 : 0;
+        }
+        world.hierarchy = hierarchy;
+        return new LongWays(reachable, found, foundLevelOne, foundAlone, sum / Math.max(1, found), worst,
+                "with the coarser levels " + percentiles(nanos) + "; alone " + percentiles(aloneNanos));
+    }
+
+    private static String percentiles(long[] nanos) {
+        long[] sorted = nanos.clone();
+        Arrays.sort(sorted);
+        long sum = 0;
+        for (long each : sorted) {
+            sum += each;
+        }
+        return String.format(java.util.Locale.ROOT, "mean %d µs, p50 %d, p90 %d, p99 %d", sum / sorted.length / 1000,
+                sorted[sorted.length / 2] / 1000, sorted[sorted.length * 9 / 10] / 1000,
+                sorted[sorted.length * 99 / 100] / 1000);
+    }
+
+    @Test
+    void longWaysThroughAMazeFiveHundredASideAreFoundThroughTheCoarserLevels() {
+        // 511 a side, three in ten dead ends knocked through; ways 150 to 450 blocks across, hundreds more along the
+        // maze. The search alone runs out of its 4096 nodes on every one (its unlimited search goes through some 50 000)
+        NavTestWorld world = maze(255, 0xBE_0009L, 0.3);
+        SplittableRandom random = new SplittableRandom(11);
+        List<NavPathQuery> queries = new ArrayList<>();
+        while (queries.size() < 100) {
+            int[] from = {1 + 2 * random.nextInt(255), 1 + 2 * random.nextInt(255)};
+            int[] to = {1 + 2 * random.nextInt(255), 1 + 2 * random.nextInt(255)};
+            double across = Math.hypot(from[0] - to[0], from[1] - to[1]);
+            if (across >= 150 && across <= 450) {
+                queries.add(NavPathQuery.of(WALKER, from[0] + 0.5, 1.0, from[1] + 0.5, to[0] + 0.5, 1.0, to[1] + 0.5));
+            }
+        }
+        LongWays got = longWays(world, queries);
+        System.out.println("BENCH long ways, maze 511: " + got);
+        String what = got.toString();
+        assertEquals(100, got.reachable(), what);
+        assertTrue(got.foundAlone() <= 5, "the search alone runs out: " + what);
+        assertTrue(got.found() >= 98, "found whole within the budget: " + what);
+        // measured 1.15 on average, 1.56 at worst: legs weighted 1.5, and a region not convex
+        assertTrue(got.mean() < 1.2 && got.worst() < 1.7, "near the cheapest: " + what);
+    }
+
+    @Test
+    void longWaysOverHillsFiveHundredASideAreFoundThroughTheCoarserLevels() {
+        // 512 a side of terraced hills and walls with gaps; ways 150 to 450 blocks across. Alone, nothing found within
+        // the budget; with the sections' own regions only, a corridor rarely within theirs — the terraces are many
+        List<int[]> columns = new ArrayList<>();
+        NavTestWorld world = bigHills(3, 512, columns);
+        SplittableRandom random = new SplittableRandom(13);
+        List<NavPathQuery> queries = new ArrayList<>();
+        while (queries.size() < 100) {
+            int[] from = columns.get(random.nextInt(columns.size()));
+            int[] to = columns.get(random.nextInt(columns.size()));
+            double across = Math.hypot(from[0] - to[0], from[1] - to[1]);
+            if (across >= 150 && across <= 450) {
+                queries.add(NavPathQuery.of(WALKER, from[0] + 0.5, from[2], from[1] + 0.5, to[0] + 0.5, to[2],
+                        to[1] + 0.5));
+            }
+        }
+        LongWays got = longWays(world, queries);
+        System.out.println("BENCH long ways, hills 512: " + got);
+        String what = got.toString();
+        assertTrue(got.reachable() >= 60, what);
+        assertTrue(got.foundAlone() <= got.reachable() / 20, "the search alone runs out: " + what);
+        assertTrue(got.found() >= got.reachable() - 2, "found whole within the budget: " + what);
+        assertTrue(got.found() >= got.foundLevelOne() + got.reachable() / 4, "the coarser levels: " + what);
+        // measured 1.07 on average, 1.26 at worst
+        assertTrue(got.mean() < 1.1 && got.worst() < 1.45, "near the cheapest: " + what);
+        assertPortalsWithinTheirGroups(world, 512);
+    }
+
+    /**
+     * Every edge of every coarse cell over x, z 0..{@code size}−1 leaves from within the group it leaves — its
+     * children's portals carried up into the cell's terms right, at every level: the coarsest, 256 a side, holding
+     * columns up to 255 across and floors up to 4095 sixteenths.
+     */
+    private static void assertPortalsWithinTheirGroups(NavTestWorld world, int size) {
+        int[] edges = new int[NavRegionHierarchy.TOP + 1];
+        for (int level = 2; level <= NavRegionHierarchy.TOP; level++) {
+            int shift = level + 3;
+            for (int x = 0; x < size >> shift; x++) {
+                for (int z = 0; z < size >> shift; z++) {
+                    for (int y = -1; y <= 1; y++) {
+                        NavRegionCell cell = world.hierarchy.cell(level, x, y, z);
+                        if (cell == null) {
+                            continue;
+                        }
+                        // its own edges, and those to the cells round it the searches above worked out
+                        for (int d = -1; d < 27; d++) {
+                            NavSideLinks side = d < 0 ? null : cell.side(d);
+                            NavRegionLinks out = d < 0 ? cell.out() : side == null ? null : side.out;
+                            if (out == null) {
+                                continue;
+                            }
+                            for (int group = 0; group < cell.count(); group++) {
+                                for (int e = out.start(group); e < out.end(group); e++) {
+                                    int portal = out.portal(e);
+                                    int px = (x << shift) + NavRegionLinks.portalX(portal);
+                                    int pz = (z << shift) + NavRegionLinks.portalZ(portal);
+                                    int floor = (y << shift) * 16 + NavRegionLinks.portalFloor(portal);
+                                    assertTrue(px >= cell.minX(group) && px <= cell.maxX(group)
+                                            && pz >= cell.minZ(group) && pz <= cell.maxZ(group)
+                                            && floor >= cell.minFloor(group) && floor <= cell.maxFloor(group), "level "
+                                            + level + " cell " + x + " " + y + " " + z + " group " + group + " side " + d
+                                            + ": " + px + " " + floor + " " + pz);
+                                    edges[level]++;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (int level = 2; level <= NavRegionHierarchy.TOP; level++) {
+            assertTrue(edges[level] > 0, "edges at level " + level + ": " + Arrays.toString(edges));
+        }
+    }
+
     @Test
     void theWayThroughTheRegionsPaysWhatEnteringGroundCosts() {
         // a field 96 by 48 split by a wall three high along z = 21, open at x = 95 and at x = 20, that gap floored with
@@ -369,5 +616,134 @@ class NavCorridorTest {
         assertEquals(NavPathfinder.Status.SUCCESS, with.status());
         assertTrue(NavRegionsTest.samePoints(with.path(), without.path()), "round the wall's end, as the search alone");
         assertEquals(without.path().explored(), with.path().explored(), "searched for again, all of it");
+    }
+
+    /** Opens x0..x1, z0..z1 a block wide or more, three high, on {@code floor}. */
+    private static void carve(NavTestWorld world, int x0, int z0, int x1, int z1, long floor) {
+        world.fill(x0, 0, z0, x1, 0, z1, floor).fill(x0, 1, z0, x1, 3, z1, 0L);
+    }
+
+    @Test
+    void aDeadEndPastWhereALegEndedIsGoneRoundThroughWhatTheLegLetGoOf() {
+        // a passage a block wide along z = 8 from x = 2 to 280; the body starts in a room 24 a side off its near end,
+        // whose door faces away from the goal — the search spends its first 512 nodes in the room, and the corridor and
+        // its legs begin there. At x = 146..148 the passage goes under a ceiling 30 sixteenths over the floor, 24 in its
+        // middle: one region, into and out of which the body fits (as the tunnel above) — the way through the regions,
+        // and a dead end two blocks past where the leg ending at x = 144 let go of all else open. The way round winds
+        // through honey off x = 134 back to x = 157: opened as the search went by, let go of at x = 144, and in the
+        // corridor — its regions each beside one of the way's. Off x = 40 a passage leads up to a field 288 by 32 the
+        // corridor does not hold: the search alone, the honey dear, goes through the field's thousands of cells first
+        // and runs out of its budget — as the search with the corridor did when a dead end after a leg had it searched
+        // for again without one (review G4c-3 M1)
+        long ceiling30 = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 14) | NavBlockInfo.COLLIDES;
+        long ceiling24 = NavBlockInfo.of(NavBlockInfo.SOLID, 16, 8) | NavBlockInfo.COLLIDES;
+        long honey = NavBlockInfo.withSpeed(NavBlockInfo.of(NavBlockInfo.HONEY, 15, 0) | NavBlockInfo.COLLIDES, 0.4f);
+        NavTestWorld world = new NavTestWorld();
+        world.minSx = 0;
+        world.maxSx = 17;
+        world.minSz = 0;
+        world.maxSz = 5;
+        world.fill(0, 0, 0, 287, 0, 95, STONE).fill(0, 1, 0, 287, 3, 95, STONE);
+        carve(world, 2, 8, 280, 8, STONE);
+        carve(world, 4, 20, 27, 43, STONE);
+        carve(world, 3, 31, 3, 31, STONE);
+        carve(world, 2, 9, 2, 31, STONE);
+        carve(world, 40, 9, 40, 63, STONE);
+        carve(world, 0, 64, 287, 95, STONE);
+        world.set(146, 2, 8, ceiling30).set(147, 2, 8, ceiling24).set(148, 2, 8, ceiling30)
+                .fill(146, 3, 8, 148, 3, 8, STONE);
+        // the honey: in, three rows to and fro off x = 134, over into x = 145..157, three rows back, and out
+        carve(world, 134, 9, 134, 9, honey);
+        carve(world, 134, 10, 142, 10, honey);
+        carve(world, 142, 11, 142, 11, honey);
+        carve(world, 134, 12, 142, 12, honey);
+        carve(world, 134, 13, 134, 13, honey);
+        carve(world, 134, 14, 157, 14, honey);
+        carve(world, 157, 13, 157, 13, honey);
+        carve(world, 145, 12, 157, 12, honey);
+        carve(world, 145, 11, 145, 11, honey);
+        carve(world, 145, 10, 157, 10, honey);
+        carve(world, 157, 9, 157, 9, honey);
+        NavPathQuery query = NavPathQuery.of(WALKER.withSize(0.6f, 1.75f), 16.5, 1.0, 32.5, 280.5, 1.0, 8.5);
+        NavPathfinder alone = new NavPathfinder();
+        alone.setRegionGraph(false);
+        NavPathfinder.Result without = alone.find(world, query);
+        assertTrue(without.status() != NavPathfinder.Status.SUCCESS, "the search alone runs out in the field");
+        NavPathfinder.Result cheapest = alone.find(world, query.withFilter(UNLIMITED));
+        assertEquals(NavPathfinder.Status.SUCCESS, cheapest.status());
+        // through the tunnel, were it a way, some 314 blocks; round through the honey, some 365
+        assertTrue(cheapest.path().length() > 340, "round through the honey: " + cheapest.path().length());
+        NavPathfinder.Result with = new NavPathfinder().find(world, query);
+        assertEquals(NavPathfinder.Status.SUCCESS, with.status(), "on round from the dead end within the corridor");
+        assertTrue(with.path().cost() <= cheapest.path().cost() * 1.05f, "the one way round: " + with.path().cost()
+                + " against " + cheapest.path().cost());
+        assertTrue(with.path().explored() < 2048, "within the corridor: " + with.path().explored());
+    }
+
+    @Test
+    void aCoarseWayThatWentByACellWaitingToBeMadeAgainIsLeftForTheSectionsOwnRegions() {
+        // the long ways' maze, with its coarser levels made. For each of a dozen ways 250 to 450 blocks across: the
+        // section a point of the way found lies in, a hundred blocks or more from either end, marked changed — every
+        // cell over it waits to be made again — and the way asked for again. The coarse levels' search, coming by such
+        // a cell, cannot go through it and finds a way round it, the levels under held to that — a way round where
+        // there was one through (review G4c-3 M2). Rather, the sections' own regions are searched, as with no coarse
+        // levels at all; a search that never came by the cell finds what it found before
+        NavTestWorld world = maze(255, 0xBE_0009L, 0.3);
+        world.remakeHierarchy();
+        NavRegionHierarchy hierarchy = world.hierarchy;
+        SplittableRandom random = new SplittableRandom(17);
+        int asked = 0;
+        int flatOnes = 0;
+        while (asked < 12) {
+            int[] from = {1 + 2 * random.nextInt(255), 1 + 2 * random.nextInt(255)};
+            int[] to = {1 + 2 * random.nextInt(255), 1 + 2 * random.nextInt(255)};
+            double across = Math.hypot(from[0] - to[0], from[1] - to[1]);
+            if (across < 250 || across > 450) {
+                continue;
+            }
+            NavPathQuery query = NavPathQuery.of(WALKER, from[0] + 0.5, 1.0, from[1] + 0.5, to[0] + 0.5, 1.0,
+                    to[1] + 0.5);
+            NavPathfinder.Result made = new NavPathfinder().find(world, query);
+            int point = farFromBothEnds(made, from, to);
+            if (made.status() != NavPathfinder.Status.SUCCESS || point < 0) {
+                continue;
+            }
+            asked++;
+            world.hierarchy = null;
+            NavPathfinder.Result flat = new NavPathfinder().find(world, query);
+            world.hierarchy = hierarchy;
+            NavPath way = made.path();
+            hierarchy.changed((int) Math.floor(way.x(point)) >> 4, (int) Math.floor(way.y(point)) >> 4,
+                    (int) Math.floor(way.z(point)) >> 4);
+            NavPathfinder.Result waiting = new NavPathfinder().find(world, query);
+            boolean asFlat = waiting.status() == flat.status() && (waiting.path() == null ? flat.path() == null
+                    : flat.path() != null && NavRegionsTest.samePoints(waiting.path(), flat.path()));
+            boolean asMade = waiting.status() == NavPathfinder.Status.SUCCESS
+                    && NavRegionsTest.samePoints(waiting.path(), way);
+            assertTrue(asFlat || asMade, "as with no coarse levels, or as before: " + waiting.status() + " "
+                    + (waiting.path() == null ? "-" : waiting.path().cost()) + " against " + way.cost());
+            flatOnes += asFlat && !asMade ? 1 : 0;
+            hierarchy.rebuild(world, new NavRegionHierarchy.Scratch(), Long.MAX_VALUE);
+        }
+        assertTrue(flatOnes >= 8, "the coarse levels' search comes by the cell: " + flatOnes);
+    }
+
+    /** The point of a found way farthest from both its ends, a hundred blocks from each at least; −1 if none is. */
+    private static int farFromBothEnds(NavPathfinder.Result result, int[] from, int[] to) {
+        if (result.path() == null) {
+            return -1;
+        }
+        NavPath way = result.path();
+        int best = -1;
+        double bestNear = 100;
+        for (int i = 0; i < way.size(); i++) {
+            double near = Math.min(Math.hypot(way.x(i) - from[0], way.z(i) - from[1]),
+                    Math.hypot(way.x(i) - to[0], way.z(i) - to[1]));
+            if (near >= bestNear) {
+                bestNear = near;
+                best = i;
+            }
+        }
+        return best;
     }
 }

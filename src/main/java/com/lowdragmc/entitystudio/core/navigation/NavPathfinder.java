@@ -208,6 +208,11 @@ public final class NavPathfinder {
     private static final byte UNSEEN = 0;
     private static final byte OPEN = 1;
     private static final byte CLOSED = 2;
+    /**
+     * Open, and let go of where a leg ended ({@link #onAlongLegs}): opened as if unseen once the search comes to it again,
+     * not counted again; taken up as it was if the legs come to a dead end ({@link #takeUpDropped}).
+     */
+    private static final byte DROPPED = 3;
 
     private NavSectionSource source;
     private NavAgent agent;
@@ -517,6 +522,10 @@ public final class NavPathfinder {
     private boolean corridorEmptied;
     /** Set while it is: no corridor. */
     private boolean corridorRefused;
+    /** Set by a corridor found under a coarser level's: a search through it gone short is had again in one that is not. */
+    private boolean corridorUnder;
+    /** Set while it is: a corridor through the sections' own regions only. */
+    private boolean corridorFlat;
     /** The corridor, by section key: the section the region graph read there, and which of its regions are in it. */
     private final Long2IntOpenHashMap corridorIndex = new Long2IntOpenHashMap();
     private NavSection[] corridorSection = new NavSection[64];
@@ -525,13 +534,86 @@ public final class NavPathfinder {
     /** Per slot, while {@link #corridorOn}: which of its section's regions are in the corridor, a bit each; null, all. */
     private long[][] corridorBits = new long[64][];
     private static final long[] NO_REGIONS = new long[0];
+    /**
+     * Per corridor section, as {@link #corridorRegions}: each region's place along the way, from the body's region at 0
+     * to the goal's — −1 for one only round it.
+     */
+    private int[][] corridorWay = new int[64][];
+    /** Per slot, while {@link #corridorOn}: its section's {@link #corridorWay}, or null — no place along it. */
+    private int[][] wayOf = new int[64][];
+    /**
+     * <b>The legs the corridor's way is searched along</b> — Castle Story's refinement (GDC 2018: the way from A to any
+     * child of B, doc 50 §4.15), all at once: the search heads for where the way comes into a region some
+     * {@link #LEG} blocks on ({@link #legX}, {@link #legZ}), and once it has come to that region or past it, lets go of
+     * what else it had open and heads for the next, the goal itself last. Each leg short and aimed along the way, a long
+     * way costs nodes as long as it is, not as wide as the corridor round it.
+     */
+    private int[] legAt = new int[16];
+    private double[] legX = new double[16];
+    private double[] legZ = new double[16];
+    private int legCount;
+    /** The leg being searched for; {@link #legCount} for the last, to the goal. */
+    private int leg;
+    private boolean legsOn;
+    /** The nodes let go of where legs ended, {@link #DROPPED} — some since opened again. */
+    private int[] dropped = new int[256];
+    private int droppedCount;
+    /** What the search had open, while {@link #beginLegs} weighs it again. */
+    private int[] reweighed = new int[256];
+    private final double[] goalTargetX = new double[MAX_TARGETS];
+    private final double[] goalTargetZ = new double[MAX_TARGETS];
+    private int goalTargetCount;
+    private final double[] wayEntry = new double[3];
+    /**
+     * How long a leg is, blocks along the way's entries. A leg's search spreads as its length squared, the more the
+     * dearer the ground is than the estimate takes it — a terrace's step a jump. On 146 ways of 150 to 450 blocks across
+     * over 512 a side of hills, unweighted, 16 found 87 within the budget, 24 64, 32 49 (doc 50 §5.12); weighted
+     * ({@link #LEG_WEIGHT}), 16 finds every one of NavCorridorTest's that can be got to.
+     */
+    private static final double LEG = 16.0;
+    /**
+     * What the estimate is weighed by along the legs — more than it is: a leg is searched for as weighted A* is, a way
+     * found at most this much dearer than the best the leg holds, for nodes enough to go the whole way. 1 found 87 of
+     * those 146 ways over the hills, 1.5 141 — all of them with {@link #REGIONS_UNDER} at 4096 — a way 1.07 times the
+     * cheapest on average. ⚠️ On top of the filter's own heuristic scale, whatever it is (doc 50 §5.12 G4c-3).
+     */
+    private static final float LEG_WEIGHT = 1.5f;
+    /**
+     * How long a way must be, blocks along its entries, to be searched along legs at all: a shorter one the search goes
+     * through in its budget as it is, and legs would only make it dearer.
+     */
+    private static final double LEGS_FROM = 192.0;
 
     /**
-     * <b>Narrows the search to a corridor</b> (doc 50 §5.12 G4c-2): the way through the sections' regions from
+     * How many groups each coarse level's way is looked for through: the top level's cells are a quarter of the way's
+     * length across at most, and each level under it is searched only under the corridor a level up — Unreal's
+     * {@code RECAST_MAX_SEARCH_NODES}, as the sections' own regions have.
+     */
+    private static final int COARSE_REGIONS = 2048;
+    /**
+     * How many of the sections' own regions a way is looked for through under a coarse corridor: the corridor bounds it,
+     * and terraced ground is many small regions a coarse group each — 2048 left four of 146 ways over the hills unfound.
+     */
+    private static final int REGIONS_UNDER = 4096;
+    /**
+     * How many of a level's cells a way crosses at least for the search to begin at that level: a coarser one would be a
+     * cell or two, nothing to go by (on those 146 ways over the hills, two a way made the worst 1.43 times the
+     * cheapest, four 1.32).
+     */
+    private static final int CELLS_ACROSS = 4;
+    /** Coarse corridors, two taking turns: the one a level is searched under, and the one it makes. */
+    private final Above aboveA = new Above();
+    private final Above aboveB = new Above();
+
+    /**
+     * <b>Narrows the search to a corridor</b> (doc 50 §5.12 G4c): the way through the sections' regions from
      * {@code start} to the cells near enough the goal ({@link NavRegionGraphSearch#corridor}), and the regions round it —
-     * from now on the search opens no cell outside them. False, the search left as it was, when there is none: a body
-     * the region graph does not cover, an end whose cells cannot all be listed, or no way within
-     * {@link #CORRIDOR_REGIONS} regions.
+     * from now on the search opens no cell outside them. A long way, for a body the coarser levels' groups are made for,
+     * is looked for at the coarsest level its length is worth ({@link #topLevel}) first, and each level under it only
+     * under the corridor the level above found: Castle Story's hierarchy (GDC 2018, doc 50 §4.15), refined level by level
+     * as HPA* does, so that no level's search goes through more than a few of its cells across the way. False, the search
+     * left as it was, when there is none: a body the region graph does not cover, an end whose cells cannot all be
+     * listed, or no way within {@link #CORRIDOR_REGIONS} regions.
      */
     private boolean corridor(int start, int goal, double accept) {
         if (!useRegions || !NavRegionSearch.eligible(agent)) {
@@ -540,39 +622,197 @@ public final class NavPathfinder {
         // ⚠️ the look round the goal is not the search meeting ground nobody built (review G4c-1 L3)
         boolean met = metUnknown;
         try {
-            if (!seeds(goal, accept) || seedCount == 0 || beginRegions(start, 1) == null
-                    || !regionSearch.corridor(CORRIDOR_REGIONS, regionPricing, estimatePerBlock)) {
+            if (!seeds(goal, accept) || seedCount == 0) {
                 return false;
             }
+            Above above = null;
+            for (int level = topLevel(start); level >= 2; level--) {
+                Above made = above == aboveA ? aboveB : aboveA;
+                made.clear();
+                // ⚠️ a way that went by a cell waiting to be made again may have gone round the way there is: the
+                // cell's groups are not known, and the way round is all its search found (review G4c-3 M2). Every level
+                // over the section that changed waits as long
+                boolean found = beginRegions(start, level) != null && coarseSearch.corridor(COARSE_REGIONS,
+                        coarsePricing, estimatePerBlock, above == null ? null : above.cellsUnder)
+                        && !coarseSearch.passedPending();
+                if (found) {
+                    for (int i = 0, size = coarseSearch.corridorSize(); i < size; i++) {
+                        made.add(coarseSearch.corridorUnit(i), coarseSearch.corridorRegion(i));
+                    }
+                }
+                coarseSearch.finish();
+                if (!found) {
+                    // no way at this level, or none under the one above — out of reach, past the budget, a cell made
+                    // again in between or waiting to be: the sections' own regions, on their own
+                    above = null;
+                    break;
+                }
+                above = made;
+            }
+            boolean found = beginRegions(start, 1) != null && regionSearch.corridor(above == null ? CORRIDOR_REGIONS
+                    : REGIONS_UNDER, regionPricing, estimatePerBlock, above == null ? null : above.sectionsUnder);
+            corridorUnder = found && above != null;
+            if (!found && above != null) {
+                regionSearch.finish();
+                found = beginRegions(start, 1) != null && regionSearch.corridor(CORRIDOR_REGIONS, regionPricing,
+                        estimatePerBlock, null);
+            }
+            if (!found) {
+                return false;
+            }
+            int way = regionSearch.wayLength();
             for (int i = 0, size = regionSearch.corridorSize(); i < size; i++) {
                 NavSection section = regionSearch.corridorUnit(i);
+                int count = section.regions().count();
                 int at = corridorIndex.get(section.key());
                 if (at == NONE) {
                     at = corridorCount++;
                     if (at == corridorSection.length) {
                         corridorSection = Arrays.copyOf(corridorSection, at * 2);
                         corridorRegions = Arrays.copyOf(corridorRegions, at * 2);
+                        corridorWay = Arrays.copyOf(corridorWay, at * 2);
                     }
-                    int words = section.regions().count() + 63 >>> 6;
+                    int words = count + 63 >>> 6;
                     if (corridorRegions[at] == null || corridorRegions[at].length < words) {
                         corridorRegions[at] = new long[words];
                     } else {
                         Arrays.fill(corridorRegions[at], 0L);
                     }
+                    if (corridorWay[at] == null || corridorWay[at].length < count) {
+                        corridorWay[at] = new int[Math.max(count, 16)];
+                    }
+                    Arrays.fill(corridorWay[at], NONE);
                     corridorSection[at] = section;
                     corridorIndex.put(section.key(), at);
                 }
                 int region = regionSearch.corridorRegion(i);
                 corridorRegions[at][region >>> 6] |= 1L << region;
+                if (i < way) {
+                    // the way's own, the goal's region first: its place from the body's
+                    corridorWay[at][region] = way - 1 - i;
+                }
             }
+            legs(start, way);
             corridorOn = true;
             for (int slot = 0; slot < slotCount; slot++) {
                 corridorBits[slot] = regionsInCorridor(sectionOf[slot]);
+                wayOf[slot] = wayIn(sectionOf[slot]);
             }
             return true;
         } finally {
             regionSearch.finish();
+            coarseSearch.finish();
+            aboveA.clear();
+            aboveB.clear();
             metUnknown = met;
+        }
+    }
+
+    /**
+     * The coarsest level a corridor is looked for at first, from {@code start} to the goal: one whose cells the way
+     * crosses {@link #CELLS_ACROSS} of at least, made up to date over both ends. 1 — the sections' own regions only —
+     * for a body or a filter the coarser levels are not made for: their groups are joined as the default body walks by
+     * the default filter (doc 50 §5.12 G4b), and a way through them is no way for one that walks less.
+     */
+    private int topLevel(int start) {
+        NavRegionHierarchy hierarchy = source.hierarchy();
+        if (corridorFlat || hierarchy == null || !NavRegionHierarchy.walksAsReference(agent)
+                || filter != NavQueryFilter.defaults()) {
+            return 1;
+        }
+        double dx = goalX - (columnX(start) + 0.5);
+        double dz = goalZ - (columnZ(start) + 0.5);
+        double far = Math.sqrt(dx * dx + dz * dz);
+        int level = 1;
+        while (level < NavRegionHierarchy.TOP && (16L << level) * CELLS_ACROSS <= far) {
+            level++;
+        }
+        return level < 2 ? 1 : Math.min(level, coarseLevel(start, false));
+    }
+
+    /** The coarser levels' groups priced as plain ground walked: a group holds ground of every sort. */
+    private final NavRegionGraphSearch.Pricing<NavRegionCell> coarsePricing = new NavRegionGraphSearch.Pricing<>() {
+        @Override
+        public float perBlock(NavRegionCell cell, int group) {
+            return walkTicks * areaCost[NavAreas.DEFAULT.index()];
+        }
+
+        @Override
+        public float entering(NavRegionCell fromCell, int fromGroup, NavRegionCell cell, int group) {
+            return 0f;
+        }
+    };
+
+    /**
+     * <b>A coarse level's corridor, for the level under it to be searched within</b>: by cell key, the cell the level's
+     * search read and which of its groups the corridor holds. A unit a level down may be gone into where it is that very
+     * cell's child and its region or group is carried up into one of them; a unit made again since the cell was —
+     * numbered otherwise — is not held to it.
+     */
+    private static final class Above {
+        private final Long2IntOpenHashMap index = new Long2IntOpenHashMap();
+        private NavRegionCell[] cells = new NavRegionCell[16];
+        private long[][] groups = new long[16][];
+        private int count;
+        final NavRegionGraphSearch.Restriction<NavRegionCell> cellsUnder =
+                (cell, into) -> restrict(cell, cell.x(), cell.y(), cell.z(), cell.count(), into);
+        final NavRegionGraphSearch.Restriction<NavSection> sectionsUnder =
+                (section, into) -> restrict(section, section.x(), section.y(), section.z(), section.regions().count(),
+                        into);
+
+        Above() {
+            index.defaultReturnValue(NONE);
+        }
+
+        void add(NavRegionCell cell, int group) {
+            int at = index.get(cell.key());
+            if (at == NONE) {
+                at = count++;
+                if (at == cells.length) {
+                    cells = Arrays.copyOf(cells, at * 2);
+                    groups = Arrays.copyOf(groups, at * 2);
+                }
+                int words = Math.max(1, cell.count() + 63 >>> 6);
+                if (groups[at] == null || groups[at].length < words) {
+                    groups[at] = new long[words];
+                } else {
+                    Arrays.fill(groups[at], 0L);
+                }
+                cells[at] = cell;
+                index.put(cell.key(), at);
+            }
+            groups[at][group >>> 6] |= 1L << group;
+        }
+
+        /** {@link NavRegionGraphSearch.Restriction#restrict} for a unit at ({@code x}, {@code y}, {@code z}) of its level. */
+        private boolean restrict(Object unit, int x, int y, int z, int units, long[] into) {
+            int at = index.get(NavSection.key(x >> 1, y >> 1, z >> 1));
+            if (at == NONE) {
+                // under no cell the corridor goes through
+                return true;
+            }
+            NavRegionCell cell = cells[at];
+            int child = NavRegionCell.child(x, y, z);
+            if (cell.child(child) != unit) {
+                return false;
+            }
+            long[] in = groups[at];
+            for (int r = 0; r < units; r++) {
+                int group = cell.up(child, r);
+                if (group >= 0 && (in[group >>> 6] >>> group & 1L) != 0) {
+                    into[r >>> 6] |= 1L << r;
+                }
+            }
+            return true;
+        }
+
+        /** Lets go of the cells. */
+        void clear() {
+            if (count > 0) {
+                Arrays.fill(cells, 0, count, null);
+                index.clear();
+                count = 0;
+            }
         }
     }
 
@@ -649,9 +889,176 @@ public final class NavPathfinder {
         return region >>> 6 < bits.length && (bits[region >>> 6] >>> region & 1L) != 0;
     }
 
+    /**
+     * Where {@link #legAt the legs} end along the way of {@code way} regions the corridor search just found: at each region
+     * whose way in is {@link #LEG} blocks on from the last leg's, along the way's entries from {@code start} — the goal's
+     * own region never, the last leg being the goal's.
+     */
+    private void legs(int start, int way) {
+        legCount = 0;
+        double lastX = columnX(start) + 0.5;
+        double lastZ = columnZ(start) + 0.5;
+        double run = 0;
+        double length = 0;
+        for (int place = 1; place < way; place++) {
+            regionSearch.wayEntry(way - 1 - place, wayEntry);
+            length += Math.hypot(wayEntry[0] - lastX, wayEntry[2] - lastZ);
+            lastX = wayEntry[0];
+            lastZ = wayEntry[2];
+        }
+        if (length < LEGS_FROM) {
+            // a way the search goes through in its budget as it is: no legs, the shortest the corridor holds
+            return;
+        }
+        lastX = columnX(start) + 0.5;
+        lastZ = columnZ(start) + 0.5;
+        for (int place = 1; place < way - 1; place++) {
+            regionSearch.wayEntry(way - 1 - place, wayEntry);
+            run += Math.hypot(wayEntry[0] - lastX, wayEntry[2] - lastZ);
+            lastX = wayEntry[0];
+            lastZ = wayEntry[2];
+            if (run >= LEG) {
+                if (legCount == legAt.length) {
+                    legAt = Arrays.copyOf(legAt, legCount * 2);
+                    legX = Arrays.copyOf(legX, legCount * 2);
+                    legZ = Arrays.copyOf(legZ, legCount * 2);
+                }
+                legAt[legCount] = place;
+                legX[legCount] = wayEntry[0];
+                legZ[legCount] = wayEntry[2];
+                legCount++;
+                run = 0;
+            }
+        }
+    }
+
+    /** {@code section}'s regions' places along the way ({@link #corridorWay}); null for one read as another section. */
+    @Nullable
+    private int[] wayIn(NavSection section) {
+        int at = corridorIndex.get(section.key());
+        return at == NONE || corridorSection[at] != section ? null : corridorWay[at];
+    }
+
+    /** Where along the way {@code node}'s region is, from the body's at 0; −1 off it. */
+    private int wayPlace(int node) {
+        int[] way = wayOf[node >>> 12];
+        return way == null ? NONE : way[sectionOf(node).regions().region(node & 0xFFF)];
+    }
+
+    /**
+     * The search narrowed to a corridor with legs to go along ({@link #legAt}), at {@code current}: heading for the end
+     * of the leg past the farthest along the way it has come to, everything it has open weighed again for that.
+     */
+    private void beginLegs(int current) {
+        if (legCount == 0 || costLimit != Float.MAX_VALUE) {
+            // a way of one leg, the goal's; or a search held to a cost, which a way weighed toward the legs could go
+            // over where the cheapest does not
+            return;
+        }
+        System.arraycopy(targetX, 0, goalTargetX, 0, targetCount);
+        System.arraycopy(targetZ, 0, goalTargetZ, 0, targetCount);
+        goalTargetCount = targetCount;
+        legsOn = true;
+        droppedCount = 0;
+        int farthest = wayPlace(current);
+        for (int i = 0; i < heapSize; i++) {
+            int node = heapNode[i];
+            if ((node & VIRTUAL) == 0 && state[node >>> 12][node & 0xFFF] == OPEN) {
+                farthest = Math.max(farthest, wayPlace(node));
+            }
+        }
+        toLeg(firstLegPast(farthest));
+        int count = heapSize;
+        if (reweighed.length < count) {
+            reweighed = new int[Math.max(count, reweighed.length * 2)];
+        }
+        System.arraycopy(heapNode, 0, reweighed, 0, count);
+        heapSize = 0;
+        for (int i = 0; i < count; i++) {
+            int node = reweighed[i];
+            int slot = node >>> 12;
+            int index = node & 0xFFF;
+            if ((node & VIRTUAL) == 0 && state[slot][index] == OPEN && inCorridor(slot, index)) {
+                push(node, g[slot][index] + estimate(node) * TIE_BREAK);
+            }
+        }
+    }
+
+    /** At {@code node}, popped: past the end of the leg being searched for ⇒ on from here to the next. */
+    private void onAlongLegs(int node) {
+        int place = wayPlace(node);
+        if (leg >= legCount || place < legAt[leg]) {
+            return;
+        }
+        // what else was open is let go of — opened again as the way on from here comes to it, or all taken up again
+        // where that way comes to a dead end
+        for (int i = 0; i < heapSize; i++) {
+            int open = heapNode[i];
+            if ((open & VIRTUAL) == 0 && state[open >>> 12][open & 0xFFF] == OPEN) {
+                state[open >>> 12][open & 0xFFF] = DROPPED;
+                if (droppedCount == dropped.length) {
+                    dropped = Arrays.copyOf(dropped, droppedCount * 2);
+                }
+                dropped[droppedCount++] = open;
+            }
+        }
+        heapSize = 0;
+        toLeg(firstLegPast(place));
+    }
+
+    /**
+     * <b>The legs come to a dead end</b> — nothing open, every way on from where a leg ended gone through within the
+     * corridor (review G4c-3 M1: a step the regions take that the body cannot, its way round let go of a leg before):
+     * the legs given up, and everything let go of and not opened since taken up again as it was, for the goal itself.
+     * The corridor is then searched as a whole, as it is without legs. False when there is nothing to take up.
+     */
+    private boolean takeUpDropped() {
+        legsOn = false;
+        toLeg(legCount);
+        for (int i = 0; i < droppedCount; i++) {
+            int node = dropped[i];
+            int slot = node >>> 12;
+            int index = node & 0xFFF;
+            if (state[slot][index] == DROPPED) {
+                state[slot][index] = OPEN;
+                if (inCorridor(slot, index)) {
+                    push(node, g[slot][index] + estimate(node) * TIE_BREAK);
+                }
+            }
+        }
+        droppedCount = 0;
+        return heapSize > 0;
+    }
+
+    /** The first leg ending past {@code place} along the way; {@link #legCount} — the goal's — when none does. */
+    private int firstLegPast(int place) {
+        int i = 0;
+        while (i < legCount && legAt[i] <= place) {
+            i++;
+        }
+        return i;
+    }
+
+    /** Heads for the end of leg {@code i}: where the way comes into its region; the goal itself for the last. */
+    private void toLeg(int i) {
+        leg = i;
+        if (i < legCount) {
+            targetX[0] = legX[i];
+            targetZ[0] = legZ[i];
+            targetCount = 1;
+        } else {
+            System.arraycopy(goalTargetX, 0, targetX, 0, goalTargetCount);
+            System.arraycopy(goalTargetZ, 0, targetZ, 0, goalTargetCount);
+            targetCount = goalTargetCount;
+        }
+    }
+
     /** Lets go of the corridor and the sections it names. */
     private void dropCorridor() {
         corridorOn = false;
+        legsOn = false;
+        legCount = 0;
+        droppedCount = 0;
         if (corridorCount > 0) {
             Arrays.fill(corridorSection, 0, corridorCount, null);
             corridorIndex.clear();
@@ -975,14 +1382,29 @@ public final class NavPathfinder {
      * One search; {@code spent}: what a first one in built ground spent of the budget this one shares with it. One that
      * narrowed itself to a corridor and went through all of it short of the goal is had again without one (doc 50 §5.12
      * G4c-2): the region graph lets through more than the search walks, and a step on its way may be one the body
-     * cannot take. Rare; twice the work then.
+     * cannot take. Rare; twice the work then. One whose corridor was found under a coarser level's is had in a corridor
+     * through the sections' own regions first — the coarse level's groups priced as plain ground, its way may not be
+     * theirs — and only then without one: three times the work at most.
      */
     private Result search(NavSectionSource source, NavPathQuery query, boolean build, boolean onThroughUnbuilt,
                           int spent) {
         corridorEmptied = false;
+        corridorUnder = false;
         Result result = searchOnce(source, query, build, onThroughUnbuilt, spent);
         if (!corridorEmptied) {
             return result;
+        }
+        if (corridorUnder) {
+            corridorEmptied = false;
+            corridorFlat = true;
+            try {
+                result = searchOnce(source, query, build, onThroughUnbuilt, spent);
+            } finally {
+                corridorFlat = false;
+            }
+            if (!corridorEmptied) {
+                return result;
+            }
         }
         corridorEmptied = false;
         corridorRefused = true;
@@ -1055,6 +1477,9 @@ public final class NavPathfinder {
             boolean emptied = false;
             while (true) {
                 if (heapSize == 0) {
+                    if (legsOn && takeUpDropped()) {
+                        continue;
+                    }
                     emptied = true;
                     break;
                 }
@@ -1128,9 +1553,13 @@ public final class NavPathfinder {
                         break;
                     }
                 }
-                if (narrow && expanded == PROVE_AFTER && !provenUnreachable) {
-                    // what is open already stays open, what is closed closed: from here on, nothing outside it
-                    corridor(start, goal, accept);
+                if (narrow && expanded == PROVE_AFTER && !provenUnreachable && corridor(start, goal, accept)) {
+                    // what is open already stays open, what is closed closed: from here on, nothing outside it, and
+                    // along it a leg at a time
+                    beginLegs(node);
+                }
+                if (legsOn) {
+                    onAlongLegs(node);
                 }
                 expand(node);
             }
@@ -1479,7 +1908,8 @@ public final class NavPathfinder {
                 byte[] states = state[slot];
                 int cells = sectionOf[slot].size();
                 for (int i = 0; i < cells && n < count; i++) {
-                    if (states[i] != wanted) {
+                    // one let go of where a leg ended is open, as far as anyone looking is concerned
+                    if (states[i] != wanted && (wanted != OPEN || states[i] != DROPPED)) {
                         continue;
                     }
                     int node = slot << 12 | i;
@@ -1549,9 +1979,11 @@ public final class NavPathfinder {
             arrived = Arrays.copyOf(arrived, grown);
             state = Arrays.copyOf(state, grown);
             corridorBits = Arrays.copyOf(corridorBits, grown);
+            wayOf = Arrays.copyOf(wayOf, grown);
         }
         sectionOf[slot] = section;
         corridorBits[slot] = corridorOn ? regionsInCorridor(section) : null;
+        wayOf[slot] = corridorOn ? wayIn(section) : null;
         int cells = section.size();
         if (state[slot] == null || state[slot].length < cells) {
             int size = Math.max(cells, 64);
@@ -1735,6 +2167,7 @@ public final class NavPathfinder {
     private void open(int node, int standing, float cost, int from, byte kind, int landed, int situations) {
         int slot = node >>> 12;
         int index = node & 0xFFF;
+        // ⚠️ one let go of where a leg ended was opened before (review G4c-3 L3)
         if (state[slot][index] == UNSEEN) {
             opened++;
         }
@@ -1843,7 +2276,7 @@ public final class NavPathfinder {
             return 0f;
         }
         return (float) (toTargets(columnX(node) + agent.footprint() / 2.0, columnZ(node) + agent.footprint() / 2.0)
-                * estimatePerBlock);
+                * estimatePerBlock) * (legsOn ? LEG_WEIGHT : 1f);
     }
 
     /** The least octile distance across from (x, z) to where a search may stop — what {@link #estimate} prices. */

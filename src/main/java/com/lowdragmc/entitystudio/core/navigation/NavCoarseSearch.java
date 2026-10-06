@@ -218,9 +218,9 @@ public final class NavCoarseSearch extends NavRegionGraphSearch<NavRegionCell> {
 
     @Override
     void portalOf(NavRegionCell cell, int group, int portal, double[] into) {
-        // a coarse level's edges keep no portal: the middle of the group they leave
-        into[0] = (cell.minX(group) + cell.maxX(group) + 1) * 0.5;
-        into[1] = (cell.minFloor(group) + cell.maxFloor(group)) / 32.0;
-        into[2] = (cell.minZ(group) + cell.maxZ(group) + 1) * 0.5;
+        int shift = cell.level() + 3;
+        into[0] = ((long) cell.x() << shift) + NavRegionLinks.portalX(portal) + 0.5;
+        into[1] = ((long) cell.y() << shift) + NavRegionLinks.portalFloor(portal) / 16.0;
+        into[2] = ((long) cell.z() << shift) + NavRegionLinks.portalZ(portal) + 0.5;
     }
 }

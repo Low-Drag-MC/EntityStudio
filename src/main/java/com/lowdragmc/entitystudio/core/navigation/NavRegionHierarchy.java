@@ -313,6 +313,7 @@ public final class NavRegionHierarchy {
             return kept;
         }
         NavRegionLinks.Builder builder = scratch.builders[cell.level()];
+        int childBlocks = 16 << (cell.level() - 2);
         NavRegionLinks out = null;
         for (int pass = 0; pass < 2; pass++) {
             builder.clear();
@@ -339,10 +340,13 @@ public final class NavRegionHierarchy {
                         int here = cell.up(i, g);
                         for (int e = below.start(g), end = below.end(g); e < end; e++) {
                             int there = neighbour.up(j, below.other(e));
+                            // where the steps leave: this cell's child going out, the neighbour's coming in
                             if (pass == 0) {
-                                builder.add(here, there, below.need(e), below.all(e), below.any(e));
+                                builder.add(here, there, below.need(e), below.all(e), below.any(e),
+                                        NavRegionLinks.carriedUp(below.portal(e), i, childBlocks));
                             } else {
-                                builder.add(there, here, below.need(e), below.all(e), below.any(e));
+                                builder.add(there, here, below.need(e), below.all(e), below.any(e),
+                                        NavRegionLinks.carriedUp(below.portal(e), j, childBlocks));
                             }
                         }
                     }
@@ -541,6 +545,7 @@ public final class NavRegionHierarchy {
             int[] reach = reach(level, x, y, z, count, minX, maxX, minZ, maxZ, minFloor, maxFloor);
             // the edges between the groups: the children's own and those between children, carried up
             NavRegionLinks.Builder builder = builders[level];
+            int childBlocks = 16 << (level - 2);
             NavRegionLinks out = null;
             NavRegionLinks in = null;
             for (int pass = 0; pass < 2; pass++) {
@@ -557,7 +562,8 @@ public final class NavRegionHierarchy {
                         for (int e = own.start(g), end = own.end(g); e < end; e++) {
                             int to = up[i][own.other(e)];
                             if (from != to) {
-                                builder.add(from, to, own.need(e), own.all(e), own.any(e));
+                                builder.add(from, to, own.need(e), own.all(e), own.any(e),
+                                        NavRegionLinks.carriedUp(own.portal(e), i, childBlocks));
                             }
                         }
                     }
@@ -572,7 +578,8 @@ public final class NavRegionHierarchy {
                             for (int e = links.out.start(g), end = links.out.end(g); e < end; e++) {
                                 int to = up[j][links.out.other(e)];
                                 if (from != to) {
-                                    builder.add(from, to, links.out.need(e), links.out.all(e), links.out.any(e));
+                                    builder.add(from, to, links.out.need(e), links.out.all(e), links.out.any(e),
+                                            NavRegionLinks.carriedUp(links.out.portal(e), i, childBlocks));
                                 }
                             }
                         }
