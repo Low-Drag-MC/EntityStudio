@@ -190,6 +190,14 @@ apply from: rootProject.file('gradle/ldlib2-uitest-par.gradle')
 // every process (EsMpFixtures) instead of leaning on this machine's library — see that class.
 apply from: rootProject.file('gradle/ldlib2-mptest.gradle')
 
+// A heap ceiling for every test process — the parallel shards and the multiplayer server and clients. Without one a
+// JVM takes a quarter of the machine's memory as its ceiling (15 GB here), and a client running scenario after scenario
+// keeps growing towards it: two shards were holding 5 GB each, so four did not fit beside an editor or two and were
+// killed for memory. -PldTestXmx overrides it.
+runs.matching { it.name.startsWith('uiTestShard') || it.name.startsWith('mp') }.configureEach {
+    jvmArgument "-Xmx${(project.findProperty('ldTestXmx') ?: '3G')}"
+}
+
 // Translations: langReport / langExport / langImport / langStamp, and the script members' English merged into the
 // en_us.json the jar carries. See the file.
 apply from: rootProject.file('gradle/lang.gradle')
