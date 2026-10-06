@@ -36,7 +36,8 @@ import org.jetbrains.annotations.Nullable;
  * {@code PlayMontageAndWaitForEvent} is sample content), and so the name on every delegate, empty on the others; whose
  * montage player it plays on; whether it stops the others in its group; the prediction key; and how its root motion mixes
  * with the movement mode's. ⚠️ Not Unreal's {@code AnimRootMotionTranslationScale}: the root motion is a Mover layered
- * move here, which has no scale to set.
+ * move here, which has no scale to set. Nor its {@code SetWaitingOnAvatar} ({@code :186}), which cancels an ability whose
+ * avatar is gone: a run here ends with its body (doc 33 §37.2).
  */
 @ScriptClass(category = "es_ability_task")
 public final class PlayMontageAndWaitTask implements AbilityTask {

@@ -1148,6 +1148,43 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return false;
     }
 
+    /** Whether it holds a task that ticks — see {@link #tickTasks}. */
+    boolean hasTickingTasks() {
+        for (ScriptTask running : tasks) {
+            if (running.isTickingTask()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Ticks the tasks it holds that tick — Unreal's tasks component ticking its ticking tasks
+     * ({@code GameplayTasksComponent.cpp:258-307}), from the ability system's tick. Over a copy, as Unreal's: a task
+     * this run's ticks start is ticked from the next one, and one another's tick ended is not ticked. ⚠️ The copy is
+     * this run's, taken as its turn comes, where Unreal's is the whole component's: one another run's tick starts here
+     * before this run's turn is ticked in the same tick — when this run already held a ticking task as the ability
+     * system gathered its runs. ⚠️ One that throws is said once and ended, as a task whose wait broke: it would throw
+     * again every tick.
+     */
+    void tickTasks(float deltaSeconds) {
+        if (tasks.isEmpty() || !isRunnable()) {
+            return;
+        }
+        for (ScriptTask task : List.copyOf(tasks)) {
+            if (!hasTask(task) || !task.isTickingTask()) {
+                continue;
+            }
+            try {
+                task.tickTask(deltaSeconds);
+            } catch (RuntimeException | LinkageError e) {
+                WarnOnce.warn("ability-task-tick-threw-" + system.threwAt(spec.def().id(), e), e,
+                        "a task of the ability '{}' threw as it ticked; it has ended", spec.def().id());
+                endTask(task);
+            }
+        }
+    }
+
     /**
      * Runs this <b>ability's</b> custom script events — not the character's. An ability that factors a
      * chain out into a named event keeps it to itself, which is the other half of "its variables are

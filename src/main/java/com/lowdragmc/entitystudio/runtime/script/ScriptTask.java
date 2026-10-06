@@ -43,4 +43,20 @@ public interface ScriptTask {
     /** Cancelled from outside, by name — Unreal's {@code ExternalCancel}, before its host ends it: by default nothing. */
     default void externalCancel() {
     }
+
+    /**
+     * Whether its host ticks it — Unreal's {@code bTickingTask} ({@code GameplayTask.h:343-344}): asked each tick of a
+     * task the host still holds.
+     */
+    default boolean isTickingTask() {
+        return false;
+    }
+
+    /**
+     * One tick of a ticking task — Unreal's {@code TickTask} ({@code GameplayTask.h:170-171}): from its host's tick, as
+     * Unreal's tasks component ticks its ticking tasks ({@code GameplayTasksComponent.cpp:258-307}), on whichever side
+     * the task runs — never from {@link #activate}.
+     */
+    default void tickTask(float deltaSeconds) {
+    }
 }

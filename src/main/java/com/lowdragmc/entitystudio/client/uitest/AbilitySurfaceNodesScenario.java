@@ -6,6 +6,14 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.script.ScriptGraphView;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.RepeatTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeRatioThresholdTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeThresholdTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagCountChangedTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagQueryTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitMovementModeChangeTask;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitVelocityChangeTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
@@ -65,6 +73,18 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
      * Controlled carries the same title, in its own folder.
      */
     private static final String ABILITY_FOLDER = "es_ability_graph";
+    /** The menu folder the ability tasks are in. */
+    private static final String TASK_FOLDER = "es_ability_task";
+    /** The tasks doc 33 §37.1 adds (37a1). */
+    private static final List<String> TASKS = List.of(
+            ScriptMembers.ref(WaitDelayTask.class, "waitDelay"),
+            ScriptMembers.ref(RepeatTask.class, "repeatAction"),
+            ScriptMembers.ref(WaitAttributeChangeThresholdTask.class, "waitForAttributeChangeThreshold"),
+            ScriptMembers.ref(WaitAttributeChangeRatioThresholdTask.class, "waitForAttributeChangeRatioThreshold"),
+            ScriptMembers.ref(WaitGameplayTagCountChangedTask.class, "waitGameplayTagCountChange"),
+            ScriptMembers.ref(WaitGameplayTagQueryTask.class, "waitGameplayTagQuery"),
+            ScriptMembers.ref(WaitVelocityChangeTask.class, "createWaitVelocityChange"),
+            ScriptMembers.ref(WaitMovementModeChangeTask.class, "createWaitMovementModeChange"));
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -84,16 +104,18 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
                         && node(ctx, EsAbilityGraphNodes.HasAuthority.class) != null && call(ctx, ASSIGN) != null
                         && call(ctx, END) != null && call(ctx, IS_ACTIVE) != null);
         EsUiTest.collapseScene(s, AbilitySurfaceNodesScenario::view);
-        // into the visible canvas, clear of the panels in its corners — see ScriptEventParamsScenario. ⚠️ The settle is the
-        // wait after the step that follows it: half a second for the moved nodes to lay out
+        // into the visible canvas, clear of the panels in its corners — see ScriptEventParamsScenario. ⚠️ The ability editor's
+        // canvas is narrow, the Details panel beside it: a right column at 860 lay under that panel, and the spec was
+        // dropped on nothing. ⚠️ The settle is the wait after the step that follows it: half a second for the moved nodes
+        // to lay out
         s.settleMs(500).step("bring the nodes into the visible canvas", ctx -> {
             GraphView view = canvas(ctx);
-            place(view, node(ctx, EsAbilityGraphNodes.EditSpecValues.class), 380f, 100f);
-            place(view, call(ctx, ASSIGN), 860f, 100f);
-            place(view, node(ctx, EsAbilityGraphNodes.HasAuthority.class), 380f, 380f);
-            place(view, call(ctx, END), 860f, 380f);
-            place(view, node(ctx, EsAbilityGraphNodes.OnActivateFromEvent.class), 380f, 600f);
-            place(view, call(ctx, IS_ACTIVE), 860f, 600f);
+            place(view, node(ctx, EsAbilityGraphNodes.EditSpecValues.class), 200f, 60f);
+            place(view, call(ctx, ASSIGN), 420f, 60f);
+            place(view, node(ctx, EsAbilityGraphNodes.HasAuthority.class), 200f, 220f);
+            place(view, call(ctx, END), 420f, 220f);
+            place(view, node(ctx, EsAbilityGraphNodes.OnActivateFromEvent.class), 200f, 380f);
+            place(view, call(ctx, IS_ACTIVE), 420f, 380f);
             view.clearAllSelected();
         });
 
@@ -106,6 +128,10 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
                 MemberDocs.title(ScriptMembers.function(ACTOR_INFO)).getString()));
         s.check("and its Get Current Source Object (doc 33 §36.1)", ctx -> inMenu(ctx,
                 MemberDocs.title(ScriptMembers.function(SOURCE_OBJECT)).getString()));
+        for (String task : TASKS) {
+            s.check("and the task " + task + " (doc 33 §37.1)", ctx -> inMenu(ctx, TASK_FOLDER,
+                    MemberDocs.title(ScriptMembers.function(task)).getString()));
+        }
         s.check("⭐ Activate Ability From Event draws the event it was started with", ctx ->
                 portElement(ctx, node(ctx, EsAbilityGraphNodes.OnActivateFromEvent.class), "eventData", true) != null);
         s.check("⭐ Edit Spec Values draws the spec", ctx ->
@@ -192,6 +218,10 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
 
     /** Whether the menu has an entry of this title in the ability's own folder. */
     private static boolean inMenu(TestContext ctx, String title) {
+        return inMenu(ctx, ABILITY_FOLDER, title);
+    }
+
+    private static boolean inMenu(TestContext ctx, String folderPath, String title) {
         if (!(canvas(ctx) instanceof ScriptGraphView menu) || menu.itemLibrary.nodeTree.getRoot() == null) {
             ctx.log("the ability's canvas is not the script canvas");
             return false;
@@ -200,11 +230,11 @@ public class AbilitySurfaceNodesScenario implements UIScenario {
         for (ITreeNode<ItemLibraryItem, Void> entry : root.flatten()) {
             ITreeNode<ItemLibraryItem, Void> folder = entry.getParent();
             if (entry.getKey() != null && title.equals(entry.getKey().getDisplayName().getString()) && folder != null
-                    && folder.getKey() != null && ABILITY_FOLDER.equals(folder.getKey().getPath())) {
+                    && folder.getKey() != null && folderPath.equals(folder.getKey().getPath())) {
                 return true;
             }
         }
-        ctx.log("no '" + title + "' in the ability's folder of the menu");
+        ctx.log("no '" + title + "' in the menu's folder " + folderPath);
         return false;
     }
 

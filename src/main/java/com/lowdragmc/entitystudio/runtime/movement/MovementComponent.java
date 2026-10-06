@@ -4681,10 +4681,22 @@ public abstract class MovementComponent extends ESComponent
 
     private final List<MovementModeChangedListener> modeChangedListeners = new ArrayList<>(1);
 
+    /**
+     * ⚠️ Over a copy, each still bound when its turn comes, as Unreal's native multicast delegate: a listener that lets
+     * go of itself as it hears — a task that waited for this change — used to make the one after it miss the change.
+     * One added as it is told hears the next change, not this one, as Unreal's copied invocation list has it. (Mover's
+     * delegate is a dynamic one, which still calls an entry another took off mid-broadcast, {@code ScriptDelegates.h:1436-1448};
+     * this skips it.)
+     */
     private void movementModeChanged(String previous, String next) {
         onMovementModeChanged(previous, next);
-        for (int i = 0; i < modeChangedListeners.size(); i++) {
-            modeChangedListeners.get(i).onMovementModeChanged(this, previous, next);
+        if (modeChangedListeners.isEmpty()) {
+            return;
+        }
+        for (MovementModeChangedListener listener : List.copyOf(modeChangedListeners)) {
+            if (modeChangedListeners.contains(listener)) {
+                listener.onMovementModeChanged(this, previous, next);
+            }
         }
     }
 

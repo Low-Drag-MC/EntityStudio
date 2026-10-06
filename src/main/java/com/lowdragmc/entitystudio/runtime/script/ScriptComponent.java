@@ -578,6 +578,32 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (active != null && !tick.isEmpty()) {
             active.execute(context(deltaSeconds, null), tick);
         }
+        tickTasks(deltaSeconds);
+    }
+
+    /**
+     * Ticks the tasks its graph holds that tick ({@link ScriptTask#tickTask}) — over a copy, as Unreal's tasks component:
+     * one started by another's tick is ticked from the next, one another's tick ended is not. ⚠️ One that throws is said
+     * once for this side, the script and where it threw, and ended: it would throw again every tick.
+     */
+    private void tickTasks(float deltaSeconds) {
+        if (tasks.isEmpty()) {
+            return;
+        }
+        for (ScriptTask task : List.copyOf(tasks)) {
+            if (!hasTask(task) || !task.isTickingTask()) {
+                continue;
+            }
+            try {
+                task.tickTask(deltaSeconds);
+            } catch (RuntimeException | LinkageError e) {
+                StackTraceElement[] at = e.getStackTrace();
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-task-tick-threw-" + side() + "-"
+                                + resolvedScript + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0]), e,
+                        "a task of the script '{}' threw as it ticked; it has ended", resolvedScript);
+                endTask(task);
+            }
+        }
     }
 
     /**

@@ -4422,6 +4422,30 @@ public class AbilitySystemComponent extends ESComponent
         return instance != null && defaultInstances.get(instance.spec().handle()) == instance;
     }
 
+    /**
+     * The runs' ticking tasks, ticked — Unreal's ability system ticking as the tasks component it is
+     * ({@code AbilitySystemComponent_Abilities.cpp:139-159} → {@code GameplayTasksComponent.cpp:258-307}), on both sides.
+     * The runs holding one are gathered first: a tick may end a run or start another.
+     */
+    private void tickTasks(float deltaSeconds) {
+        List<AbilityActivation> ticking = null;
+        for (List<AbilityActivation> running : activations.values()) {
+            for (AbilityActivation run : running) {
+                if (run.hasTickingTasks()) {
+                    if (ticking == null) {
+                        ticking = new ArrayList<>(1);
+                    }
+                    ticking.add(run);
+                }
+            }
+        }
+        if (ticking != null) {
+            for (AbilityActivation run : ticking) {
+                run.tickTasks(deltaSeconds);
+            }
+        }
+    }
+
     /** Every run on this body still going — over a copy, since ending one may start or end others. */
     private List<AbilityActivation> allRunning() {
         List<AbilityActivation> all = new ArrayList<>();
@@ -5583,6 +5607,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             wasOwnerCopy = owner;
         }
+        tickTasks(deltaSeconds);
         // ⚠️ Retried here because there is no event for "the body is in a world now". A component
         // built before its entity exists — which is every prefab assembled in code — has nothing to
         // bridge to at onLoaded, and the symptom of giving up there is an attribute takeover that
