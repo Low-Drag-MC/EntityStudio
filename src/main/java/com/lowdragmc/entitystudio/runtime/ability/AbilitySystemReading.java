@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -36,8 +37,10 @@ import java.util.List;
  * is worth, the abilities granted with their input, cooldown and the tasks each run is waiting on, the tags held and
  * the tags nothing may start with — and the server's ability cheats.
  *
- * <p>⚠️ What Unreal adds and this does not: an effect's prediction ("Predicted and Waiting"). A reading is the
- * server's, where nothing is predicted.
+ * <p>⚠️ What Unreal adds and this does not: an effect's prediction ("Predicted and Waiting") — a reading is the
+ * server's, where nothing is predicted; the messages finished tasks left ({@code [FinishedTasks]},
+ * {@code AbilitySystemComponent.cpp:3048-3088}); and who applied each stack of an Aggregate By Source effect
+ * ({@code :2883-2886}). The cheats are ours: Unreal's display has no line for them.
  */
 public final class AbilitySystemReading implements ComponentReading<AbilitySystemComponent, AbilityDebugSnapshot> {
 
@@ -147,15 +150,29 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             // ⚠️ The reason, not a boolean: "on cooldown" and "blocked by another ability" look the
             // same from outside and are the two answers somebody is actually after.
             String why = system.whyNotActivate(spec.handle());
-            AbilitySystemComponent.EffectTime cooldown = system.cooldownTimeRemaining(spec.handle());
+            AbilitySystemComponent.EffectTime cooldown = cooldownOf(system, spec.handle());
             // an input of none is never blocked, as Unreal's index check says (AbilitySystemComponent.cpp:3009)
             boolean inputBlocked = spec.inputId() >= 0 && system.isAbilityInputBlocked(spec.inputId());
             read.add(new AbilityDebugSnapshot.Ability(spec.def().id(), spec.level(), spec.activeCount(),
                     why == null ? "" : why, spec.inputId(), spec.isInputPressed(), inputBlocked,
-                    Math.max(0f, cooldown.remaining()), cooldown.duration(), spec.gameplayEffectHandle(),
+                    cooldown.remaining(), cooldown.duration(), spec.gameplayEffectHandle(),
                     runs(system, spec.handle())));
         }
         return read;
+    }
+
+    /**
+     * Its cooldown's time left, or none when asking threw. ⚠️ Asking runs the ability's own cooldown tags — a mod's Java
+     * ability's code — and a throw here would take the whole reading with it, the attributes and effects of the body
+     * included, in just the case somebody opened the debugger for. What it asks is said once by the gate
+     * ({@code whyNotActivate}), which asks the same.
+     */
+    private static AbilitySystemComponent.EffectTime cooldownOf(AbilitySystemComponent system, int handle) {
+        try {
+            return system.cooldownTimeRemaining(handle);
+        } catch (RuntimeException | LinkageError thrown) {
+            return AbilitySystemComponent.EffectTime.NONE;
+        }
     }
 
     /** Each run of the ability going, and the tasks each is waiting on, as each describes itself. */
@@ -175,15 +192,19 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     }
 
     /**
-     * What a task says of itself. ⚠️ A mod's task that throws, or is missing a class, says that instead: the reading is
-     * taken on the server's tick, and a debugger that could take the server down with it would be worse than none.
+     * What a task says of itself, cut at {@link AbilityDebugSnapshot#TASK_TEXT_CAP}. ⚠️ A mod's task that throws, is
+     * missing a class or says nothing says that instead: the reading is taken on the server's tick, and one task's
+     * text — a throw, a null, or a string too long for the wire — would otherwise lose the whole reading.
      */
     private static String describe(ScriptTask task) {
+        String said;
         try {
-            return task.debugString();
+            said = task.debugString();
         } catch (RuntimeException | LinkageError thrown) {
-            return task.getClass().getSimpleName() + " (could not describe itself: " + thrown + ")";
+            said = task.getClass().getSimpleName() + " (could not describe itself: " + thrown + ")";
         }
+        return DebugText.capped(said == null ? task.getClass().getSimpleName() + " (says nothing)" : said,
+                AbilityDebugSnapshot.TASK_TEXT_CAP);
     }
 
     /** What may not start, from both — what abilities running block, then what effects do. */

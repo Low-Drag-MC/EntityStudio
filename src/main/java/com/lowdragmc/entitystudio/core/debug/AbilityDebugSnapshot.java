@@ -56,10 +56,14 @@ public record AbilityDebugSnapshot(Cheats cheats,
                                    List<Tag> tags,
                                    List<BlockedTag> blockedAbilityTags) {
 
+    /** The longest a task's own description may be — a mod's task could say anything, and the wire takes 32767. */
+    public static final int TASK_TEXT_CAP = 200;
+
     /**
-     * The ability cheats on the server — Unreal's {@code AbilitySystem.Ability.IgnoreCooldowns},
-     * {@code IgnoreCosts} and {@code GlobalAbilityScale}. Server-wide, not this body's; on the reading because "why did
-     * that cost nothing" is asked looking at a body.
+     * The ability cheats on the server — Unreal's {@code AbilitySystem.IgnoreCooldowns}, {@code AbilitySystem.IgnoreCosts}
+     * and {@code AbilitySystem.GlobalAbilityScale} ({@code AbilitySystemGlobals.cpp:39-42}). Server-wide, not this
+     * body's; on the reading because "why did that cost nothing" is asked looking at a body — Unreal's display has no
+     * line for them, so this one is ours.
      */
     public record Cheats(boolean ignoreCooldowns, boolean ignoreCosts, float globalAbilityScale) {
 
@@ -225,10 +229,10 @@ public record AbilityDebugSnapshot(Cheats cheats,
      * @param inputId           the input it is bound to; -1 for none
      * @param inputPressed      whether that input is held — Unreal's {@code InputPressed}
      * @param inputBlocked      whether that input is blocked — Unreal's {@code InputBlocked}
-     * @param cooldownRemaining seconds left on its cooldown; 0 for none
+     * @param cooldownRemaining seconds left on its cooldown; 0 for none, negative for one that never runs out
      * @param cooldownDuration  how long that cooldown is
-     * @param grantingEffect    the handle of the effect that granted it, 0 for none — Unreal's Gameplay Debugger's
-     *                          {@code Granting Effect}
+     * @param grantingEffect    the handle of the effect that granted it, 0 for none — the {@code Granting Effect} of
+     *                          Unreal's Visual Logger snapshot ({@code AbilitySystemComponent.cpp:2041-2051})
      * @param runs              each run going
      */
     public record Ability(String id, int level, int activeCount, String blockedBy, int inputId, boolean inputPressed,

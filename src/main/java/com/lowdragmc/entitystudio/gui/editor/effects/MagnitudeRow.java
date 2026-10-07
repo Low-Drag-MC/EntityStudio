@@ -34,8 +34,8 @@ import java.util.function.Supplier;
 /**
  * <b>One {@link EffectMagnitude} while an author is editing it</b> — Unreal's {@code FGameplayEffectModifierMagnitude},
  * whatever it is the magnitude of: a modifier's number, an effect's duration, a scoped modifier's number. And, drawn as
- * the scalable float alone that Unreal makes them ({@link #scalableConfigurator}), an effect's period and a granted
- * ability's level.
+ * the scalable float alone that Unreal makes them ({@link #scalableConfigurator}), an effect's period, a granted
+ * ability's level, a chance to apply and an attribute's base by level.
  *
  * <h2>⚠️⚠️⚠️ Why this is one class and holds all of it</h2>
  *
@@ -301,8 +301,9 @@ public final class MagnitudeRow {
 
     /**
      * A scalable float alone — the number and its level curve, with no form to choose: Unreal's {@code FScalableFloat},
-     * which is all an effect's period ({@code GameplayEffect.h:2267-2268}) and a grant's level
-     * ({@code AbilitiesGameplayEffectComponent.h:23}) are.
+     * which is all an effect's period ({@code GameplayEffect.h:2267-2268}), a grant's level
+     * ({@code AbilitiesGameplayEffectComponent.h:23}) and a chance to apply ({@code ChanceToApplyGameplayEffectComponent.h:34})
+     * are — and, here, an attribute's base by level.
      *
      * <p>⚠️ A form a Java author gave it is kept, and said so: the number and curve drawn are a scalable float's, which
      * that form does not read, so a row above names the form it has — and typing into either makes it a scalable float,

@@ -242,12 +242,6 @@ public final class ActiveEffect {
         this.startTick = tick;
     }
 
-    /** Lengthens the running clock without starting it over. */
-    public void extendDuration(float seconds) {
-        this.durationSeconds += seconds;
-        this.remainingSeconds += seconds;
-    }
-
     public float periodSeconds() {
         return periodSeconds;
     }

@@ -455,10 +455,16 @@ public final class EffectSpec {
     /** What {@link #setDuration} locked the duration at; NaN while the effect's own magnitude decides. */
     private float duration = Float.NaN;
 
+    /** Whether {@link #setDuration} locked the duration — Unreal's {@code bDurationLocked}. */
+    public boolean hasLockedDuration() {
+        return !Float.isNaN(duration);
+    }
+
     /**
      * The longest this application may last, seconds — {@link EffectDef#maxDurationMagnitude} worked out as the duration
-     * is; zero or less for no limit. ⚠️ Applies to a duration {@link #setDuration} locked too, as Unreal's clamp comes
-     * after the duration whatever set it ({@code GameplayEffect.cpp:4450-4472}).
+     * is; zero or less for no limit. ⚠️ Never cuts a duration {@link #setDuration} locked below itself, as Unreal's clamp
+     * cannot ({@code ActiveEffects.heldToMax}). ⚠️ A Set By Caller one nobody set is 0 here — no limit — where Unreal
+     * works it out as 1, a one-second cap ({@code GameplayEffect.cpp:1881-1884}); a duration nobody set is 0 here too.
      */
     public float maxDurationSeconds(@Nullable AttributeContainer target) {
         return def.maxDurationMagnitude().compute(level, sourceSnapshot, target, setByCaller);

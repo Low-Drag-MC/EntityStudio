@@ -138,7 +138,10 @@ class BuiltInDebuggersTest {
                         ModOp.ADD_BASE, 4f)))),
                 List.of(new AbilityDebugSnapshot.Ability("estest:swing", 2, 2, "", 3, true, false, 0f, 0f, 7,
                                 List.of(new AbilityDebugSnapshot.Run("AUTHORITY",
-                                        List.of("WaitDelay. Time: 2.00. TimeLeft: 1.50")))),
+                                        List.of("WaitDelay. Time: 2.00. TimeLeft: 1.50")),
+                                        new AbilityDebugSnapshot.Run("NON_AUTHORITY", List.of()))),
+                        new AbilityDebugSnapshot.Ability("estest:sleep", 1, 0, "on cooldown", -1, false, false, -1f,
+                                -1f, 0, List.of()),
                         new AbilityDebugSnapshot.Ability("estest:dash", 1, 0, "on cooldown", 4, false, false, 1.5f, 3f,
                                 0, List.of()),
                         new AbilityDebugSnapshot.Ability("estest:block", 1, 0, "", 5, false, true, 0f, 0f, 0,
@@ -149,7 +152,9 @@ class BuiltInDebuggersTest {
         AbilitySystemDebugger.lines(snapshot, lines);
         String text = text(lines);
         assertTrue(text.contains("Cheats on the server:  cooldowns ignored  ability scale ×0.50"), text);
-        assertTrue(text.contains("estest:frenzy  5s left  level 3"), text);
+        assertTrue(text.contains("estest:frenzy  5s left of 8s  level 3"), text);
+        assertTrue(text.contains("run  non authority"), text);
+        assertTrue(text.contains("estest:sleep  — on cooldown  cooldown forever"), text);
         assertTrue(text.contains("grants state.frenzied"), text);
         assertTrue(text.contains("es:attack_power  add_base 4"), text);
         assertTrue(text.contains("estest:swing  level 2  ▶ running ×2  [input 3, held]  ← estest:frenzy"), text);

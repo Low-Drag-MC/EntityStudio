@@ -792,14 +792,12 @@ public final class ActiveEffects {
         boolean clockMoved = def.duration() == EffectDuration.HAS_DURATION;
         switch (def.stackDuration()) {
             case REFRESH_ON_SUCCESSFUL_APPLICATION -> effect.restartDuration(lastingOf(spec), clock.getAsLong());
-            case EXTEND_DURATION -> {
-                // what is left and what the stack brings, no longer than the new application's Max Duration (Unreal's
-                // CarryOverDuration, then the clamp: GameplayEffect.cpp:4444-4472) — which may take time off as well
-                float added = spec.durationSeconds(target.attributes());
-                float max = spec.maxDurationSeconds(target.attributes());
-                float left = timeRemaining(effect);
-                effect.extendDuration(max > 0f && left + added > max ? max - left : added);
-            }
+            // what is left and what the stack brings, on a clock started over — Unreal's CarryOverDuration and its
+            // rebased start (GameplayEffect.cpp:4268-4274, 4298-4301, 4444-4448) — held to the new application's Max
+            // Duration, which may take time off as well
+            case EXTEND_DURATION -> effect.restartDuration(
+                    heldToMax(spec, timeRemaining(effect) + spec.durationSeconds(target.attributes())),
+                    clock.getAsLong());
             case NEVER_REFRESH -> clockMoved = false;
         }
         if (def.stackPeriod() == Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION) {
@@ -848,14 +846,23 @@ public final class ActiveEffects {
     }
 
     /**
-     * How long {@code spec} lasts on this body: its duration, no longer than its effect's Max Duration when that says one
-     * — Unreal's clamp as an application lands ({@code GameplayEffect.cpp:4450-4472}), which the clock started over at
-     * expiry keeps, as Unreal's restarts on the duration it stored then ({@code :5417-5432}).
+     * How long {@code spec} lasts on this body: its duration, held to its effect's Max Duration — Unreal's clamp as an
+     * application lands ({@code GameplayEffect.cpp:4450-4472}).
      */
     private float lastingOf(EffectSpec spec) {
-        float duration = spec.durationSeconds(target.attributes());
+        return heldToMax(spec, spec.durationSeconds(target.attributes()));
+    }
+
+    /**
+     * {@code seconds}, no longer than {@code spec}'s Max Duration when that says one. ⚠️ Never below a duration
+     * {@link EffectSpec#setDuration} locked: Unreal's clamp writes the spec's duration, which a lock keeps
+     * ({@code GameplayEffect.cpp:1928-1931}), and its expiry asks that duration again and waits the rest out
+     * ({@code :5391, 5429-5432, 5476-5480}) — a locked duration outlasts a shorter Max Duration.
+     */
+    private float heldToMax(EffectSpec spec, float seconds) {
         float max = spec.maxDurationSeconds(target.attributes());
-        return max > 0f && duration > max ? max : duration;
+        float held = max > 0f && seconds > max ? max : seconds;
+        return spec.hasLockedDuration() ? Math.max(held, spec.durationSeconds(target.attributes())) : held;
     }
 
     /** {@code count}, never above the effect's limit and never below one. {@code 0} means no limit. */
@@ -1175,19 +1182,21 @@ public final class ActiveEffects {
             remove(effect, false, false);
             return;
         }
+        // ⚠️ Started over on the duration it was given when its clock last started, as Unreal restarts on the duration
+        // it stored then (:5417-5432, 5476-5480) — an extended one's extended length, held to its Max Duration
         switch (def.stackExpiration()) {
             case CLEAR_ENTIRE_STACK -> remove(effect, false, false);
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
                 int before = effect.stacks();
                 effect.setStacks(effect.stacks() - 1);
-                effect.restartDuration(lastingOf(effect.spec()), clock.getAsLong());
+                effect.restartDuration(effect.durationSeconds(), clock.getAsLong());
                 // an inhibited effect's clock runs out too, and has nothing installed to re-scale
                 reinstallModifiers(effect);
                 tellTime(effect);
                 tellStacks(effect, before);
             }
             case REFRESH_DURATION -> {
-                effect.restartDuration(lastingOf(effect.spec()), clock.getAsLong());
+                effect.restartDuration(effect.durationSeconds(), clock.getAsLong());
                 tellTime(effect);
             }
         }

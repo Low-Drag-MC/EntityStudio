@@ -88,7 +88,47 @@ class EffectLimitsTest {
         body.effects.tick(2f);
         body.effects.apply(at(capped, 1).setByCaller(LENGTH, 5f), 0);
         assertEquals(5f, remaining(body), EPS, "⭐ eight left, and the new application allows five");
+        assertEquals(5f, body.effects.list().getFirst().durationSeconds(), EPS,
+                "⭐ on a clock started over, as Unreal rebases it: five long, not the seven since the first");
         assertEquals(3, body.effects.list().getFirst().stacks());
+    }
+
+    /**
+     * ⭐⭐ <b>A clock started over as it runs out starts on the length it was last given</b> — an extended one's extended
+     * length, as Unreal restarts on the duration it stored ({@code GameplayEffect.cpp:5417-5432, 5476-5480}): six
+     * seconds, stacked with four left, is ten; when a stack runs out, the rest get ten again, not six.
+     */
+    @Test
+    void aClockStartedOverAsItRunsOutKeepsTheLengthItWasGiven() {
+        Body body = new Body();
+        EffectDef extending = EffectDef.builder("es:extending").lasting(6f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .stackPolicies(Stacking.DurationPolicy.EXTEND_DURATION, Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.REMOVE_SINGLE_STACK_AND_REFRESH_DURATION)
+                .build();
+        body.effects.apply(at(extending, 1), 0);
+        body.effects.tick(2f);
+        body.effects.apply(at(extending, 1), 0);
+        assertEquals(10f, remaining(body), EPS, "four left and six more");
+        body.effects.tick(10.05f);
+        assertEquals(1, body.effects.list().getFirst().stacks(), "a stack ran out");
+        assertEquals(10f, remaining(body), 0.1f, "⭐⭐ and the rest got ten again");
+    }
+
+    /**
+     * ⭐⭐ <b>A duration Set Duration locked outlasts a shorter Max Duration</b> — Unreal's clamp writes the spec's
+     * duration, which the lock keeps, and its expiry waits the locked duration out ({@code GameplayEffect.cpp:1928-1931,
+     * 5391, 5429-5432}): ten locked against a cap of four lasts ten.
+     */
+    @Test
+    void aLockedDurationOutlastsAShorterMaxDuration() {
+        Body body = new Body();
+        EffectDef capped = EffectDef.builder("es:capped").lasting(2f).maxDuration(4f).build();
+        body.effects.apply(at(capped, 1).setDuration(10f), 0);
+        assertEquals(10f, remaining(body), EPS, "⭐ ten, locked");
+        body.effects.clear();
+        body.effects.apply(at(capped, 1).setDuration(3f), 0);
+        assertEquals(3f, remaining(body), EPS, "a locked one under the cap, as it is");
     }
 
     /** ⭐ <b>A stack that starts the clock over, and a clock started over as it runs out, are held to it too.</b> */
@@ -107,7 +147,7 @@ class EffectLimitsTest {
 
         body.effects.tick(4.05f);
         assertEquals(1, body.effects.list().getFirst().stacks(), "a stack ran out");
-        assertTrue(remaining(body) <= 4f + EPS, "⭐ and the clock started over at four, not nine: " + remaining(body));
+        assertEquals(4f, remaining(body), 0.1f, "⭐ and the clock started over at four, not nine");
     }
 
     // ---- the chance it lands ----
@@ -140,21 +180,23 @@ class EffectLimitsTest {
     // ---- an attribute-based magnitude's numbers ----
 
     /**
-     * ⭐⭐ <b>Its coefficient, pre-add and post-add scale with level</b> — Unreal's three scalable floats
-     * ({@code GameplayEffect.h:152-162}, {@code GameplayEffect.cpp:1092}): at level three a coefficient of 2 × 3, a
-     * pre-add of 1 × 3 and a post-add of 0.5 × 3, off four attack power, make 6 × (3 + 4) + 1.5.
+     * ⭐⭐ <b>Its coefficient, pre-add and post-add scale with level</b>, each by its own curve — Unreal's three scalable
+     * floats ({@code GameplayEffect.h:152-162}, {@code GameplayEffect.cpp:1092}): at level three a coefficient of 2 × 3, a
+     * pre-add of 1 × 2 and a post-add of 0.5 × 5, off four attack power, make 6 × (2 + 4) + 2.5.
      */
     @Test
     void itsThreeNumbersScaleWithLevel() {
         Body attacker = new Body();
         attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 4f);
+        ClipCurve doubling = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 2f});
+        ClipCurve fivefold = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 3f}, new float[]{1f, 5f});
         EffectMagnitude scaled = EffectMagnitude.fromAttribute(2f,
                         AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true), 1f, 0.5f)
-                .withLevelCurves(byLevel(), byLevel(), byLevel());
+                .withLevelCurves(byLevel(), doubling, fivefold);
         assertEquals(2f * (1f + 4f) + 0.5f, scaled.compute(1, attacker.attributes, null, null), EPS,
                 "level one: as written");
-        assertEquals(6f * (3f + 4f) + 1.5f, scaled.compute(3, attacker.attributes, null, null), EPS,
-                "⭐⭐ level three: all three scaled");
+        assertEquals(6f * (2f + 4f) + 2.5f, scaled.compute(3, attacker.attributes, null, null), EPS,
+                "⭐⭐ level three: each by its own curve");
         EffectMagnitude coefficientOnly = EffectMagnitude.fromAttribute(2f,
                         AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true), 1f, 0.5f)
                 .withLevelCurves(byLevel(), null, null);

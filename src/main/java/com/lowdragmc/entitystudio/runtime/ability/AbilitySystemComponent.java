@@ -1716,7 +1716,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         if (level < 1) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-level-below-one",
-                    "[es] Init Attribute Set Defaults at level {}: there is no level below one — nothing set", level);
+                    "Init Attribute Set Defaults at level {}: there is no level below one — nothing set", level);
             return;
         }
         setBasesAtLevel(level, initialInit);
@@ -1745,7 +1745,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             if (!def.hasBaseAt(attributeLevel)) {
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-level-" + id,
-                        "[es] the attribute '{}' has no base at level {} — its level curve runs from {} to {}; left "
+                        "the attribute '{}' has no base at level {} — its level curve runs from {} to {}; left "
                                 + "as it is", id, attributeLevel, def.baseCurve().startTime(), def.baseCurve().endTime());
                 continue;
             }

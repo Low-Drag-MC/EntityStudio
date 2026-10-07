@@ -150,7 +150,8 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
     /**
      * The number.
      *
-     * @param level   the spec's level, for a scalable float's curve
+     * @param level   the spec's level, for every level curve it has — a scalable float's, or an attribute-based
+     *                magnitude's coefficient, pre-add and post-add
      * @param source  the applier's attributes, or null
      * @param target  the receiver's attributes, or null
      * @param caller  what the caller set, or null

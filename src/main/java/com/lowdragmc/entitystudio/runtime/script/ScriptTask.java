@@ -39,7 +39,10 @@ public interface ScriptTask {
      */
     default String debugString() {
         String what = getClass().getSimpleName();
-        if (what.endsWith("Task") && what.length() > 4) {
+        // an anonymous class has no name and a lambda a made-up one: what it is is all there is to say
+        if (what.isEmpty() || what.contains("$$Lambda")) {
+            what = "Task";
+        } else if (what.endsWith("Task") && what.length() > 4) {
             what = what.substring(0, what.length() - 4);
         }
         String name = instanceName();

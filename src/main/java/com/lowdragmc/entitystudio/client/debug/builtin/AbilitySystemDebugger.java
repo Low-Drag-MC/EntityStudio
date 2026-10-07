@@ -21,11 +21,16 @@ import static com.lowdragmc.entitystudio.runtime.debug.DebugText.number;
 import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
 
 /**
- * <b>Every ability system's section</b> — attributes with what is acting on them, the effects, the
- * abilities it has been granted and the tags it holds. The shape Unreal's
- * {@code showdebug abilitysystem} and its Gameplay Debugger's {@code Abilities} page have, merged: see
- * {@link AbilityDebugSnapshot} for why the reading is the server's ({@link AbilitySystemReading}) and
- * what a client alone could not say.
+ * <b>Every ability system's section</b> — the server's ability cheats when any is on, attributes with what is acting on
+ * them, the effects with what they grant and their modifiers, the abilities it has been granted with their runs and
+ * tasks, the tags it holds and the tags nothing may start with. The shape Unreal's {@code showdebug abilitysystem} and
+ * its Gameplay Debugger's {@code Abilities} page have, merged: see {@link AbilityDebugSnapshot} for why the reading is
+ * the server's ({@link AbilitySystemReading}) and what a client alone could not say.
+ *
+ * <p>⚠️ An ability's state is said in Unreal's order — running, then its input blocked, then why it may not start
+ * ({@code AbilitySystemComponent.cpp:3004-3029}) — with one difference: why it may not start is the gate's first reason,
+ * which asks the cooldown and cost before the tags, where Unreal puts a tag that blocks it first. And its cooldown is
+ * shown whatever its state, where Unreal shows it only beside why it may not start.
  */
 public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySystemComponent> {
 
@@ -127,7 +132,8 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
                 text.append(" ×").append(effect.stacks());
             }
             if (effect.remaining() >= 0f) {
-                text.append("  ").append(number(effect.remaining())).append("s left");
+                text.append("  ").append(number(effect.remaining())).append("s left of ")
+                        .append(number(effect.duration())).append('s');
             } else {
                 text.append("  forever");
             }
@@ -183,6 +189,8 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             if (ability.cooldownRemaining() > 0f) {
                 text.append("  cooldown ").append(number(ability.cooldownRemaining())).append('/')
                         .append(number(ability.cooldownDuration())).append('s');
+            } else if (ability.cooldownRemaining() < 0f) {
+                text.append("  cooldown forever");
             }
             if (ability.inputId() >= 0) {
                 text.append("  [input ").append(ability.inputId()).append(ability.inputPressed() ? ", held]" : "]");
@@ -193,7 +201,7 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             }
             lines.add(new DebugLine(text.toString(), colour));
             for (AbilityDebugSnapshot.Run run : ability.runs()) {
-                lines.add(new DebugLine("      run  " + run.mode().toLowerCase(Locale.ROOT), DIM));
+                lines.add(new DebugLine("      run  " + run.mode().toLowerCase(Locale.ROOT).replace('_', ' '), DIM));
                 for (String task : run.tasks()) {
                     lines.add(new DebugLine("        " + task, WHITE));
                 }

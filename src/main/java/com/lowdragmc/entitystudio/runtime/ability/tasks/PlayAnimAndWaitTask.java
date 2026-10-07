@@ -126,12 +126,15 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
 
     /**
      * Unreal's: the clip it was asked to play, and the dynamic montage playing it
-     * ({@code AbilityTask_PlayAnimAndWait.cpp:251-271}) — here its own play while that goes on.
+     * ({@code AbilityTask_PlayAnimAndWait.cpp:251-275}) — here its own play while that goes on, in Unreal's two forms.
      */
     @Override
     public String debugString() {
-        return "PlayAnimAndWait. AnimSequenceToPlay: " + recipe.clip() + "  (Currently Playing): "
-                + (play != null && play.isPlaying() ? play.assetRef() + " IsDynamic: 1" : "None");
+        if (play != null && play.isPlaying()) {
+            return "PlayAnimAndWait. AnimSequenceToPlay: " + recipe.clip() + " Currently Playing: " + play.assetRef()
+                    + " IsDynamic: 1 AnimSequence: " + recipe.clip();
+        }
+        return "PlayAnimAndWait. AnimSequenceToPlay: " + recipe.clip() + "  (Currently Playing): None";
     }
 
     /** Unreal's {@code Activate} ({@code :111-177}). */
