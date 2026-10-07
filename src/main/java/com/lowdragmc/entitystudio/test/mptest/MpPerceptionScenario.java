@@ -39,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>The server's copy sees the driver once in front, not before, and its script walks it to the driver.</li>
  *   <li>The watcher's client: its copy of the perception knows nothing, ever — it never listens.</li>
- *   <li>The debugger's reading of the server's copy reaches that client whole — its three senses, then the driver
+ *   <li>The debugger's reading of the server's copy reaches that client whole — its four senses and its level's, then the driver
  *       known by sight: the reading's codec runs only between two machines, never in a singleplayer world.</li>
  * </ul>
  *
@@ -111,17 +111,19 @@ public class MpPerceptionScenario implements MPScenario {
                 .check("its copy knows nothing — perception is the server's", ctx ->
                         clientPerception(ctx).perceptualData().isEmpty())
                 .timeoutMs(20_000)
-                .waitUntil("the server's reading, its three senses", ctx -> {
+                .waitUntil("the server's reading, its four senses", ctx -> {
                     PerceptionDebugSnapshot reading = reading(ctx);
-                    return reading != null && reading.senses().size() == 3;
+                    return reading != null && reading.senses().size() == 4;
                 })
-                .check("sight 20 / 25 / 60°, hearing 16, damage; listening", ctx -> {
+                .check("sight 20 / 25 / 60°, hearing 16, damage, team; listening; the level's senses", ctx -> {
                     PerceptionDebugSnapshot reading = reading(ctx);
                     PerceptionDebugSnapshot.Sense sight = reading.senses().get(0);
                     ctx.log("the reading: " + reading);
                     return sight.id().equals(AISenses.SIGHT) && sight.radius() == 20f && sight.loseRadius() == 25f
                             && sight.halfAngle() == 60f && reading.senses().get(1).radius() == 16f
-                            && reading.senses().get(2).id().equals(AISenses.DAMAGE) && reading.levelListeners() >= 1
+                            && reading.senses().get(2).id().equals(AISenses.DAMAGE)
+                            && reading.senses().get(3).id().equals(AISenses.TEAM) && reading.levelListeners() >= 1
+                            && reading.levelSenses().stream().anyMatch(line -> line.startsWith(AISenses.SIGHT))
                             && reading.known().isEmpty();
                 }));
 

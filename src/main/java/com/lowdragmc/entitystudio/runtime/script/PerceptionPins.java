@@ -20,7 +20,7 @@ public final class PerceptionPins {
         TypeHandleHelpers.setCustomColor(SENSE, 0xFFB88A5F);
         TypeHandleHelpers.setCustomDefaultValue(SENSE, () -> "");
         TypeHandleHelpers.setCustomConfigurable(SENSE, (value, type) -> IConfigurable.create(group ->
-                group.addConfigurator(CollisionFilterPins.search(value, AISenses::ids, "es.ai_sense.none"))));
+                group.addConfigurator(CollisionFilterPins.search(value, AISenses::senseIds, "es.ai_sense.none"))));
     }
 
     private PerceptionPins() {

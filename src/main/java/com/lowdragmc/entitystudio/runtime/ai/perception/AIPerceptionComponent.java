@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
@@ -202,6 +203,11 @@ public class AIPerceptionComponent extends ESComponent {
         return Teams.teamOf(bodyEntity());
     }
 
+    /** The library its tree resolves assets in — where a sense asset its configs name is found. */
+    ESAssets library() {
+        return assets();
+    }
+
     /** Its configs, as the Inspector holds them. */
     public List<AISenseConfig> senseConfigs() {
         return senses;
@@ -263,7 +269,8 @@ public class AIPerceptionComponent extends ESComponent {
         }
         enabled.clear();
         for (AISenseConfig config : senses) {
-            if (config.startsEnabled && AISenses.contains(config.senseId())) {
+            // a declared sense, or a sense asset named — not a config of a sense nothing declares any more
+            if (config.startsEnabled && !(config instanceof AISenseConfigs.Unknown) && !config.senseId().isBlank()) {
                 enabled.add(config.senseId());
             }
         }
@@ -607,7 +614,7 @@ public class AIPerceptionComponent extends ESComponent {
     private AISenseConfig newSense() {
         Set<String> had = new HashSet<>();
         for (AISenseConfig config : senses) {
-            had.add(config.senseId());
+            had.add(config.configType());
         }
         for (String id : AISenses.ids()) {
             if (!had.contains(id)) {

@@ -66,6 +66,9 @@ public final class ScriptContext {
     /** See {@link #whileLive} — null for a run that is always wanted. */
     @Nullable
     private final java.util.function.BooleanSupplier live;
+    /** See {@link #inLevel} — the world of a run with no tree to be in one through. */
+    @Nullable
+    private final Level world;
 
     /** The time owed to whichever run a context kept between runs is serving now. */
     @FunctionalInterface
@@ -85,12 +88,13 @@ public final class ScriptContext {
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
                           @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope) {
-        this(owner, component, deltaSeconds, extra, latentHost, scope, null, null);
+        this(owner, component, deltaSeconds, extra, latentHost, scope, null, null, null);
     }
 
     private ScriptContext(@Nullable ESObject owner, @Nullable ESComponent component, float deltaSeconds,
                           @Nullable Object extra, @Nullable LatentHost latentHost, @Nullable RunScope scope,
-                          @Nullable Clock clock, @Nullable java.util.function.BooleanSupplier live) {
+                          @Nullable Clock clock, @Nullable java.util.function.BooleanSupplier live,
+                          @Nullable Level world) {
         this.owner = owner;
         this.component = component;
         this.deltaSeconds = deltaSeconds;
@@ -99,6 +103,15 @@ public final class ScriptContext {
         this.scope = scope;
         this.clock = clock;
         this.live = live;
+        this.world = world;
+    }
+
+    /**
+     * A context with no tree but a world — a level's sense written as a graph (doc 50 §6), which belongs to no body and
+     * still looks at the world round its listeners, as Unreal's Blueprint sense has its {@code GetWorld}.
+     */
+    public static ScriptContext inLevel(Level level, @Nullable Object extra) {
+        return new ScriptContext(null, null, 0f, extra, null, null, null, null, level);
     }
 
     /**
@@ -107,7 +120,7 @@ public final class ScriptContext {
      */
     public static ScriptContext clocked(@Nullable ESObject owner, @Nullable ESComponent component, Clock clock,
                                         @Nullable Object extra) {
-        return new ScriptContext(owner, component, 0f, extra, null, null, clock, null);
+        return new ScriptContext(owner, component, 0f, extra, null, null, clock, null, null);
     }
 
     /**
@@ -149,7 +162,7 @@ public final class ScriptContext {
      * was asked for inside a window and queued until after it closed.
      */
     public ScriptContext withScope(RunScope scope) {
-        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live);
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live, world);
     }
 
     /**
@@ -158,7 +171,7 @@ public final class ScriptContext {
      * by one of its runs, still queued when its next run has begun, is not run as that one's.
      */
     public ScriptContext whileLive(java.util.function.BooleanSupplier live) {
-        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live);
+        return new ScriptContext(owner, component, deltaSeconds, extra, latentHost, scope, clock, live, world);
     }
 
     /** Whether the run this context is for is still wanted — see {@link #whileLive}. */
@@ -223,7 +236,7 @@ public final class ScriptContext {
     @ScriptCallable(name = "getLevel", pure = true)
     public Level level() {
         PrefabInstance tree = tree();
-        return tree == null ? null : tree.level();
+        return tree == null ? world : tree.level();
     }
 
     // ---- which copy ----

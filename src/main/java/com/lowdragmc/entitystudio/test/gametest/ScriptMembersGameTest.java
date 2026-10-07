@@ -738,6 +738,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.ActorPerception.class,
+            com.lowdragmc.entitystudio.runtime.ai.perception.SenseEvent.class,
+            com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense.class,
             Fixture.class, Parcel.class);
 
     /**

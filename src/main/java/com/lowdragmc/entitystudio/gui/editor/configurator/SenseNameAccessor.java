@@ -41,7 +41,7 @@ public class SenseNameAccessor extends TypesAccessor<SenseName> {
         String id = current == null ? "" : current.id();
         List<String> candidates = new ArrayList<>();
         candidates.add("");
-        candidates.addAll(AISenses.ids());
+        candidates.addAll(AISenses.senseIds());
         if (!candidates.contains(id)) {
             candidates.add(id);
         }
@@ -51,6 +51,6 @@ public class SenseNameAccessor extends TypesAccessor<SenseName> {
                     return value == null ? id : value.id();
                 },
                 chosen -> consumer.accept(SenseName.of(chosen)),
-                id, forceUpdate, candidates, chosen -> chosen.isEmpty() ? NONE_KEY : AISenses.nameKey(chosen));
+                id, forceUpdate, candidates, chosen -> chosen.isEmpty() ? NONE_KEY : AISenses.displayKey(chosen));
     }
 }

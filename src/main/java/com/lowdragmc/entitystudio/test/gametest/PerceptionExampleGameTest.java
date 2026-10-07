@@ -26,8 +26,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * <b>The watcher's script</b> ({@link PerceptionExample}, doc 50 §6) on a body with no model: a noise from a pig
- * fourteen blocks off to its side has it go and look; turned that way, it sees the pig and goes to it; a second pig,
- * out of sight behind it, hitting it from fifteen blocks off has it go to that one.
+ * fourteen blocks off to its side has it go and look; turned that way, it sees the pig and goes to it — and tells its
+ * team, so a second watcher that neither heard nor saw the pig comes to it too; a second pig, out of sight behind it,
+ * hitting it from fifteen blocks off has it go to that one.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PerceptionExampleGameTest {
@@ -63,6 +64,19 @@ public final class PerceptionExampleGameTest {
                 });
         helper.assertTrue(tree != null, "the watcher's tree built");
         AIPerceptionComponent perception = tree.root().getComponent(AIPerceptionComponent.class);
+        // a teammate out of the pig's earshot, looking away from it: only told
+        StudioLivingEntity mate = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(2, DECK + 1, 28));
+        Vec3 mateAt = helper.absoluteVec(new Vec3(2.5, DECK + 1, 28.5));
+        mate.moveTo(mateAt.x, mateAt.y, mateAt.z, 0f, 0f);
+        var mateTree = MoverPrefabs.giveBody(mate, ESMountFlags.CONTROL_ONLY,
+                ESAssets.builder().source(AssetSource.of(ESAssetKinds.SCRIPT,
+                        ref -> SCRIPT_REF.equals(ref) ? script : null)).build(),
+                () -> {
+                    ESObject root = new ESObject("Mate");
+                    PerceptionExample.addBrain(root, SCRIPT_REF);
+                    return root;
+                });
+        helper.assertTrue(mateTree != null, "the mate's tree built");
         // east of it, and north — behind it, and to its left once it has turned east
         Pig seen = pig(helper, 18, 16);
         Pig hitter = pig(helper, 4, 1);
@@ -82,7 +96,14 @@ public final class PerceptionExampleGameTest {
                         .contains(seen), "gone to look, it sees the pig: at " + watcher.position()))
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < NEAR,
                         "gone to the pig: " + watcher.distanceTo(seen)))
-                .thenExecute(() -> watcher.hurt(helper.getLevel().damageSources().mobAttack(hitter), 1f))
+                .thenWaitUntil(() -> helper.assertTrue(mate.distanceTo(seen) < NEAR,
+                        "and the mate, told by its team, after it: " + mate.distanceTo(seen)))
+                // the first pig gone, or the two would go on telling each other where it is each time one sees it
+                // again, and the last thing heard is where a watcher goes
+                .thenExecute(() -> {
+                    seen.discard();
+                    watcher.hurt(helper.getLevel().damageSources().mobAttack(hitter), 1f);
+                })
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(hitter) < NEAR,
                         "gone to the one that hit it: " + watcher.distanceTo(hitter)))
                 .thenSucceed();

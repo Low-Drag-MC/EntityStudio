@@ -28,6 +28,14 @@ public abstract class AISenseConfig {
     /** The sense this configures, by id. */
     public abstract String senseId();
 
+    /**
+     * What kind of config it is, by the id it is declared under in {@link AISenses} — the sense's own id, but for a
+     * config whose sense is named by a field ({@link ScriptSenseConfig}: every sense asset is its own sense).
+     */
+    public String configType() {
+        return senseId();
+    }
+
     /** The age its stimuli expire at — {@link AIStimulus#NEVER_HAPPENED} for a max age of 0, as Unreal's {@code GetMaxAge}. */
     public final float expirationAge() {
         return maxAge > 0f ? maxAge : AIStimulus.NEVER_HAPPENED;

@@ -246,6 +246,11 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | noise / loudness | 噪音 / 响度 |
 | Max Age（刺激） | 最长记忆时间（结构体里的 Age → 年龄） |
 | Sight Radius / Lose Sight Radius | 视线半径 / 失去视线半径 |
+| Touch / Team / Prediction（感官） | 触碰 / 队伍 / 预测 |
+| listener（感知的） | 监听者 |
+| Pawn（UE 的） | Pawn（不译；正文里说「活的身体」） |
+| sense asset（es_sense）/ Implementation | 感官资产（AI 感官）/ 实现 |
+| broadcaster / last known location / information age | 发出者 / 最后已知位置 / 信息年龄 |
 
 ## 界面
 

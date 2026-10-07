@@ -14,7 +14,13 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.PredictionEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.PredictionSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamStimulusEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchSenseConfig;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -452,6 +458,181 @@ public final class PerceptionGameTest {
                             + felt.tag());
                 })
                 .thenSucceed();
+    }
+
+    // ---- touch, team, prediction ----
+
+    /**
+     * Touched by a pig, it perceives the pig where the touch was, at strength 1; touched by a friend, with friendlies
+     * switched off, it does not. Its reading lists the level's senses, Unreal's PerceptionSystem debugger category.
+     */
+    @GameTest(template = "nav_area", batch = "perception_touch", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void feelsWhoTouchedIt(GameTestHelper helper) {
+        deck(helper);
+        TouchSenseConfig touch = new TouchSenseConfig();
+        touch.detectFriendlies = false;
+        Perceiver body = Perceiver.at(helper, 8, 16, EAST, 1, touch);
+        Perceiver friend = Perceiver.at(helper, 10, 16, EAST, 1);
+        Pig pig = pig(helper, 8, 18);
+        Vec3 where = helper.absoluteVec(new Vec3(8.5, DECK + 1.5, 17.0));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(body.listening(), "listening"))
+                .thenExecute(() -> {
+                    PerceptionLibrary.reportTouchEvent(helper.getLevel(), new TouchEvent(body.body, pig, where));
+                    PerceptionLibrary.reportTouchEvent(helper.getLevel(), new TouchEvent(body.body, friend.body,
+                            where));
+                })
+                .thenWaitUntil(() -> helper.assertTrue(body.told(pig, AISenses.TOUCH).size() == 1, "felt the pig"))
+                .thenExecute(() -> {
+                    AIStimulus felt = body.told(pig, AISenses.TOUCH).getFirst();
+                    helper.assertTrue(felt.strength() == 1f && felt.stimulusLocation().equals(where)
+                            && felt.receiverLocation().equals(where), "where the touch was, at 1: " + felt);
+                    helper.assertTrue(body.told(friend.body, AISenses.TOUCH).isEmpty(), "not the friend");
+                    var reading = com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading.INSTANCE
+                            .read(body.perception);
+                    helper.assertTrue(reading != null && reading.levelSenses().stream()
+                                    .anyMatch(line -> line.startsWith(AISenses.TOUCH)),
+                            "the level's senses in its reading: " + (reading == null ? null : reading.levelSenses()));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Team 1's broadcaster tells about a pig, 20 blocks round, the news two seconds old: a teammate 10 blocks off
+     * perceives the pig where it was told, that old, as strong as told, from where the broadcaster stood; one 25 blocks
+     * off does not, nor one on team 2 standing next to the broadcaster.
+     */
+    @GameTest(template = "nav_area", batch = "perception_team", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void hearsItsTeamAboutAnEnemy(GameTestHelper helper) {
+        deck(helper);
+        Perceiver broadcaster = Perceiver.at(helper, 4, 4, EAST, 1);
+        Perceiver mate = Perceiver.at(helper, 14, 4, EAST, 1, new TeamSenseConfig());
+        Perceiver farMate = Perceiver.at(helper, 29, 4, EAST, 1, new TeamSenseConfig());
+        Perceiver rival = Perceiver.at(helper, 4, 9, EAST, 2, new TeamSenseConfig());
+        Pig pig = pig(helper, 20, 28);
+        Vec3 lastKnown = helper.absoluteVec(new Vec3(18.5, DECK + 1, 26.5));
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(mate.listening() && farMate.listening() && rival.listening(), "listening");
+                })
+                .thenExecute(() -> PerceptionLibrary.reportTeamEvent(helper.getLevel(),
+                        TeamStimulusEvent.of(broadcaster.body, pig, lastKnown, 20f, 2f, 0.5f)))
+                .thenWaitUntil(() -> helper.assertTrue(mate.told(pig, AISenses.TEAM).size() == 1, "the mate is told"))
+                .thenExecute(() -> {
+                    AIStimulus told = mate.told(pig, AISenses.TEAM).getFirst();
+                    helper.assertTrue(told.stimulusLocation().equals(lastKnown) && told.strength() == 0.5f
+                            && told.age() >= 2f && told.age() < 2.4f, "where, as strong and as old as told: " + told);
+                    helper.assertTrue(told.receiverLocation().distanceTo(
+                                    broadcaster.body.getBoundingBox().getCenter()) < 0.01,
+                            "from where the broadcaster stood: " + told.receiverLocation());
+                    helper.assertTrue(farMate.told(pig, AISenses.TEAM).isEmpty(), "not past the range");
+                    helper.assertTrue(rival.told(pig, AISenses.TEAM).isEmpty(), "not another team");
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Asked where a pig standing will be, it is told a place level with it — not sunk by the gravity in a mob's
+     * movement; asked through its controller where a pig walking east will be in two seconds, a place well east of it.
+     */
+    @GameTest(template = "nav_area", batch = "perception_prediction", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void foreseesWhereABodyWillBe(GameTestHelper helper) {
+        deck(helper);
+        Perceiver body = Perceiver.at(helper, 4, 16, EAST, TeamAgent.NO_TEAM, new PredictionSenseConfig());
+        // pigs with their own physics, as a mob has: one standing, one pushed east every tick
+        Pig still = helper.spawn(EntityType.PIG, new BlockPos(10, DECK + 1, 10));
+        still.setSilent(true);
+        Pig moving = helper.spawn(EntityType.PIG, new BlockPos(6, DECK + 1, 24));
+        moving.setSilent(true);
+        boolean[] pushing = {false};
+        helper.onEachTick(() -> {
+            if (pushing[0]) {
+                moving.setDeltaMovement(0.3, moving.getDeltaMovement().y, 0);
+            }
+        });
+        Vec3[] at = new Vec3[2];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(body.listening() && still.onGround() && moving.onGround(),
+                        "listening, the pigs standing"))
+                .thenExecute(() -> pushing[0] = true)
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    PerceptionLibrary.requestPredictionEvent(helper.getLevel(),
+                            new PredictionEvent(body.body, still, 3f));
+                    body.controller.requestControllerPredictionEvent(moving, 2f);
+                })
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(body.told(still, AISenses.PREDICTION).size() == 1, "told of the still pig");
+                    helper.assertTrue(body.told(moving, AISenses.PREDICTION).size() == 1, "and of the moving one");
+                    at[0] = still.getBoundingBox().getCenter();
+                    at[1] = moving.getBoundingBox().getCenter();
+                })
+                .thenExecute(() -> {
+                    AIStimulus foreseen = body.told(still, AISenses.PREDICTION).getFirst();
+                    // ⚠️ the height above all: a mob's deltaMovement has next tick's gravity in it, and read as its
+                    // velocity foresees a pig on the ground three seconds from now under it
+                    helper.assertTrue(Math.abs(foreseen.stimulusLocation().y - at[0].y) < 0.01
+                                    && foreseen.strength() == 1f, "level with the still pig: " + foreseen + " vs "
+                                    + at[0]);
+                    AIStimulus ahead = body.told(moving, AISenses.PREDICTION).getFirst();
+                    double lead = ahead.stimulusLocation().x - at[1].x;
+                    helper.assertTrue(lead > 4.0 && Math.abs(ahead.stimulusLocation().y - at[1].y) < 0.01,
+                            "two seconds ahead of the moving pig, east, level: " + lead + " blocks, " + ahead);
+                    pushing[0] = false;
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A boat a player steers is moved between ticks by what the client sends, never in its own tick: asked where it
+     * will be in two seconds, it is told a place ahead by the rider's last reported movement — not where it is.
+     */
+    @GameTest(template = "nav_area", batch = RIDDEN_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void foreseesAMountWhereItsRiderSteersIt(GameTestHelper helper) {
+        deck(helper);
+        Perceiver body = Perceiver.at(helper, 4, 16, EAST, TeamAgent.NO_TEAM, new PredictionSenseConfig());
+        net.minecraft.world.entity.vehicle.Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(10, DECK + 1, 16));
+        @SuppressWarnings("removal")
+        var rider = helper.makeMockServerPlayerInLevel();
+        riddenPlayer = rider;
+        Vec3[] at = new Vec3[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(body.listening(), "listening"))
+                .thenExecute(() -> {
+                    helper.assertTrue(rider.startRiding(boat, true) && boat.getControllingPassenger() == rider,
+                            "the player steers the boat");
+                    rider.setKnownMovement(new Vec3(0.25, 0, 0));
+                    body.controller.requestControllerPredictionEvent(boat, 2f);
+                })
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(body.told(boat, AISenses.PREDICTION).size() == 1, "told of the boat");
+                    at[0] = boat.getBoundingBox().getCenter();
+                })
+                .thenExecute(() -> {
+                    AIStimulus ahead = body.told(boat, AISenses.PREDICTION).getFirst();
+                    double lead = ahead.stimulusLocation().x - at[0].x;
+                    helper.assertTrue(Math.abs(lead - 10.0) < 0.01, "ten blocks ahead — 0.25 a tick for two seconds: "
+                            + lead);
+                })
+                .thenSucceed();
+    }
+
+    private static final String RIDDEN_BATCH = "perception_prediction_ridden";
+    @Nullable
+    private static ServerPlayer riddenPlayer;
+
+    /** ⚠️ The mock player out of the level, passed or failed — see {@link #removeMockPlayer}. */
+    @AfterBatch(batch = RIDDEN_BATCH)
+    public static void removeRider(ServerLevel level) {
+        if (riddenPlayer != null) {
+            riddenPlayer.stopRiding();
+            level.getServer().getPlayerList().remove(riddenPlayer);
+            riddenPlayer = null;
+        }
     }
 
     // ---- memory ----

@@ -16,7 +16,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.PredictionEvent;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -446,6 +448,24 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
         }
         perception = owner() == null ? null : owner().getComponentInParent(AIPerceptionComponent.class);
         return perception;
+    }
+
+    /**
+     * <b>Asks where {@code predictedActor} will be</b> — Unreal's {@code RequestControllerPredictionEvent}: its perception
+     * is told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds.
+     *
+     * @param predictedActor the body foreseen
+     * @param predictionTime how far ahead, seconds
+     */
+    @ScriptCallable(category = "es_ai/es_perception", side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"predict", "foresee", "lead", "intercept"})
+    public void requestControllerPredictionEvent(@Nullable Entity predictedActor,
+                                                 @ScriptPin(defaultValue = "1") float predictionTime) {
+        Entity body = hostEntity();
+        if (predictedActor != null && body != null && body.level() instanceof ServerLevel server) {
+            PerceptionLibrary.requestPredictionEvent(server, new PredictionEvent(body, predictedActor,
+                    predictionTime));
+        }
     }
 
     /**

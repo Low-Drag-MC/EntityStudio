@@ -58,6 +58,14 @@ public final class BuiltInMemberTargets {
             LatentHost host = context.latent();
             return host == null ? null : host.boundEvents();
         }, false));
+        // a sense written as a graph is its graph's run — Unreal's self in a Blueprint sense — and nowhere else
+        MemberTargets.register(com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense.class,
+                MemberTargets.onlyIn(com.lowdragmc.entitystudio.runtime.script.EsSenseGraph.class,
+                        MemberTargets.fromRun(context -> {
+                            com.lowdragmc.entitystudio.runtime.script.EsSenseNodes.Run run =
+                                    context.extra(com.lowdragmc.entitystudio.runtime.script.EsSenseNodes.Run.class);
+                            return run == null ? null : run.sense();
+                        }, true)));
         // a tree's timers are the tree the script runs on — there is no other one to aim at, as Unreal's timer
         // functions take a hidden WorldContext; off a tree (the editor drawing pins) there are none, silently
         MemberTargets.register(ESTimers.class, MemberTargets.fromRun(context -> {

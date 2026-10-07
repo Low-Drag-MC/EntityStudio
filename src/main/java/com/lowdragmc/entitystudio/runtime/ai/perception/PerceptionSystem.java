@@ -142,6 +142,44 @@ public final class PerceptionSystem {
         return sense;
     }
 
+    /**
+     * The level's sense {@code config} configures, made the first time — a declared one by its id; a sense asset
+     * ({@link ScriptSenseConfig}) from the library of the tree that names it. Null when it names nothing there is.
+     */
+    @Nullable
+    AISense sense(AISenseConfig config, AIPerceptionComponent named) {
+        String id = config.senseId();
+        if (id.isBlank() || AISenses.contains(id)) {
+            return id.isBlank() ? null : sense(id);
+        }
+        AISense made = senses.get(id);
+        if (made != null || !(config instanceof ScriptSenseConfig)) {
+            return made;
+        }
+        ScriptSense asset = ScriptSense.of(id, named.library());
+        if (asset == null) {
+            return null;
+        }
+        asset.bind(this);
+        senses.put(id, asset);
+        if (asset.autoRegistersAllPawnsAsSources()) {
+            for (Entity entity : level.getAllEntities()) {
+                if (isPawn(entity)) {
+                    toRegister.add(new PendingSource(entity, id, true));
+                }
+            }
+        }
+        // ⚠️ every listener already here with it on is one of its listeners: the asset came after them — saved later,
+        // or found first in another tree's library — and a sense told only of listeners still to come would never
+        // know them (perception P2 review M1)
+        for (PerceptionListener listener : List.copyOf(listeners.values())) {
+            if (listener.hasSense(id)) {
+                asset.onNewListener(listener);
+            }
+        }
+        return asset;
+    }
+
     /** The level's instance of {@code id} if one was made — an event for a sense nobody has is dropped, as Unreal's. */
     @Nullable
     public AISense existingSense(String id) {
@@ -154,8 +192,12 @@ public final class PerceptionSystem {
         return type.isInstance(sense) ? type.cast(sense) : null;
     }
 
+    /**
+     * The senses made, as they are now. ⚠️ A copy, as every loop over them here walks one: a sense written as a graph
+     * runs its entries inside these loops, and one that names an asset not made yet makes it (P2 review L1).
+     */
     public Collection<AISense> senses() {
-        return senses.values();
+        return List.copyOf(senses.values());
     }
 
     // ---- listeners ----
@@ -167,7 +209,7 @@ public final class PerceptionSystem {
      */
     void updateListener(AIPerceptionComponent component) {
         for (AISenseConfig config : component.senseConfigs()) {
-            sense(config.senseId());
+            sense(config, component);
         }
         PerceptionListener listener = listeners.get(component);
         if (listener == null) {
@@ -175,14 +217,14 @@ public final class PerceptionSystem {
             listeners.put(component, listener);
             listener.updateProperties();
             listener.cacheLocation();
-            for (AISense sense : senses.values()) {
+            for (AISense sense : List.copyOf(senses.values())) {
                 if (listener.hasSense(sense.id())) {
                     sense.onNewListener(listener);
                 }
             }
         } else {
             listener.updateProperties();
-            for (AISense sense : senses.values()) {
+            for (AISense sense : List.copyOf(senses.values())) {
                 sense.onListenerUpdate(listener);
             }
         }
@@ -201,7 +243,7 @@ public final class PerceptionSystem {
     void unregisterListener(AIPerceptionComponent component) {
         PerceptionListener listener = listeners.remove(component);
         if (listener != null) {
-            for (AISense sense : senses.values()) {
+            for (AISense sense : List.copyOf(senses.values())) {
                 sense.onListenerRemoved(listener);
             }
             delayed.removeIf(waiting -> waiting.listener() == listener);
@@ -213,7 +255,7 @@ public final class PerceptionSystem {
         if (listener == null) {
             return;
         }
-        for (AISense sense : senses.values()) {
+        for (AISense sense : List.copyOf(senses.values())) {
             if (sense.needsForgettingNotification()) {
                 sense.onListenerForgetsActor(listener, target);
             }
@@ -225,7 +267,7 @@ public final class PerceptionSystem {
         if (listener == null) {
             return;
         }
-        for (AISense sense : senses.values()) {
+        for (AISense sense : List.copyOf(senses.values())) {
             if (sense.needsForgettingNotification()) {
                 sense.onListenerForgetsAll(listener);
             }
@@ -292,7 +334,7 @@ public final class PerceptionSystem {
         toRegister.removeIf(pending -> pending.source() == source);
         Set<String> made = sources.remove(source);
         withdrawn.remove(source);
-        for (AISense sense : senses.values()) {
+        for (AISense sense : List.copyOf(senses.values())) {
             if (made != null && made.contains(sense.id()) || isPawn(source) && sense.autoRegistersAllPawnsAsSources()) {
                 sense.unregisterSource(source);
             }
@@ -371,7 +413,7 @@ public final class PerceptionSystem {
         if (!isPawn(body)) {
             return;
         }
-        for (AISense sense : senses.values()) {
+        for (AISense sense : List.copyOf(senses.values())) {
             if (sense.wantsNewPawnNotification()) {
                 sense.onNewPawn(body);
             }
@@ -458,7 +500,7 @@ public final class PerceptionSystem {
             pruneSources();
         }
         boolean due = false;
-        for (AISense sense : senses.values()) {
+        for (AISense sense : List.copyOf(senses.values())) {
             sense.progressTime(TICK_SECONDS);
             due |= sense.wouldRun();
         }
@@ -471,7 +513,7 @@ public final class PerceptionSystem {
                     listener.cacheLocation();
                 }
             }
-            for (AISense sense : senses.values()) {
+            for (AISense sense : List.copyOf(senses.values())) {
                 ran |= sense.tickIfDue();
             }
         }

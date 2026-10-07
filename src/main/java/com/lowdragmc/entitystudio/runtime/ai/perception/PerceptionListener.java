@@ -12,9 +12,9 @@ import java.util.Set;
  * ({@code AIPerceptionTypes.h:246-297}): its component, where its eyes were and which way they looked when the senses
  * last ran, its team, and which senses it has on.
  *
- * <p>The team and the senses on are taken when it comes and each time it is told to refresh
+ * <p>The senses on are taken when it comes and each time it is told to refresh
  * ({@link AIPerceptionComponent#requestStimuliListenerUpdate}), as Unreal's are; a sense reads them from here, not from
- * the component.
+ * the component. Its team is asked each time ({@link #teamId}).
  */
 public final class PerceptionListener {
 
@@ -22,7 +22,6 @@ public final class PerceptionListener {
     private final int id;
     private Vec3 location = Vec3.ZERO;
     private Vec3 direction = new Vec3(0, 0, 1);
-    private int teamId = TeamAgent.NO_TEAM;
     private final Set<String> senses = new HashSet<>();
 
     PerceptionListener(AIPerceptionComponent component, int id) {
@@ -55,8 +54,13 @@ public final class PerceptionListener {
         return direction;
     }
 
+    /**
+     * Its team, asked of its body each time. ⚠️ Not the one taken when it came, as Unreal's: a perception starts
+     * listening as its tree is mounted, before the controller beside it can be found, and would be on no team for good;
+     * a team changed afterwards reaches it either way ({@code AIControllerComponent.setGenericTeamId}).
+     */
     public int teamId() {
-        return teamId;
+        return component.teamId();
     }
 
     /** Whether it has {@code sense} on. */
@@ -80,9 +84,8 @@ public final class PerceptionListener {
         }
     }
 
-    /** Takes its team and its senses on — Unreal's {@code UpdateListenerProperties}. */
+    /** Takes its senses on — Unreal's {@code UpdateListenerProperties}; its team is asked each time ({@link #teamId}). */
     void updateProperties() {
-        teamId = component.teamId();
         senses.clear();
         senses.addAll(component.enabledSenses());
     }

@@ -8,6 +8,12 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageEvent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.NoiseEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.PredictionEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.PredictionSense;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamSense;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamStimulusEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchEvent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TouchSense;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -18,8 +24,10 @@ import org.joml.Vector3fc;
 
 /**
  * <b>Perception from a script</b> (doc 50 §6) — Unreal's static Blueprint functions: {@code UAISense_Hearing::
- * ReportNoiseEvent}, {@code AActor::MakeNoise}, {@code UAISense_Damage::ReportDamageEvent}, {@code UAIPerceptionSystem::
- * RegisterPerceptionStimuliSource} and {@code GetSenseClassForStimulus}. Server only, as perception is.
+ * ReportNoiseEvent}, {@code AActor::MakeNoise}, {@code UAISense_Damage::ReportDamageEvent}, {@code UAISense_Touch::
+ * ReportTouchEvent}, {@code UAISense_Prediction::RequestPawnPredictionEvent}, {@code UAIPerceptionSystem::
+ * RegisterPerceptionStimuliSource} and {@code GetSenseClassForStimulus}; and a team event, which Unreal reports from C++
+ * alone. Server only, as perception is.
  *
  * <p>As Unreal's, a report for a sense nobody in the level has is dropped: there is nobody to hear it.
  */
@@ -118,6 +126,126 @@ public final class PerceptionLibrary {
         DamageSense damage = system == null ? null : system.existingSense(DamageSense.ID, DamageSense.class);
         if (damage != null) {
             damage.registerEvent(event);
+        }
+    }
+
+    /**
+     * <b>Reports a touch</b> — Unreal's {@code ReportTouchEvent}: {@code touchReceiver}'s perception perceives
+     * {@code otherActor} there, at strength 1, unless its touch config leaves that kind of body out.
+     *
+     * @param touchReceiver the body touched, whose perception perceives it
+     * @param otherActor    who touched it — what that perception perceives
+     * @param location      where
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"touch", "bump", "contact"})
+    public static void reportTouchEvent(ScriptContext run, Entity touchReceiver, @Nullable Entity otherActor,
+                                        Vector3fc location) {
+        if (touchReceiver == null || otherActor == null || !(run.level() instanceof ServerLevel server)) {
+            return;
+        }
+        reportTouchEvent(server, new TouchEvent(touchReceiver, otherActor,
+                new Vec3(location.x(), location.y(), location.z())));
+    }
+
+    /** The same from Java. */
+    public static void reportTouchEvent(ServerLevel level, TouchEvent event) {
+        PerceptionSystem system = PerceptionSystem.existing(level);
+        TouchSense touch = system == null ? null : system.existingSense(TouchSense.ID, TouchSense.class);
+        if (touch != null) {
+            touch.registerEvent(event);
+        }
+    }
+
+    /**
+     * <b>Tells {@code broadcaster}'s team about {@code enemy}</b> — Unreal's {@code FAITeamStimulusEvent}, which Unreal
+     * reports from C++ alone: every listener with the team sense on the broadcaster's team, within {@code eventRange} of
+     * where it stands now, perceives the enemy at {@code lastKnownLocation}, the news as old as {@code informationAge}.
+     *
+     * @param broadcaster       who tells — its team is who hears
+     * @param enemy             whom about — what they perceive
+     * @param lastKnownLocation where the enemy was last known to be
+     * @param eventRange        how far from the broadcaster a teammate hears it, blocks
+     * @param informationAge    how old the news is, seconds
+     * @param strength          the stimulus's strength
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"team", "alert", "call", "shout", "ally"})
+    public static void reportTeamEvent(ScriptContext run, Entity broadcaster, @Nullable Entity enemy,
+                                       Vector3fc lastKnownLocation, @ScriptPin(defaultValue = "20") float eventRange,
+                                       float informationAge, @ScriptPin(defaultValue = "1") float strength) {
+        if (broadcaster == null || enemy == null || !(run.level() instanceof ServerLevel server)) {
+            return;
+        }
+        reportTeamEvent(server, TeamStimulusEvent.of(broadcaster, enemy,
+                new Vec3(lastKnownLocation.x(), lastKnownLocation.y(), lastKnownLocation.z()), eventRange,
+                informationAge, strength));
+    }
+
+    /** The same from Java. */
+    public static void reportTeamEvent(ServerLevel level, TeamStimulusEvent event) {
+        PerceptionSystem system = PerceptionSystem.existing(level);
+        TeamSense team = system == null ? null : system.existingSense(TeamSense.ID, TeamSense.class);
+        if (team != null) {
+            team.registerEvent(event);
+        }
+    }
+
+    /**
+     * <b>Asks where {@code predictedActor} will be</b> — Unreal's {@code RequestPawnPredictionEvent}: {@code requestor}'s
+     * perception is told, as a prediction stimulus, where the body will be in {@code predictionTime} seconds — where it
+     * is now plus its velocity times that.
+     *
+     * @param requestor      the body asking, whose perception is told
+     * @param predictedActor the body foreseen
+     * @param predictionTime how far ahead, seconds
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"predict", "foresee", "lead", "intercept"})
+    public static void requestPawnPredictionEvent(ScriptContext run, Entity requestor, @Nullable Entity predictedActor,
+                                                  @ScriptPin(defaultValue = "1") float predictionTime) {
+        if (requestor == null || predictedActor == null || !(run.level() instanceof ServerLevel server)) {
+            return;
+        }
+        requestPredictionEvent(server, new PredictionEvent(requestor, predictedActor, predictionTime));
+    }
+
+    /** The same from Java — Unreal's pawn and controller requests both, the controller being on the body here. */
+    public static void requestPredictionEvent(ServerLevel level, PredictionEvent event) {
+        PerceptionSystem system = PerceptionSystem.existing(level);
+        PredictionSense prediction = system == null ? null
+                : system.existingSense(PredictionSense.ID, PredictionSense.class);
+        if (prediction != null) {
+            prediction.registerEvent(event);
+        }
+    }
+
+    /**
+     * <b>Reports something to a sense written as a graph</b> — Unreal's {@code ReportPerceptionEvent}: the sense's next
+     * {@code On Update} is handed it, and is asked for at once. Dropped when the level has no such sense — nobody has it
+     * to be told.
+     *
+     * @param sense      the sense asset it is for
+     * @param instigator who it is about, or who made it
+     * @param targetActor whom it is for, where it is for one body
+     * @param location    where
+     * @param strength    how strongly
+     * @param tag         what kind, for the sense to tell apart
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY, keywords = {"report", "perception", "event", "sense"})
+    public static void reportPerceptionEvent(ScriptContext run, @ScriptPin(kind = "ai_sense") String sense,
+                                             @Nullable Entity instigator, @Nullable Entity targetActor,
+                                             Vector3fc location, @ScriptPin(defaultValue = "1") float strength,
+                                             String tag) {
+        if (sense == null || sense.isBlank() || !(run.level() instanceof ServerLevel server)) {
+            return;
+        }
+        reportPerceptionEvent(server, new SenseEvent(sense, instigator, targetActor,
+                new Vec3(location.x(), location.y(), location.z()), strength, tag));
+    }
+
+    /** The same from Java. */
+    public static void reportPerceptionEvent(ServerLevel level, SenseEvent event) {
+        PerceptionSystem system = PerceptionSystem.existing(level);
+        if (system != null && system.existingSense(event.sense()) instanceof ScriptSense sense) {
+            sense.registerEvent(event);
         }
     }
 

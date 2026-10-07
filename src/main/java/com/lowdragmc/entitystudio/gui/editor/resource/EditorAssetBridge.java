@@ -199,6 +199,10 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.ATTRIBUTE_SET, AttributeSetResource.INSTANCE, AttributeSetDocument.class,
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.SENSE, SenseResource.INSTANCE, ref -> Icons.NODE);
+        // the sense assets are senses to name too — in a pin, a field — beside the declared ones
+        com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.addSenseSource(() ->
+                AssetLookup.listRefs(SenseResource.INSTANCE).stream().map(java.util.Map.Entry::getKey).toList());
         // a prefab is an id, not a library resource: its row searches the installed ones — see PrefabRefRow
         AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
     }

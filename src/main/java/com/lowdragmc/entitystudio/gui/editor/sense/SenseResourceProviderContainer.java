@@ -1,0 +1,86 @@
+package com.lowdragmc.entitystudio.gui.editor.sense;
+
+import com.google.common.collect.Maps;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.SenseResource;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Tuple;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Resource panel behaviour for senses written as graphs — the calculation's container's shape: a sense is a document (a
+ * graph and its class defaults), so double-clicking one opens {@link SenseEditorView}.
+ */
+public class SenseResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
+
+    /** Static: a rename made through another container — the Asset Browser's — has to reach the tab this one opened. */
+    private static final Map<UUID, Tuple<IResourcePath, SenseEditorView>> OPENED_VIEWS = Maps.newHashMap();
+
+    public SenseResourceProviderContainer(IResourceProvider<CompoundTag> provider) {
+        super(provider);
+        this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
+        setAddDefault(() -> new SenseDocument().toPayload());
+        setUiSupplier(path -> new UIElement().layout(layout -> {
+            layout.widthPercent(100);
+            layout.heightPercent(100);
+        }).style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
+        setOnEdit(this::openForEdit);
+    }
+
+    /** Double-click-to-edit: decode the document, open the two-pane editor, wire save-back. */
+    protected void openForEdit(ResourceProviderContainer<CompoundTag> container, IResourcePath path) {
+        if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
+            return;
+        }
+        var payload = resourceProvider.getResource(path);
+        var editor = container.getEditor();
+        if (payload == null || editor == null) {
+            return;
+        }
+        SenseDocument document = SenseDocument.fromPayload(payload);
+
+        var uuid = UUID.randomUUID();
+        AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
+        var view = new SenseEditorView(document, saved -> {
+            var opened = OPENED_VIEWS.get(uuid);
+            var realPath = opened == null ? pathCache.get() : opened.getA();
+            resourceProvider.addResource(realPath, saved);
+            container.reloadSpecificResource(realPath);
+        });
+        view.setAssetPath(path);
+        view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
+        view.addEventListener(UIEvents.REMOVED, e -> {
+            var pair = OPENED_VIEWS.remove(uuid);
+            if (pair != null) {
+                pathCache.set(pair.getA());
+            }
+        });
+        view.setCanRemove(true);
+        view.setIcon(SenseResource.INSTANCE.getIcon());
+        editor.placeView(view, () -> editor.centerWindow.getLeftTop());
+        var hostContainer = view.getViewContainer();
+        if (hostContainer != null) {
+            hostContainer.selectView(view);
+        }
+    }
+
+    /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */
+    @Override
+    protected void onResourceMoved(IResourcePath from, IResourcePath to) {
+        for (var opened : OPENED_VIEWS.values()) {
+            if (opened.getA().equals(from)) {
+                opened.setA(to);
+                opened.getB().setAssetPath(to);
+            }
+        }
+    }
+}

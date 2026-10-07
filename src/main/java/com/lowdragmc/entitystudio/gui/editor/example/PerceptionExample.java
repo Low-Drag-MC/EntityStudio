@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.TeamSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
@@ -44,16 +46,23 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * Script   On Target Perception Updated(actor, stimulus)
  *            ─► Break AI Stimulus ─► Branch(sense is hearing, or it is lost)
  *                 true  ─► Move To Location(stimulus location)   heard a noise / lost sight of someone: go and look there
- *                 false ─► Move To Actor(actor)                  saw someone / was hit by someone: go to them
- * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller, path following, a
- *          nav mover, the perception and the script
+ *                 false ─► Move To Actor(actor)                  saw someone / was hit / was told: go to them
+ *                            ─► Branch(sense is sight) ─► Report Team Event(self, actor, where, 20)   tell the team
+ * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller on team 1, path
+ *          following, a nav mover, the perception and the script
  * </pre>
  *
  * <p>Its sight detects neutral bodies — a player is on no team, and so neutral to everybody (doc 50 §6.3): with
  * Unreal's default of enemies only it would see nobody. Sight 20 blocks, kept to 25, 60° either side; hearing 16, a
- * vanilla step's whole carry; a hit felt from anyone.
+ * vanilla step's whole carry; a hit felt from anyone; its team's news. Two watchers are friends — neither goes to the
+ * other — and one that sees somebody brings the others within 20 blocks.
  */
 public final class PerceptionExample {
+
+    /** The watchers' team: friends to each other — neither sees the other as something to go to — and told each other's news. */
+    public static final int TEAM = 1;
+    /** How far round a watcher tells its team what it saw, blocks. */
+    public static final float TEAM_RANGE = 20f;
 
     private PerceptionExample() {
     }
@@ -93,7 +102,9 @@ public final class PerceptionExample {
      */
     public static void addBrain(ESObject root, String scriptRef) {
         root.addComponent(new CharacterMovementComponent());
-        root.addComponent(new AIControllerComponent());
+        AIControllerComponent controller = new AIControllerComponent();
+        controller.setGenericTeamId(TEAM);
+        root.addComponent(controller);
         root.addComponent(new PathFollowingComponent());
         root.addComponent(new NavMoverComponent());
         root.addComponent(perception());
@@ -116,6 +127,7 @@ public final class PerceptionExample {
         hearing.detectNeutrals = true;
         perception.configureSense(hearing);
         perception.configureSense(new DamageSenseConfig());
+        perception.configureSense(new TeamSenseConfig());
         return perception;
     }
 
@@ -152,6 +164,24 @@ public final class PerceptionExample {
                 new Vector2f(1380, 200));
         wire(model, branch, "falseExec", toBody, "trigger");
         wire(model, updated, "actor", toBody, "goal");
+
+        // seen with its own eyes: tells its team where, 20 blocks round — what they are told is a team stimulus, not
+        // a sight, so nobody tells it on again
+        NodeModel saw = addNode(model, MatchesNode.class, new Vector2f(1380, 420));
+        wire(model, stimulus, "sense", saw, "in");
+        setInputConstant(saw, "pattern", AISenses.SIGHT);
+        NodeModel ifSaw = addNode(model, BranchNode.class, new Vector2f(1680, 200));
+        wire(model, toBody, "next", ifSaw, "in");
+        wire(model, saw, "out", ifSaw, "cond");
+        NodeModel self = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
+                "getHostEntity", new Vector2f(1680, 420));
+        NodeModel tell = GraphAuthoring.addFunction(model, PerceptionLibrary.class, "reportTeamEvent",
+                new Vector2f(1980, 200));
+        wire(model, ifSaw, "trueExec", tell, "trigger");
+        wire(model, self, MemberNodes.RESULT, tell, "broadcaster");
+        wire(model, updated, "actor", tell, "enemy");
+        wire(model, stimulus, "stimulusLocation", tell, "lastKnownLocation");
+        setInputConstant(tell, "eventRange", TEAM_RANGE);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 }

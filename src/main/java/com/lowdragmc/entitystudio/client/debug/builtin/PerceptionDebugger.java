@@ -54,7 +54,7 @@ public final class PerceptionDebugger implements ComponentDebugger<AIPerceptionC
         StringBuilder senses = new StringBuilder("  senses:");
         for (PerceptionDebugSnapshot.Sense sense : server.senses()) {
             senses.append(' ').append(Component.translatable(
-                    com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.nameKey(sense.id())).getString());
+                    com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.displayKey(sense.id())).getString());
             if (sense.loseRadius() > 0f) {
                 senses.append(String.format(Locale.ROOT, " %.0f/%.0f %.0f°", sense.radius(), sense.loseRadius(),
                         sense.halfAngle()));
@@ -77,8 +77,12 @@ public final class PerceptionDebugger implements ComponentDebugger<AIPerceptionC
             into.add(new DebugLine("  perceives " + now + " now, knows " + server.known().size(), DIM));
             return;
         }
+        // Unreal's PerceptionSystem category: the level's, whichever body it is read off
         into.add(new DebugLine(String.format(Locale.ROOT, "  this level's perception: %d listening, %.0f µs a tick on"
                 + " the server thread", server.levelListeners(), server.levelTickNanos() / 1000.0), DIM));
+        for (String sense : server.levelSenses()) {
+            into.add(new DebugLine("    " + sense, DIM));
+        }
         into.add(new DebugLine("  knows " + server.known().size() + ", perceives " + now + " now", HEADING));
         for (PerceptionDebugSnapshot.Known known : server.known()) {
             StringBuilder line = new StringBuilder("  ").append(known.name()).append('#').append(known.entityId());

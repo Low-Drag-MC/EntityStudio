@@ -24,7 +24,7 @@ final class SenseConfigRows {
         return new ConfiguratorSelectorConfigurator<>("es.ai_perception.sense",
                 () -> {
                     AISenseConfig current = getter.get();
-                    return current == null ? fallback : current.senseId();
+                    return current == null ? fallback : current.configType();
                 },
                 chosen -> {
                     // another sense is another config: its dials have nothing to do with the old one's
@@ -33,7 +33,7 @@ final class SenseConfigRows {
                         setter.accept(made);
                     }
                 },
-                fallback, true, ids, AISenses::nameKey,
+                fallback, true, ids, AISenses::displayKey,
                 (chosen, rows) -> {
                     AISenseConfig current = getter.get();
                     if (current != null) {

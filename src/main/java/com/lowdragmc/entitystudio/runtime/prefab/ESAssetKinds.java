@@ -81,6 +81,7 @@ public final class ESAssetKinds {
     public static final String ATTRIBUTE_SET_ID = "attribute_set";
     public static final String CALCULATION_ID = "calculation";
     public static final String TARGETING_PRESET_ID = "targeting_preset";
+    public static final String SENSE_ID = "sense";
     public static final String GAMEPLAY_CUE_ID = "gameplay_cue";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
@@ -161,6 +162,13 @@ public final class ESAssetKinds {
     public static final ESAssetKind<CompoundTag> CALCULATION = register(ESAssetKind
             .builder(CALCULATION_ID, CompoundTag.class)
             .file(CalculationCodec.TYPE, data -> data).build());
+    /**
+     * A sense written as a graph (doc 50 §6) — Unreal's {@code UAISense_Blueprint}: the server's, as perception is; a
+     * level makes one of it the first time a listener's config names it.
+     */
+    public static final ESAssetKind<CompoundTag> SENSE = register(ESAssetKind
+            .builder(SENSE_ID, CompoundTag.class)
+            .file(com.lowdragmc.entitystudio.runtime.asset.SenseCodec.TYPE, data -> data).build());
     /**
      * A targeting preset — Unreal's {@code UTargetingPreset}. ⚠️ One object is shared by every search
      * made with it, so nothing may change what it answers.

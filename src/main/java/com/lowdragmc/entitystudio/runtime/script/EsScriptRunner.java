@@ -245,7 +245,8 @@ public final class EsScriptRunner {
         String place = e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0].toString());
         com.lowdragmc.entitystudio.core.util.WarnOnce.warn("graph-flow-threw-" + failuresSaidOn + "-" + failuresSaidAs + "#"
                         + Integer.toHexString(System.identityHashCode(failuresSaidFor)) + "-" + place, e,
-                "the graph of '{}' threw; the flow it was in stopped, and the ability goes on — said once for this place",
+                "the graph of '{}' threw; the flow it was in stopped, and the rest of it goes on — said once for this"
+                        + " place",
                 failuresSaidAs);
     }
 

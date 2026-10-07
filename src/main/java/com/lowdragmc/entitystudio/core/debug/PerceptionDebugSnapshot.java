@@ -18,13 +18,19 @@ import java.util.List;
  * @param known          what it knows of each body, at most {@link #MAX_KNOWN}
  * @param levelListeners how many perceptions its level has listening
  * @param levelTickNanos what a tick of its level's perception takes, all of them together, on average
+ * @param levelSenses    each sense its level has made, as the sense describes itself — Unreal's PerceptionSystem
+ *                       debugger category; at most {@link #MAX_LEVEL_SENSES}, each cut to {@link #MAX_LINE}
  */
 public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, float dirX, float dirY, float dirZ,
                                       List<Sense> senses, List<Known> known, int levelListeners,
-                                      long levelTickNanos) {
+                                      long levelTickNanos, List<String> levelSenses) {
 
     /** How many bodies a reading carries at most. */
     public static final int MAX_KNOWN = 16;
+    /** How many of its level's senses a reading describes at most. */
+    public static final int MAX_LEVEL_SENSES = 16;
+    /** How long a sense's line may be. */
+    public static final int MAX_LINE = 256;
 
     /**
      * A sense and its dials.
@@ -75,6 +81,12 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
         }
         ByteBufCodecs.VAR_INT.encode(buf, snapshot.levelListeners);
         ByteBufCodecs.VAR_LONG.encode(buf, snapshot.levelTickNanos);
+        int lines = Math.min(snapshot.levelSenses.size(), MAX_LEVEL_SENSES);
+        ByteBufCodecs.VAR_INT.encode(buf, lines);
+        for (int i = 0; i < lines; i++) {
+            String line = snapshot.levelSenses.get(i);
+            ByteBufCodecs.stringUtf8(MAX_LINE).encode(buf, line.length() > MAX_LINE ? line.substring(0, MAX_LINE) : line);
+        }
     }
 
     private static PerceptionDebugSnapshot read(ByteBuf buf) {
@@ -108,7 +120,12 @@ public record PerceptionDebugSnapshot(double eyeX, double eyeY, double eyeZ, flo
         }
         int levelListeners = ByteBufCodecs.VAR_INT.decode(buf);
         long levelTickNanos = ByteBufCodecs.VAR_LONG.decode(buf);
+        int lines = Math.min(ByteBufCodecs.VAR_INT.decode(buf), MAX_LEVEL_SENSES);
+        List<String> levelSenses = new ArrayList<>(lines);
+        for (int i = 0; i < lines; i++) {
+            levelSenses.add(ByteBufCodecs.stringUtf8(MAX_LINE).decode(buf));
+        }
         return new PerceptionDebugSnapshot(eyeX, eyeY, eyeZ, dirX, dirY, dirZ, senses, known, levelListeners,
-                levelTickNanos);
+                levelTickNanos, levelSenses);
     }
 }

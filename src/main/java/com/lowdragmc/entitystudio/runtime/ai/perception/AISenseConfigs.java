@@ -34,7 +34,7 @@ public final class AISenseConfigs {
             return unknown.tag.copy();
         }
         CompoundTag tag = PersistedParser.serializeNBT(config, ESRegistries.lookup());
-        tag.putString(SENSE, config.senseId());
+        tag.putString(SENSE, config.configType());
         return tag;
     }
 

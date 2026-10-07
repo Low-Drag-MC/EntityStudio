@@ -89,9 +89,17 @@ public final class PerceptionReading implements ComponentReading<AIPerceptionCom
             }
         }
         PerceptionSystem system = PerceptionSystem.existing(body.level());
+        List<String> levelSenses = new ArrayList<>();
+        if (system != null) {
+            for (AISense sense : system.senses()) {
+                if (levelSenses.size() < PerceptionDebugSnapshot.MAX_LEVEL_SENSES) {
+                    levelSenses.add(sense.describe());
+                }
+            }
+        }
         return new PerceptionDebugSnapshot(eyes.x, eyes.y, eyes.z, (float) look.x, (float) look.y, (float) look.z,
                 senses, known, system == null ? 0 : system.listeners().size(),
-                system == null ? 0 : system.averageTickNanos());
+                system == null ? 0 : system.averageTickNanos(), levelSenses);
     }
 
     private static float youngest(ActorPerceptionInfo info) {
