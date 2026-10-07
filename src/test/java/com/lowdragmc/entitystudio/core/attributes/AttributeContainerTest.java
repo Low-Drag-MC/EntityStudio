@@ -18,7 +18,7 @@ class AttributeContainerTest {
         AttributeContainer container = new AttributeContainer();
         container.grant(AttributeSets.get(AttributeSets.VITALS));
         container.grant(AttributeSets.get(AttributeSets.COMBAT));
-        AttributeSets.installVitalsClamps(container);
+        AttributeSets.installCeilings(container);
         return container;
     }
 

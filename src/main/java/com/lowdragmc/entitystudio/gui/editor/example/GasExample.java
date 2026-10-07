@@ -415,7 +415,7 @@ public final class GasExample {
         AttributeSetDocument set = new AttributeSetDocument();
         AttributeSetDocument.Row mana = new AttributeSetDocument.Row();
         mana.id = MANA;
-        mana.base = MAX_MANA;
+        mana.base.value = MAX_MANA;
         mana.min = "0";
         mana.max = String.valueOf(MAX_MANA);
         set.rows().add(mana);

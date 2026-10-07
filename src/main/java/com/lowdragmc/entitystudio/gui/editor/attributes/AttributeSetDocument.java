@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.gui.editor.attributes;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.effects.MagnitudeRow;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -29,30 +32,41 @@ public class AttributeSetDocument implements IConfigurable {
     /** One editable attribute. Mutable: a configurator row edits the object it was handed. */
     public static class Row {
         public String id = "";
-        public float base;
+        /**
+         * What it starts at, and by level — a number and its level curve, Unreal's scalable float, drawn as every one in
+         * the effect editor is ({@link MagnitudeRow}).
+         */
+        public MagnitudeRow base = MagnitudeRow.of(EffectMagnitude.scalable(0f, null));
         /** Blank means no floor. */
         public String min = "";
         /** Blank means no ceiling. */
         public String max = "";
+        /** The ceiling that is another attribute; blank for none. */
+        public String maxAttribute = "";
         /** ⚠️ Only an execution ever sees it: never saved, never sent, not modifiable by a lasting effect. */
         public boolean meta;
         public boolean replicate = true;
+        /** Set by its level curve only as the body starts, not again as it gains a level. */
+        public boolean initialOnly;
 
         public Row() {
         }
 
         public Row(AttributeDef def) {
             this.id = def.id();
-            this.base = def.base();
+            this.base = MagnitudeRow.of(EffectMagnitude.scalable(def.base(), def.baseCurve()));
             this.min = def.min() == Float.NEGATIVE_INFINITY ? "" : String.valueOf(def.min());
             this.max = def.max() == Float.POSITIVE_INFINITY ? "" : String.valueOf(def.max());
+            this.maxAttribute = def.maxAttribute();
             this.meta = def.meta();
             this.replicate = def.replicate();
+            this.initialOnly = def.initialOnly();
         }
 
         public AttributeDef toDef() {
-            return new AttributeDef(id, base, bound(min, Float.NEGATIVE_INFINITY),
-                    bound(max, Float.POSITIVE_INFINITY), meta, replicate);
+            EffectMagnitude scaled = base.toMagnitude();
+            return new AttributeDef(id, scaled.value(), bound(min, Float.NEGATIVE_INFINITY),
+                    bound(max, Float.POSITIVE_INFINITY), meta, replicate, maxAttribute, scaled.curve(), initialOnly);
         }
 
         public Row copy() {
@@ -130,11 +144,9 @@ public class AttributeSetDocument implements IConfigurable {
                     get.get().id = text == null ? "" : text;
                     set.accept(get.get());
                 }, "", true));
-        row.addConfigurators(new NumberConfigurator("es.attribute_set.base",
-                () -> get.get().base, value -> {
-                    get.get().base = value.floatValue();
-                    set.accept(get.get());
-                }, 0f, true));
+        // a number and, folded under it, its level curve — the scalable float the effect editor draws
+        row.addConfigurators(MagnitudeRow.scalableConfigurator("es.attribute_set.base", "es.attribute_set.base.tips",
+                () -> get.get().base, () -> set.accept(get.get()), "es_attribute_base"));
         row.addConfigurators(new StringConfigurator("es.attribute_set.min",
                 () -> get.get().min, text -> {
                     get.get().min = text == null ? "" : text;
@@ -145,6 +157,16 @@ public class AttributeSetDocument implements IConfigurable {
                     get.get().max = text == null ? "" : text;
                     set.accept(get.get());
                 }, "", true));
+        row.addConfigurators(new AttributeConfigurator("es.attribute_set.max_attribute",
+                () -> get.get().maxAttribute, id -> {
+                    get.get().maxAttribute = id == null ? "" : id;
+                    set.accept(get.get());
+                }, true, true).setTips("es.attribute_set.max_attribute.tips"));
+        row.addConfigurators(new BooleanConfigurator("es.attribute_set.initial_only",
+                () -> get.get().initialOnly, value -> {
+                    get.get().initialOnly = value;
+                    set.accept(get.get());
+                }, false, true).setTips("es.attribute_set.initial_only.tips"));
         row.addConfigurators(new BooleanConfigurator("es.attribute_set.meta",
                 () -> get.get().meta, value -> {
                     get.get().meta = value;

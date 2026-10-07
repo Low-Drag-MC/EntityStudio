@@ -39,7 +39,7 @@ final class Body implements EffectComponent.EffectTarget {
     Body() {
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
-        AttributeSets.installVitalsClamps(attributes);
+        AttributeSets.installCeilings(attributes);
         effects.setResolver(library::get);
     }
 

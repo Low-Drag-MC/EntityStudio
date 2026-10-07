@@ -51,6 +51,15 @@ public final class AttributeSetCodec {
             if (!def.replicate()) {
                 each.putBoolean("replicate", false);
             }
+            if (def.hasMaxAttribute()) {
+                each.putString("maxAttribute", def.maxAttribute());
+            }
+            if (def.baseCurve() != null) {
+                each.put("baseCurve", ClipCodec.writeCurve(def.baseCurve()));
+            }
+            if (def.initialOnly()) {
+                each.putBoolean("initialOnly", true);
+            }
             attributes.add(each);
         }
         tag.put("attributes", attributes);
@@ -69,7 +78,10 @@ public final class AttributeSetCodec {
                     each.contains("min") ? each.getFloat("min") : Float.NEGATIVE_INFINITY,
                     each.contains("max") ? each.getFloat("max") : Float.POSITIVE_INFINITY,
                     each.getBoolean("meta"),
-                    !each.contains("replicate") || each.getBoolean("replicate")));
+                    !each.contains("replicate") || each.getBoolean("replicate"),
+                    each.getString("maxAttribute"),
+                    each.contains("baseCurve") ? ClipCodec.readCurve(each.getCompound("baseCurve")) : null,
+                    each.getBoolean("initialOnly")));
         }
         return new AttributeSetDef(id, defs);
     }

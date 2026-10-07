@@ -98,12 +98,11 @@ public final class AttributeSets {
     static {
         define(AttributeSetDef.of(VITALS,
                 AttributeDef.of(MAX_HEALTH, 20f, 1f, Float.POSITIVE_INFINITY),
-                // ⚠️ The ceiling is max health, which a constant bound cannot say — see the clamp
-                // installed by installVitalsClamps. The constant floor is still here, because
-                // "health is never negative" must not depend on anyone remembering the hook.
-                AttributeDef.atLeast(HEALTH, 20f, 0f),
+                // ⚠️ The ceiling is max health, an attribute — see installCeilings. The constant floor is
+                // still here, because "health is never negative" must not depend on the other one being there.
+                AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH),
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
-                AttributeDef.atLeast(STAMINA, 20f, 0f)));
+                AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA)));
         define(AttributeSetDef.of(COMBAT,
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),
                 AttributeDef.atLeast(ARMOR, 0f, 0f),
@@ -188,17 +187,32 @@ public final class AttributeSets {
     }
 
     /**
-     * Installs the bounds the built-in vitals need and no constant can express: health never above
-     * max health, stamina never above max stamina.
+     * Installs every ceiling that is another attribute ({@link AttributeDef#maxAttribute}) — health never above max
+     * health, stamina never above max stamina, and whatever a set an author made says: what an Unreal project hand-writes
+     * in its set's {@code PreAttributeChange} ({@code AttributeSet.h:216-220}). After every set is granted, not per set:
+     * the two can arrive from different sets. A ceiling the body has not got is said once and bounds nothing.
      *
      * <p>⚠️ And the other half, which is easy to leave out: when max health <b>moves</b>, health has
      * to be pulled down with it. A clamp alone only runs when health itself changes, so a character
      * whose max health buff expires would keep the health the buff let it reach until the next time
-     * anything touched it.
+     * anything touched it. And what it starts at is brought under the ceiling at once — a set that starts mana above
+     * max mana does not keep it there until something touches it.
      */
-    public static void installVitalsClamps(AttributeContainer container) {
-        pairClamp(container, HEALTH, MAX_HEALTH);
-        pairClamp(container, STAMINA, MAX_STAMINA);
+    public static void installCeilings(AttributeContainer container) {
+        for (String id : container.ids()) {
+            AttributeDef def = container.def(id);
+            if (def == null || !def.hasMaxAttribute()) {
+                continue;
+            }
+            if (!container.has(def.maxAttribute())) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-ceiling-" + id + "-" + def.maxAttribute(),
+                        "the attribute '{}' is to stay under '{}', which this body has not got — it is under "
+                                + "nothing but its own bounds", id, def.maxAttribute());
+                continue;
+            }
+            pairClamp(container, id, def.maxAttribute());
+            container.setBase(id, container.base(id));
+        }
     }
 
     /**
@@ -293,7 +307,9 @@ public final class AttributeSets {
         container.setClamp(value, (owner, def, amount) -> Math.min(amount, owner.current(ceiling)));
         container.addListener((owner, def, before, after) -> {
             if (def.id().equals(ceiling)) {
-                owner.recompute(value);
+                // ⚠️ the base too, not only the current: a base left above a ceiling that came down would come back
+                // with the ceiling — max health lost to a debuff and given back would give the health back with it
+                owner.setBase(value, owner.base(value));
             }
         });
     }

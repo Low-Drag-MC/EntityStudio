@@ -79,6 +79,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
@@ -339,6 +340,15 @@ public class AbilitySystemComponent extends ESComponent
     private List<AssetRef> attributeSets = new ArrayList<>(List.of(
             AssetRef.of(AttributeSets.VITALS), AssetRef.of(AttributeSets.COMBAT),
             AssetRef.of(AttributeSets.VANILLA)));
+
+    /**
+     * The level its attributes start at — what each attribute's level curve is read at as the sets are granted
+     * ({@link AttributeDef#baseCurve}). Unreal's {@code InitAttributeSetDefaults(ASC, Group, Level, true)}, which a
+     * project calls itself as a character spawns ({@code AttributeSet.cpp}); {@link #initAttributeSetDefaults} moves it.
+     */
+    @Configurable(name = "es.ability_system.attribute_level", tips = "es.ability_system.attribute_level.tips")
+    @ConfigNumber(range = {1, 10000})
+    private int attributeLevel = 1;
 
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
@@ -1353,9 +1363,10 @@ public class AbilitySystemComponent extends ESComponent
             }
             attributes.grant(set);
         }
-        // ⚠️ After every grant, not per set: health's ceiling is max health, and the two can arrive
-        // from different sets.
-        AttributeSets.installVitalsClamps(attributes);
+        // the bases at this body's level first, then the ceilings over what they come to — and ⚠️ after every grant, not
+        // per set: health's ceiling is max health, and the two can arrive from different sets
+        setBasesAtLevel(attributeLevel, true);
+        AttributeSets.installCeilings(attributes);
         // how an additional or overflow effect turns a reference into an effect — the container
         // itself never looks an asset up, so that all of it stays testable without a library
         effects.setResolver(this::resolveEffect);
@@ -1662,6 +1673,62 @@ public class AbilitySystemComponent extends ESComponent
     /** Which attribute sets this body will be given. */
     public List<String> attributeSets() {
         return refs(attributeSets);
+    }
+
+    /** The level its attributes were last set at — {@link #initAttributeSetDefaults}. */
+    public int attributeLevel() {
+        return attributeLevel;
+    }
+
+    /** The level its attributes start at, set before it loads — the Attribute Level an author sets in the inspector. */
+    public void setAttributeLevel(int level) {
+        attributeLevel = Math.max(1, level);
+    }
+
+    /**
+     * Sets its attributes' bases to what their level curves give at {@code level} — Unreal's
+     * {@code InitAttributeSetDefaults} with {@code bInitialInit} false ({@code AttributeSet.cpp},
+     * {@code FAttributeSetInitterDiscreteLevels}): a level gained. An attribute with no curve is left as it is, as Unreal
+     * leaves one its tables do not name; one that is set only at first ({@link AttributeDef#initialOnly}) too — Unreal's
+     * {@code ShouldInitProperty}. Each base is brought under its ceiling, and a ceiling raised lets it rise. The server's:
+     * its clients are sent the numbers.
+     *
+     * <p>⚠️ A node of ours: Unreal's is reached from C++ alone, through the ability system globals' initter.
+     *
+     * @param level the level, one at the least
+     */
+    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    public void initAttributeSetDefaults(int level) {
+        if (!isAuthority()) {
+            return;
+        }
+        setBasesAtLevel(level, false);
+        markStateDirty();
+    }
+
+    /**
+     * The bases at {@code level}: the ceilings' first, so an attribute under one is bounded by its new value — then the
+     * rest. {@code initial} sets the ones set only at first as well.
+     */
+    private void setBasesAtLevel(int level, boolean initial) {
+        attributeLevel = Math.max(1, level);
+        java.util.Set<String> ceilings = new java.util.HashSet<>();
+        for (String id : attributes.ids()) {
+            AttributeDef def = attributes.def(id);
+            if (def != null && def.hasMaxAttribute()) {
+                ceilings.add(def.maxAttribute());
+            }
+        }
+        for (boolean ceilingPass : new boolean[]{true, false}) {
+            for (String id : attributes.ids()) {
+                AttributeDef def = attributes.def(id);
+                if (def == null || def.baseCurve() == null || def.meta() || ceilings.contains(id) != ceilingPass
+                        || (def.initialOnly() && !initial)) {
+                    continue;
+                }
+                attributes.setBase(id, def.baseAt(attributeLevel));
+            }
+        }
     }
 
     /** The ability a reference names — a Java registration first, then this body's library. */
