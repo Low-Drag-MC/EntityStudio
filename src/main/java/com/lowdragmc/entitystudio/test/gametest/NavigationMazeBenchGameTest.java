@@ -76,13 +76,13 @@ public final class NavigationMazeBenchGameTest {
         NavMaze[] maze = new NavMaze[1];
         helper.startSequence()
                 .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(sizes[0], 1, 0xBE_0001L, 0.2, false)))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> report(helper, maze[0]))
                 .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(sizes[1], 1, 0xBE_0002L, 0.2, false)))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> report(helper, maze[0]))
                 .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(sizes[2], 1, 0xBE_0003L, 0.2, false)))
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> {
                     report(helper, maze[0]);
                     BlockPos origin = helper.absolutePos(BlockPos.ZERO);
@@ -124,7 +124,7 @@ public final class NavigationMazeBenchGameTest {
                     }
                     NavigationMazeGameTest.cover(helper, 127);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> {
                     NavPathQuery query = query(helper, new int[]{4, 4}, new int[]{120, 120}).withRequireNavigableEndLocation(false);
                     for (int budget : new int[]{4096, 16384, 65536}) {
@@ -183,7 +183,7 @@ public final class NavigationMazeBenchGameTest {
                     }
                     NavigationMazeGameTest.cover(helper, 127);
                 })
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled(), "building"))
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> {
                     NavPathQuery walledIn = query(helper, new int[]{4, 4}, new int[]{116, 116});
                     long begin = System.nanoTime();
@@ -307,7 +307,7 @@ public final class NavigationMazeBenchGameTest {
                 .thenExecute(() -> maze[0] = buildAndCover(helper, NavMaze.generate(63, 1, 0xBE_0004L, 0.3, false)))
                 // ⚠️ the coarser levels too: made on the same workers after the sections, and a search missing them is
                 // another search (review G4c-3)
-                .thenWaitUntil(() -> helper.assertTrue(system.isSettled() && system.isHierarchySettled(), "building"))
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "building"))
                 .thenExecute(() -> ask(helper, system, maze[0], counts[0], counts[0], asked, answered, askedAt))
                 .thenWaitUntil(() -> helper.assertTrue(answered[0] == asked[0], "answering " + answered[0]))
                 .thenExecute(() -> reportRound(helper, system, counts[round[0]++], answered, askedAt, ""))

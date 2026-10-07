@@ -463,7 +463,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
                                                  @ScriptPin(defaultValue = "1") float predictionTime) {
         Entity body = hostEntity();
         if (predictedActor != null && body != null && body.level() instanceof ServerLevel server) {
-            PerceptionLibrary.requestPredictionEvent(server, new PredictionEvent(body, predictedActor,
+            PerceptionLibrary.requestPawnPredictionEvent(server,new PredictionEvent(body, predictedActor,
                     predictionTime));
         }
     }

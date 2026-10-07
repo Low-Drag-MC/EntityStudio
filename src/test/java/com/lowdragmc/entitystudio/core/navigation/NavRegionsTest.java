@@ -89,8 +89,11 @@ class NavRegionsTest {
     @Test
     void flatGroundIsARegionASection() {
         NavTestWorld world = new NavTestWorld().ground();
-        assertEquals(1, regions(world, 0, 0, 0).count());
-        assertEquals(256, regions(world, 0, 0, 0).size(0));
+        NavRegions flat = regions(world, 0, 0, 0);
+        assertEquals(1, flat.count());
+        for (int cell = 0; cell < 256; cell++) {
+            assertEquals(0, flat.region(cell), "every cell in it");
+        }
         assertEquals(1, regions(world, 1, 0, 1).count());
         assertEquals(NavRegions.EMPTY, regions(world, 0, 1, 0), "a section of air has none");
     }

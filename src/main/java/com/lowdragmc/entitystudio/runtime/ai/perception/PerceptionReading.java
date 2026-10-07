@@ -11,6 +11,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -44,14 +45,14 @@ public final class PerceptionReading implements ComponentReading<AIPerceptionCom
     @Nullable
     @Override
     public PerceptionDebugSnapshot read(AIPerceptionComponent perception) {
-        Entity body = perception.bodyEntity();
+        Entity body = perception.hostEntity();
         if (body == null) {
             return null;
         }
         Vec3 eyes = body.getEyePosition();
         Vec3 look = body.getViewVector(1f);
         List<PerceptionDebugSnapshot.Sense> senses = new ArrayList<>();
-        Map<String, Integer> colors = new java.util.HashMap<>();
+        Map<String, Integer> colors = new HashMap<>();
         for (AISenseConfig config : perception.senseConfigs()) {
             colors.put(config.senseId(), config.debugColor());
             float radius = 0f;

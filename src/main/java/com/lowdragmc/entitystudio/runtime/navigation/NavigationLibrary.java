@@ -300,13 +300,16 @@ public final class NavigationLibrary {
     // ---- building ----
 
     /**
-     * Whether navigation here is being built — something changed, or something new is wanted, and is not built yet.
-     * Unreal's {@code Is Navigation Being Built}; false on a client, which builds none.
+     * Whether navigation here is being built — something changed, or something new is wanted, and is not built yet, the
+     * region graph's coarser levels included: until they are, a long way may be found only in part. Unreal's
+     * {@code Is Navigation Being Built}; false on a client, which builds none.
      */
     @ScriptCallable(pure = true)
     public static boolean isNavigationBeingBuilt(ScriptContext run) {
         NavigationSystem system = systemOf(run);
-        return system != null && !system.isSettled();
+        // the coarser levels too: false is the answers being final, and a long search's corridor comes from them
+        // (review of the navigation round B1)
+        return system != null && !system.isHierarchySettled();
     }
 
     /**

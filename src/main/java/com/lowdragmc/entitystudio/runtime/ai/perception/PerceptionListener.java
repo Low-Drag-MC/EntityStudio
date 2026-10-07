@@ -41,7 +41,7 @@ public final class PerceptionListener {
     /** The body it perceives from, or null when it has none in the world. */
     @Nullable
     public Entity body() {
-        return component.bodyEntity();
+        return component.hostEntity();
     }
 
     /** Its eyes, as the senses last ran. */

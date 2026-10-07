@@ -19,7 +19,7 @@ final class SenseConfigRows {
     }
 
     static Configurator row(Supplier<AISenseConfig> getter, Consumer<AISenseConfig> setter) {
-        List<String> ids = AISenses.ids();
+        List<String> ids = AISenses.configTypes();
         String fallback = ids.isEmpty() ? "" : ids.get(0);
         return new ConfiguratorSelectorConfigurator<>("es.ai_perception.sense",
                 () -> {

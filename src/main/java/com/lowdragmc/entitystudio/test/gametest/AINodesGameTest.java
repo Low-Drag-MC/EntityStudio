@@ -691,8 +691,11 @@ public final class AINodesGameTest {
         NodeModel setBuilding = ESGameTestHelpers.setFrom(model, "building", building, MemberNodes.RESULT, 3600, 0);
         GraphAuthoring.wire(model, setRandom, "next", setBuilding, "trigger");
         Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
+        NavigationSystem system = NavigationSystem.of(helper.getLevel());
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
+                // what the node waits for: the coarser levels made too
+                .thenWaitUntil(() -> helper.assertTrue(system.isHierarchySettled(), "still making the coarser levels"))
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO);
                     helper.assertTrue(Boolean.TRUE.equals(body.var("projectedFound")), "a point above the deck is put"

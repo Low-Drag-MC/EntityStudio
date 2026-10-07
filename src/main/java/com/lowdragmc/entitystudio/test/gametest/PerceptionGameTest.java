@@ -9,7 +9,9 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.ActorPerception;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
 import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig;
@@ -38,6 +40,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
@@ -54,8 +57,9 @@ import java.util.List;
  * <b>AI perception</b> (doc 50 §6): sight's cone, wall, lose-sight radius, switches and vanilla's visibility; hearing's
  * range times loudness and vanilla's game events by vanilla's vibration rules; damage felt from whoever did it; a
  * stimulus past its max age; a body that is not a living one made a source; a team changed; the configs kept across
- * a prefab's copy. Each in its own batch — a perceiver's radius reaches past its own structure, and a neighbouring
- * test's pig would be seen.
+ * a prefab's copy — and the second part's senses: a touch reported, a team's news within its range, a prediction from
+ * the body's own velocity or its rider's. Each in its own batch — a perceiver's radius reaches past its
+ * own structure, and a neighbouring test's pig would be seen. Senses written as graphs are {@link ScriptSenseGameTest}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PerceptionGameTest {
@@ -489,8 +493,7 @@ public final class PerceptionGameTest {
                     helper.assertTrue(felt.strength() == 1f && felt.stimulusLocation().equals(where)
                             && felt.receiverLocation().equals(where), "where the touch was, at 1: " + felt);
                     helper.assertTrue(body.told(friend.body, AISenses.TOUCH).isEmpty(), "not the friend");
-                    var reading = com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading.INSTANCE
-                            .read(body.perception);
+                    var reading = PerceptionReading.INSTANCE.read(body.perception);
                     helper.assertTrue(reading != null && reading.levelSenses().stream()
                                     .anyMatch(line -> line.startsWith(AISenses.TOUCH)),
                             "the level's senses in its reading: " + (reading == null ? null : reading.levelSenses()));
@@ -560,7 +563,7 @@ public final class PerceptionGameTest {
                 .thenExecute(() -> pushing[0] = true)
                 .thenIdle(5)
                 .thenExecute(() -> {
-                    PerceptionLibrary.requestPredictionEvent(helper.getLevel(),
+                    PerceptionLibrary.requestPawnPredictionEvent(helper.getLevel(),
                             new PredictionEvent(body.body, still, 3f));
                     body.controller.requestControllerPredictionEvent(moving, 2f);
                 })
@@ -595,7 +598,7 @@ public final class PerceptionGameTest {
     public static void foreseesAMountWhereItsRiderSteersIt(GameTestHelper helper) {
         deck(helper);
         Perceiver body = Perceiver.at(helper, 4, 16, EAST, TeamAgent.NO_TEAM, new PredictionSenseConfig());
-        net.minecraft.world.entity.vehicle.Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(10, DECK + 1, 16));
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(10, DECK + 1, 16));
         @SuppressWarnings("removal")
         var rider = helper.makeMockServerPlayerInLevel();
         riddenPlayer = rider;
@@ -798,7 +801,7 @@ public final class PerceptionGameTest {
 
         /** Whether its level's perception has it as a listener — a noise reported before is heard by nobody. */
         boolean listening() {
-            var system = com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem.existing(body.level());
+            var system = PerceptionSystem.existing(body.level());
             return system != null && system.listener(perception) != null;
         }
 

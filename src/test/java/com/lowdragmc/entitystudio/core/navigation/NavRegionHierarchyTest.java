@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -485,7 +486,7 @@ class NavRegionHierarchyTest {
         world.version++;
         world.hierarchy.changed(0, 0, 0);
         assertNull(world.hierarchy.cell(2, 0, 0, 0));
-        assertTrue(world.hierarchy.pending(2, 0, 0, 0));
+        assertSame(NavRegionCell.PENDING, world.hierarchy.lookup(2, 0, 0, 0));
         assertNotNull(world.hierarchy.cell(2, -1, 0, 0), "the cells at either end are up to date");
         assertNotNull(world.hierarchy.cell(2, 1, 0, 0));
         NavPathfinder.TestResult over = new NavPathfinder().test(world, across, NavPathfindingMode.HIERARCHICAL);

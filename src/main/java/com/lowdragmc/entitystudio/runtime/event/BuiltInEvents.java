@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.event;
 
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -61,13 +62,10 @@ final class BuiltInEvents {
         ESEvents.register(AIControllerComponent.ON_MOVE_COMPLETED);
         ESEvents.register(NavigationPath.ON_PATH_UPDATED);
         // perception (doc 50 §6)
-        ESEvents.register(com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_PERCEPTION_UPDATED);
-        ESEvents.register(
-                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);
-        ESEvents.register(
-                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
-        ESEvents.register(
-                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
+        ESEvents.register(AIPerceptionComponent.ON_PERCEPTION_UPDATED);
+        ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);
+        ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
+        ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

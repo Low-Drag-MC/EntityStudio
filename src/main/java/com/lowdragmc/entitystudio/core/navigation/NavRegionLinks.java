@@ -6,7 +6,8 @@ import java.util.Arrays;
 
 /**
  * <b>Edges between regions, each with what crossing it takes</b> (doc 50 §5.12): one region's edges to the regions of
- * one other section, or of its own, packed by region as a compressed row. Immutable once built.
+ * one other section or of its own — or, a level up, one coarse cell's groups to another's or its own — packed by region
+ * as a compressed row. Immutable once built.
  *
  * <h2>Labels</h2>
  *
@@ -116,7 +117,7 @@ public final class NavRegionLinks {
 
     /** Cell {@code cell} as a step's leaving place, for {@link Builder#add(int, int, long, long, long, int)}. */
     static int leaving(long cell) {
-        return portal(NavCell.x(cell), NavCell.z(cell), NavCell.y(cell) * 16 + NavCell.floor(cell));
+        return portal(NavCell.x(cell), NavCell.z(cell), NavCell.sectionFloor(cell));
     }
 
     /**
@@ -126,11 +127,6 @@ public final class NavRegionLinks {
     static int carriedUp(int portal, int index, int childBlocks) {
         return portal(portalX(portal) + (index & 1) * childBlocks, portalZ(portal) + (index >> 2 & 1) * childBlocks,
                 portalFloor(portal) + (index >> 1 & 1) * childBlocks * 16);
-    }
-
-    /** How many edges there are, every region's. */
-    public int size() {
-        return other.length;
     }
 
     long memoryBytes() {
@@ -225,18 +221,9 @@ public final class NavRegionLinks {
             pairCount = 0;
         }
 
-        boolean isEmpty() {
-            return pairCount == 0;
-        }
-
-        /** A step from region {@code from} to region {@code to} with this label — between groups, from nowhere in particular. */
-        void add(int from, int to, long need, long all, long any) {
-            add(from, to, need, all, any, -1);
-        }
-
         /**
-         * A step from region {@code from} to region {@code to} with this label, leaving from {@code leaving}
-         * ({@link #leaving}), or from nowhere in particular for −1.
+         * A step from region {@code from} to region {@code to} with this label, leaving from {@code leaving} — a
+         * {@link #portal}: {@link #leaving} in a section, {@link #carriedUp} in a coarse cell.
          */
         void add(int from, int to, long need, long all, long any, int leaving) {
             long key = (long) from << 32 | to;
@@ -265,13 +252,11 @@ public final class NavRegionLinks {
                 sumFloor[pair] = 0;
                 steps[pair] = 0;
             }
-            if (leaving >= 0) {
-                // every step, whatever its label: where the two regions meet, not where one way of crossing does
-                sumX[pair] += portalX(leaving);
-                sumZ[pair] += portalZ(leaving);
-                sumFloor[pair] += portalFloor(leaving);
-                steps[pair]++;
-            }
+            // every step, whatever its label: where the two regions meet, not where one way of crossing does
+            sumX[pair] += portalX(leaving);
+            sumZ[pair] += portalZ(leaving);
+            sumFloor[pair] += portalFloor(leaving);
+            steps[pair]++;
             int base = pair * MAX_LABELS;
             int count = labelCount[pair];
             for (int i = 0; i < count; i++) {
@@ -335,7 +320,7 @@ public final class NavRegionLinks {
                 int region = byFrom ? pairFrom[p] : pairTo[p];
                 int base = p * MAX_LABELS;
                 int n = steps[p];
-                int at = n == 0 ? 0 : portal(Math.round((float) sumX[p] / n), Math.round((float) sumZ[p] / n),
+                int at = portal(Math.round((float) sumX[p] / n), Math.round((float) sumZ[p] / n),
                         Math.round((float) sumFloor[p] / n));
                 for (int i = 0; i < labelCount[p]; i++) {
                     int e = fill[region]++;

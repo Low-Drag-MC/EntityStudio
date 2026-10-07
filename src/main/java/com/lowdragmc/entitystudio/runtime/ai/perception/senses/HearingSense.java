@@ -90,8 +90,8 @@ public final class HearingSense extends AISense {
                 }
                 float loudness = Math.max(0f, noise.loudness());
                 double distanceSq = noise.location().distanceToSqr(listener.location());
-                if (distanceSq > sq(config.hearingRange * loudness)
-                        || noise.maxRange() > 0f && distanceSq > sq(noise.maxRange() * loudness)) {
+                if (distanceSq > Mth.square((double) (config.hearingRange * loudness))
+                        || noise.maxRange() > 0f && distanceSq > Mth.square((double) (noise.maxRange() * loudness))) {
                     continue;
                 }
                 TeamAttitude attitude = Teams.attitude(listener.body(), noise.instigator());
@@ -127,10 +127,6 @@ public final class HearingSense extends AISense {
             }
         }
         return true;
-    }
-
-    private static double sq(double value) {
-        return value * value;
     }
 
     @Override

@@ -119,18 +119,10 @@ public final class NavRegionHierarchy {
     }
 
     /**
-     * Whether the cell at ({@code x}, {@code y}, {@code z}) of {@code level} waits to be made again since something under
-     * it changed — none handed out for now, though sections under it are built. False where nothing was ever built, or
-     * the cell is up to date.
-     */
-    public boolean pending(int level, int x, int y, int z) {
-        return lookup(level, x, y, z) == NavRegionCell.PENDING;
-    }
-
-    /**
-     * {@link #cell} and {@link #pending} at once, from one reading — the cell; or {@link NavRegionCell#PENDING}, waiting
-     * to be made again; or null, nothing ever built under it. ⚠️ Asked apart, the cell could be made in between, and a
-     * cell that was waiting be taken for ground nobody built (review round 2).
+     * {@link #cell}, and whether it waits, from one reading — the cell; or {@link NavRegionCell#PENDING}, waiting to be
+     * made again since something under it changed, though sections under it are built; or null, nothing ever built under
+     * it. ⚠️ Asked apart, the cell could be made in between, and a cell that was waiting be taken for ground nobody built
+     * (review round 2).
      */
     @Nullable
     NavRegionCell lookup(int level, int x, int y, int z) {

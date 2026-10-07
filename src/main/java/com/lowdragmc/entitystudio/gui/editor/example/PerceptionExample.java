@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
@@ -39,8 +40,8 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputC
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
- * <b>A watcher</b> (doc 50 §6): an hf_man NPC with an AI perception — sight, hearing and damage — whose script answers
- * what it perceives the way a guard in a stealth game does.
+ * <b>A watcher</b> (doc 50 §6): an hf_man NPC with an AI perception — sight, hearing, damage and its team's news — whose
+ * script answers what it perceives the way a guard in a stealth game does, and calls its team to what it sees.
  *
  * <pre>
  * Script   On Target Perception Updated(actor, stimulus)
@@ -97,8 +98,8 @@ public final class PerceptionExample {
     }
 
     /**
-     * <b>What makes a body the watcher</b>, on any body: a character mover, an AI controller, path following, a nav
-     * mover, the perception and a script running {@code scriptRef} — {@link #script}.
+     * <b>What makes a body the watcher</b>, on any body: a character mover, an AI controller on team {@link #TEAM}, path
+     * following, a nav mover, the perception and a script running {@code scriptRef} — {@link #script}.
      */
     public static void addBrain(ESObject root, String scriptRef) {
         root.addComponent(new CharacterMovementComponent());
@@ -113,7 +114,7 @@ public final class PerceptionExample {
         root.addComponent(script);
     }
 
-    /** Sight 20 / 25 / 60°, hearing 16, damage — neutral bodies detected, so it perceives players. */
+    /** Sight 20 / 25 / 60°, hearing 16, damage, team — neutral bodies detected, so it perceives players. */
     public static AIPerceptionComponent perception() {
         AIPerceptionComponent perception = new AIPerceptionComponent();
         SightSenseConfig sight = new SightSenseConfig();
@@ -133,7 +134,8 @@ public final class PerceptionExample {
 
     /**
      * <b>The script</b>: on a body's perception changing, go to where the stimulus was when it is a noise or a body
-     * lost from sight; otherwise — seen, or felt hitting it — go to the body.
+     * lost from sight; otherwise — seen, felt hitting it, or told of by the team — go to the body, and when it was seen,
+     * tell the team within {@link #TEAM_RANGE} where.
      */
     public static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -173,8 +175,8 @@ public final class PerceptionExample {
         NodeModel ifSaw = addNode(model, BranchNode.class, new Vector2f(1680, 200));
         wire(model, toBody, "next", ifSaw, "in");
         wire(model, saw, "out", ifSaw, "cond");
-        NodeModel self = GraphAuthoring.addFunction(model, com.lowdragmc.entitystudio.runtime.script.ScriptContext.class,
-                "getHostEntity", new Vector2f(1680, 420));
+        NodeModel self = GraphAuthoring.addFunction(model, ScriptContext.class, "getHostEntity",
+                new Vector2f(1680, 420));
         NodeModel tell = GraphAuthoring.addFunction(model, PerceptionLibrary.class, "reportTeamEvent",
                 new Vector2f(1980, 200));
         wire(model, ifSaw, "trueExec", tell, "trigger");

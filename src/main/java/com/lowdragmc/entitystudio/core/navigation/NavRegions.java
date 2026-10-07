@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicReferenceArray;
 public final class NavRegions {
 
     /** A section with no cells. */
-    static final NavRegions EMPTY = new NavRegions(new char[0], 0, new int[0], new int[0], new char[0], new int[0],
+    static final NavRegions EMPTY = new NavRegions(new char[0], 0, new int[0], new char[0], new int[0],
             NavRegionLinks.NONE, NavRegionLinks.NONE);
 
     /** The 27 sections round one and itself, by {@code (dx + 1) + 3 (dy + 1) + 9 (dz + 1)}; 13 is itself. */
@@ -32,7 +32,6 @@ public final class NavRegions {
     private final int count;
     /** Per region: lowest and highest column across and floor, packed ({@link #minX} and on). */
     private final int[] bounds;
-    private final int[] size;
     private final char[] first;
     /** Per region: the sections round this one its cells can step into or be stepped to from, a bit per direction. */
     private final int[] reach;
@@ -41,12 +40,11 @@ public final class NavRegions {
     /** The edges to each of the sections round this one, as last worked out; by direction. */
     private final AtomicReferenceArray<NavSideLinks> sides;
 
-    NavRegions(char[] regionOf, int count, int[] bounds, int[] size, char[] first, int[] reach, NavRegionLinks out,
+    NavRegions(char[] regionOf, int count, int[] bounds, char[] first, int[] reach, NavRegionLinks out,
                NavRegionLinks in) {
         this.regionOf = regionOf;
         this.count = count;
         this.bounds = bounds;
-        this.size = size;
         this.first = first;
         this.reach = reach;
         this.out = out;
@@ -62,11 +60,6 @@ public final class NavRegions {
     /** The region cell {@code cell} (its index in the section) is in. */
     public int region(int cell) {
         return regionOf[cell];
-    }
-
-    /** How many cells region {@code region} has. */
-    public int size(int region) {
-        return size[region];
     }
 
     /** One of its cells — the first the grouping came to. */
@@ -100,11 +93,7 @@ public final class NavRegions {
         return bounds[region] >>> 24 & 255;
     }
 
-    /** Whether region {@code region} has cells that can step into section {@code direction} or be stepped to from it. */
-    public boolean reaches(int region, int direction) {
-        return (reach[region] >>> direction & 1) != 0;
-    }
-
+    /** The sections round this one region {@code region}'s cells can step into or be stepped to from, a bit per direction. */
     int reach(int region) {
         return reach[region];
     }
@@ -147,11 +136,6 @@ public final class NavRegions {
         return direction / 9 - 1;
     }
 
-    /** The direction seen from the other side. */
-    static int opposite(int direction) {
-        return 26 - direction;
-    }
-
     static int bounds(int minX, int maxX, int minZ, int maxZ, int minFloor, int maxFloor) {
         return minX | maxX << 4 | minZ << 8 | maxZ << 12 | minFloor << 16 | maxFloor << 24;
     }
@@ -160,7 +144,7 @@ public final class NavRegions {
         if (count == 0) {
             return 0;
         }
-        long bytes = 64 + 2L * regionOf.length + 14L * count + out.memoryBytes() + in.memoryBytes() + 16 + 4 * 27;
+        long bytes = 64 + 2L * regionOf.length + 10L * count + out.memoryBytes() + in.memoryBytes() + 16 + 4 * 27;
         for (int d = 0; d < 27; d++) {
             NavSideLinks side = sides.get(d);
             if (side != null) {

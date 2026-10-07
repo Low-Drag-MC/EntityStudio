@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.NavigationPins;
+import com.lowdragmc.entitystudio.runtime.script.PerceptionPins;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -124,8 +125,7 @@ public final class PinTypes {
         registerKind("nav_filter", (type, argument) -> named(type, NavigationPins.FILTER, "a navigation query filter"));
         registerKind("nav_capability", (type, argument) -> named(type, NavigationPins.CAPABILITY,
                 "a navigation capability"));
-        registerKind("ai_sense", (type, argument) -> named(type,
-                com.lowdragmc.entitystudio.runtime.script.PerceptionPins.SENSE, "a perception sense"));
+        registerKind("ai_sense", (type, argument) -> named(type, PerceptionPins.SENSE, "a perception sense"));
 
         // ⚠️ onto the wire as each one's own text — write(), which its parse reads back — and not toString(): a
         // container's is "[a, b]" for a log, and parsed it loses its first and last tag

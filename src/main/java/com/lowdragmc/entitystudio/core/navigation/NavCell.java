@@ -93,6 +93,11 @@ public final class NavCell {
         return (int) (cell >>> FLOOR_SHIFT) & 15;
     }
 
+    /** The floor, in sixteenths above the bottom of the cell's section. */
+    public static int sectionFloor(long cell) {
+        return y(cell) * 16 + floor(cell);
+    }
+
     /** The room above the floor, in sixteenths; 255 means at least that much. */
     public static int headroom(long cell) {
         return (int) (cell >>> HEADROOM_SHIFT) & 255;

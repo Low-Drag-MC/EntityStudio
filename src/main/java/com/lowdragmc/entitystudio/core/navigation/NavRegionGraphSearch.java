@@ -8,7 +8,8 @@ import java.util.Arrays;
 /**
  * <b>Searches over the regions of one level of the region graph</b> (doc 50 §5.12) — a section's regions
  * ({@link NavRegionSearch}), or a coarser cell's groups ({@link NavCoarseSearch}): whether a goal is out of a body's reach
- * for certain, and Unreal's hierarchical {@code TestPath}. One per thread, keeping its scratch.
+ * for certain, Unreal's hierarchical {@code TestPath}, and the corridor a long search is held to ({@link #corridor}).
+ * One per thread, keeping its scratch.
  *
  * <p>A unit once read is the one read for the rest of the question — the regions an edge names are that unit's. The edges
  * to the units round one are worked out the first time any search needs them and kept on the unit.
@@ -64,7 +65,7 @@ abstract class NavRegionGraphSearch<U> {
     private static final byte ALL_ALLOWED = 1;
     private static final byte SOME_ALLOWED = 2;
 
-    /** Which regions of a unit a way may go into — those under the corridor a level up (doc 50 §5.12 G4c-2). */
+    /** Which regions of a unit a way may go into — those under the corridor a level up (doc 50 §5.12 G4c-3). */
     interface Restriction<U> {
         /**
          * Sets in {@code into} — zeroed, a bit per region of {@code unit} — the regions a way may go into, and answers
@@ -91,7 +92,6 @@ abstract class NavRegionGraphSearch<U> {
     private boolean forwardUnknown;
     private boolean backwardUnknown;
     private boolean met;
-    private boolean goalSealed;
     private boolean passedPending;
     private int visited;
 
@@ -168,7 +168,6 @@ abstract class NavRegionGraphSearch<U> {
         forwardUnknown = false;
         backwardUnknown = false;
         met = false;
-        goalSealed = false;
         visited = 0;
         startNode = -1;
         corridorSize = 0;
@@ -223,16 +222,8 @@ abstract class NavRegionGraphSearch<U> {
     }
 
     /**
-     * After {@link #prove} said {@link NavRegionSearch.Reach#UNREACHABLE}: whether it was the goal's side that ran out —
-     * the goal sealed off in built ground — rather than the body's own.
-     */
-    public final boolean goalSealed() {
-        return goalSealed;
-    }
-
-    /**
-     * After {@link #prove} showed the goal sealed off ({@link #goalSealed}): whether cell {@code cell} of {@code section}
-     * is on the goal's side — in a region, or group, from which the goal may be reached. The body cannot get to any such
+     * After {@link #proveSealed} showed the goal sealed off: whether cell {@code cell} of {@code section} is on the
+     * goal's side — in a region, or group, from which the goal may be reached. The body cannot get to any such
      * cell: it is not on that side, and the side holds every region with a way into it. False for one the question never
      * read, or read as another unit than now — the side it is safe to be wrong on.
      */
@@ -297,18 +288,9 @@ abstract class NavRegionGraphSearch<U> {
      * {@link NavRegionSearch.Reach#REACHABLE}.
      */
     public final NavRegionSearch.Reach prove(int budget) {
-        // the goal's regions, found as the body's own or as where the backward side begins
-        for (int slot = 0; slot < slotCount; slot++) {
-            byte[] mark = marks[slot];
-            for (int region = 0; region < mark.length; region++) {
-                if ((mark[region] & GOAL) != 0) {
-                    reachBackward(node(slot, region));
-                }
-            }
-        }
+        seedGoals();
         if (backward.isEmpty()) {
             // nowhere near enough to be there
-            goalSealed = true;
             return NavRegionSearch.Reach.UNREACHABLE;
         }
         if (met || reachForward(startNode)) {
@@ -317,8 +299,7 @@ abstract class NavRegionGraphSearch<U> {
         int forwardSpent = 0;
         int backwardSpent = 0;
         while (true) {
-            goalSealed = backward.isEmpty() && !backwardUnknown;
-            if (goalSealed || forward.isEmpty() && !forwardUnknown) {
+            if (backward.isEmpty() && !backwardUnknown || forward.isEmpty() && !forwardUnknown) {
                 return NavRegionSearch.Reach.UNREACHABLE;
             }
             boolean forwardOn = !forward.isEmpty() && forwardSpent < budget;
@@ -346,25 +327,17 @@ abstract class NavRegionGraphSearch<U> {
     /**
      * <b>Whether the goal is sealed off</b> — {@link #prove} going from the goal's side only, up to {@code budget}
      * regions: that side running out without coming to the body's region or to ground nobody has built is
-     * {@link NavRegionSearch.Reach#UNREACHABLE}, {@link #goalSealed} set; coming to the body's region,
+     * {@link NavRegionSearch.Reach#UNREACHABLE}, the goal sealed off; coming to the body's region,
      * {@link NavRegionSearch.Reach#REACHABLE}. The body's side is not gone through — its own region marked, whatever
      * the answer, for {@link #exhaustForward} to go on from. What a question that only cares for a goal sealed off asks:
      * half the work of proving, and none of the body's side, which for a goal in the open is the bigger.
      */
     public final NavRegionSearch.Reach proveSealed(int budget) {
-        for (int slot = 0; slot < slotCount; slot++) {
-            byte[] mark = marks[slot];
-            for (int region = 0; region < mark.length; region++) {
-                if ((mark[region] & GOAL) != 0) {
-                    reachBackward(node(slot, region));
-                }
-            }
-        }
+        seedGoals();
         if (backward.isEmpty()) {
             // nowhere near enough to be there — and the body's region marked all the same: a side gone on from nothing
             // is not one gone through whole (review G4c-1 H1)
             reachForward(startNode);
-            goalSealed = true;
             return NavRegionSearch.Reach.UNREACHABLE;
         }
         if (met || reachForward(startNode)) {
@@ -380,8 +353,19 @@ abstract class NavRegionGraphSearch<U> {
                 return NavRegionSearch.Reach.REACHABLE;
             }
         }
-        goalSealed = !backwardUnknown;
-        return goalSealed ? NavRegionSearch.Reach.UNREACHABLE : NavRegionSearch.Reach.UNKNOWN;
+        return backwardUnknown ? NavRegionSearch.Reach.UNKNOWN : NavRegionSearch.Reach.UNREACHABLE;
+    }
+
+    /** Begins the backward side at the goal's regions — found as the body's own, or as where that side begins. */
+    private void seedGoals() {
+        for (int slot = 0; slot < slotCount; slot++) {
+            byte[] mark = marks[slot];
+            for (int region = 0; region < mark.length; region++) {
+                if ((mark[region] & GOAL) != 0) {
+                    reachBackward(node(slot, region));
+                }
+            }
+        }
     }
 
     /** Marks {@code node} reached going forward; true when the backward side reached it first. */

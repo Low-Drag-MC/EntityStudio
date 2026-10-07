@@ -35,8 +35,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * <b>F3+R shows the navigation: each press the next setting, said in the chat</b> (doc 50 §5.6) — the paths being
@@ -436,7 +442,7 @@ public class NavDebugScenario implements UIScenario {
             return 0;
         }
         int floorY = platform.centre().getY() + 1;
-        java.util.Set<Long> seen = new java.util.HashSet<>();
+        Set<Long> seen = new HashSet<>();
         for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
             long key = section.getLongKey();
             int bx = NavSection.keyX(key) << 4;
@@ -466,13 +472,13 @@ public class NavDebugScenario implements UIScenario {
      * them: x, z and group, packed. Null while a section of it came without its cells' groups.
      */
     @Nullable
-    private static java.util.Map<Long, List<int[]>> floorByCell(TestContext ctx, int level) {
+    private static Map<Long, List<int[]>> floorByCell(TestContext ctx, int level) {
         Platform platform = ctx.get(PLATFORM);
         if (platform == null) {
             return null;
         }
         int floorY = platform.centre().getY() + 1;
-        java.util.Map<Long, List<int[]>> byCell = new java.util.HashMap<>();
+        Map<Long, List<int[]>> byCell = new HashMap<>();
         for (Long2ObjectMap.Entry<long[]> section : NavDebugView.sections()) {
             long key = section.getLongKey();
             int bx = NavSection.keyX(key) << 4;
@@ -502,19 +508,19 @@ public class NavDebugScenario implements UIScenario {
 
     /** How many cells of {@code level} the platform's floor is under, each floor cell with its group; −1 while not. */
     private static int floorGroups(TestContext ctx, int level) {
-        java.util.Map<Long, List<int[]>> byCell = floorByCell(ctx, level);
+        Map<Long, List<int[]>> byCell = floorByCell(ctx, level);
         return byCell == null ? -1 : byCell.size();
     }
 
     /** The most sections whose floor one cell of level 2 over the platform holds; −1 while not known. */
     private static int floorSectionsInACell(TestContext ctx) {
-        java.util.Map<Long, List<int[]>> byCell = floorByCell(ctx, 2);
+        Map<Long, List<int[]>> byCell = floorByCell(ctx, 2);
         if (byCell == null) {
             return -1;
         }
         int most = 0;
         for (List<int[]> floor : byCell.values()) {
-            java.util.Set<Long> sections = new java.util.HashSet<>();
+            Set<Long> sections = new HashSet<>();
             for (int[] cell : floor) {
                 sections.add((long) (cell[0] >> 4) << 32 | (cell[1] >> 4 & 0xFFFFFFFFL));
             }
@@ -529,24 +535,24 @@ public class NavDebugScenario implements UIScenario {
      * way round it, over the floor of four sections: four regions at the first level, one group at the second.
      */
     private static int floorGroupsSplit(TestContext ctx) {
-        java.util.Map<Long, List<int[]>> byCell = floorByCell(ctx, 2);
+        Map<Long, List<int[]>> byCell = floorByCell(ctx, 2);
         if (byCell == null) {
             return -1;
         }
         int split = 0;
         for (List<int[]> floor : byCell.values()) {
-            java.util.Map<Long, Integer> index = new java.util.HashMap<>();
+            Map<Long, Integer> index = new HashMap<>();
             for (int i = 0; i < floor.size(); i++) {
                 index.put((long) floor.get(i)[0] << 32 | (floor.get(i)[1] & 0xFFFFFFFFL), i);
             }
             int[] piece = new int[floor.size()];
-            java.util.Arrays.fill(piece, -1);
+            Arrays.fill(piece, -1);
             int pieces = 0;
             for (int start = 0; start < floor.size(); start++) {
                 if (piece[start] >= 0) {
                     continue;
                 }
-                java.util.ArrayDeque<Integer> open = new java.util.ArrayDeque<>();
+                ArrayDeque<Integer> open = new ArrayDeque<>();
                 open.add(start);
                 piece[start] = pieces;
                 while (!open.isEmpty()) {
@@ -561,7 +567,7 @@ public class NavDebugScenario implements UIScenario {
                 }
                 pieces++;
             }
-            java.util.Set<Integer> groups = new java.util.HashSet<>();
+            Set<Integer> groups = new HashSet<>();
             for (int[] cell : floor) {
                 groups.add(cell[2]);
             }

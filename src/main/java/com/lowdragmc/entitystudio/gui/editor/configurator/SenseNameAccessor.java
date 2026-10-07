@@ -15,9 +15,10 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Makes a {@link SenseName} field render as a dropdown of the <b>declared</b> senses (doc 50 §6), blank — none — first;
- * built when the row is drawn, since senses are a registry an add-on adds to. A name nothing declares stays a candidate
- * of its own, for {@link NavFilterNameAccessor}'s reason.
+ * Makes a {@link SenseName} field render as a dropdown of the senses there are (doc 50 §6) — the declared ones and the
+ * library's sense assets ({@code AISenses.senseIds}) — blank, none, first; built when the row is drawn, since senses are
+ * a registry an add-on adds to. A name nothing declares stays a candidate of its own, for
+ * {@link NavFilterNameAccessor}'s reason.
  */
 @LDLRegisterClient(name = "es_sense_name", registry = "ldlib2:configurator_accessor")
 public class SenseNameAccessor extends TypesAccessor<SenseName> {

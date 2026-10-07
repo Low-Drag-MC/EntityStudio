@@ -96,14 +96,11 @@ public class SenseDocument implements IConfigurable {
         BooleanConfigurator newPawns = new BooleanConfigurator("es.sense.wants_new_pawn_notification",
                 () -> wantsNewPawnNotification, changed(value -> wantsNewPawnNotification = value), false, true);
         newPawns.setTips("es.sense.wants_new_pawn_notification.tips");
-        // on the box, which is what a click toggles — the toggle's middle is its empty label
-        newPawns.toggle.toggleButton.setId("es_sense_wants_new_pawn_notification");
         perception.addConfigurators(newPawns);
         BooleanConfigurator allPawns = new BooleanConfigurator("es.sense.auto_register_all_pawns",
                 () -> autoRegistersAllPawnsAsSources, changed(value -> autoRegistersAllPawnsAsSources = value),
                 false, true);
         allPawns.setTips("es.sense.auto_register_all_pawns.tips");
-        allPawns.toggle.toggleButton.setId("es_sense_auto_register_all_pawns");
         perception.addConfigurators(allPawns);
         father.addConfigurators(perception);
     }

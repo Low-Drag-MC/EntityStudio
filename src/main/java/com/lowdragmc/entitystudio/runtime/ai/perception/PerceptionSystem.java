@@ -60,6 +60,8 @@ public final class PerceptionSystem {
     private final Map<Entity, Set<String>> withdrawn = new HashMap<>();
     private final List<PendingSource> toRegister = new ArrayList<>();
     private final List<Delayed> delayed = new ArrayList<>();
+    /** The pawns come in since the last tick, for the senses that want to know — see {@link #onNewPawn}. */
+    private final List<Entity> newPawns = new ArrayList<>();
     /**
      * ⚠️ A double, as Unreal's {@code CurrentTime}: a float's step passes the tick's 0.05 s at 2^20 s, twelve days of a
      * level's uptime, and the clock stops — nothing delivered, nothing aged (perception review H1).
@@ -107,11 +109,6 @@ public final class PerceptionSystem {
         return level;
     }
 
-    /** Seconds this perception has run — the clock stimuli are delivered by. */
-    public double time() {
-        return time;
-    }
-
     // ---- senses ----
 
     /**
@@ -127,19 +124,23 @@ public final class PerceptionSystem {
             return sense;
         }
         sense = AISenses.createSense(id);
-        if (sense == null) {
-            return null;
+        if (sense != null) {
+            adopt(sense);
         }
+        return sense;
+    }
+
+    /** Puts a sense just made in the level — bound, kept, and told of every pawn here when it takes every pawn. */
+    private void adopt(AISense sense) {
         sense.bind(this);
-        senses.put(id, sense);
+        senses.put(sense.id(), sense);
         if (sense.autoRegistersAllPawnsAsSources()) {
             for (Entity entity : level.getAllEntities()) {
                 if (isPawn(entity)) {
-                    toRegister.add(new PendingSource(entity, id, true));
+                    toRegister.add(new PendingSource(entity, sense.id(), true));
                 }
             }
         }
-        return sense;
     }
 
     /**
@@ -160,15 +161,7 @@ public final class PerceptionSystem {
         if (asset == null) {
             return null;
         }
-        asset.bind(this);
-        senses.put(id, asset);
-        if (asset.autoRegistersAllPawnsAsSources()) {
-            for (Entity entity : level.getAllEntities()) {
-                if (isPawn(entity)) {
-                    toRegister.add(new PendingSource(entity, id, true));
-                }
-            }
-        }
+        adopt(asset);
         // ⚠️ every listener already here with it on is one of its listeners: the asset came after them — saved later,
         // or found first in another tree's library — and a sense told only of listeners still to come would never
         // know them (perception P2 review M1)
@@ -204,8 +197,8 @@ public final class PerceptionSystem {
 
     /**
      * <b>Takes {@code component} as a listener, or takes its changes</b> — Unreal's {@code UpdateListener}: a new one is
-     * numbered and its eyes taken, and the senses it has are told; one already here takes its team and senses again, and
-     * every sense is told.
+     * numbered and its eyes taken, and the senses it has are told; one already here takes its senses on again, and every
+     * sense is told — sight decides again whom it may see and who may see it.
      */
     void updateListener(AIPerceptionComponent component) {
         for (AISenseConfig config : component.senseConfigs()) {
@@ -217,14 +210,14 @@ public final class PerceptionSystem {
             listeners.put(component, listener);
             listener.updateProperties();
             listener.cacheLocation();
-            for (AISense sense : List.copyOf(senses.values())) {
+            for (AISense sense : senses()) {
                 if (listener.hasSense(sense.id())) {
                     sense.onNewListener(listener);
                 }
             }
         } else {
             listener.updateProperties();
-            for (AISense sense : List.copyOf(senses.values())) {
+            for (AISense sense : senses()) {
                 sense.onListenerUpdate(listener);
             }
         }
@@ -243,7 +236,7 @@ public final class PerceptionSystem {
     void unregisterListener(AIPerceptionComponent component) {
         PerceptionListener listener = listeners.remove(component);
         if (listener != null) {
-            for (AISense sense : List.copyOf(senses.values())) {
+            for (AISense sense : senses()) {
                 sense.onListenerRemoved(listener);
             }
             delayed.removeIf(waiting -> waiting.listener() == listener);
@@ -255,7 +248,7 @@ public final class PerceptionSystem {
         if (listener == null) {
             return;
         }
-        for (AISense sense : List.copyOf(senses.values())) {
+        for (AISense sense : senses()) {
             if (sense.needsForgettingNotification()) {
                 sense.onListenerForgetsActor(listener, target);
             }
@@ -267,7 +260,7 @@ public final class PerceptionSystem {
         if (listener == null) {
             return;
         }
-        for (AISense sense : List.copyOf(senses.values())) {
+        for (AISense sense : senses()) {
             if (sense.needsForgettingNotification()) {
                 sense.onListenerForgetsAll(listener);
             }
@@ -286,43 +279,27 @@ public final class PerceptionSystem {
     // ---- sources ----
 
     /**
-     * <b>{@code source} is a source of {@code sense}</b> — every declared one for a null sense — from the next tick, as
-     * Unreal's {@code RegisterSource} defers to its {@code SourcesToRegister}.
+     * <b>{@code source} is a source of {@code sense}</b> from the next tick, as Unreal's {@code RegisterSource} defers to
+     * its {@code SourcesToRegister}.
      */
-    public void registerSource(Entity source, @Nullable String sense) {
-        if (sense == null) {
-            for (String id : AISenses.ids()) {
-                toRegister.add(new PendingSource(source, id, false));
-            }
-        } else {
-            toRegister.add(new PendingSource(source, sense, false));
-        }
+    public void registerSource(Entity source, String sense) {
+        toRegister.add(new PendingSource(source, sense, false));
     }
 
     /**
-     * {@code source} is a source of {@code sense} no more — of none, for a null sense — at once: a pawn is taken out of a
-     * sense that takes every pawn until it is registered for it again.
+     * {@code source} is a source of {@code sense} no more, at once: a pawn is taken out of a sense that takes every pawn
+     * until it is registered for it again.
      */
-    public void unregisterSource(Entity source, @Nullable String sense) {
-        toRegister.removeIf(pending -> pending.source() == source && (sense == null || pending.sense().equals(sense)));
-        Set<String> ids = new HashSet<>(senses.keySet());
-        Set<String> made = sources.get(source);
-        if (made != null) {
-            ids.addAll(made);
+    public void unregisterSource(Entity source, String sense) {
+        toRegister.removeIf(pending -> pending.source() == source && pending.sense().equals(sense));
+        boolean was = isSource(source, sense);
+        remove(sources, source, sense);
+        if (isPawn(source) && takesEveryPawn(sense)) {
+            withdrawn.computeIfAbsent(source, any -> new HashSet<>()).add(sense);
         }
-        for (String id : ids) {
-            if (sense != null && !id.equals(sense)) {
-                continue;
-            }
-            boolean was = isSource(source, id);
-            remove(sources, source, id);
-            if (isPawn(source) && takesEveryPawn(id)) {
-                withdrawn.computeIfAbsent(source, any -> new HashSet<>()).add(id);
-            }
-            AISense instance = senses.get(id);
-            if (was && instance != null) {
-                instance.unregisterSource(source);
-            }
+        AISense instance = senses.get(sense);
+        if (was && instance != null) {
+            instance.unregisterSource(source);
         }
     }
 
@@ -334,7 +311,7 @@ public final class PerceptionSystem {
         toRegister.removeIf(pending -> pending.source() == source);
         Set<String> made = sources.remove(source);
         withdrawn.remove(source);
-        for (AISense sense : List.copyOf(senses.values())) {
+        for (AISense sense : senses()) {
             if (made != null && made.contains(sense.id()) || isPawn(source) && sense.autoRegistersAllPawnsAsSources()) {
                 sense.unregisterSource(source);
             }
@@ -406,19 +383,41 @@ public final class PerceptionSystem {
 
     /**
      * <b>A body came into the level</b> — Unreal's {@code OnNewPawn}: senses that want to know are told, and senses
-     * every body is a source of take it. A body is a living one, as Unreal's pawn: what a player or a mob is; an armour
-     * stand is not one, and anything else is a source only where its {@code perception_stimuli_source} says.
+     * every body is a source of take it — both at the next tick. A body is a living one, as Unreal's pawn: what a player
+     * or a mob is; an armour stand is not one, and anything else is a source only where its
+     * {@code perception_stimuli_source} says.
+     *
+     * <p>⚠️ Told a tick on, not here: this is the join event, before the body's chunk may be ready — NeoForge's own
+     * warning is that touching the world here can deadlock chunk loading — and a sense written as a graph may do
+     * anything with the world in its {@code On New Pawn} (P2 cleanup review B1). A body whose join was cancelled after
+     * this, or that is gone by then, is not told of.
      */
     void onNewPawn(Entity body) {
         if (!isPawn(body)) {
             return;
         }
-        for (AISense sense : List.copyOf(senses.values())) {
-            if (sense.wantsNewPawnNotification()) {
-                sense.onNewPawn(body);
-            }
+        newPawns.add(body);
+        for (AISense sense : senses()) {
             if (sense.autoRegistersAllPawnsAsSources()) {
                 toRegister.add(new PendingSource(body, sense.id(), true));
+            }
+        }
+    }
+
+    private void tellNewPawns() {
+        if (newPawns.isEmpty()) {
+            return;
+        }
+        List<Entity> came = new ArrayList<>(newPawns);
+        newPawns.clear();
+        for (Entity body : came) {
+            if (body.isRemoved() || body.level() != level) {
+                continue;
+            }
+            for (AISense sense : senses()) {
+                if (sense.wantsNewPawnNotification()) {
+                    sense.onNewPawn(body);
+                }
             }
         }
     }
@@ -488,6 +487,7 @@ public final class PerceptionSystem {
     private void run() {
         time += TICK_SECONDS;
         performSourceRegistration();
+        tellNewPawns();
         boolean expired = false;
         // ⚠️ with a hair to spare: six of the float tick add up to a hair under the float 0.3, and aging came every
         // seventh tick (perception re-review L2)
@@ -500,7 +500,7 @@ public final class PerceptionSystem {
             pruneSources();
         }
         boolean due = false;
-        for (AISense sense : List.copyOf(senses.values())) {
+        for (AISense sense : senses()) {
             sense.progressTime(TICK_SECONDS);
             due |= sense.wouldRun();
         }
@@ -513,7 +513,7 @@ public final class PerceptionSystem {
                     listener.cacheLocation();
                 }
             }
-            for (AISense sense : List.copyOf(senses.values())) {
+            for (AISense sense : senses()) {
                 ran |= sense.tickIfDue();
             }
         }

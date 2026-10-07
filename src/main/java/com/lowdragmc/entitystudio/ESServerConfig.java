@@ -47,9 +47,11 @@ public final class ESServerConfig {
                 .defineInRange("serverThreadBudgetMicros", DEFAULT_BUDGET_MICROS, 100, 50_000);
         NAVIGATION_REGION_GRAPH = builder
                 .comment("Ask the region graph before searching cell by cell: a goal it shows out of reach is answered"
-                                + " at once instead of after the whole node budget.",
-                        "Off, every search goes cell by cell — what to try if a reachable goal is ever said to be"
-                                + " unreachable.")
+                                + " at once instead of after the whole node budget, a goal sealed off is gone towards"
+                                + " as near as can be, and a long search is held to a corridor through the graph.",
+                        "Off, every search goes cell by cell within its node budget, and long paths come out"
+                                + " differently — what to try if a reachable goal is ever said to be unreachable. The"
+                                + " graph is still built.")
                 .define("useRegionGraph", true);
         builder.pop();
         builder.comment("AI perception (doc 50 §6)").push("perception");
@@ -158,7 +160,7 @@ public final class ESServerConfig {
         }
     }
 
-    /** Whether searches ask the region graph first (doc 50 §5.12). */
+    /** Whether searches go by the region graph — proof, sealed goal, corridor and hierarchical test (doc 50 §5.12). */
     public static boolean navigationRegionGraph() {
         try {
             return NAVIGATION_REGION_GRAPH.get();

@@ -35,10 +35,6 @@ public abstract class AISense {
         this.system = system;
     }
 
-    public PerceptionSystem system() {
-        return system;
-    }
-
     public NotifyType notifyType() {
         return NotifyType.ON_EVERY_PERCEPTION;
     }
@@ -145,7 +141,10 @@ public abstract class AISense {
     public void onNewPawn(Entity body) {
     }
 
-    /** Lines for the debugger's system page — Unreal's {@code DescribeSelfToGameplayDebugger}. */
+    /**
+     * Its line in the debugger's perception card, under the level's — Unreal's {@code DescribeSelfToGameplayDebugger}
+     * for its PerceptionSystem category.
+     */
     public String describe() {
         return id();
     }

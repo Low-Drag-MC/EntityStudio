@@ -22,8 +22,11 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.CameraType;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -86,7 +89,7 @@ public class WatcherScenario implements UIScenario {
         // cone is somebody
         s.server("send away every animal within fifty blocks", sc -> {
             for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(50.0),
-                    entity -> entity instanceof net.minecraft.world.entity.LivingEntity)) {
+                    entity -> entity instanceof LivingEntity)) {
                 entity.discard();
             }
         });
@@ -110,7 +113,7 @@ public class WatcherScenario implements UIScenario {
             self.moveTo(at.x, y, at.z, player.getYRot(), 0f);
             self.setYHeadRot(player.getYRot());
             sc.level().addFreshEntity(self);
-            body.setPrefabRef(net.minecraft.resources.ResourceLocation.parse(sc.get(PREFAB)));
+            body.setPrefabRef(ResourceLocation.parse(sc.get(PREFAB)));
             sc.put(WATCHER, self.getId());
         });
         s.timeoutMs(30_000).waitUntilServer("it stands, listening, walking on the sword blueprint", sc -> {
@@ -171,7 +174,7 @@ public class WatcherScenario implements UIScenario {
         s.settleMs(300).screenshot("10_watcher_debugged");
         // the cone and the ring seen from inside them are two lines on the horizon: from behind the shoulder, round it
         s.step("look from behind the shoulder", ctx ->
-                ctx.mc().options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+                ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.settleMs(500).screenshot("20_from_behind");
     }
 
@@ -201,8 +204,7 @@ public class WatcherScenario implements UIScenario {
 
     /** Minecraft's facing for a yaw, level. */
     private static Vec3 forward(float yaw) {
-        double radians = Math.toRadians(yaw);
-        return new Vec3(-Math.sin(radians), 0, Math.cos(radians));
+        return Vec3.directionFromRotation(0f, yaw);
     }
 
     @Nullable

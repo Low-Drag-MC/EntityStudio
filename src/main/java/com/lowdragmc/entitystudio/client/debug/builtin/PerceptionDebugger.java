@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.core.debug.PerceptionDebugSnapshot;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -53,8 +54,7 @@ public final class PerceptionDebugger implements ComponentDebugger<AIPerceptionC
         }
         StringBuilder senses = new StringBuilder("  senses:");
         for (PerceptionDebugSnapshot.Sense sense : server.senses()) {
-            senses.append(' ').append(Component.translatable(
-                    com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.displayKey(sense.id())).getString());
+            senses.append(' ').append(Component.translatable(AISenses.displayKey(sense.id())).getString());
             if (sense.loseRadius() > 0f) {
                 senses.append(String.format(Locale.ROOT, " %.0f/%.0f %.0f°", sense.radius(), sense.loseRadius(),
                         sense.halfAngle()));

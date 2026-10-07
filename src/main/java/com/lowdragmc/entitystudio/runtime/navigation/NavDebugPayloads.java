@@ -55,10 +55,6 @@ public final class NavDebugPayloads {
      * cell's index; empty when they are not, or the section is not under cells of that level made of it.
      */
     public record SectionCells(long key, long[] cells, char[] regions) {
-
-        public SectionCells(long key, long[] cells) {
-            this(key, cells, NO_REGIONS);
-        }
     }
 
     /** <b>"Here are these sections."</b> Each replaces what the client had for it. */

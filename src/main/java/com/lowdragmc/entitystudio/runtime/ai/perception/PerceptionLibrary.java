@@ -26,8 +26,9 @@ import org.joml.Vector3fc;
  * <b>Perception from a script</b> (doc 50 §6) — Unreal's static Blueprint functions: {@code UAISense_Hearing::
  * ReportNoiseEvent}, {@code AActor::MakeNoise}, {@code UAISense_Damage::ReportDamageEvent}, {@code UAISense_Touch::
  * ReportTouchEvent}, {@code UAISense_Prediction::RequestPawnPredictionEvent}, {@code UAIPerceptionSystem::
- * RegisterPerceptionStimuliSource} and {@code GetSenseClassForStimulus}; and a team event, which Unreal reports from C++
- * alone. Server only, as perception is.
+ * ReportPerceptionEvent}, {@code RegisterPerceptionStimuliSource} and {@code GetSenseClassForStimulus}; and a team
+ * event, which Unreal reports from C++ alone. Each report has a Java twin of the same name taking the level and the
+ * event. Server only, as perception is.
  *
  * <p>As Unreal's, a report for a sense nobody in the level has is dropped: there is nobody to hear it.
  */
@@ -204,11 +205,11 @@ public final class PerceptionLibrary {
         if (requestor == null || predictedActor == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
-        requestPredictionEvent(server, new PredictionEvent(requestor, predictedActor, predictionTime));
+        requestPawnPredictionEvent(server, new PredictionEvent(requestor, predictedActor, predictionTime));
     }
 
     /** The same from Java — Unreal's pawn and controller requests both, the controller being on the body here. */
-    public static void requestPredictionEvent(ServerLevel level, PredictionEvent event) {
+    public static void requestPawnPredictionEvent(ServerLevel level, PredictionEvent event) {
         PerceptionSystem system = PerceptionSystem.existing(level);
         PredictionSense prediction = system == null ? null
                 : system.existingSense(PredictionSense.ID, PredictionSense.class);

@@ -130,10 +130,6 @@ public class SenseEditorView extends View {
         graphEditor.setRootPath(path);
     }
 
-    public SenseDocument document() {
-        return document;
-    }
-
     public SenseGraphEditorView graphEditor() {
         return graphEditor;
     }

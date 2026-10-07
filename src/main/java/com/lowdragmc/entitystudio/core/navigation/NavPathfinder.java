@@ -506,8 +506,9 @@ public final class NavPathfinder {
     /** How many regions more the body's side is gone on through, to know all it may get to. */
     private static final int REACH_REGIONS = 1024;
     /**
-     * How many nodes a search taking a partial path expands before it asks the region graph whether its goal is sealed
-     * off: most that reach their goal do so first, and pay nothing for asking.
+     * How many nodes a search expands before it goes by the region graph — asks whether its goal is sealed off, when it
+     * takes a partial path, and is held to a corridor, on built ground: most that reach their goal do so first, and pay
+     * nothing for asking.
      */
     private static final int PROVE_AFTER = 512;
 
@@ -817,9 +818,12 @@ public final class NavPathfinder {
     }
 
     /**
-     * How this search prices the regions a corridor's way goes through (doc 50 §5.12 G4c-2): each region by its cells'
-     * own ground — the region groups cells of one ground and one kind ({@link NavRegionBuilder}), so any is all of
-     * them — as Detour's way is by its polygons' areas.
+     * How this search prices the regions a corridor's way goes through (doc 50 §5.12 G4c-2): each region by one of its
+     * cells' ground ({@link NavRegions#first}), as Detour's way is by its polygons' areas. ⚠️ A region is of one kind,
+     * area and band of headroom ({@link NavRegionBuilder}), but not of one speed or depth: soul sand joins the stone
+     * round it, deep water's head-out and head-under bottoms are one region — the first cell may price it as either.
+     * Only the corridor is off for it, never the path: the cell-by-cell search prices every step itself (review of the
+     * navigation round B2).
      */
     private final NavRegionGraphSearch.Pricing<NavSection> regionPricing = new NavRegionGraphSearch.Pricing<>() {
         /**

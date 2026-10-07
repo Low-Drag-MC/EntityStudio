@@ -4,7 +4,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>Searches over sections' regions</b> rather than cells (doc 50 §5.12): whether a goal is out of a body's reach for
- * certain, and Unreal's hierarchical {@code TestPath}, at the region graph's first level. Pure, like
+ * certain, Unreal's hierarchical {@code TestPath}, and a long search's corridor, at the region graph's first level. Pure, like
  * {@link NavPathfinder}; one per thread, keeping its scratch.
  *
  * <p>It reads the regions through the same {@link NavSectionSource} as the search, and a section once read is the one

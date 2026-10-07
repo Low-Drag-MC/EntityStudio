@@ -63,7 +63,6 @@ public final class NavRegionBuilder {
     private final NavRegionLinks.Builder links = new NavRegionLinks.Builder();
     private int[] stack = new int[256];
     private int[] bounds = new int[64];
-    private int[] size = new int[64];
     private char[] first = new char[64];
     private int[] reach = new int[64];
 
@@ -87,8 +86,8 @@ public final class NavRegionBuilder {
                 links.add(region[from], region[to], need, all, any, NavRegionLinks.leaving(section.cell(from))));
         NavRegionLinks out = links.build(count, true);
         NavRegionLinks in = links.build(count, false);
-        return new NavRegions(regionOf, count, Arrays.copyOf(bounds, count), Arrays.copyOf(size, count),
-                Arrays.copyOf(first, count), Arrays.copyOf(reach, count), out, in);
+        return new NavRegions(regionOf, count, Arrays.copyOf(bounds, count), Arrays.copyOf(first, count),
+                Arrays.copyOf(reach, count), out, in);
     }
 
     /** Floods region {@code id} from cell {@code seed}. */
@@ -96,7 +95,6 @@ public final class NavRegionBuilder {
         if (id == bounds.length) {
             int grown = id * 2;
             bounds = Arrays.copyOf(bounds, grown);
-            size = Arrays.copyOf(size, grown);
             first = Arrays.copyOf(first, grown);
             reach = Arrays.copyOf(reach, grown);
         }
@@ -109,7 +107,6 @@ public final class NavRegionBuilder {
         int minFloor = 255;
         int maxFloor = 0;
         int mask = 0;
-        int count = 0;
         regionOf[seed] = (char) id;
         int top = 0;
         stack[top++] = seed;
@@ -118,7 +115,7 @@ public final class NavRegionBuilder {
             long cell = section.cell(i);
             int x = NavCell.x(cell);
             int z = NavCell.z(cell);
-            int floor = NavCell.y(cell) * 16 + NavCell.floor(cell);
+            int floor = NavCell.sectionFloor(cell);
             minX = Math.min(minX, x);
             maxX = Math.max(maxX, x);
             minZ = Math.min(minZ, z);
@@ -126,7 +123,6 @@ public final class NavRegionBuilder {
             minFloor = Math.min(minFloor, floor);
             maxFloor = Math.max(maxFloor, floor);
             mask |= REACH[(x == 0 ? 1 : x == 15 ? 2 : 0) * 3 + (z == 0 ? 1 : z == 15 ? 2 : 0)];
-            count++;
             if (kind == SINGLE) {
                 continue;
             }
@@ -150,7 +146,6 @@ public final class NavRegionBuilder {
             }
         }
         bounds[id] = NavRegions.bounds(minX, maxX, minZ, maxZ, minFloor, maxFloor);
-        size[id] = count;
         first[id] = (char) seed;
         reach[id] = mask;
     }
@@ -183,8 +178,8 @@ public final class NavRegionBuilder {
                 || band(NavCell.headroom(other)) != band(NavCell.headroom(cell))) {
             return false;
         }
-        int floor = NavCell.y(cell) * 16 + NavCell.floor(cell);
-        int floorOther = NavCell.y(other) * 16 + NavCell.floor(other);
+        int floor = NavCell.sectionFloor(cell);
+        int floorOther = NavCell.sectionFloor(other);
         int rise = Math.abs(floorOther - floor);
         if (rise <= BASE_STEP) {
             return true;

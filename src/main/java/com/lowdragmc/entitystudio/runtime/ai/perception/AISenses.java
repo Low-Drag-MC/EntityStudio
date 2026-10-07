@@ -101,8 +101,11 @@ public final class AISenses {
         return entry == null ? null : entry.config().get();
     }
 
-    /** The kinds of config, in the order they were declared — what an {@code ai_perception}'s list offers. */
-    public static synchronized List<String> ids() {
+    /**
+     * The kinds of config, in the order they were declared — what an {@code ai_perception}'s list offers: the declared
+     * senses, and {@link ScriptSenseConfig#TYPE}. Not a list of senses — {@link #senseIds} is.
+     */
+    public static synchronized List<String> configTypes() {
         return List.copyOf(BY_ID.keySet());
     }
 
@@ -110,14 +113,20 @@ public final class AISenses {
      * Every sense there is to name — the declared ones, then the sense assets an editor's library holds — for a
      * choice of a sense: a pin, a field, a stimulus's sense.
      */
-    public static synchronized List<String> senseIds() {
+    public static List<String> senseIds() {
         List<String> ids = new ArrayList<>();
-        BY_ID.forEach((id, entry) -> {
-            if (entry.sense() != null) {
-                ids.add(id);
-            }
-        });
-        for (Supplier<? extends Collection<String>> source : SENSE_SOURCES) {
+        List<Supplier<? extends Collection<String>>> sources;
+        synchronized (AISenses.class) {
+            BY_ID.forEach((id, entry) -> {
+                if (entry.sense() != null) {
+                    ids.add(id);
+                }
+            });
+            sources = List.copyOf(SENSE_SOURCES);
+        }
+        // ⚠️ outside the lock: a source is an editor's library, which may read files — a level's thread asking what
+        // is declared should not wait on it
+        for (Supplier<? extends Collection<String>> source : sources) {
             for (String id : source.get()) {
                 if (!ids.contains(id)) {
                     ids.add(id);
@@ -128,7 +137,7 @@ public final class AISenses {
     }
 
     /** The translation key of a sense's name — {@code es:sight} is {@code es.perception.sense.es.sight}. */
-    public static String nameKey(String id) {
+    private static String nameKey(String id) {
         return "es.perception.sense." + id.replace(':', '.');
     }
 

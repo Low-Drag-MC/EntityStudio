@@ -385,20 +385,21 @@ public final class NavigationSystem {
     }
 
     /**
-     * <b>Nothing left to do</b>: every wanted section has been built from the latest change it saw, its regions with it.
-     * What a test waits for — and Unreal's build in progress, whose tiles are built with their clusters. The region
-     * graph's coarser levels are made after, and may lag behind ({@link #isHierarchySettled}).
+     * <b>Every wanted section built</b> from the latest change it saw, its regions with it — what a test of the sections
+     * waits for, Unreal's tiles built with their clusters. The region graph's coarser levels are made after, and may lag
+     * behind ({@link #isHierarchySettled}).
      */
     public boolean isSettled() {
         return !rangeStale && dirtyCount == 0 && inFlight == 0 && finished.isEmpty() && changedElsewhere.isEmpty();
     }
 
     /**
-     * <b>Settled, and the region graph's coarser levels made over all of it</b> (doc 50 §5.12) — what a test of those
-     * levels waits for. They have no counterpart in Unreal, whose clusters are one level, built with the tiles; where they
-     * are not made yet, a search goes by the sections' own regions — a proof needs them made at both ends and passes
-     * nothing it does not know, and the hierarchical test that finds no way past one not made again asks the sections —
-     * so no answer waits on them. A test timing its asks against the workers may: making them is the workers' work too.
+     * <b>Settled, and the region graph's coarser levels made over all of it</b> (doc 50 §5.12) — <b>nothing left to
+     * do</b>, Unreal's build no longer in progress: what Is Navigation Being Built waits for. The levels have no
+     * counterpart in Unreal, whose clusters are one level, built with the tiles; where they are not made yet, a search goes
+     * by the sections' own regions. A proof or a hierarchical test then answers the same, only slower; a long search does
+     * not — its corridor comes from the coarsest level made at both ends, and on the first level alone it may run out of
+     * nodes and give part of the way where it would have found all of it (review of the navigation round B1).
      */
     public boolean isHierarchySettled() {
         return isSettled() && !remaking.get() && !hierarchy.hasDirty();

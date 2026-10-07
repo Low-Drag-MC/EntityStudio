@@ -28,10 +28,12 @@ import java.util.List;
  * ({@link ScriptSenseConfig}). Its id is the asset's reference.
  *
  * <ul>
- *   <li>A listener coming, changing, going and a living body coming in ({@code On New Pawn}, when its settings ask) run
- *       its graph's entries for them, there and then — a listener coming asks for a turn at once, as Unreal's.</li>
+ *   <li>A listener coming, changing or going runs its graph's entry for it there and then — a listener coming asks for
+ *       a turn at once, as Unreal's; a living body coming in runs {@code On New Pawn} at the next tick, when its
+ *       settings ask ({@code PerceptionSystem.onNewPawn} says why not there and then).</li>
  *   <li>Its turn runs {@code On Update} with what was reported to it since ({@code Report Perception Event}); the
- *       {@code Return Node}'s seconds are the wait until the next, 0 — every tick — when none is reached.</li>
+ *       {@code Return Node}'s seconds are the wait until the next, 0 — every tick — when none is reached. A graph with
+ *       no {@code On Update} takes no turns.</li>
  *   <li>Its graph reaches it through its functions: its listeners, as Unreal's; and {@link #registerStimulus} — telling a
  *       listener it perceived something, which Unreal's Blueprint sense cannot do (doc 50 §6.3).</li>
  * </ul>
@@ -149,7 +151,12 @@ public final class ScriptSense extends AISense {
         lastEvents = events.size();
         turns++;
         EsSenseNodes.Run run = run(EsSenseNodes.OnUpdate.class, events, null, null);
-        Float answer = run == null ? null : run.answer();
+        if (run == null) {
+            // no On Update to run, or no graph at all: no turns until something asks — not a turn every tick for
+            // nothing, as Unreal's unimplemented OnUpdate answers 0 (doc 50 §6.11 #4)
+            return SUSPEND;
+        }
+        Float answer = run.answer();
         return answer == null ? 0f : Math.max(0f, answer);
     }
 
@@ -168,8 +175,7 @@ public final class ScriptSense extends AISense {
         }
         EsSenseNodes.Run run = new EsSenseNodes.Run(this, events, listener, body);
         // ⚠️ in the level: a run with no world has every trace, overlap and report do nothing (P2 review H1)
-        active.executeNow(system == null ? ScriptContext.standalone(run, 0f)
-                : ScriptContext.inLevel(system.level(), run), entries);
+        active.executeNow(ScriptContext.inLevel(system.level(), run), entries);
         return run;
     }
 
@@ -183,7 +189,7 @@ public final class ScriptSense extends AISense {
     public List<Entity> getAllListenerActors() {
         List<Entity> bodies = new ArrayList<>(listenerContainer.size());
         for (AIPerceptionComponent listener : listenerContainer) {
-            Entity body = listener.bodyEntity();
+            Entity body = listener.hostEntity();
             if (body != null) {
                 bodies.add(body);
             }

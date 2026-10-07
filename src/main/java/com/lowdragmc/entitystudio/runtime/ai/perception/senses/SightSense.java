@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
@@ -266,7 +267,7 @@ public final class SightSense extends AISense {
             Vec3 eyes = listener.location();
             Vec3 look = listener.direction();
             double cos = peripheralCos(config);
-            double nearClipSq = sq(config.nearClippingRadius);
+            double nearClipSq = Mth.square((double) config.nearClippingRadius);
             for (Iterator<Query> it = mine.values().iterator(); it.hasNext(); ) {
                 Query query = it.next();
                 Entity target = query.target;
@@ -287,7 +288,7 @@ public final class SightSense extends AISense {
                 double z = (bounds.minZ + bounds.maxZ) * 0.5;
                 Vec3 lastSeen = query.lastSeenLocation;
                 if (config.autoSuccessRangeFromLastSeenLocation >= 0f && lastSeen != null
-                        && lastSeen.distanceToSqr(x, y, z) <= sq(config.autoSuccessRangeFromLastSeenLocation)) {
+                        && lastSeen.distanceToSqr(x, y, z) <= Mth.square((double) config.autoSuccessRangeFromLastSeenLocation)) {
                     see(query, null, 1f);
                     continue;
                 }
@@ -432,10 +433,6 @@ public final class SightSense extends AISense {
             return new SightTarget.Result(true, eyes, 1f, 2);
         }
         return SightTarget.Result.notVisible(2);
-    }
-
-    private static double sq(double value) {
-        return value * value;
     }
 
     @Override

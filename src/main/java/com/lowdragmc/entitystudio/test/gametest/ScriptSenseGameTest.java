@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISense;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
@@ -202,17 +203,59 @@ public final class ScriptSenseGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * A sense asset with no {@code On Update} — its graph empty — takes no turns while nothing asks it: not one every
+     * tick (P2 cleanup review B2).
+     */
+    @GameTest(template = "nav_area", batch = "perception_script_sense_idle", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSenseWithNoUpdateTakesNoTurns(GameTestHelper helper) {
+        for (int x = 0; x <= 15; x++) {
+            for (int z = 0; z <= 15; z++) {
+                helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        String idle = "estest:idle_sense";
+        CompoundTag payload = SenseCodec.write(new EsSenseGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()),
+                ScriptSenseSettings.NONE);
+        ESAssets assets = ESAssets.builder().source(AssetSource.of(ESAssetKinds.SENSE,
+                ref -> idle.equals(ref) ? payload : null)).build();
+        ScriptSenseConfig config = new ScriptSenseConfig();
+        config.implementation = AssetRef.of(idle);
+        AIPerceptionComponent listener = perceiver(helper, 4, 8, assets, config);
+        long[] turnsAt = new long[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    PerceptionSystem system = PerceptionSystem.existing(helper.getLevel());
+                    helper.assertTrue(system != null && system.existingSense(idle) instanceof ScriptSense
+                            && system.listener(listener) != null, "the sense made, listening");
+                    // a new sense's first turn is at the next tick, as Unreal's: counted from after it
+                    helper.assertTrue(turns(helper, idle) >= 1, "its first turn taken");
+                })
+                .thenExecute(() -> turnsAt[0] = turns(helper, idle))
+                .thenIdle(40)
+                .thenExecute(() -> {
+                    long taken = turns(helper, idle) - turnsAt[0];
+                    helper.assertTrue(taken == 0, "no turns with nothing to run: " + taken + " in two seconds");
+                })
+                .thenSucceed();
+    }
+
     /** The sense's turns, as its debugger line says them. */
     private static long turns(GameTestHelper helper) {
+        return turns(helper, REF);
+    }
+
+    private static long turns(GameTestHelper helper, String id) {
         PerceptionSystem system = PerceptionSystem.existing(helper.getLevel());
-        AISense sense = system == null ? null : system.existingSense(REF);
+        AISense sense = system == null ? null : system.existingSense(id);
         Matcher matcher = TURNS.matcher(sense == null ? "" : sense.describe());
         helper.assertTrue(matcher.find(), "the sense says its turns: " + (sense == null ? null : sense.describe()));
         return Long.parseLong(matcher.group(1));
     }
 
     private static AIPerceptionComponent perceiver(GameTestHelper helper, int x, int z, ESAssets assets,
-                                                   com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig... configs) {
+                                                   AISenseConfig... configs) {
         StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, DECK + 1, z));
         MoverPrefabs.giveBody(body, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Perceiver");

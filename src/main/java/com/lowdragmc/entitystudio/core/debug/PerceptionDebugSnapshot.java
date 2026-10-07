@@ -12,7 +12,7 @@ import java.util.List;
  * it is replicated, so a client sees it only as this: where the eyes are and look, each sense's dials, and what it
  * knows of each body. Unreal's gameplay debugger draws the same from {@code DescribeSelfToGameplayDebugger}.
  *
- * @param eyeX   the eyes, as the senses last ran
+ * @param eyeX   the eyes, as the reading was taken
  * @param dirX   which way they look, a unit vector
  * @param senses         its senses, in its list's order
  * @param known          what it knows of each body, at most {@link #MAX_KNOWN}

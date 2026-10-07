@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
@@ -20,10 +21,10 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -42,7 +43,8 @@ import java.util.function.Supplier;
  * <h2>Telling</h2>
  *
  * <p>Unreal's four, as events and as Java delegates: {@link #ON_TARGET_PERCEPTION_UPDATED} for a body whose
- * perception changed — every stimulus of an event sense (hearing, damage), only gaining and losing for sight;
+ * perception changed — every stimulus of a sense that tells every one (hearing, damage), only gaining and losing for one
+ * that tells of changes (sight, a sense asset set so);
  * {@link #ON_TARGET_PERCEPTION_INFO_UPDATED} the same with the body's number, told even for a body gone from the world;
  * {@link #ON_PERCEPTION_UPDATED} once for all those of a pass; {@link #ON_TARGET_PERCEPTION_FORGOTTEN} for a body
  * forgotten ({@code perception.forgetStaleActors}, Forget All).
@@ -50,9 +52,10 @@ import java.util.function.Supplier;
  * <h2>Who it is</h2>
  *
  * <p>Its body is the one its tree is on; its team is that body's ({@link Teams#teamOf} — the {@code ai_controller}
- * beside it, as Unreal's listener takes its owner's). The team and the senses on are taken when it starts listening and
- * each time {@link #requestStimuliListenerUpdate} is asked — Unreal's; changing the {@code ai_controller}'s team asks it
- * (Unreal's controller does not, {@code AIController.cpp:1222}).
+ * beside it, as Unreal's listener takes its owner's), asked each time it matters. The senses on are taken when it
+ * starts listening — with a config at least, as Unreal's — and each time {@link #requestStimuliListenerUpdate} is asked;
+ * changing the {@code ai_controller}'s team asks it, so whatever decided affiliation decides it again (Unreal's
+ * controller does not, {@code AIController.cpp:1222}).
  */
 @ScriptClass(category = "es_ai/es_perception")
 public class AIPerceptionComponent extends ESComponent {
@@ -192,15 +195,9 @@ public class AIPerceptionComponent extends ESComponent {
 
     // ---- who it is ----
 
-    /** The body it perceives from — the one its tree is on — or null. */
-    @Nullable
-    public Entity bodyEntity() {
-        return hostEntity();
-    }
-
     /** Its body's team ({@link Teams#teamOf}). */
     public int teamId() {
-        return Teams.teamOf(bodyEntity());
+        return Teams.teamOf(hostEntity());
     }
 
     /** The library its tree resolves assets in — where a sense asset its configs name is found. */
@@ -262,7 +259,7 @@ public class AIPerceptionComponent extends ESComponent {
      * senses is one nobody's team change reaches.
      */
     private void startListening(boolean anyway) {
-        Entity body = bodyEntity();
+        Entity body = hostEntity();
         if (system != null || body == null || !(body.level() instanceof ServerLevel server)
                 || senses.isEmpty() && !anyway) {
             return;
@@ -330,7 +327,7 @@ public class AIPerceptionComponent extends ESComponent {
                 }
                 info = new ActorPerceptionInfo(source);
                 info.dominantSense = dominantSense.isBlank() ? null : dominantSense.id();
-                Entity body = bodyEntity();
+                Entity body = hostEntity();
                 TeamAttitude attitude = Teams.attitude(body, source);
                 info.hostile = attitude == TeamAttitude.HOSTILE;
                 info.friendly = !info.hostile && attitude == TeamAttitude.FRIENDLY;
@@ -435,7 +432,7 @@ public class AIPerceptionComponent extends ESComponent {
 
     /** Everything it knows, by body — for a debugger; read, do not keep. */
     public Map<Entity, ActorPerceptionInfo> perceptualData() {
-        return java.util.Collections.unmodifiableMap(perceptualData);
+        return Collections.unmodifiableMap(perceptualData);
     }
 
     // ---- delegates ----
@@ -459,8 +456,10 @@ public class AIPerceptionComponent extends ESComponent {
     // ---- Unreal's Blueprint face ----
 
     /**
-     * <b>Takes its team and its senses on again</b> — Unreal's {@code RequestStimuliListenerUpdate}: what sight checks
-     * whom against is decided when the two first meet, and this is how a changed team reaches it.
+     * <b>Takes its senses on again, and has its affiliation decided again</b> — Unreal's
+     * {@code RequestStimuliListenerUpdate}: what sight checks whom against is decided when the two first meet, and this
+     * is how a changed team reaches it — and whoever has met it. Not listening — it had no config when it started — it
+     * starts now, as Unreal's {@code UpdateListener} takes a new listener on.
      */
     @ScriptCallable(name = "requestStimuliListenerUpdate", side = ScriptSide.AUTHORITY_ONLY)
     public void requestStimuliListenerUpdate() {
@@ -616,7 +615,7 @@ public class AIPerceptionComponent extends ESComponent {
         for (AISenseConfig config : senses) {
             had.add(config.configType());
         }
-        for (String id : AISenses.ids()) {
+        for (String id : AISenses.configTypes()) {
             if (!had.contains(id)) {
                 return AISenses.createConfig(id);
             }
@@ -628,15 +627,6 @@ public class AIPerceptionComponent extends ESComponent {
     @Nullable
     public static AIPerceptionComponent of(@Nullable Entity body) {
         return body == null ? null
-                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(body, AIPerceptionComponent.class);
-    }
-
-    /** The configs by sense, last of each kind kept — what {@link #configureSense} keeps it to. */
-    Map<String, AISenseConfig> configsBySense() {
-        Map<String, AISenseConfig> by = new LinkedHashMap<>();
-        for (AISenseConfig config : senses) {
-            by.put(config.senseId(), config);
-        }
-        return by;
+                : ESEntityRuntime.find(body, AIPerceptionComponent.class);
     }
 }
