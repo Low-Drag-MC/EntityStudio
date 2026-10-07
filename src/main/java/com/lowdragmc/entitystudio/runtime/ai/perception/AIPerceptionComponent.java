@@ -1,0 +1,635 @@
+package com.lowdragmc.entitystudio.runtime.ai.perception;
+
+import com.lowdragmc.entitystudio.ESServerConfig;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+/**
+ * <b>What a body perceives</b> (doc 50 §6) — Unreal's {@code UAIPerceptionComponent}: a list of senses, each with its
+ * own dials ({@link AISenseConfig}), and what they have perceived of each body — the last stimulus of each sense
+ * ({@link ActorPerceptionInfo}).
+ *
+ * <p>Its senses are its level's ({@link PerceptionSystem}), which runs them and hands this the stimuli; it has no tick
+ * of its own, as Unreal's has none. Server only, as Unreal's: a client's copy perceives nothing.
+ *
+ * <h2>Telling</h2>
+ *
+ * <p>Unreal's four, as events and as Java delegates: {@link #ON_TARGET_PERCEPTION_UPDATED} for a body whose
+ * perception changed — every stimulus of an event sense (hearing, damage), only gaining and losing for sight;
+ * {@link #ON_TARGET_PERCEPTION_INFO_UPDATED} the same with the body's number, told even for a body gone from the world;
+ * {@link #ON_PERCEPTION_UPDATED} once for all those of a pass; {@link #ON_TARGET_PERCEPTION_FORGOTTEN} for a body
+ * forgotten ({@code perception.forgetStaleActors}, Forget All).
+ *
+ * <h2>Who it is</h2>
+ *
+ * <p>Its body is the one its tree is on; its team is that body's ({@link Teams#teamOf} — the {@code ai_controller}
+ * beside it, as Unreal's listener takes its owner's). The team and the senses on are taken when it starts listening and
+ * each time {@link #requestStimuliListenerUpdate} is asked — Unreal's; changing the {@code ai_controller}'s team asks it
+ * (Unreal's controller does not, {@code AIController.cpp:1222}).
+ */
+@ScriptClass(category = "es_ai/es_perception")
+public class AIPerceptionComponent extends ESComponent {
+
+    public static final String TYPE = "ai_perception";
+
+    /** A pass's perceived bodies — Unreal's {@code FPerceptionUpdatedDelegate}. */
+    public record PerceptionUpdated(List<Entity> updatedActors) {
+    }
+
+    /** One body's perception changed — Unreal's {@code FActorPerceptionUpdatedDelegate}. */
+    public record TargetPerceptionUpdated(Entity actor, AIStimulus stimulus) {
+    }
+
+    /** The same, numbered — Unreal's {@code FActorPerceptionInfoUpdatedDelegate}; the body may be gone. */
+    public record TargetPerceptionInfoUpdated(int targetId, @Nullable Entity target, AIStimulus stimulus) {
+    }
+
+    /** A body forgotten — Unreal's {@code FActorPerceptionForgetUpdatedDelegate}. */
+    public record TargetPerceptionForgotten(Entity actor) {
+    }
+
+    /** <b>Perception Updated</b> — Unreal's {@code OnPerceptionUpdated}: the bodies one pass of stimuli changed. */
+    public static final ESEvent<AIPerceptionComponent, PerceptionUpdated> ON_PERCEPTION_UPDATED = ESEvent
+            .builder("entitystudio:ai_perception/perception_updated", "es.event.ai_perception.perception_updated",
+                    AIPerceptionComponent.class, PerceptionUpdated.class)
+            .docs("es.event.ai_perception.perception_updated")
+            .category("es.event.category.ai")
+            .providedBy("es.event.provider.ai_perception")
+            .side(ESEvent.Side.SERVER)
+            .delegate(perception -> perception.perceptionUpdated)
+            .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
+            .param("updatedActors", KGTypeHandles.LIST, "es.event.param.updated_actors",
+                    PerceptionUpdated::updatedActors)
+            .build();
+
+    /**
+     * <b>Target Perception Updated</b> — Unreal's {@code OnTargetPerceptionUpdated}: a body, and the stimulus its sense
+     * keeps of it now. Successfully Sensed says whether it is perceived or lost.
+     */
+    public static final ESEvent<AIPerceptionComponent, TargetPerceptionUpdated> ON_TARGET_PERCEPTION_UPDATED = ESEvent
+            .builder("entitystudio:ai_perception/target_perception_updated",
+                    "es.event.ai_perception.target_perception_updated", AIPerceptionComponent.class,
+                    TargetPerceptionUpdated.class)
+            .docs("es.event.ai_perception.target_perception_updated")
+            .category("es.event.category.ai")
+            .providedBy("es.event.provider.ai_perception")
+            .side(ESEvent.Side.SERVER)
+            .delegate(perception -> perception.targetPerceptionUpdated)
+            .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
+            .param("actor", Entity.class, "es.event.param.actor", TargetPerceptionUpdated::actor)
+            .param("stimulus", AIStimulus.class, "es.event.param.stimulus", TargetPerceptionUpdated::stimulus)
+            .build();
+
+    /** <b>Target Perception Info Updated</b> — Unreal's {@code OnTargetPerceptionInfoUpdated}: told for a gone body too. */
+    public static final ESEvent<AIPerceptionComponent, TargetPerceptionInfoUpdated> ON_TARGET_PERCEPTION_INFO_UPDATED =
+            ESEvent.builder("entitystudio:ai_perception/target_perception_info_updated",
+                            "es.event.ai_perception.target_perception_info_updated", AIPerceptionComponent.class,
+                            TargetPerceptionInfoUpdated.class)
+                    .docs("es.event.ai_perception.target_perception_info_updated")
+                    .category("es.event.category.ai")
+                    .providedBy("es.event.provider.ai_perception")
+                    .side(ESEvent.Side.SERVER)
+                    .delegate(perception -> perception.targetPerceptionInfoUpdated)
+                    .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
+                    .param("targetId", Integer.class, "es.event.param.target_id",
+                            TargetPerceptionInfoUpdated::targetId)
+                    .param("target", Entity.class, "es.event.param.target", TargetPerceptionInfoUpdated::target)
+                    .param("stimulus", AIStimulus.class, "es.event.param.stimulus",
+                            TargetPerceptionInfoUpdated::stimulus)
+                    .build();
+
+    /** <b>Target Perception Forgotten</b> — Unreal's {@code OnTargetPerceptionForgotten}. */
+    public static final ESEvent<AIPerceptionComponent, TargetPerceptionForgotten> ON_TARGET_PERCEPTION_FORGOTTEN =
+            ESEvent.builder("entitystudio:ai_perception/target_perception_forgotten",
+                            "es.event.ai_perception.target_perception_forgotten", AIPerceptionComponent.class,
+                            TargetPerceptionForgotten.class)
+                    .docs("es.event.ai_perception.target_perception_forgotten")
+                    .category("es.event.category.ai")
+                    .providedBy("es.event.provider.ai_perception")
+                    .side(ESEvent.Side.SERVER)
+                    .delegate(perception -> perception.targetPerceptionForgotten)
+                    .locator(ESEventLocators.inTree(AIPerceptionComponent.class))
+                    .param("actor", Entity.class, "es.event.param.actor", TargetPerceptionForgotten::actor)
+                    .build();
+
+    /** Its senses and their dials — Unreal's {@code SensesConfig}. One of each kind; a second is the first replaced. */
+    @Configurable(name = "es.ai_perception.senses", tips = "es.ai_perception.senses.tips")
+    @ConfigList(configuratorMethod = "senseRow", addDefaultMethod = "newSense")
+    private final List<AISenseConfig> senses = new ArrayList<>();
+
+    /**
+     * The sense whose last place of a body is taken over the others' while it perceives the body — Unreal's
+     * {@code DominantSense}; none, the youngest stimulus.
+     */
+    @Configurable(name = "es.ai_perception.dominant_sense", tips = "es.ai_perception.dominant_sense.tips")
+    private SenseName dominantSense = SenseName.NONE;
+
+    private final transient MulticastDelegate<PerceptionUpdated> perceptionUpdated = new MulticastDelegate<>();
+    private final transient MulticastDelegate<TargetPerceptionUpdated> targetPerceptionUpdated =
+            new MulticastDelegate<>();
+    private final transient MulticastDelegate<TargetPerceptionInfoUpdated> targetPerceptionInfoUpdated =
+            new MulticastDelegate<>();
+    private final transient MulticastDelegate<TargetPerceptionForgotten> targetPerceptionForgotten =
+            new MulticastDelegate<>();
+
+    /** By body — Unreal's {@code PerceptualData}. Identity: a body is itself. */
+    private final transient Map<Entity, ActorPerceptionInfo> perceptualData = new IdentityHashMap<>();
+    private final transient List<Sourced> stimuliToProcess = new ArrayList<>();
+    /** The senses it has on — Unreal's {@code PerceptionFilter}. */
+    private final transient Set<String> enabled = new HashSet<>();
+    @Nullable
+    private transient PerceptionSystem system;
+
+    private record Sourced(Entity source, AIStimulus stimulus) {
+    }
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    @Override
+    public void onEnable() {
+        startListening(false);
+    }
+
+    @Override
+    public void onDisable() {
+        cleanUp();
+    }
+
+    @Override
+    public void onDestroy() {
+        cleanUp();
+    }
+
+    // ---- who it is ----
+
+    /** The body it perceives from — the one its tree is on — or null. */
+    @Nullable
+    public Entity bodyEntity() {
+        return hostEntity();
+    }
+
+    /** Its body's team ({@link Teams#teamOf}). */
+    public int teamId() {
+        return Teams.teamOf(bodyEntity());
+    }
+
+    /** Its configs, as the Inspector holds them. */
+    public List<AISenseConfig> senseConfigs() {
+        return senses;
+    }
+
+    /** Its config of {@code sense}, or null. */
+    @Nullable
+    public AISenseConfig senseConfig(String sense) {
+        for (AISenseConfig config : senses) {
+            if (config.senseId().equals(sense)) {
+                return config;
+            }
+        }
+        return null;
+    }
+
+    /** The senses it has on. */
+    public Set<String> enabledSenses() {
+        return Set.copyOf(enabled);
+    }
+
+    /**
+     * <b>Gives it {@code config}</b> — Unreal's {@code ConfigureSense}: the config of that sense it had is replaced, or
+     * this one added; listening, the sense is made, turned on as the config says, and told.
+     */
+    public void configureSense(AISenseConfig config) {
+        boolean replaced = false;
+        for (int i = 0; i < senses.size(); i++) {
+            if (senses.get(i).senseId().equals(config.senseId())) {
+                senses.set(i, config);
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            senses.add(config);
+        }
+        if (system != null) {
+            if (!replaced && config.startsEnabled) {
+                enabled.add(config.senseId());
+            }
+            system.updateListener(this);
+            system.onListenerConfigUpdated(this, config.senseId());
+        }
+    }
+
+    // ---- listening ----
+
+    /**
+     * Starts listening in its body's level — Unreal's {@code OnRegister}: the senses its configs name, on as they say;
+     * with no config, not at all ({@code AIPerceptionComponent.cpp:198}) unless {@code anyway} — a listener with no
+     * senses is one nobody's team change reaches.
+     */
+    private void startListening(boolean anyway) {
+        Entity body = bodyEntity();
+        if (system != null || body == null || !(body.level() instanceof ServerLevel server)
+                || senses.isEmpty() && !anyway) {
+            return;
+        }
+        enabled.clear();
+        for (AISenseConfig config : senses) {
+            if (config.startsEnabled && AISenses.contains(config.senseId())) {
+                enabled.add(config.senseId());
+            }
+        }
+        system = PerceptionSystem.of(server);
+        system.updateListener(this);
+    }
+
+    /** Stops listening — Unreal's {@code CleanUp}: everything forgotten, and the level told. */
+    private void cleanUp() {
+        if (system == null) {
+            return;
+        }
+        forgetAll();
+        system.unregisterListener(this);
+        system = null;
+        stimuliToProcess.clear();
+    }
+
+    // ---- stimuli (the level's perception calls these) ----
+
+    /** A stimulus of {@code source} — Unreal's {@code RegisterStimulus}: it expires at its sense's max age here. */
+    void registerStimulus(Entity source, AIStimulus stimulus) {
+        AISenseConfig config = senseConfig(stimulus.sense());
+        float expiration = config == null ? AIStimulus.NEVER_HAPPENED : config.expirationAge();
+        stimuliToProcess.add(new Sourced(source, stimulus.withExpirationAge(expiration)));
+    }
+
+    boolean hasStimuliToProcess() {
+        return !stimuliToProcess.isEmpty();
+    }
+
+    /**
+     * <b>Stores the stimuli waiting, and tells</b> — Unreal's {@code ProcessStimuli} ({@code AIPerceptionComponent.cpp:
+     * 482-625}), step for step: a lost stimulus of a body it does not know is nothing; a body it first perceives gets an
+     * entry, hostile or friendly as it is then; a sensed stimulus replaces the stored one if it is younger or stronger; a
+     * lost one marks the stored one no longer sensed, age 0; one that expired is let be — and with forgetting on, a body
+     * no sense perceives any more is forgotten. A body whose perception changed is told, every stimulus for an event
+     * sense, gaining and losing only for sight.
+     */
+    void processStimuli() {
+        if (stimuliToProcess.isEmpty()) {
+            return;
+        }
+        List<Sourced> processing = new ArrayList<>(stimuliToProcess);
+        stimuliToProcess.clear();
+        List<Entity> updated = new ArrayList<>();
+        List<Entity> toForget = new ArrayList<>();
+        List<Entity> toRemove = new ArrayList<>();
+        boolean forgetStale = ESServerConfig.perceptionForgetStaleActors();
+        for (Sourced sourced : processing) {
+            Entity source = sourced.source();
+            AIStimulus incoming = sourced.stimulus();
+            ActorPerceptionInfo info = perceptualData.get(source);
+            if (info == null) {
+                if (!incoming.successfullySensed() || source.isRemoved()) {
+                    continue;
+                }
+                info = new ActorPerceptionInfo(source);
+                info.dominantSense = dominantSense.isBlank() ? null : dominantSense.id();
+                Entity body = bodyEntity();
+                TeamAttitude attitude = Teams.attitude(body, source);
+                info.hostile = attitude == TeamAttitude.HOSTILE;
+                info.friendly = !info.hostile && attitude == TeamAttitude.FRIENDLY;
+                perceptualData.put(source, info);
+            }
+            AIStimulus store = info.lastSensed.get(incoming.sense());
+            boolean storeSensed = store != null && store.successfullySensed();
+            boolean changed = !incoming.onlyOnChange() || incoming.successfullySensed() != storeSensed;
+            if (incoming.successfullySensed()) {
+                if (store == null || incoming.effectiveAge() <= store.effectiveAge()
+                        || store.strength() < incoming.strength()) {
+                    store = incoming;
+                }
+            } else if (store != null && !store.expired()) {
+                if (changed) {
+                    store = store.noLongerSensed().withAge(0f);
+                }
+            } else if (store != null) {
+                if (forgetStale && !info.hasAnyCurrentStimulus()) {
+                    toForget.add(source);
+                }
+            }
+            if (store != null) {
+                info.lastSensed.put(incoming.sense(), store);
+            }
+            if (changed && store != null) {
+                if (source.isRemoved()) {
+                    toRemove.add(source);
+                } else {
+                    if (!updated.contains(source)) {
+                        updated.add(source);
+                    }
+                    targetPerceptionUpdated.broadcast(new TargetPerceptionUpdated(source, store));
+                }
+                targetPerceptionInfoUpdated.broadcast(new TargetPerceptionInfoUpdated(source.getId(), info.target(),
+                        store));
+            }
+        }
+        if (!updated.isEmpty()) {
+            AIControllerComponent controller = owner() == null ? null
+                    : owner().getComponentInParent(AIControllerComponent.class);
+            if (controller != null) {
+                controller.actorsPerceptionUpdated(List.copyOf(updated));
+            }
+            perceptionUpdated.broadcast(new PerceptionUpdated(List.copyOf(updated)));
+        }
+        for (Entity forget : toForget) {
+            forgetActor(forget);
+        }
+        for (Entity remove : toRemove) {
+            perceptualData.remove(remove);
+        }
+    }
+
+    /**
+     * <b>Ages every stimulus by {@code seconds}</b> — Unreal's {@code AgeStimuli}: one that has just passed its
+     * expiration age, and was perceived — or is of a sense that tells only of changes — is marked expired where it is
+     * kept, and queued again so that an event sense tells it as no longer sensed. A body gone from the world is let go of
+     * first — Unreal's {@code RemoveDeadData}. Whether any expired.
+     */
+    boolean ageStimuli(float seconds) {
+        boolean expired = false;
+        for (Iterator<ActorPerceptionInfo> it = perceptualData.values().iterator(); it.hasNext(); ) {
+            ActorPerceptionInfo info = it.next();
+            if (info.target() == null) {
+                // gone from the world: let go of, saying nothing — Unreal's RemoveDeadData, which its getters ask for
+                // (perception review H2)
+                it.remove();
+                continue;
+            }
+            for (Map.Entry<String, AIStimulus> entry : info.lastSensed.entrySet()) {
+                AIStimulus aged = entry.getValue().aged(seconds);
+                if (!aged.beforeExpiry() && (aged.isActive() || aged.onlyOnChange()) && !aged.expired()) {
+                    aged = aged.markedExpired();
+                    registerStimulus(info.rawTarget(), aged);
+                    expired = true;
+                }
+                entry.setValue(aged);
+            }
+        }
+        return expired;
+    }
+
+    /** Forgets {@code actor} — Unreal's {@code ForgetActor}: the senses that want to know are told, and so is a script. */
+    public void forgetActor(Entity actor) {
+        if (perceptualData.isEmpty()) {
+            return;
+        }
+        if (system != null) {
+            system.onListenerForgetsActor(this, actor);
+        }
+        if (perceptualData.remove(actor) != null) {
+            targetPerceptionForgotten.broadcast(new TargetPerceptionForgotten(actor));
+        }
+    }
+
+    /** What it knows of {@code actor}, or null — Unreal's {@code GetActorInfo}. */
+    @Nullable
+    public ActorPerceptionInfo actorInfo(Entity actor) {
+        return perceptualData.get(actor);
+    }
+
+    /** Everything it knows, by body — for a debugger; read, do not keep. */
+    public Map<Entity, ActorPerceptionInfo> perceptualData() {
+        return java.util.Collections.unmodifiableMap(perceptualData);
+    }
+
+    // ---- delegates ----
+
+    public MulticastDelegate<PerceptionUpdated> onPerceptionUpdated() {
+        return perceptionUpdated;
+    }
+
+    public MulticastDelegate<TargetPerceptionUpdated> onTargetPerceptionUpdated() {
+        return targetPerceptionUpdated;
+    }
+
+    public MulticastDelegate<TargetPerceptionInfoUpdated> onTargetPerceptionInfoUpdated() {
+        return targetPerceptionInfoUpdated;
+    }
+
+    public MulticastDelegate<TargetPerceptionForgotten> onTargetPerceptionForgotten() {
+        return targetPerceptionForgotten;
+    }
+
+    // ---- Unreal's Blueprint face ----
+
+    /**
+     * <b>Takes its team and its senses on again</b> — Unreal's {@code RequestStimuliListenerUpdate}: what sight checks
+     * whom against is decided when the two first meet, and this is how a changed team reaches it.
+     */
+    @ScriptCallable(name = "requestStimuliListenerUpdate", side = ScriptSide.AUTHORITY_ONLY)
+    public void requestStimuliListenerUpdate() {
+        if (system != null) {
+            system.updateListener(this);
+        } else if (isActive()) {
+            // not listening — no senses when it was switched on: Unreal's UpdateListener takes it on now
+            startListening(true);
+        }
+    }
+
+    /** <b>Forgets every body</b> — Unreal's {@code ForgetAll}: each told as forgotten. */
+    @ScriptCallable(name = "forgetAll", side = ScriptSide.AUTHORITY_ONLY)
+    public void forgetAll() {
+        if (perceptualData.isEmpty()) {
+            return;
+        }
+        if (system != null) {
+            system.onListenerForgetsAll(this);
+        }
+        List<Entity> forgotten = new ArrayList<>();
+        for (ActorPerceptionInfo info : perceptualData.values()) {
+            if (info.target() != null) {
+                forgotten.add(info.target());
+            }
+        }
+        perceptualData.clear();
+        for (Entity actor : forgotten) {
+            targetPerceptionForgotten.broadcast(new TargetPerceptionForgotten(actor));
+        }
+    }
+
+    /** <b>The hostile bodies it perceives or remembers</b> — Unreal's {@code GetPerceivedHostileActors}. */
+    @ScriptCallable(name = "getPerceivedHostileActors", pure = true)
+    public List<Entity> getPerceivedHostileActors() {
+        return filtered(info -> info.hostile && info.hasAnyKnownStimulus());
+    }
+
+    /**
+     * <b>The same, by one sense</b> — Unreal's {@code GetPerceivedHostileActorsBySense}.
+     *
+     * @param sense the sense that perceives or remembers them
+     */
+    @ScriptCallable(name = "getPerceivedHostileActorsBySense", pure = true)
+    public List<Entity> getPerceivedHostileActorsBySense(@ScriptPin(kind = "ai_sense") String sense) {
+        return filtered(info -> info.hostile && info.hasKnownStimulusOfSense(sense));
+    }
+
+    /**
+     * <b>The bodies it perceives now</b> — Unreal's {@code GetCurrentlyPerceivedActors}: by {@code sense}, or by any
+     * when it is blank.
+     *
+     * @param sense the sense that perceives them; blank for any
+     */
+    @ScriptCallable(name = "getCurrentlyPerceivedActors", pure = true)
+    public List<Entity> getCurrentlyPerceivedActors(@ScriptPin(kind = "ai_sense") String sense) {
+        boolean any = sense == null || sense.isBlank();
+        return filtered(info -> any ? info.hasAnyCurrentStimulus() : info.isSenseActive(sense));
+    }
+
+    /**
+     * <b>The bodies it perceives now or remembers</b> — Unreal's {@code GetKnownPerceivedActors}: by {@code sense}, or
+     * by any when it is blank.
+     *
+     * @param sense the sense that perceives or remembers them; blank for any
+     */
+    @ScriptCallable(name = "getKnownPerceivedActors", pure = true)
+    public List<Entity> getKnownPerceivedActors(@ScriptPin(kind = "ai_sense") String sense) {
+        boolean any = sense == null || sense.isBlank();
+        return filtered(info -> any ? info.hasAnyKnownStimulus() : info.hasKnownStimulusOfSense(sense));
+    }
+
+    /**
+     * <b>What it knows of {@code actor}</b> — Unreal's {@code GetActorsPerception}: the last stimulus of each sense
+     * that perceived it, and whether it was hostile or friendly; a body it knows nothing of has no target and no
+     * stimuli (Unreal's answers false).
+     *
+     * @param actor the body asked about
+     */
+    @ScriptCallable(name = "getActorsPerception", pure = true)
+    public ActorPerception getActorsPerception(@Nullable Entity actor) {
+        ActorPerceptionInfo info = actor == null || actor.isRemoved() ? null : perceptualData.get(actor);
+        return info == null ? new ActorPerception(null, List.of(), false, false) : info.snapshot();
+    }
+
+    /**
+     * <b>Turns {@code sense} on or off</b> — Unreal's {@code SetSenseEnabled}: only a sense it has a config of.
+     *
+     * @param sense  the sense
+     * @param enable on, or off
+     */
+    @ScriptCallable(name = "setSenseEnabled", side = ScriptSide.AUTHORITY_ONLY)
+    public void setSenseEnabled(@ScriptPin(kind = "ai_sense") String sense, boolean enable) {
+        if (senseConfig(sense) == null || enabled.contains(sense) == enable) {
+            return;
+        }
+        if (enable) {
+            enabled.add(sense);
+        } else {
+            enabled.remove(sense);
+        }
+        requestStimuliListenerUpdate();
+    }
+
+    /**
+     * <b>Whether it has {@code sense} on</b> — Unreal's {@code IsSenseEnabled}: false for a sense it has no config of.
+     *
+     * @param sense the sense
+     */
+    @ScriptCallable(name = "isSenseEnabled", pure = true)
+    public boolean isSenseEnabled(@ScriptPin(kind = "ai_sense") String sense) {
+        return senseConfig(sense) != null && enabled.contains(sense);
+    }
+
+    /** <b>The dominant sense</b>, blank for none — Unreal's {@code GetDominantSense} (C++ there). */
+    @ScriptCallable(name = "getDominantSense", pure = true)
+    public String getDominantSense() {
+        return dominantSense.id();
+    }
+
+    /**
+     * <b>Sets the dominant sense</b> — Unreal's {@code SetDominantSense}: everything it knows takes it at once.
+     *
+     * @param sense the sense whose last place of a body is taken over the others'; blank for none
+     */
+    @ScriptCallable(name = "setDominantSense", side = ScriptSide.AUTHORITY_ONLY)
+    public void setDominantSense(@ScriptPin(kind = "ai_sense") String sense) {
+        dominantSense = SenseName.of(sense);
+        for (ActorPerceptionInfo info : perceptualData.values()) {
+            info.dominantSense = dominantSense.isBlank() ? null : dominantSense.id();
+        }
+    }
+
+    private List<Entity> filtered(Predicate<ActorPerceptionInfo> wanted) {
+        List<Entity> found = new ArrayList<>();
+        for (ActorPerceptionInfo info : new ArrayList<>(perceptualData.values())) {
+            Entity target = info.target();
+            if (target != null && wanted.test(info)) {
+                found.add(target);
+            }
+        }
+        return found;
+    }
+
+    // ---- the Inspector's list ----
+
+    private Configurator senseRow(Supplier<AISenseConfig> getter, Consumer<AISenseConfig> setter) {
+        return SenseConfigRows.row(getter, setter);
+    }
+
+    private AISenseConfig newSense() {
+        Set<String> had = new HashSet<>();
+        for (AISenseConfig config : senses) {
+            had.add(config.senseId());
+        }
+        for (String id : AISenses.ids()) {
+            if (!had.contains(id)) {
+                return AISenses.createConfig(id);
+            }
+        }
+        return AISenses.createConfig(AISenses.SIGHT);
+    }
+
+    /** A body's perception, or null — the first running {@code ai_perception} in its trees. */
+    @Nullable
+    public static AIPerceptionComponent of(@Nullable Entity body) {
+        return body == null ? null
+                : com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime.find(body, AIPerceptionComponent.class);
+    }
+
+    /** The configs by sense, last of each kind kept — what {@link #configureSense} keeps it to. */
+    Map<String, AISenseConfig> configsBySense() {
+        Map<String, AISenseConfig> by = new LinkedHashMap<>();
+        for (AISenseConfig config : senses) {
+            by.put(config.senseId(), config);
+        }
+        return by;
+    }
+}

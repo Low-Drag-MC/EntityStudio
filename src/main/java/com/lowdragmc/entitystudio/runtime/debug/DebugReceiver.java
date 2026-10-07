@@ -86,6 +86,21 @@ public final class DebugReceiver {
     }
 
     /**
+     * The newest of {@code reading} for every component somebody is looking at — for what draws them in the world
+     * rather than in a panel (an AI perception's cone, doc 50 §6).
+     */
+    public static <R> List<R> latestOf(ComponentReading<?, R> reading) {
+        List<R> found = new ArrayList<>();
+        for (ComponentReport report : LATEST.values()) {
+            R one = report.get(reading);
+            if (one != null) {
+                found.add(one);
+            }
+        }
+        return found;
+    }
+
+    /**
      * Says a surface wants readings of {@code address} this frame.
      *
      * <p>⚠️ <b>Per frame, and re-declared every frame.</b> A surface that stopped drawing would

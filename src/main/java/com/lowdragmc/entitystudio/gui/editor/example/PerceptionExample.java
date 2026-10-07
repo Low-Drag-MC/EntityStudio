@@ -1,0 +1,157 @@
+package com.lowdragmc.entitystudio.gui.editor.example;
+
+import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.DamageSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.HearingSenseConfig;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import org.joml.Vector2f;
+
+import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
+import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
+
+/**
+ * <b>A watcher</b> (doc 50 §6): an hf_man NPC with an AI perception — sight, hearing and damage — whose script answers
+ * what it perceives the way a guard in a stealth game does.
+ *
+ * <pre>
+ * Script   On Target Perception Updated(actor, stimulus)
+ *            ─► Break AI Stimulus ─► Branch(sense is hearing, or it is lost)
+ *                 true  ─► Move To Location(stimulus location)   heard a noise / lost sight of someone: go and look there
+ *                 false ─► Move To Actor(actor)                  saw someone / was hit by someone: go to them
+ * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller, path following, a
+ *          nav mover, the perception and the script
+ * </pre>
+ *
+ * <p>Its sight detects neutral bodies — a player is on no team, and so neutral to everybody (doc 50 §6.3): with
+ * Unreal's default of enemies only it would see nobody. Sight 20 blocks, kept to 25, 60° either side; hearing 16, a
+ * vanilla step's whole carry; a hit felt from anyone.
+ */
+public final class PerceptionExample {
+
+    private PerceptionExample() {
+    }
+
+    /** What {@link #install} produced. */
+    public record Installed(ResourceLocation prefabRef, String scriptRef) {
+    }
+
+    /** Builds the watcher on {@code sourceName} — the hf_man model — on the sword character's blueprint. */
+    public static Installed install(String sourceName, SwordSet set, String name,
+                                    SwordCharacterExample.Installed sword) {
+        SourceModel source = CharacterExample.findSource(sourceName);
+        String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", script());
+        ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
+        if (root == null) {
+            throw new IllegalStateException("the importer produced nothing for " + source.fileName());
+        }
+        root.setParent(null, false);
+        SwordCharacterExample.dress(root, source, set.bodyMesh(), sword.skinMaterialRef());
+        AnimationComponent imported = root.getComponent(AnimationComponent.class);
+        AnimationBlueprintComponent graph = new AnimationBlueprintComponent();
+        if (imported != null) {
+            graph.setSkeletonRef(SwordCharacterExample.writeRig(name, imported.skeletonRef(), set.upperBodyRoot()));
+            graph.copyRigFrom(imported);
+            root.removeComponent(imported);
+        }
+        graph.setBlueprintRef(sword.blueprintRef());
+        root.addComponent(graph);
+        addBrain(root, scriptRef);
+        ResourceLocation prefabRef = CharacterExample.writePrefab(name, root);
+        return new Installed(prefabRef, scriptRef);
+    }
+
+    /**
+     * <b>What makes a body the watcher</b>, on any body: a character mover, an AI controller, path following, a nav
+     * mover, the perception and a script running {@code scriptRef} — {@link #script}.
+     */
+    public static void addBrain(ESObject root, String scriptRef) {
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new AIControllerComponent());
+        root.addComponent(new PathFollowingComponent());
+        root.addComponent(new NavMoverComponent());
+        root.addComponent(perception());
+        ScriptComponent script = new ScriptComponent();
+        script.setScriptRef(scriptRef);
+        root.addComponent(script);
+    }
+
+    /** Sight 20 / 25 / 60°, hearing 16, damage — neutral bodies detected, so it perceives players. */
+    public static AIPerceptionComponent perception() {
+        AIPerceptionComponent perception = new AIPerceptionComponent();
+        SightSenseConfig sight = new SightSenseConfig();
+        sight.sightRadius = 20f;
+        sight.loseSightRadius = 25f;
+        sight.peripheralVisionAngleDegrees = 60f;
+        sight.detectNeutrals = true;
+        perception.configureSense(sight);
+        HearingSenseConfig hearing = new HearingSenseConfig();
+        hearing.hearingRange = 16f;
+        hearing.detectNeutrals = true;
+        perception.configureSense(hearing);
+        perception.configureSense(new DamageSenseConfig());
+        return perception;
+    }
+
+    /**
+     * <b>The script</b>: on a body's perception changing, go to where the stimulus was when it is a noise or a body
+     * lost from sight; otherwise — seen, or felt hitting it — go to the body.
+     */
+    public static CompoundTag script() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel updated = GraphAuthoring.addEvent(model, AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED,
+                new Vector2f(0, 0));
+        NodeModel stimulus = GraphAuthoring.addBreak(model, AIStimulus.class, new Vector2f(300, 160));
+        wire(model, updated, "stimulus", stimulus, MemberNodes.STRUCT);
+
+        NodeModel heard = addNode(model, MatchesNode.class, new Vector2f(600, 160));
+        wire(model, stimulus, "sense", heard, "in");
+        setInputConstant(heard, "pattern", AISenses.HEARING);
+        NodeModel lost = addNode(model, NotNode.class, new Vector2f(600, 300));
+        wire(model, stimulus, "successfullySensed", lost, "in");
+        NodeModel goLook = addNode(model, OrNode.class, new Vector2f(840, 200));
+        wire(model, heard, "out", goLook, "in1");
+        wire(model, lost, "out", goLook, "in2");
+
+        NodeModel branch = addNode(model, BranchNode.class, new Vector2f(1080, 0));
+        wire(model, updated, "next", branch, "in");
+        wire(model, goLook, "out", branch, "cond");
+
+        NodeModel toPlace = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation",
+                new Vector2f(1380, -160));
+        wire(model, branch, "trueExec", toPlace, "trigger");
+        wire(model, stimulus, "stimulusLocation", toPlace, "dest");
+        NodeModel toBody = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToActor",
+                new Vector2f(1380, 200));
+        wire(model, branch, "falseExec", toBody, "trigger");
+        wire(model, updated, "actor", toBody, "goal");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+}

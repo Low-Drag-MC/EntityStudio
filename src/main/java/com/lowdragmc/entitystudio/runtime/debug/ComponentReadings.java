@@ -76,6 +76,7 @@ public final class ComponentReadings {
         register(AbilitySystemReading.INSTANCE);
         register(ColliderReading.INSTANCE);
         register(ControllerReading.INSTANCE);
+        register(com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading.INSTANCE);
         register(ScriptReading.INSTANCE);
         register(MotionWarpingReading.INSTANCE);
     }

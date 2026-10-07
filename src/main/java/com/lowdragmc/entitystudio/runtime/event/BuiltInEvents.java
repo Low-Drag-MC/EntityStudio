@@ -60,6 +60,14 @@ final class BuiltInEvents {
         // AI and navigation (doc 50 §5.11)
         ESEvents.register(AIControllerComponent.ON_MOVE_COMPLETED);
         ESEvents.register(NavigationPath.ON_PATH_UPDATED);
+        // perception (doc 50 §6)
+        ESEvents.register(com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_PERCEPTION_UPDATED);
+        ESEvents.register(
+                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);
+        ESEvents.register(
+                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
+        ESEvents.register(
+                com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

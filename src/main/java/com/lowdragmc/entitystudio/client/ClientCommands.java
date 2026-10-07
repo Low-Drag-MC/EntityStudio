@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.KnockUpExample;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
+import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
@@ -194,7 +195,8 @@ public class ClientCommands {
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
                 .then(createLiteral("withered_gas")
-                        .executes(context -> install(context.getSource(), Which.WITHERED_GAS)));
+                        .executes(context -> install(context.getSource(), Which.WITHERED_GAS)))
+                .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)));
     }
 
     /**
@@ -274,7 +276,9 @@ public class ClientCommands {
          * and the skills all still work, and the abilities are three more keys. That is the claim
          * the example exists to make.
          */
-        WITHERED_GAS
+        WITHERED_GAS,
+        /** An NPC with an AI perception that goes to what it sees, hears and feels — see {@code PerceptionExample}. */
+        WATCHER
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -507,6 +511,15 @@ public class ClientCommands {
                         + "open WitheredGasPlague in the editor and change its duration. /es attr @s "
                         + "reads the numbers, and F3+E draws the effects on whatever you are "
                         + "looking at. ⚠️ Third person only, like the rest of this character";
+            } else if (which == Which.WATCHER) {
+                var sword = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
+                var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);
+                prefab = built.prefabRef().toString();
+                next = "spawn it — don't wear it: it is an NPC. Walk into its view (20 blocks, 60 degrees either "
+                        + "side of where it faces) and it comes to you; get out of sight and it goes to where it last "
+                        + "saw you; make a noise behind it — break or place a block, or just walk, within 16 blocks — "
+                        + "and it goes to look; hit it and it comes for you. F3+E on it draws its view cone, its "
+                        + "hearing ring and what it perceives";
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);
                 prefab = built.prefabRef().toString();

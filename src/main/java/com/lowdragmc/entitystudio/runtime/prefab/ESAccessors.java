@@ -193,5 +193,24 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::write))
                 .copyMark(com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit::copy)
                 .build(), 100);
+
+        // A sense's name (doc 50 §6): a dropdown of the declared senses, a bare string on disk — a filter name's shape.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.runtime.ai.perception.SenseName.class)
+                .codec(com.lowdragmc.entitystudio.runtime.ai.perception.SenseName.CODEC)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.runtime.ai.perception.SenseName::of,
+                        com.lowdragmc.entitystudio.runtime.ai.perception.SenseName::id))
+                .build(), 100);
+
+        // A sense's config — registered for the BASE type, as a turn generator's is, so an ai_perception's
+        // List<AISenseConfig> keeps whichever kinds it holds: the sense's id and its own fields. ⚠️ Mutable — the
+        // Inspector edits its dials in place — so a copy has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig.class)
+                .codec(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs.CODEC)
+                .streamCodec(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs.STREAM_CODEC)
+                .copyMark(config -> config == null ? null : config.copy())
+                .build(), 100);
     }
 }

@@ -28,7 +28,8 @@ public class ExampleLibraryScenario implements UIScenario {
 
     /** Every argument {@code /entitystudio_example} takes. */
     private static final List<String> EXAMPLES = List.of("character", "sword", "sword_strafe", "withered",
-            "ares_wither_queen", "ribbon", "skirt", "knockup", "leash", "spider", "gas", "java_gas", "withered_gas");
+            "ares_wither_queen", "ribbon", "skirt", "knockup", "leash", "spider", "gas", "java_gas", "withered_gas",
+            "watcher");
 
     @Override
     public void configure(ScenarioOptions options) {

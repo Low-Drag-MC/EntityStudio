@@ -233,6 +233,20 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | async task（任务节点上的 Async Task 引脚） | 异步任务 |
 | Wait X（技能任务） | 等待X；`_Query` 版本 → 「（查询）」 |
 
+## AI 感知（doc 50 §6）
+
+| English | 中文 |
+|---|---|
+| AI Perception / perception | AI 感知 / 感知 |
+| sense（Sight / Hearing / Damage …） | 感官（视觉 / 听觉 / 伤害 …） |
+| Senses Config / Dominant Sense | 感官配置 / 主导感官 |
+| stimulus / stimuli source | 刺激 / 刺激源 |
+| team / Team Id | 队伍 / 队伍 ID |
+| affiliation；hostile / neutral / friendly | 阵营；敌对 / 中立 / 友好（字段 Detect Friendlies → 检测友方） |
+| noise / loudness | 噪音 / 响度 |
+| Max Age（刺激） | 最长记忆时间（结构体里的 Age → 年龄） |
+| Sight Radius / Lose Sight Radius | 视线半径 / 失去视线半径 |
+
 ## 界面
 
 | English | 中文 |

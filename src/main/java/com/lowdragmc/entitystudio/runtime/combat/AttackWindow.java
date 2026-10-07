@@ -4,10 +4,9 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import com.lowdragmc.entitystudio.runtime.collision.LoadedBlocks;
+import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
@@ -875,12 +874,6 @@ public final class AttackWindow {
     }
 
     /**
-     * How far short of the point a wall may be and still not count — a body standing against a wall is
-     * struck on its own surface, a hair in front of the block's.
-     */
-    private static final double SIGHT_SLACK = 0.1;
-
-    /**
      * <b>Whether the attacker could see what it struck</b> ({@link AttackRules#lineOfSight}): a block
      * between the eyes — or a sweep's own start — and the point struck makes it no hit, unless the
      * body struck is in plain view anyway. Minecraft's melee has the same rule, and without it a blade
@@ -904,14 +897,8 @@ public final class AttackWindow {
         return centre != null && clear(attacker.level(), from, centre);
     }
 
-    /** Whether no block stands between two points, short of the last {@link #SIGHT_SLACK}. */
+    /** Whether no block stands between two points — the one rule perception's sight uses too ({@link LineOfSight}). */
     private static boolean clear(Level level, Vec3 from, Vec3 to) {
-        double length = from.distanceTo(to);
-        if (length < 1.0E-6) {
-            return true;
-        }
-        BlockHitResult wall = new LoadedBlocks(level).clip(from, to);
-        return wall.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK
-                || from.distanceTo(wall.getLocation()) >= length - SIGHT_SLACK;
+        return LineOfSight.clear(level, from, to);
     }
 }

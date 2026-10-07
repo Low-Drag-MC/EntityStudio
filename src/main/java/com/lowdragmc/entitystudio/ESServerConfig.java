@@ -15,8 +15,16 @@ public final class ESServerConfig {
     private static final ModConfigSpec.BooleanValue NAVIGATION_EVERYWHERE;
     private static final ModConfigSpec.IntValue NAVIGATION_BUDGET_MICROS;
     private static final ModConfigSpec.BooleanValue NAVIGATION_REGION_GRAPH;
+    private static final ModConfigSpec.BooleanValue PERCEPTION_FORGET_STALE;
+    private static final ModConfigSpec.IntValue PERCEPTION_SIGHT_TRACES;
+    private static final ModConfigSpec.IntValue PERCEPTION_SIGHT_BUDGET_MICROS;
+    private static final ModConfigSpec.BooleanValue PERCEPTION_HEAR_GAME_EVENTS;
+    private static final ModConfigSpec.BooleanValue PERCEPTION_REPORT_DAMAGE;
+    private static final ModConfigSpec.BooleanValue PERCEPTION_VANILLA_ALLIES;
 
     private static final int DEFAULT_BUDGET_MICROS = 2000;
+    private static final int DEFAULT_SIGHT_TRACES = 18;
+    private static final int DEFAULT_SIGHT_BUDGET_MICROS = 1000;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -44,7 +52,89 @@ public final class ESServerConfig {
                                 + " unreachable.")
                 .define("useRegionGraph", true);
         builder.pop();
+        builder.comment("AI perception (doc 50 §6)").push("perception");
+        PERCEPTION_FORGET_STALE = builder
+                .comment("Forget a body once nothing is perceiving it any more and its stimuli have aged past their"
+                                + " sense's max age — Unreal's bForgetStaleActors.",
+                        "Off, a body once perceived stays known until it goes away.")
+                .define("forgetStaleActors", false);
+        PERCEPTION_SIGHT_TRACES = builder
+                .comment("Line-of-sight checks sight makes per tick at most, all listeners together — Unreal's"
+                        + " MaxTracesPerTick, six a frame, here the same number a second at twenty ticks.")
+                .defineInRange("sightTracesPerTick", DEFAULT_SIGHT_TRACES, 1, 10_000);
+        PERCEPTION_SIGHT_BUDGET_MICROS = builder
+                .comment("Server-thread time per tick sight may spend, in microseconds — Unreal's"
+                        + " MaxTimeSlicePerTick.")
+                .defineInRange("sightBudgetMicros", DEFAULT_SIGHT_BUDGET_MICROS, 50, 50_000);
+        PERCEPTION_HEAR_GAME_EVENTS = builder
+                .comment("Every vanilla game event with a source body — a step, a splash, a block broken, a door"
+                                + " opened — is a noise hearing perceives, carrying as far as the event does, by"
+                                + " vanilla's vibration rules (sneaking, wool, spectators).",
+                        "Off, only noises reported on purpose (Report Noise Event, Make Noise) are heard.")
+                .define("hearGameEvents", true);
+        PERCEPTION_REPORT_DAMAGE = builder
+                .comment("Damage a body takes is reported to its own perception's damage sense, its attacker the"
+                                + " source.",
+                        "Off, only damage reported on purpose (Report Damage Event) is perceived — Unreal's way.")
+                .define("reportDamage", true);
+        PERCEPTION_VANILLA_ALLIES = builder
+                .comment("Two bodies vanilla calls allied — one scoreboard team, a pet and its owner — are friendly"
+                                + " to each other where neither carries a team id of its own.",
+                        "Off, as in Unreal: a body without a team id is neutral to everybody.")
+                .define("vanillaAlliesAreFriendly", false);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Whether a body no sense perceives any more is forgotten once its stimuli expire (doc 50 §6). */
+    public static boolean perceptionForgetStaleActors() {
+        try {
+            return PERCEPTION_FORGET_STALE.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return false;
+        }
+    }
+
+    public static int perceptionSightTracesPerTick() {
+        try {
+            return PERCEPTION_SIGHT_TRACES.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return DEFAULT_SIGHT_TRACES;
+        }
+    }
+
+    public static long perceptionSightBudgetNanos() {
+        int micros = DEFAULT_SIGHT_BUDGET_MICROS;
+        try {
+            micros = PERCEPTION_SIGHT_BUDGET_MICROS.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            // the default is the same number the file would have said
+        }
+        return micros * 1_000L;
+    }
+
+    public static boolean perceptionHearsGameEvents() {
+        try {
+            return PERCEPTION_HEAR_GAME_EVENTS.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true;
+        }
+    }
+
+    public static boolean perceptionReportsDamage() {
+        try {
+            return PERCEPTION_REPORT_DAMAGE.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true;
+        }
+    }
+
+    public static boolean perceptionVanillaAlliesAreFriendly() {
+        try {
+            return PERCEPTION_VANILLA_ALLIES.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return false;
+        }
     }
 
     private ESServerConfig() {

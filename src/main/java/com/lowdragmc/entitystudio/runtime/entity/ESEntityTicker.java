@@ -160,6 +160,8 @@ public final class ESEntityTicker {
             com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects.unload(level);
             // and its navigation data — sections of a level nobody can path in any more
             com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem.unload(level);
+            // and its perception — listeners and sources of a level nobody perceives in any more (doc 50 §6)
+            com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem.unload(level);
         }
     }
 }

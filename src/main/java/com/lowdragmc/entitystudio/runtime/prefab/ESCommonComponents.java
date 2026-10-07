@@ -216,6 +216,17 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.navigation.NavInvokerComponent::new)
                 .category(ESComponentType.CONTROL));
+        // Unreal's UAIPerceptionComponent and UAIPerceptionStimuliSourceComponent (doc 50 §6): what a body perceives,
+        // and a body that is not a living one made something perceived. Neither brings the other — every living body is
+        // a source of sight already, as Unreal's pawns are
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent::new)
+                .category(ESComponentType.CONTROL));
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent::new)
+                .category(ESComponentType.CONTROL));
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
         // the body, driven by the player input component above (see ScriptComponent).

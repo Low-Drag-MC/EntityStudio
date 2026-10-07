@@ -190,6 +190,9 @@ public final class ESClientRuntime {
         // and the navigation cells /es nav show streams — on no switch but the command
         com.lowdragmc.entitystudio.client.render.NavDebugRenderer.render(event.getPoseStack(),
                 net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
+        // and the AI perceptions the debugger is looking at — their cones, rings and stimuli (doc 50 §6)
+        com.lowdragmc.entitystudio.client.render.PerceptionDebugRenderer.render(event.getPoseStack(),
+                net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource(), event.getCamera());
     }
 
     /**

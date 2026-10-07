@@ -85,6 +85,39 @@ public final class EsMpFixtures {
         writeNested();
         writeAbilityNet();
         writeNavFollower();
+        writeWatcher();
+    }
+
+    // ---- a body that goes to what it perceives (doc 50 §6) ----
+
+    /** The perception example's brain ({@code PerceptionExample.addBrain}) on a body with no model. */
+    public static final ResourceLocation WATCHER = PrefabLoader.defaultId("mp_watcher");
+
+    private static void writeWatcher() {
+        java.io.File file = new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpWatcherScript" + com.lowdragmc.entitystudio.runtime.script.ScriptFile.EXTENSION);
+        if (!com.lowdragmc.entitystudio.runtime.script.ScriptFile.write(file,
+                com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.script())) {
+            throw new IllegalStateException("could not write the watcher's script into " + file);
+        }
+        String ref = com.lowdragmc.entitystudio.runtime.script.ScriptFile.refFor(file);
+        if (ref == null) {
+            throw new IllegalStateException(file + " is not under the assets directory");
+        }
+        ESObject built = new ESObject("Watcher");
+        com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.addBrain(built, ref);
+        // ⚠️ its ids derived from its names, not random: each side writes its own copy of this prefab, and the
+        // debugger names a component to the server by its object's and its own id
+        net.minecraft.nbt.CompoundTag saved = built.serialize();
+        saved.remove("uuid");
+        net.minecraft.nbt.ListTag components = saved.getList("components", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < components.size(); i++) {
+            components.getCompound(i).remove("id");
+        }
+        ESObject root = ESObject.deserialize(saved);
+        if (!PrefabLoader.write(WATCHER, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + WATCHER);
+        }
     }
 
     // ---- a body that follows somebody over the obstacle course (doc 50 §5.11) ----

@@ -15,6 +15,9 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
+import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAgent;
+import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
@@ -23,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -79,7 +83,7 @@ import java.util.List;
  * filter, strafing for AI MoveTo, the look with nothing to look at.
  */
 @ScriptClass(category = "es_ai")
-public class AIControllerComponent extends ControllerComponent {
+public class AIControllerComponent extends ControllerComponent implements TeamAgent {
 
     public static final String TYPE = "ai_controller";
 
@@ -145,6 +149,19 @@ public class AIControllerComponent extends ControllerComponent {
     @ScriptProperty(name = "setControlRotationFromPawnOrientation", getter = "controlRotationFromPawn",
             setter = "setControlRotationFromPawn")
     private boolean controlRotationFromPawn = true;
+
+    /**
+     * Its body's team, 0 to 254, 255 for none — Unreal's {@code AAIController::TeamID}. Different teams are hostile and
+     * one team is friendly, unless a mod sets its own rule. Set in the Inspector here, where Unreal's is set in C++.
+     */
+    @Configurable(name = "es.ai_controller.team_id", tips = "es.ai_controller.team_id.tips")
+    @ConfigNumber(range = {0, 255}, wheel = 1)
+    @ScriptProperty(getter = "getGenericTeamId", setter = "setGenericTeamId")
+    private int teamId = TeamAgent.NO_TEAM;
+
+    /** The {@code ai_perception} beside it, found once — Unreal's {@code PerceptionComponent}. */
+    @Nullable
+    private transient AIPerceptionComponent perception;
 
     private final Entity[] focusActors = new Entity[FOCUS_PRIORITIES];
     private final Vec3[] focalPoints = new Vec3[FOCUS_PRIORITIES];
@@ -390,6 +407,86 @@ public class AIControllerComponent extends ControllerComponent {
     public PathFollowingComponent getPathFollowingComponent() {
         return pathFollowing();
     }
+
+    // ---- team and perception (doc 50 §6) ----
+
+    @Override
+    public int teamId() {
+        return teamId;
+    }
+
+    /** Its team — Unreal's {@code GetGenericTeamId}. */
+    public int getGenericTeamId() {
+        return teamId;
+    }
+
+    /**
+     * <b>Moves it to team {@code teamId}</b> — Unreal's {@code SetGenericTeamId}, which leaves its perception as it was
+     * ({@code AIController.cpp:1222}, "@todo notify perception system"); the perception beside it takes the new team
+     * here at once ({@link AIPerceptionComponent#requestStimuliListenerUpdate}).
+     */
+    public void setGenericTeamId(int teamId) {
+        int team = Math.max(0, Math.min(TeamAgent.NO_TEAM, teamId));
+        if (team == this.teamId) {
+            return;
+        }
+        this.teamId = team;
+        AIPerceptionComponent perception = getAIPerceptionComponent();
+        if (perception != null) {
+            perception.requestStimuliListenerUpdate();
+        }
+    }
+
+    /** The {@code ai_perception} beside it, or none — Unreal's {@code GetAIPerceptionComponent}. */
+    @ScriptCallable(pure = true, category = "es_ai/es_perception")
+    @Nullable
+    public AIPerceptionComponent getAIPerceptionComponent() {
+        if (perception != null && perception.owner() != null) {
+            return perception;
+        }
+        perception = owner() == null ? null : owner().getComponentInParent(AIPerceptionComponent.class);
+        return perception;
+    }
+
+    /**
+     * <b>Its perception told a pass's bodies</b> — Unreal's {@code ActorsPerceptionUpdated}, empty there and here: for a
+     * Java controller of a game's own to answer.
+     */
+    public void actorsPerceptionUpdated(List<Entity> updatedActors) {
+    }
+
+    /**
+     * <b>Whether nothing blocks its eyes from {@code other}</b> — Unreal's {@code AAIController::LineOfSightTo}
+     * ({@code AIController.cpp:313-400}): from {@code viewPoint} — its body's eyes when that is the zero vector — to the
+     * middle of {@code other}; failing that, for a living body within 80 blocks, to the top of it (Unreal's head, the
+     * capsule's top). Unreal's extra looks at the four sides are off by default ({@code bSkipExtraLOSChecks}), and are
+     * not made here; {@code alternateChecks} changes nothing for that reason.
+     *
+     * @param other           the body looked at
+     * @param viewPoint       where it looks from; the zero vector for its body's eyes
+     * @param alternateChecks Unreal's switch for its side looks, which are off; kept for its sake, changes nothing
+     */
+    @ScriptCallable(pure = true, category = "es_ai/es_perception")
+    public boolean lineOfSightTo(@Nullable Entity other, Vector3fc viewPoint, boolean alternateChecks) {
+        Entity body = hostEntity();
+        if (other == null || body == null || other.level() != body.level()) {
+            return false;
+        }
+        Vec3 eyes = viewPoint.lengthSquared() == 0f ? body.getEyePosition()
+                : new Vec3(viewPoint.x(), viewPoint.y(), viewPoint.z());
+        Vec3 middle = other.getBoundingBox().getCenter();
+        if (LineOfSight.clear(body.level(), eyes, middle)) {
+            return true;
+        }
+        if (!(other instanceof LivingEntity) || eyes.distanceToSqr(middle) > FAR_SIGHT * FAR_SIGHT) {
+            return false;
+        }
+        Vec3 head = new Vec3(middle.x, other.getBoundingBox().maxY, middle.z);
+        return LineOfSight.clear(body.level(), eyes, head);
+    }
+
+    /** Unreal's {@code FARSIGHTTHRESHOLD}, 8000 cm. */
+    private static final double FAR_SIGHT = 80.0;
 
     /** Told when a move ends, with its id and how — Unreal's {@code ReceiveMoveCompleted}. */
     public void addMoveCompletedListener(PathFollower.Listener listener) {
