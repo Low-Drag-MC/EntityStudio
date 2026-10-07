@@ -593,6 +593,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * What may not start, counted — what running abilities block, or with {@code byEffects} what effects on the body do.
+     * The debugger's: gameplay asks {@link #areAbilityTagsBlocked}, which asks both.
+     */
+    public GameplayTagCountContainer blockedAbilityTagsForDebug(boolean byEffects) {
+        return byEffects ? effectBlockedAbilityTags : abilityBlockedTags;
+    }
+
+    /**
      * How many times the body holds the tag, the tags under it counted too — Unreal's {@code GetGameplayTagCount}: two
      * effects each granting it hold it twice.
      *

@@ -129,4 +129,11 @@ public final class RepeatTask implements AbilityTask {
         }
         timer = null;
     }
+
+    /** Unreal's: the interval and how many it has done ({@code AbilityTask_Repeat.cpp:75-78}). */
+    @Override
+    public String debugString() {
+        return String.format(java.util.Locale.ROOT, "RepeatAction. TimeBetweenActions: %.2f. ActionCounter: %d",
+                timeBetweenActions, actionCounter);
+    }
 }

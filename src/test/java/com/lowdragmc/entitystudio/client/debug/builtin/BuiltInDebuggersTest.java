@@ -105,12 +105,14 @@ class BuiltInDebuggersTest {
 
     @Test
     void anAbilitySystemNamesWhatActsOnANumber() {
-        AbilityDebugSnapshot snapshot = new AbilityDebugSnapshot(
+        AbilityDebugSnapshot snapshot = new AbilityDebugSnapshot(AbilityDebugSnapshot.Cheats.NONE,
                 List.of(new AbilityDebugSnapshot.Attribute("es:max_health", 20f, 25f, 0f, 100f, false, true,
                         List.of(new AbilityDebugSnapshot.Modifier(3, ModOp.ADD_BASE, 5f)))),
-                List.of(new AbilityDebugSnapshot.Effect(3, "estest:buff", 10f, 30f, 0f, 0f, 2, 1, false, -1)),
-                List.of(new AbilityDebugSnapshot.Ability("estest:swing", 1, true, "")),
-                List.of(new AbilityDebugSnapshot.Tag("state.burning", 1, false)));
+                List.of(new AbilityDebugSnapshot.Effect(3, "estest:buff", 10f, 30f, 0f, 0f, 2, 1, false, -1,
+                        List.of(), List.of())),
+                List.of(new AbilityDebugSnapshot.Ability("estest:swing", 1, 1, "", -1, false, false, 0f, 0f, 0,
+                        List.of())),
+                List.of(new AbilityDebugSnapshot.Tag("state.burning", 1, false)), List.of());
         List<DebugLine> lines = new ArrayList<>();
         AbilitySystemDebugger.lines(snapshot, lines);
         String text = text(lines);
@@ -119,5 +121,43 @@ class BuiltInDebuggersTest {
         assertTrue(text.contains("estest:buff ×2  10s left"), text);
         assertTrue(text.contains("estest:swing  ▶ running"), text);
         assertTrue(text.contains("state.burning  [server only]"), text);
+        assertTrue(!text.contains("Cheats"), "no cheat on, none mentioned:\n" + text);
+    }
+
+    /**
+     * ⭐ <b>What Unreal's {@code showdebug abilitysystem} says that the panel did not</b>: the cheats, an effect's level,
+     * grants and modifiers, an ability's cooldown, input, granting effect, runs and their tasks, and the tags nothing
+     * may start with, counted.
+     */
+    @Test
+    void anAbilitySystemSaysWhatUnrealsDebugDisplaySays() {
+        AbilityDebugSnapshot snapshot = new AbilityDebugSnapshot(new AbilityDebugSnapshot.Cheats(true, false, 0.5f),
+                List.of(),
+                List.of(new AbilityDebugSnapshot.Effect(7, "estest:frenzy", 5f, 8f, 0f, 0f, 1, 3, false, -1,
+                        List.of("state.frenzied"), List.of(new AbilityDebugSnapshot.EffectMod("es:attack_power",
+                        ModOp.ADD_BASE, 4f)))),
+                List.of(new AbilityDebugSnapshot.Ability("estest:swing", 2, 2, "", 3, true, false, 0f, 0f, 7,
+                                List.of(new AbilityDebugSnapshot.Run("AUTHORITY",
+                                        List.of("WaitDelay. Time: 2.00. TimeLeft: 1.50")))),
+                        new AbilityDebugSnapshot.Ability("estest:dash", 1, 0, "on cooldown", 4, false, false, 1.5f, 3f,
+                                0, List.of()),
+                        new AbilityDebugSnapshot.Ability("estest:block", 1, 0, "", 5, false, true, 0f, 0f, 0,
+                                List.of())),
+                List.of(), List.of(new AbilityDebugSnapshot.BlockedTag("ability.attack", 2, false),
+                new AbilityDebugSnapshot.BlockedTag("ability.cast", 1, true)));
+        List<DebugLine> lines = new ArrayList<>();
+        AbilitySystemDebugger.lines(snapshot, lines);
+        String text = text(lines);
+        assertTrue(text.contains("Cheats on the server:  cooldowns ignored  ability scale ×0.50"), text);
+        assertTrue(text.contains("estest:frenzy  5s left  level 3"), text);
+        assertTrue(text.contains("grants state.frenzied"), text);
+        assertTrue(text.contains("es:attack_power  add_base 4"), text);
+        assertTrue(text.contains("estest:swing  level 2  ▶ running ×2  [input 3, held]  ← estest:frenzy"), text);
+        assertTrue(text.contains("run  authority"), text);
+        assertTrue(text.contains("WaitDelay. Time: 2.00. TimeLeft: 1.50"), text);
+        assertTrue(text.contains("estest:dash  — on cooldown  cooldown 1.50/3s  [input 4]"), text);
+        assertTrue(text.contains("estest:block  — its input is blocked  [input 5]"), text);
+        assertTrue(text.contains("ability.attack ×2  by an ability running"), text);
+        assertTrue(text.contains("ability.cast  by an effect"), text);
     }
 }

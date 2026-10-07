@@ -72,6 +72,12 @@ public final class StartAbilityStateTask implements AbilityTask {
         return stateName;
     }
 
+    /** Unreal's: the state's name ({@code AbilityTask_StartAbilityState.cpp:99-102}). */
+    @Override
+    public String debugString() {
+        return stateName + " (AbilityState)";
+    }
+
     /** Unreal's {@code Activate} ({@code :32-44}): the other states ended first, then this one listens. */
     @Override
     public void activate() {

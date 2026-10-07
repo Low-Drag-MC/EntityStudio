@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
@@ -9,8 +12,12 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
@@ -22,6 +29,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
@@ -206,6 +215,157 @@ public class AbilityDebugGameTest {
         helper.succeed();
     }
 
+    // ---- what Unreal's showdebug abilitysystem says (doc 33 §38e) ----------------------------
+
+    private static final String BLOCKED = "ability.test.debug_blocked";
+    private static final String COOLING = "state.test.debug_cooling";
+
+    /**
+     * An ability that waits two seconds as it runs, binds to nothing else and, while it runs, keeps anything tagged
+     * {@link #BLOCKED} from starting.
+     */
+    private static AbilityDef waiting() {
+        return GameplayAbilities.define("estest:debug_waiting",
+                AbilitySettings.of(null, null, null, null, GameplayTagContainer.parse(BLOCKED), "", ""),
+                () -> new GameplayAbility() {
+                    @Override
+                    public void onActivate(AbilityActivation run) {
+                        run.beginTask(WaitDelayTask.waitDelay(run, 2f));
+                    }
+                });
+    }
+
+    /** One whose cooldown is whatever grants {@link #COOLING}. */
+    private static AbilityDef resting() {
+        return GameplayAbilities.define("estest:debug_resting", () -> new GameplayAbility() {
+            @Override
+            public void onActivate(AbilityActivation run) {
+                run.end(false);
+            }
+
+            @Override
+            public GameplayTagContainer getCooldownTags(AbilityActivation instance) {
+                return GameplayTagContainer.parse(COOLING);
+            }
+        });
+    }
+
+    /**
+     * ⭐⭐ <b>What an ability is doing</b>, as Unreal's {@code showdebug abilitysystem} says it
+     * ({@code AbilitySystemComponent.cpp:2987-3062}): pressed on its input it runs — once, its input held, and the run
+     * says what it waits on, its task describing itself; another says its cooldown, and its input is blocked; and while
+     * the first runs, what it blocks is counted.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReadingSaysWhatEachAbilityIsDoing(GameTestHelper helper) {
+        AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
+        system.grantAbility(waiting(), 2, 3);
+        system.grantAbility(resting(), 1, 4);
+        system.applyEffectToSelf(EffectDef.builder("estest:debug_cooldown").lasting(3f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING))).build());
+        system.blockAbilityByInputId(4);
+        system.abilityLocalInputPressed(3);
+
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
+        AbilityDebugSnapshot.Ability running = ability(snapshot, "estest:debug_waiting");
+        assertTrue(helper, "the pressed one is there", running != null);
+        assertEq(helper, "⭐ one run of it going", 1, running.activeCount());
+        assertEq(helper, "at its level", 2, running.level());
+        assertEq(helper, "on input three", 3, running.inputId());
+        assertTrue(helper, "⭐ held", running.inputPressed());
+        assertEq(helper, "one run", 1, running.runs().size());
+        assertEq(helper, "the server's", "AUTHORITY", running.runs().getFirst().mode());
+        assertEq(helper, "⭐⭐ waiting on its delay, which says how long it has left",
+                List.of("WaitDelay. Time: 2.00. TimeLeft: 2.00"), running.runs().getFirst().tasks());
+
+        AbilityDebugSnapshot.Ability resting = ability(snapshot, "estest:debug_resting");
+        assertTrue(helper, "the other is there", resting != null);
+        assertTrue(helper, "not running", !resting.active());
+        assertEq(helper, "⭐ its cooldown's time left", 3f, resting.cooldownRemaining(), EPS);
+        assertEq(helper, "and how long it is", 3f, resting.cooldownDuration(), EPS);
+        assertTrue(helper, "⭐ its input blocked", resting.inputBlocked());
+        assertTrue(helper, "not held", !resting.inputPressed());
+
+        assertEq(helper, "⭐ what the running one blocks, counted, by an ability",
+                List.of(new AbilityDebugSnapshot.BlockedTag(BLOCKED, 1, false)), snapshot.blockedAbilityTags());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>What an effect is doing</b>, as Unreal lists it under each ({@code AbilitySystemComponent.cpp:2917-2941}): its
+     * level, what it grants and what each of its modifiers is worth at that level — and what it keeps from starting,
+     * counted, as an effect's; and the ability it granted names it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReadingSaysWhatEachEffectIsDoing(GameTestHelper helper) {
+        AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
+        GameplayAbilities.define("estest:debug_granted", () -> new GameplayAbility() {
+            @Override
+            public void onActivate(AbilityActivation run) {
+            }
+        });
+        com.lowdragmc.entitystudio.core.clip.ClipCurve byLevel = new com.lowdragmc.entitystudio.core.clip.ClipCurve(
+                "level", com.lowdragmc.entitystudio.core.clip.Interpolation.LINEAR, new float[]{1f, 3f},
+                new float[]{1f, 3f});
+        EffectDef frenzy = EffectDef.builder("estest:debug_frenzy").lasting(10f)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE,
+                        com.lowdragmc.entitystudio.core.effects.EffectMagnitude.scalable(2f, byLevel)))
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))
+                .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse(BLOCKED)))
+                .component(new EffectComponents.GrantAbilities(List.of(new EffectComponents.GrantAbilities.AbilityGrant(
+                        "estest:debug_granted", null, -1,
+                        EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY))))
+                .build();
+        int handle = system.applyEffect(system.makeOutgoingSpec(frenzy, 3, null), 0);
+
+        AbilityDebugSnapshot snapshot = AbilitySystemReading.of(system);
+        AbilityDebugSnapshot.Effect effect = snapshot.effectOf(handle);
+        assertTrue(helper, "the effect is there", effect != null);
+        assertEq(helper, "⭐ at level three", 3, effect.level());
+        assertEq(helper, "⭐ granting its tag", List.of(BURNING), effect.grantedTags());
+        assertEq(helper, "⭐ its modifier worth two times three",
+                List.of(new AbilityDebugSnapshot.EffectMod(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 6f)),
+                effect.mods());
+        assertEq(helper, "⭐ what it blocks, counted, by an effect",
+                List.of(new AbilityDebugSnapshot.BlockedTag(BLOCKED, 1, true)), snapshot.blockedAbilityTags());
+        AbilityDebugSnapshot.Ability granted = ability(snapshot, "estest:debug_granted");
+        assertTrue(helper, "the ability it granted is there", granted != null);
+        assertEq(helper, "⭐ naming the effect that granted it", handle, granted.grantingEffect());
+        assertEq(helper, "no input", -1, granted.inputId());
+        helper.succeed();
+    }
+
+    /** ⭐ <b>The server's ability cheats</b>, as the reading was taken — off, and on. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReadingSaysWhichCheatsAreOn(GameTestHelper helper) {
+        AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
+        assertTrue(helper, "none on", !AbilitySystemReading.of(system).cheats().anyOn());
+        // set and put back inside this one call: nothing else runs between, and nothing else sees them
+        AbilitySystemCheats.ignoreCosts = true;
+        AbilitySystemCheats.globalAbilityScale = 0.5f;
+        AbilityDebugSnapshot.Cheats on;
+        try {
+            on = AbilitySystemReading.of(system).cheats();
+        } finally {
+            AbilitySystemCheats.ignoreCosts = false;
+            AbilitySystemCheats.globalAbilityScale = 1f;
+        }
+        assertEq(helper, "⭐ costs ignored and abilities at half", new AbilityDebugSnapshot.Cheats(false, true, 0.5f), on);
+        helper.succeed();
+    }
+
+    private static AbilityDebugSnapshot.Ability ability(AbilityDebugSnapshot snapshot, String id) {
+        for (AbilityDebugSnapshot.Ability ability : snapshot.abilities()) {
+            if (ability.id().equals(id)) {
+                return ability;
+            }
+        }
+        return null;
+    }
+
     // ---- the wire ----------------------------------------------------------------------------
 
     /**
@@ -220,8 +380,25 @@ public class AbilityDebugGameTest {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.applyEffect(EffectSpec.of(buff()), 0);
         system.addReplicatedTag(com.lowdragmc.entitystudio.core.tags.GameplayTag.of("state.stunned"), 2);
+        // every part of the reading with something in it: a run with a task, what it blocks, a cooldown, an input
+        system.grantAbility(waiting(), 1, 3);
+        system.grantAbility(resting(), 1, 4);
+        system.applyEffectToSelf(EffectDef.builder("estest:debug_cooldown").lasting(3f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING))).build());
+        system.abilityLocalInputPressed(3);
 
-        AbilityDebugSnapshot sent = AbilitySystemReading.of(system);
+        AbilityDebugSnapshot sent;
+        AbilitySystemCheats.ignoreCooldowns = true;
+        try {
+            sent = AbilitySystemReading.of(system);
+        } finally {
+            AbilitySystemCheats.ignoreCooldowns = false;
+        }
+        assertTrue(helper, "the reading has every part filled", sent.cheats().anyOn()
+                && !sent.blockedAbilityTags().isEmpty() && !sent.effects().getFirst().mods().isEmpty()
+                && !sent.effects().getFirst().grantedTags().isEmpty()
+                && sent.abilities().stream().anyMatch(a -> !a.runs().isEmpty() && !a.runs().getFirst().tasks().isEmpty())
+                && sent.abilities().stream().anyMatch(a -> a.cooldownRemaining() > 0f));
         RegistryFriendlyByteBuf buffer = new RegistryFriendlyByteBuf(Unpooled.buffer(),
                 helper.getLevel().registryAccess());
         AbilityDebugSnapshot.STREAM_CODEC.encode(buffer, sent);

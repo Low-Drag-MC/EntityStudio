@@ -541,6 +541,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return ended;
     }
 
+    /** The tasks running under it, as they are now — Unreal's {@code ActiveTasks}, what its debug display lists. */
+    public List<ScriptTask> activeTasks() {
+        return List.copyOf(tasks);
+    }
+
     // ---- how this run stands with the other side (doc 41 §17.10) ----
 
     public ActivationMode mode() {

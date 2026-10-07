@@ -34,6 +34,19 @@ public interface ScriptTask {
     }
 
     /**
+     * What a debugger says of it while it runs — Unreal's {@code UGameplayTask::GetDebugString}: what it is and the name
+     * it goes by ({@code GameplayTask.cpp:223-226}); a task with more to say — how long a delay has left — says it.
+     */
+    default String debugString() {
+        String what = getClass().getSimpleName();
+        if (what.endsWith("Task") && what.length() > 4) {
+            what = what.substring(0, what.length() - 4);
+        }
+        String name = instanceName();
+        return name == null || name.isEmpty() ? what : what + " (" + name + ")";
+    }
+
+    /**
      * Confirmed from outside, by name — Unreal's {@code ExternalConfirm}: what that means is the task's, and by default
      * nothing; ending it, when asked, is the host's.
      */

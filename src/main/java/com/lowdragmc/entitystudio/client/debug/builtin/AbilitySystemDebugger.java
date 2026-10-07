@@ -49,6 +49,7 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
         if (reading == null) {
             return;
         }
+        cheats(into, reading.cheats());
         if (!reading.hasAnything()) {
             into.add(new DebugLine("  an ability system with nothing on it", DIM));
             return;
@@ -57,6 +58,25 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
         effects(into, reading);
         abilities(into, reading);
         tags(into, reading);
+        blockedAbilityTags(into, reading);
+    }
+
+    /** The server's ability cheats, when any is on — first, as they change what everything below means. */
+    private static void cheats(List<DebugLine> lines, AbilityDebugSnapshot.Cheats cheats) {
+        if (!cheats.anyOn()) {
+            return;
+        }
+        StringBuilder text = new StringBuilder("Cheats on the server:");
+        if (cheats.ignoreCooldowns()) {
+            text.append("  cooldowns ignored");
+        }
+        if (cheats.ignoreCosts()) {
+            text.append("  costs ignored");
+        }
+        if (cheats.globalAbilityScale() != 1f) {
+            text.append("  ability scale ×").append(number(cheats.globalAbilityScale()));
+        }
+        lines.add(new DebugLine(text.toString(), BAD));
     }
 
     private static void attributes(List<DebugLine> lines, AbilityDebugSnapshot snapshot) {
@@ -114,29 +134,70 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             if (effect.period() > 0f) {
                 text.append("  tick in ").append(number(effect.untilNextTick())).append('s');
             }
+            if (effect.level() != 1) {
+                text.append("  level ").append(effect.level());
+            }
             if (effect.inhibited()) {
                 text.append("  [dormant]");
             }
             lines.add(new DebugLine(text.toString(), effect.inhibited() ? DIM : WHITE));
+            // under it, as Unreal's lists them: what it grants and each modifier's worth
+            if (!effect.grantedTags().isEmpty()) {
+                lines.add(new DebugLine("      grants " + String.join(", ", effect.grantedTags()), DIM));
+            }
+            for (AbilityDebugSnapshot.EffectMod mod : effect.mods()) {
+                lines.add(new DebugLine("      " + mod.attribute() + "  " + mod.op().name().toLowerCase(Locale.ROOT)
+                        + " " + number(mod.magnitude()), DIM));
+            }
         }
     }
 
+    /**
+     * Each ability as Unreal's {@code showdebug abilitysystem} has it: running, its input blocked, or why it may not
+     * start — with its cooldown, its input and what granted it; under a running one each run and its tasks.
+     */
     private static void abilities(List<DebugLine> lines, AbilityDebugSnapshot snapshot) {
         if (snapshot.abilities().isEmpty()) {
             return;
         }
         lines.add(new DebugLine("Abilities  [server only]", HEADING));
         for (AbilityDebugSnapshot.Ability ability : snapshot.abilities()) {
-            String text = "  " + shortId(ability.id());
+            StringBuilder text = new StringBuilder("  " + shortId(ability.id()));
+            if (ability.level() != 1) {
+                text.append("  level ").append(ability.level());
+            }
             int colour = WHITE;
             if (ability.active()) {
-                text += "  ▶ running";
+                text.append("  ▶ running");
+                if (ability.activeCount() > 1) {
+                    text.append(" ×").append(ability.activeCount());
+                }
                 colour = MODIFIED;
+            } else if (ability.inputBlocked()) {
+                text.append("  — its input is blocked");
+                colour = BAD;
             } else if (!ability.blockedBy().isEmpty()) {
-                text += "  — " + ability.blockedBy();
+                text.append("  — ").append(ability.blockedBy());
                 colour = DIM;
             }
-            lines.add(new DebugLine(text, colour));
+            if (ability.cooldownRemaining() > 0f) {
+                text.append("  cooldown ").append(number(ability.cooldownRemaining())).append('/')
+                        .append(number(ability.cooldownDuration())).append('s');
+            }
+            if (ability.inputId() >= 0) {
+                text.append("  [input ").append(ability.inputId()).append(ability.inputPressed() ? ", held]" : "]");
+            }
+            if (ability.grantingEffect() != 0) {
+                AbilityDebugSnapshot.Effect from = snapshot.effectOf(ability.grantingEffect());
+                text.append("  ← ").append(from == null ? "an effect no longer on" : shortId(from.id()));
+            }
+            lines.add(new DebugLine(text.toString(), colour));
+            for (AbilityDebugSnapshot.Run run : ability.runs()) {
+                lines.add(new DebugLine("      run  " + run.mode().toLowerCase(Locale.ROOT), DIM));
+                for (String task : run.tasks()) {
+                    lines.add(new DebugLine("        " + task, WHITE));
+                }
+            }
         }
     }
 
@@ -157,6 +218,22 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
                 text += "  [server only]";
             }
             lines.add(new DebugLine(text, tag.replicated() ? WHITE : SERVER_ONLY));
+        }
+    }
+
+    /** What may not start, and how many are saying so — Unreal's {@code BlockedAbilityTags} line. */
+    private static void blockedAbilityTags(List<DebugLine> lines, AbilityDebugSnapshot snapshot) {
+        if (snapshot.blockedAbilityTags().isEmpty()) {
+            return;
+        }
+        lines.add(new DebugLine("Blocked ability tags  [server only]", HEADING));
+        for (AbilityDebugSnapshot.BlockedTag tag : snapshot.blockedAbilityTags()) {
+            String text = "  " + tag.name();
+            if (tag.count() > 1) {
+                text += " ×" + tag.count();
+            }
+            text += tag.byEffect() ? "  by an effect" : "  by an ability running";
+            lines.add(new DebugLine(text, BAD));
         }
     }
 }

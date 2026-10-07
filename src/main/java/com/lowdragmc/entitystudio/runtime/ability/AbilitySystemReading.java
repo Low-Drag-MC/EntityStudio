@@ -1,14 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.Aggregator;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 
@@ -28,8 +32,12 @@ import java.util.List;
  * component that is still being ticked.
  *
  * <p>The shape Unreal's {@code showdebug abilitysystem} and its Gameplay Debugger's {@code Abilities}
- * page have, merged: attributes with what is acting on them, the effects, the abilities granted and
- * the tags held.
+ * page have, merged: attributes with what is acting on them, the effects with what they grant and what each modifier
+ * is worth, the abilities granted with their input, cooldown and the tasks each run is waiting on, the tags held and
+ * the tags nothing may start with — and the server's ability cheats.
+ *
+ * <p>⚠️ What Unreal adds and this does not: an effect's prediction ("Predicted and Waiting"). A reading is the
+ * server's, where nothing is predicted.
  */
 public final class AbilitySystemReading implements ComponentReading<AbilitySystemComponent, AbilityDebugSnapshot> {
 
@@ -60,8 +68,9 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
 
     /** A reading of one ability system — the same thing {@link #read} takes, callable from a test. */
     public static AbilityDebugSnapshot of(AbilitySystemComponent system) {
-        return new AbilityDebugSnapshot(attributes(system), effects(system), abilities(system),
-                tags(system));
+        return new AbilityDebugSnapshot(new AbilityDebugSnapshot.Cheats(AbilitySystemCheats.ignoreCooldowns,
+                AbilitySystemCheats.ignoreCosts, AbilitySystemCheats.globalAbilityScale),
+                attributes(system), effects(system), abilities(system), tags(system), blockedAbilityTags(system));
     }
 
     private static List<AbilityDebugSnapshot.Attribute> attributes(AbilitySystemComponent system) {
@@ -103,12 +112,30 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
         List<ActiveEffect> active = system.active();
         List<AbilityDebugSnapshot.Effect> read = new ArrayList<>(active.size());
         for (ActiveEffect effect : active) {
+            List<String> granted = new ArrayList<>();
+            for (GameplayTag tag : effect.spec().allGrantedTags().explicit()) {
+                granted.add(tag.name());
+            }
+            granted.sort(String::compareTo);
+            // the clock the body runs on — a duration a Max Duration held shorter than the spec says included
+            float duration = effect.def().duration() == EffectDuration.HAS_DURATION ? effect.durationSeconds()
+                    : effect.spec().durationSeconds(system.attributes());
             read.add(new AbilityDebugSnapshot.Effect(effect.handle(), effect.def().id(),
-                    effect.remainingSeconds(),
-                    effect.spec().durationSeconds(system.attributes()),
+                    effect.remainingSeconds(), duration,
                     effect.spec().periodSeconds(system.attributes()),
                     effect.untilNextTick(), effect.stacks(), effect.spec().level(),
-                    effect.isInhibited(), effect.sourceId()));
+                    effect.isInhibited(), effect.sourceId(), granted, mods(system, effect)));
+        }
+        return read;
+    }
+
+    /** Each of an effect's modifiers, one stack's worth as its spec works it out now. */
+    private static List<AbilityDebugSnapshot.EffectMod> mods(AbilitySystemComponent system, ActiveEffect effect) {
+        List<EffectModifier> modifiers = effect.def().modifiers();
+        List<AbilityDebugSnapshot.EffectMod> read = new ArrayList<>(modifiers.size());
+        for (EffectModifier modifier : modifiers) {
+            read.add(new AbilityDebugSnapshot.EffectMod(modifier.attribute().id(), modifier.op(),
+                    effect.spec().magnitudeOf(modifier, system.attributes())));
         }
         return read;
     }
@@ -120,9 +147,55 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             // ⚠️ The reason, not a boolean: "on cooldown" and "blocked by another ability" look the
             // same from outside and are the two answers somebody is actually after.
             String why = system.whyNotActivate(spec.handle());
-            read.add(new AbilityDebugSnapshot.Ability(spec.def().id(), spec.level(),
-                    spec.isActive(), why == null ? "" : why));
+            AbilitySystemComponent.EffectTime cooldown = system.cooldownTimeRemaining(spec.handle());
+            // an input of none is never blocked, as Unreal's index check says (AbilitySystemComponent.cpp:3009)
+            boolean inputBlocked = spec.inputId() >= 0 && system.isAbilityInputBlocked(spec.inputId());
+            read.add(new AbilityDebugSnapshot.Ability(spec.def().id(), spec.level(), spec.activeCount(),
+                    why == null ? "" : why, spec.inputId(), spec.isInputPressed(), inputBlocked,
+                    Math.max(0f, cooldown.remaining()), cooldown.duration(), spec.gameplayEffectHandle(),
+                    runs(system, spec.handle())));
         }
+        return read;
+    }
+
+    /** Each run of the ability going, and the tasks each is waiting on, as each describes itself. */
+    private static List<AbilityDebugSnapshot.Run> runs(AbilitySystemComponent system, int handle) {
+        List<AbilityDebugSnapshot.Run> read = new ArrayList<>();
+        for (AbilityActivation run : system.activations(handle)) {
+            if (run.hasEnded()) {
+                continue;
+            }
+            List<String> tasks = new ArrayList<>();
+            for (ScriptTask task : run.activeTasks()) {
+                tasks.add(describe(task));
+            }
+            read.add(new AbilityDebugSnapshot.Run(run.mode().name(), tasks));
+        }
+        return read;
+    }
+
+    /**
+     * What a task says of itself. ⚠️ A mod's task that throws, or is missing a class, says that instead: the reading is
+     * taken on the server's tick, and a debugger that could take the server down with it would be worse than none.
+     */
+    private static String describe(ScriptTask task) {
+        try {
+            return task.debugString();
+        } catch (RuntimeException | LinkageError thrown) {
+            return task.getClass().getSimpleName() + " (could not describe itself: " + thrown + ")";
+        }
+    }
+
+    /** What may not start, from both — what abilities running block, then what effects do. */
+    private static List<AbilityDebugSnapshot.BlockedTag> blockedAbilityTags(AbilitySystemComponent system) {
+        List<AbilityDebugSnapshot.BlockedTag> read = new ArrayList<>();
+        for (boolean byEffects : new boolean[]{false, true}) {
+            GameplayTagCountContainer blocked = system.blockedAbilityTagsForDebug(byEffects);
+            for (GameplayTag tag : blocked.explicitTags()) {
+                read.add(new AbilityDebugSnapshot.BlockedTag(tag.name(), blocked.count(tag), byEffects));
+            }
+        }
+        read.sort((a, b) -> a.name().compareTo(b.name()));
         return read;
     }
 

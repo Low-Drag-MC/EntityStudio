@@ -75,4 +75,13 @@ public final class WaitDelayTask implements AbilityTask {
         }
         timer = null;
     }
+
+    /** Unreal's: the time and what is left of it ({@code AbilityTask_WaitDelay.cpp:52-63}). */
+    @Override
+    public String debugString() {
+        ESTimers timers = run.timers();
+        return timer == null || timers == null ? String.format(java.util.Locale.ROOT, "WaitDelay. Time: %.2f", time)
+                : String.format(java.util.Locale.ROOT, "WaitDelay. Time: %.2f. TimeLeft: %.2f", time,
+                timers.remaining(timer));
+    }
 }

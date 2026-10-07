@@ -173,6 +173,16 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
         return instanceName;
     }
 
+    /**
+     * Unreal's: what it was asked to play, and what is playing ({@code AbilityTask_PlayMontageAndWait.cpp:261-274}) —
+     * here its own play while that goes on.
+     */
+    @Override
+    public String debugString() {
+        return "PlayMontageAndWait. MontageToPlay: " + montage + "  (Currently Playing): "
+                + (play != null && play.isPlaying() ? play.assetRef() : "None");
+    }
+
     /** Unreal's {@code Activate} ({@code :123-187}). */
     @Override
     public void activate() {
