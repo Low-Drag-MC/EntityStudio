@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -18,6 +19,7 @@ import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
 import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.tell;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 /**
  * <b>A body's attributes by level, and under ceilings that are attributes</b> (doc 33 §38c) — the bases an ability system
@@ -31,20 +33,29 @@ public final class AttributeLevelGameTest {
     private static final String MANA = "estest:level_mana";
     private static final String MAX_MANA = "estest:level_max_mana";
     private static final String WISDOM = "estest:level_wisdom";
+    private static final String FOCUS_CAP = "estest:level_focus_cap";
+    private static final String MAX_FOCUS = "estest:level_max_focus";
+    private static final String FOCUS = "estest:level_focus";
+    /** A modifier's owner, as an effect would be. */
+    private static final int PREDICTED = 9001;
 
     private AttributeLevelGameTest() {
     }
 
     /**
      * Max mana 20 a level, mana under it and starting full — 20 a level, set only as the body starts — and wisdom 5 a
-     * level, from level one to level five, linear.
+     * level; and focus 15 a level, set at every level, under max focus 20 a level, under a cap 30 a level: three ceilings
+     * deep. From level one to level five, linear.
      */
     private static String arcana() {
         ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[]{1f, 5f}, new float[]{1f, 5f});
         AttributeSets.define(AttributeSetDef.of("estest:level_arcana",
                 AttributeDef.atLeast(MAX_MANA, 20f, 0f).withBaseCurve(byLevel, false),
                 AttributeDef.atLeast(MANA, 20f, 0f).withMaxAttribute(MAX_MANA).withBaseCurve(byLevel, true),
-                AttributeDef.atLeast(WISDOM, 5f, 0f).withBaseCurve(byLevel, false)));
+                AttributeDef.atLeast(WISDOM, 5f, 0f).withBaseCurve(byLevel, false),
+                AttributeDef.atLeast(FOCUS, 15f, 0f).withMaxAttribute(MAX_FOCUS).withBaseCurve(byLevel, false),
+                AttributeDef.atLeast(MAX_FOCUS, 20f, 0f).withMaxAttribute(FOCUS_CAP).withBaseCurve(byLevel, false),
+                AttributeDef.atLeast(FOCUS_CAP, 30f, 0f).withBaseCurve(byLevel, false)));
         return "estest:level_arcana";
     }
 
@@ -69,21 +80,27 @@ public final class AttributeLevelGameTest {
     }
 
     /**
-     * ⭐⭐ <b>A level gained</b> — Unreal's {@code InitAttributeSetDefaults}: the ceiling first, so what is under it may
-     * rise with it; an Initial Only attribute left as it was — mana spent stays spent — and a ceiling that came down pulls
-     * it down, base and all.
+     * ⭐⭐ <b>A level gained</b> — Unreal's {@code InitAttributeSetDefaults}: a ceiling before what is under it, and its
+     * own ceiling before it, so each may rise with the one over it; an Initial Only attribute left as it was — mana spent
+     * stays spent — and a ceiling that came down pulls it down, base and all. Its clients are to be sent all of it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aLevelGained(GameTestHelper helper) {
         AbilitySystemComponent system = at(new AbilitySystemComponent(), 2);
         system.attributes().setBase(MANA, 25f);
+        system.clearStateDirty();
         system.initAttributeSetDefaults(4);
+        assertTrue(helper, "⭐ its clients are to be sent it", system.isStateDirty());
         assertEq(helper, "the level", 4, system.attributeLevel());
         assertEq(helper, "⭐ max mana 80", 80f, system.attribute(MAX_MANA), EPS);
         assertEq(helper, "wisdom 20", 20f, system.attribute(WISDOM), EPS);
         assertEq(helper, "⭐ mana, Initial Only, as it was — a level gained does not refill it", 25f,
                 system.attribute(MANA), EPS);
+        // the cap was 60 and max focus 40: either set before the one over it would be held under that one's old value
+        assertEq(helper, "the cap 120", 120f, system.attribute(FOCUS_CAP), EPS);
+        assertEq(helper, "⭐⭐ max focus 80, over the cap's old 60", 80f, system.attribute(MAX_FOCUS), EPS);
+        assertEq(helper, "⭐⭐ focus 60, over max focus's old 40", 60f, system.attribute(FOCUS), EPS);
 
         system.initAttributeSetDefaults(1);
         assertEq(helper, "⭐ down to level one: max mana 20, and mana pulled under it", 20f, system.attribute(MANA), EPS);
@@ -94,7 +111,11 @@ public final class AttributeLevelGameTest {
         helper.succeed();
     }
 
-    /** ⭐ <b>The server's</b>: a client's copy does not level itself, and is sent the server's numbers. */
+    /**
+     * ⭐⭐ <b>The server's</b>: a client's copy does not level itself, and takes the bases it is sent as they are — not
+     * bounded again by its own ceilings, which are read one by one alongside them (Unreal's
+     * {@code SetBaseAttributeValueFromReplication}).
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theServersAndSentToItsClients(GameTestHelper helper) {
@@ -102,10 +123,39 @@ public final class AttributeLevelGameTest {
         Copy client = at(new Copy(true), 1);
         client.initAttributeSetDefaults(5);
         assertEq(helper, "a client levels nothing", 20f, client.attribute(MAX_MANA), EPS);
+        // the client's own max focus held at nothing by a prediction of its own while the server's numbers arrive: any
+        // base it bounded by its own ceilings would be held there, whatever order they are read in
+        client.attributes().addModifier(PREDICTED, MAX_FOCUS, ModOp.ADD_BASE, -1000f);
         server.initAttributeSetDefaults(5);
         tell(server, client);
         assertEq(helper, "⭐ it is sent the server's", 100f, client.attribute(MAX_MANA), EPS);
         assertEq(helper, "and every one of them", 25f, client.attribute(WISDOM), EPS);
+        assertEq(helper, "⭐⭐ focus's base as the server has it", 75f, client.attributes().base(FOCUS), EPS);
+        assertEq(helper, "its current under the client's own max focus, as ever", 0f, client.attribute(FOCUS), EPS);
+        client.attributes().removeSource(PREDICTED);
+        assertEq(helper, "⭐ and the server's once that is gone", 75f, client.attribute(FOCUS), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>A client's copy never takes its own base down</b> under a ceiling it lowered itself — a prediction the
+     * server may never agree to, after which nothing new would be sent to put it back. Only its current goes down. The
+     * server's does take its base down: a ceiling lowered for a while costs it what was above it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientsCopyNeverTakesItsOwnBaseDown(GameTestHelper helper) {
+        Copy client = at(new Copy(true), 1);
+        client.attributes().addModifier(PREDICTED, MAX_FOCUS, ModOp.ADD_BASE, -10f);
+        assertEq(helper, "its current under the lowered max focus", 10f, client.attribute(FOCUS), EPS);
+        assertEq(helper, "⭐ its base as it was", 15f, client.attributes().base(FOCUS), EPS);
+        client.attributes().removeSource(PREDICTED);
+        assertEq(helper, "⭐ and all of it back when the prediction goes", 15f, client.attribute(FOCUS), EPS);
+
+        AbilitySystemComponent server = at(new AbilitySystemComponent(), 1);
+        server.attributes().addModifier(PREDICTED, MAX_FOCUS, ModOp.ADD_BASE, -10f);
+        server.attributes().removeSource(PREDICTED);
+        assertEq(helper, "⭐ the server's: what was above the lowered ceiling is gone", 10f, server.attribute(FOCUS), EPS);
         helper.succeed();
     }
 }

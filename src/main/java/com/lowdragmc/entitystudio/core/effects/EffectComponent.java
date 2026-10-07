@@ -234,6 +234,18 @@ public interface EffectComponent {
         }
 
         /**
+         * What {@code context}'s instigator holds <b>now</b> — Unreal's {@code FGameplayEffectContext::GetOwnedGameplayTags}
+         * ({@code GameplayEffectTypes.cpp:391-402}), which every spec it makes reads again as it is made
+         * ({@code RecaptureSourceActorTags}, {@code GameplayEffect.cpp:1859-1863}): an effect a removal brings long after
+         * the application sees the applier as it is then. Empty when the instigator is gone or holds no tags; null when
+         * the context names nobody or this body cannot look anyone up, and what the spec it came from captured stands.
+         */
+        @Nullable
+        default com.lowdragmc.entitystudio.core.tags.GameplayTagContainer instigatorTags(EffectContext context) {
+            return null;
+        }
+
+        /**
          * <b>Health goes down by this much</b> — the number an execution worked out, handed to
          * whoever knows what health <i>is</i> for this body.
          *

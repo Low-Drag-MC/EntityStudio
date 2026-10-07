@@ -1366,7 +1366,7 @@ public class AbilitySystemComponent extends ESComponent
         // the bases at this body's level first, then the ceilings over what they come to — and ⚠️ after every grant, not
         // per set: health's ceiling is max health, and the two can arrive from different sets
         setBasesAtLevel(attributeLevel, true);
-        AttributeSets.installCeilings(attributes);
+        AttributeSets.installCeilings(attributes, isAuthority());
         // how an additional or overflow effect turns a reference into an effect — the container
         // itself never looks an asset up, so that all of it stays testable without a library
         effects.setResolver(this::resolveEffect);
@@ -1707,28 +1707,39 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The bases at {@code level}: the ceilings' first, so an attribute under one is bounded by its new value — then the
-     * rest. {@code initial} sets the ones set only at first as well.
+     * The bases at {@code level}: a ceiling's before what is under it, and a ceiling's own ceiling before that — so an
+     * attribute under one is bounded by its new value. {@code initial} sets the ones set only at first as well.
+     *
+     * <p>⚠️ Not ceilings and then the rest: max health under a cap is both, and set before the cap it would be held
+     * under the cap's old value — a ceiling that rises lets what is under it rise but does not raise it.
      */
     private void setBasesAtLevel(int level, boolean initial) {
         attributeLevel = Math.max(1, level);
-        java.util.Set<String> ceilings = new java.util.HashSet<>();
+        Map<String, Integer> depth = new HashMap<>();
         for (String id : attributes.ids()) {
+            depth.put(id, ceilingsOver(id));
+        }
+        List<String> order = new ArrayList<>(depth.keySet());
+        order.sort(Comparator.comparingInt(depth::get));
+        for (String id : order) {
             AttributeDef def = attributes.def(id);
-            if (def != null && def.hasMaxAttribute()) {
-                ceilings.add(def.maxAttribute());
+            if (def == null || def.baseCurve() == null || def.meta() || (def.initialOnly() && !initial)) {
+                continue;
             }
+            attributes.setBase(id, def.baseAt(attributeLevel));
         }
-        for (boolean ceilingPass : new boolean[]{true, false}) {
-            for (String id : attributes.ids()) {
-                AttributeDef def = attributes.def(id);
-                if (def == null || def.baseCurve() == null || def.meta() || ceilings.contains(id) != ceilingPass
-                        || (def.initialOnly() && !initial)) {
-                    continue;
-                }
-                attributes.setBase(id, def.baseAt(attributeLevel));
-            }
+    }
+
+    /** How many ceilings stand over {@code id}, one over another. Ceilings that go round in a circle stop at the count. */
+    private int ceilingsOver(String id) {
+        int bound = attributes.ids().size();
+        int depth = 0;
+        AttributeDef def = attributes.def(id);
+        while (def != null && def.hasMaxAttribute() && depth < bound) {
+            depth++;
+            def = attributes.def(def.maxAttribute());
         }
+        return depth;
     }
 
     /** The ability a reference names — a Java registration first, then this body's library. */
@@ -6129,6 +6140,21 @@ public class AbilitySystemComponent extends ESComponent
         return super.level();
     }
 
+    /**
+     * The instigator's ability system's tags as they are now; none for one that has none, or is gone. Null for a context
+     * that names nobody — this body's own Apply To Self — whose capture stands.
+     */
+    @Override
+    @Nullable
+    public GameplayTagContainer instigatorTags(EffectContext context) {
+        net.minecraft.world.level.Level level = level();
+        if (level == null || context.instigatorId() == 0) {
+            return null;
+        }
+        AbilitySystemComponent from = AbilitySystems.of(context.instigator(level));
+        return from == null ? new GameplayTagContainer() : from.ownedTags();
+    }
+
     // ---- health, where Minecraft owns it ------------------------------------------------------
 
     /**
@@ -6626,7 +6652,7 @@ public class AbilitySystemComponent extends ESComponent
      * @param handle         the active effect
      * @param stacksToRemove how many of its stacks; -1, or as many as it has, for the whole effect — fewer only take the
      *                       count down, which is no removal: nothing that comes with one, its "removed" included, is set
-     *                       off ({@code GameplayEffect.cpp:4851-4858})
+     *                       off ({@code GameplayEffect.cpp:4834-4840})
      * @return whether there was such an effect to take stacks off — true for a count taken down too, as Unreal's
      *         ({@code GameplayEffect.cpp:4751-4754})
      */
@@ -8947,6 +8973,10 @@ public class AbilitySystemComponent extends ESComponent
      * authored on the prefab and both sides load the same one, so an id we do not know means the two
      * sides disagree about the asset — and inventing an attribute with no definition would hide that
      * behind a number with no bounds and no clamp.
+     *
+     * <p>⚠️ Taken as they are ({@link AttributeContainer#setBaseFromReplication}), not bounded again by this copy's
+     * ceilings: they are read one by one, and a base read before the ceiling that rose with it would be held under the
+     * old one.
      */
     private void readAttributes(ESStateIn in) {
         int count = in.varInt();
@@ -8954,7 +8984,7 @@ public class AbilitySystemComponent extends ESComponent
             String id = in.utf();
             float base = in.f32();
             if (attributes.has(id)) {
-                attributes.setBase(id, base);
+                attributes.setBaseFromReplication(id, base);
             }
         }
     }

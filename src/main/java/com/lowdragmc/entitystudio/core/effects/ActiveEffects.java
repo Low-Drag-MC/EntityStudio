@@ -438,7 +438,7 @@ public final class ActiveEffects {
      * {@code UGameplayEffect::OnApplied} ({@code AbilitySystemComponent.cpp:1165}): for an instant one, a lasting one
      * and a stack alike, and <b>never for one that was refused</b> — a denied sixth hit cancels nobody's ability and
      * cures nothing. Additional Effects' on-application list is this moment's too
-     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:24-67}): each whose required source tags the applier holds,
+     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:24-79}): each whose required source tags the applier holds,
      * made afresh from the application's context and level, or from the application itself when the component says so
      * (see {@link #applyByRef}).
      */
@@ -849,13 +849,13 @@ public final class ActiveEffects {
 
     /**
      * What a removal brings along — Unreal's {@code OnActiveGameplayEffectRemoved}
-     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:74-123}): first what comes on, by how it ended
+     * ({@code AdditionalEffectsGameplayEffectComponent.cpp:81-128}): first what comes on, by how it ended
      * ({@link EffectComponents.AdditionalEffects#onComplete}), each linked to the effect that came off (Unreal's
-     * {@code InitializeFromLinkedSpec}, {@code :107-108}) so what a poison leaves behind reads its Set By Caller numbers;
+     * {@code InitializeFromLinkedSpec}, {@code :110-111}) so what a poison leaves behind reads its Set By Caller numbers;
      * then what its applications brought that goes with it.
      *
      * <p>⚠️ As Unreal's, "what goes with it" is every effect of that definition on this body, whoever applied it — a
-     * query by definition ({@code :112-122}), not a list of what this one put on. What an application brings is
+     * query by definition ({@code :117-127}), not a list of what this one put on. What an application brings is
      * {@link #onApplied}'s.
      */
     private void applyOnRemoval(EffectSpec spec, boolean premature) {
@@ -874,20 +874,15 @@ public final class ActiveEffects {
     /**
      * Takes {@code stacks} off every awake-or-asleep effect on this body that {@code ref} names — Unreal's
      * {@code RemoveActiveEffects} with a query by definition ({@code GameplayEffect.cpp:5695-5712}), newest first.
+     *
+     * <p>⚠️ Off the list as it was, not the live one by index: a removal can set off another that takes an effect lower
+     * down, and every index above it moves — one already taken a stack off would be come to again. Unreal holds the
+     * list still with a scope lock for the same reason ({@code :5697-5698}).
      */
     private void removeDefinition(String ref, EffectSpec from, int stacks) {
         EffectDef def = definitionOf(ref, from);
-        if (def == null) {
-            return;
-        }
-        for (int i = active.size() - 1; i >= 0; i--) {
-            if (i >= active.size()) {
-                continue;   // what an earlier removal set off took more than one with it
-            }
-            ActiveEffect effect = active.get(i);
-            if (!effect.comingOff() && !effect.isRemoved() && effect.def().id().equals(def.id())) {
-                removeStacks(effect, stacks);
-            }
+        if (def != null) {
+            removeMatching(EffectQuery.ofDefinition(def.id()), stacks);
         }
     }
 
@@ -936,11 +931,15 @@ public final class ActiveEffects {
         // twice and make every follow-up read the world as it was at the original application.
         EffectSpec derived = new EffectSpec(def, from.level(), from.context(), from.liveSource())
                 .fromLibrary(from.library(), from.calculationLibrary());
-        // ⚠️ The applier's tags as the original captured them. Unreal captures them again, from the context's
-        // instigator, for every spec it makes (Initialize → CaptureDataFromSource → RecaptureSourceActorTags,
-        // GameplayEffect.cpp:1838-1863) — the same thing in the frame the original lands in; not for an effect a removal
-        // brings long after. Doc 33 §33.4: the third batch's, with the rest of Additional Effects
-        if (from.hasCapturedSourceTags()) {
+        // ⚠️ The applier's tags as it holds them now: Unreal captures them again, from the context's instigator, for every
+        // spec it makes (Initialize → CaptureDataFromSource → RecaptureSourceActorTags, GameplayEffect.cpp:1686-1707,
+        // 1838-1863) — the same thing in the frame the original lands in; not for an effect a removal brings long after,
+        // whose applier may have come to hold what it did not. What the original captured only when this body cannot
+        // look the applier up
+        com.lowdragmc.entitystudio.core.tags.GameplayTagContainer now = target.instigatorTags(from.context());
+        if (now != null) {
+            derived.captureSourceTags(now);
+        } else if (from.hasCapturedSourceTags()) {
             derived.captureSourceTags(from.capturedSourceTags());
         }
         return derived;
@@ -1193,9 +1192,11 @@ public final class ActiveEffects {
     /**
      * Takes {@code stacks} stacks off the effect with this handle — the whole effect when that is all it has or more, or
      * when {@code stacks} is 0 or less: Unreal's {@code RemoveActiveGameplayEffect(Handle, StacksToRemove)}
-     * ({@code GameplayEffect.cpp:4851-4858}).
+     * ({@code GameplayEffect.cpp:4834-4840}).
      *
-     * @return true when the whole effect came off; a count only taken down is no removal, as Unreal's is not
+     * @return true when the whole effect came off; a count only taken down is no removal, as Unreal's
+     *         {@code InternalRemoveActiveGameplayEffect} says. ⚠️ Not what the ability system's says, which is whether
+     *         there was one to take anything off ({@code :4751-4754})
      */
     public boolean remove(int handle, int stacks) {
         ActiveEffect effect = byHandle(handle);
@@ -1395,7 +1396,7 @@ public final class ActiveEffects {
     /**
      * Takes off every effect whose <b>asset tags</b> match — the effect's own and the ones its application added,
      * Unreal's {@code GetAllAssetTags}, what an effect query's {@code EffectTagQuery} is asked of
-     * ({@code GameplayEffect.cpp:6130-6141}) — but none of {@code sparedId}'s.
+     * ({@code GameplayEffect.cpp:6133-6146}) — but none of {@code sparedId}'s.
      */
     public int removeMatching(GameplayTagQuery query, @Nullable String sparedId) {
         return query == null || query.isEmpty() ? 0 : removeMatching(EffectQuery.ofEffectTags(query), sparedId);

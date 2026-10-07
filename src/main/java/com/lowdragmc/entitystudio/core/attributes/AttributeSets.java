@@ -188,17 +188,27 @@ public final class AttributeSets {
 
     /**
      * Installs every ceiling that is another attribute ({@link AttributeDef#maxAttribute}) — health never above max
-     * health, stamina never above max stamina, and whatever a set an author made says: what an Unreal project hand-writes
-     * in its set's {@code PreAttributeChange} ({@code AttributeSet.h:216-220}). After every set is granted, not per set:
-     * the two can arrive from different sets. A ceiling the body has not got is said once and bounds nothing.
+     * health, stamina never above max stamina, and whatever a set an author made says. Unreal leaves all of it to a
+     * project's own set: the value bounded in {@code PreAttributeChange} and {@code PreAttributeBaseChange}
+     * ({@code AttributeSet.h:213-231}), and pulled down as its ceiling moves in {@code PostAttributeChange}
+     * ({@code AttributeSet.h:223}). After every set is granted, not per set: the two can arrive from different sets. A
+     * ceiling the body has not got is said once and bounds nothing.
      *
      * <p>⚠️ And the other half, which is easy to leave out: when max health <b>moves</b>, health has
      * to be pulled down with it. A clamp alone only runs when health itself changes, so a character
      * whose max health buff expires would keep the health the buff let it reach until the next time
      * anything touched it. And what it starts at is brought under the ceiling at once — a set that starts mana above
      * max mana does not keep it there until something touches it.
+     *
+     * <p>⚠️⚠️ <b>The authority pulls the base down; a copy, only its current.</b> The base is the authority's — a copy
+     * is sent what it came to ({@link AttributeContainer#setBaseFromReplication}). A copy that lowered its own base under
+     * a max health its prediction lowered would keep the lower base when the server never agreed, as nothing new would
+     * be sent.
+     *
+     * @param authority whether the bases are this container's own — the server's, or a body nobody sends anything to —
+     *                  rather than sent to it
      */
-    public static void installCeilings(AttributeContainer container) {
+    public static void installCeilings(AttributeContainer container, boolean authority) {
         for (String id : container.ids()) {
             AttributeDef def = container.def(id);
             if (def == null || !def.hasMaxAttribute()) {
@@ -210,8 +220,8 @@ public final class AttributeSets {
                                 + "nothing but its own bounds", id, def.maxAttribute());
                 continue;
             }
-            pairClamp(container, id, def.maxAttribute());
-            container.setBase(id, container.base(id));
+            pairClamp(container, id, def.maxAttribute(), authority);
+            bringUnder(container, id, authority);
         }
     }
 
@@ -300,17 +310,28 @@ public final class AttributeSets {
         return true;
     }
 
-    private static void pairClamp(AttributeContainer container, String value, String ceiling) {
+    private static void pairClamp(AttributeContainer container, String value, String ceiling, boolean authority) {
         if (!container.has(value) || !container.has(ceiling)) {
             return;
         }
         container.setClamp(value, (owner, def, amount) -> Math.min(amount, owner.current(ceiling)));
         container.addListener((owner, def, before, after) -> {
             if (def.id().equals(ceiling)) {
-                // ⚠️ the base too, not only the current: a base left above a ceiling that came down would come back
-                // with the ceiling — max health lost to a debuff and given back would give the health back with it
-                owner.setBase(value, owner.base(value));
+                bringUnder(owner, value, authority);
             }
         });
+    }
+
+    /**
+     * {@code value} under its ceiling as it is now. ⚠️ The authority's base too, not only the current: a base left above
+     * a ceiling that came down would come back with the ceiling — max health lost to a debuff and given back would give
+     * the health back with it. Ours to say: the engine bounds nothing (doc 33 §38.4).
+     */
+    private static void bringUnder(AttributeContainer container, String value, boolean authority) {
+        if (authority) {
+            container.setBase(value, container.base(value));
+        } else {
+            container.recompute(value);
+        }
     }
 }

@@ -13,8 +13,12 @@ import java.util.List;
  * NBT form of an {@link AttributeSetDef} — the {@code data} of an {@code es_attribute_set} file.
  *
  * <pre>
- *   attributes: [ {id: "es:health", base: 20.0, min: 0.0, meta: false, replicate: true}, … ]
+ *   attributes: [ {id: "es:health", base: 20.0, min: 0.0, maxAttribute: "es:max_health"},
+ *                 {id: "my:mana", base: 20.0, min: 0.0, baseCurve: {…}, initialOnly: true}, … ]
  * </pre>
+ *
+ * <p>What is at its default is not written: no {@code min}/{@code max} for none, {@code meta} and {@code initialOnly}
+ * only when true, {@code replicate} only when false.
  *
  * <p>⚠️⚠️ <b>This is the half of doc 33 §4.2 that Unreal cannot have.</b> An Unreal attribute is a
  * reflected C++ member of a {@code UAttributeSet} subclass, so the set of attributes a game has is

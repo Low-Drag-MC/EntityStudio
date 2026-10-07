@@ -18,7 +18,7 @@ import java.util.function.Predicate;
  * "removes other effects" component asks.
  *
  * @param owningTagQuery          asked of the effect's asset tags and the tags it grants, its own and its application's
- *                                — Unreal's {@code OwningTagQuery}, which compares against both ({@code :6129-6140})
+ *                                — Unreal's {@code OwningTagQuery}, which compares against both ({@code :6112-6131})
  * @param effectTagQuery          asked of its asset tags, its own and its application's — {@code EffectTagQuery}
  * @param sourceSpecTagQuery      asked of what its application said about itself ({@link EffectSpec#specTags}) —
  *                                {@code SourceTagQuery}, shown as Source Spec Tag Query

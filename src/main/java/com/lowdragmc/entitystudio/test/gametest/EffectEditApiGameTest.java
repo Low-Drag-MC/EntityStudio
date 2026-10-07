@@ -160,18 +160,69 @@ public final class EffectEditApiGameTest {
 
         server.applyEffect(EffectSpec.of(marked), 0);
         server.applyEffect(EffectSpec.of(hexing), 0);
-        server.applyEffect(EffectSpec.of(cast).addDynamicAssetTags(GameplayTagContainer.of(SPELL)), 0);
+        // what a spell left behind as it came off: its application's tags carried over as where it came from, none of
+        // them the follow-up's own asset tags (Unreal's InitializeFromLinkedSpec, GameplayEffect.cpp:1738-1763)
+        EffectSpec spell = EffectSpec.of(plain("estest:edit_spell", null, null))
+                .addDynamicAssetTags(GameplayTagContainer.of(SPELL));
+        server.applyEffect(EffectSpec.of(cast).linkFrom(spell), 0);
         assertEq(helper, "With Tags: not what an effect grants", 0,
                 server.removeActiveEffectsWithTags(GameplayTagContainer.of(HEXED)));
+        assertEq(helper, "⭐ With Tags: not where it came from either", 0,
+                server.removeActiveEffectsWithTags(GameplayTagContainer.of(SPELL)));
         assertEq(helper, "⭐ With Tags: its asset tags", 1, server.removeActiveEffectsWithTags(GameplayTagContainer.of(MARKED)));
-        assertEq(helper, "⭐ With Source Tags: what its application said about itself", 1,
+        assertEq(helper, "⭐ With Source Tags: what its application said about where it came from", 1,
                 server.removeActiveEffectsWithSourceTags(GameplayTagContainer.of(SPELL)));
         server.applyEffect(EffectSpec.of(marked), 0);
         assertEq(helper, "⭐ With Applied Tags: what it grants", 1,
                 server.removeActiveEffectsWithAppliedTags(GameplayTagContainer.of(HEXED)));
+        assertEq(helper, "⭐ and its asset tags", 1, server.removeActiveEffectsWithAppliedTags(GameplayTagContainer.of(MARKED)));
+        server.applyEffect(EffectSpec.of(marked), 0);
+        server.applyEffect(EffectSpec.of(hexing), 0);
         assertEq(helper, "⭐ With Granted Tags: its asset tags too, the same query as Unreal's", 1,
                 server.removeActiveEffectsWithGrantedTags(GameplayTagContainer.of(MARKED)));
+        assertEq(helper, "⭐ and what it grants", 1, server.removeActiveEffectsWithGrantedTags(GameplayTagContainer.of(HEXED)));
         assertTrue(helper, "nothing left", server.active().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>What comes on as an effect comes off sees its applier as it is then</b> — the ability system looks the
+     * instigator up in the world and reads what it holds now, as Unreal's {@code RecaptureSourceActorTags} does for every
+     * spec it makes: a body that froze itself calm and is hexed by the time the freeze is taken off gets the shatter's
+     * bonus. Applied To Self, naming nobody, what the freeze captured stands.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatComesOnAsAnEffectComesOffSeesItsApplierAsItIsThen(GameTestHelper helper) {
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        AbilitySystemComponent system = MoverPrefabs.giveBody(pig, () -> {
+            var root = new com.lowdragmc.entitystudio.runtime.prefab.ESObject();
+            AbilitySystemComponent fresh = new AbilitySystemComponent();
+            fresh.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+            root.addComponent(fresh);
+            return root;
+        }).root().getComponent(AbilitySystemComponent.class);
+        GameplayEffects.define(EffectDef.instant("estest:edit_shatter", new EffectModifier(
+                AttributeRef.of(AttributeSets.ARMOR), ModOp.ADD_BASE, EffectMagnitude.constant(5f),
+                GameplayTagContainer.of(HEXED), GameplayTagContainer.EMPTY)));
+        EffectDef freeze = GameplayEffects.define(EffectDef.builder("estest:edit_freeze").lasting(30f)
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of("estest:edit_shatter")))
+                .build());
+        EffectQuery frozen = EffectQuery.ofDefinition(freeze.id());
+
+        system.addLooseTag(HEXED);
+        assertTrue(helper, "frozen To Self while hexed", system.applyEffectToSelf(freeze));
+        system.removeLooseTag(HEXED);
+        system.removeActiveEffects(frozen, -1);
+        assertEq(helper, "⭐ naming nobody: hexed as it went on, its capture stands", 5f,
+                system.attribute(AttributeSets.ARMOR), EPS);
+
+        system.applyEffect(system.makeOutgoingSpec(freeze, 1, EffectContext.from(pig, pig)), pig.getId());
+        system.addLooseTag(HEXED);
+        system.removeActiveEffects(frozen, -1);
+        assertEq(helper, "⭐⭐ calm as it went on, hexed as it came off: the bonus", 10f,
+                system.attribute(AttributeSets.ARMOR), EPS);
+        pig.discard();
         helper.succeed();
     }
 

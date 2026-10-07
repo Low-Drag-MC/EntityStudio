@@ -9,7 +9,6 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -263,6 +262,17 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Override
     public Level level() {
         return body.level();
+    }
+
+    /** As an ability system's: the instigator's ability system's tags as they are now; none for one that has none. */
+    @Override
+    @Nullable
+    public GameplayTagContainer instigatorTags(com.lowdragmc.entitystudio.core.effects.EffectContext context) {
+        if (context.instigatorId() == 0) {
+            return null;
+        }
+        var from = com.lowdragmc.entitystudio.runtime.ability.AbilitySystems.of(context.instigator(body.level()));
+        return from == null ? new GameplayTagContainer() : from.ownedTags();
     }
 
     /**

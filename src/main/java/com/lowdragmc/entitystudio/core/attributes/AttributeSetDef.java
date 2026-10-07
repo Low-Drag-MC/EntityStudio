@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -30,11 +28,6 @@ import java.util.Map;
  * @param defs the attributes, in the order an inspector should list them
  */
 public record AttributeSetDef(String id, List<AttributeDef> defs) {
-
-    public static final Codec<AttributeSetDef> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("id").forGetter(AttributeSetDef::id),
-            AttributeDef.CODEC.listOf().optionalFieldOf("attributes", List.of()).forGetter(AttributeSetDef::defs)
-    ).apply(instance, AttributeSetDef::new));
 
     public AttributeSetDef {
         id = id == null ? "" : id.toLowerCase(Locale.ROOT);

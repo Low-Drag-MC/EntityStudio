@@ -29,12 +29,13 @@ import java.util.Map;
  *
  * <p>Two levels: the constant bounds on {@link AttributeDef}, always applied, and an optional
  * {@link Clamp} hook for the bounds that are themselves attributes — health against max health.
- * Unreal has only the hook ({@code PreAttributeChange}, {@code AttributeSet.h:216-220}), which is
- * why "never below zero" is hand-written per attribute in every project that uses it, and why it is
- * occasionally forgotten.
+ * Unreal has only the hooks ({@code PreAttributeChange} for the current, {@code PreAttributeBaseChange}
+ * for the base, {@code AttributeSet.h:213-231}), which is why "never below zero" is hand-written per
+ * attribute in every project that uses it, and why it is occasionally forgotten.
  *
  * <p>⚠️ Clamping applies to <b>both</b> base and current, and is re-applied every time the current
- * is recomputed — a max-health buff expiring has to pull the current health down with it.
+ * is recomputed — a max-health buff expiring has to pull the current health down with it. A base the
+ * authority sent is the exception ({@link #setBaseFromReplication}).
  *
  * <h2>Threading</h2>
  *
@@ -146,9 +147,9 @@ public final class AttributeContainer {
     /**
      * Gives {@code id} a bound that other attributes decide. Replaces any previous hook.
      *
-     * <p>Set before the attribute is first written; it is not applied retroactively to the value the
-     * container already holds, because a hook installed mid-fight that silently moved health would
-     * be worse than one that takes effect on the next change.
+     * <p>It is not applied to the value the container already holds — it takes effect on the next change. A caller
+     * that wants what is there brought under it at once writes the value again, as
+     * {@link AttributeSets#installCeilings} does at load.
      */
     public void setClamp(String id, @Nullable Clamp clamp) {
         Entry entry = entries.get(key(id));
@@ -194,6 +195,24 @@ public final class AttributeContainer {
             return;
         }
         entry.base = clamp(entry, value);
+        recompute(entry);
+    }
+
+    /**
+     * <b>Takes the base the authority sent, as it is</b> — no bound applied to it — then recomputes the current, which
+     * is bounded as ever. Unreal's {@code SetBaseAttributeValueFromReplication} sets the aggregator's base with no
+     * {@code PreAttributeBaseChange} ({@code GameplayEffect.cpp:3743-3770}).
+     *
+     * <p>⚠️ The authority already bounded it. A copy bounding it again would bound it by its own ceilings, which may
+     * not have arrived yet: the bases are read one by one, and mana read before the max mana that rose with it would be
+     * held under the old max mana — for good, as a ceiling that rises lets what is under it rise but does not raise it.
+     */
+    public void setBaseFromReplication(String id, float value) {
+        Entry entry = entries.get(key(id));
+        if (entry == null) {
+            return;
+        }
+        entry.base = value;
         recompute(entry);
     }
 
@@ -248,8 +267,8 @@ public final class AttributeContainer {
      * reason to recompute this one — max health moving has to pull health down. ⚠️ Unreal solves the
      * same problem with a two-level dirty notification ({@code OnDirty} / {@code OnDirtyRecursive},
      * {@code GameplayEffectAggregator.h:329-330}) because doing it naively is a delegate storm when
-     * A depends on B depends on A. Ours has no dependency graph yet: the built-in vitals call this
-     * by hand, and the general answer waits until something needs it.
+     * A depends on B depends on A. Ours has no dependency graph yet: a copy's ceilings call this by
+     * hand ({@link AttributeSets#installCeilings}), and the general answer waits until something needs it.
      */
     public void recompute(String id) {
         Entry entry = entries.get(key(id));

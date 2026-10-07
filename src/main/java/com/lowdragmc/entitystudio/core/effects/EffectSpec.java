@@ -331,8 +331,8 @@ public final class EffectSpec {
      * </ul>
      *
      * <p>The level and the context are the caller's to pass, as Unreal's {@code Initialize} takes them. The applier's
-     * own tags are whatever whoever built this spec captured — ⚠️ the original's capture, where the container builds it
-     * (see {@code ActiveEffects.resolve}), and Unreal's {@code CaptureDataFromSource} captures them again.
+     * own tags are whatever whoever built this spec captured — where the container builds it, read again off the applier
+     * as Unreal's {@code CaptureDataFromSource} does (see {@code ActiveEffects.resolve}).
      */
     public EffectSpec linkFrom(EffectSpec original) {
         sourceSpecTags.addAll(original.dynamicAssetTags);

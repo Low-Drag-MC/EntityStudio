@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -35,11 +34,13 @@ final class Body implements EffectComponent.EffectTarget {
     float nextRandom = 0f;
     /** Whether this copy decides — false for a client predicting, which may not take an effect off. */
     boolean authority = true;
+    /** What the applier holds now, as a world would say — null for no world to look it up in. */
+    GameplayTagContainer instigatorTagsNow;
 
     Body() {
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
-        AttributeSets.installCeilings(attributes);
+        AttributeSets.installCeilings(attributes, true);
         effects.setResolver(library::get);
     }
 
@@ -99,6 +100,11 @@ final class Body implements EffectComponent.EffectTarget {
     @Override
     public float random() {
         return nextRandom;
+    }
+
+    @Override
+    public GameplayTagContainer instigatorTags(EffectContext context) {
+        return instigatorTagsNow;
     }
 
     @Override

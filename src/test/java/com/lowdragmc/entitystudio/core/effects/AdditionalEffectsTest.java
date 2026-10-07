@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -48,7 +49,7 @@ class AdditionalEffectsTest {
 
     /**
      * ⭐ <b>What it brings on application waits for the applier's tags</b> — Unreal's {@code CanApply} on the captured
-     * source's actor tags ({@code .cpp:37}, {@code GameplayEffect.cpp:1507-1511}): an enraged attacker's strike brings
+     * source's actor tags ({@code .cpp:44}, {@code GameplayEffect.cpp:1507-1511}): an enraged attacker's strike brings
      * the burn, a calm one's does not.
      */
     @Test
@@ -66,7 +67,7 @@ class AdditionalEffectsTest {
 
     /**
      * ⭐ <b>Made from the application when the component says so</b> — Unreal's
-     * {@code bOnApplicationCopyDataFromOriginalSpec} and {@code InitializeFromLinkedSpec} ({@code .cpp:41-46}): the
+     * {@code bOnApplicationCopyDataFromOriginalSpec} and {@code InitializeFromLinkedSpec} ({@code .cpp:47-51}): the
      * follow-up reads the application's Set By Caller numbers, where one made afresh reads none.
      */
     @Test
@@ -88,12 +89,11 @@ class AdditionalEffectsTest {
 
     /**
      * ⭐⭐ <b>What comes on as it comes off goes by how it ended</b> — Unreal's {@code OnCompleteNormal} when it runs out,
-     * {@code OnCompletePrematurely} when it is taken off early, {@code OnCompleteAlways} either way ({@code .cpp:96-110}).
+     * {@code OnCompletePrematurely} when it is taken off early, {@code OnCompleteAlways} either way ({@code .cpp:99-115}).
      */
     @Test
     void whatComesOnAsItComesOffGoesByHowItEnded() {
         Body body = new Body();
-        List<String> heard = new ArrayList<>();
         for (String id : List.of("es:always", "es:normal", "es:early")) {
             body.library.put(id, EffectDef.builder(id).lasting(30f).build());
         }
@@ -102,28 +102,28 @@ class AdditionalEffectsTest {
 
         body.effects.apply(EffectSpec.of(freeze), 0);
         body.effects.tick(1.1f);
-        assertEquals(List.of("es:always", "es:normal"), ids(body, heard), "ran out: Normal and Always");
+        assertEquals(List.of("es:normal", "es:always"), ids(body), "ran out: Normal, then Always");
 
         for (ActiveEffect effect : List.copyOf(body.effects.list())) {
             body.effects.remove(effect.handle());
         }
         int handle = body.effects.apply(EffectSpec.of(freeze), 0);
         body.effects.remove(handle);
-        assertEquals(List.of("es:always", "es:early"), ids(body, new ArrayList<>()),
-                "taken off early: Prematurely and Always");
+        assertEquals(List.of("es:early", "es:always"), ids(body), "taken off early: Prematurely, then Always");
     }
 
-    private static List<String> ids(Body body, List<String> into) {
+    /** The effects on the body, in the order they went on. */
+    private static List<String> ids(Body body) {
+        List<String> ids = new ArrayList<>();
         for (ActiveEffect effect : body.effects.list()) {
-            into.add(effect.def().id());
+            ids.add(effect.def().id());
         }
-        into.sort(String::compareTo);
-        return into;
+        return ids;
     }
 
     /**
      * ⭐⭐ <b>What it brought comes off with it, as many stacks as it says</b> — {@code RemoveGrantedEffectOnEnd} with
-     * {@code StackCountToRemove} ({@code .cpp:112-122}, {@code GameplayEffect.h:510-518}): two of three stacks; all of
+     * {@code StackCountToRemove} ({@code .cpp:117-127}, {@code GameplayEffect.h:510-518}): two of three stacks; all of
      * them at -1; none when it keeps its own lifetime.
      */
     @Test
@@ -151,7 +151,7 @@ class AdditionalEffectsTest {
 
     /**
      * ⚠️ As Unreal's, <b>every</b> effect of that definition on the body comes off — a query by definition
-     * ({@code .cpp:117-120}), not a list of what this one applied: a plate somebody else put on goes too.
+     * ({@code .cpp:123-125}), not a list of what this one applied: a plate somebody else put on goes too.
      */
     @Test
     void everyEffectOfThatDefinitionComesOffWhoeverAppliedIt() {
@@ -169,7 +169,63 @@ class AdditionalEffectsTest {
         assertEquals(0f, body.armour(), EPS, "both plates");
     }
 
-    /** What comes off with it is the authority's to take off, as what comes on is ({@code .cpp:10-15}). */
+    /**
+     * ⭐⭐ <b>A removal that sets off another takes each stack once</b> — Unreal holds the list still while it takes
+     * effects off by query ({@code GameplayEffect.cpp:5697-5698}). The blessing comes off, and a stack of every slow with
+     * it: the newest slow, two stacks, loses one; the older one comes off whole and shatters, and the shatter takes off
+     * the ward under both — which must not bring the newest slow round again.
+     */
+    @Test
+    void aRemovalThatSetsOffAnotherTakesEachStackOnce() {
+        Body body = new Body();
+        body.library.put("es:ward", EffectDef.builder("es:ward").lasting(30f).build());
+        body.library.put("es:shatter", EffectDef.builder("es:shatter")
+                .component(new EffectComponents.RemoveOtherEffects(List.of(EffectQuery.ofDefinition("es:ward"))))
+                .build());
+        body.library.put("es:slow", EffectDef.builder("es:slow").lasting(30f)
+                .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 5)
+                .component(new EffectComponents.AdditionalEffects(false, List.of(), List.of(), List.of(),
+                        List.of("es:shatter")))
+                .build());
+        EffectDef blessing = with("es:blessing", 30f, new EffectComponents.AdditionalEffects(false, List.of(
+                new ConditionalEffect("es:slow", null, ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 1)),
+                List.of(), List.of(), List.of()));
+
+        body.effects.apply(EffectSpec.of(body.library.get("es:ward")), 0);
+        int handle = body.effects.apply(EffectSpec.of(blessing), 0);
+        body.effects.apply(EffectSpec.of(body.library.get("es:slow")), 5);
+        body.effects.apply(EffectSpec.of(body.library.get("es:slow")), 5);
+        assertEquals(List.of("es:ward", "es:blessing", "es:slow", "es:slow"), ids(body));
+
+        body.effects.remove(handle);
+        assertEquals(List.of("es:slow"), ids(body), "the older slow and the ward gone");
+        assertEquals(1, stacksOf(body, "es:slow"), "⭐⭐ the newest slow lost one stack, not two");
+    }
+
+    /**
+     * ⭐⭐ <b>What comes on as it comes off sees the applier as it is then</b> — Unreal reads the instigator's tags again
+     * for every spec it makes ({@code RecaptureSourceActorTags}, {@code GameplayEffect.cpp:1859-1863}), the linked one a
+     * removal brings included: the attacker who froze them calm and is enraged by the time the freeze breaks gets the
+     * shatter's enraged bonus. When the body cannot look the applier up, what the freeze captured stands.
+     */
+    @Test
+    void whatComesOnAsItComesOffSeesTheApplierAsItIsThen() {
+        Body body = new Body();
+        body.library.put("es:shatter", EffectDef.instant("es:shatter", new EffectModifier(
+                AttributeRef.of(AttributeSets.HEALTH), ModOp.ADD_BASE, EffectMagnitude.constant(-5f),
+                GameplayTagContainer.of(ENRAGED), GameplayTagContainer.EMPTY)));
+        EffectDef freeze = with("es:freeze", 30f, new EffectComponents.AdditionalEffects(false, List.of(),
+                List.of("es:shatter"), List.of(), List.of()));
+
+        body.effects.remove(body.effects.apply(EffectSpec.of(freeze).captureSourceTags(GameplayTagContainer.of()), 0));
+        assertEquals(20f, body.health(), EPS, "nobody to look up: calm, as the freeze captured them");
+
+        body.instigatorTagsNow = GameplayTagContainer.of(ENRAGED);
+        body.effects.remove(body.effects.apply(EffectSpec.of(freeze).captureSourceTags(GameplayTagContainer.of()), 0));
+        assertEquals(15f, body.health(), EPS, "⭐⭐ enraged by the time it broke: the shatter's bonus");
+    }
+
+    /** What comes off with it is the authority's to take off, as what comes on is ({@code .cpp:12-19}). */
     @Test
     void aCopyThatDoesNotDecideTakesNothingOff() {
         Body body = new Body();
@@ -187,7 +243,7 @@ class AdditionalEffectsTest {
 
     /**
      * ⭐ <b>Taking stacks off is not taking the effect off</b> — Unreal's {@code RemoveActiveGameplayEffect(Handle,
-     * StacksToRemove)} ({@code GameplayEffect.cpp:4851-4858}): fewer stacks, the modifiers worth fewer, the count's
+     * StacksToRemove)} ({@code GameplayEffect.cpp:4834-4840}): fewer stacks, the modifiers worth fewer, the count's
      * listeners told — and none of what a removal brings; as many or more stacks than it has, or none named, and the
      * whole effect comes off.
      */

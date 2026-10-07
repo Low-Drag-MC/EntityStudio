@@ -226,7 +226,7 @@ public final class EffectComponents {
          * Whether this active effect turns away {@code incoming} — Unreal 5.8's {@code ImmunityQueries}
          * ({@code ImmunityGameplayEffectComponent.cpp:63-70}): any query that asks something and answers it. Asset tags
          * are asked of all of them, the effect's own and the ones its application added (Unreal's
-         * {@code GetAllAssetTags}, {@code GameplayEffect.cpp:6130-6141}): a poison an attack tagged {@code poison} is
+         * {@code GetAllAssetTags}, {@code GameplayEffect.cpp:6133-6146}): a poison an attack tagged {@code poison} is
          * still a poison.
          */
         public boolean blocks(EffectSpec incoming) {
@@ -267,7 +267,7 @@ public final class EffectComponents {
          * <p>⚠️ On every application: an antidote is usually instant, and would never fire otherwise. And never its own
          * effect: a stance that replaces other stances leaves the stack it just landed on alone — for every query, where
          * Unreal's moves its list of handles to spare into the first query and leaves the rest without it
-         * ({@code :39-44}, {@code MoveTemp} in the loop).
+         * ({@code :45-48}, {@code MoveTemp} in the loop at {@code :46}).
          */
         @Override
         public void onApplied(EffectTarget target, EffectSpec spec) {
@@ -316,7 +316,7 @@ public final class EffectComponents {
      * @param onApplicationCopyDataFromOriginalSpec whether what it applies on landing is made from this application —
      *                                              its level, context, Set By Caller numbers and the rest, Unreal's
      *                                              {@code InitializeFromLinkedSpec} — rather than afresh from its
-     *                                              context and level ({@code .cpp:41-50})
+     *                                              context and level ({@code .cpp:47-55})
      * @param onApplication         applied with each application of this one, each when the applier holds its required
      *                              source tags — and, by its removal policy, taken off as this one comes off
      * @param onCompleteAlways      applied as this one comes off, however it ends
@@ -345,7 +345,7 @@ public final class EffectComponents {
 
         /**
          * What comes on as it comes off — Unreal's {@code OnCompleteNormal} or {@code OnCompletePrematurely} by how it
-         * ended, then {@code OnCompleteAlways} ({@code .cpp:96-100}).
+         * ended, then {@code OnCompleteAlways} ({@code .cpp:99-104}).
          */
         public List<String> onComplete(boolean premature) {
             List<String> byHow = premature ? onCompletePrematurely : onCompleteNormal;

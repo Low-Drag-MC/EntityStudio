@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
-import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.RecordCodecBuilder;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -18,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * than of somebody remembering to clamp it.
  *
  * @param id           how everything addresses it, {@code es:health} style. Lower-cased on the way in
- * @param base         what a freshly spawned owner starts at — at level one, when it has a level curve
+ * @param base         what a freshly spawned owner starts at — times its level curve there, when it has one
  * @param min          the floor, applied to <b>both</b> base and current. {@link Float#NEGATIVE_INFINITY} for none
  * @param max          the constant ceiling. {@link Float#POSITIVE_INFINITY} for none
  * @param meta         ⚠️ a working value that only exists <b>inside</b> an execution — Damage and Healing.
@@ -28,33 +26,21 @@ import org.jetbrains.annotations.Nullable;
  *                     an execution converts into a real change to health
  * @param replicate    whether other clients need to see it. Health does; a private cooldown counter does not
  * @param maxAttribute the ceiling that is another attribute — health under max health, mana under max mana — or empty.
- *                     What an Unreal project hand-writes in its set's {@code PreAttributeChange}
- *                     ({@code AttributeSet.h:216-220}); here a property of the attribute, which an asset can say. A
- *                     ceiling that comes down pulls the value down with it
- * @param baseCurve    the base by level, as a multiplier of {@link #base} — Unreal's scalable float, the form its
- *                     attribute initter's per-level tables come to ({@code AttributeSet.h:324-337}); null for none
+ *                     What an Unreal project hand-writes in its own set: bounded in {@code PreAttributeChange} and
+ *                     {@code PreAttributeBaseChange} ({@code AttributeSet.h:213-231}), pulled down in
+ *                     {@code PostAttributeChange}; here a property of the attribute, which an asset can say. A ceiling
+ *                     that comes down pulls the value down with it, base and all — ours to say, as the engine bounds
+ *                     nothing ({@link AttributeSets#installCeilings})
+ * @param baseCurve    the base by level, as a multiplier of {@link #base} — the form of Unreal's scalable float, which
+ *                     an effect's magnitudes take here too. Unreal's attribute initter reads a value per level off a
+ *                     curve table instead, the curve's own value at the level ({@code AttributeSet.cpp:650-664}): the
+ *                     same thing said another way. Null for none
  * @param initialOnly  whether only the first initialisation sets it, and a later one — a level gained — leaves it as it
  *                     is: health that is not refilled by a level up. Unreal's {@code ShouldInitProperty}, answered
  *                     in code ({@code AttributeSet.cpp}, {@code InitAttributeSetDefaults})
  */
 public record AttributeDef(String id, float base, float min, float max, boolean meta, boolean replicate,
                            String maxAttribute, @Nullable ClipCurve baseCurve, boolean initialOnly) {
-
-    /**
-     * ⚠️ Nothing reads this; the asset is {@code AttributeSetCodec}'s, which carries the level curve. This one has no
-     * curve to write, and drops it.
-     */
-    public static final Codec<AttributeDef> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.STRING.fieldOf("id").forGetter(AttributeDef::id),
-            Codec.FLOAT.optionalFieldOf("base", 0f).forGetter(AttributeDef::base),
-            Codec.FLOAT.optionalFieldOf("min", Float.NEGATIVE_INFINITY).forGetter(AttributeDef::min),
-            Codec.FLOAT.optionalFieldOf("max", Float.POSITIVE_INFINITY).forGetter(AttributeDef::max),
-            Codec.BOOL.optionalFieldOf("meta", false).forGetter(AttributeDef::meta),
-            Codec.BOOL.optionalFieldOf("replicate", true).forGetter(AttributeDef::replicate),
-            Codec.STRING.optionalFieldOf("maxAttribute", "").forGetter(AttributeDef::maxAttribute),
-            Codec.BOOL.optionalFieldOf("initialOnly", false).forGetter(AttributeDef::initialOnly)
-    ).apply(instance, (id, base, min, max, meta, replicate, maxAttribute, initialOnly) ->
-            new AttributeDef(id, base, min, max, meta, replicate, maxAttribute, null, initialOnly)));
 
     public AttributeDef {
         id = id == null ? "" : id.toLowerCase(java.util.Locale.ROOT);
