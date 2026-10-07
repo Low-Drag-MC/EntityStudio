@@ -329,6 +329,9 @@ public class ClientCommands {
             // controls, and wrong for one that does not: the ribbon would stand still for ever while
             // W is held, because nothing on it is listening.
             String mount = "replace";
+            // ⚠️ How it is meant to be spawned: a plain studio_entity, or `alive` — a living body, which a hit hurts and
+            // perception takes for a pawn. An NPC that is to feel a hit has to be the second
+            String spawn = "/es spawn ";
             if (which == Which.RIBBON) {
                 prefab = RibbonExample.install("Ribbon").toString();
                 mount = "additive";
@@ -515,8 +518,9 @@ public class ClientCommands {
                 var sword = SwordCharacterExample.install("hf_man", SwordSet.HF_MAN, "HfMan", true);
                 var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);
                 prefab = built.prefabRef().toString();
-                next = "spawn it — don't wear it: it is an NPC. Walk into its view (20 blocks, 60 degrees either "
-                        + "side of where it faces) and it comes to you; get out of sight and it goes to where it last "
+                spawn = "/es spawn alive ";
+                next = "spawn it alive — don't wear it: it is an NPC, and a living body, so a hit hurts it. Walk "
+                        + "into its view (20 blocks, 60 degrees either side of where it faces) and it comes to you; get out of sight and it goes to where it last "
                         + "saw you; make a noise behind it — break or place a block, or just walk, within 16 blocks — "
                         + "and it goes to look; hit it and it comes for you. F3+E on it draws its view cone, its "
                         + "hearing ring and what it perceives";
@@ -528,7 +532,7 @@ public class ClientCommands {
             source.sendSystemMessage(Component.literal("[es] built " + prefab));
             source.sendSystemMessage(Component.literal(
                     "[es] wear it:  /es mount @s body " + prefab + " " + mount));
-            source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  /es spawn " + prefab));
+            source.sendSystemMessage(Component.literal("[es] or spawn one to look at:  " + spawn + prefab));
             source.sendSystemMessage(Component.literal("[es] then: " + next));
             return 1;
         } catch (RuntimeException e) {
