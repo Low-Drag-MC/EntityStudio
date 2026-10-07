@@ -11,9 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Three of Unreal's numbers an effect is held to</b> (doc 33 §38d): the longest it may last
- * ({@code MaxDurationMagnitude}), the chance it lands at the application's level ({@code ChanceToApplyToTarget}, a
- * scalable float), and an attribute read through a curve ({@code FAttributeBasedFloat::AttributeCurve}).
+ * <b>Unreal's numbers an effect is held to</b> (doc 33 §38d): the longest it may last ({@code MaxDurationMagnitude}),
+ * the chance it lands at the application's level ({@code ChanceToApplyToTarget}, a scalable float), and an
+ * attribute-based magnitude's three numbers at the level and its attribute read through a curve
+ * ({@code FAttributeBasedFloat}).
  */
 class EffectLimitsTest {
 
@@ -134,6 +135,31 @@ class EffectLimitsTest {
                 .component(new EffectComponents.ChanceToApply(0.5f)).build();
         body.nextRandom = 0.5f;
         assertTrue(body.effects.apply(at(even, 1), 0) > 0);
+    }
+
+    // ---- an attribute-based magnitude's numbers ----
+
+    /**
+     * ⭐⭐ <b>Its coefficient, pre-add and post-add scale with level</b> — Unreal's three scalable floats
+     * ({@code GameplayEffect.h:152-162}, {@code GameplayEffect.cpp:1092}): at level three a coefficient of 2 × 3, a
+     * pre-add of 1 × 3 and a post-add of 0.5 × 3, off four attack power, make 6 × (3 + 4) + 1.5.
+     */
+    @Test
+    void itsThreeNumbersScaleWithLevel() {
+        Body attacker = new Body();
+        attacker.attributes.setBase(AttributeSets.ATTACK_POWER, 4f);
+        EffectMagnitude scaled = EffectMagnitude.fromAttribute(2f,
+                        AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true), 1f, 0.5f)
+                .withLevelCurves(byLevel(), byLevel(), byLevel());
+        assertEquals(2f * (1f + 4f) + 0.5f, scaled.compute(1, attacker.attributes, null, null), EPS,
+                "level one: as written");
+        assertEquals(6f * (3f + 4f) + 1.5f, scaled.compute(3, attacker.attributes, null, null), EPS,
+                "⭐⭐ level three: all three scaled");
+        EffectMagnitude coefficientOnly = EffectMagnitude.fromAttribute(2f,
+                        AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, true), 1f, 0.5f)
+                .withLevelCurves(byLevel(), null, null);
+        assertEquals(6f * (1f + 4f) + 0.5f, coefficientOnly.compute(3, attacker.attributes, null, null), EPS,
+                "⭐ one with no curve does not scale");
     }
 
     // ---- an attribute through a curve ----

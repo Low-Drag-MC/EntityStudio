@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectComponent;
@@ -25,6 +26,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -337,8 +339,14 @@ public final class EffectCodec {
         if (magnitude.preAdd() != 0f) {
             tag.putFloat("preAdd", magnitude.preAdd());
         }
+        if (magnitude.preAddCurve() != null) {
+            tag.put("preAddCurve", ClipCodec.writeCurve(magnitude.preAddCurve()));
+        }
         if (magnitude.postAdd() != 0f) {
             tag.putFloat("postAdd", magnitude.postAdd());
+        }
+        if (magnitude.postAddCurve() != null) {
+            tag.put("postAddCurve", ClipCodec.writeCurve(magnitude.postAddCurve()));
         }
         if (magnitude.dataTag().isValid()) {
             tag.putString("dataTag", magnitude.dataTag().name());
@@ -364,11 +372,14 @@ public final class EffectCodec {
                         AttributeCapture.Calculation.MAGNITUDE, true);
         // a tag a file names that is not well formed is read as none, and the magnitude says so when it is asked
         GameplayTag dataTag = GameplayTag.tryOf(tag.getString("dataTag"));
-        return new EffectMagnitude(type, tag.getFloat("value"),
-                tag.contains("curve") ? ClipCodec.readCurve(tag.getCompound("curve")) : null,
-                capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), dataTag,
-                tag.getString("dataName"), tag.getString("calculation"),
-                tag.contains("attributeCurve") ? ClipCodec.readCurve(tag.getCompound("attributeCurve")) : null);
+        return new EffectMagnitude(type, tag.getFloat("value"), curveIn(tag, "curve"), capture,
+                tag.getFloat("preAdd"), curveIn(tag, "preAddCurve"), tag.getFloat("postAdd"), curveIn(tag, "postAddCurve"),
+                dataTag, tag.getString("dataName"), tag.getString("calculation"), curveIn(tag, "attributeCurve"));
+    }
+
+    @Nullable
+    private static ClipCurve curveIn(CompoundTag tag, String key) {
+        return tag.contains(key) ? ClipCodec.readCurve(tag.getCompound(key)) : null;
     }
 
     /**

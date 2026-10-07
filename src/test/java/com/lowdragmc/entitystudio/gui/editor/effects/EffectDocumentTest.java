@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
+import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.ScopedModifier;
@@ -124,7 +125,7 @@ class EffectDocumentTest {
      */
     @Test
     void theRecordsBelowAnEffectHaveTheFieldsTheEditorKeeps() {
-        assertEquals(10, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
+        assertEquals(12, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
         assertEquals(1, EffectComponents.ChanceToApply.class.getRecordComponents().length,
                 "ChanceToApply → EffectComponentRow");
         assertEquals(4, AttributeCapture.class.getRecordComponents().length, "AttributeCapture → MagnitudeRow, ScopedRow");
@@ -151,10 +152,10 @@ class EffectDocumentTest {
     void levelCurveKeysAreSavedInOrder() {
         MagnitudeRow row = new MagnitudeRow();
         row.value = 2f;
-        row.curve.add(key(3f, 9f));
-        row.curve.add(key(1f, 1f));
-        row.curve.add(key(3f, 4f));
-        row.curve.add(key(2f, 5f));
+        row.curve.keys.add(key(3f, 9f));
+        row.curve.keys.add(key(1f, 1f));
+        row.curve.keys.add(key(3f, 4f));
+        row.curve.keys.add(key(2f, 5f));
 
         ClipCurve curve = row.toMagnitude().curve();
 
@@ -239,8 +240,8 @@ class EffectDocumentTest {
     void aKeyAtLevelZeroIsKept() {
         MagnitudeRow row = new MagnitudeRow();
         row.value = 1f;
-        row.curve.add(key(0f, 2f));
-        row.curve.add(key(1f, 3f));
+        row.curve.keys.add(key(0f, 2f));
+        row.curve.keys.add(key(1f, 3f));
 
         assertArrayEquals(new float[]{0f, 1f}, row.toMagnitude().curve().copyTimes());
     }
@@ -253,29 +254,48 @@ class EffectDocumentTest {
     @Test
     void switchingToCubicGivesAutomaticTangentsWhenNoKeyHasAny() {
         MagnitudeRow row = new MagnitudeRow();
-        row.curve.add(key(3f, 4f));
-        row.curve.add(key(1f, 1f));
-        row.curve.add(key(2f, 2f));
+        row.curve.keys.add(key(3f, 4f));
+        row.curve.keys.add(key(1f, 1f));
+        row.curve.keys.add(key(2f, 2f));
 
-        row.setCurveInterp(Interpolation.CUBIC);
+        row.curve.setInterp(Interpolation.CUBIC);
 
         // by level 1 → 1, 2 → 2, 3 → 4: the middle key's slope is (4 − 1) / (3 − 1)
-        MagnitudeRow.CurveKey middle = row.curve.get(2);
+        MagnitudeRow.CurveKey middle = row.curve.keys.get(2);
         assertEquals(1.5f, middle.inTangent, 1e-4f);
         assertEquals(1.5f, middle.outTangent, 1e-4f);
-        assertEquals(0f, row.curve.get(0).inTangent, 1e-4f, "flat at the ends");
-        assertEquals(0f, row.curve.get(1).outTangent, 1e-4f);
+        assertEquals(0f, row.curve.keys.get(0).inTangent, 1e-4f, "flat at the ends");
+        assertEquals(0f, row.curve.keys.get(1).outTangent, 1e-4f);
 
         // one tangent of an author's, on an end key: the middle one, which would have had an automatic one, keeps its 0
         MagnitudeRow authored = new MagnitudeRow();
-        authored.curve.add(key(1f, 1f));
-        authored.curve.add(key(2f, 2f));
-        authored.curve.add(key(3f, 4f));
-        authored.curve.getFirst().outTangent = 7f;
-        authored.setCurveInterp(Interpolation.CUBIC);
-        assertEquals(7f, authored.curve.getFirst().outTangent, 1e-4f, "an author's tangent stays");
-        assertEquals(0f, authored.curve.get(1).inTangent, 1e-4f, "and no key is given one");
-        assertEquals(0f, authored.curve.get(1).outTangent, 1e-4f);
+        authored.curve.keys.add(key(1f, 1f));
+        authored.curve.keys.add(key(2f, 2f));
+        authored.curve.keys.add(key(3f, 4f));
+        authored.curve.keys.getFirst().outTangent = 7f;
+        authored.curve.setInterp(Interpolation.CUBIC);
+        assertEquals(7f, authored.curve.keys.getFirst().outTangent, 1e-4f, "an author's tangent stays");
+        assertEquals(0f, authored.curve.keys.get(1).inTangent, 1e-4f, "and no key is given one");
+        assertEquals(0f, authored.curve.keys.get(1).outTangent, 1e-4f);
+    }
+
+    /**
+     * ⭐ <b>An attribute-based magnitude's number and curve are its coefficient's</b>, held apart from a scalable
+     * float's: switching the form one way and back loses neither — a −5 damage with its level curve does not become a
+     * coefficient of −5 with that curve, and the coefficient's curve comes back as it was.
+     */
+    @Test
+    void theCoefficientsCurveIsHeldApartFromTheNumbers() {
+        MagnitudeRow row = MagnitudeRow.of(EffectMagnitude.scalable(-5f, linear(1f, 3f, 1f, 3f)));
+        row.type = MagnitudeType.ATTRIBUTE_BASED;
+        assertEquals(1f, row.toMagnitude().value(), 1e-4f, "the coefficient's own 1");
+        assertNull(row.toMagnitude().curve(), "and no curve of its own yet");
+        row.coefficientCurve.keys.add(key(1f, 2f));
+        row.type = MagnitudeType.SCALABLE_FLOAT;
+        assertEquals(-5f, row.toMagnitude().value(), 1e-4f, "⭐ the number as it was");
+        assertEquals(3f, row.toMagnitude().curve().valueAt(3f), 1e-4f, "⭐ and its curve");
+        row.type = MagnitudeType.ATTRIBUTE_BASED;
+        assertEquals(2f, row.toMagnitude().curve().valueAt(1f), 1e-4f, "⭐ the coefficient's curve back");
     }
 
     /**
@@ -443,6 +463,8 @@ class EffectDocumentTest {
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.MULTIPLY_ADDITIVE,
                         EffectMagnitude.fromAttribute(0.5f, new AttributeCapture(AttributeRef.of(AttributeSets.MAX_HEALTH),
                                 AttributeCapture.Side.SOURCE, AttributeCapture.Calculation.BASE_VALUE, false), 1f, 2f)
+                                // each of the three numbers its own curve, one of them a step curve
+                                .withLevelCurves(linear(1f, 4f, 1f, 2f), steps, linear(2f, 6f, 1f, 0.5f))
                                 // a name and a cubic of its own, and a key at zero, where a fresh row lands
                                 .withAttributeCurve(new ClipCurve("armour_to_reduction", Interpolation.CUBIC,
                                         new float[]{0f, 10f, 50f}, new float[]{0f, 0f, 0f, 0f, 0.5f, 0.01f, 0f, 0.8f, 0f}))))
