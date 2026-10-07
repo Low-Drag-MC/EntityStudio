@@ -349,28 +349,4 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         clearGraphs();
         opened = false;
     }
-
-    // ---------------------------------------------------------------------------------- for a test
-
-    /** The left pane's text. */
-    public String textForTests() {
-        return lines.text();
-    }
-
-    /** The graph editors, in tab order: Anim Graph, Event Graph, then each layer. */
-    public List<AbpGraphEditorView> graphEditorsForTests() {
-        return List.copyOf(graphEditors);
-    }
-
-    /** The document the graphs are of, or null. */
-    @Nullable
-    public AnimationBlueprint documentForTests() {
-        return document;
-    }
-
-    /** The instance debugging is switched on for right now, or null. */
-    @Nullable
-    public AnimGraphInstance acquiredForTests() {
-        return acquired;
-    }
 }

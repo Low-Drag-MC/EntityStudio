@@ -185,11 +185,6 @@ public class StateBoxElement extends UIElement {
         return popup;
     }
 
-    /** The state's title as drawn — for a test finding a state by name. */
-    public String titleText() {
-        return title().getString();
-    }
-
     /**
      * {@code 73% · 1.2s} for the state the machine is in, {@code 27%} for one fading out, or empty while
      * the state carries no weight or nothing is being debugged — Unreal's format, which leaves the time

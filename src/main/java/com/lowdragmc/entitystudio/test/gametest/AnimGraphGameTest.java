@@ -630,8 +630,8 @@ public final class AnimGraphGameTest {
      * for as long as they exist.
      *
      * <p>⚠️ A GameTest and not a uitest on purpose — option visibility is model state, so it can be
-     * asked of a node that was never drawn, and every node class can be instantiated here. What the
-     * uitest adds on top is the consequence: that the node element really draws no option rows.
+     * asked of a node that was never drawn, and every node class can be instantiated here. That the
+     * node element really draws no option rows is not under an automated test.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

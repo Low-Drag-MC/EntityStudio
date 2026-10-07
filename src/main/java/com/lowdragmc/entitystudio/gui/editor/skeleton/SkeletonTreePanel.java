@@ -314,26 +314,4 @@ public class SkeletonTreePanel extends UIElement {
             onClear.run();
         }
     }
-
-    // ------------------------------------------------------------------ test hooks
-
-    /** The rig the rows were built from, or null. */
-    @Nullable
-    public Skeleton rigForTest() {
-        return built;
-    }
-
-    /** Every bone with a row on screen — read off the tree and not off the rig. */
-    public List<String> bonesForTest() {
-        return tree.getNodeUIs().keySet().stream().map(BoneTreeNode::getKey).sorted().toList();
-    }
-
-    /** What the tree itself has selected. */
-    public List<String> selectionForTest() {
-        return tree.getSelected().stream().map(BoneTreeNode::getKey).toList();
-    }
-
-    public TextField searchField() {
-        return search;
-    }
 }

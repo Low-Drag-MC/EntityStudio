@@ -223,15 +223,6 @@ public class SkeletonEditorView extends View {
         return state.document.version() != savedVersion;
     }
 
-    /** Document version and the version at the last save — test hooks; see the dirty-flag check. */
-    public int documentVersion() {
-        return state.document.version();
-    }
-
-    public int savedVersion() {
-        return savedVersion;
-    }
-
     /**
      * The library path this rig was opened from; also the title of its tab.
      *
@@ -351,36 +342,4 @@ public class SkeletonEditorView extends View {
                 }).show(this);
     }
 
-    /**
-     * Closes this tab the way its × does — a test hook.
-     *
-     * <p>{@link #onClose()} and not {@code closeImmediately}, so a test exercises the release path
-     * an author's click takes rather than a shortcut past it. That path is the only place the
-     * viewport's rig is handed back, so a test that went round it could not notice it being missed.
-     */
-    public void closeForTest() {
-        onClose();
-    }
-
-    // ------------------------------------------------------------------ test hooks
-
-    /** The toolbar's Save button — used by the client autotest harness. */
-    public Button saveButton() {
-        return saveButton;
-    }
-
-    /** The bone tree pane — used by the client autotest harness to click a bone the way a person does. */
-    public BoneWeightTreePanel boneTree() {
-        return boneTree;
-    }
-
-    /** The viewport — used by the client autotest harness. */
-    public SkeletonPreviewPanel preview() {
-        return preview;
-    }
-
-    /** The Details pane — used by the client autotest harness. */
-    public SkeletonDetailsPanel details() {
-        return details;
-    }
 }

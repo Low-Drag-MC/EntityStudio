@@ -55,9 +55,4 @@ public class LiveRowList extends UIElement {
         clearAllChildren();
         build.accept(this);
     }
-
-    /** What the rows were last built from — a test hook; see the class comment. */
-    public String builtSignatureForTest() {
-        return built;
-    }
 }

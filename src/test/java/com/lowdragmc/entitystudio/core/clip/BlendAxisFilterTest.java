@@ -84,8 +84,7 @@ class BlendAxisFilterTest {
     }
 
     /**
-     * A paused preview evaluates at dt = 0, and must still show the pose at its parameters — the
-     * blend space editor's scenario pauses, moves the blend point and fingerprints the skeleton.
+     * A paused preview evaluates at dt = 0, and must still show the pose at its parameters.
      * Unreal's paused preview ticks real time at a play rate of 0, so its filter keeps following;
      * taking the input is the equivalent here.
      */

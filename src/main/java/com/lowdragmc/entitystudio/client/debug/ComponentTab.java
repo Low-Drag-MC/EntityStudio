@@ -407,17 +407,6 @@ final class ComponentTab extends View {
         return titles;
     }
 
-    /** The title row of one debugger's foldout — what a click folds — or null when it has none here. */
-    @Nullable
-    UIElement foldoutForTests(String titleKey) {
-        for (Built built : sections) {
-            if (built.debugger.titleKey().equals(titleKey)) {
-                return built.group.lineContainer;
-            }
-        }
-        return null;
-    }
-
     /** The sections themselves, in the order shown. */
     List<DebugSection> sectionsForTests() {
         List<DebugSection> found = new ArrayList<>();

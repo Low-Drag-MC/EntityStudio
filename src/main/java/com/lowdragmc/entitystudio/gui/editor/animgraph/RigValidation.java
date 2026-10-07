@@ -94,7 +94,7 @@ public final class RigValidation {
      *
      * <p>⚠️ For tests, which have no asset library — and only for the clip half. The production
      * caller above is the one line that says WHICH resource a clip reference resolves through, so
-     * that line is covered by the UI scenario rather than here: a resolver pointed at the wrong
+     * that line is not covered here, nor by any other automated test: a resolver pointed at the wrong
      * resource type would leave every test in this file green.
      */
     public static List<Problem> check(@Nullable Skeleton rig, Iterable<AnimEditorNode> nodes,

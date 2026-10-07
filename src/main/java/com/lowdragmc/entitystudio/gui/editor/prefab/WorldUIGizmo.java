@@ -47,11 +47,8 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
     /** Half the thickness of a flat panel's pick box — a plane has none, and could not be hit. */
     private static final float PICK_DEPTH = 0.05f;
 
-    /**
-     * The colour every gizmo is while its object is selected, so the menu reads as one family.
-     * Public for {@code es_world_ui_editor}, which finds the outline on screen by it.
-     */
-    public static final int SELECTED = 0xFFFFC83C;
+    /** The colour every gizmo is while its object is selected, so the menu reads as one family. */
+    private static final int SELECTED = 0xFFFFC83C;
     private static final int IDLE = 0xFFB48CF0;
 
     @Override

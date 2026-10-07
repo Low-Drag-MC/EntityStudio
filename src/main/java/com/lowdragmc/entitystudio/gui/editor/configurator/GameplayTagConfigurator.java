@@ -120,12 +120,6 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
         }
     }
 
-    /** What the field holds, as text — for a test, without opening the picker. */
-    public String fieldText() {
-        String tag = getValue();
-        return tag == null || tag.isEmpty() ? Component.translatable("es.tag_picker.none").getString() : tag;
-    }
-
     /**
      * The tag's name and what it means — the field's tooltip.
      *

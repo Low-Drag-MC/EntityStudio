@@ -1048,16 +1048,4 @@ public abstract class PointLaneEditor<T> extends ClipTrackEditor {
         }
         return end;
     }
-
-    // ---- test hooks ----------------------------------------------------------------------------
-
-    /**
-     * What this lane has selected — the model's answer, which is the one that counts: the items
-     * draw their selected look from this set every frame, so an element that looks selected and
-     * is not in it cannot exist.
-     */
-    @SuppressWarnings("unchecked")
-    public static <P> Set<P> selectionOf(ClipTrackUIState state) {
-        return ((PointUIState<P>) state).selected;
-    }
 }

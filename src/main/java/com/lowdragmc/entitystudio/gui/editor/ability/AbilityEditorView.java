@@ -162,17 +162,7 @@ public class AbilityEditorView extends View {
         graphEditor.setRootPath(path);
     }
 
-    /** The document this view edits — used by the client autotest harness. */
-    public AbilityDocument document() {
-        return document;
-    }
-
     public AbilityGraphEditorView graphEditor() {
         return graphEditor;
-    }
-
-    /** The Details pane — for the client autotest harness, which asserts what it is showing. */
-    public Inspector inspector() {
-        return inspector;
     }
 }

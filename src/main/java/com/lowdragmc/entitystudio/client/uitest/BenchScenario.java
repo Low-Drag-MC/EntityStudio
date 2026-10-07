@@ -29,8 +29,7 @@ import net.minecraft.world.phys.Vec3;
  * measured and say so; this is what replaces them with measurements. Read the report's log lines,
  * not its check count.
  *
- * <p>⚠️ <b>Not in the {@code entitystudio} group</b>, for the same reason {@code es_spark} is not:
- * it is a tool, not a check. It spawns two thousand animated subjects across five tiers in six
+ * <p>⚠️ <b>Not in the {@code entitystudio} group</b>: it is a tool, not a check. It spawns two thousand animated subjects across five tiers in six
  * configurations twice over, which is twenty minutes a sweep spends to assert that entities exist —
  * and a sweep is run to find out what broke, not to produce numbers nobody reads. Run it when the
  * numbers are the question: {@code gradlew runClient -PldTest=es_bench}.

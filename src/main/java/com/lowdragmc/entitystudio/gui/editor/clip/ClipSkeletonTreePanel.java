@@ -125,16 +125,6 @@ public class ClipSkeletonTreePanel extends UIElement {
         return animated ? ColorPattern.WHITE.color : ColorPattern.GRAY.color;
     }
 
-    /** What the tree itself has selected — a test hook; see the click handling above. */
-    public java.util.List<String> selectionForTest() {
-        return tree.selectionForTest();
-    }
-
-    /** The shared tree, for a test that drags a row off it. */
-    public SkeletonTreePanel tree() {
-        return tree;
-    }
-
     /** Called when the document or the selection moved; only the highlight can be affected. */
     public void refresh() {
         Set<String> animated = state.document.animatedJoints();
@@ -142,11 +132,6 @@ public class ClipSkeletonTreePanel extends UIElement {
             animatedWhenBuilt = animated;
             tree.invalidateRows();   // the rows are rebuilt with the new colouring
         }
-    }
-
-    /** True when the previewed meshes skin to this joint — a test hook; see {@link #rowColour}. */
-    public boolean isWeightedForTest(String jointName) {
-        return preview.weightedJoints().contains(jointName);
     }
 
     private void tick() {

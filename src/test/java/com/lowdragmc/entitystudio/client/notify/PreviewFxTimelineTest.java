@@ -227,8 +227,7 @@ class PreviewFxTimelineTest {
      * walked one at a time while a driven window is open, and the schedule below is the feature.
      *
      * <p>The last push is the playhead's own progress rather than the last tick's: the drawn frame is
-     * what the check in {@code es_montage_editor} reads off the slot, and a playhead is not
-     * tick-aligned.
+     * what the slot shows, and a playhead is not tick-aligned.
      */
     @Test
     void aDrivenWindowIsPushedEveryTickOfTheReplay() {

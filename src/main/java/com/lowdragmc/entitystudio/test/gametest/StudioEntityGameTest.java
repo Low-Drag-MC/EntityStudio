@@ -202,7 +202,7 @@ public final class StudioEntityGameTest {
      * had no test at all until this one.
      *
      * <p>Asserted on the message rather than through a client, because a {@code GameTestServer} has
-     * none. What the client then does with it is {@code es_world}'s "left and came back" group.
+     * none. What the client then does with it is the same decode as a first spawn.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

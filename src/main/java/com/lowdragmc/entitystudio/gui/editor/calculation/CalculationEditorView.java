@@ -138,17 +138,7 @@ public class CalculationEditorView extends View {
         graphEditor.setRootPath(path);
     }
 
-    /** The document this view edits — used by the client autotest harness. */
-    public CalculationDocument document() {
-        return document;
-    }
-
     public CalculationGraphEditorView graphEditor() {
         return graphEditor;
-    }
-
-    /** The Details pane — for the harness, which asserts what it is showing. */
-    public Inspector inspector() {
-        return inspector;
     }
 }

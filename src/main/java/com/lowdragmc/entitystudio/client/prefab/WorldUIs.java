@@ -486,8 +486,7 @@ public final class WorldUIs {
          * be abandoned whole. Closing the editor does not destroy its document, and a preview panel
          * goes with the editor without destroying its rig, so their components never stop; before
          * this, a {@code DISABLED} panel in a closed editor kept its framebuffer, its interface and the
-         * whole document alive for the rest of the session ({@code es_world_ui_editor} closes the
-         * editor with one in it).
+         * whole document alive for the rest of the session.
          */
         private boolean isEditorTree() {
             PrefabInstance tree = component.owner() == null ? null : component.owner().tree();

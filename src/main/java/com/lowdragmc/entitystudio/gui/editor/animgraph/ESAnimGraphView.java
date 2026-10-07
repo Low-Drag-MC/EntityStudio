@@ -168,13 +168,6 @@ public class ESAnimGraphView extends GraphView {
         return panel != null && panel.isCollapsed();
     }
 
-    /** The Details panel's fold arrow — for a test to press. */
-    @Nullable
-    public com.lowdragmc.lowdraglib2.gui.ui.UIElement inspectorFoldForTests() {
-        GraphPanel panel = dockManager.getCornerPanel(DockSlot.TOP_RIGHT);
-        return panel == null ? null : panel.collapseToggle;
-    }
-
     private void setDockPanelVisible(DockSlot slot, boolean visible) {
         GraphPanel panel = dockManager.getCornerPanel(slot);
         if (panel != null) {

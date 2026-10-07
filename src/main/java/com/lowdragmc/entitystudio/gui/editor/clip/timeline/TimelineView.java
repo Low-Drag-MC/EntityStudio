@@ -119,8 +119,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     private boolean rebuildRequested = true;
     /** What {@link #rowKeys()} said when the rows were last built. */
     private String builtSignature = "";
-    /** How many times the rows have been rebuilt — a test hook; a rebuild per tick is a bug. */
-    private int rebuilds;
     /** The fit is deferred until the pane has a width — measuring before layout gives nonsense. */
     private boolean fitted;
     /** The duration the last fit was for; see onTick. */
@@ -507,7 +505,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     private void rebuild() {
-        rebuilds++;
         laneItems.clear();
         laneViews.clear();
         headersContainer.clearAllChildren();
@@ -1352,65 +1349,4 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     public boolean hasPosedBones() {
         return false;
     }
-
-    // ------------------------------------------------------------------ test hooks
-
-    /** Rows currently on screen, top to bottom — used by the client autotest harness. */
-    public List<ClipTrack> visibleRows() {
-        return rows;
-    }
-
-    /** The lane element of a row — used by the client autotest harness. */
-    @Nullable
-    public UIElement laneOf(ClipTrack track) {
-        return laneViews.get(track);
-    }
-
-    /** Total height the rows want, so a test can prove the list overflows its viewport. */
-    public float contentHeight() {
-        return lanesContainer.getSizeHeight();
-    }
-
-    /** The lane viewport's height — compare with {@link #contentHeight()}. */
-    public float viewportHeight() {
-        return laneScroller.viewPort.getContentHeight();
-    }
-
-    /** The vertical scroller, so a test can prove it scrolls to the bottom. */
-    public Scroller verticalScroller() {
-        return laneScroller.verticalScroller;
-    }
-
-    /** @see #rebuilds */
-    public int rebuildCount() {
-        return rebuilds;
-    }
-
-    /**
-     * The selection rectangle currently being dragged as {@code {x0, y0, x1, y1}}, or null.
-     *
-     * <p>A test hook, and the thing worth asking: the marquee is drawn, not built, so a scenario
-     * cannot find it in the tree — and whether it is the <b>host</b> that holds it is exactly what
-     * decides whether it ends up underneath the rows below its own lane.
-     */
-    @Nullable
-    public float[] marqueeForTest() {
-        return marquee ? new float[]{marqueeX0, marqueeY0, marqueeX1, marqueeY1} : null;
-    }
-
-    /** Which rows exist, as one string — a test hook, so a spurious rebuild can be diffed. */
-    public String rowSignatureForTest() {
-        return rowKeys();
-    }
-
-    /** Which rows the state map still remembers — a test hook for the pruning in {@code rebuild}. */
-    public Set<String> stateKeysForTest() {
-        return Set.copyOf(states.keySet());
-    }
-
-    /** A row's UI state — a test hook, so a scenario can assert a selection it just made. */
-    public ClipTrackUIState stateForTest(ClipTrack track) {
-        return stateFor(track);
-    }
-
 }

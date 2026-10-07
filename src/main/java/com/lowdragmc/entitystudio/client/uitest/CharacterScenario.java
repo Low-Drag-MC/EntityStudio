@@ -949,7 +949,7 @@ public class CharacterScenario implements UIScenario {
                 // ⚠️ Creative mode is the PERMISSION now; the take-off is the double tap below,
                 // because the toggle belongs to the character's own script (doc 28 §4). This
                 // scenario is about the flight animation, so what matters here is only that it does
-                // fly — that it flies BECAUSE the prefab bound the action is es_flight_toggle's.
+                // fly — that it flies BECAUSE the prefab bound the action is FlightToggleTest's.
                 player.onUpdateAbilities();
             });
             // ⚠️ Down first. A double tap takes off in game because its first tap is a JUMP, off

@@ -155,12 +155,12 @@ if (project.hasProperty('ldTestHeadless') && !project.hasProperty('ldTestWindow'
 // LDLib2's in-client UI test harness. Inert unless -PldTest is given, so an ordinary runClient is
 // unaffected. Our own suite is the group, NOT `all` — `all` also picks up LDLib2's own scenarios:
 //   ./gradlew runClient -PldTest=group:entitystudio
-//   ./gradlew runClient -PldTest=es_blend_space          (a single one; also tag:abp | regex:...)
-//   ./gradlew runClient -PldTest=es_shell -PldTestHeadless   (no window, no monitor needed — SSH)
+//   ./gradlew runClient -PldTest=es_player               (a single one; also tag:abp | regex:...)
+//   ./gradlew runClient -PldTest=es_player -PldTestHeadless   (no window, no monitor needed — SSH)
 //
-// `entitystudio_tools` is deliberately a SECOND group and never part of a sweep: es_bench and
-// es_spark spawn a crowd to produce numbers, and assert nothing anyone would want a red for. Name
-// them to run them — ./gradlew runClient -PldTest=es_bench
+// `entitystudio_tools` is deliberately a SECOND group and never part of a sweep: es_bench spawns a
+// crowd to produce numbers, and asserts nothing anyone would want a red for. Name it to run it —
+// ./gradlew runClient -PldTest=es_bench
 apply from: rootProject.file('gradle/ldlib2-uitest.gradle')
 
 // The same scenarios, split across several client processes. ⚠️ Inert unless -PldTestJobs is given,
@@ -360,7 +360,7 @@ if (project.hasProperty('ldTestJobs')) {
             // last ran in runs/client, because that is what writes those files. It has cost two long
             // hunts in one day: once as "Preview is on top of Resources, so a double-click lands on
             // the wrong panel" (three scenarios red), and once as viewport options left in a state
-            // es_clip_authoring's drag disagrees with (two red, while master was green on the same
+            // a clip editor drag disagreed with (two red, while master was green on the same
             // code). ⟹ Do not run scenarios in runs/client; when you must — seeding a fixture
             // prefab — put those files back afterwards.
         }

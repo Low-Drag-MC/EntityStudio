@@ -247,15 +247,6 @@ public class ClipEditorView extends View
         return state.document.version() != savedVersion;
     }
 
-    /** Document version and the version at the last save — a test hook; see the dirty-flag check. */
-    public int documentVersion() {
-        return state.document.version();
-    }
-
-    public int savedVersion() {
-        return savedVersion;
-    }
-
     /** The library path this document was opened from; also the title of its tab. */
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
@@ -463,16 +454,6 @@ public class ClipEditorView extends View
     /** The Details pane — the timeline pushes into it, and the autotest harness reads it. */
     public ClipDetailsPanel details() {
         return details;
-    }
-
-    /** The Skeleton Tree pane — used by the client autotest harness to click a bone the way a person does. */
-    public ClipSkeletonTreePanel skeletonTree() {
-        return skeletonTree;
-    }
-
-    /** The Basic Settings pane — used by the client autotest harness. */
-    public ClipBasicSettingsPanel basicSettings() {
-        return basicSettings;
     }
 
     /** What turns a posed bone into a correction — see {@link ClipRecorder}. */

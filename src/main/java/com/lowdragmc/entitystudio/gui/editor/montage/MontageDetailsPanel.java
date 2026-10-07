@@ -58,12 +58,6 @@ public class MontageDetailsPanel extends UIElement implements TimelineHost.Detai
         rebuildPending = true;
     }
 
-    /** What is currently pushed, or null — a test hook. */
-    @Nullable
-    public IConfigurable pushedConfigurable() {
-        return pushed;
-    }
-
     /** The default view follows the document; the pushed view is whoever pushed it's business. */
     public void refresh() {
         if (pushed == null && state.document.version() != drawnVersion) {

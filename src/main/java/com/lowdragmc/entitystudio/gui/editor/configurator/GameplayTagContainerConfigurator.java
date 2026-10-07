@@ -127,11 +127,6 @@ public class GameplayTagContainerConfigurator extends ArrayConfiguratorGroup<Str
         forceUpdate = false;
     }
 
-    /** How many rows the list is showing — what a test asserts Add produced. */
-    public int rowCount() {
-        return names(getter.get()).size();
-    }
-
     /**
      * Appends a row, as the {@code +} button does.
      *

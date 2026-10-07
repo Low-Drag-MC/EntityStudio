@@ -202,7 +202,7 @@ class TimedPhotonFxDrivesTest {
      * <p>⚠️ That is the only half of this field a headless test can reach. Photon's
      * {@code NumberFunction} builds a codec from a Minecraft registry in its static initialiser, so
      * constructing a constant or a curve here throws before the assertion runs; what an author writes
-     * into the field is covered where it is written, in {@code es_notify_tracks}.
+     * into the field is not covered by any automated test.
      */
     @Test
     void attachedIsOneAcrossTheWindowByDefault() {

@@ -27,8 +27,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Does the body's own movement drive a physics chain?</b> — the question {@code es_anim_dynamics}
- * cannot answer.
+ * <b>Does the body's own movement drive a physics chain?</b> — the question a chain on an animated
+ * tail cannot answer.
  *
  * <h2>⚠️ Why the fox cannot be the subject</h2>
  *

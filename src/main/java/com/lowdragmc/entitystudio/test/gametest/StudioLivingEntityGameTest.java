@@ -229,9 +229,9 @@ public class StudioLivingEntityGameTest {
      * for this one. That is this project's recurring shape (doc 33 §22): the rule copied, the way in
      * not built. A type nobody can spawn is a type nobody can find broken.
      *
-     * <p>The renderer half cannot be asserted from a server test — it is a client registration — so
-     * it is covered by the world scenario. This is the half that can: the command makes the kind it
-     * was asked for, and still makes the other kind when it was not.
+     * <p>The renderer half cannot be asserted from a server test — it is a client registration — and
+     * has no automated test. This is the half that can: the command makes the kind it was asked for,
+     * and still makes the other kind when it was not.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

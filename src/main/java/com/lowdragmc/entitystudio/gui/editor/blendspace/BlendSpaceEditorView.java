@@ -519,22 +519,6 @@ public class BlendSpaceEditorView extends View {
         return document;
     }
 
-    /** The toolbar's Save button — used by the client autotest harness. */
-    public com.lowdragmc.lowdraglib2.gui.ui.elements.Button saveButton() {
-        return saveButton;
-    }
-
-    /** The layout canvas — used by the client autotest harness. */
-    public BlendSpaceCanvas canvas() {
-        return canvas;
-    }
-
-    /** The preview's blueprint driver — used by the client autotest harness. */
-    @Nullable
-    public com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent previewDriver() {
-        return preview.driver();
-    }
-
     /** Where the space lives — the key its preview choice is recorded under. */
     @Nullable
     public IResourcePath assetPath() {

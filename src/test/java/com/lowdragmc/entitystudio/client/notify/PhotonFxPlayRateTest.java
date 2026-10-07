@@ -29,8 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * ({@link PhotonFxNotifies#rateFor}).
  *
  * <p>The arithmetic only: what the number <i>does</i> (Photon's {@code FXRuntime.setRate} scaling
- * both the particles and the FX's own timeline) needs a client and is pinned by
- * {@code es_montage_editor}. What is here is the part that can be wrong quietly — reading the rate
+ * both the particles and the FX's own timeline) needs a client and has no automated test. What is
+ * here is the part that can be wrong quietly — reading the rate
  * off the wrong montage, or off a source that has none.
  */
 class PhotonFxPlayRateTest {

@@ -19,7 +19,6 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
-import java.util.List;
 
 /**
  * The bone tree with a weight beside every row — this editor's main surface, and Unreal's Skeleton
@@ -192,27 +191,6 @@ public class BoneWeightTreePanel extends UIElement {
             return Integer.toString(Math.round(weight));
         }
         return String.format(java.util.Locale.ROOT, "%.2f", weight);
-    }
-
-    /** What the tree itself has selected — a test hook. */
-    public List<String> selectionForTest() {
-        return tree.getSelected().stream().map(BoneTreeNode::getKey).toList();
-    }
-
-    /** The weight a row is displaying — a test hook; this is what an author reads off the screen. */
-    public float displayedWeight(String bone) {
-        return state.weightOf(bone);
-    }
-
-    /**
-     * Every bone that actually has a <b>row on screen</b>, sorted — a test hook.
-     *
-     * <p>⚠️ Read off the {@link TreeList}'s built rows rather than off the document. A hook that
-     * asked the document what its joints were would answer correctly no matter what the tree had
-     * drawn, which is the one thing this is used to check.
-     */
-    public List<String> bonesForTest() {
-        return tree.getNodeUIs().keySet().stream().map(BoneTreeNode::getKey).sorted().toList();
     }
 
     private void rebuildIfStale() {

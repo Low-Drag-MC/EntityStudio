@@ -28,9 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * </ul>
  *
  * <p>⚠️ What this can pin is that {@link ESObject#addRefusalReason} predicts {@code addComponent}
- * exactly. That the <i>menu</i> asks it rather than reinventing it is not visible from here — it is
- * asserted end-to-end in the {@code es_inspector} UI scenario, which checks that a type already on
- * the object is not offered.
+ * exactly. That the <i>menu</i> asks it rather than reinventing it is not visible from here, and is
+ * not covered by an automated test.
  */
 class ComponentAddRefusalTest {
 

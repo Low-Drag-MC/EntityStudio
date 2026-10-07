@@ -304,7 +304,6 @@ public class EffectDocument implements IConfigurable {
      * <p>This project sets tips in 596 places — colliders, anim dynamics, notifies, the ABP — and on
      * the <b>entire gameplay editor surface</b>, sixty-five rows across four documents, there were
      * none. "Stacking Expiration Policy" and "Execute On Application" are not self-explanatory.
-     * {@code es_effect_editor} now asks every row of this editor named by one of our keys for its tip.
      *
      * <p>⚠️⚠️ <b>The whole key is spelled out at the call site, not composed from the row's name.</b>
      * It was composed for one commit — {@code tipped("es.effect.timing", row)} doing

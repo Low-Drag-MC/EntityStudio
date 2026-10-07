@@ -8,21 +8,16 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
-import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
-import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
-import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -40,7 +35,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -72,9 +66,6 @@ import java.util.function.Function;
 public final class EsUiTest {
 
     /** Ids assigned to live elements so selectors — and the runner's hit test — can reach them. */
-    public static final String EDITOR = "#es_editor";
-    public static final String GRAPH_CANVAS = "#es_graph_canvas";
-    public static final String BLEND_CANVAS = "#es_blend_canvas";
     public static final String DRAG_SOURCE = "#es_drag_source";
     /** Outliner rows carry ids of their own ({@code AbpOutlinerPanel.rowId}) — see {@link #row}. */
     public static final String ROW = "#es_row_";
@@ -86,14 +77,14 @@ public final class EsUiTest {
      * not what breaks: they drive the editor's own chrome — a row is drawn, a dialog opens, a drop
      * lands — and the author is sitting in front of that chrome and reports it long before a sweep
      * would. Measured, they were 177 of the sweep's 547 seconds. So they are out of it, the same way
-     * {@code es_bench} and {@code es_spark} are: a deliberate run rather than a toll on every one.
+     * {@code es_bench} is: a deliberate run rather than a toll on every one.
      *
      * <p>Run them when the editor is what changed:
      * {@code gradlew runParTest verifyParTest -PldTest=group:entitystudio_editor -PldTestJobs=4}.
      */
     public static final String EDITOR_GROUP = "entitystudio_editor";
 
-    // ⚠️ Why nearly every scenario here says `settleAfterAssertions(false)`, why three do not, and
+    // ⚠️ Why nearly every scenario here says `settleAfterAssertions(false)`, why one does not, and
     // why none of them lowers `defaultSettleMs`.
     //
     // Measured over a full sweep: 70% of this suite's wall clock was settle and 18% was the steps
@@ -106,10 +97,8 @@ public final class EsUiTest {
     //
     // It cannot turn a red green, but it can turn a green red, and did in eight places: those were
     // scenarios leaning on the pause to let TIME PASS, which is a thing to ask for with an idle step
-    // of its own. Seven were rewritten that way; three scenarios keep the idle instead and say why
-    // on their own `configure` — es_anim_dynamics and es_anim_dynamics_ride measure a physics chain
-    // against a moving animation, and es_flight_toggle's double tap has to fit inside a window
-    // measured in REAL seconds, so making the other shards busier is what breaks it.
+    // of its own. Seven were rewritten that way; es_anim_dynamics_ride keeps the idle instead and
+    // says why on its own `configure` — it measures a physics chain against a moving animation.
     //
     // The 60 ms default is a different thing and is load-bearing: it is one client tick plus a
     // margin, and `ModularUI#tick()` at 20 Hz is what refreshes data-bound labels. At 30 ms
@@ -267,26 +256,12 @@ public final class EsUiTest {
     }
 
     /**
-     * Brings the Resources panel to a given resource type AND to the provider that holds the
-     * project's own assets.
+     * Brings the Resources panel to a given resource type AND to the provider the caller names.
      *
      * <p>Both halves are needed. The type strip is icons only, so picking one by position would
      * be a guess that breaks the next time a type is registered; and selecting the type alone
      * lands on whichever provider is first — usually {@code built-in}, which is empty — so the
      * panel looks broken rather than merely unfocused.
-     *
-     * @return false when the editor has no tab for that resource
-     */
-    public static <T> boolean openResourceType(TestContext ctx, Resource<T> resource) {
-        return openResourceType(ctx, resource, fileProvider(resource));
-    }
-
-    /**
-     * As above, but lands on a provider the caller names.
-     *
-     * <p>Needed for anything whose assets are import products: clips live in the read-only
-     * {@code cache} provider, and the writable one this otherwise picks is empty for them — a panel
-     * that looks broken rather than merely unfocused, and a scenario that would pass on it.
      *
      * <p>⚠️ The Resources view shares its dock with Preview, and the editor <b>remembers which of
      * them was last on top</b> — a layout that rides along into every parallel shard, because the
@@ -374,166 +349,6 @@ public final class EsUiTest {
             }
         }
         return null;
-    }
-
-    /**
-     * The live {@link ResourceProviderContainer} on
-     * screen for a type — the one wired to the editor, as opposed to a fresh one a caller builds.
-     *
-     * <p>Which matters for anything that opens a document: the container is what tracks open views
-     * and where they are placed, so driving a throwaway instance would exercise a code path no user
-     * ever takes.
-     */
-    @Nullable
-    public static ResourceProviderContainer<?> providerContainer(TestContext ctx, Resource<?> resource) {
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (!(view instanceof ResourceView resourceView)) {
-                continue;
-            }
-            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
-                if (entry.getValue() instanceof ResourceContainer<?> container
-                        && container.resourceInstance.resource == resource) {
-                    for (var child : container.providerContainer.getChildren()) {
-                        if (child instanceof ResourceProviderContainer<?> panel) {
-                            return panel;
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * The clip editor for a particular asset.
-     *
-     * <p>Ask for this and not {@link #clipView} the moment a scenario has two clips open. "The one
-     * in front" is not a single view once the tabs land in different containers — which is what
-     * happens after {@link #collapseScene} moves things around — and each is then selected in its
-     * own container, so the answer is whichever the view list happens to reach first.
-     */
-    @Nullable
-    public static com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clipViewFor(
-            TestContext ctx, IResourcePath path) {
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (view instanceof com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clip
-                    && path.equals(clip.assetPath())) {
-                return clip;
-            }
-        }
-        return null;
-    }
-
-    /** The clip editor tab currently in front, or any open one. */
-    @Nullable
-    public static com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clipView(TestContext ctx) {
-        com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView fallback = null;
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (view instanceof com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView clip) {
-                var host = clip.getViewContainer();
-                if (host != null && host.isViewSelected(clip)) {
-                    return clip;
-                }
-                fallback = clip;
-            }
-        }
-        return fallback;
-    }
-
-    /**
-     * <b>The scroller a resource type's cells live in</b>, or null when that panel is not open.
-     *
-     * <p>Needed because a {@code #id} selector does not resolve for these cells. Do not repeat the
-     * guess that used to be written here — that the query "does not walk into a ScrollerView" — it
-     * is not a tree walk at all. What is true is only the symptom: the ids set on the cells and
-     * sub-tiles were not resolvable, so a scenario that wants to press something in the grid finds
-     * the element through here and synthesizes the click at its coordinates.
-     *
-     * <p>⚠️ <b>Anything about to click wants this one rather than {@link #resourceGrid}</b>, whose
-     * job is to scroll a cell in and then to check it against a rectangle that is actually drawn.
-     */
-    @Nullable
-    public static ScrollerView resourceScroller(TestContext ctx, Resource<?> resource) {
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (!(view instanceof ResourceView resourceView)) {
-                continue;
-            }
-            for (var entry : resourceView.tabView.getTabContents().entrySet()) {
-                if (entry.getValue() instanceof ResourceContainer<?> container
-                        && container.resourceInstance.resource == resource) {
-                    for (var child : container.providerContainer.getChildren()) {
-                        if (child instanceof ResourceProviderContainer<?> panel) {
-                            return panel.scrollerView;
-                        }
-                    }
-                }
-            }
-        }
-        return null;
-    }
-
-    /**
-     * The cells themselves — {@link #resourceScroller}'s <b>content</b>, which is as tall as the
-     * whole list.
-     *
-     * <p>⚠️ So a cell found in here is somewhere in the list, not somewhere on the screen: with
-     * twenty-five contexts in the library most of them sit past the bottom of a panel sixty pixels
-     * tall, and a click at one of their coordinates lands on whatever is drawn there instead.
-     */
-    @Nullable
-    public static UIElement resourceGrid(TestContext ctx, Resource<?> resource) {
-        ScrollerView scroller = resourceScroller(ctx, resource);
-        return scroller == null ? null : scroller.viewContainer;
-    }
-
-    /**
-     * <b>Where to click {@code target}</b>, having required that the point is inside {@code visible}.
-     *
-     * <p>⚠️⚠️ Being in the tree is not being under the pointer. Every list in this editor scrolls,
-     * so an element that exists can be laid out past the edge of what is drawn; a click at its
-     * coordinates then lands on whatever IS drawn there, silently, and the failure surfaces several
-     * steps later as the thing that click would have caused never happening.
-     *
-     * <p>⭐ Both rectangles are logged, because comparing them across two runs is what identified a
-     * real one: {@code 1509x728} against {@code 749x343} says "different viewport" at a glance,
-     * where "the rows never appeared" says nothing.
-     *
-     * @param visible the element whose drawn area bounds the click — a {@code ScrollerView} rather
-     *                than its content, which is as tall as the whole list
-     */
-    public static float[] clickPointInside(TestContext ctx, String what, UIElement target,
-                                           UIElement visible) {
-        float x = target.getPositionX() + target.getSizeWidth() / 2f;
-        float y = target.getPositionY() + target.getSizeHeight() / 2f;
-        ctx.log(what + ": at (" + x + ", " + y + "), inside " + visible.getPositionX() + ","
-                + visible.getPositionY() + " " + visible.getSizeWidth() + "x" + visible.getSizeHeight());
-        ctx.require(what + " is where a click would reach it",
-                x >= visible.getPositionX() && x <= visible.getPositionX() + visible.getSizeWidth()
-                        && y >= visible.getPositionY()
-                        && y <= visible.getPositionY() + visible.getSizeHeight());
-        return new float[]{x, y};
-    }
-
-    /**
-     * Scrolls the nearest scroller so {@code target} sits in the middle of it — a row deep inside a
-     * tall item, which {@code scrollToChild} (the item's top) would leave below the bottom edge.
-     *
-     * @return false when {@code target} is in no scroller
-     */
-    public static boolean scrollToShow(UIElement target) {
-        for (UIElement up = target.getParent(); up != null; up = up.getParent()) {
-            if (up instanceof ScrollerView scroller) {
-                float range = scroller.getContainerHeight() - scroller.viewPort.getContentHeight();
-                if (range <= 0) {
-                    return true;
-                }
-                float offset = target.getPositionY() - scroller.viewContainer.getPositionY();
-                float wanted = offset - scroller.viewPort.getContentHeight() / 2f;
-                scroller.verticalScroller.setNormalizedValue(Math.max(0f, Math.min(1f, wanted / range)));
-                return true;
-            }
-        }
-        return false;
     }
 
     /** Every descendant of {@code root} whose id starts with {@code prefix}, in tree order. */
@@ -635,40 +450,6 @@ public final class EsUiTest {
         return null;
     }
 
-    /** The blend space under test is the FRONT tab; several can be open at once. */
-    @Nullable
-    public static BlendSpaceEditorView blendSpaceView(TestContext ctx) {
-        BlendSpaceEditorView fallback = null;
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (view instanceof BlendSpaceEditorView blendSpace) {
-                var host = blendSpace.getViewContainer();
-                if (host != null && host.isViewSelected(blendSpace)) {
-                    return blendSpace;
-                }
-                fallback = blendSpace;
-            }
-        }
-        return fallback;
-    }
-
-    /** The skeleton under test is the FRONT tab; several can be open at once. */
-    @Nullable
-    public static com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorView
-            skeletonView(TestContext ctx) {
-        com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonEditorView fallback = null;
-        for (var view : editor(ctx).rootWindow.getAllViews()) {
-            if (view instanceof com.lowdragmc.entitystudio.gui.editor.skeleton
-                    .SkeletonEditorView skeleton) {
-                var host = skeleton.getViewContainer();
-                if (host != null && host.isViewSelected(skeleton)) {
-                    return skeleton;
-                }
-                fallback = skeleton;
-            }
-        }
-        return fallback;
-    }
-
     /** The montage under test is the FRONT tab; several can be open at once. */
     @Nullable
     public static com.lowdragmc.entitystudio.gui.editor.montage.MontageEditorView montageView(TestContext ctx) {
@@ -704,15 +485,6 @@ public final class EsUiTest {
      */
     public static String row(String kind) {
         return ROW + kind;
-    }
-
-    /** Ids the open graph canvas so a drag can name it, and returns nothing but the id. */
-    public static void idGraphCanvas(ScenarioBuilder s) {
-        s.step("id the graph canvas", ctx -> {
-            ABPEditorView view = blueprintView(ctx);
-            ctx.require("a blueprint editor is open", view != null);
-            view.graphEditor().getCurrentView().graphView.setId(GRAPH_CANVAS.substring(1));
-        });
     }
 
     /**
@@ -797,46 +569,6 @@ public final class EsUiTest {
 
     // ---- what the renderer actually sees ----
 
-    /**
-     * The pose a renderer in this tree would actually skin with.
-     *
-     * <p>Deliberately resolved the way {@code SkinnedMeshRendererComponent} resolves it — from a
-     * mesh object outwards — instead of asking the driver for its own output. The two are not the
-     * same thing: any nearer pose source shadows the driver, and then the component under test can
-     * be producing a perfect blend that nothing on screen is reading.
-     */
-    @Nullable
-    public static ModelPose renderedPose(@Nullable ESObject root) {
-        IPoseSource source = renderedPoseSource(root);
-        return source == null ? null : source.modelPose();
-    }
-
-    /** The pose source a renderer in this tree resolves to — which need not be the one under test. */
-    @Nullable
-    public static IPoseSource renderedPoseSource(@Nullable ESObject root) {
-        MeshRendererBase renderer = root == null ? null : findRenderer(root);
-        var owner = renderer == null ? null : renderer.owner();
-        return owner == null ? null : owner.findPoseSource();
-    }
-
-    /**
-     * A cheap fingerprint of a posed skeleton: the sum of every joint's model-space translation.
-     *
-     * <p>Node weights and sample phases can all be correct while this never moves, which is exactly
-     * the failure the weight-based checks cannot see.
-     */
-    public static float poseFingerprint(@Nullable ESObject root) {
-        ModelPose pose = renderedPose(root);
-        if (pose == null) {
-            return Float.NaN;
-        }
-        float sum = 0f;
-        for (int i = 0; i < pose.size(); i++) {
-            sum += pose.matrix(i).m30() + pose.matrix(i).m31() + pose.matrix(i).m32();
-        }
-        return sum;
-    }
-
     @Nullable
     public static MeshRendererBase findRenderer(ESObject object) {
         MeshRendererBase own = object.getComponent(MeshRendererBase.class);
@@ -850,18 +582,6 @@ public final class EsUiTest {
             }
         }
         return null;
-    }
-
-    public static int countPoseSources(ESObject root) {
-        int[] total = {0};
-        root.forEachInSubtree(object -> {
-            for (var component : object.components()) {
-                if (component instanceof IPoseSource) {
-                    total[0]++;
-                }
-            }
-        });
-        return total[0];
     }
 
     /**
@@ -1223,89 +943,6 @@ public final class EsUiTest {
         return instance.eventGraphsReadyForWorker();
     }
 
-    // ---- a reference row to drop onto ----
-
-    /**
-     * An object carrying a mesh renderer with no mesh, selected, its group unfolded: a mesh row on screen
-     * for an asset to be dropped onto. The renderer is put in the context under {@code key}.
-     */
-    public static void selectNewMeshRenderer(ScenarioBuilder s, String key) {
-        s.step("put a mesh renderer with no mesh in the prefab, and select it", ctx -> {
-            ESObject object = new ESObject("DragTarget");
-            var renderer = new com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent();
-            object.addComponent(renderer);
-            editor(ctx).prefabRoot().addChild(object);
-            ctx.put(key, renderer);
-            editor(ctx).onObjectSelected(object);
-        }).settleMs(600);
-        // a new component's group opens folded; the name on its header bar opens it
-        clickPoint(s, "unfold the mesh renderer in the Inspector", ctx -> {
-            var icons = descendantsWithIdPrefix(editor(ctx).rootWindow, "es_component_icon_mesh_renderer");
-            ctx.require("the Inspector has a mesh renderer header", icons.size() == 1);
-            UIElement icon = icons.get(0);
-            return new float[]{icon.getPositionX() + icon.getSizeWidth() + 30f,
-                    icon.getPositionY() + icon.getSizeHeight() / 2f};
-        });
-        s.waitUntil("the mesh row is on screen", ctx -> firstAssetPick(ctx) != null);
-    }
-
-    /** The first asset row's picker box on screen — with {@link #selectNewMeshRenderer}, its mesh row. */
-    @Nullable
-    public static UIElement firstAssetPick(TestContext ctx) {
-        for (UIElement pick : descendantsWithIdPrefix(editor(ctx).rootWindow, "es_asset_pick")) {
-            if (pick.isDisplayed() && pick.getSizeWidth() > 0 && pick.getSizeHeight() > 0) {
-                return pick;
-            }
-        }
-        return null;
-    }
-
-    /** The one folder button on screen — an asset row's, shown while its value is a file the Assets tab reaches. */
-    public static float[] shownLocateButton(TestContext ctx) {
-        List<UIElement> shown = new java.util.ArrayList<>();
-        for (UIElement locate : descendantsWithIdPrefix(editor(ctx).rootWindow, "es_asset_locate")) {
-            if (locate.isDisplayed() && locate.getSizeWidth() > 0) {
-                shown.add(locate);
-            }
-        }
-        ctx.require("exactly one asset row offers its folder button (found " + shown.size() + ")", shown.size() == 1);
-        UIElement button = shown.get(0);
-        return new float[]{button.getPositionX() + button.getSizeWidth() / 2f,
-                button.getPositionY() + button.getSizeHeight() / 2f};
-    }
-
-    /**
-     * Whether the Assets tab shows {@code file} the way a person sees it: on show, at its folder, with it selected —
-     * the folder reached from the root by the very same path (the breadcrumb and the tree compare paths, so an
-     * equivalent spelling climbs past the root to the drive and leaves the tree behind), the tree on that folder, and
-     * the file read by its type's provider there rather than drawn as unreadable.
-     */
-    public static boolean assetBrowserShows(TestContext ctx, Resource<?> resource, File file) {
-        var browser = editor(ctx).resourceView.getAssetBrowser();
-        File directory = browser.getCurrentDirectory();
-        File selected = browser.getSelectedFile();
-        boolean fromRoot = false;
-        for (File step = directory; step != null; step = step.getParentFile()) {
-            if (step.equals(browser.getRoot())) {
-                fromRoot = true;
-                break;
-            }
-        }
-        boolean tree = browser.tree.getSelected().stream().anyMatch(node -> node.getKey().equals(directory));
-        boolean selectedIt = selected != null && selected.toPath().toAbsolutePath().normalize()
-                .equals(file.toPath().toAbsolutePath().normalize());
-        boolean loaded = false;
-        for (UIElement child : browser.getChildren()) {
-            if (child instanceof ResourceProviderContainer<?> container && selected != null
-                    && container.resourceProvider.getResourceInstance() == resource.getResourceInstance()) {
-                loaded = container.resourceProvider.hasResource(new FilePath(selected));
-            }
-        }
-        ctx.log("browser at " + directory + " (root " + browser.getRoot() + " reached: " + fromRoot + ", tree on it: "
-                + tree + "), selected " + selected + " (the file: " + selectedIt + ", read: " + loaded + ")");
-        return browser.isDisplayed() && fromRoot && tree && selectedIt && loaded;
-    }
-
     // ---- gestures ----
 
     /** Resolves a selector to its centre, for {@link #drag}. */
@@ -1389,23 +1026,6 @@ public final class EsUiTest {
         s.step(label + " :drop", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT));
     }
 
-    /**
-     * Arms a stand-in for a resource tile, carrying a real {@link DraggedAsset} payload.
-     *
-     * <p>Tiles are the genuine source of an asset drag, but locating one inside the resource
-     * panel's virtualised cell grid from a scenario is fragile. This reproduces exactly what a tile
-     * does — press, then {@code startDrag} on {@code MOUSE_LEAVE} while held — so the whole LDLib2
-     * drag path and our own drop handler run against a genuine payload.
-     */
-    public static <T> void armAssetDrag(TestContext ctx, Resource<T> resource, String ref, String label) {
-        IResourcePath path = IResourcePath.parse(ref);
-        T value = path == null ? null : resource.getResourceInstance().getResource(path);
-        if (value == null) {
-            throw new IllegalStateException(label + " reference " + ref + " does not resolve");
-        }
-        armDrag(ctx, new DraggedAsset(value, path), label);
-        ctx.log(label + " drag source armed with " + ref);
-    }
 
     /**
      * The same for a plain file, carrying what the asset browser's own drag carries for one
@@ -1414,12 +1034,6 @@ public final class EsUiTest {
     public static void armFileDrag(TestContext ctx, File file, String label) {
         armDrag(ctx, new com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser.DraggedAssets(List.of(file)), label);
         ctx.log(label + " drag source armed with " + file);
-    }
-
-    /** A drag of a source model, as its tile in the source library starts one. */
-    public static void armSourceDrag(TestContext ctx, com.lowdragmc.entitystudio.gui.editor.importer.SourceModel source, String label) {
-        armDrag(ctx, source, label);
-        ctx.log(label + " drag source armed with " + source.fileName());
     }
 
     private static void armDrag(TestContext ctx, Object payload, String label) {
@@ -1563,52 +1177,6 @@ public final class EsUiTest {
         }
     }
 
-    /** Whether an ABGR pixel from {@link #pixelRows} is within {@code tolerance} per channel of an ARGB colour. */
-    public static boolean near(int abgr, int argb, int tolerance) {
-        return Math.abs((abgr & 0xFF) - ((argb >> 16) & 0xFF)) <= tolerance
-                && Math.abs(((abgr >> 8) & 0xFF) - ((argb >> 8) & 0xFF)) <= tolerance
-                && Math.abs(((abgr >> 16) & 0xFF) - (argb & 0xFF)) <= tolerance;
-    }
-
-    /**
-     * Where inside an element the pixels near a colour are: {@code {minX, minY, maxX, maxY, count}}
-     * in framebuffer pixels from the element's corner, or null when there are none.
-     *
-     * <p>{@link #countPixels}' answer to "how much" says nothing about "where", and a picture that
-     * is the right size in the wrong place counts the same. Reads the frame back.
-     */
-    @Nullable
-    public static int[] pixelBounds(UIElement element, int argb, int tolerance) {
-        var bounds = com.lowdragmc.lowdraglib2.uitest.ElementBounds.of(element);
-        try (var frame = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.grab()) {
-            var region = com.lowdragmc.lowdraglib2.uitest.capture.FrameCapture.crop(frame, bounds, 0f);
-            if (region == null) {
-                return null;
-            }
-            try (region) {
-                int wantR = (argb >> 16) & 0xFF;
-                int wantG = (argb >> 8) & 0xFF;
-                int wantB = argb & 0xFF;
-                int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, maxX = -1, maxY = -1, count = 0;
-                for (int y = 0; y < region.getHeight(); y++) {
-                    for (int x = 0; x < region.getWidth(); x++) {
-                        int abgr = region.getPixelRGBA(x, y);   // NativeImage packs ABGR
-                        if (Math.abs((abgr & 0xFF) - wantR) <= tolerance
-                                && Math.abs(((abgr >> 8) & 0xFF) - wantG) <= tolerance
-                                && Math.abs(((abgr >> 16) & 0xFF) - wantB) <= tolerance) {
-                            minX = Math.min(minX, x);
-                            minY = Math.min(minY, y);
-                            maxX = Math.max(maxX, x);
-                            maxY = Math.max(maxY, y);
-                            count++;
-                        }
-                    }
-                }
-                return count == 0 ? null : new int[]{minX, minY, maxX, maxY, count};
-            }
-        }
-    }
-
     /**
      * The whole framebuffer as ABGR ints, for {@link #pixelsDiffering}.
      *
@@ -1746,106 +1314,6 @@ public final class EsUiTest {
         return cut.isEmpty();
     }
 
-    public static List<String> menuLeaves(TestContext ctx) {
-        List<String> said = new java.util.ArrayList<>();
-        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-            said.add(textOf(ref.element()));
-        }
-        return said;
-    }
-
-    /** What the open menu's submenu rows say — the branches {@link #hoverMenuBranch} opens. */
-    public static List<String> menuBranches(TestContext ctx) {
-        List<String> said = new java.util.ArrayList<>();
-        for (var ref : ctx.query().select(".__menu_branch-node__").list()) {
-            said.add(textOf(ref.element()));
-        }
-        return said;
-    }
-
-    /**
-     * Presses one entry of a preview viewport's <b>View</b> menu — the button on the scene editor's
-     * top bar, then the entry that says {@code option}.
-     *
-     * <p>⚠️ Two clicks, because the switches became a menu: a strip of them overlapped into an
-     * unreadable smear on a 16-pixel header (see {@code PreviewOptionsMenu}). Pressing the button is
-     * still pressing the real control — the menu is built from the same suppliers the entries write
-     * back to, so an option changed elsewhere shows the truth when it opens.
-     *
-     * @param buttonId the button's selector, e.g. {@code "#es_montage_view_options"}
-     */
-    public static void pickViewOption(ScenarioBuilder s, String label, String buttonId, String option) {
-        openViewOptions(s, label, buttonId);
-        clickMenuLeaf(s, label, option);
-        closeViewOptions(s, label + " :close", buttonId);
-    }
-
-    /** Opens the View menu and leaves it open — picking an entry does not close it. */
-    public static void openViewOptions(ScenarioBuilder s, String label, String buttonId) {
-        s.step(label + " :open", ctx -> {
-            var bounds = ctx.el(buttonId).bounds();
-            ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
-        });
-    }
-
-    /**
-     * Puts the View menu away by clicking the gap beside it on the bar it hangs from — which is how
-     * an author closes it, since picking entries no longer does.
-     *
-     * <p>⚠️ The gap after the button, <b>not</b> the far end of the bar. The clip editor's header is
-     * {@code … | View | spacer | Posed | Key | Reset}, so "four pixels in from the right edge" was
-     * the Reset button: every close pressed it, and every one of them silently threw away whatever
-     * pose was pending. It was harmless only because the steps around it happened to have none.
-     *
-     * <p>⚠️ Nor anywhere else on screen: the menu is drawn over the viewport, so a click aimed past
-     * it lands on the menu itself.
-     */
-    public static void closeViewOptions(ScenarioBuilder s, String label, String buttonId) {
-        s.step(label, ctx -> {
-            UIElement button = ctx.query().select(buttonId).one().element();
-            UIElement bar = button.getParent();
-            ctx.require("the View button sits in a bar", bar != null);
-            float right = button.getPositionX() + button.getSizeWidth();
-            float x = -1f;
-            // the layout spacer, if this bar has one — an element with no id, no handler and room to
-            // spare, which is precisely "empty bar" (the clip editor's header is the one with a
-            // spacer, between View and Posed/Key/Reset)
-            float widest = 8f;
-            float furthest = bar.getPositionX();
-            for (UIElement sibling : bar.getChildren()) {
-                furthest = Math.max(furthest, sibling.getPositionX() + sibling.getSizeWidth());
-                if (sibling != button && sibling.getPositionX() >= right
-                        && (sibling.getId() == null || sibling.getId().isEmpty())
-                        && sibling.getSizeWidth() > widest) {
-                    widest = sibling.getSizeWidth();
-                    x = sibling.getPositionX() + sibling.getSizeWidth() / 2f;
-                }
-            }
-            if (x < 0f) {
-                // no spacer: the bar's own tail, past its last child (the montage editor's header)
-                float end = bar.getPositionX() + bar.getSizeWidth();
-                ctx.require("there is empty bar beside the View button to click", end - furthest > 6f);
-                x = (furthest + end) / 2f;
-            }
-            float y = button.getPositionY() + button.getSizeHeight() / 2f;
-            ctx.input().moveTo(x, y);
-            ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
-            ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
-        });
-    }
-
-    /** The open menu's leaf whose text contains {@code text} — for looking at one rather than clicking it. */
-    public static UIElement menuLeaf(TestContext ctx, String text) {
-        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-            if (textOf(ref.element()).contains(text)) {
-                return ref.element();
-            }
-        }
-        ctx.require("the open menu has an entry saying '" + text + "'", false);
-        throw new IllegalStateException();
-    }
-
     /**
      * Clicks the open menu's leaf whose text contains {@code text}.
      *
@@ -1923,44 +1391,6 @@ public final class EsUiTest {
         }
     }
 
-    /**
-     * Press a button <b>inside one view</b>.
-     *
-     * <p>Two documents of a kind can be open at once and their controls carry the same ids in both,
-     * so {@code #es_clip_save} resolves to two elements and a global selector cannot say which.
-     * Through {@link #clickPointInside}, so a button laid out past the edge of the view fails here
-     * rather than several steps later as "the thing that press would have caused never happened".
-     */
-    public static void pressIn(TestContext ctx, @Nullable UIElement root, String id) {
-        ctx.require("there is a view to press " + id + " in", root != null);
-        var found = descendantsWithIdPrefix(root, id);
-        ctx.require("the view has a " + id + " button", !found.isEmpty());
-        UIElement button = found.get(0);
-        float[] point = clickPointInside(ctx, "the " + id + " button", button, root);
-        ctx.input().mouseDown(point[0], point[1], Keys.MOUSE_LEFT);
-        ctx.input().mouseUp(point[0], point[1], Keys.MOUSE_LEFT);
-    }
-
-    // ---- reading what was saved ----
-
-    /**
-     * A clip read straight off the file a Save wrote — the only assertion that says the <i>file</i>
-     * carries something rather than that the document does.
-     */
-    @Nullable
-    public static com.lowdragmc.entitystudio.core.clip.Clip readClip(File file) {
-        try {
-            var nbt = net.minecraft.nbt.NbtIo.read(file.toPath());
-            if (nbt == null || !nbt.getString("type").equals(
-                    com.lowdragmc.entitystudio.gui.editor.resource.ClipResource.INSTANCE.getName())) {
-                return null;
-            }
-            return com.lowdragmc.entitystudio.runtime.asset.ClipCodec.read(nbt.getCompound("data"));
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
     // ---- the in-world subject ----
 
     /** How many particles the client's engine holds — {@code ParticleEngine.countParticles} is a number as text. */
@@ -1977,7 +1407,7 @@ public final class EsUiTest {
      * <p>Not tidiness. The subject walks, so a camera placed once at the start is looking at empty
      * grass by the third screenshot — and every check still passes, because they read the state
      * machine rather than the picture. One scenario shipped that way: three of five shots were
-     * grass. {@code SwimScenario}'s own class comment records the same failure from before.
+     * grass.
      *
      * <p>More than a photograph, too: a prefab instance is only ticked while its entity is being
      * <b>rendered</b>, so an entity that walks out of frame stops deriving its context entirely and

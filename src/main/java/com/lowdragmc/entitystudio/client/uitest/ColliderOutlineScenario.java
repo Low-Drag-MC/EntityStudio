@@ -31,14 +31,13 @@ import java.util.List;
  * <b>F3+B draws the colliders too</b>, in the world, on a real body — and they are the shape and in
  * the place they are supposed to be.
  *
- * <h2>⚠️ Why this cannot be the editor's scenario</h2>
+ * <h2>⚠️ Why this is not the editor's gizmo</h2>
  *
- * <p>{@code es_gizmo_options} exercises {@code ColliderGizmo}, which draws in the <b>editor</b>, from
- * the authored offset, in the object's own space. {@code ColliderOutlines} is a different class
- * drawing in <b>level</b> space from where the volume actually is this frame, hooked to vanilla's
- * hitbox switch, in a running game. Everything it can get wrong — the camera offset, the level-space
- * transform, the render stage, the switch — is invisible to the editor's test, and until this file
- * existed not one line of it was ever executed.
+ * <p>{@code ColliderGizmo} draws in the <b>editor</b>, from the authored offset, in the object's own
+ * space. {@code ColliderOutlines} is a different class drawing in <b>level</b> space from where the
+ * volume actually is this frame, hooked to vanilla's hitbox switch, in a running game. Everything it
+ * can get wrong — the camera offset, the level-space transform, the render stage, the switch — is
+ * invisible from the editor, and until this file existed not one line of it was ever executed.
  *
  * <h2>⚠️ Pixels, and a capsule</h2>
  *

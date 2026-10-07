@@ -896,41 +896,6 @@ public final class DebuggerWindow extends ModularUIWindow {
         return null;
     }
 
-    /** The Hierarchy's tab header — what a test double-clicks to maximise it. */
-    @Nullable
-    public UIElement hierarchyHeaderForTests() {
-        ViewContainer container = hierarchyView.getViewContainer();
-        return container == null ? null : container.tabView.getTabContents().inverse().get(hierarchyView);
-    }
-
-    /** Whether the Hierarchy's pane is maximised, hiding the rest. */
-    public boolean hierarchyMaximisedForTests() {
-        SplittableWindow pane = hierarchyView.getWindow();
-        return pane != null && pane.isMaximized();
-    }
-
-    /** The collapse button of the pane one component's tab is docked in — what a test presses. */
-    @Nullable
-    public UIElement paneCollapseForTests(ComponentAddress address) {
-        ComponentTab tab = tabOf(address);
-        return tab == null || tab.getViewContainer() == null ? null : tab.getViewContainer().collapseButton;
-    }
-
-    /** The title row of one debugger's foldout in one component's tab — what a click folds. */
-    @Nullable
-    public UIElement foldoutForTests(ComponentAddress address, String titleKey) {
-        ComponentTab tab = tabOf(address);
-        return tab == null ? null : tab.foldoutForTests(titleKey);
-    }
-
-    /**
-     * What {@link #quietTheUnseen} does to a minimised window, done to this one — a minimised window cannot be
-     * made in a headless run, which never shows one.
-     */
-    public void goQuietForTests() {
-        goQuiet();
-    }
-
     /** What is wrong with how one component's tab lays its sections out — empty when nothing is. */
     public List<String> layoutProblemsForTests(ComponentAddress address) {
         ComponentTab tab = tabOf(address);
@@ -952,15 +917,6 @@ public final class DebuggerWindow extends ModularUIWindow {
     /** The Hierarchy, so a scenario can walk and click it. */
     public TreeList<DebugHierarchyNode> hierarchyForTests() {
         return hierarchy;
-    }
-
-    /** What a Hierarchy row says. */
-    public String rowTextForTests(DebugHierarchyNode node) {
-        // ⚠️ the drawn row's text, not labelOf again: rows were labelled once and went stale while a check
-        // of the model passed
-        UIElement row = hierarchy.getNodeUIs().get(node);
-        TextElement label = row == null ? null : rowLabel(row);
-        return label == null ? "(not drawn)" : label.getText().getString();
     }
 
     /** Whether a row is on screen in the Hierarchy — drawn, not merely in the model. */

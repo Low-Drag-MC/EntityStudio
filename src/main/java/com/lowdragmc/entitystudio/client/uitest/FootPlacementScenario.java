@@ -419,8 +419,7 @@ public class FootPlacementScenario implements UIScenario {
             // and biased by 1 turns a control off, and this proves the example actually asked for
             // that on both controls. Without it the character's legs are fought over by the IK and
             // whatever full-body montage is playing, which is what a light attack looked like.
-            // Stride Warping, Foot Placement and Leg IK on this variant; the strafing one adds
-            // Orientation Warping and asserts the same thing over in es_orientation_warping
+            // Stride Warping, Foot Placement and Leg IK on this variant
             g.check("every skeletal control hands the legs to a full-body montage", ctx ->
                     EsUiTest.everyControlHandsTheLegsOver(ctx, EsUiTest.previewDriver(ctx) == null
                             ? null : EsUiTest.previewDriver(ctx).instance(), 3));

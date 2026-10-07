@@ -181,31 +181,6 @@ public final class JointPoseHandle implements ITransform, IConfigurable {
         return Math.abs(dot) > 1f - 1e-5f;
     }
 
-    /**
-     * What the rows are <b>currently showing</b>, without going back to the rig — a test hook.
-     *
-     * <p>Deliberately not the {@link ITransform} getters: those re-read, so they would answer "what
-     * is the bone doing" when the question is "what does the pane say the bone is doing". Those are
-     * the same thing only while something keeps calling {@link #refreshFromRig()}, which is the part
-     * worth being able to check.
-     */
-    /**
-     * The <b>euler degrees the rotation row is showing</b> — a test hook, and the only thing that can
-     * catch the bug it exists for. {@link #rowValues} hands back a quaternion, and a re-canonicalised
-     * triple is the <i>same rotation</i>: a test comparing rotations cannot tell "100 about Y" from
-     * the equivalent triple it used to jump to. The numbers on screen are the symptom.
-     */
-    public void rowEuler(Vector3f dest) {
-        dest.set(rotationDegrees);
-    }
-
-    public void rowValues(Vector3f position, Quaternionf rotation, Vector3f scale) {
-        position.set(localPosition);
-        rotation.set(AdditiveBake.eulerToQuaternion(
-                new float[]{rotationDegrees.x, rotationDegrees.y, rotationDegrees.z}));
-        scale.set(localScale);
-    }
-
     // ------------------------------------------------------------------ what the Details rows write
 
     // ⚠️ Separate methods from the ITransform setters below, and that separation is load-bearing

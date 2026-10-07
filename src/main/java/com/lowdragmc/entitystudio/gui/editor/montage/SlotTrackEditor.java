@@ -586,10 +586,4 @@ public class SlotTrackEditor extends ClipTrackEditor {
         MontageDocument.Slot slot = slotOf(ctx, track);
         return slot == null ? 0f : slot.length();
     }
-
-    /** The selected segment of a row — a test hook, since blocks are drawn. */
-    @Nullable
-    public static MontageDocument.Segment selectionOf(ClipTrackUIState state) {
-        return ((SlotUIState) state).selected;
-    }
 }

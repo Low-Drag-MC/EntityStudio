@@ -50,7 +50,6 @@ public class MontageEditorView extends View implements TimelineHost {
 
     @Nullable
     private IResourcePath assetPath;
-    private Button saveButton;
     private int savedVersion;
     @Nullable
     private CompoundTag pendingBefore;
@@ -145,7 +144,6 @@ public class MontageEditorView extends View implements TimelineHost {
             l.paddingHorizontal(3);
         });
         Button save = new Button();
-        this.saveButton = save;
         save.setText("es.montage.save")
                 .setOnClick(e -> saveDocument())
                 .setId("es_montage_save");
@@ -325,26 +323,5 @@ public class MontageEditorView extends View implements TimelineHost {
 
     public MontageTimelineView timeline() {
         return timeline;
-    }
-
-    /** The Skeleton pane — a test drags a bone off it. */
-    public MontageSkeletonPanel skeletonPanel() {
-        return skeleton;
-    }
-
-    /** The Basic Settings pane — a test brings it back up after the Skeleton pane. */
-    public MontageBasicSettingsPanel basicSettings() {
-        return basicSettings;
-    }
-
-    /** The toolbar's Save — a test reads whether it is live. */
-    public Button saveButton() {
-        return saveButton;
-    }
-
-    /** Closes without the save prompt — a test's way out of a dirty tab. */
-    public void closeForTest() {
-        detach();
-        removeSelf();
     }
 }

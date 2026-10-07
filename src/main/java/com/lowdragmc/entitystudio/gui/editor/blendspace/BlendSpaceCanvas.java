@@ -215,27 +215,6 @@ public class BlendSpaceCanvas extends UIElement {
         return max - min < 1e-6f ? 0f : (value - min) / (max - min);
     }
 
-    /**
-     * Screen position of a point given in AXIS units — for tooling and the screenshot harness, so
-     * a gesture can aim at "Speed 480" rather than at a fraction of the pane.
-     */
-    public Vector2f axisToScreen(float axisValueX, float axisValueY) {
-        return new Vector2f(plotX(axisValueX), plotY(axisValueY));
-    }
-
-    /**
-     * A screen point that scrubs the crosshair to {@code axisValueX} without landing on a sample.
-     *
-     * <p>In a 1D space every sample sits on the line you want to scrub, and pressing on one grabs
-     * the sample instead (the intended interaction), so this aims well clear of that row.
-     */
-    public Vector2f scrubPoint(float axisValueX, float axisValueY) {
-        if (document.isTwoDimensional()) {
-            return axisToScreen(axisValueX, axisValueY);
-        }
-        return new Vector2f(plotX(axisValueX), plotTop() + plotHeight() * 0.82f);
-    }
-
     // ---- interaction
 
     private void onCanvasMouseDown(UIEvent event) {

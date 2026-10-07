@@ -9,15 +9,24 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.ItemLibraryItem;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The Event Graph end to end: authored in the editor's own graph model, saved, reloaded, compiled,
@@ -301,13 +310,12 @@ public class EventGraphScenario implements UIScenario {
             ctx.put(SPEED_CALLS, calls(ctx, MovementComponent.class, "getGroundSpeed"));
             ctx.put(CURVE_CALLS, calls(ctx, AnimationBlueprintRun.class, "getCurveValue"));
         });
-        EsUiTest.rightClickPoint(s, "right-click the Event Graph's empty canvas", ctx -> ScriptMembersScenario.toArray(
-                ScriptMembersScenario.emptyCanvasPoint(ctx, eventView(ctx))));
+        EsUiTest.rightClickPoint(s, "right-click the Event Graph's empty canvas", ctx -> emptyCanvasPoint(ctx));
         EsUiTest.clickMenuLeaf(s, "Add Node", "Add Node");
         s.waitUntil("the node menu is open", ctx -> eventView(ctx).itemLibrary.getParent() != null)
                 .type("ground speed")
                 .waitUntil("typing finds the mover's Get Ground Speed", ctx -> groundSpeedRow(ctx) != null);
-        EsUiTest.doubleClick(s, "place Get Ground Speed", ctx -> ScriptMembersScenario.centre(groundSpeedRow(ctx)));
+        EsUiTest.doubleClick(s, "place Get Ground Speed", ctx -> centre(groundSpeedRow(ctx)));
         s.waitUntil("the menu closed and the member is in the graph", ctx -> eventView(ctx).itemLibrary.getParent() == null
                         && placed(ctx, MovementComponent.class, "getGroundSpeed", SPEED_CALLS) != null)
                 .check("its Target takes a mover, unwired, and it hands back a number", ctx -> {
@@ -321,13 +329,12 @@ public class EventGraphScenario implements UIScenario {
                             .TypeHandleHelpers.fromType(MovementView.class));
                 });
         // the blueprint's own function: offered here and nowhere a script runs
-        EsUiTest.rightClickPoint(s, "right-click the canvas again", ctx -> ScriptMembersScenario.toArray(
-                ScriptMembersScenario.emptyCanvasPoint(ctx, eventView(ctx))));
+        EsUiTest.rightClickPoint(s, "right-click the canvas again", ctx -> emptyCanvasPoint(ctx));
         EsUiTest.clickMenuLeaf(s, "Add Node again", "Add Node");
         s.waitUntil("the node menu is open again", ctx -> eventView(ctx).itemLibrary.getParent() != null)
                 .type("curve value")
                 .waitUntil("typing finds the blueprint's Get Curve Value", ctx -> curveRow(ctx) != null);
-        EsUiTest.doubleClick(s, "place Get Curve Value", ctx -> ScriptMembersScenario.centre(curveRow(ctx)));
+        EsUiTest.doubleClick(s, "place Get Curve Value", ctx -> centre(curveRow(ctx)));
         s.waitUntil("and it is in the graph, with no Target — it is the blueprint's own",
                 ctx -> {
                     NodeModel placed = placed(ctx, AnimationBlueprintRun.class, "getCurveValue", CURVE_CALLS);
@@ -346,14 +353,81 @@ public class EventGraphScenario implements UIScenario {
         return EsUiTest.blueprintView(ctx).eventGraphEditor().getCurrentView();
     }
 
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.lowdraglib2.gui.ui.UIElement groundSpeedRow(TestContext ctx) {
-        return ScriptMembersScenario.row(eventView(ctx).itemLibrary.searchTree, "Get Ground Speed");
+    @Nullable
+    private static UIElement groundSpeedRow(TestContext ctx) {
+        return menuRow(ctx, "Get Ground Speed");
     }
 
-    @org.jetbrains.annotations.Nullable
-    private static com.lowdragmc.lowdraglib2.gui.ui.UIElement curveRow(TestContext ctx) {
-        return ScriptMembersScenario.row(eventView(ctx).itemLibrary.searchTree, "Get Curve Value");
+    @Nullable
+    private static UIElement curveRow(TestContext ctx) {
+        return menuRow(ctx, "Get Curve Value");
+    }
+
+    /** The drawn row of the node menu's entry titled {@code title}, or null while there is none. */
+    @Nullable
+    private static UIElement menuRow(TestContext ctx, String title) {
+        for (var entry : eventView(ctx).itemLibrary.searchTree.getNodeUIs().entrySet()) {
+            ItemLibraryItem item = entry.getKey().getKey();
+            if (item != null && title.equals(item.getDisplayName().getString())) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Where an element is drawn. ⚠️ Not {@code getPositionX()}: that is layout space, and the graph canvas is
+     * scaled and panned — a press aimed at a row's layout position lands in empty canvas.
+     */
+    private static float[] centre(UIElement element) {
+        ElementBounds bounds = ElementBounds.of(element);
+        return new float[]{bounds.centerX(), bounds.centerY()};
+    }
+
+    /**
+     * A point of the visible canvas that no node, and none of the floating panels, covers — where a right-click opens
+     * the canvas's own menu. Looked for rather than picked by hand: the section places a node where it clicked, and a
+     * fixed point that was empty when written is a node's title bar the next time.
+     */
+    private static float[] emptyCanvasPoint(TestContext ctx) {
+        GraphView view = eventView(ctx);
+        List<UIElement> covering = new ArrayList<>();
+        collectNodes(view, covering);
+        covering.add(view.blackboard);
+        covering.add(view.inspector);
+        covering.add(view.preview);
+        for (float down = 0.15f; down <= 0.85f; down += 0.05f) {
+            for (float across = 0.15f; across <= 0.85f; across += 0.05f) {
+                float x = view.getPositionX() + view.getSizeWidth() * across;
+                float y = view.getPositionY() + view.getSizeHeight() * down;
+                boolean clear = true;
+                for (UIElement element : covering) {
+                    if (element == null || !element.isDisplayed()) {
+                        continue;
+                    }
+                    ElementBounds bounds = ElementBounds.of(element);
+                    if (x > bounds.x() - 10 && x < bounds.right() + 10
+                            && y > bounds.y() - 10 && y < bounds.bottom() + 10) {
+                        clear = false;
+                        break;
+                    }
+                }
+                if (clear) {
+                    return new float[]{x, y};
+                }
+            }
+        }
+        ctx.require("some of the canvas is empty", false);
+        throw new IllegalStateException();
+    }
+
+    private static void collectNodes(UIElement element, List<UIElement> out) {
+        if (element instanceof NodeElement) {
+            out.add(element);
+        }
+        for (UIElement child : element.getChildren()) {
+            collectNodes(child, out);
+        }
     }
 
     /** How many nodes in the Event Graph call {@code owner}'s {@code member}. */

@@ -1417,34 +1417,6 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return h * 31 + st.soloCurve;
     }
 
-    // ------------------------------------------------------------------ test hooks
-
-    /** How many keys this row has selected — a test hook; see {@code PointLaneEditor.selectionOf}. */
-    public static int selectedKeyCount(ClipTrackUIState state) {
-        return ((CurveRowUIState) state).selectedKeys.size();
-    }
-
-    /** The graph's value extent — a test hook, so a scenario can convert a value to a pixel. */
-    public static float[] valueRange(ClipTrackUIState state) {
-        CurveRowUIState st = (CurveRowUIState) state;
-        return new float[]{st.rangeMin, st.rangeMax};
-    }
-
-    /**
-     * The value extent the <b>collapsed lane</b> last drew against.
-     *
-     * <p>⚠️ Recorded at draw time, not recomputed here, and that is the whole value of it: it should
-     * equal {@link #valueRange}, and a test that asserts so is asserting that a thumbnail is a
-     * thumbnail of the graph beside it. The lane used to fit a range to its own content, so a channel
-     * of near-zero values was magnified two thousand times into a fourteen-pixel mountain range while
-     * its graph, one click away, drew the same channel flat. Deriving this from {@code valueRange}
-     * would make the check true by construction and blind to exactly that.
-     */
-    public static float[] laneRange(ClipTrackUIState state) {
-        CurveRowUIState st = (CurveRowUIState) state;
-        return new float[]{st.drawnLaneMin, st.drawnLaneMax};
-    }
-
     // ------------------------------------------------------------------ inspector
 
     /** What the Details pane shows for a selected key, or for the row's channel when none is. */

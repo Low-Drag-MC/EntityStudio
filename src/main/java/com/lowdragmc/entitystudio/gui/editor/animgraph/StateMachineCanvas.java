@@ -1110,11 +1110,6 @@ public class StateMachineCanvas extends GraphView {
 
     // ---- live preview feedback (states glow with the pose weight flowing through them)
 
-    /** Every state's box on the canvas — for a test reading their popups. */
-    public java.util.Collection<StateBoxElement> stateBoxesForTests() {
-        return java.util.List.copyOf(boxes.values());
-    }
-
     /** A state's share of its machine and how long it has run, or null — what its popup says. */
     @Nullable
     public AnimGraphDebug.LiveState liveState(AbstractNodeModel node) {
@@ -1145,11 +1140,6 @@ public class StateMachineCanvas extends GraphView {
      */
     private float liveAlpha(WireModel wire, List<AnimGraphDebug.LiveTransition> live) {
         return liveAlpha(wire.getFromPort().getNodeModel().getUid(), wire.getToPort().getNodeModel().getUid(), live);
-    }
-
-    /** {@link #liveAlpha(WireModel, List)} for the line from one state to another — what a test asks of it. */
-    public float liveAlphaForTests(AbstractNodeModel from, AbstractNodeModel to) {
-        return liveAlpha(from.getUid(), to.getUid(), liveTransitions());
     }
 
     private static float liveAlpha(java.util.UUID from, java.util.UUID to, List<AnimGraphDebug.LiveTransition> live) {

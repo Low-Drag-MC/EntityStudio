@@ -349,51 +349,6 @@ public class AbpSkeletonPanel extends UIElement {
         editor.openMenu(this, x, y, menu);
     }
 
-    // ------------------------------------------------------------------ test hooks
-
-    /** The rig this pane is showing, or null — a test hook. */
-    @Nullable
-    public Skeleton rigForTest() {
-        return built;
-    }
-
-    /** Every bone with a row on screen — a test hook, read off the tree and not off the rig. */
-    public List<String> bonesForTest() {
-        return bones.bonesForTest();
-    }
-
-    /**
-     * Scrolls the pane to a normalized position — a test hook. The tables are at the bottom,
-     * below every bone.
-     *
-     * <p>⚠️ Not by sending wheel events: twelve of those over this pane landed on the dock splitter
-     * behind it and collapsed the graph editor beside it to zero width, which broke every later step
-     * for a reason that had nothing to do with what was being tested.
-     */
-    public void scrollForTest(float normalized) {
-        // ⚠️ scrollValue() takes a DELTA on the normalized position, not a position, so passing an
-        // absolute there moved it nowhere at all.
-        scroller.verticalScroller.setNormalizedValue(normalized);
-    }
-
-    /** The table currently tinting the bone list, or null — a test hook. */
-    @Nullable
-    public String selectedProfileForTest() {
-        return selectedProfile;
-    }
-
-    /** The profile names with a row on screen — a test hook, read off the tree's own rows. */
-    public List<String> profilesForTest() {
-        return profiles.getNodeUIs().keySet().stream()
-                .filter(node -> node.profile() != null)
-                .map(ProfileNode::getKey).sorted().toList();
-    }
-
-    /** What a drag off this bone would carry — a test hook for the drop targets. */
-    public DraggedRigItem dragBoneForTest(String bone) {
-        return DraggedRigItem.bone(bone);
-    }
-
     // ------------------------------------------------------------------ tree model
 
     /**

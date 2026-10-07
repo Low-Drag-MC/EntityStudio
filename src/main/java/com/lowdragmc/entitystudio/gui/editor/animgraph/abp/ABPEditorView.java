@@ -88,9 +88,6 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     /** The window those tabs dock into, kept so a layer tab can be added after construction. */
     @Nullable
     private final SplittableWindow graphWindow;
-    /** The viewport's window — kept so a test (or a user) can blow the preview up to full size. */
-    @Nullable
-    private SplittableWindow previewWindow;
     /** One editor per animation layer, created the first time that layer is opened. */
     private final java.util.Map<AbpLayer, AbpGraphEditorView> layerEditors = new IdentityHashMap<>();
     /** The whole-document save handler, shared by every tab. */
@@ -144,7 +141,6 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
         SplittableWindow previewWindow = leftRows.getFirst().setImmortal(true);
         SplittableWindow outlinerWindow = leftRows.getSecond().setImmortal(true);
 
-        this.previewWindow = previewWindow;
         dock(previewWindow, pane("es.abp.preview.title", Icons.MESH, preview));
         dock(outlinerWindow, pane("es.abp.outliner.title", Icons.MODEL, outliner));
         // ⚠️ A tab BESIDE the outliner, not a fourth column. Both answer "what can I name from
@@ -230,21 +226,6 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     }
 
     /**
-     * Blows the viewport up to fill the blueprint editor, or puts it back. The same maximize the
-     * pane's own tab menu offers — exposed because "look at the animation" is a thing both a user
-     * and a screenshot test want, and a 22%-wide pane is not a good look at anything.
-     */
-    public void toggleMaximizedPreview() {
-        if (previewWindow != null) {
-            if (previewWindow.isMaximized()) {
-                previewWindow.restoreMaximized();
-            } else {
-                previewWindow.maximize();
-            }
-        }
-    }
-
-    /**
      * The bound bone of the Anim Dynamics node the graph has selected, or {@code ""} when none is.
      *
      * <p>⚠️ Never {@code null}: null means "this viewport has no notion of a focused chain", which is
@@ -288,27 +269,6 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
     /** The centre pane's graph editor — used by the client autotest harness to navigate. */
     public AbpGraphEditorView graphEditor() {
         return graphEditor;
-    }
-
-    /** The rig pane: the bones and tables a node can name — used by the autotest harness. */
-    public AbpSkeletonPanel skeletonPanel() {
-        return skeletonPanel;
-    }
-
-    /**
-     * Brings the Skeleton tab forward.
-     *
-     * <p>⚠️ It shares a window with the Outliner, so it is a <b>tab</b>, and a tab that is not in
-     * front does not tick — which is how its first version came up empty in a test that never
-     * selected it. The pane refreshes itself once it is on screen.
-     */
-    public void showSkeletonPane() {
-        var view = skeletonPanel.getFirstAncestorOfType(View.class);
-        var container = view == null ? null : view.getViewContainer();
-        if (container != null) {
-            container.selectView(view);
-        }
-        skeletonPanel.refresh();
     }
 
     /** Outliner row elements in display order — used by the client autotest harness. */
@@ -466,11 +426,6 @@ public class ABPEditorView extends View implements com.lowdragmc.entitystudio.gu
         if (graphContainer != null) {
             graphContainer.selectView(graphEditor);
         }
-    }
-
-    /** Open layer tabs by layer — used by the client autotest harness. */
-    public java.util.Map<AbpLayer, AbpGraphEditorView> layerEditors() {
-        return Collections.unmodifiableMap(layerEditors);
     }
 
     /**

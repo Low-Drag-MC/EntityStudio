@@ -44,7 +44,7 @@ import java.util.List;
 /**
  * <b>Cloth authored as bones: twelve Anim Dynamics chains on one character.</b>
  *
- * <p>{@code es_anim_dynamics} asks whether the node works on an imported rig and
+ * <p>{@code es_anim_dynamics_ride} asks whether the node works on an imported rig and
  * {@code es_anim_dynamics_ribbon} isolates what the body's own movement contributes. Neither can ask
  * the question this one is for, which is <b>whether a dozen chains on one skeleton behave as a
  * garment</b>: they have to hang in the shape the bind pose gave them, move together when the body

@@ -43,8 +43,8 @@ import java.util.List;
  * keys, which is how the feature was reported broken: "standing still it hangs fine, the moment I
  * move it flies about".
  *
- * <p>{@code es_anim_dynamics} proves the node is wired up on a test entity that walks in a straight
- * line. What it cannot see is what the game-thread half tells the solver about a body that is
+ * <p>A test entity that walks in a straight line shows the node is wired up, and no more. What it
+ * cannot see is what the game-thread half tells the solver about a body that is
  * <i>driven by the game</i> — a player, moved per tick and drawn between ticks by interpolation —
  * and that is exactly where the flying came from: the rig's motion was differentiated per frame off
  * a signal that only changes per tick, so a steady walk reported an acceleration of several g
@@ -52,9 +52,8 @@ import java.util.List;
  * was told</b>, measured against what the body actually did over each tick.
  *
  * <p>And the editor half of the same report: the chain's gizmo drawn on the fox's chest rather than
- * its tail. Held here rather than in {@code es_gizmo_options} because it needs the fox — a rig whose
- * root bone carries the import's facing flip, which is the very matrix that was being applied
- * twice.
+ * its tail. It needs the fox — a rig whose root bone carries the import's facing flip, which is the
+ * very matrix that was being applied twice.
  */
 @LDLRegisterClient(name = "es_anim_dynamics_ride", group = "entitystudio", registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -91,7 +90,7 @@ public class AnimDynamicsRideScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        // ⚠️ Keeps the idle after its assertions — see AnimDynamicsScenario. What it measures is how
+        // ⚠️ Keeps the idle after its assertions — see EsUiTest's note on it. What it measures is how
         // far the simulated tail has diverged from the animated one, which is a quantity that grows
         // with elapsed time; with the idle dropped the two were still 0.015 apart, on a rig whose
         // bones are 0.44 long, and "the simulation was moving the tail" went red on a simulation

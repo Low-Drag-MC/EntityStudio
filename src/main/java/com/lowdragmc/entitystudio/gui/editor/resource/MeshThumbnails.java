@@ -257,16 +257,6 @@ public final class MeshThumbnails {
             return path;
         }
 
-        /** Whether its picture is drawn — for a test. */
-        public boolean isDrawn() {
-            return picture != null && !picture.released;
-        }
-
-        /** Whether its read has started — for a test: a tile nobody has drawn has not. */
-        public boolean isRequested() {
-            return loading != null || picture != null || failed;
-        }
-
         /** Lets go of the tile's read; the picture stays with the others, for the tile that takes its place. */
         public void release() {
             released = true;

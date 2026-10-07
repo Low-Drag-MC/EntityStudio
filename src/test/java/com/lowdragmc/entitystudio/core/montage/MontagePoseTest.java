@@ -234,7 +234,7 @@ class MontagePoseTest {
     // (MontageBoneBlend.boneWeight answers with the montage's own weight for any mode that is not a
     // factor), so applying one and refusing one produce the same pose to the last bit. What the
     // refusal is actually worth is asserted where it can be: MontageBoneBlendTest's `assertNull` on
-    // the resolution, and es_montage_editor's check that the picker does not offer a mask at all.
+    // the resolution.
 
     /**
      * ⚠️ Two montages at once, which no other test here has. Each is folded in at its share of

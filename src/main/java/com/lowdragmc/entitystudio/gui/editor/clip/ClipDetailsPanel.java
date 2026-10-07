@@ -105,25 +105,6 @@ public class ClipDetailsPanel extends UIElement
         rebuildPending = true;
     }
 
-    /** What is currently pushed, or null — a test hook. */
-    @Nullable
-    public IConfigurable pushedConfigurable() {
-        return pushed;
-    }
-
-    /**
-     * The object the bone rows are drawn from, or null when they are not being shown — a test hook.
-     *
-     * <p>Worth being able to ask, because the failure this replaced was invisible from outside: the
-     * rows were <i>there</i>, laid out, correct-looking, and reporting the wrong quantity at every
-     * frame of the clip. What a test can check is whether the thing behind them reports the bone's
-     * pose and whether that pose follows the playhead.
-     */
-    @Nullable
-    public JointPoseHandle boneSubject() {
-        return pushed == null ? focusedHandle() : null;
-    }
-
     // ------------------------------------------------------------------ rebuild policy
 
     private void rebuild() {
