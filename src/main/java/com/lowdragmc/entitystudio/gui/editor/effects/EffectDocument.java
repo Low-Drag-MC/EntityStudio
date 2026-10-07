@@ -114,6 +114,8 @@ public class EffectDocument implements IConfigurable {
     private EffectDuration duration = EffectDuration.INSTANT;
     /** How long, when it has a duration — Unreal's {@code DurationMagnitude}, any of the four forms. */
     private MagnitudeRow durationMagnitude = constant(5f);
+    /** The longest it may last — Unreal's {@code MaxDurationMagnitude}, any of the four forms; nothing for no limit. */
+    private MagnitudeRow maxDurationMagnitude = new MagnitudeRow();
     /** Seconds between executions; nothing for an effect that does not tick. */
     private MagnitudeRow period = new MagnitudeRow();
     /** ⚠️ True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is. */
@@ -160,6 +162,7 @@ public class EffectDocument implements IConfigurable {
         if (def.duration() == EffectDuration.HAS_DURATION) {
             document.durationMagnitude = MagnitudeRow.of(def.durationMagnitude());
         }
+        document.maxDurationMagnitude = MagnitudeRow.of(def.maxDurationMagnitude());
         document.period = MagnitudeRow.of(def.period());
         // ⚠️ Only an effect with a period says anything here — the file keeps the flag beside the period alone — so one
         // without keeps Unreal's default, which is what an author who gives it a period next expects to find ticked
@@ -268,7 +271,7 @@ public class EffectDocument implements IConfigurable {
                 .clearStackOnOverflow(clearStackOnOverflow)
                 .factorInStackCount(factorInStackCount);
         if (duration == EffectDuration.HAS_DURATION) {
-            builder.lasting(durationMagnitude.toMagnitude());
+            builder.lasting(durationMagnitude.toMagnitude()).maxDuration(maxDurationMagnitude.toMagnitude());
         }
         builder.duration(duration);
         // ⚠️ Whatever the duration is, so a period an author hid by making the effect instant is still there when they
@@ -427,6 +430,10 @@ public class EffectDocument implements IConfigurable {
         if (chosen == EffectDuration.HAS_DURATION) {
             under.addConfigurator(MagnitudeRow.configurator("es.effect.duration_magnitude",
                     "es.effect.duration_magnitude.tips", () -> durationMagnitude, () -> { }, "es_effect_duration"));
+            // Unreal's shows beside the duration, for Has Duration alone (GameplayEffect.h:2262-2264)
+            under.addConfigurator(MagnitudeRow.configurator("es.effect.max_duration_magnitude",
+                    "es.effect.max_duration_magnitude.tips", () -> maxDurationMagnitude, () -> { },
+                    "es_effect_max_duration"));
         }
         if (!chosen.lasts()) {
             return;

@@ -30,10 +30,14 @@ import org.jetbrains.annotations.Nullable;
  * @param dataName    {@link MagnitudeType#SET_BY_CALLER}, read only when there is no tag: a plain name — Unreal's
  *                    {@code DataName}, which its editor shows and does not let anyone set; here only Java sets it
  * @param calculation {@link MagnitudeType#CUSTOM}: which registered calculation
+ * @param attributeCurve optional, {@link MagnitudeType#ATTRIBUTE_BASED} only: the captured value is looked up in this
+ *                    curve and what it gives is used instead — Unreal's {@code FAttributeBasedFloat::AttributeCurve}
+ *                    ({@code GameplayEffect.h:168-170}, {@code GameplayEffect.cpp:1083-1088}): armour that turns into a
+ *                    damage reduction with diminishing returns. Read before the pre-add and the coefficient
  */
 public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCurve curve,
                               AttributeCapture capture, float preAdd, float postAdd, GameplayTag dataTag,
-                              String dataName, String calculation) {
+                              String dataName, String calculation, @Nullable ClipCurve attributeCurve) {
 
     /** A magnitude of nothing — what an unfilled row means. */
     public static final EffectMagnitude ZERO = constant(0f);
@@ -67,38 +71,44 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
     }
 
     public static EffectMagnitude constant(float value) {
-        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, null, null, 0f, 0f, null, null, null);
+        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, null, null, 0f, 0f, null, null, null, null);
     }
 
     /** {@code value × curve(level)} — the flat number that scales with how strong the caster is. */
     public static EffectMagnitude scalable(float value, @Nullable ClipCurve curve) {
-        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, curve, null, 0f, 0f, null, null, null);
+        return new EffectMagnitude(MagnitudeType.SCALABLE_FLOAT, value, curve, null, 0f, 0f, null, null, null, null);
     }
 
     /** {@code coefficient × (preAdd + captured) + postAdd}. */
     public static EffectMagnitude fromAttribute(float coefficient, AttributeCapture capture,
                                                 float preAdd, float postAdd) {
         return new EffectMagnitude(MagnitudeType.ATTRIBUTE_BASED, coefficient, null,
-                capture, preAdd, postAdd, null, null, null);
+                capture, preAdd, postAdd, null, null, null, null);
     }
 
     /** The number the caller passes under {@code dataTag} — Unreal's Set By Caller with a {@code DataTag}. */
     public static EffectMagnitude setByCaller(GameplayTag dataTag) {
-        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, dataTag, null, null);
+        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, dataTag, null, null, null);
     }
 
     /** The same under a plain name — Unreal's {@code DataName}, which "the tag version should normally be used" over. */
     public static EffectMagnitude setByCallerName(String dataName) {
-        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, null, dataName, null);
+        return new EffectMagnitude(MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, 0f, null, dataName, null, null);
     }
 
     public static EffectMagnitude custom(String calculationId) {
-        return new EffectMagnitude(MagnitudeType.CUSTOM, 0f, null, null, 0f, 0f, null, null, calculationId);
+        return new EffectMagnitude(MagnitudeType.CUSTOM, 0f, null, null, 0f, 0f, null, null, calculationId, null);
     }
 
     /** This magnitude worth {@code newValue} instead, everything else as it is. */
     public EffectMagnitude withValue(float newValue) {
-        return new EffectMagnitude(type, newValue, curve, capture, preAdd, postAdd, dataTag, dataName, calculation);
+        return new EffectMagnitude(type, newValue, curve, capture, preAdd, postAdd, dataTag, dataName, calculation,
+                attributeCurve);
+    }
+
+    /** This magnitude with its captured value looked up in {@code lookup} — see {@link #attributeCurve}. */
+    public EffectMagnitude withAttributeCurve(@Nullable ClipCurve lookup) {
+        return new EffectMagnitude(type, value, curve, capture, preAdd, postAdd, dataTag, dataName, calculation, lookup);
     }
 
     /**
@@ -127,7 +137,12 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
             case SCALABLE_FLOAT -> curve == null ? value : value * curve.valueAt(level);
             case ATTRIBUTE_BASED -> {
                 var from = capture.side() == AttributeCapture.Side.SOURCE ? source : target;
-                yield value * (preAdd + capture.read(from)) + postAdd;
+                float read = capture.read(from);
+                // looked up in the curve when there is one, before anything else (GameplayEffect.cpp:1083-1091)
+                if (attributeCurve != null) {
+                    read = attributeCurve.valueAt(read);
+                }
+                yield value * (preAdd + read) + postAdd;
             }
             case SET_BY_CALLER -> {
                 // the tag when there is one, the name otherwise — Unreal's order (GameplayEffect.cpp:1242-1250)

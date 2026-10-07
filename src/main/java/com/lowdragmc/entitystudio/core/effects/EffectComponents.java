@@ -290,18 +290,33 @@ public final class EffectComponents {
      * <p>⚠️ Rolled wherever {@code canApply} runs: on the authority, and on a client predicting the
      * application — which rolls its own, as Unreal's does ({@code ChanceToApplyGameplayEffectComponent.cpp:23-35}),
      * and whose prediction the server's answer replaces either way.
+     *
+     * @param chance 0 for never, 1 for always, at the application's level — Unreal's {@code ChanceToApplyToTarget}, a
+     *               scalable float ({@code ChanceToApplyGameplayEffectComponent.h:34}): a stun likelier the stronger
+     *               the hit
      */
-    public record ChanceToApply(float chance) implements EffectComponent {
+    public record ChanceToApply(EffectMagnitude chance) implements EffectComponent {
         public static final String KIND = "chance";
+
+        public ChanceToApply {
+            chance = chance == null ? EffectMagnitude.constant(1f) : chance;
+        }
+
+        /** The same chance at every level. */
+        public ChanceToApply(float chance) {
+            this(EffectMagnitude.constant(chance));
+        }
 
         @Override
         public String kind() {
             return KIND;
         }
 
+        /** Unreal's test, to the letter: a chance short of one turns away a roll above it ({@code .cpp:26-32}). */
         @Override
         public boolean canApply(EffectTarget target, EffectSpec spec) {
-            return chance >= 1f || target.random() < chance;
+            float at = spec.magnitudeOf(chance, target.attributes());
+            return at >= 1f - 1e-8f || target.random() <= at;
         }
     }
 

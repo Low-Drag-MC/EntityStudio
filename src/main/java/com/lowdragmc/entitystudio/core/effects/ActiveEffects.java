@@ -340,7 +340,7 @@ public final class ActiveEffects {
             }
         }
 
-        float duration = spec.durationSeconds(target.attributes());
+        float duration = lastingOf(spec);
         float period = spec.periodSeconds(target.attributes());
         // ⚠️ A spec of its own, as Unreal's FActiveGameplayEffect holds: what the caller does with theirs afterwards
         // — Add Granted Tag, a second application — is not what this effect is made of
@@ -791,9 +791,15 @@ public final class ActiveEffects {
         // gives the effect back its whole time
         boolean clockMoved = def.duration() == EffectDuration.HAS_DURATION;
         switch (def.stackDuration()) {
-            case REFRESH_ON_SUCCESSFUL_APPLICATION ->
-                    effect.restartDuration(spec.durationSeconds(target.attributes()), clock.getAsLong());
-            case EXTEND_DURATION -> effect.extendDuration(spec.durationSeconds(target.attributes()));
+            case REFRESH_ON_SUCCESSFUL_APPLICATION -> effect.restartDuration(lastingOf(spec), clock.getAsLong());
+            case EXTEND_DURATION -> {
+                // what is left and what the stack brings, no longer than the new application's Max Duration (Unreal's
+                // CarryOverDuration, then the clamp: GameplayEffect.cpp:4444-4472) — which may take time off as well
+                float added = spec.durationSeconds(target.attributes());
+                float max = spec.maxDurationSeconds(target.attributes());
+                float left = timeRemaining(effect);
+                effect.extendDuration(max > 0f && left + added > max ? max - left : added);
+            }
             case NEVER_REFRESH -> clockMoved = false;
         }
         if (def.stackPeriod() == Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION) {
@@ -839,6 +845,17 @@ public final class ActiveEffects {
                 holdDynamicTags(effect, true);
             }
         });
+    }
+
+    /**
+     * How long {@code spec} lasts on this body: its duration, no longer than its effect's Max Duration when that says one
+     * — Unreal's clamp as an application lands ({@code GameplayEffect.cpp:4450-4472}), which the clock started over at
+     * expiry keeps, as Unreal's restarts on the duration it stored then ({@code :5417-5432}).
+     */
+    private float lastingOf(EffectSpec spec) {
+        float duration = spec.durationSeconds(target.attributes());
+        float max = spec.maxDurationSeconds(target.attributes());
+        return max > 0f && duration > max ? max : duration;
     }
 
     /** {@code count}, never above the effect's limit and never below one. {@code 0} means no limit. */
@@ -1163,14 +1180,14 @@ public final class ActiveEffects {
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
                 int before = effect.stacks();
                 effect.setStacks(effect.stacks() - 1);
-                effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
+                effect.restartDuration(lastingOf(effect.spec()), clock.getAsLong());
                 // an inhibited effect's clock runs out too, and has nothing installed to re-scale
                 reinstallModifiers(effect);
                 tellTime(effect);
                 tellStacks(effect, before);
             }
             case REFRESH_DURATION -> {
-                effect.restartDuration(effect.spec().durationSeconds(target.attributes()), clock.getAsLong());
+                effect.restartDuration(lastingOf(effect.spec()), clock.getAsLong());
                 tellTime(effect);
             }
         }

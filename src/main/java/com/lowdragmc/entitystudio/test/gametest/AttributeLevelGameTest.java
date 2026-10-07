@@ -90,7 +90,7 @@ public final class AttributeLevelGameTest {
         AbilitySystemComponent system = at(new AbilitySystemComponent(), 2);
         system.attributes().setBase(MANA, 25f);
         system.clearStateDirty();
-        system.initAttributeSetDefaults(4);
+        system.initAttributeSetDefaults(4, false);
         assertTrue(helper, "⭐ its clients are to be sent it", system.isStateDirty());
         assertEq(helper, "the level", 4, system.attributeLevel());
         assertEq(helper, "⭐ max mana 80", 80f, system.attribute(MAX_MANA), EPS);
@@ -102,12 +102,51 @@ public final class AttributeLevelGameTest {
         assertEq(helper, "⭐⭐ max focus 80, over the cap's old 60", 80f, system.attribute(MAX_FOCUS), EPS);
         assertEq(helper, "⭐⭐ focus 60, over max focus's old 40", 60f, system.attribute(FOCUS), EPS);
 
-        system.initAttributeSetDefaults(1);
+        system.initAttributeSetDefaults(1, false);
         assertEq(helper, "⭐ down to level one: max mana 20, and mana pulled under it", 20f, system.attribute(MANA), EPS);
         assertEq(helper, "base and all", 20f, system.attributes().base(MANA), EPS);
-        system.initAttributeSetDefaults(4);
+        system.initAttributeSetDefaults(4, false);
         assertEq(helper, "⭐ back up: the mana the lower ceiling took is not given back", 20f, system.attribute(MANA),
                 EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐⭐ <b>Starting over</b> — Unreal's {@code bInitialInit}: what is set only at first is set again, mana refilled
+     * as a body that respawns starts with it full.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void startingOverSetsWhatIsSetOnlyAtFirst(GameTestHelper helper) {
+        AbilitySystemComponent system = at(new AbilitySystemComponent(), 3);
+        system.attributes().setBase(MANA, 5f);
+        system.initAttributeSetDefaults(3, true);
+        assertEq(helper, "⭐ mana full again at 60", 60f, system.attribute(MANA), EPS);
+        assertEq(helper, "and the rest as at level three", 15f, system.attribute(WISDOM), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * ⭐ <b>A level a curve does not reach sets nothing of it</b> — Unreal's initter has values only for the levels its
+     * tables run over, and skips one below them: past the curves' five, each is left as it is; below one, nothing is set
+     * at all and the level stays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLevelACurveDoesNotReachSetsNothingOfIt(GameTestHelper helper) {
+        AbilitySystemComponent system = at(new AbilitySystemComponent(), 2);
+        system.initAttributeSetDefaults(9, false);
+        assertEq(helper, "⭐ wisdom as it was at level two", 10f, system.attribute(WISDOM), EPS);
+        assertEq(helper, "⭐ max mana too", 40f, system.attribute(MAX_MANA), EPS);
+        assertEq(helper, "the level is the one asked for", 9, system.attributeLevel());
+
+        system.initAttributeSetDefaults(0, false);
+        assertEq(helper, "⭐ below one: nothing", 10f, system.attribute(WISDOM), EPS);
+        assertEq(helper, "and the level as it was", 9, system.attributeLevel());
+
+        AbilitySystemComponent spawned = at(new AbilitySystemComponent(), 7);
+        assertEq(helper, "⭐ a body starting past its curves starts as the set declares", 5f,
+                spawned.attribute(WISDOM), EPS);
         helper.succeed();
     }
 
@@ -121,12 +160,12 @@ public final class AttributeLevelGameTest {
     public static void theServersAndSentToItsClients(GameTestHelper helper) {
         AbilitySystemComponent server = at(new AbilitySystemComponent(), 1);
         Copy client = at(new Copy(true), 1);
-        client.initAttributeSetDefaults(5);
+        client.initAttributeSetDefaults(5, true);
         assertEq(helper, "a client levels nothing", 20f, client.attribute(MAX_MANA), EPS);
         // the client's own max focus held at nothing by a prediction of its own while the server's numbers arrive: any
         // base it bounded by its own ceilings would be held there, whatever order they are read in
         client.attributes().addModifier(PREDICTED, MAX_FOCUS, ModOp.ADD_BASE, -1000f);
-        server.initAttributeSetDefaults(5);
+        server.initAttributeSetDefaults(5, false);
         tell(server, client);
         assertEq(helper, "⭐ it is sent the server's", 100f, client.attribute(MAX_MANA), EPS);
         assertEq(helper, "and every one of them", 25f, client.attribute(WISDOM), EPS);

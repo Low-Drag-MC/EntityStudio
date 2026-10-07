@@ -1687,22 +1687,31 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Sets its attributes' bases to what their level curves give at {@code level} — Unreal's
-     * {@code InitAttributeSetDefaults} with {@code bInitialInit} false ({@code AttributeSet.cpp},
-     * {@code FAttributeSetInitterDiscreteLevels}): a level gained. An attribute with no curve is left as it is, as Unreal
-     * leaves one its tables do not name; one that is set only at first ({@link AttributeDef#initialOnly}) too — Unreal's
-     * {@code ShouldInitProperty}. Each base is brought under its ceiling, and a ceiling raised lets it rise. The server's:
-     * its clients are sent the numbers.
+     * {@code InitAttributeSetDefaults} ({@code AttributeSet.cpp:674-720}, {@code FAttributeSetInitterDiscreteLevels}): a
+     * level gained, or with {@code initialInit} a body starting over — respawned, say — as it started. An attribute with
+     * no curve is left as it is, as Unreal leaves one its tables do not name, and so is one whose curve does not reach
+     * {@code level} (said once); one that is set only at first ({@link AttributeDef#initialOnly}) is left as it is too
+     * unless {@code initialInit} — Unreal's {@code ShouldInitProperty}. Each base is brought under its ceiling, and a
+     * ceiling raised lets it rise. A level below one sets nothing and says so, as Unreal's skips a level its tables have
+     * not got ({@code :691-696}). The server's: its clients are sent the numbers.
      *
      * <p>⚠️ A node of ours: Unreal's is reached from C++ alone, through the ability system globals' initter.
      *
-     * @param level the level, one at the least
+     * @param level       the level, one at the least
+     * @param initialInit whether to set what is set only at first as well — Unreal's {@code bInitialInit}, as a body
+     *                    starts: health refilled
      */
     @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
-    public void initAttributeSetDefaults(int level) {
+    public void initAttributeSetDefaults(int level, boolean initialInit) {
         if (!isAuthority()) {
             return;
         }
-        setBasesAtLevel(level, false);
+        if (level < 1) {
+            com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-level-below-one",
+                    "[es] Init Attribute Set Defaults at level {}: there is no level below one — nothing set", level);
+            return;
+        }
+        setBasesAtLevel(level, initialInit);
         markStateDirty();
     }
 
@@ -1724,6 +1733,12 @@ public class AbilitySystemComponent extends ESComponent
         for (String id : order) {
             AttributeDef def = attributes.def(id);
             if (def == null || def.baseCurve() == null || def.meta() || (def.initialOnly() && !initial)) {
+                continue;
+            }
+            if (!def.hasBaseAt(attributeLevel)) {
+                com.lowdragmc.entitystudio.core.util.WarnOnce.warn("attribute-level-" + id,
+                        "[es] the attribute '{}' has no base at level {} — its level curve runs from {} to {}; left "
+                                + "as it is", id, attributeLevel, def.baseCurve().startTime(), def.baseCurve().endTime());
                 continue;
             }
             attributes.setBase(id, def.baseAt(attributeLevel));

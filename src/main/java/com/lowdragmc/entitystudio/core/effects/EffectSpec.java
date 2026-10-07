@@ -429,8 +429,12 @@ public final class EffectSpec {
      * @param target whoever is receiving it, for a target-side capture
      */
     public float magnitudeOf(EffectModifier modifier, @Nullable AttributeContainer target) {
-        return modifier.magnitude().compute(level, sourceFor(modifier.magnitude().capture()),
-                target, setByCaller);
+        return magnitudeOf(modifier.magnitude(), target);
+    }
+
+    /** What any magnitude this effect is made of comes to for this spec — a component's chance, say. */
+    public float magnitudeOf(EffectMagnitude magnitude, @Nullable AttributeContainer target) {
+        return magnitude.compute(level, sourceFor(magnitude.capture()), target, setByCaller);
     }
 
     /** The effect's duration in seconds for this spec — see {@link EffectDef#duration}; what {@link #setDuration} set. */
@@ -450,6 +454,15 @@ public final class EffectSpec {
 
     /** What {@link #setDuration} locked the duration at; NaN while the effect's own magnitude decides. */
     private float duration = Float.NaN;
+
+    /**
+     * The longest this application may last, seconds — {@link EffectDef#maxDurationMagnitude} worked out as the duration
+     * is; zero or less for no limit. ⚠️ Applies to a duration {@link #setDuration} locked too, as Unreal's clamp comes
+     * after the duration whatever set it ({@code GameplayEffect.cpp:4450-4472}).
+     */
+    public float maxDurationSeconds(@Nullable AttributeContainer target) {
+        return def.maxDurationMagnitude().compute(level, sourceSnapshot, target, setByCaller);
+    }
 
     /** How long between ticks, seconds; {@code 0} for an effect that does not tick. */
     public float periodSeconds(@Nullable AttributeContainer target) {

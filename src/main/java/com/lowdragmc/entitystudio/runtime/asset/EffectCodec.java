@@ -56,6 +56,9 @@ public final class EffectCodec {
         }
         if (effect.duration() == EffectDuration.HAS_DURATION) {
             tag.put("durationMagnitude", writeMagnitude(effect.durationMagnitude()));
+            if (!effect.maxDurationMagnitude().isNothing()) {
+                tag.put("maxDurationMagnitude", writeMagnitude(effect.maxDurationMagnitude()));
+            }
         }
         // ⚠️ by value (EffectMagnitude.isNothing) — a zero period read back from a file is not the ZERO instance, and the
         // reference comparison this was wrote it out again as a period on every save
@@ -151,6 +154,9 @@ public final class EffectCodec {
         if (tag.contains("durationMagnitude")) {
             builder.lasting(readMagnitude(tag.getCompound("durationMagnitude")));
             builder.duration(duration);
+        }
+        if (tag.contains("maxDurationMagnitude")) {
+            builder.maxDuration(readMagnitude(tag.getCompound("maxDurationMagnitude")));
         }
         if (tag.contains("period")) {
             builder.every(readMagnitude(tag.getCompound("period")), tag.getBoolean("executeOnApplication"));
@@ -343,6 +349,9 @@ public final class EffectCodec {
         if (!magnitude.calculation().isEmpty()) {
             tag.putString("calculation", magnitude.calculation());
         }
+        if (magnitude.attributeCurve() != null) {
+            tag.put("attributeCurve", ClipCodec.writeCurve(magnitude.attributeCurve()));
+        }
         return tag;
     }
 
@@ -358,7 +367,8 @@ public final class EffectCodec {
         return new EffectMagnitude(type, tag.getFloat("value"),
                 tag.contains("curve") ? ClipCodec.readCurve(tag.getCompound("curve")) : null,
                 capture, tag.getFloat("preAdd"), tag.getFloat("postAdd"), dataTag,
-                tag.getString("dataName"), tag.getString("calculation"));
+                tag.getString("dataName"), tag.getString("calculation"),
+                tag.contains("attributeCurve") ? ClipCodec.readCurve(tag.getCompound("attributeCurve")) : null);
     }
 
     /**
@@ -404,7 +414,7 @@ public final class EffectCodec {
             }
             case EffectComponents.Immunity c -> tag.put("queries", writeEffectQueries(c.queries()));
             case EffectComponents.RemoveOtherEffects c -> tag.put("queries", writeEffectQueries(c.queries()));
-            case EffectComponents.ChanceToApply c -> tag.putFloat("chance", c.chance());
+            case EffectComponents.ChanceToApply c -> tag.put("chance", writeMagnitude(c.chance()));
             case EffectComponents.AdditionalEffects c -> {
                 if (c.onApplicationCopyDataFromOriginalSpec()) {
                     tag.putBoolean("copyDataFromOriginalSpec", true);
@@ -465,7 +475,7 @@ public final class EffectCodec {
             case EffectComponents.RemoveOtherEffects.KIND ->
                     new EffectComponents.RemoveOtherEffects(readEffectQueries(tag, "queries"));
             case EffectComponents.ChanceToApply.KIND ->
-                    new EffectComponents.ChanceToApply(tag.getFloat("chance"));
+                    new EffectComponents.ChanceToApply(readMagnitude(tag.getCompound("chance")));
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
                     tag.getBoolean("copyDataFromOriginalSpec"), readConditionals(tag, "onApplication"),
                     readStrings(tag, "onCompleteAlways"), readStrings(tag, "onCompleteNormal"),

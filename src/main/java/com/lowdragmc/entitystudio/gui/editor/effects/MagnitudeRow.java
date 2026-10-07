@@ -86,8 +86,20 @@ public final class MagnitudeRow {
     public String dataName = "";
     /** Custom: which registered calculation. */
     public String calculation = "";
+    /**
+     * An attribute-based magnitude's lookup curve, as keys — the captured value in ({@link CurveKey#level}), what is used
+     * instead out ({@link CurveKey#multiplier}): Unreal's {@code FAttributeBasedFloat::AttributeCurve}. Empty is none:
+     * the captured value is used as it is.
+     */
+    public final List<CurveKey> attributeCurve = new ArrayList<>();
+    public Interpolation attributeCurveInterp = Interpolation.LINEAR;
+    /** What the lookup curve was called, which the asset keeps; an author never sees it. */
+    public String attributeCurveName = "attribute";
 
-    /** One key of a level curve. The tangents are read only by a cubic curve, and kept whatever it is. */
+    /**
+     * One key of a level curve — or of an attribute curve, where the level is the captured value and the multiplier what
+     * it reads as. The tangents are read only by a cubic curve, and kept whatever it is.
+     */
     public static final class CurveKey {
         public float level = 1f;
         public float multiplier = 1f;
@@ -120,14 +132,13 @@ public final class MagnitudeRow {
         if (curve != null) {
             row.curveName = curve.name();
             row.curveInterp = curve.interp();
-            float[] times = curve.copyTimes();
-            float[] values = curve.copyValues();
-            boolean cubic = curve.interp() == Interpolation.CUBIC;
-            for (int i = 0; i < times.length; i++) {
-                row.curve.add(cubic
-                        ? new CurveKey(times[i], values[i * 3 + 1], values[i * 3], values[i * 3 + 2])
-                        : new CurveKey(times[i], values[i], 0f, 0f));
-            }
+            readKeys(curve, row.curve);
+        }
+        ClipCurve lookup = magnitude.attributeCurve();
+        if (lookup != null) {
+            row.attributeCurveName = lookup.name();
+            row.attributeCurveInterp = lookup.interp();
+            readKeys(lookup, row.attributeCurve);
         }
         row.captureAttribute = magnitude.capture().attribute().id();
         row.captureSide = magnitude.capture().side();
@@ -143,9 +154,23 @@ public final class MagnitudeRow {
 
     /** The magnitude, whole — every field, whichever the form reads. */
     public EffectMagnitude toMagnitude() {
-        return new EffectMagnitude(type, type == MagnitudeType.ATTRIBUTE_BASED ? coefficient : value, toCurve(),
+        return new EffectMagnitude(type, type == MagnitudeType.ATTRIBUTE_BASED ? coefficient : value,
+                toCurve(curve, curveInterp, curveName),
                 new AttributeCapture(AttributeRef.of(captureAttribute), captureSide, captureCalculation, snapshot),
-                preAdd, postAdd, dataTag, dataName, calculation);
+                preAdd, postAdd, dataTag, dataName, calculation,
+                toCurve(attributeCurve, attributeCurveInterp, attributeCurveName));
+    }
+
+    /** {@code curve}'s keys, into {@code into} — the tangents too, for a cubic one. */
+    private static void readKeys(ClipCurve curve, List<CurveKey> into) {
+        float[] times = curve.copyTimes();
+        float[] values = curve.copyValues();
+        boolean cubic = curve.interp() == Interpolation.CUBIC;
+        for (int i = 0; i < times.length; i++) {
+            into.add(cubic
+                    ? new CurveKey(times[i], values[i * 3 + 1], values[i * 3], values[i * 3 + 2])
+                    : new CurveKey(times[i], values[i], 0f, 0f));
+        }
     }
 
     /**
@@ -153,10 +178,10 @@ public final class MagnitudeRow {
      *
      * <p>⚠️ Sorted by level and with a repeated level kept once (the first): a curve's keys have to rise, and an
      * author adds rows in whatever order they think of them. A row added and not yet moved off the default level would
-     * otherwise make the whole effect unbuildable.
+     * otherwise make the whole effect unbuildable. None below zero, which a curve cannot have.
      */
     @Nullable
-    private ClipCurve toCurve() {
+    private static ClipCurve toCurve(List<CurveKey> curve, Interpolation curveInterp, String curveName) {
         if (curve.isEmpty()) {
             return null;
         }
@@ -195,16 +220,24 @@ public final class MagnitudeRow {
      * left as it is; going away from Cubic keeps them, so coming back is not a fresh guess.
      */
     public void setCurveInterp(@Nullable Interpolation mode) {
-        Interpolation to = mode == null ? Interpolation.LINEAR : mode;
-        boolean wasCubic = curveInterp == Interpolation.CUBIC;
-        curveInterp = to;
-        if (to == Interpolation.CUBIC && !wasCubic && !hasAuthoredTangents()) {
-            autoTangents();
-        }
+        curveInterp = switched(curve, curveInterp, mode);
     }
 
-    private boolean hasAuthoredTangents() {
-        for (CurveKey key : curve) {
+    /** The same for the attribute curve. */
+    public void setAttributeCurveInterp(@Nullable Interpolation mode) {
+        attributeCurveInterp = switched(attributeCurve, attributeCurveInterp, mode);
+    }
+
+    private static Interpolation switched(List<CurveKey> keys, Interpolation from, @Nullable Interpolation mode) {
+        Interpolation to = mode == null ? Interpolation.LINEAR : mode;
+        if (to == Interpolation.CUBIC && from != Interpolation.CUBIC && !hasAuthoredTangents(keys)) {
+            autoTangents(keys);
+        }
+        return to;
+    }
+
+    private static boolean hasAuthoredTangents(List<CurveKey> keys) {
+        for (CurveKey key : keys) {
             if (key.inTangent != 0f || key.outTangent != 0f) {
                 return true;
             }
@@ -216,7 +249,7 @@ public final class MagnitudeRow {
      * The central difference through each key's neighbours by level, the same arriving and leaving, and flat at both
      * ends — {@code FRichCurve::AutoSetTangents} at its default tension, as {@code KeyedDocument.autoTangent} spells out.
      */
-    private void autoTangents() {
+    private static void autoTangents(List<CurveKey> curve) {
         List<CurveKey> byLevel = new ArrayList<>(curve);
         byLevel.sort(Comparator.comparingDouble(key -> key.level));
         for (int i = 0; i < byLevel.size(); i++) {
@@ -318,6 +351,7 @@ public final class MagnitudeRow {
                         .setTips("es.effect.pre_add.tips"));
                 rows.addConfigurator(number("es.effect.post_add", get, changed, r -> r.postAdd, (r, v) -> r.postAdd = v)
                         .setTips("es.effect.post_add.tips"));
+                rows.addConfigurator(attributeCurve(get, changed, idPrefix));
             }
             // Unreal's Set By Caller is a tag picker (FSetByCallerFloat.DataTag); the name beside it there is read-only
             case SET_BY_CALLER -> {
@@ -382,6 +416,18 @@ public final class MagnitudeRow {
     }
 
     /**
+     * What a curve's rows are called, and where its keys may sit — a level curve and an attribute curve share the rows.
+     * ⚠️ Every key spelt out where one is made, tips included, so {@code LangCoverageTest} sees it.
+     *
+     * @param firstKey where the first key added lands
+     */
+    private record CurveRows(String interp, String interpTips, String keys, String keysTips, String in, String inTips,
+                             String out, String outTips, float firstKey,
+                             Function<MagnitudeRow, List<CurveKey>> list, Function<MagnitudeRow, Interpolation> mode,
+                             BiConsumer<MagnitudeRow, Interpolation> setMode) {
+    }
+
+    /**
      * A scalable float's level curve: how it reads between keys, and the keys — a level and the multiplier at it, the
      * tangents too for a cubic curve. Folded: most numbers do not scale with level.
      */
@@ -389,29 +435,58 @@ public final class MagnitudeRow {
         ConfiguratorGroup group = new ConfiguratorGroup("es.effect.level_curve", true);
         group.setTips("es.effect.level_curve.tips");
         group.setId(idPrefix + "_level_curve");
-        // ⚠️ The keys hang under the interpolation, not beside it: a cubic key has two tangents the others do not, so
-        // picking Cubic has to rebuild the key rows — which a selector's own rows are, each time it is set
-        var interp = new ConfiguratorSelectorConfigurator<Interpolation>("es.effect.level_curve_interp",
-                () -> get.get().curveInterp,
-                mode -> {
-                    get.get().setCurveInterp(mode);
-                    changed.run();
-                }, Interpolation.LINEAR, true, List.of(Interpolation.values()), EnumAccessor::getEnumDisplayKey,
-                (mode, rows) -> rows.addConfigurator(curveKeys(get, changed, idPrefix, mode)));
-        interp.setTips("es.effect.level_curve_interp.tips");
-        group.addConfigurator(interp);
+        group.addConfigurator(curveRows(new CurveRows("es.effect.level_curve_interp", "es.effect.level_curve_interp.tips",
+                "es.effect.level_curve_keys", "es.effect.level_curve_keys.tips",
+                "es.effect.curve_level", "es.effect.curve_level.tips",
+                "es.effect.curve_multiplier", "es.effect.curve_multiplier.tips", 1f,
+                r -> r.curve, r -> r.curveInterp, MagnitudeRow::setCurveInterp), get, changed, idPrefix + "_curve_add"));
         return group;
     }
 
-    /** The level curve's keys, as rows for {@code mode} — the tangents only for a cubic curve. */
-    private static Configurator curveKeys(Supplier<MagnitudeRow> get, Runnable changed, String idPrefix,
+    /**
+     * An attribute-based magnitude's lookup curve — Unreal's {@code AttributeCurve}: the captured value in, what is used
+     * instead out. Folded, and empty for none, as most read the attribute as it is.
+     */
+    private static Configurator attributeCurve(Supplier<MagnitudeRow> get, Runnable changed, String idPrefix) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.effect.attribute_curve", true);
+        group.setTips("es.effect.attribute_curve.tips");
+        group.setId(idPrefix + "_attribute_curve");
+        group.addConfigurator(curveRows(new CurveRows(
+                "es.effect.attribute_curve_interp", "es.effect.attribute_curve_interp.tips",
+                "es.effect.attribute_curve_keys", "es.effect.attribute_curve_keys.tips",
+                "es.effect.attribute_curve_in", "es.effect.attribute_curve_in.tips",
+                "es.effect.attribute_curve_out", "es.effect.attribute_curve_out.tips", 0f,
+                r -> r.attributeCurve, r -> r.attributeCurveInterp, MagnitudeRow::setAttributeCurveInterp),
+                get, changed, idPrefix + "_attribute_curve_add"));
+        return group;
+    }
+
+    /** How a curve reads between keys, and under it the keys. */
+    private static Configurator curveRows(CurveRows names, Supplier<MagnitudeRow> get, Runnable changed, String addId) {
+        // ⚠️ The keys hang under the interpolation, not beside it: a cubic key has two tangents the others do not, so
+        // picking Cubic has to rebuild the key rows — which a selector's own rows are, each time it is set
+        var interp = new ConfiguratorSelectorConfigurator<Interpolation>(names.interp(),
+                () -> names.mode().apply(get.get()),
+                mode -> {
+                    names.setMode().accept(get.get(), mode);
+                    changed.run();
+                }, Interpolation.LINEAR, true, List.of(Interpolation.values()), EnumAccessor::getEnumDisplayKey,
+                (mode, rows) -> rows.addConfigurator(curveKeys(names, get, changed, addId, mode)));
+        interp.setTips(names.interpTips());
+        return interp;
+    }
+
+    /** A curve's keys, as rows for {@code mode} — the tangents only for a cubic curve. */
+    private static Configurator curveKeys(CurveRows names, Supplier<MagnitudeRow> get, Runnable changed, String addId,
                                           Interpolation mode) {
-        ArrayConfiguratorGroup<CurveKey> keys = new ArrayConfiguratorGroup<>("es.effect.level_curve_keys", false,
-                () -> get.get().curve, (key, update) -> keyRow(key, update, mode == Interpolation.CUBIC), true);
+        ArrayConfiguratorGroup<CurveKey> keys = new ArrayConfiguratorGroup<>(names.keys(), false,
+                () -> names.list().apply(get.get()),
+                (key, update) -> keyRow(names, key, update, mode == Interpolation.CUBIC), true);
         keys.setAddDefault(() -> {
-            // the next level after the last, so a fresh row does not land on one already there
-            float next = 1f;
-            for (CurveKey key : get.get().curve) {
+            // the next after the last, so a fresh row does not land on one already there
+            List<CurveKey> list = names.list().apply(get.get());
+            float next = names.firstKey();
+            for (CurveKey key : list) {
                 next = Math.max(next, key.level + 1f);
             }
             return new CurveKey(next, 1f, 0f, 0f);
@@ -422,22 +497,24 @@ public final class MagnitudeRow {
         // ⚠️ The list hands back a list of its own: written back, or the rows an author added vanish (memory:
         // ArrayConfiguratorGroup must setOnUpdate)
         keys.setOnUpdate(list -> {
-            get.get().curve.clear();
-            get.get().curve.addAll(list);
+            List<CurveKey> held = names.list().apply(get.get());
+            held.clear();
+            held.addAll(list);
             changed.run();
         });
-        keys.setTips("es.effect.level_curve_keys.tips");
-        keys.addButton.setId(idPrefix + "_curve_add");
+        keys.setTips(names.keysTips());
+        keys.addButton.setId(addId);
         return keys;
     }
 
-    private static Configurator keyRow(Supplier<CurveKey> get, Consumer<CurveKey> set, boolean cubic) {
+    private static Configurator keyRow(CurveRows names, Supplier<CurveKey> get, Consumer<CurveKey> set,
+                                       boolean cubic) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        // ⚠️ never below 0: a curve's keys cannot be, and a negative level typed here would be dropped on save, silently
-        row.addConfigurator(keyNumber("es.effect.curve_level", get, set, k -> k.level, (k, v) -> k.level = v, 1f)
-                .setRange(0f, Float.MAX_VALUE).setTips("es.effect.curve_level.tips"));
-        row.addConfigurator(keyNumber("es.effect.curve_multiplier", get, set,
-                k -> k.multiplier, (k, v) -> k.multiplier = v, 1f).setTips("es.effect.curve_multiplier.tips"));
+        // ⚠️ never below 0: a curve's keys cannot be, and a negative one typed here would be dropped on save, silently
+        row.addConfigurator(keyNumber(names.in(), get, set, k -> k.level, (k, v) -> k.level = v, names.firstKey())
+                .setRange(0f, Float.MAX_VALUE).setTips(names.inTips()));
+        row.addConfigurator(keyNumber(names.out(), get, set,
+                k -> k.multiplier, (k, v) -> k.multiplier = v, 1f).setTips(names.outTips()));
         if (cubic) {
             row.addConfigurator(keyNumber("es.effect.curve_in_tangent", get, set,
                     k -> k.inTangent, (k, v) -> k.inTangent = v, 0f).setTips("es.effect.curve_in_tangent.tips"));

@@ -42,6 +42,10 @@ import java.util.Locale;
  * @param durationMagnitude how long, when it is {@link EffectDuration#HAS_DURATION}. ⚠️ A magnitude
  *                          rather than a number, so a buff can last longer at a higher level or by
  *                          the caller's say-so
+ * @param maxDurationMagnitude the longest it may last, when it is {@link EffectDuration#HAS_DURATION} — Unreal's
+ *                          {@code MaxDurationMagnitude} ({@code GameplayEffect.h:2262-2264}): an application whose duration
+ *                          comes out longer, a stack extending it included, lasts this long. Nothing — zero or less —
+ *                          for no limit
  * @param period            seconds between executions; {@code 0} for an effect that does not tick
  * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b> — and, when a new stack
  *                          starts its period over, once on the next tick. Unreal's
@@ -83,7 +87,7 @@ import java.util.Locale;
  *                          {@code bSuppressStackingCues}; off, so a stack lands with a flash
  */
 public record EffectDef(String id, EffectDuration duration, EffectMagnitude durationMagnitude,
-                        EffectMagnitude period, boolean executeOnApplication,
+                        EffectMagnitude maxDurationMagnitude, EffectMagnitude period, boolean executeOnApplication,
                         PeriodInhibitionPolicy periodInhibitionPolicy,
                         List<EffectModifier> modifiers, List<ExecutionDef> executions,
                         List<EffectComponent> components,
@@ -114,6 +118,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         id = idOf(id);
         duration = duration == null ? EffectDuration.INSTANT : duration;
         durationMagnitude = durationMagnitude == null ? EffectMagnitude.ZERO : durationMagnitude;
+        maxDurationMagnitude = maxDurationMagnitude == null ? EffectMagnitude.ZERO : maxDurationMagnitude;
         period = period == null ? EffectMagnitude.ZERO : period;
         periodInhibitionPolicy = periodInhibitionPolicy == null
                 ? PeriodInhibitionPolicy.NEVER_RESET : periodInhibitionPolicy;
@@ -206,6 +211,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private final String id;
         private EffectDuration duration = EffectDuration.INSTANT;
         private EffectMagnitude durationMagnitude = EffectMagnitude.ZERO;
+        private EffectMagnitude maxDurationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude period = EffectMagnitude.ZERO;
         /** ⚠️ True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is ({@code GameplayEffect.cpp:187}). */
         private boolean executeOnApplication = true;
@@ -253,6 +259,16 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
 
         public Builder infinite() {
             this.duration = EffectDuration.INFINITE;
+            return this;
+        }
+
+        /** Never longer than {@code seconds} — Unreal's {@code MaxDurationMagnitude}; see the record component. */
+        public Builder maxDuration(float seconds) {
+            return maxDuration(EffectMagnitude.constant(seconds));
+        }
+
+        public Builder maxDuration(EffectMagnitude magnitude) {
+            this.maxDurationMagnitude = magnitude == null ? EffectMagnitude.ZERO : magnitude;
             return this;
         }
 
@@ -382,7 +398,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         }
 
         public EffectDef build() {
-            return new EffectDef(id, duration, durationMagnitude, period, executeOnApplication,
+            return new EffectDef(id, duration, durationMagnitude, maxDurationMagnitude, period, executeOnApplication,
                     periodInhibitionPolicy, modifiers, executions, components, stacking, stackLimit,
                     stackDuration, stackPeriod,
                     stackExpiration, overflowEffects, denyOverflowApplication, clearStackOnOverflow,

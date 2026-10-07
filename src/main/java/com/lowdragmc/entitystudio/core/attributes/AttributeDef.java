@@ -103,4 +103,13 @@ public record AttributeDef(String id, float base, float min, float max, boolean 
     public float baseAt(int level) {
         return baseCurve == null ? base : base * baseCurve.valueAt(Math.max(1, level));
     }
+
+    /**
+     * Whether its level curve says anything at {@code level} — from its first key to its last. Unreal's initter has a
+     * value only for the levels its curve table runs over ({@code AttributeSet.cpp:650-664}) and sets nothing for a
+     * level past them ({@code :691-696}). True with no curve: there is nothing to run past.
+     */
+    public boolean hasBaseAt(int level) {
+        return baseCurve == null || (level >= baseCurve.startTime() && level <= baseCurve.endTime());
+    }
 }

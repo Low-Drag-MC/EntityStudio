@@ -124,7 +124,9 @@ class EffectDocumentTest {
      */
     @Test
     void theRecordsBelowAnEffectHaveTheFieldsTheEditorKeeps() {
-        assertEquals(9, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
+        assertEquals(10, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
+        assertEquals(1, EffectComponents.ChanceToApply.class.getRecordComponents().length,
+                "ChanceToApply → EffectComponentRow");
         assertEquals(4, AttributeCapture.class.getRecordComponents().length, "AttributeCapture → MagnitudeRow, ScopedRow");
         assertEquals(5, EffectModifier.class.getRecordComponents().length, "EffectModifier → EffectDocument.Row");
         assertEquals(4, ScopedModifier.class.getRecordComponents().length, "ScopedModifier → EffectExecutionRow.ScopedRow");
@@ -432,6 +434,7 @@ class EffectDocumentTest {
         ClipCurve steps = new ClipCurve("level", Interpolation.STEP, new float[]{1f, 3f}, new float[]{2f, 4f});
         return EffectDef.builder("estest:everything")
                 .lasting(EffectMagnitude.setByCaller(AMOUNT))
+                .maxDuration(EffectMagnitude.scalable(20f, steps))
                 // false: the document's own default is Unreal's true
                 .every(EffectMagnitude.scalable(1.5f, cubic), false)
                 .periodInhibitionPolicy(com.lowdragmc.entitystudio.core.effects.PeriodInhibitionPolicy.RESET_PERIOD)
@@ -439,7 +442,10 @@ class EffectDocumentTest {
                         EffectMagnitude.scalable(-2f, linear(1f, 5f, 1f, 3f)), fire, enraged))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.MULTIPLY_ADDITIVE,
                         EffectMagnitude.fromAttribute(0.5f, new AttributeCapture(AttributeRef.of(AttributeSets.MAX_HEALTH),
-                                AttributeCapture.Side.SOURCE, AttributeCapture.Calculation.BASE_VALUE, false), 1f, 2f)))
+                                AttributeCapture.Side.SOURCE, AttributeCapture.Calculation.BASE_VALUE, false), 1f, 2f)
+                                // a name and a cubic of its own, and a key at zero, where a fresh row lands
+                                .withAttributeCurve(new ClipCurve("armour_to_reduction", Interpolation.CUBIC,
+                                        new float[]{0f, 10f, 50f}, new float[]{0f, 0f, 0f, 0f, 0.5f, 0.01f, 0f, 0.8f, 0f}))))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE,
                         EffectMagnitude.setByCallerName("legacy_amount")))
@@ -471,7 +477,7 @@ class EffectDocumentTest {
                         com.lowdragmc.entitystudio.core.effects.EffectQuery.ofEffectTags(
                                 GameplayTagQuery.parse("any(effect.ice)")))))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(effect.regen)")))
-                .component(new EffectComponents.ChanceToApply(0.5f))
+                .component(new EffectComponents.ChanceToApply(EffectMagnitude.scalable(0.25f, linear(1f, 3f, 1f, 3f))))
                 .component(new EffectComponents.AdditionalEffects(true, List.of(
                         new ConditionalEffect("estest:spark", GameplayTagContainer.parse("state.enraged"),
                                 ConditionalEffect.RemovalPolicy.REMOVE_GRANTED_EFFECT_ON_END, 2),

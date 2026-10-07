@@ -77,7 +77,8 @@ public class EffectComponentRow {
     public String ongoingQuery = "";
     /** Removal query: meeting it removes the effect for good. */
     public String removalQuery = "";
-    public float chance = 1f;
+    /** The chance it applies at all — Unreal's {@code ChanceToApplyToTarget}, a scalable float: a number and its curve. */
+    public MagnitudeRow chance = MagnitudeRow.of(EffectMagnitude.constant(1f));
     /** Whether what an Additional Effects component brings on application is made from that application. */
     public boolean copyDataFromOriginalSpec;
     /** The effects it brings on application, each picked from the library, with its condition and removal policy. */
@@ -151,7 +152,7 @@ public class EffectComponentRow {
             case EffectComponents.Immunity c -> c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
             case EffectComponents.RemoveOtherEffects c ->
                     c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
-            case EffectComponents.ChanceToApply c -> row.chance = c.chance();
+            case EffectComponents.ChanceToApply c -> row.chance = MagnitudeRow.of(c.chance());
             case EffectComponents.AdditionalEffects c -> {
                 row.copyDataFromOriginalSpec = c.onApplicationCopyDataFromOriginalSpec();
                 for (ConditionalEffect conditional : c.onApplication()) {
@@ -218,7 +219,7 @@ public class EffectComponentRow {
                     GameplayTagQuery.parse(removalQuery));
             case EffectComponents.Immunity.KIND -> new EffectComponents.Immunity(builtQueries());
             case EffectComponents.RemoveOtherEffects.KIND -> new EffectComponents.RemoveOtherEffects(builtQueries());
-            case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance);
+            case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance.toMagnitude());
             case EffectComponents.AdditionalEffects.KIND -> new EffectComponents.AdditionalEffects(
                     copyDataFromOriginalSpec,
                     onApplication.stream().map(EffectExecutionRow.ConditionalRow::toConditional)
@@ -307,12 +308,9 @@ public class EffectComponentRow {
                     rows.addConfigurator(EffectQueryRow.list("es.effect.component_queries",
                             "es.effect.component_queries.tips", () -> get.get().queries, () -> set.accept(get.get()),
                             "es_effect_query_add"));
-            case EffectComponents.ChanceToApply.KIND -> rows.addConfigurator(new NumberConfigurator("es.effect.chance",
-                    () -> get.get().chance,
-                    value -> {
-                        get.get().chance = value.floatValue();
-                        set.accept(get.get());
-                    }, 1f, true).setRange(0f, 1f).setTips("es.effect.chance.tips"));
+            case EffectComponents.ChanceToApply.KIND -> rows.addConfigurator(MagnitudeRow.scalableConfigurator(
+                    "es.effect.chance", "es.effect.chance.tips", () -> get.get().chance, () -> set.accept(get.get()),
+                    "es_effect_chance"));
             case EffectComponents.AdditionalEffects.KIND -> additionalEffects(rows, get, set);
             case EffectComponents.GrantAbilities.KIND -> rows.addConfigurator(grantList(get, set));
             case EffectComponents.UIData.KIND -> {
