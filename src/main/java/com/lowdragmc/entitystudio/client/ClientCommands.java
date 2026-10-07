@@ -519,10 +519,12 @@ public class ClientCommands {
                 var built = PerceptionExample.install("hf_man", SwordSet.HF_MAN, "Watcher", sword);
                 prefab = built.prefabRef().toString();
                 spawn = "/es spawn alive ";
-                next = "spawn it alive — don't wear it: it is an NPC, and a living body, so a hit hurts it. Walk "
-                        + "into its view (20 blocks, 60 degrees either side of where it faces) and it comes to you; get out of sight and it goes to where it last "
-                        + "saw you; make a noise behind it — break or place a block, or just walk, within 16 blocks — "
-                        + "and it goes to look; hit it and it comes for you. F3+E on it draws its view cone, its "
+                next = "spawn it alive — don't wear it: it is an NPC, and a living body, so a hit hurts it. It goes "
+                        + "for players only. Walk into its view (" + (int) PerceptionExample.SIGHT_RADIUS + " blocks, "
+                        + "60 degrees either side of where it faces) and it comes to you; get "
+                        + (int) PerceptionExample.LOSE_SIGHT_RADIUS + " blocks away or out of sight and it goes to "
+                        + "where it last saw you; make a noise behind it — break or place a block, or just walk, "
+                        + "within 16 blocks — and it goes to look; hit it and it comes for you. F3+E on it draws its view cone, its "
                         + "hearing ring and what it perceives";
             } else {
                 var built = CharacterExample.install("mc_man", ClipSet.MC_MAN, "McMan", true);

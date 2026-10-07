@@ -5,9 +5,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISense;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
+import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSenseConfig;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
@@ -34,9 +36,9 @@ import java.util.SplittableRandom;
 
 /**
  * <b>What perception costs</b> (doc 50 §6) — reported, asserted only as far as "it measured what it says": fifty
- * watchers with the example's senses ({@link PerceptionExample#perception()}: sight 20 / 25 / 60°, hearing 16, damage)
- * and a hundred pigs, at random over a field 96 blocks a side with walls across it, nothing moving. Its own batch, so
- * nothing else runs beside it.
+ * watchers with the example's senses ({@link PerceptionExample#perception()}, its sight held to 20 / 25 / 60°;
+ * hearing 16, damage) and a hundred pigs, at random over a field 96 blocks a side with walls across it, nothing moving.
+ * Its own batch, so nothing else runs beside it.
  *
  * <ol>
  *   <li>the server's whole tick with every perception switched off — the bodies alone, for scale;</li>
@@ -205,7 +207,16 @@ public final class PerceptionBenchGameTest {
         body.yHeadRotO = yaw;
         MoverPrefabs.giveBody(body, () -> {
             ESObject root = new ESObject("Watcher");
-            root.addComponent(PerceptionExample.perception());
+            // the example's senses, its sight held to the 20 / 25 it had when this was measured (doc 50 §6.8): its 200
+            // reaches every pig on the field from everywhere — another bench
+            AIPerceptionComponent senses = PerceptionExample.perception();
+            for (AISenseConfig config : senses.senseConfigs()) {
+                if (config instanceof SightSenseConfig sight) {
+                    sight.sightRadius = 20f;
+                    sight.loseSightRadius = 25f;
+                }
+            }
+            root.addComponent(senses);
             return root;
         });
         AIPerceptionComponent perception = ESEntityRuntime.find(body, AIPerceptionComponent.class);

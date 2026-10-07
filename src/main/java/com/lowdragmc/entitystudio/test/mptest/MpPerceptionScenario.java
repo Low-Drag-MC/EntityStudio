@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.core.debug.PerceptionDebugSnapshot;
+import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionReading;
@@ -98,10 +99,12 @@ public class MpPerceptionScenario implements MPScenario {
                     && system.listener(perception) != null && navigation.isSettled()
                     && navigation.section(body.getBlockX() >> 4, body.getBlockY() >> 4, body.getBlockZ() >> 4) != null;
         });
+        // ⚠️ the driver, not "nothing": it sees 200 blocks, and a cow of the superflat's in its cone is seen too — its
+        // script lets it be, but its perception has it
         s.server("behind it, the driver is not seen", sc -> {
             AIPerceptionComponent perception = serverPerception(sc);
-            sc.check("nothing seen yet: " + perception.getCurrentlyPerceivedActors(AISenses.SIGHT),
-                    perception.getCurrentlyPerceivedActors(AISenses.SIGHT).isEmpty());
+            sc.check("the driver not seen yet: " + perception.getCurrentlyPerceivedActors(AISenses.SIGHT),
+                    !perception.getCurrentlyPerceivedActors(AISenses.SIGHT).contains(sc.player(EsMpStage.DRIVER)));
         });
 
         s.client(EsMpStage.WATCHER, "the watching player's copy, and the debugger's reading of the server's", b -> b
@@ -114,16 +117,20 @@ public class MpPerceptionScenario implements MPScenario {
                     PerceptionDebugSnapshot reading = reading(ctx);
                     return reading != null && reading.senses().size() == 4;
                 })
-                .check("sight 20 / 25 / 60°, hearing 16, damage, team; listening; the level's senses", ctx -> {
+                .check("sight 200 / 256 / 60°, hearing 16, damage, team; listening; the level's senses; the driver "
+                        + "not known", ctx -> {
                     PerceptionDebugSnapshot reading = reading(ctx);
                     PerceptionDebugSnapshot.Sense sight = reading.senses().get(0);
+                    Player driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
                     ctx.log("the reading: " + reading);
-                    return sight.id().equals(AISenses.SIGHT) && sight.radius() == 20f && sight.loseRadius() == 25f
+                    return sight.id().equals(AISenses.SIGHT) && sight.radius() == PerceptionExample.SIGHT_RADIUS
+                            && sight.loseRadius() == PerceptionExample.LOSE_SIGHT_RADIUS
                             && sight.halfAngle() == 60f && reading.senses().get(1).radius() == 16f
                             && reading.senses().get(2).id().equals(AISenses.DAMAGE)
                             && reading.senses().get(3).id().equals(AISenses.TEAM) && reading.levelListeners() >= 1
                             && reading.levelSenses().stream().anyMatch(line -> line.startsWith(AISenses.SIGHT))
-                            && reading.known().isEmpty();
+                            && driver != null && reading.known().stream()
+                            .noneMatch(known -> known.entityId() == driver.getId());
                 }));
 
         s.server("the driver in front of it", sc -> EsMpStage.place(sc.player(EsMpStage.DRIVER),

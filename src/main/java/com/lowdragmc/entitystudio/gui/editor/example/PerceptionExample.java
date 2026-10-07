@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityCastNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -41,22 +42,26 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 /**
  * <b>A watcher</b> (doc 50 §6): an hf_man NPC with an AI perception — sight, hearing, damage and its team's news — whose
- * script answers what it perceives the way a guard in a stealth game does, and calls its team to what it sees.
+ * script answers what it perceives of a player the way a guard in a stealth game does, and calls its team to what it
+ * sees.
  *
  * <pre>
  * Script   On Target Perception Updated(actor, stimulus)
- *            ─► Break AI Stimulus ─► Branch(sense is hearing, or it is lost)
- *                 true  ─► Move To Location(stimulus location)   heard a noise / lost sight of someone: go and look there
- *                 false ─► Move To Actor(actor)                  saw someone / was hit / was told: go to them
- *                            ─► Branch(sense is sight) ─► Report Team Event(self, actor, where, 20)   tell the team
+ *            ─► Branch(Entity As Player(actor).ok)                   players only: anything else perceived is let be
+ *                 true ─► Break AI Stimulus ─► Branch(sense is hearing, or it is lost)
+ *                   true  ─► Move To Location(stimulus location)   heard a noise / lost sight of someone: go and look there
+ *                   false ─► Move To Actor(actor)                  saw someone / was hit / was told: go to them
+ *                              ─► Branch(sense is sight) ─► Report Team Event(self, actor, where, 20)   tell the team
  * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller on team 1, path
  *          following, a nav mover, the perception and the script
  * </pre>
  *
  * <p>Its sight detects neutral bodies — a player is on no team, and so neutral to everybody (doc 50 §6.3): with
- * Unreal's default of enemies only it would see nobody. Sight 20 blocks, kept to 25, 60° either side; hearing 16, a
- * vanilla step's whole carry; a hit felt from anyone; its team's news. Two watchers are friends — neither goes to the
- * other — and one that sees somebody brings the others within 20 blocks.
+ * Unreal's default of enemies only it would see nobody. Pigs and skeletons are neutral too, and perceived; the script
+ * is what lets them be — Unreal's way when a Blueprint cannot say who is an enemy (doc 50 §6.13 #4). Sight
+ * {@link #SIGHT_RADIUS} blocks, kept to {@link #LOSE_SIGHT_RADIUS}, 60° either side; hearing 16, a vanilla step's whole
+ * carry; a hit felt from anyone; its team's news. Two watchers are friends — neither goes to the other — and one that
+ * sees somebody brings the others within 20 blocks.
  */
 public final class PerceptionExample {
 
@@ -64,6 +69,10 @@ public final class PerceptionExample {
     public static final int TEAM = 1;
     /** How far round a watcher tells its team what it saw, blocks. */
     public static final float TEAM_RANGE = 20f;
+    /** How far it sees a player it has not seen yet, blocks — the user's 200 (2026-10-08). */
+    public static final float SIGHT_RADIUS = 200f;
+    /** How far a player it has seen stays seen, blocks — as far as a sight goes, 256. */
+    public static final float LOSE_SIGHT_RADIUS = 256f;
 
     private PerceptionExample() {
     }
@@ -114,12 +123,12 @@ public final class PerceptionExample {
         root.addComponent(script);
     }
 
-    /** Sight 20 / 25 / 60°, hearing 16, damage, team — neutral bodies detected, so it perceives players. */
+    /** Sight 200 / 256 / 60°, hearing 16, damage, team — neutral bodies detected, so it perceives players. */
     public static AIPerceptionComponent perception() {
         AIPerceptionComponent perception = new AIPerceptionComponent();
         SightSenseConfig sight = new SightSenseConfig();
-        sight.sightRadius = 20f;
-        sight.loseSightRadius = 25f;
+        sight.sightRadius = SIGHT_RADIUS;
+        sight.loseSightRadius = LOSE_SIGHT_RADIUS;
         sight.peripheralVisionAngleDegrees = 60f;
         sight.detectNeutrals = true;
         perception.configureSense(sight);
@@ -133,15 +142,21 @@ public final class PerceptionExample {
     }
 
     /**
-     * <b>The script</b>: on a body's perception changing, go to where the stimulus was when it is a noise or a body
-     * lost from sight; otherwise — seen, felt hitting it, or told of by the team — go to the body, and when it was seen,
-     * tell the team within {@link #TEAM_RANGE} where.
+     * <b>The script</b>: on a player's perception changing — anything else perceived is let be — go to where the
+     * stimulus was when it is a noise or a player lost from sight; otherwise — seen, felt hitting it, or told of by the
+     * team — go to the player, and when it was seen, tell the team within {@link #TEAM_RANGE} where.
      */
     public static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel updated = GraphAuthoring.addEvent(model, AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED,
                 new Vector2f(0, 0));
+        // players only: a pig or a skeleton is as neutral as a player, and perceived as one is
+        NodeModel asPlayer = addNode(model, EntityCastNodes.AsPlayer.class, new Vector2f(300, -200));
+        wire(model, updated, "actor", asPlayer, "entity");
+        NodeModel ifPlayer = addNode(model, BranchNode.class, new Vector2f(600, -200));
+        wire(model, updated, "next", ifPlayer, "in");
+        wire(model, asPlayer, "ok", ifPlayer, "cond");
         NodeModel stimulus = GraphAuthoring.addBreak(model, AIStimulus.class, new Vector2f(300, 160));
         wire(model, updated, "stimulus", stimulus, MemberNodes.STRUCT);
 
@@ -155,7 +170,7 @@ public final class PerceptionExample {
         wire(model, lost, "out", goLook, "in2");
 
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(1080, 0));
-        wire(model, updated, "next", branch, "in");
+        wire(model, ifPlayer, "trueExec", branch, "in");
         wire(model, goLook, "out", branch, "cond");
 
         NodeModel toPlace = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation",
