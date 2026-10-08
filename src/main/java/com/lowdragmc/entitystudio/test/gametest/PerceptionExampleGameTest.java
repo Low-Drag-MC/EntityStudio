@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -35,8 +36,9 @@ import java.util.List;
  * <b>The watcher's script</b> ({@link PerceptionExample}, doc 50 §6) on a body with no model: a pig in plain sight in
  * front of it, and a noise the pig makes, are let be — it goes for players only; a noise from a player fourteen blocks
  * off to its side has it go and look; turned that way, it sees the player and goes to them — and tells its team, so a
- * second watcher that neither heard nor saw the player comes too; a second player, out of sight behind it, hitting it
- * from fifteen blocks off has it go to that one.
+ * second watcher that neither heard nor saw the player comes too. The player walking on in sight, it goes after them
+ * again; a step of theirs heard off to the side does not take it there. A second player, out of sight behind it,
+ * hitting it from fifteen blocks off has it go to that one.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PerceptionExampleGameTest {
@@ -75,6 +77,8 @@ public final class PerceptionExampleGameTest {
         // east of the watcher: square to its side, out of its cone
         ServerPlayer seen = mockPlayer(helper, 18.5, 16.5);
         ServerPlayer[] hitter = new ServerPlayer[1];
+        PathFollowingComponent following = ESEntityRuntime.find(watcher, PathFollowingComponent.class);
+        long[] chase = new long[1];
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     PerceptionSystem system = PerceptionSystem.existing(watcher.level());
@@ -102,6 +106,27 @@ public final class PerceptionExampleGameTest {
                         "gone to the player: " + watcher.distanceTo(seen)))
                 .thenWaitUntil(() -> helper.assertTrue(mate.distanceTo(seen) < NEAR,
                         "and the mate, told by its team, after them: " + mate.distanceTo(seen)))
+                // walked on ten blocks, still in sight — sight tells nothing new, its move is over: gone after again
+                .thenExecute(() -> seen.moveTo(helper.absoluteVec(new Vec3(28.5, DECK + 1, 16.5))))
+                .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < 7.0,
+                        "gone after the player again as they walked on: " + watcher.distanceTo(seen)))
+                // on its way after them, a step of theirs heard eight blocks off to the side: it is after them already,
+                // not after where the step was — the move under way is the same one, still to them. ⚠️ Asked of the
+                // move, not of where it goes: turned to the step, it loses sight of them and goes back to them all the
+                // same; and on its way, not stood beside them, where it goes after them again every half second
+                .thenExecute(() -> {
+                    chase[0] = following.currentRequestId();
+                    PerceptionLibrary.reportNoiseEvent(helper.getLevel(), helper.absoluteVec(
+                            new Vec3(28.5, DECK + 1, 8.5)), 1f, seen, 0f, "step");
+                })
+                // heard the next tick
+                .thenIdle(3)
+                .thenExecute(() -> helper.assertTrue(following.currentRequestId() == chase[0]
+                        && following.goalActor() == seen, "a step of the player it is after is no place to go and "
+                        + "look: the move was " + chase[0] + ", now " + following.currentRequestId() + " to "
+                        + following.goalActor()))
+                .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < NEAR,
+                        "and got to them: " + watcher.distanceTo(seen)))
                 // the first player gone, or the two would go on telling each other where they are each time one sees
                 // them again; the mate gone, as it sees two hundred blocks and would see the second player come
                 .thenExecute(() -> {

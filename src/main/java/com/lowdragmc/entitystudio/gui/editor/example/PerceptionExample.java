@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
@@ -19,11 +20,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BreakNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.list.ListContainsNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityCastNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
@@ -48,10 +55,12 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  * <pre>
  * Script   On Target Perception Updated(actor, stimulus)
  *            ─► Branch(Entity As Player(actor).ok)                   players only: anything else perceived is let be
- *                 true ─► Break AI Stimulus ─► Branch(sense is hearing, or it is lost)
- *                   true  ─► Move To Location(stimulus location)   heard a noise / lost sight of someone: go and look there
- *                   false ─► Move To Actor(actor)                  saw someone / was hit / was told: go to them
- *                              ─► Branch(sense is sight) ─► Report Team Event(self, actor, where, 20)   tell the team
+ *                 true ─► Branch(heard, and in sight)              a step of the player it is going to already: let be
+ *                   false ─► Break AI Stimulus ─► Branch(sense is hearing, or it is lost)
+ *                     true  ─► Move To Location(stimulus location)   heard a noise / lost sight of someone: look there
+ *                     false ─► Move To Actor(actor)                  saw someone / was hit / was told: go to them
+ *                                ─► Branch(sense is sight) ─► Report Team Event(self, actor, where, 20)   tell the team
+ *          On Move Completed ─► (not taken over) ─► Delay 0.5 ─► Move To Actor(a player in sight)   keep after them
  * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller on team 1, path
  *          following, a nav mover, the perception and the script
  * </pre>
@@ -144,7 +153,8 @@ public final class PerceptionExample {
     /**
      * <b>The script</b>: on a player's perception changing — anything else perceived is let be — go to where the
      * stimulus was when it is a noise or a player lost from sight; otherwise — seen, felt hitting it, or told of by the
-     * team — go to the player, and when it was seen, tell the team within {@link #TEAM_RANGE} where.
+     * team — go to the player, and when it was seen, tell the team within {@link #TEAM_RANGE} where. A step heard of a
+     * player in sight is let be; and a move over, a player still in sight is gone after again ({@link #keepChasing}).
      */
     public static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -169,8 +179,23 @@ public final class PerceptionExample {
         wire(model, heard, "out", goLook, "in1");
         wire(model, lost, "out", goLook, "in2");
 
+        // a player it sees and hears too — their footsteps, within 16 blocks — is one it is going to already: not one to
+        // go and look for where the step was, every step
+        NodeModel seenNow = GraphAuthoring.addFunction(model, AIPerceptionComponent.class,
+                "getCurrentlyPerceivedActors", new Vector2f(600, -420));
+        setInputConstant(seenNow, "sense", AISenses.SIGHT);
+        NodeModel inSight = addNode(model, ListContainsNode.class, new Vector2f(840, -420));
+        wire(model, seenNow, MemberNodes.RESULT, inSight, "list");
+        wire(model, updated, "actor", inSight, "value");
+        NodeModel heardInSight = addNode(model, AndNode.class, new Vector2f(840, -200));
+        wire(model, heard, "out", heardInSight, "in1");
+        wire(model, inSight, "out", heardInSight, "in2");
+        NodeModel ifNews = addNode(model, BranchNode.class, new Vector2f(1080, -200));
+        wire(model, ifPlayer, "trueExec", ifNews, "in");
+        wire(model, heardInSight, "out", ifNews, "cond");
+
         NodeModel branch = addNode(model, BranchNode.class, new Vector2f(1080, 0));
-        wire(model, ifPlayer, "trueExec", branch, "in");
+        wire(model, ifNews, "falseExec", branch, "in");
         wire(model, goLook, "out", branch, "cond");
 
         NodeModel toPlace = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation",
@@ -199,6 +224,54 @@ public final class PerceptionExample {
         wire(model, updated, "actor", tell, "enemy");
         wire(model, stimulus, "stimulusLocation", tell, "lastKnownLocation");
         setInputConstant(tell, "eventRange", TEAM_RANGE);
+        keepChasing(model);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A move over, a player still in sight is gone after again</b> — sight tells of a player only when it starts or
+     * stops seeing them (Unreal's: on change), so a move that ended on the way, or at a player who walked on, would
+     * otherwise leave it standing and looking. Half a second on, so a player stood beside it is asked after twice a
+     * second, not every tick; a move taken over by another — a noise, a hit — is that one's to finish.
+     *
+     * <pre>
+     * On Move Completed(result) ─► Branch(result is "ABORTED") ─false─► Delay(0.5)
+     *   ─► For Each(Get Currently Perceived Actors(sight)) ─► Branch(Entity As Player(item).ok)
+     *        ─► Move To Actor(item) ─► Break
+     * </pre>
+     */
+    private static void keepChasing(CustomGraphModelImpl model) {
+        NodeModel completed = GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED,
+                new Vector2f(0, 900));
+        // ⚠️ by name: a pin the result is wired to takes no enum constant of its own. And not skipped, a move taken
+        // over would be gone after again, which takes over the move under way, which… — a new chase every half second
+        NodeModel resultName = addNode(model, ToStringNode.class, new Vector2f(300, 1100));
+        wire(model, completed, "result", resultName, "in");
+        NodeModel takenOver = addNode(model, MatchesNode.class, new Vector2f(300, 1250));
+        wire(model, resultName, "out", takenOver, "in");
+        setInputConstant(takenOver, "pattern", PathFollowingResult.Code.ABORTED.name());
+        NodeModel ifOver = addNode(model, BranchNode.class, new Vector2f(300, 900));
+        wire(model, completed, "next", ifOver, "in");
+        wire(model, takenOver, "out", ifOver, "cond");
+        NodeModel wait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(600, 900));
+        setInputConstant(wait, "duration", 0.5f);
+        wire(model, ifOver, "falseExec", wait, "trigger");
+        NodeModel seen = GraphAuthoring.addFunction(model, AIPerceptionComponent.class, "getCurrentlyPerceivedActors",
+                new Vector2f(600, 1100));
+        setInputConstant(seen, "sense", AISenses.SIGHT);
+        NodeModel each = addNode(model, ForEachNode.class, new Vector2f(900, 900));
+        wire(model, wait, "completed", each, "in");
+        wire(model, seen, MemberNodes.RESULT, each, "list");
+        NodeModel asPlayer = addNode(model, EntityCastNodes.AsPlayer.class, new Vector2f(900, 1100));
+        wire(model, each, "item", asPlayer, "entity");
+        NodeModel ifPlayer = addNode(model, BranchNode.class, new Vector2f(1200, 900));
+        wire(model, each, "body", ifPlayer, "in");
+        wire(model, asPlayer, "ok", ifPlayer, "cond");
+        NodeModel chase = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToActor",
+                new Vector2f(1500, 900));
+        wire(model, ifPlayer, "trueExec", chase, "trigger");
+        wire(model, each, "item", chase, "goal");
+        NodeModel done = addNode(model, BreakNode.class, new Vector2f(1800, 900));
+        wire(model, chase, "next", done, "in");
     }
 }
