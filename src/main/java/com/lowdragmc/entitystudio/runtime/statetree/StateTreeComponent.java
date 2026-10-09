@@ -160,11 +160,15 @@ public class StateTreeComponent extends ESComponent {
         }
     }
 
-    /** Unreal's {@code EndPlay}: stopped; switched back on, it begins again. */
+    /**
+     * Unreal's {@code EndPlay}: stopped; switched back on, it begins again — as a new component would, not paused (Unreal's
+     * component is not switched back on: an ended one is gone).
+     */
     @Override
     public void onDisable() {
         stopLogic("Disabled");
         begun = false;
+        paused = false;
     }
 
     @Override
@@ -387,8 +391,9 @@ public class StateTreeComponent extends ESComponent {
             }
             instanceData = new StateTreeInstanceData();
             runningTree = tree;
-            lastExternalData = null;
         }
+        // what an earlier run was handed is not this one's: a start finds everything again
+        lastExternalData = null;
         StateTreeExecutionContext context = newContext(tree);
         currentContext = context;
         try {

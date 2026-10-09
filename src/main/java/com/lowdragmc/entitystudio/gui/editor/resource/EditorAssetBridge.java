@@ -200,6 +200,7 @@ public final class EditorAssetBridge {
                 (ref, document) -> document.toDef(ref), ref -> Icons.FILE);
         AssetPickers.register(ESAssetKinds.CALCULATION, CalculationResource.INSTANCE, ref -> Icons.NODE);
         AssetPickers.register(ESAssetKinds.SENSE, SenseResource.INSTANCE, ref -> Icons.NODE);
+        AssetPickers.register(ESAssetKinds.STATE_TREE, StateTreeResource.INSTANCE, ref -> Icons.WIDGET_GROUP);
         // the sense assets are senses to name too — in a pin, a field — beside the declared ones
         com.lowdragmc.entitystudio.runtime.ai.perception.AISenses.addSenseSource(() ->
                 AssetLookup.listRefs(SenseResource.INSTANCE).stream().map(java.util.Map.Entry::getKey).toList());

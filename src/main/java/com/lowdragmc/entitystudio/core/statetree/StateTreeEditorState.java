@@ -50,6 +50,16 @@ public final class StateTreeEditorState {
     public final List<StateTreeEditorState> children = new ArrayList<>();
     public UUID id = UUID.randomUUID();
     public boolean enabled = true;
+    /**
+     * The theme colour it is drawn in — Unreal's {@code ColorRef}: the id of one of {@link StateTreeEditorData#colors}, the
+     * default colour's when that one is gone.
+     */
+    public UUID colorRef = StateTreeEditorColor.DEFAULT_ID;
+    /**
+     * Whether the editor shows its children — Unreal's {@code bExpanded}: kept with the tree, but no edit (Unreal leaves it
+     * out of the asset's hash, {@code StateTreeState.h:502-503}).
+     */
+    public boolean expanded = true;
     @Nullable
     StateTreeEditorState parent;
 

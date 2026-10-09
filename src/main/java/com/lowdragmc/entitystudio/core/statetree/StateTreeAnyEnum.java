@@ -17,6 +17,12 @@ public final class StateTreeAnyEnum {
     /** The constant, or nothing — Unreal's no enum. */
     @Nullable
     public Enum<?> value;
+    /**
+     * What a file said that this build cannot read — an enum, or a constant of one, it does not have: nothing here, and
+     * written back as it was, so a save in a build without the mod that has it does not lose the value.
+     */
+    @Nullable
+    private String unresolved;
 
     public StateTreeAnyEnum() {
     }
@@ -27,10 +33,16 @@ public final class StateTreeAnyEnum {
         return any;
     }
 
+    /** Sets the constant — nothing for none — and forgets what a file said that could not be read. */
+    public void set(@Nullable Enum<?> value) {
+        this.value = value;
+        this.unresolved = null;
+    }
+
     /** Unreal's {@code Initialize}: the enum's first constant, or nothing for no enum. */
     public void initialize(@Nullable Class<? extends Enum<?>> type) {
         Enum<?>[] constants = type == null ? null : type.getEnumConstants();
-        value = constants == null || constants.length == 0 ? null : constants[0];
+        set(constants == null || constants.length == 0 ? null : constants[0]);
     }
 
     /** The enum this is a value of, or null. */
@@ -39,12 +51,15 @@ public final class StateTreeAnyEnum {
         return value == null ? null : value.getDeclaringClass();
     }
 
-    /** As saved: {@code the.enum.Class#CONSTANT}, or empty for nothing. */
+    /** As saved: {@code the.enum.Class#CONSTANT}, or empty for nothing — or what was read and could not be. */
     public String write() {
-        return value == null ? "" : value.getDeclaringClass().getName() + "#" + value.name();
+        if (value != null) {
+            return value.getDeclaringClass().getName() + "#" + value.name();
+        }
+        return unresolved == null ? "" : unresolved;
     }
 
-    /** {@link #write} back; nothing for an enum or a constant this build does not have. */
+    /** {@link #write} back; nothing for an enum or a constant this build does not have — kept to be written back. */
     public static StateTreeAnyEnum parse(@Nullable String text) {
         StateTreeAnyEnum any = new StateTreeAnyEnum();
         int hash = text == null ? -1 : text.indexOf('#');
@@ -61,6 +76,9 @@ public final class StateTreeAnyEnum {
             } catch (ClassNotFoundException | LinkageError ignored) {
                 // an enum this build does not have: nothing
             }
+        }
+        if (any.value == null && text != null && !text.isEmpty()) {
+            any.unresolved = text;
         }
         return any;
     }

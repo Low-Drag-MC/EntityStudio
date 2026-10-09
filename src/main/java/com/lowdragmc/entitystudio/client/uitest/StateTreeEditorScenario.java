@@ -1,0 +1,522 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * <b>The State Tree editor, step one</b> (doc 52 §3.6, S1c-1): a new tree opens in its three panes; "+ Add State" adds a
+ * state and opens its name for typing; the context menu adds a child; a transition added in Details goes to the top state
+ * and then where the picker says; states copied and pasted get new ids and keep their transition among themselves; Delete,
+ * undo and redo; a state switched off; a compile that fails lists the state and a click on it selects it; Save writes the
+ * tree. Then what only the editor does: a top state added beside Root is shown, Ctrl+Shift+V pastes under the selection,
+ * Duplicate goes after the first top-most selected state, Cut and paste back; a row closed stays closed through an undo
+ * and the selection stays; Details' Type takes a group's tasks away; the transition menu; F7, Ctrl+S and Save on Compile.
+ */
+@LDLRegisterClient(name = "es_state_tree_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class StateTreeEditorScenario implements UIScenario {
+
+    private static final String NAME = "ScenarioStateTree";
+    private static final String PATH = "es.state_tree.scenario_path";
+    private static final String SECOND = "es.state_tree.second";
+    private static final String REST = "es.state_tree.rest";
+    private static final String VERSION = "es.state_tree.version";
+    private static final String SAVE_ON_COMPILE = "es.state_tree.save_on_compile";
+    /** The editor preference the toolbar's Save on Compile writes. */
+    private static final String SAVE_ON_COMPILE_KEY = "state_tree.save_on_compile";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "state_tree").guiScale(2).scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+
+        s.settleMs(300).step("make a new tree and open it", ctx ->
+                ctx.put(PATH, EsUiTest.addAndOpen(ctx, StateTreeResource.INSTANCE, NAME, StateTreeDocument.newPayload())));
+
+        s.group("a new tree opens in its three panes", g -> g.settleMs(600)
+                .check("an editor tab opened", ctx -> view(ctx) != null)
+                .check("named after the asset", ctx -> {
+                    String tab = EsUiTest.tabText(ctx, view(ctx));
+                    ctx.log("tab: '" + tab + "'");
+                    return tab.equals(NAME);
+                })
+                .check("holding one top state, Root", ctx -> data(ctx).subTrees.size() == 1
+                        && data(ctx).subTrees.getFirst().name.equals("Root"))
+                .check("its Root row on screen", ctx -> ctx.exists("#es_st_row_" + root(ctx).id))
+                .check("compiled as it opened: good", ctx ->
+                        document(ctx).compileStatus() == StateTreeDocument.CompileStatus.GOOD)
+                .screenshot("st_01_new_tree"));
+
+        // ---- adding and naming states ----
+        s.group("+ Add State with nothing selected adds under Root and opens its name", g -> {
+            g.click("#es_st_add_state").settleMs(400)
+                    .check("a nameless state under Root, selected", ctx -> {
+                        StateTreeEditorState added = selected(ctx);
+                        return added != null && added.parent() == root(ctx) && added.name.isEmpty();
+                    })
+                    .check("its name open for typing", ctx -> ctx.exists("#es_st_rename"));
+            g.type("Chase").key(GLFW.GLFW_KEY_ENTER).settleMs(300)
+                    .check("named Chase", ctx -> selected(ctx) != null && "Chase".equals(selected(ctx).name));
+        });
+        s.group("+ Add State with Chase selected adds a sibling after it", g -> {
+            g.click("#es_st_add_state").settleMs(400);
+            g.type("Idle").key(GLFW.GLFW_KEY_ENTER).settleMs(300)
+                    .check("Root's children are Chase, Idle", ctx -> names(root(ctx).children).equals(List.of("Chase", "Idle")));
+        });
+        s.group("the context menu adds a child", g -> {
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            EsUiTest.rightClickPoint(g, "open the menu on Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.settleMs(300);
+            EsUiTest.hoverMenuBranch(g, "Add State", "Add State");
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Add Child State", "Add Child State");
+            g.settleMs(400);
+            g.type("Inner").key(GLFW.GLFW_KEY_ENTER).settleMs(300)
+                    .check("Chase has a child Inner", ctx -> names(state(ctx, "Chase").children).equals(List.of("Inner")))
+                    .screenshot("st_02_states");
+        });
+
+        // ---- a transition ----
+        s.group("a transition added in Details goes where the picker says", g -> {
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.settleMs(400).click("#es_st_add_transition").settleMs(500)
+                    .check("one transition, on completion back to Root", ctx -> {
+                        List<StateTreeEditorTransition> t = state(ctx, "Chase").transitions;
+                        return t.size() == 1 && t.getFirst().trigger == TransitionTrigger.ON_STATE_COMPLETED
+                                && t.getFirst().state.linkType == TransitionType.GOTO_STATE
+                                && root(ctx).id.equals(t.getFirst().state.id);
+                    });
+            EsUiTest.clickPoint(g, "open the target picker", EsUiTest.at("#es_st_link_transition_to"));
+            g.settleMs(400);
+            EsUiTest.doubleClick(g, "pick Idle", ctx -> center(ctx, "#es_st_pick_state_" + state(ctx, "Idle").id));
+            g.settleMs(400)
+                    .check("it goes to Idle now", ctx -> state(ctx, "Idle").id
+                            .equals(state(ctx, "Chase").transitions.getFirst().state.id))
+                    .screenshot("st_03_transition");
+            EsUiTest.clickPoint(g, "select Inner", ctx -> center(ctx, state(ctx, "Inner")));
+            g.settleMs(400).click("#es_st_add_transition").settleMs(500)
+                    .check("one two levels down goes to the top state, not its parent", ctx -> {
+                        List<StateTreeEditorTransition> t = state(ctx, "Inner").transitions;
+                        return t.size() == 1 && root(ctx).id.equals(t.getFirst().state.id);
+                    });
+            g.step("send Inner's transition to Chase", ctx -> {
+                StateTreeEditorTransition transition = state(ctx, "Inner").transitions.getFirst();
+                StateTreeEditorState chase = state(ctx, "Chase");
+                view(ctx).edit("es.state_tree.editor.undo.set_transition_to", () -> {
+                    transition.state.id = chase.id;
+                    transition.state.name = chase.name;
+                });
+            });
+        });
+
+        // ---- copy, paste, delete, undo ----
+        s.group("a copied state pastes with new ids and its transition among the copies", g -> {
+            EsUiTest.clickPoint(g, "select Idle", ctx -> center(ctx, state(ctx, "Idle")));
+            g.key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL).settleMs(200);
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL).settleMs(200)
+                    .key(GLFW.GLFW_KEY_V, GLFW.GLFW_MOD_CONTROL).settleMs(500)
+                    .check("a second Chase after the first", ctx -> names(root(ctx).children)
+                            .equals(List.of("Chase", "Chase", "Idle")))
+                    .check("with its own id, its child copied", ctx -> {
+                        StateTreeEditorState first = root(ctx).children.get(0);
+                        StateTreeEditorState copy = root(ctx).children.get(1);
+                        return !first.id.equals(copy.id) && names(copy.children).equals(List.of("Inner"))
+                                && !copy.children.getFirst().id.equals(first.children.getFirst().id);
+                    })
+                    .check("its transition still to Idle — outside the copy, left as it was", ctx -> {
+                        StateTreeEditorState copy = root(ctx).children.get(1);
+                        return copy.transitions.size() == 1
+                                && state(ctx, "Idle").id.equals(copy.transitions.getFirst().state.id);
+                    })
+                    .check("its Inner's transition to the copy of Chase — a link among the copies follows them", ctx -> {
+                        StateTreeEditorState copy = root(ctx).children.get(1);
+                        return copy.id.equals(copy.children.getFirst().transitions.getFirst().state.id);
+                    })
+                    .check("the original's still to the original", ctx -> {
+                        StateTreeEditorState first = root(ctx).children.get(0);
+                        return first.id.equals(first.children.getFirst().transitions.getFirst().state.id);
+                    })
+                    .check("the copy selected", ctx -> selected(ctx) == root(ctx).children.get(1));
+            g.key(GLFW.GLFW_KEY_DELETE).settleMs(400)
+                    .check("Delete takes it away", ctx -> names(root(ctx).children).equals(List.of("Chase", "Idle")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("undo puts it back", ctx -> names(root(ctx).children).equals(List.of("Chase", "Chase", "Idle")));
+            g.key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("redo takes it away again", ctx -> names(root(ctx).children).equals(List.of("Chase", "Idle")));
+        });
+
+        // ---- switching off, renaming with F2 ----
+        s.group("a state switched off from the menu, renamed with F2", g -> {
+            EsUiTest.rightClickPoint(g, "open the menu on Idle", ctx -> center(ctx, state(ctx, "Idle")));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "State Enabled", "State Enabled");
+            g.settleMs(300).check("Idle switched off", ctx -> !state(ctx, "Idle").enabled);
+            g.key(GLFW.GLFW_KEY_F2).settleMs(300).check("F2 opens its name", ctx -> ctx.exists("#es_st_rename"));
+            g.repeat(6, b -> b.key(GLFW.GLFW_KEY_BACKSPACE));
+            g.type("Rest").key(GLFW.GLFW_KEY_ENTER).settleMs(300)
+                    .check("renamed Rest", ctx -> names(root(ctx).children).equals(List.of("Chase", "Rest")))
+                    .check("and the transition's name caught up", ctx ->
+                            "Rest".equals(state(ctx, "Chase").transitions.getFirst().state.name));
+        });
+
+        // ---- a failing compile ----
+        s.group("a compile that fails lists the state, and a click selects it", g -> {
+            g.step("send Chase's transition to a state that is not there", ctx -> {
+                StateTreeEditorTransition transition = state(ctx, "Chase").transitions.getFirst();
+                view(ctx).edit("es.state_tree.editor.undo.set_transition_to", () -> {
+                    transition.state.id = UUID.randomUUID();
+                    transition.state.name = "Gone";
+                });
+            });
+            g.step("select Rest, away from Chase", ctx -> document(ctx).select(List.of(state(ctx, "Rest").id)));
+            g.click("#es_state_tree_compile").settleMs(500)
+                    .check("the compile failed", ctx ->
+                            document(ctx).compileStatus() == StateTreeDocument.CompileStatus.ERROR)
+                    .check("an error about Chase listed", ctx -> {
+                        var named = EsUiTest.descendantsWithIdPrefix(view(ctx), "es_st_result_state_");
+                        ctx.log("messages naming a state: " + named.size() + " — " + document(ctx).messages());
+                        return !named.isEmpty() && EsUiTest.textOf(named.getFirst()).contains("Chase");
+                    });
+            EsUiTest.clickPoint(g, "click the state in the message", ctx -> {
+                var element = EsUiTest.descendantsWithIdPrefix(view(ctx), "es_st_result_state_").getFirst();
+                return new float[]{element.getPositionX() + element.getSizeWidth() / 2f,
+                        element.getPositionY() + element.getSizeHeight() / 2f};
+            });
+            g.settleMs(300).check("Chase selected", ctx -> selected(ctx) == state(ctx, "Chase"))
+                    .screenshot("st_04_compile_error");
+        });
+
+        // ---- saving ----
+        s.group("Save writes the tree", g -> {
+            g.step("point the transition back at Rest", ctx -> {
+                StateTreeEditorTransition transition = state(ctx, "Chase").transitions.getFirst();
+                StateTreeEditorState rest = state(ctx, "Rest");
+                view(ctx).edit("es.state_tree.editor.undo.set_transition_to", () -> {
+                    transition.state.id = rest.id;
+                    transition.state.name = rest.name;
+                });
+            });
+            g.click("#es_state_tree_save").settleMs(400)
+                    .check("clean after saving", ctx -> !view(ctx).isDirty())
+                    .check("the file holds the tree", ctx -> {
+                        var provider = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
+                        CompoundTag saved = provider.getResource(ctx.<IResourcePath>get(PATH));
+                        StateTreeEditorData read = StateTreeCodec.read(saved);
+                        StateTreeEditorState root = read.subTrees.getFirst();
+                        ctx.log("saved: " + names(root.children));
+                        return names(root.children).equals(List.of("Chase", "Rest"))
+                                && root.children.getFirst().transitions.getFirst().state.id
+                                .equals(root.children.get(1).id)
+                                && !root.children.get(1).enabled;
+                    });
+        });
+
+        // ---- top states, Paste As Children, Duplicate's place, Cut ----
+        s.group("a state added beside Root is a top state of its own, shown", g -> {
+            EsUiTest.rightClickPoint(g, "open the menu on Root", ctx -> center(ctx, root(ctx)));
+            g.settleMs(300);
+            EsUiTest.hoverMenuBranch(g, "Add State", "Add State");
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Add Sibling State", "Add Sibling State");
+            g.settleMs(400)
+                    .check("a nameless top state after Root, its row on screen", ctx -> {
+                        List<StateTreeEditorState> tops = data(ctx).subTrees;
+                        return tops.size() == 2 && tops.get(1).name.isEmpty()
+                                && ctx.exists("#es_st_row_" + tops.get(1).id);
+                    })
+                    .check("its name open for typing", ctx -> ctx.exists("#es_st_rename"));
+            g.type("Second").key(GLFW.GLFW_KEY_ENTER).settleMs(300)
+                    .check("named Second", ctx -> "Second".equals(data(ctx).subTrees.get(1).name));
+            g.step("remember Second", ctx -> ctx.put(SECOND, data(ctx).subTrees.get(1).id));
+            g.key(GLFW.GLFW_KEY_DELETE).settleMs(400)
+                    .check("deleted, its row goes too", ctx -> data(ctx).subTrees.size() == 1
+                            && !ctx.exists("#es_st_row_" + ctx.<UUID>get(SECOND)));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("undone, it and its row come back", ctx -> data(ctx).subTrees.size() == 2
+                            && ctx.exists("#es_st_row_" + ctx.<UUID>get(SECOND)));
+            g.key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("redone, gone again", ctx -> data(ctx).subTrees.size() == 1);
+        });
+        s.group("Ctrl+Shift+V pastes the copy under the selected state", g -> {
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL).settleMs(200);
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.key(GLFW.GLFW_KEY_V, GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT).settleMs(500)
+                    .check("a copy of Rest is Chase's last child, on screen", ctx -> {
+                        List<StateTreeEditorState> children = state(ctx, "Chase").children;
+                        return names(children).equals(List.of("Inner", "Rest"))
+                                && ctx.exists("#es_st_row_" + children.get(1).id);
+                    });
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("undone", ctx -> names(state(ctx, "Chase").children).equals(List.of("Inner")));
+        });
+        s.group("Duplicate puts the copy after the first selected of the top-most states", g -> {
+            g.step("select Inner, then Chase", ctx -> document(ctx).select(List.of(state(ctx, "Inner").id,
+                    state(ctx, "Chase").id)));
+            g.key(GLFW.GLFW_KEY_D, GLFW.GLFW_MOD_CONTROL).settleMs(500)
+                    .check("a copy of Chase — Inner is in it — after Chase, not in it", ctx ->
+                            names(root(ctx).children).equals(List.of("Chase", "Chase", "Rest"))
+                                    && names(root(ctx).children.getFirst().children).equals(List.of("Inner")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("undone", ctx -> names(root(ctx).children).equals(List.of("Chase", "Rest")));
+        });
+        s.group("Cut takes a state away, Paste puts it back with new ids", g -> {
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.step("remember Rest", ctx -> ctx.put(REST, state(ctx, "Rest").id));
+            g.key(GLFW.GLFW_KEY_X, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("Rest cut", ctx -> names(root(ctx).children).equals(List.of("Chase")));
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.key(GLFW.GLFW_KEY_V, GLFW.GLFW_MOD_CONTROL).settleMs(500)
+                    .check("pasted after Chase, a new state", ctx -> names(root(ctx).children).equals(List.of("Chase", "Rest"))
+                            && !state(ctx, "Rest").id.equals(ctx.<UUID>get(REST)))
+                    .check("Chase's transition still names the one cut — Unreal's paste gives new ids", ctx ->
+                            ctx.<UUID>get(REST).equals(state(ctx, "Chase").transitions.getFirst().state.id));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(300)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("both undone: the one cut is back", ctx -> state(ctx, "Rest").id.equals(ctx.<UUID>get(REST)));
+        });
+
+        // ---- open rows and the selection through an undo ----
+        s.group("an undo leaves rows open or closed and keeps the selection", g -> {
+            g.step("remember the version", ctx -> ctx.put(VERSION, document(ctx).version()));
+            EsUiTest.clickPoint(g, "close Chase's row", ctx -> arrowOf(ctx, state(ctx, "Chase")));
+            g.settleMs(300)
+                    .check("closed, its state's flag with it", ctx -> !state(ctx, "Chase").expanded
+                            && !ctx.exists("#es_st_row_" + state(ctx, "Inner").id))
+                    .check("which is no edit", ctx -> document(ctx).version() == ctx.<Integer>get(VERSION));
+            EsUiTest.clickPoint(g, "open it again", ctx -> arrowOf(ctx, state(ctx, "Chase")));
+            g.settleMs(300).check("open", ctx -> state(ctx, "Chase").expanded
+                    && ctx.exists("#es_st_row_" + state(ctx, "Inner").id));
+            EsUiTest.clickPoint(g, "select Inner", ctx -> center(ctx, state(ctx, "Inner")));
+            g.key(GLFW.GLFW_KEY_F2).settleMs(300);
+            g.repeat(6, b -> b.key(GLFW.GLFW_KEY_BACKSPACE));
+            g.type("Deep").key(GLFW.GLFW_KEY_ENTER).settleMs(300)
+                    .check("renamed Deep", ctx -> names(state(ctx, "Chase").children).equals(List.of("Deep")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("the rename undone", ctx -> names(state(ctx, "Chase").children).equals(List.of("Inner")))
+                    .check("Chase still open", ctx -> state(ctx, "Chase").expanded
+                            && ctx.exists("#es_st_row_" + state(ctx, "Inner").id))
+                    .check("Inner still selected", ctx -> selected(ctx) == state(ctx, "Inner"));
+            EsUiTest.clickPoint(g, "close Chase's row", ctx -> arrowOf(ctx, state(ctx, "Chase")));
+            g.settleMs(300);
+            g.key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("the rename redone, Chase still closed", ctx ->
+                            names(state(ctx, "Chase").children).equals(List.of("Deep")) && !state(ctx, "Chase").expanded
+                                    && !ctx.exists("#es_st_row_" + state(ctx, "Deep").id));
+            EsUiTest.clickPoint(g, "open Chase's row", ctx -> arrowOf(ctx, state(ctx, "Chase")));
+            g.settleMs(300);
+        });
+
+        // ---- Details: a state's type, the transition menu ----
+        s.group("Type set to Group in Details takes the state's tasks away", g -> {
+            g.step("give Rest a task", ctx -> {
+                StateTreeEditorState rest = state(ctx, "Rest");
+                view(ctx).edit("es.state_tree.editor.undo.set_property", () -> rest.addTask(new StateTreeDelayTask()));
+            });
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.settleMs(400).waitUntil("the Type row came up", ctx -> typeRow(ctx) != null)
+                    .step("set Type to Group", ctx -> typeRow(ctx).selector.setSelected(StateType.GROUP))
+                    .settleMs(300)
+                    .check("Rest is a group with no tasks", ctx -> state(ctx, "Rest").type == StateType.GROUP
+                            && state(ctx, "Rest").tasks.isEmpty());
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("undone: a state with its task", ctx -> state(ctx, "Rest").type == StateType.STATE
+                            && state(ctx, "Rest").tasks.size() == 1);
+        });
+        s.group("the transition menu duplicates, copies, pastes and deletes", g -> {
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.settleMs(400);
+            EsUiTest.clickPoint(g, "open Chase's transition menu", ctx -> center(ctx,
+                    "#es_st_transition_menu_" + state(ctx, "Chase").transitions.getFirst().id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Duplicate", "Duplicate");
+            g.settleMs(400)
+                    .check("two transitions, the copy above with its own id and the same target", ctx -> {
+                        List<StateTreeEditorTransition> t = state(ctx, "Chase").transitions;
+                        return t.size() == 2 && !t.get(0).id.equals(t.get(1).id)
+                                && t.get(0).state.id.equals(t.get(1).state.id);
+                    });
+            EsUiTest.clickPoint(g, "open the first transition's menu", ctx -> center(ctx,
+                    "#es_st_transition_menu_" + state(ctx, "Chase").transitions.getFirst().id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Copy All", "Copy All");
+            g.settleMs(200);
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.settleMs(400).click("#es_st_add_transition").settleMs(500);
+            EsUiTest.clickPoint(g, "open Rest's transition menu", ctx -> center(ctx,
+                    "#es_st_transition_menu_" + state(ctx, "Rest").transitions.getFirst().id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Paste", "Paste");
+            g.settleMs(400)
+                    .check("Rest's transition overwritten by the two copied, each with a new id", ctx -> {
+                        List<StateTreeEditorTransition> rest = state(ctx, "Rest").transitions;
+                        List<StateTreeEditorTransition> chase = state(ctx, "Chase").transitions;
+                        return rest.size() == 2 && rest.stream().noneMatch(t -> chase.stream()
+                                .anyMatch(c -> c.id.equals(t.id))) && rest.get(0).state.id.equals(chase.get(0).state.id);
+                    });
+            EsUiTest.clickPoint(g, "open Rest's transition menu again", ctx -> center(ctx,
+                    "#es_st_transition_menu_" + state(ctx, "Rest").transitions.getFirst().id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Delete All", "Delete All");
+            g.settleMs(400).check("all of Rest's gone", ctx -> state(ctx, "Rest").transitions.isEmpty());
+        });
+
+        // ---- F7, Ctrl+S, Save on Compile ----
+        s.group("F7 compiles, Ctrl+S saves, and Save on Compile saves a good compile", g -> {
+            g.step("Save on Compile: Never, remembering what it was", ctx -> {
+                ctx.put(SAVE_ON_COMPILE, EditorPrefs.number(SAVE_ON_COMPILE_KEY, 0));
+                EditorPrefs.setNumber(SAVE_ON_COMPILE_KEY, 0);
+            });
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.key(GLFW.GLFW_KEY_F7).settleMs(400)
+                    .check("compiled: good", ctx -> document(ctx).compileStatus() == StateTreeDocument.CompileStatus.GOOD)
+                    .check("not saved by it — Save on Compile is Never", ctx -> view(ctx).isDirty());
+            g.key(GLFW.GLFW_KEY_S, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("Ctrl+S saved", ctx -> !view(ctx).isDirty());
+            // a button acts as it is pressed: the menu it opens is under the release, so not a click on the selector
+            EsUiTest.clickPoint(g, "open the compile options", EsUiTest.at("#es_state_tree_compile_options"));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "On Success Only", "On Success Only");
+            g.settleMs(200).check("set", ctx -> EditorPrefs.number(SAVE_ON_COMPILE_KEY, 0) == 1);
+            g.step("an edit", ctx -> {
+                StateTreeEditorState rest = state(ctx, "Rest");
+                view(ctx).edit("es.state_tree.editor.undo.set_property", () -> rest.description = "after the save");
+            });
+            g.click("#es_state_tree_compile").settleMs(400)
+                    .check("the good compile saved it", ctx -> !view(ctx).isDirty()
+                            && document(ctx).compileStatus() == StateTreeDocument.CompileStatus.GOOD);
+        });
+
+        s.teardown("put Save on Compile back", ctx -> {
+            Float was = ctx.get(SAVE_ON_COMPILE);
+            if (was != null) {
+                EditorPrefs.setNumber(SAVE_ON_COMPILE_KEY, was);
+            }
+        });
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.teardown("take the scenario's tree back out", ctx -> {
+            var provider = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
+            if (provider != null && ctx.get(PATH) != null) {
+                provider.removeResource(ctx.get(PATH));
+            }
+        });
+    }
+
+    // ---- reading ----
+
+    @Nullable
+    private static StateTreeEditorView view(TestContext ctx) {
+        for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (open instanceof StateTreeEditorView tree) {
+                return tree;
+            }
+        }
+        return null;
+    }
+
+    private static StateTreeDocument document(TestContext ctx) {
+        return view(ctx).document();
+    }
+
+    private static StateTreeEditorData data(TestContext ctx) {
+        return document(ctx).data();
+    }
+
+    private static StateTreeEditorState root(TestContext ctx) {
+        return data(ctx).subTrees.getFirst();
+    }
+
+    @Nullable
+    private static StateTreeEditorState selected(TestContext ctx) {
+        return document(ctx).firstSelected();
+    }
+
+    private static StateTreeEditorState state(TestContext ctx, String name) {
+        StateTreeEditorState[] found = new StateTreeEditorState[1];
+        data(ctx).forEachState(state -> {
+            if (found[0] == null && state.name.equals(name)) {
+                found[0] = state;
+            }
+        });
+        ctx.require("a state named " + name, found[0] != null);
+        return found[0];
+    }
+
+    private static List<String> names(List<StateTreeEditorState> states) {
+        return states.stream().map(state -> state.name).toList();
+    }
+
+    private static float[] center(TestContext ctx, StateTreeEditorState state) {
+        return center(ctx, "#es_st_row_" + state.id);
+    }
+
+    /** The open / close arrow in front of a state's row — the first thing in the row the tree made for it. */
+    private static float[] arrowOf(TestContext ctx, StateTreeEditorState state) {
+        UIElement arrow = ctx.el("#es_st_row_" + state.id).element().getParent().getChildren().getFirst();
+        return new float[]{arrow.getPositionX() + arrow.getSizeWidth() / 2f,
+                arrow.getPositionY() + arrow.getSizeHeight() / 2f};
+    }
+
+    /** Details' Type row: the dropdown offering Group. */
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static SelectorConfigurator<StateType> typeRow(TestContext ctx) {
+        List<SelectorConfigurator<?>> rows = new ArrayList<>();
+        collect(view(ctx), rows);
+        for (SelectorConfigurator<?> row : rows) {
+            if (row.selector.getCandidates().contains(StateType.GROUP) && row.getSizeWidth() > 0) {
+                return (SelectorConfigurator<StateType>) row;
+            }
+        }
+        return null;
+    }
+
+    private static void collect(@Nullable UIElement root, List<SelectorConfigurator<?>> into) {
+        if (root == null) {
+            return;
+        }
+        for (UIElement child : root.getChildren()) {
+            if (child instanceof SelectorConfigurator<?> selector) {
+                into.add(selector);
+            }
+            collect(child, into);
+        }
+    }
+
+    private static float[] center(TestContext ctx, String selector) {
+        return EsUiTest.at(selector).apply(ctx);
+    }
+}

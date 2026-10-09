@@ -70,6 +70,16 @@ public class StateTreeComponentSchema extends StateTreeSchema {
         return scheduledTickPolicy != ScheduledTickPolicy.DENIED;
     }
 
+    /**
+     * ⏳ State and Group only for now: a Linked, Linked Asset or Subtree state does not run yet (doc 52 §3.6 — the cut that
+     * brings linked trees allows them); Unreal's component schema allows every type.
+     */
+    @Override
+    public boolean isStateTypeAllowed(com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType type) {
+        return type == com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType.STATE
+                || type == com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType.GROUP;
+    }
+
     @SuppressWarnings("unchecked")
     private static Class<? extends Entity> entityClass(String name) {
         try {

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorEventDesc;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
@@ -34,11 +35,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.SyncValueHolder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.DynamicOps;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Array;
@@ -57,13 +60,15 @@ import java.util.UUID;
  *   [evaluators: [node]]  [globalTasks: [node]]  [globalTasksCompletion: "ALL"]
  *   [states: [state]]                                     (the top states — Unreal's SubTrees)
  *   [bindings: [{source: path, target: path, [output: 1b]}]]          path: {[struct: uuid], [path: "a.b[1]"]}
+ *   [colors: [{id, name, rgb}]]                           (the theme, when it is not just the default colour)
  *
  *   node:        {id, type: "es:delay", [name], [node: {…}], [data: {…}], [indent], [operand],
  *                 [enabled], [completion] (where they differ from the class's own), [evaluation]}
  *   state:       {id, name, parametersId, [description], [tag], [type], [selection], [completion], [subtree: link],
  *                 [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters], [prerequisites: 0b],
  *                 [hasRequiredEvent: 1b],
- *                 [requiredEvent: event], [weight], [enabled: 0b], [enterConditions], [tasks], [considerations],
+ *                 [requiredEvent: event], [weight], [enabled: 0b], [color: uuid], [expanded: 0b],
+ *                 [enterConditions], [tasks], [considerations],
  *                 [singleTask: node], [transitions], [children]}
  *   transition:  {id, [trigger], [event], [to: link], [priority], [delay: 1b], [duration], [variance], [conditions],
  *                 [reactivate], [enabled: 0b]}
@@ -110,8 +115,24 @@ public final class StateTreeCodec {
         if (!states.isEmpty()) {
             tag.put("states", states);
         }
+        putBindings(tag, data.bindings);
+        if (!data.colors.equals(List.of(StateTreeEditorColor.defaultColor()))) {
+            ListTag colors = new ListTag();
+            for (StateTreeEditorColor color : data.colors) {
+                CompoundTag c = new CompoundTag();
+                c.putUUID("id", color.id);
+                c.putString("name", color.name);
+                c.putInt("rgb", color.rgb);
+                colors.add(c);
+            }
+            tag.put("colors", colors);
+        }
+        return tag;
+    }
+
+    private static void putBindings(CompoundTag tag, List<StateTreeEditorPropertyBinding> list) {
         ListTag bindings = new ListTag();
-        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+        for (StateTreeEditorPropertyBinding binding : list) {
             CompoundTag b = new CompoundTag();
             b.put("source", writePath(binding.sourcePath()));
             b.put("target", writePath(binding.targetPath()));
@@ -123,7 +144,125 @@ public final class StateTreeCodec {
         if (!bindings.isEmpty()) {
             tag.put("bindings", bindings);
         }
+    }
+
+    private static void readBindings(CompoundTag tag, List<StateTreeEditorPropertyBinding> into) {
+        for (Tag b : tag.getList("bindings", Tag.TAG_COMPOUND)) {
+            CompoundTag binding = (CompoundTag) b;
+            PropertyBindingPath source = readPath(binding.getCompound("source"));
+            PropertyBindingPath target = readPath(binding.getCompound("target"));
+            if (source != null && target != null) {
+                into.add(new StateTreeEditorPropertyBinding(source, target, binding.getBoolean("output")));
+            }
+        }
+    }
+
+    // =====================================================================================================================
+    // copied pieces — what the editor's clipboard holds
+    // =====================================================================================================================
+
+    /** What a copy of states carries: the states as written, with everything under them, and the bindings into them. */
+    public record StatesFragment(List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {
+    }
+
+    /**
+     * States, each with its subtree, and the bindings that go with them — Unreal's state clipboard (the states' text and a
+     * hidden {@code UStateTreeClipboardBindings}, {@code StateTreeViewModel.cpp:76-124}). Read back with
+     * {@link #readStates}: the same ids, for the editor to give new ones.
+     */
+    public static CompoundTag writeStates(List<StateTreeEditorState> states, List<StateTreeEditorPropertyBinding> bindings) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("kind", "states");
+        ListTag list = new ListTag();
+        for (StateTreeEditorState state : states) {
+            list.add(writeState(state));
+        }
+        tag.put("states", list);
+        putBindings(tag, bindings);
         return tag;
+    }
+
+    /** What a copy of transitions carries: the transitions with their conditions, and the bindings into them. */
+    public record TransitionsFragment(List<StateTreeEditorTransition> transitions,
+                                      List<StateTreeEditorPropertyBinding> bindings) {
+    }
+
+    /** Transitions and the bindings into them — Unreal's transition clipboard ({@code FClipboardEditorData}). */
+    public static CompoundTag writeTransitions(List<StateTreeEditorTransition> transitions,
+                                               List<StateTreeEditorPropertyBinding> bindings) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("kind", "transitions");
+        ListTag list = new ListTag();
+        for (StateTreeEditorTransition transition : transitions) {
+            list.add(writeTransition(transition));
+        }
+        tag.put("transitions", list);
+        putBindings(tag, bindings);
+        return tag;
+    }
+
+    /** {@link #writeTransitions} back, the same ids; null when {@code tag} is not a copy of transitions. */
+    @Nullable
+    public static TransitionsFragment readTransitions(CompoundTag tag) {
+        if (!"transitions".equals(tag.getString("kind"))) {
+            return null;
+        }
+        List<StateTreeEditorTransition> transitions = new ArrayList<>();
+        for (Tag transition : tag.getList("transitions", Tag.TAG_COMPOUND)) {
+            transitions.add(readTransition((CompoundTag) transition));
+        }
+        List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
+        readBindings(tag, bindings);
+        return new TransitionsFragment(transitions, bindings);
+    }
+
+    /** {@link #writeStates} back; null when {@code tag} is not a copy of states. */
+    @Nullable
+    public static StatesFragment readStates(CompoundTag tag) {
+        if (!"states".equals(tag.getString("kind"))) {
+            return null;
+        }
+        List<StateTreeEditorState> states = new ArrayList<>();
+        for (Tag state : tag.getList("states", Tag.TAG_COMPOUND)) {
+            states.add(readState((CompoundTag) state));
+        }
+        List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
+        readBindings(tag, bindings);
+        return new StatesFragment(states, bindings);
+    }
+
+    /** The clipboard's text as a copy of states; null for any other text — another kind of copy, or text that does not read. */
+    @Nullable
+    public static StatesFragment readStatesText(@Nullable String text) {
+        CompoundTag tag = parseClipboard(text);
+        try {
+            return tag == null ? null : readStates(tag);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The clipboard's text as a copy of transitions; null for any other text. */
+    @Nullable
+    public static TransitionsFragment readTransitionsText(@Nullable String text) {
+        CompoundTag tag = parseClipboard(text);
+        try {
+            return tag == null ? null : readTransitions(tag);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static CompoundTag parseClipboard(@Nullable String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        try {
+            return TagParser.parseTag(text);
+        } catch (CommandSyntaxException e) {
+            return null;
+        }
     }
 
     private static CompoundTag writeSchema(@Nullable StateTreeSchema schema) {
@@ -166,10 +305,16 @@ public final class StateTreeCodec {
     private static CompoundTag writeNode(StateTreeEditorNode<?> editorNode) {
         StateTreeNodeBase node = editorNode.getNode();
         if (node instanceof StateTreeUnknownNode unknown) {
-            // what the file said, unchanged but for the id the editor may have given it
+            // what the file said, unchanged but for the id and the name the editor may have given it — none left out, as a
+            // known node's is
             CompoundTag tag = unknown.saved() instanceof CompoundTag saved ? saved.copy() : new CompoundTag();
             tag.putUUID("id", editorNode.id);
             tag.putString("type", unknown.typeId());
+            if (unknown.name == null || unknown.name.isEmpty()) {
+                tag.remove("name");
+            } else {
+                tag.putString("name", unknown.name);
+            }
             return tag;
         }
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getClass());
@@ -268,6 +413,12 @@ public final class StateTreeCodec {
         }
         if (!state.enabled) {
             tag.putBoolean("enabled", false);
+        }
+        if (!state.colorRef.equals(StateTreeEditorColor.DEFAULT_ID)) {
+            tag.putUUID("color", state.colorRef);
+        }
+        if (!state.expanded) {
+            tag.putBoolean("expanded", false);
         }
         putNodes(tag, "enterConditions", state.enterConditions);
         putNodes(tag, "tasks", state.tasks);
@@ -481,12 +632,15 @@ public final class StateTreeCodec {
         for (Tag state : tag.getList("states", Tag.TAG_COMPOUND)) {
             data.subTrees.add(readState((CompoundTag) state));
         }
-        for (Tag b : tag.getList("bindings", Tag.TAG_COMPOUND)) {
-            CompoundTag binding = (CompoundTag) b;
-            PropertyBindingPath source = readPath(binding.getCompound("source"));
-            PropertyBindingPath target = readPath(binding.getCompound("target"));
-            if (source != null && target != null) {
-                data.bindings.add(new StateTreeEditorPropertyBinding(source, target, binding.getBoolean("output")));
+        readBindings(tag, data.bindings);
+        if (tag.contains("colors", Tag.TAG_LIST)) {
+            data.colors.clear();
+            for (Tag c : tag.getList("colors", Tag.TAG_COMPOUND)) {
+                CompoundTag color = (CompoundTag) c;
+                if (color.hasUUID("id")) {
+                    data.colors.add(new StateTreeEditorColor(color.getUUID("id"), color.getString("name"),
+                            color.getInt("rgb")));
+                }
             }
         }
         data.reparentStates();
@@ -573,6 +727,10 @@ public final class StateTreeCodec {
         readEvent(tag.getCompound("requiredEvent"), state.requiredEventToEnter);
         state.weight = tag.contains("weight", Tag.TAG_FLOAT) ? tag.getFloat("weight") : 1.0f;
         state.enabled = !tag.contains("enabled", Tag.TAG_BYTE) || tag.getBoolean("enabled");
+        if (tag.hasUUID("color")) {
+            state.colorRef = tag.getUUID("color");
+        }
+        state.expanded = !tag.contains("expanded", Tag.TAG_BYTE) || tag.getBoolean("expanded");
         readNodes(tag, "enterConditions", state.enterConditions);
         readNodes(tag, "tasks", state.tasks);
         readNodes(tag, "considerations", state.considerations);

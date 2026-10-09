@@ -727,6 +727,66 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
+     * Paused, then switched off and on again: it begins again not paused — switching off ends the run it was paused in, as
+     * Unreal's EndPlay does (after which nothing resumes) — and an event is taken.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aPausedTreeSwitchedOffAndOnBeginsUnpaused(GameTestHelper helper) {
+        registerNodes();
+        CompoundTag asset = StateTreeCodec.write(twoStates());
+        StateTreeComponent component = body(helper, 2, library(() -> asset));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenExecute(() -> {
+                    component.pauseLogic("test");
+                    helper.assertTrue(component.isPaused(), "paused");
+                    component.setEnabled(false);
+                    component.setEnabled(true);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(component.isRunning() && in(component, "Root", "A"),
+                        "begun again: " + component.getActiveStateNames()))
+                .thenExecute(() -> {
+                    helper.assertFalse(component.isPaused(), "not paused any more");
+                    component.sendStateTreeEvent(GO);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
+                        "the event taken: " + component.getActiveStateNames()))
+                .thenSucceed();
+    }
+
+    /**
+     * Restarted after its body's controller was switched off, a tree that needs one is not started again: a start finds
+     * what its nodes ask for again, and is not handed the controller an earlier run had, switched off as it is now — the
+     * start's requirements fail and its tick goes off, as Unreal's (the earlier run is left as it was).
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aRestartFindsWhatItsNodesNeedAgain(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.schema = new StateTreeComponentSchema();
+        data.addSubTree("Root").addTask(new NeedsController());
+        CompoundTag asset = StateTreeCodec.write(data);
+        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
+        }, () -> List.of(new AIControllerComponent()));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
+                .thenExecute(() -> {
+                    helper.assertTrue(heard(owner(component)).equals(List.of("controller true")),
+                            "handed the controller: " + heard(owner(component)));
+                    AIControllerComponent controller = component.owner().getComponent(AIControllerComponent.class);
+                    controller.setEnabled(false);
+                    helper.assertFalse(controller.isDestroyed(), "switched off, not destroyed");
+                    component.restartLogic();
+                    helper.assertTrue(heard(owner(component)).equals(List.of("controller true")),
+                            "not started again with the old controller: " + heard(owner(component)));
+                    helper.assertFalse(component.isTickEnabled(), "the start's requirements failed: its tick off");
+                })
+                .thenSucceed();
+    }
+
+    /**
      * A tree that finishes: Succeeded told, and — as Unreal's — still counted running, not ticked; Set State Tree refused
      * while it ran is taken once it has finished, and Start Logic starts the new tree.
      */

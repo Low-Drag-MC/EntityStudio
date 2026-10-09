@@ -27,6 +27,25 @@ public final class StateTreeEditorData {
     public UUID rootParametersId = UUID.randomUUID();
     /** The bindings, in the order added; a new one on a target replaces the old. */
     public final List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
+    /**
+     * The theme colours states are drawn in — Unreal's {@code Colors} ({@code StateTreeEditorData.h:431-433}); the default
+     * one is always there.
+     */
+    public final List<StateTreeEditorColor> colors = new ArrayList<>(List.of(StateTreeEditorColor.defaultColor()));
+
+    /** The colour {@code state} is drawn in, {@code 0xRRGGBB}: its theme colour, or the default one when that is gone. */
+    public int colorOf(StateTreeEditorState state) {
+        StateTreeEditorColor fallback = null;
+        for (StateTreeEditorColor color : colors) {
+            if (color.id.equals(state.colorRef)) {
+                return color.rgb;
+            }
+            if (color.id.equals(StateTreeEditorColor.DEFAULT_ID)) {
+                fallback = color;
+            }
+        }
+        return fallback == null ? StateTreeEditorColor.DEFAULT_RGB : fallback.rgb;
+    }
 
     /** Unreal's {@code AddSubTree}: a new top state. */
     public StateTreeEditorState addSubTree(String name) {

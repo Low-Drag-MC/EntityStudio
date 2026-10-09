@@ -217,11 +217,13 @@ public final class StateTreeCompiler {
                 }
             }
         }
+        log.scopeState(null);
         return true;
     }
 
     /** {@code StateTreeCompiler.cpp:853-986}. */
     private boolean createStateRecursive(StateTreeEditorState state, int parent) {
+        log.scopeState(state);
         String where = state.name;
         if ((state.type == StateType.LINKED_ASSET || state.type == StateType.LINKED) && !state.children.isEmpty()) {
             log.warning(where, "Linked State cannot have child states, because the state selection will enter to the "
@@ -359,6 +361,7 @@ public final class StateTreeCompiler {
         for (int handle = 0; handle < states.size(); handle++) {
             StateTreeCompactState compact = states.get(handle);
             StateTreeEditorState state = sourceStates.get(handle);
+            log.scopeState(state);
             String where = state.name;
             if (StateTreeStateHandle.isValid(compact.parent)) {
                 compact.depth = states.get(compact.parent).depth + 1;
@@ -469,6 +472,7 @@ public final class StateTreeCompiler {
                 ok = false;
             }
         }
+        log.scopeState(null);
         return ok;
     }
 
@@ -504,6 +508,7 @@ public final class StateTreeCompiler {
         for (int handle = 0; handle < states.size(); handle++) {
             StateTreeCompactState compact = states.get(handle);
             StateTreeEditorState state = sourceStates.get(handle);
+            log.scopeState(state);
             String where = state.name;
             if (!createStateEnterConditions(handle)) {
                 ok = false;
@@ -654,6 +659,7 @@ public final class StateTreeCompiler {
             }
             compact.transitionsNum = transitions.size() - compact.transitionsBegin;
         }
+        log.scopeState(null);
         return ok;
     }
 
@@ -715,6 +721,7 @@ public final class StateTreeCompiler {
         for (int handle = 0; handle < states.size(); handle++) {
             StateTreeCompactState compact = states.get(handle);
             StateTreeEditorState state = sourceStates.get(handle);
+            log.scopeState(state);
             compact.considerationsBegin = nodes.size();
             if (!state.considerations.isEmpty() && (state.parent == null
                     || !usesUtility(state.parent.selectionBehavior))) {
@@ -757,6 +764,7 @@ public final class StateTreeCompiler {
                 ok = false;
             }
         }
+        log.scopeState(null);
         return ok;
     }
 
@@ -1126,7 +1134,7 @@ public final class StateTreeCompiler {
                 accessible = accessibleStructs(target.id());
             }
             if (!accessible.contains(sourceId)) {
-                Visited sourceVisit = findVisited(sourceId);
+                StateTreeEditorStructs.Struct sourceVisit = StateTreeEditorStructs.find(editorData, sourceId);
                 if (sourceVisit != null && sourceVisit.kind() == Source.TASK && !acceptsTaskInstanceData(target.source())) {
                     log.error(target.name(), "Property at " + StateTreePropertyBindingCompiler.describe(source,
                             binding.sourcePath()) + " cannot be bound to " + StateTreePropertyBindingCompiler.describe(target,
@@ -1328,144 +1336,11 @@ public final class StateTreeCompiler {
     // What a binding may read — StateTreeEditorData.cpp:340-481, :1268-1564, :1686-1808
     // =====================================================================================================================
 
-    /** One struct the editor data offers, as Unreal's visitors hand them out. */
-    private record Visited(UUID id, Source kind, @Nullable StateTreeEditorState state,
-                           @Nullable StateTreeEditorTransition transition) {
-    }
-
-    /** The global structs in Unreal's order: root parameters, context, evaluators, global tasks. */
-    private List<Visited> globalStructs() {
-        List<Visited> out = new ArrayList<>();
-        out.add(new Visited(editorData.rootParametersId, Source.GLOBAL_PARAMETER, null, null));
-        for (StateTreeSchema.ContextDataDesc desc : schema.contextData()) {
-            out.add(new Visited(desc.id(), Source.CONTEXT, null, null));
-        }
-        for (StateTreeEditorNode<?> node : editorData.evaluators) {
-            if (node != null && node.getNode() != null) {
-                out.add(new Visited(node.id, Source.EVALUATOR, null, null));
-                out.add(new Visited(node.nodeId(), Source.EVALUATOR, null, null));
-            }
-        }
-        for (StateTreeEditorNode<?> node : editorData.globalTasks) {
-            if (node != null && node.getNode() != null) {
-                out.add(new Visited(node.id, Source.GLOBAL_TASK, null, null));
-                out.add(new Visited(node.nodeId(), Source.GLOBAL_TASK, null, null));
-            }
-        }
-        return out;
-    }
-
-    /**
-     * One state's structs in Unreal's order ({@code VisitStateNodes}): parameters, the enter event, enter conditions,
-     * considerations, tasks, the single task, then per transition its event and its conditions.
-     */
-    private static List<Visited> stateStructs(StateTreeEditorState state) {
-        List<Visited> out = new ArrayList<>();
-        out.add(new Visited(state.parametersId, Source.STATE_PARAMETER, state, null));
-        if (state.hasRequiredEventToEnter) {
-            out.add(new Visited(state.eventId(), Source.STATE_EVENT, state, null));
-        }
-        for (StateTreeEditorNode<?> node : state.enterConditions) {
-            if (node != null && node.getNode() instanceof StateTreeConditionBase) {
-                out.add(new Visited(node.id, Source.CONDITION, state, null));
-                out.add(new Visited(node.nodeId(), Source.CONDITION, state, null));
-            }
-        }
-        for (StateTreeEditorNode<?> node : state.considerations) {
-            if (node != null && node.getNode() instanceof StateTreeConsiderationBase) {
-                out.add(new Visited(node.id, Source.CONSIDERATION, state, null));
-                out.add(new Visited(node.nodeId(), Source.CONSIDERATION, state, null));
-            }
-        }
-        for (StateTreeEditorNode<?> node : state.tasks) {
-            if (node != null && node.getNode() instanceof StateTreeTaskBase) {
-                out.add(new Visited(node.id, Source.TASK, state, null));
-                out.add(new Visited(node.nodeId(), Source.TASK, state, null));
-            }
-        }
-        if (state.singleTask != null && state.singleTask.getNode() instanceof StateTreeTaskBase) {
-            out.add(new Visited(state.singleTask.id, Source.TASK, state, null));
-            out.add(new Visited(state.singleTask.nodeId(), Source.TASK, state, null));
-        }
-        for (StateTreeEditorTransition transition : state.transitions) {
-            out.add(new Visited(transition.id, Source.NONE, state, transition));
-            if (transition.trigger == TransitionTrigger.ON_EVENT) {
-                out.add(new Visited(transition.eventId(), Source.TRANSITION_EVENT, state, transition));
-            }
-            for (StateTreeEditorNode<?> node : transition.conditions) {
-                if (node != null && node.getNode() instanceof StateTreeConditionBase) {
-                    out.add(new Visited(node.id, Source.CONDITION, state, transition));
-                    out.add(new Visited(node.nodeId(), Source.CONDITION, state, transition));
-                }
-            }
-        }
-        return out;
-    }
-
-    @Nullable
-    private Visited findVisited(UUID id) {
-        for (Visited visited : globalStructs()) {
-            if (visited.id().equals(id)) {
-                return visited;
-            }
-        }
-        Visited[] found = new Visited[1];
-        editorData.forEachState(state -> {
-            if (found[0] == null) {
-                for (Visited visited : stateStructs(state)) {
-                    if (visited.id().equals(id)) {
-                        found[0] = visited;
-                        return;
-                    }
-                }
-            }
-        });
-        return found[0];
-    }
-
-    /**
-     * Unreal's {@code GetBindableStructs} / {@code GetAccessibleStructsInExecutionPath}: the global structs before the
-     * target; then down the path from the top (or the subtree root) to the target's state, each state's parameters,
-     * enter event and tasks before the target — and the event of the transition whose condition the target is.
-     */
+    /** {@link StateTreeEditorStructs#accessible}, as ids. */
     private Set<UUID> accessibleStructs(UUID targetId) {
         Set<UUID> out = new HashSet<>();
-        for (Visited visited : globalStructs()) {
-            if (visited.id().equals(targetId)) {
-                return out;
-            }
-            out.add(visited.id());
-        }
-        Visited target = findVisited(targetId);
-        if (target == null || target.state() == null) {
-            return out;
-        }
-        List<StateTreeEditorState> path = new ArrayList<>();
-        for (StateTreeEditorState state = target.state(); state != null; state = state.parent) {
-            path.add(0, state);
-            if (state.type == StateType.SUBTREE) {
-                break;
-            }
-        }
-        Set<UUID> collected = new HashSet<>();
-        for (StateTreeEditorState state : path) {
-            for (Visited visited : stateStructs(state)) {
-                if (visited.id().equals(targetId)) {
-                    out.addAll(collected);
-                    return out;
-                }
-                switch (visited.kind()) {
-                    case STATE_PARAMETER, STATE_EVENT, TASK -> collected.add(visited.id());
-                    case TRANSITION_EVENT -> {
-                        if (state == path.get(path.size() - 1) && target.transition() == visited.transition()
-                                && target.kind() == Source.CONDITION) {
-                            collected.add(visited.id());
-                        }
-                    }
-                    default -> {
-                    }
-                }
-            }
+        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.accessible(editorData, targetId)) {
+            out.add(struct.id());
         }
         return out;
     }

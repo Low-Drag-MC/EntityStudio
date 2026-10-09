@@ -1,0 +1,688 @@
+package com.lowdragmc.entitystudio.gui.editor.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
+
+/**
+ * <b>Details of the selected states</b> — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State
+ * category (name, tag, colour, custom tick rate, description, type, then selection behaviour or the linked subtree), Enter
+ * Conditions (the required event, the prerequisites switch), Selection Utility (weight, when the parent chooses by utility),
+ * Tasks (completion), and Transitions — each with its trigger, event, target, priority and delay. What the schema forbids is
+ * not offered; a row that depends on another appears and goes with it.
+ *
+ * <p>Several states selected: their State rows, set on all of them (Unreal's Details edits several objects at once; here only
+ * the simple rows do).
+ */
+final class StateTreeDetailsPanel extends UIElement {
+
+    private final StateTreeEditorView host;
+    private final Inspector inspector = new Inspector();
+    private boolean rebuildRequested = true;
+
+    StateTreeDetailsPanel(StateTreeEditorView host) {
+        this.host = host;
+        layout(l -> {
+            l.widthPercent(100);
+            l.heightPercent(100);
+        });
+        inspector.layout(l -> {
+            l.widthPercent(100);
+            l.heightPercent(100);
+        });
+        addChild(inspector);
+        host.document().onSelectionChanged(this::requestRebuild);
+        host.document().onReloaded(this::requestRebuild);
+        addEventListener(UIEvents.TICK, e -> {
+            if (rebuildRequested) {
+                rebuildRequested = false;
+                rebuild();
+            }
+        });
+    }
+
+    void requestRebuild() {
+        rebuildRequested = true;
+    }
+
+    private void rebuild() {
+        List<StateTreeEditorState> states = host.document().selectedStates();
+        if (states.isEmpty()) {
+            inspector.clear();
+            return;
+        }
+        List<UUID> ids = states.stream().map(s -> s.id).toList();
+        inspector.inspect(new Details(ids), null, () -> {
+        });
+    }
+
+    private StateTreeDocument document() {
+        return host.document();
+    }
+
+    private StateTreeEditorData data() {
+        return host.document().data();
+    }
+
+    /** What the panel shows, built for the selection as it is now; rows look their states up by id every time. */
+    private final class Details implements IConfigurable {
+        private final List<UUID> ids;
+
+        Details(List<UUID> ids) {
+            this.ids = ids;
+        }
+
+        @Nullable
+        private StateTreeEditorState first() {
+            return data().findState(ids.getFirst());
+        }
+
+        private List<StateTreeEditorState> all() {
+            List<StateTreeEditorState> out = new ArrayList<>();
+            for (UUID id : ids) {
+                StateTreeEditorState state = data().findState(id);
+                if (state != null) {
+                    out.add(state);
+                }
+            }
+            return out;
+        }
+
+        private <T> java.util.function.Consumer<T> setAll(String undoKey, BiConsumer<StateTreeEditorState, T> setter) {
+            return value -> host.edit(undoKey, () -> {
+                for (StateTreeEditorState state : all()) {
+                    setter.accept(state, value);
+                }
+            });
+        }
+
+        private <T> java.util.function.Supplier<T> get(Function<StateTreeEditorState, T> getter, T fallback) {
+            return () -> {
+                StateTreeEditorState state = first();
+                return state == null ? fallback : getter.apply(state);
+            };
+        }
+
+        @Override
+        public void buildConfigurator(ConfiguratorGroup father) {
+            StateTreeEditorState state = first();
+            if (state == null) {
+                return;
+            }
+            // a tree with no schema — its type is missing — forbids nothing here; it does not compile until it has one
+            StateTreeSchema schema = data().schema != null ? data().schema : StateTreeSchema.DEFAULT;
+            boolean single = ids.size() == 1;
+            father.addConfigurators(stateCategory(state, schema, single));
+            if (!single) {
+                Configurator many = new Configurator("es.state_tree.editor.details.multiple");
+                father.addConfigurators(many);
+                return;
+            }
+            if (schema.allowEnterConditions()) {
+                father.addConfigurators(enterConditionsCategory());
+            }
+            if (schema.allowUtilityConsiderations() && state.parent() != null
+                    && (state.parent().selectionBehavior == SelectionBehavior.TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY
+                    || state.parent().selectionBehavior
+                    == SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM_WEIGHTED_BY_UTILITY)) {
+                father.addConfigurators(utilityCategory());
+            }
+            if (state.type == StateType.STATE || state.type == StateType.SUBTREE) {
+                father.addConfigurators(tasksCategory(schema));
+            }
+            father.addConfigurators(transitionsCategory(state));
+        }
+
+        // ---- State ----
+
+        private ConfiguratorGroup stateCategory(StateTreeEditorState state, StateTreeSchema schema, boolean single) {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.state", false);
+            if (single) {
+                group.addConfigurators(commitTextRow("es.state_tree.editor.details.name", () -> {
+                    StateTreeEditorState s = first();
+                    return s == null ? "" : s.name;
+                }, name -> {
+                    if (!name.isEmpty()) {
+                        setAll("es.state_tree.editor.undo.rename", (StateTreeEditorState s, String v) -> s.name = v)
+                                .accept(name);
+                    }
+                }));
+            }
+            group.addConfigurators(new GameplayTagConfigurator("es.state_tree.editor.details.tag",
+                    get(s -> s.tag.isValid() ? s.tag.name() : "", ""),
+                    setAll("es.state_tree.editor.undo.set_property", (StateTreeEditorState s, String v) -> {
+                        GameplayTag tag = v == null || v.isEmpty() ? null : GameplayTag.tryOf(v);
+                        s.tag = tag == null ? GameplayTag.NONE : tag;
+                    }), true));
+            List<UUID> colorIds = data().colors.stream().map(c -> c.id).toList();
+            group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.color",
+                    get(s -> s.colorRef, StateTreeEditorColor.DEFAULT_ID),
+                    setAll("es.state_tree.editor.undo.set_property", (StateTreeEditorState s, UUID v) -> s.colorRef = v),
+                    StateTreeEditorColor.DEFAULT_ID, true, colorIds, this::colorName));
+            if (schema.isScheduledTickAllowed()) {
+                group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.has_custom_tick_rate",
+                        get(s -> s.hasCustomTickRate, false),
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, Boolean v) -> s.hasCustomTickRate = v), false, true));
+                NumberConfigurator rate = new NumberConfigurator("es.state_tree.editor.details.custom_tick_rate",
+                        get(s -> s.customTickRate, 0f),
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, Number v) -> s.customTickRate = Math.max(0f, v.floatValue())),
+                        0f, true);
+                rate.setRange(0f, Float.MAX_VALUE);
+                rate.setTips("es.state_tree.editor.details.custom_tick_rate.tips");
+                group.addConfigurators(rate);
+            }
+            group.addConfigurators(commitTextRow("es.state_tree.editor.details.description",
+                    get(s -> s.description, ""),
+                    setAll("es.state_tree.editor.undo.set_property", (StateTreeEditorState s, String v) -> s.description = v)));
+            List<StateType> types = Arrays.stream(StateType.values()).filter(schema::isStateTypeAllowed).toList();
+            group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.type",
+                    get(s -> s.type, StateType.STATE),
+                    value -> {
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, StateType v) -> StateTreeEditorOps.setType(s, v)).accept(value);
+                        requestRebuild();
+                    }, StateType.STATE, true, types, StateTreeTexts::enumKey));
+            if (state.type == StateType.STATE || state.type == StateType.SUBTREE) {
+                List<SelectionBehavior> behaviors = Arrays.stream(SelectionBehavior.values())
+                        .filter(schema::isStateSelectionAllowed).toList();
+                group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.selection_behavior",
+                        get(s -> s.selectionBehavior, SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER),
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, SelectionBehavior v) -> s.selectionBehavior = v),
+                        SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER, true, behaviors, StateTreeTexts::enumKey));
+            } else if (state.type == StateType.LINKED && single) {
+                group.addConfigurators(linkRow("es.state_tree.editor.details.linked_subtree", true,
+                        () -> {
+                            StateTreeEditorState s = first();
+                            return s == null ? new StateTreeStateLink() : s.linkedSubtree;
+                        }, link -> setAll("es.state_tree.editor.undo.set_transition_to",
+                                (StateTreeEditorState s, StateTreeStateLink v) -> s.linkedSubtree = v).accept(link)));
+            }
+            return group;
+        }
+
+        private String colorName(UUID id) {
+            for (StateTreeEditorColor color : data().colors) {
+                if (color.id.equals(id)) {
+                    return color.name;
+                }
+            }
+            return StateTreeEditorColor.DEFAULT_NAME;
+        }
+
+        // ---- Enter Conditions, Selection Utility, Tasks ----
+
+        private ConfiguratorGroup enterConditionsCategory() {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.enter_conditions", false);
+            group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.required_event",
+                    get(s -> s.hasRequiredEventToEnter, false), value -> {
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, Boolean v) -> s.hasRequiredEventToEnter = v).accept(value);
+                        requestRebuild();
+                    }, false, true));
+            StateTreeEditorState state = first();
+            if (state != null && state.hasRequiredEventToEnter) {
+                group.addConfigurators(new GameplayTagConfigurator("es.state_tree.editor.details.event_tag",
+                        get(s -> s.requiredEventToEnter.tag.isValid() ? s.requiredEventToEnter.tag.name() : "", ""),
+                        setAll("es.state_tree.editor.undo.set_property", (StateTreeEditorState s, String v) -> {
+                            GameplayTag tag = v == null || v.isEmpty() ? null : GameplayTag.tryOf(v);
+                            s.requiredEventToEnter.tag = tag == null ? GameplayTag.NONE : tag;
+                        }), true));
+                group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.consume_event",
+                        get(s -> s.requiredEventToEnter.consumeEventOnSelect, true),
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, Boolean v) -> s.requiredEventToEnter.consumeEventOnSelect = v),
+                        true, true));
+            }
+            group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.check_prerequisites",
+                    get(s -> s.checkPrerequisitesWhenActivatingChildDirectly, true),
+                    setAll("es.state_tree.editor.undo.set_property",
+                            (StateTreeEditorState s, Boolean v) -> s.checkPrerequisitesWhenActivatingChildDirectly = v),
+                    true, true));
+            return group;
+        }
+
+        private ConfiguratorGroup utilityCategory() {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.selection_utility", false);
+            NumberConfigurator weight = new NumberConfigurator("es.state_tree.editor.details.weight",
+                    get(s -> s.weight, 1f), setAll("es.state_tree.editor.undo.set_property",
+                    (StateTreeEditorState s, Number v) -> s.weight = Math.max(0f, v.floatValue())), 1f, true);
+            weight.setRange(0f, Float.MAX_VALUE);
+            group.addConfigurators(weight);
+            return group;
+        }
+
+        private ConfiguratorGroup tasksCategory(StateTreeSchema schema) {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.tasks", false);
+            if (schema.allowTasksCompletion()) {
+                group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.tasks_completion",
+                        get(s -> s.tasksCompletion, TasksCompletion.ANY),
+                        setAll("es.state_tree.editor.undo.set_property",
+                                (StateTreeEditorState s, TasksCompletion v) -> s.tasksCompletion = v),
+                        TasksCompletion.ANY, true, List.of(TasksCompletion.values()), StateTreeTexts::enumKey));
+            }
+            return group;
+        }
+
+        // ---- Transitions ----
+
+        private ConfiguratorGroup transitionsCategory(StateTreeEditorState state) {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.transitions", false);
+            UUID stateId = state.id;
+            if (document().writable) {
+                Button add = headerButton("+", "es.state_tree.editor.details.add_transition", e -> {
+                    host.edit("es.state_tree.editor.undo.add_transition", () -> {
+                        StateTreeEditorState s = data().findState(stateId);
+                        if (s != null) {
+                            StateTreeEditorOps.addTransition(s);
+                        }
+                    });
+                    requestRebuild();
+                });
+                add.setId("es_st_add_transition");
+                Button clear = headerButton("✕", "es.state_tree.editor.details.delete_all_transitions", e -> {
+                    host.edit("es.state_tree.editor.undo.delete_all_transitions", () -> {
+                        StateTreeEditorState s = data().findState(stateId);
+                        if (s != null) {
+                            s.transitions.clear();
+                        }
+                    });
+                    requestRebuild();
+                });
+                addToHeader(group, add);
+                addToHeader(group, clear);
+            }
+            for (StateTreeEditorTransition transition : state.transitions) {
+                group.addConfigurators(transitionGroup(stateId, transition.id));
+            }
+            return group;
+        }
+
+        @Nullable
+        private StateTreeEditorTransition transition(UUID stateId, UUID transitionId) {
+            StateTreeEditorState state = data().findState(stateId);
+            if (state == null) {
+                return null;
+            }
+            for (StateTreeEditorTransition transition : state.transitions) {
+                if (transition.id.equals(transitionId)) {
+                    return transition;
+                }
+            }
+            return null;
+        }
+
+        private <T> java.util.function.Consumer<T> setTransition(UUID stateId, UUID id,
+                                                                BiConsumer<StateTreeEditorTransition, T> setter) {
+            return value -> host.edit("es.state_tree.editor.undo.set_property", () -> {
+                StateTreeEditorTransition transition = transition(stateId, id);
+                if (transition != null) {
+                    setter.accept(transition, value);
+                }
+            });
+        }
+
+        private <T> java.util.function.Supplier<T> getTransition(UUID stateId, UUID id,
+                                                                Function<StateTreeEditorTransition, T> getter, T fallback) {
+            return () -> {
+                StateTreeEditorTransition transition = transition(stateId, id);
+                return transition == null ? fallback : getter.apply(transition);
+            };
+        }
+
+        /**
+         * One transition — Unreal's {@code FStateTreeTransitionDetails} ({@code ue-editor.md} §5): its header the sentence it
+         * reads as, its menu (copy, paste, duplicate, delete, enabled), its rows trigger, event, target, then priority and
+         * delay for a trigger that is not a completion.
+         */
+        private ConfiguratorGroup transitionGroup(UUID stateId, UUID id) {
+            StateTreeEditorTransition current = transition(stateId, id);
+            ConfiguratorGroup group = new ConfiguratorGroup("", false);
+            Label summary = new Label();
+            summary.setText(current == null ? Component.empty() : StateTreeTexts.transition(data(), current));
+            // the sentence takes what the header has left and rolls on hover, so the menu stays on the header
+            summary.textStyle(style -> style.textWrap(com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap.HOVER_ROLL)
+                    .textAlignVertical(Vertical.CENTER)
+                    .textColor(current != null && current.transitionEnabled ? 0xFFFFFFFF : 0xFF808080));
+            summary.layout(l -> {
+                l.widthPercent(100);
+                l.height(14);
+            });
+            summary.setOverflowVisible(false);
+            summary.addEventListener(UIEvents.TICK, e -> {
+                StateTreeEditorTransition t = transition(stateId, id);
+                if (t != null) {
+                    summary.setText(StateTreeTexts.transition(data(), t));
+                }
+            });
+            // the group has no title of its own: the sentence fills the header from the left
+            group.addInlineChild(summary);
+            Button menu = headerButton("⋯", "es.state_tree.editor.details.item_actions",
+                    e -> openTransitionMenu(e, stateId, id));
+            menu.setId("es_st_transition_menu_" + id);
+            addToHeader(group, menu);
+
+            group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.trigger",
+                    getTransition(stateId, id, t -> t.trigger, TransitionTrigger.ON_STATE_COMPLETED),
+                    value -> {
+                        setTransition(stateId, id, (StateTreeEditorTransition t, Integer v) ->
+                                StateTreeEditorOps.setTrigger(t, v)).accept(value);
+                        requestRebuild();
+                    }, TransitionTrigger.ON_STATE_COMPLETED, true,
+                    List.of(TransitionTrigger.ON_STATE_COMPLETED, TransitionTrigger.ON_STATE_SUCCEEDED,
+                            TransitionTrigger.ON_STATE_FAILED, TransitionTrigger.ON_TICK, TransitionTrigger.ON_EVENT),
+                    StateTreeTexts::triggerKey));
+            if (current != null && current.trigger == TransitionTrigger.ON_EVENT) {
+                group.addConfigurators(new GameplayTagConfigurator("es.state_tree.editor.details.event_tag",
+                        getTransition(stateId, id, t -> t.requiredEvent.tag.isValid() ? t.requiredEvent.tag.name() : "", ""),
+                        setTransition(stateId, id, (StateTreeEditorTransition t, String v) -> {
+                            GameplayTag tag = v == null || v.isEmpty() ? null : GameplayTag.tryOf(v);
+                            t.requiredEvent.tag = tag == null ? GameplayTag.NONE : tag;
+                        }), true));
+                group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.consume_event",
+                        getTransition(stateId, id, t -> t.requiredEvent.consumeEventOnSelect, true),
+                        setTransition(stateId, id, (StateTreeEditorTransition t, Boolean v) ->
+                                t.requiredEvent.consumeEventOnSelect = v), true, true));
+            }
+            group.addConfigurators(linkRow("es.state_tree.editor.details.transition_to", false,
+                    () -> {
+                        StateTreeEditorTransition t = transition(stateId, id);
+                        return t == null ? new StateTreeStateLink() : t.state;
+                    }, link -> {
+                        host.edit("es.state_tree.editor.undo.set_transition_to", () -> {
+                            StateTreeEditorTransition t = transition(stateId, id);
+                            if (t != null) {
+                                t.state = link;
+                            }
+                        });
+                    }));
+            if (current != null && (current.trigger & TransitionTrigger.ON_STATE_COMPLETED) == 0) {
+                List<TransitionPriority> priorities = Arrays.stream(TransitionPriority.values())
+                        .filter(p -> p != TransitionPriority.NONE).toList();
+                group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.priority",
+                        getTransition(stateId, id, t -> t.priority, TransitionPriority.NORMAL),
+                        setTransition(stateId, id, (StateTreeEditorTransition t, TransitionPriority v) -> t.priority = v),
+                        TransitionPriority.NORMAL, true, priorities, StateTreeTexts::enumKey));
+                group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.delay_transition",
+                        getTransition(stateId, id, t -> t.delayTransition, false), value -> {
+                            setTransition(stateId, id, (StateTreeEditorTransition t, Boolean v) -> t.delayTransition = v)
+                                    .accept(value);
+                            requestRebuild();
+                        }, false, true));
+                if (current.delayTransition) {
+                    NumberConfigurator duration = new NumberConfigurator("es.state_tree.editor.details.delay_duration",
+                            getTransition(stateId, id, t -> t.delayDuration, 0f),
+                            setTransition(stateId, id, (StateTreeEditorTransition t, Number v) ->
+                                    t.delayDuration = Math.clamp(v.floatValue(), 0f, 25f)), 0f, true);
+                    duration.setRange(0f, 25f);
+                    NumberConfigurator variance = new NumberConfigurator("es.state_tree.editor.details.delay_variance",
+                            getTransition(stateId, id, t -> t.delayRandomVariance, 0f),
+                            setTransition(stateId, id, (StateTreeEditorTransition t, Number v) ->
+                                    t.delayRandomVariance = Math.clamp(v.floatValue(), 0f, 25f)), 0f, true);
+                    variance.setRange(0f, 25f);
+                    group.addConfigurators(duration, variance);
+                }
+            }
+            return group;
+        }
+
+        /** Unreal's transition menu ({@code StateTreeTransitionDetails.cpp:425-524}). */
+        private void openTransitionMenu(UIEvent event, UUID stateId, UUID id) {
+            Editor editor = host.getEditor();
+            if (editor == null || !document().writable) {
+                return;
+            }
+            StateTreeEditorTransition current = transition(stateId, id);
+            var menu = TreeBuilder.Menu.start();
+            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", () -> copyTransitions(stateId, List.of(id)));
+            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy_all", () -> {
+                StateTreeEditorState s = data().findState(stateId);
+                if (s != null) {
+                    copyTransitions(stateId, s.transitions.stream().map(t -> t.id).toList());
+                }
+            });
+            menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> pasteTransitions(stateId, id));
+            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> {
+                host.edit("es.state_tree.editor.undo.duplicate_transition", () -> {
+                    StateTreeEditorState s = data().findState(stateId);
+                    StateTreeEditorTransition t = transition(stateId, id);
+                    if (s == null || t == null) {
+                        return;
+                    }
+                    StateTreeCodec.TransitionsFragment copy = StateTreeCodec.readTransitions(
+                            StateTreeCodec.writeTransitions(List.of(t),
+                                    StateTreeEditorOps.bindingsIntoTransitions(data(), List.of(t))));
+                    if (copy == null) {
+                        return;
+                    }
+                    List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyTransitions(
+                            copy.transitions(), copy.bindings());
+                    // Unreal puts the copy at the original's index — above it
+                    s.transitions.addAll(s.transitions.indexOf(t), copy.transitions());
+                    moved.forEach(data()::addPropertyBinding);
+                });
+                requestRebuild();
+            });
+            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> {
+                host.edit("es.state_tree.editor.undo.delete_transition", () -> {
+                    StateTreeEditorState s = data().findState(stateId);
+                    if (s != null) {
+                        s.transitions.removeIf(t -> t.id.equals(id));
+                    }
+                });
+                requestRebuild();
+            });
+            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> {
+                host.edit("es.state_tree.editor.undo.delete_all_transitions", () -> {
+                    StateTreeEditorState s = data().findState(stateId);
+                    if (s != null) {
+                        s.transitions.clear();
+                    }
+                });
+                requestRebuild();
+            });
+            menu.crossLine();
+            boolean enabled = current == null || current.transitionEnabled;
+            menu.leaf(enabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
+                    "es.state_tree.editor.menu.transition_enabled", () -> {
+                        host.edit("es.state_tree.editor.undo.set_transition_enabled", () -> {
+                            StateTreeEditorTransition t = transition(stateId, id);
+                            if (t != null) {
+                                t.transitionEnabled = !enabled;
+                            }
+                        });
+                        requestRebuild();
+                    });
+            editor.openMenu(event.x, event.y, menu);
+        }
+
+        private void copyTransitions(UUID stateId, List<UUID> ids) {
+            List<StateTreeEditorTransition> transitions = new ArrayList<>();
+            for (UUID id : ids) {
+                StateTreeEditorTransition t = transition(stateId, id);
+                if (t != null) {
+                    transitions.add(t);
+                }
+            }
+            if (!transitions.isEmpty()) {
+                Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeTransitions(transitions,
+                        StateTreeEditorOps.bindingsIntoTransitions(data(), transitions)).toString());
+            }
+        }
+
+        /**
+         * Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): the clicked one overwritten by the first
+         * copied, the rest put after it — each with new ids, the bindings into them with it.
+         */
+        private void pasteTransitions(UUID stateId, UUID id) {
+            StateTreeCodec.TransitionsFragment copies = StateTreeCodec.readTransitionsText(
+                    Minecraft.getInstance().keyboardHandler.getClipboard());
+            if (copies == null || copies.transitions().isEmpty()) {
+                return;
+            }
+            host.edit("es.state_tree.editor.undo.paste_transition", () -> {
+                StateTreeEditorState s = data().findState(stateId);
+                StateTreeEditorTransition t = transition(stateId, id);
+                if (s == null || t == null) {
+                    return;
+                }
+                List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyTransitions(
+                        copies.transitions(), copies.bindings());
+                int index = s.transitions.indexOf(t);
+                s.transitions.set(index, copies.transitions().getFirst());
+                s.transitions.addAll(index + 1, copies.transitions().subList(1, copies.transitions().size()));
+                moved.forEach(data()::addPropertyBinding);
+            });
+            requestRebuild();
+        }
+
+        // ---- rows ----
+
+        /** A target: the button reads where it goes — red when the state is gone — and opens the picker. */
+        private Configurator linkRow(String nameKey, boolean subtreesOnly,
+                                     java.util.function.Supplier<StateTreeStateLink> getter,
+                                     java.util.function.Consumer<StateTreeStateLink> setter) {
+            Configurator row = new Configurator(nameKey);
+            Button button = new Button();
+            button.setId("es_st_link_" + nameKey.substring(nameKey.lastIndexOf('.') + 1));
+            button.layout(l -> l.flex(1));
+            Component[] shown = new Component[1];
+            Runnable show = () -> {
+                StateTreeStateLink link = getter.get();
+                Component text = StateTreeTexts.target(data(), link);
+                if (text.equals(shown[0])) {
+                    return;
+                }
+                shown[0] = text;
+                button.setText(text);
+                button.style(style -> style.tooltips(StateTreeTexts.isMissing(data(), link)
+                        ? Component.translatable("es.state_tree.editor.details.state_missing") : text));
+            };
+            show.run();
+            button.addEventListener(UIEvents.TICK, e -> show.run());
+            button.setOnClick(e -> {
+                if (document().writable) {
+                    StateTreeStatePicker.show(this.ownerElement(), e.x, e.y, data(), subtreesOnly, setter);
+                }
+            });
+            row.addInlineChild(button);
+            return row;
+        }
+
+        private UIElement ownerElement() {
+            return StateTreeDetailsPanel.this;
+        }
+    }
+
+    // ---- shared rows ----
+
+    /**
+     * A text row that is one edit when it is done — Enter or leaving the field — not one per letter; Escape puts it back.
+     * Unreal's Details commit a text box the same way.
+     */
+    static Configurator commitTextRow(String nameKey, java.util.function.Supplier<String> getter,
+                                      java.util.function.Consumer<String> committer) {
+        Configurator row = new Configurator(nameKey);
+        TextField field = new TextField();
+        field.setText(getter.get(), false);
+        field.layout(l -> l.flex(1));
+        boolean[] cancelled = new boolean[1];
+        field.addEventListener(UIEvents.BLUR, e -> {
+            if (cancelled[0]) {
+                cancelled[0] = false;
+                field.setText(getter.get(), false);
+                return;
+            }
+            String typed = field.getText().trim();
+            if (!typed.equals(getter.get())) {
+                committer.accept(typed);
+            }
+        });
+        field.addEventListener(UIEvents.KEY_DOWN, e -> {
+            if (e.keyCode == GLFW.GLFW_KEY_ENTER) {
+                field.blur();
+                e.stopPropagation();
+            } else if (e.keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                cancelled[0] = true;
+                field.blur();
+                e.stopPropagation();
+            }
+        });
+        field.addEventListener(UIEvents.TICK, e -> {
+            if (!field.isFocused() && !field.getText().equals(getter.get())) {
+                field.setText(getter.get(), false);
+            }
+        });
+        row.addInlineChild(field);
+        return row;
+    }
+
+    static Button headerButton(String glyph, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
+        Button button = new Button();
+        button.setText(glyph);
+        button.layout(l -> {
+            l.width(12);
+            l.height(12);
+        });
+        button.style(style -> style.tooltips(Component.translatable(tooltipKey)));
+        button.setOnClick(onClick::accept);
+        // a header button must not also fold the group it sits on
+        button.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+        button.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
+        button.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+        return button;
+    }
+
+    /** Puts {@code element} on a group's header line, before its help mark. */
+    static void addToHeader(ConfiguratorGroup group, UIElement element) {
+        int before = group.lineContainer.getChildren().indexOf(group.tip);
+        if (before < 0) {
+            group.lineContainer.addChild(element);
+        } else {
+            group.lineContainer.addChildAt(element, before);
+        }
+    }
+}

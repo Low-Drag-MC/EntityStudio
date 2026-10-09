@@ -18,8 +18,8 @@ import java.util.UUID;
  */
 public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
 
-    /** What bindings to its instance data name. */
-    public final UUID id;
+    /** What bindings to its instance data name — given anew to a copy (a paste, a duplicate), as Unreal's {@code ID}. */
+    public UUID id;
     private final T node;
     @Nullable
     private Object instanceData;

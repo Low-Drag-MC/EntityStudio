@@ -69,4 +69,29 @@ public class StateTreeSchema {
     public boolean allowTasksCompletion() {
         return true;
     }
+
+    /** Unreal's {@code AllowEnterConditions}: off, the editor shows no enter conditions and clears any. */
+    public boolean allowEnterConditions() {
+        return true;
+    }
+
+    /** Unreal's {@code AllowUtilityConsiderations}. */
+    public boolean allowUtilityConsiderations() {
+        return true;
+    }
+
+    /** Unreal's {@code AllowEvaluators}. */
+    public boolean allowEvaluators() {
+        return true;
+    }
+
+    /** Unreal's {@code AllowMultipleTasks}: off, a state has one task ({@link StateTreeEditorState#singleTask}). */
+    public boolean allowMultipleTasks() {
+        return true;
+    }
+
+    /** Unreal's {@code AllowGlobalParameters}: off, the tree has no root parameters. */
+    public boolean allowGlobalParameters() {
+        return true;
+    }
 }
