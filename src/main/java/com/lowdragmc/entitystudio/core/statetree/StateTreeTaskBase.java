@@ -1,0 +1,53 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+
+/**
+ * <b>A task: what a state does while it is active</b> — Unreal's {@code FStateTreeTaskBase} ({@code StateTreeTaskBase.h:20-153}),
+ * flags and defaults kept.
+ *
+ * <p>Lifecycle: {@link #enterState} when the state is entered (or re-selected, if {@link #shouldStateChangeOnReselect}),
+ * {@link #tick} while it runs, {@link #exitState} when it leaves, {@link #stateCompleted} when the active states complete,
+ * {@link #triggerTransitions} each transition pass if {@link #shouldAffectTransitions}. Returning Succeeded or Failed from
+ * {@code enterState} or {@code tick} — or calling {@link StateTreeExecutionContext#finishTask} — completes the task, and by
+ * the state's All / Any rule maybe the state.
+ */
+public abstract class StateTreeTaskBase extends StateTreeNodeBase {
+
+    /** Enter / Exit again when the state is re-selected and stays active ({@code StateTreeTaskBase.h:106-113}). */
+    public boolean shouldStateChangeOnReselect = true;
+    public boolean shouldCallTick = true;
+    /** Tick only while events are queued. */
+    public boolean shouldCallTickOnlyOnEvents = false;
+    public boolean shouldCopyBoundPropertiesOnTick = true;
+    public boolean shouldCopyBoundPropertiesOnExitState = true;
+    /** {@link #triggerTransitions} is called each transition pass. */
+    public boolean shouldAffectTransitions = false;
+    /** Whether its ticking asks the tree to tick every frame. */
+    public boolean consideredForScheduling = true;
+    public boolean taskEnabled = true;
+    /** Whether its completion counts for its state's All / Any (editor-only in Unreal; compiled into the mask). */
+    public boolean consideredForCompletion = true;
+    /** ⏳ delegates. */
+    public boolean hasTaskCompletionDelegateDispatcher = false;
+    /** Where its {@link #triggerTransitions} sorts among the transition handlers. */
+    public TransitionPriority transitionHandlingPriority = TransitionPriority.NORMAL;
+
+    public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+        return StateTreeRunStatus.RUNNING;
+    }
+
+    public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+    }
+
+    public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
+                               StateTreeActiveStates completedActiveStates) {
+    }
+
+    public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
+        return StateTreeRunStatus.RUNNING;
+    }
+
+    public void triggerTransitions(StateTreeExecutionContext context) {
+    }
+}

@@ -1,0 +1,269 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * <b>A compiled state tree</b> — Unreal's {@code UStateTree} ({@code StateTree.h:133}): the states, transitions and nodes laid
+ * out flat by {@link StateTreeCompiler}, their default data, the bindings and the schema. Shared by every entity that runs
+ * it, so nothing in it changes once {@link #link} has run; per-run data lives in a {@link StateTreeInstanceData}.
+ *
+ * <p>Nodes are laid out evaluators, global tasks, every state's tasks in state order, then each state's enter conditions and
+ * its transitions' conditions, then considerations (doc 52 research A.1) — so along any root-to-leaf path a deeper state's
+ * tasks have larger indices, which the runtime's {@code activeNodeIndex} relies on.
+ */
+public final class StateTree {
+
+    final StateTreeSchema schema;
+    final StateTreeCompactState[] states;
+    final StateTreeCompactTransition[] transitions;
+    final StateTreeNodeBase[] nodes;
+    /** Per node: its instance data's defaults, or null. */
+    final Object[] defaultInstanceData;
+    /** Per node: its execution runtime data's defaults, or null. */
+    final Object[] defaultRuntimeData;
+    /** The root state of each frame — every parentless state. */
+    final int[] frameRoots;
+    /** How many mask words each frame needs. */
+    final int[] frameNumMasks;
+    final int evaluatorsBegin;
+    final int evaluatorsNum;
+    final int globalTasksBegin;
+    final int globalTasksNum;
+    final StateTreeTasksStatus.Mask globalTasksMask;
+    final StateTreePropertyBag defaultParameters;
+    final StateTreePropertyBindings bindings;
+
+    int stateSelectionRules;
+    boolean scheduledTickAllowed;
+    boolean hasGlobalTransitionTasks;
+    boolean hasGlobalTickTasks;
+    boolean hasGlobalTickTasksOnlyOnEvents;
+    boolean cachedRequestGlobalTick;
+    boolean cachedRequestGlobalTickOnlyOnEvents;
+    private final List<StateTreeLinker.ExternalDataDesc> externalData = new ArrayList<>();
+    private boolean ready;
+    /** Editor id → compiled index, for the debugger and the editor (Unreal's {@code IDToStateMappings} and the like). */
+    final Map<UUID, Integer> idToState = new HashMap<>();
+    final Map<UUID, Integer> idToNode = new HashMap<>();
+    final Map<UUID, Integer> idToTransition = new HashMap<>();
+
+    StateTree(StateTreeSchema schema, StateTreeCompactState[] states, StateTreeCompactTransition[] transitions,
+              StateTreeNodeBase[] nodes, Object[] defaultInstanceData, Object[] defaultRuntimeData, int[] frameRoots,
+              int[] frameNumMasks, int evaluatorsBegin, int evaluatorsNum, int globalTasksBegin, int globalTasksNum,
+              StateTreeTasksStatus.Mask globalTasksMask, StateTreePropertyBag defaultParameters,
+              StateTreePropertyBindings bindings) {
+        this.schema = schema;
+        this.states = states;
+        this.transitions = transitions;
+        this.nodes = nodes;
+        this.defaultInstanceData = defaultInstanceData;
+        this.defaultRuntimeData = defaultRuntimeData;
+        this.frameRoots = frameRoots;
+        this.frameNumMasks = frameNumMasks;
+        this.evaluatorsBegin = evaluatorsBegin;
+        this.evaluatorsNum = evaluatorsNum;
+        this.globalTasksBegin = globalTasksBegin;
+        this.globalTasksNum = globalTasksNum;
+        this.globalTasksMask = globalTasksMask;
+        this.defaultParameters = defaultParameters;
+        this.bindings = bindings;
+    }
+
+    /**
+     * <b>Gets it ready to run</b> — Unreal's {@code Link} ({@code StateTree.cpp}): each node links the external data it needs,
+     * the bindings' paths resolve, and the runtime flags are worked out from the enabled tasks and transitions
+     * ({@code UpdateRuntimeFlags}, {@code StateTree.cpp:919-1026}). False when a node or a binding cannot.
+     */
+    public boolean link(StateTreeLog log) {
+        externalData.clear();
+        StateTreeLinker linker = new StateTreeLinker(externalData);
+        for (StateTreeNodeBase node : nodes) {
+            if (node != null && !node.link(linker)) {
+                log.error("node " + node + " failed to link.");
+                ready = false;
+                return false;
+            }
+        }
+        if (!linker.ok()) {
+            ready = false;
+            return false;
+        }
+        if (!bindings.resolvePaths()) {
+            log.error("the bindings of " + this + " do not resolve.");
+            ready = false;
+            return false;
+        }
+        stateSelectionRules = schema.stateSelectionRules();
+        scheduledTickAllowed = schema.isScheduledTickAllowed();
+        updateRuntimeFlags();
+        ready = true;
+        return true;
+    }
+
+    private void updateRuntimeFlags() {
+        for (StateTreeCompactState state : states) {
+            state.hasTickTasks = false;
+            state.hasTickTasksOnlyOnEvents = false;
+            state.hasTransitionTasks = false;
+            state.cachedRequestTick = false;
+            state.cachedRequestTickOnlyOnEvents = false;
+            for (int i = state.tasksBegin; i < state.tasksBegin + state.tasksNum; i++) {
+                StateTreeTaskBase task = (StateTreeTaskBase) nodes[i];
+                if (!task.taskEnabled) {
+                    continue;
+                }
+                state.hasTickTasks |= task.shouldCallTick;
+                state.hasTickTasksOnlyOnEvents |= task.shouldCallTickOnlyOnEvents;
+                state.hasTransitionTasks |= task.shouldAffectTransitions;
+                if (task.consideredForScheduling) {
+                    state.cachedRequestTick |= task.shouldCallTick || task.shouldAffectTransitions;
+                    state.cachedRequestTickOnlyOnEvents |= task.shouldCallTickOnlyOnEvents;
+                }
+            }
+        }
+        hasGlobalTickTasks = false;
+        hasGlobalTickTasksOnlyOnEvents = false;
+        hasGlobalTransitionTasks = false;
+        cachedRequestGlobalTick = false;
+        cachedRequestGlobalTickOnlyOnEvents = false;
+        for (int i = globalTasksBegin; i < globalTasksBegin + globalTasksNum; i++) {
+            StateTreeTaskBase task = (StateTreeTaskBase) nodes[i];
+            if (!task.taskEnabled) {
+                continue;
+            }
+            hasGlobalTickTasks |= task.shouldCallTick;
+            hasGlobalTickTasksOnlyOnEvents |= task.shouldCallTickOnlyOnEvents;
+            hasGlobalTransitionTasks |= task.shouldAffectTransitions;
+            if (task.consideredForScheduling) {
+                cachedRequestGlobalTick |= task.shouldCallTick || task.shouldAffectTransitions;
+                cachedRequestGlobalTickOnlyOnEvents |= task.shouldCallTickOnlyOnEvents;
+            }
+        }
+    }
+
+    /** Unreal's {@code ShouldTickGlobalTasks} ({@code StateTree.h:323-326}). */
+    boolean shouldTickGlobalTasks(boolean hasEvents) {
+        return hasGlobalTickTasks || (hasEvents && hasGlobalTickTasksOnlyOnEvents);
+    }
+
+    /** Unreal's {@code DoesRequestTickGlobalTasks} ({@code StateTree.h:317-320}). */
+    boolean doesRequestTickGlobalTasks(boolean hasEvents) {
+        return cachedRequestGlobalTick || (hasEvents && cachedRequestGlobalTickOnlyOnEvents);
+    }
+
+    /** Linked and ready to run — Unreal's {@code IsReadyToRun}. */
+    public boolean isReadyToRun() {
+        return ready;
+    }
+
+    public StateTreeSchema schema() {
+        return schema;
+    }
+
+    public int numStates() {
+        return states.length;
+    }
+
+    public StateTreeCompactState state(int handle) {
+        return states[handle];
+    }
+
+    public int numTransitions() {
+        return transitions.length;
+    }
+
+    public StateTreeCompactTransition transition(int index) {
+        return transitions[index];
+    }
+
+    public int numNodes() {
+        return nodes.length;
+    }
+
+    public StateTreeNodeBase node(int index) {
+        return nodes[index];
+    }
+
+    /** The global parameters a run starts with unless given others — Unreal's {@code GetDefaultParameters}. Copy, don't change. */
+    public StateTreePropertyBag defaultParameters() {
+        return defaultParameters;
+    }
+
+    public StateTreePropertyBindings bindings() {
+        return bindings;
+    }
+
+    public List<StateTreeLinker.ExternalDataDesc> externalData() {
+        return Collections.unmodifiableList(externalData);
+    }
+
+    public int stateSelectionRules() {
+        return stateSelectionRules;
+    }
+
+    public boolean isScheduledTickAllowed() {
+        return scheduledTickAllowed;
+    }
+
+    /** The handle of the state an editor state compiled to, or invalid. */
+    public int stateHandleOf(UUID editorStateId) {
+        return idToState.getOrDefault(editorStateId, StateTreeStateHandle.INVALID);
+    }
+
+    /** The index of the node an editor node compiled to, or -1. */
+    public int nodeIndexOf(UUID editorNodeId) {
+        return idToNode.getOrDefault(editorNodeId, -1);
+    }
+
+    /** The index of the transition an editor transition compiled to, or -1. */
+    public int transitionIndexOf(UUID editorTransitionId) {
+        return idToTransition.getOrDefault(editorTransitionId, -1);
+    }
+
+    /**
+     * The state with this tag, matched exactly or hierarchically — Unreal's {@code GetStateHandleFromGameplayTag}
+     * ({@code StateTree.cpp:100-150}): breadth first, the top states before any child, each level in order.
+     */
+    public int findStateByTag(GameplayTag tag, boolean exact) {
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        for (int root = 0; root < states.length; root = states[root].childrenEnd) {
+            queue.add(root);
+        }
+        while (!queue.isEmpty()) {
+            int handle = queue.poll();
+            StateTreeCompactState state = states[handle];
+            if (exact ? state.tag.matchesExact(tag) : state.tag.matches(tag)) {
+                return handle;
+            }
+            for (int child = state.childrenBegin; child < state.childrenEnd; child = states[child].childrenEnd) {
+                queue.add(child);
+            }
+        }
+        return StateTreeStateHandle.INVALID;
+    }
+
+    int frameIndexOfRoot(int rootState) {
+        for (int i = 0; i < frameRoots.length; i++) {
+            if (frameRoots[i] == rootState) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    int globalTasksEnd() {
+        return globalTasksBegin + globalTasksNum;
+    }
+
+    int evaluatorsEnd() {
+        return evaluatorsBegin + evaluatorsNum;
+    }
+}

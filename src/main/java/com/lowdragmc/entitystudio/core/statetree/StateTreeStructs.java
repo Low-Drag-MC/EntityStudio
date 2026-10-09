@@ -1,0 +1,466 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.Deque;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.NavigableSet;
+import java.util.Optional;
+import java.util.PriorityQueue;
+import java.util.Queue;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.BlockingDeque;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.ConcurrentNavigableMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.LinkedBlockingDeque;
+import java.util.concurrent.PriorityBlockingQueue;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+
+/**
+ * <b>Copying node data by value</b> — what Unreal's struct copy constructors do for instance data, parameters and bindings
+ * (doc 52 §3.1): a struct ({@link StateTreeStruct}, a property bag, a JOML vector / quaternion / matrix, any instance data
+ * class) is copied field by field into a new object; a list, set, map or queue into a new one of copied elements (keys of a
+ * map kept), as Unreal's {@code TArray} / {@code TSet} / {@code TMap} are; an array into a new array; a class with a
+ * {@linkplain #registerCopier registered copier} with it; anything else — numbers, strings, enums, records, tags, entities — is
+ * the same value or the same reference.
+ */
+public final class StateTreeStructs {
+
+    private static final Map<Class<?>, List<Field>> FIELDS = new ConcurrentHashMap<>();
+    /** Copiers for value classes that are neither structs nor containers; the latest registered that fits wins. */
+    private static final List<Map.Entry<Class<?>, UnaryOperator<Object>>> COPIERS = new CopyOnWriteArrayList<>();
+    private static final Map<Class<?>, Optional<UnaryOperator<Object>>> COPIER_CACHE = new ConcurrentHashMap<>();
+    /** Classes a binding copies as references to objects — Unreal's object pointers ({@link #registerObjectType}). */
+    private static final Set<Class<?>> OBJECT_TYPES = ConcurrentHashMap.newKeySet();
+    /** JOML's copy constructors, by class. */
+    private static final Map<Class<?>, Optional<Constructor<?>>> JOML_COPY = new ConcurrentHashMap<>();
+
+    static {
+        OBJECT_TYPES.add(Class.class);
+    }
+
+    private StateTreeStructs() {
+    }
+
+    /**
+     * <b>Teaches the copy a value class</b> — a class (or interface) whose objects a state tree must copy rather than share,
+     * and that is not a {@link StateTreeStruct} (a game's item stack, a mutable position, a list class without a no-argument
+     * constructor…). Applies to its subclasses and implementations; register before trees using it compile.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> void registerCopier(Class<T> type, UnaryOperator<T> copier) {
+        COPIERS.add(Map.entry(type, value -> copier.apply((T) value)));
+        COPIER_CACHE.clear();
+    }
+
+    @Nullable
+    private static UnaryOperator<Object> copierFor(Class<?> type) {
+        return COPIER_CACHE.computeIfAbsent(type, t -> {
+            for (int i = COPIERS.size() - 1; i >= 0; i--) {
+                if (COPIERS.get(i).getKey().isAssignableFrom(t)) {
+                    return Optional.of(COPIERS.get(i).getValue());
+                }
+            }
+            return Optional.empty();
+        }).orElse(null);
+    }
+
+    /**
+     * <b>Teaches the bindings an object type</b> — a class (or interface) whose values are references to objects that live on
+     * their own, as Unreal's {@code UObject} pointers (an entity, a level, a component): a binding whose way to such a value is
+     * gone (a null object or an index past the end on the source path) writes null into it, Unreal's {@code CopyObject}; any
+     * other value is left as it was. {@code Object} and {@code Class} are object types already.
+     */
+    public static void registerObjectType(Class<?> type) {
+        OBJECT_TYPES.add(type);
+    }
+
+    /**
+     * Whether a value declared as {@code type} is a reference to an object — {@code Object} itself, or a registered object type
+     * or one of its subtypes ({@link #registerObjectType}). Everything else is a value, as everything but an object pointer is
+     * in Unreal.
+     */
+    public static boolean isObjectReference(Class<?> type) {
+        if (type == Object.class) {
+            return true;
+        }
+        for (Class<?> objectType : OBJECT_TYPES) {
+            if (objectType.isAssignableFrom(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether values of {@code type} are copied by value. */
+    public static boolean isStruct(@Nullable Class<?> type) {
+        if (type == null) {
+            return false;
+        }
+        return type.isAnnotationPresent(StateTreeStruct.class) || type == StateTreePropertyBag.class
+                || jomlCopyConstructor(type) != null;
+    }
+
+    /** Whether {@code type} is a JOML value class — copied with its copy constructor, never field by field. */
+    static boolean isJoml(Class<?> type) {
+        return jomlCopyConstructor(type) != null;
+    }
+
+    /**
+     * A JOML vector, quaternion or matrix class's copy constructor — the one taking a single value its own class is (its
+     * read-only interface) — or null for any other class.
+     */
+    @Nullable
+    private static Constructor<?> jomlCopyConstructor(Class<?> type) {
+        if (type.isInterface() || !type.getPackageName().equals("org.joml")) {
+            return null;
+        }
+        return JOML_COPY.computeIfAbsent(type, t -> {
+            for (Constructor<?> constructor : t.getConstructors()) {
+                Class<?>[] parameters = constructor.getParameterTypes();
+                if (parameters.length == 1 && !parameters[0].isPrimitive() && parameters[0].isAssignableFrom(t)) {
+                    return Optional.of(constructor);
+                }
+            }
+            return Optional.empty();
+        }).orElse(null);
+    }
+
+    /** A new default object of an instance-data or struct class. */
+    public static Object instantiate(Class<?> type) {
+        try {
+            Constructor<?> constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            return constructor.newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("a state tree data class needs a no-argument constructor: " + type.getName(), e);
+        }
+    }
+
+    /** A deep copy of an instance-data or struct object — every field copied by {@link #copyValue}. */
+    public static <T> T copy(T source) {
+        if (source == null) {
+            return null;
+        }
+        @SuppressWarnings("unchecked")
+        T copy = (T) copyValue(source, true);
+        return copy;
+    }
+
+    /** A copy of a value as a property copy makes it: by value for structs, lists and arrays, else the same. */
+    @Nullable
+    public static Object copyValue(@Nullable Object value) {
+        return copyValue(value, false);
+    }
+
+    @Nullable
+    private static Object copyValue(@Nullable Object value, boolean forceStruct) {
+        if (value == null) {
+            return null;
+        }
+        Class<?> type = value.getClass();
+        UnaryOperator<Object> copier = copierFor(type);
+        if (copier != null) {
+            return copier.apply(value);
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<Object, Object> copy = emptyMapLike(map);
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                copy.put(entry.getKey(), copyValue(entry.getValue()));
+            }
+            return copy;
+        }
+        if (value instanceof EnumSet<?> set) {
+            return EnumSet.copyOf(set);
+        }
+        if (value instanceof Collection<?> collection) {
+            Collection<Object> copy = emptyCollectionLike(collection);
+            for (Object element : collection) {
+                copy.add(copyValue(element));
+            }
+            return copy;
+        }
+        if (type.isArray()) {
+            int length = Array.getLength(value);
+            Object copy = Array.newInstance(type.getComponentType(), length);
+            for (int i = 0; i < length; i++) {
+                Array.set(copy, i, copyValue(Array.get(value, i)));
+            }
+            return copy;
+        }
+        if (value instanceof StateTreePropertyBag bag) {
+            return bag.copy();
+        }
+        Constructor<?> joml = jomlCopyConstructor(type);
+        if (joml != null) {
+            try {
+                return joml.newInstance(value);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+        if (!forceStruct && !isStruct(type)) {
+            return value;
+        }
+        Object copy = instantiate(type);
+        for (Field field : fields(type)) {
+            Object fieldCopy;
+            try {
+                fieldCopy = copyValue(field.get(value));
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+            try {
+                field.set(copy, fieldCopy);
+            } catch (IllegalAccessException | IllegalArgumentException e) {
+                throw new IllegalStateException("a state tree cannot copy field '" + field.getName() + "' of "
+                        + type.getName() + ": its " + field.getType().getName() + " came out as "
+                        + (fieldCopy == null ? "null" : "a " + fieldCopy.getClass().getName())
+                        + " — register a copier (StateTreeStructs.registerCopier)", e);
+            }
+        }
+        return copy;
+    }
+
+    /** An empty map like {@code map}: its own class (a sorted one with its comparator), else a {@code LinkedHashMap}. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    static Map<Object, Object> emptyMapLike(Map<?, ?> map) {
+        if (map instanceof ConcurrentNavigableMap<?, ?> sorted) {
+            return new ConcurrentSkipListMap<>((Comparator<Object>) sorted.comparator());
+        }
+        if (map instanceof SortedMap<?, ?> sorted) {
+            return new TreeMap<>((Comparator<Object>) sorted.comparator());
+        }
+        if (map instanceof EnumMap<?, ?> enumMap) {
+            EnumMap copy = new EnumMap(enumMap);
+            copy.clear();
+            return copy;
+        }
+        return newLike(map, LinkedHashMap::new);
+    }
+
+    /**
+     * An empty collection like {@code collection}: its own class (a sorted set or priority queue with its comparator), else
+     * an {@code ArrayList}, a {@code LinkedHashSet} or (any other collection — a queue, a map's values) a {@code LinkedList},
+     * all of which take nulls: what an unmodifiable list or set becomes.
+     */
+    @SuppressWarnings("unchecked")
+    static Collection<Object> emptyCollectionLike(Collection<?> collection) {
+        if (collection instanceof ConcurrentSkipListSet<?> sorted) {
+            return new ConcurrentSkipListSet<>((Comparator<Object>) sorted.comparator());
+        }
+        if (collection instanceof SortedSet<?> sorted) {
+            return new TreeSet<>((Comparator<Object>) sorted.comparator());
+        }
+        if (collection instanceof PriorityBlockingQueue<?> queue) {
+            return new PriorityBlockingQueue<>(11, (Comparator<Object>) queue.comparator());
+        }
+        if (collection instanceof PriorityQueue<?> queue) {
+            return new PriorityQueue<>((Comparator<Object>) queue.comparator());
+        }
+        Supplier<Collection<Object>> fallback = collection instanceof List<?> ? ArrayList::new
+                : collection instanceof Set<?> ? LinkedHashSet::new : LinkedList::new;
+        return newLike(collection, fallback);
+    }
+
+    /**
+     * A new object of the same class through its no-argument constructor, emptied (a constructor may fill it), else the
+     * fallback.
+     */
+    @SuppressWarnings("unchecked")
+    private static <C> C newLike(Object container, Supplier<?> fallback) {
+        try {
+            Constructor<?> constructor = container.getClass().getDeclaredConstructor();
+            constructor.setAccessible(true);
+            Object made = constructor.newInstance();
+            if (made instanceof Collection<?> collection) {
+                collection.clear();
+            } else if (made instanceof Map<?, ?> map) {
+                map.clear();
+            }
+            return (C) made;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return (C) fallback.get();
+        }
+    }
+
+    /** The fields a copy and a binding see: every non-static field, declaration order, base class first. */
+    public static List<Field> fields(Class<?> type) {
+        return FIELDS.computeIfAbsent(type, t -> {
+            List<Field> result = new ArrayList<>();
+            collect(t, result);
+            return List.copyOf(result);
+        });
+    }
+
+    private static void collect(Class<?> type, List<Field> into) {
+        if (type == null || type == Object.class) {
+            return;
+        }
+        collect(type.getSuperclass(), into);
+        for (Field field : type.getDeclaredFields()) {
+            int modifiers = field.getModifiers();
+            // a JDK class's private fields cannot be opened: such a class has no fields to bind or copy
+            if (Modifier.isStatic(modifiers) || field.isSynthetic() || !field.trySetAccessible()) {
+                continue;
+            }
+            into.add(field);
+        }
+    }
+
+    /** The field called {@code name}, or null. */
+    @Nullable
+    public static Field field(Class<?> type, String name) {
+        for (Field field : fields(type)) {
+            if (field.getName().equals(name)) {
+                return field;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A class's default value, as an Unreal property's: 0 / false for numbers and bools (boxed too), an empty string, an
+     * enum's first constant, no tag, an empty container of the declared kind, a new object for a struct; null for an object
+     * reference (and for a container it cannot make, such as an {@code EnumSet} without its enum).
+     */
+    @Nullable
+    public static Object defaultValue(Class<?> type) {
+        if (type == GameplayTag.class) {
+            return GameplayTag.NONE;
+        }
+        Class<?> boxed = box(type);
+        if (boxed == Boolean.class) {
+            return false;
+        }
+        if (boxed == Integer.class) {
+            return 0;
+        }
+        if (boxed == Long.class) {
+            return 0L;
+        }
+        if (boxed == Float.class) {
+            return 0.0f;
+        }
+        if (boxed == Double.class) {
+            return 0.0;
+        }
+        if (boxed == Byte.class) {
+            return (byte) 0;
+        }
+        if (boxed == Short.class) {
+            return (short) 0;
+        }
+        if (boxed == Character.class) {
+            return (char) 0;
+        }
+        if (type == String.class) {
+            return "";
+        }
+        if (type.isEnum()) {
+            Object[] constants = type.getEnumConstants();
+            return constants.length > 0 ? constants[0] : null;
+        }
+        if (Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type)) {
+            if (!type.isInterface() && !Modifier.isAbstract(type.getModifiers())) {
+                try {
+                    return instantiate(type);
+                } catch (IllegalStateException e) {
+                    return null;
+                }
+            }
+            return emptyOfInterface(type);
+        }
+        if (isStruct(type)) {
+            return instantiate(type);
+        }
+        return null;
+    }
+
+    /** An empty container for a container interface, of a class that is one; null for an abstract class. */
+    @Nullable
+    private static Object emptyOfInterface(Class<?> type) {
+        if (type == ConcurrentNavigableMap.class) {
+            return new ConcurrentSkipListMap<>();
+        }
+        if (type == ConcurrentMap.class) {
+            return new ConcurrentHashMap<>();
+        }
+        if (type == SortedMap.class || type == NavigableMap.class) {
+            return new TreeMap<>();
+        }
+        if (type == Map.class) {
+            return new LinkedHashMap<>();
+        }
+        if (type == SortedSet.class || type == NavigableSet.class) {
+            return new TreeSet<>();
+        }
+        if (type == Set.class) {
+            return new LinkedHashSet<>();
+        }
+        if (type == List.class || type == Collection.class) {
+            return new ArrayList<>();
+        }
+        if (type == BlockingQueue.class || type == BlockingDeque.class) {
+            return new LinkedBlockingDeque<>();
+        }
+        if (type == Queue.class || type == Deque.class) {
+            return new LinkedList<>();
+        }
+        return null;
+    }
+
+    /** The boxed class of a primitive class, else the class. */
+    public static Class<?> box(Class<?> type) {
+        if (!type.isPrimitive()) {
+            return type;
+        }
+        if (type == boolean.class) {
+            return Boolean.class;
+        }
+        if (type == int.class) {
+            return Integer.class;
+        }
+        if (type == long.class) {
+            return Long.class;
+        }
+        if (type == float.class) {
+            return Float.class;
+        }
+        if (type == double.class) {
+            return Double.class;
+        }
+        if (type == byte.class) {
+            return Byte.class;
+        }
+        if (type == short.class) {
+            return Short.class;
+        }
+        return Character.class;
+    }
+}

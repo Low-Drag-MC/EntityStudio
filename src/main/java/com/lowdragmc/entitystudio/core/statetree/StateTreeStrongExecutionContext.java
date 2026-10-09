@@ -1,0 +1,327 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionFallback;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>A weak handle, pinned for a while</b> — Unreal's {@code TStateTreeStrongExecutionContext} ({@code StateTreeAsyncExecutionContext.h:56-232},
+ * {@code .cpp:18-494}): what a {@link StateTreeWeakExecutionContext} refers to, held for as long as this object is, with the
+ * calls a node makes between ticks. Each call checks that the remembered frame, state and node are still active
+ * ({@link #getActivePathInfo}) — a state that left, a frame that ended or a node not entered yet make it do nothing and say
+ * so. A read-only one only reads.
+ */
+public final class StateTreeStrongExecutionContext {
+
+    @Nullable
+    private final Object owner;
+    @Nullable
+    private final StateTree tree;
+    @Nullable
+    private final StateTreeInstanceData storage;
+    private final int frameId;
+    private final int stateId;
+    private final int nodeIndex;
+    private final boolean readOnly;
+
+    StateTreeStrongExecutionContext(StateTreeWeakExecutionContext weak, boolean readOnly) {
+        this.owner = weak.owner.get();
+        this.tree = weak.tree.get();
+        this.storage = weak.storage.get();
+        this.frameId = weak.frameId;
+        this.stateId = weak.stateId;
+        this.nodeIndex = weak.nodeIndex;
+        this.readOnly = readOnly;
+    }
+
+    /**
+     * Where the handle points now — Unreal's {@code FActivePathInfo}: the frame (and its parent), the state's handle (invalid
+     * for a global node) and the node. Null fields mean "not active any more".
+     */
+    public record ActivePathInfo(@Nullable StateTreeExecutionFrame frame, @Nullable StateTreeExecutionFrame parentFrame,
+                                 int stateHandle, int nodeIndex) {
+        static final ActivePathInfo INVALID = new ActivePathInfo(null, null, StateTreeStateHandle.INVALID, -1);
+
+        public boolean isValid() {
+            return frame != null;
+        }
+    }
+
+    @Nullable
+    public Object getOwner() {
+        return owner;
+    }
+
+    @Nullable
+    public StateTree getStateTree() {
+        return tree;
+    }
+
+    @Nullable
+    public StateTreeInstanceData getStorage() {
+        return storage;
+    }
+
+    private boolean isValidInstanceStorage() {
+        return owner != null && tree != null && storage != null;
+    }
+
+    /** {@code StateTreeAsyncExecutionContext.h:213-217}. */
+    public boolean isValid() {
+        return isValidInstanceStorage() && (frameId == 0 || getActivePathInfo().isValid());
+    }
+
+    /** {@code StateTreeAsyncExecutionContext.cpp:331-393}. */
+    public ActivePathInfo getActivePathInfo() {
+        if (!isValidInstanceStorage()) {
+            return ActivePathInfo.INVALID;
+        }
+        StateTreeExecutionState exec = storage.executionState;
+        StateTreeExecutionFrame frame = null;
+        StateTreeExecutionFrame parent = null;
+        for (int i = 0; i < exec.activeFrames.size(); i++) {
+            if (exec.activeFrames.get(i).frameId == frameId) {
+                frame = exec.activeFrames.get(i);
+                parent = i > 0 ? exec.activeFrames.get(i - 1) : null;
+                break;
+            }
+        }
+        // ⏳ the frames of a selection being made (linked assets)
+        if (frame == null) {
+            return ActivePathInfo.INVALID;
+        }
+        if (nodeIndex > frame.activeNodeIndex) {
+            return ActivePathInfo.INVALID;
+        }
+        int stateHandle = StateTreeStateHandle.INVALID;
+        if (stateId != 0) {
+            stateHandle = frame.activeStates.findHandle(stateId);
+            if (!StateTreeStateHandle.isValid(stateHandle)) {
+                return ActivePathInfo.INVALID;
+            }
+        }
+        return new ActivePathInfo(frame, parent, stateHandle, nodeIndex);
+    }
+
+    /** The remembered node's instance data, or null when it is not active — Unreal's {@code GetInstanceDataPtr}. */
+    @Nullable
+    public Object getInstanceData() {
+        ActivePathInfo path = getActivePathInfo();
+        if (!path.isValid() || path.nodeIndex() < 0) {
+            return null;
+        }
+        return instanceData(path);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Nullable
+    public <T> T getInstanceData(Class<T> type) {
+        Object data = getInstanceData();
+        return type.isInstance(data) ? (T) data : null;
+    }
+
+    @Nullable
+    private Object instanceData(ActivePathInfo path) {
+        StateTreeExecutionFrame frame = path.frame();
+        StateTree frameTree = frame.tree;
+        int index = path.nodeIndex();
+        if (index >= frameTree.evaluatorsBegin && index < frameTree.globalTasksEnd()) {
+            return frame.globalInstances == null ? null : frame.globalInstances[index - frameTree.evaluatorsBegin];
+        }
+        if (!StateTreeStateHandle.isValid(path.stateHandle())) {
+            return null;
+        }
+        StateTreeStateInstanceData data = frame.stateData.get(stateId);
+        if (data == null) {
+            return null;
+        }
+        int k = index - frameTree.states[data.handle].tasksBegin;
+        return k >= 0 && k < data.tasks.length ? data.tasks[k] : null;
+    }
+
+    /** The remembered node's execution runtime data — Unreal's {@code GetExecutionRuntimeDataPtr}. */
+    @Nullable
+    public Object getExecutionRuntimeData() {
+        ActivePathInfo path = getActivePathInfo();
+        if (!path.isValid() || path.nodeIndex() < 0) {
+            return null;
+        }
+        return storage.executionRuntimeData(path.frame().tree, path.nodeIndex());
+    }
+
+    private void checkWrite() {
+        if (readOnly) {
+            throw new IllegalStateException("a read-only strong execution context cannot change the tree");
+        }
+    }
+
+    /** {@code StateTreeAsyncExecutionContext.cpp:61-73}. */
+    public boolean sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
+        checkWrite();
+        if (!isValid()) {
+            return false;
+        }
+        if (!tree.isReadyToRun()) {
+            StateTreeLog.DEFAULT.warning("SendEvent: StateTree context is not initialized properly ('" + owner
+                    + "' using StateTree '" + tree + "')");
+            return true;
+        }
+        if (storage.eventQueue.sendEvent(owner, tag, payload, origin, StateTreeLog.DEFAULT)) {
+            scheduleNextTick(StateTreeScheduledTick.Reason.EVENT);
+        }
+        return true;
+    }
+
+    /** {@code StateTreeAsyncExecutionContext.cpp:76-98}: buffered for the next transitions. */
+    public boolean requestTransition(int targetState, TransitionPriority priority, SelectionFallback fallback) {
+        checkWrite();
+        if (!getActivePathInfo().isValid()) {
+            return false;
+        }
+        storage.addTransitionRequest(new StateTreeInstanceData.TransitionRequest(targetState, priority, fallback, frameId,
+                stateId), StateTreeLog.DEFAULT);
+        scheduleNextTick(StateTreeScheduledTick.Reason.TRANSITION_REQUEST);
+        return true;
+    }
+
+    /**
+     * {@code StateTreeAsyncExecutionContext.cpp:175-254}: the remembered task's status raised to Succeeded or Failed; when that
+     * completes its state (or the global tasks), the next tick handles it. False when the node is not a task of that state
+     * or of the global tasks.
+     */
+    public boolean finishTask(FinishTaskType type) {
+        checkWrite();
+        ActivePathInfo path = getActivePathInfo();
+        if (!path.isValid()) {
+            return false;
+        }
+        StateTreeExecutionFrame frame = path.frame();
+        StateTree frameTree = frame.tree;
+        int index = path.nodeIndex();
+        int status = type == FinishTaskType.SUCCEEDED ? StateTreeRunStatus.SUCCEEDED.toTaskStatus()
+                : StateTreeRunStatus.FAILED.toTaskStatus();
+        boolean globalTask = index >= frameTree.globalTasksBegin && index < frameTree.globalTasksEnd();
+        boolean completed;
+        if (frame.globalFrame && globalTask) {
+            StateTreeTasksStatus.View global = frame.globalStatus();
+            global.setStatusWithPriority(index - frameTree.globalTasksBegin, status);
+            completed = global.isCompleted();
+        } else if (StateTreeStateHandle.isValid(path.stateHandle())) {
+            StateTreeCompactState state = frameTree.states[path.stateHandle()];
+            if (index < state.tasksBegin || index >= state.tasksBegin + state.tasksNum) {
+                return false;
+            }
+            StateTreeTasksStatus.View tasks = frame.status(path.stateHandle());
+            tasks.setStatusWithPriority(index - state.tasksBegin, status);
+            completed = tasks.isCompleted();
+        } else {
+            return false;
+        }
+        if (completed) {
+            storage.executionState.hasPendingCompletedState = true;
+            scheduleNextTick(StateTreeScheduledTick.Reason.COMPLETED_STATE);
+        }
+        return true;
+    }
+
+    /** {@code StateTreeAsyncExecutionContext.cpp:256-273}. */
+    public boolean updateScheduledTickRequest(int handle, StateTreeScheduledTick tick) {
+        checkWrite();
+        if (!isValid()) {
+            return false;
+        }
+        if (storage.executionState.updateScheduledTickRequest(handle, tick)) {
+            scheduleNextTick(StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
+        }
+        return true;
+    }
+
+    /**
+     * {@code StateTreeAsyncExecutionContext.cpp:275-301}: the node's input bindings copied now. True with none; false when the
+     * path is not active, or a source cannot be read outside a tick (the owner, external data) — the rest still copied.
+     */
+    public boolean copyInputBindings() {
+        return copyBindings(false);
+    }
+
+    /** {@code StateTreeAsyncExecutionContext.cpp:303-329}: the node's output bindings copied out now. */
+    public boolean copyOutputBindings() {
+        return copyBindings(true);
+    }
+
+    private boolean copyBindings(boolean output) {
+        checkWrite();
+        ActivePathInfo path = getActivePathInfo();
+        if (!path.isValid() || path.nodeIndex() < 0) {
+            return false;
+        }
+        StateTreeNodeBase node = path.frame().tree.nodes[path.nodeIndex()];
+        int batch = output ? node.outputBindingsBatch : node.bindingsBatch;
+        if (batch < 0) {
+            return true;
+        }
+        Object data = instanceData(path);
+        if (data == null) {
+            return false;
+        }
+        StateTreePropertyBindings bindings = path.frame().tree.bindings;
+        boolean ok = true;
+        for (StateTreePropertyBindings.Copy copy : bindings.batchCopies(batch)) {
+            Object source = asyncSource(path, copy.externalHandle);
+            if (source == null) {
+                ok = false;
+                continue;
+            }
+            ok &= bindings.copyProperty(copy, source, data);
+        }
+        return ok;
+    }
+
+    /** Unreal's {@code DoesRequireInstanceStorage} sources, read from the instance data alone; null for the rest. */
+    @Nullable
+    private Object asyncSource(ActivePathInfo path, StateTreeDataHandle handle) {
+        StateTreeExecutionFrame frame = path.frame();
+        switch (handle.source()) {
+            case GLOBAL_PARAMETER -> {
+                return storage.globalParameters;
+            }
+            case EVALUATOR, GLOBAL_TASK -> {
+                StateTreeExecutionFrame global = frame.globalFrame ? frame : storage.executionState.activeFrames.get(0);
+                return global.globalInstances == null ? null
+                        : global.globalInstances[handle.index() - global.tree.evaluatorsBegin];
+            }
+            case TASK -> {
+                int index = frame.activeStates.indexOfReverse(handle.stateHandle());
+                if (index < 0) {
+                    return null;
+                }
+                StateTreeStateInstanceData data = frame.stateData.get(frame.activeStates.stateId(index));
+                if (data == null) {
+                    return null;
+                }
+                int k = handle.index() - frame.tree.states[data.handle].tasksBegin;
+                return k >= 0 && k < data.tasks.length ? data.tasks[k] : null;
+            }
+            case STATE_PARAMETER -> {
+                int index = frame.activeStates.indexOfReverse(handle.stateHandle());
+                if (index >= 0) {
+                    StateTreeStateInstanceData data = frame.stateData.get(frame.activeStates.stateId(index));
+                    return data != null ? data.parameters : null;
+                }
+                return storage.temporaryParameters(frame.frameId, handle.stateHandle());
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    private void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
+        StateTreeExecutionExtension extension = storage.executionState.executionExtension;
+        if (tree.isScheduledTickAllowed() && extension != null) {
+            extension.scheduleNextTick(reason);
+        }
+    }
+}

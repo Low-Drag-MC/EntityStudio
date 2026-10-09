@@ -1,0 +1,130 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * <b>A tree as edited</b> — Unreal's {@code UStateTreeEditorData} ({@code StateTreeEditorData.h:393-446}): the schema, the top
+ * states ("subtrees"), the global evaluators and tasks, the root parameters and the bindings. {@link StateTreeCompiler} turns
+ * it into a {@link StateTree}.
+ */
+public final class StateTreeEditorData {
+
+    public StateTreeSchema schema = StateTreeSchema.DEFAULT;
+    public final List<StateTreeEditorState> subTrees = new ArrayList<>();
+    public final List<StateTreeEditorNode<?>> evaluators = new ArrayList<>();
+    public final List<StateTreeEditorNode<?>> globalTasks = new ArrayList<>();
+    /** Unreal's {@code GlobalTasksCompletion}: Any by default. */
+    public TasksCompletion globalTasksCompletion = TasksCompletion.ANY;
+    public final StateTreePropertyBag rootParameters = new StateTreePropertyBag();
+    /** What bindings to the root parameters name. */
+    public UUID rootParametersId = UUID.randomUUID();
+    /** The bindings, in the order added; a new one on a target replaces the old. */
+    public final List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
+
+    /** Unreal's {@code AddSubTree}: a new top state. */
+    public StateTreeEditorState addSubTree(String name) {
+        return addSubTree(name, StateType.STATE);
+    }
+
+    public StateTreeEditorState addSubTree(String name, StateType stateType) {
+        StateTreeEditorState state = new StateTreeEditorState(name);
+        state.type = stateType;
+        subTrees.add(state);
+        return state;
+    }
+
+    /** Unreal's {@code AddRootState}: a top state named Root. */
+    public StateTreeEditorState addRootState() {
+        return addSubTree("Root");
+    }
+
+    public <T extends StateTreeEvaluatorBase> StateTreeEditorNode<T> addEvaluator(T evaluator) {
+        StateTreeEditorNode<T> node = new StateTreeEditorNode<>(evaluator);
+        evaluators.add(node);
+        return node;
+    }
+
+    public <T extends StateTreeTaskBase> StateTreeEditorNode<T> addGlobalTask(T task) {
+        StateTreeEditorNode<T> node = new StateTreeEditorNode<>(task);
+        globalTasks.add(node);
+        return node;
+    }
+
+    /** Unreal's {@code AddPropertyBinding}: a binding replaces one with the same target. */
+    public void addPropertyBinding(PropertyBindingPath source, PropertyBindingPath target) {
+        addPropertyBinding(new StateTreeEditorPropertyBinding(source, target, false));
+    }
+
+    /**
+     * A binding: an input one replaces any with the same target ({@code PropertyBindingBindingCollection.cpp:45-53}); an output
+     * one is only added — one Output may be copied out to several places ({@code AddOutputBinding},
+     * {@code StateTreeEditorPropertyBindings.cpp:48-60}).
+     */
+    public void addPropertyBinding(StateTreeEditorPropertyBinding binding) {
+        if (!binding.output()) {
+            bindings.removeIf(existing -> existing.targetPath().equals(binding.targetPath()));
+        }
+        bindings.add(binding);
+    }
+
+    /** Unreal's {@code AddPropertyBinding(SourceNode, "Path", TargetNode, "Path")}; false when a path does not parse. */
+    public boolean addPropertyBinding(StateTreeEditorNode<?> source, String sourcePath, StateTreeEditorNode<?> target,
+                                      String targetPath) {
+        return addPropertyBinding(source.id, sourcePath, target.id, targetPath);
+    }
+
+    /** A binding between two structs named by their ids; false when a path does not parse. */
+    public boolean addPropertyBinding(UUID sourceId, String sourcePath, UUID targetId, String targetPath) {
+        PropertyBindingPath source = PropertyBindingPath.parse(sourceId, sourcePath);
+        PropertyBindingPath target = PropertyBindingPath.parse(targetId, targetPath);
+        if (source == null || target == null) {
+            return false;
+        }
+        addPropertyBinding(source, target);
+        return true;
+    }
+
+    /**
+     * Unreal's {@code RemovePropertyBindings} with {@code ESearchMode::Includes}: every binding whose target is {@code target}
+     * or under it — an element's under its array ({@link PropertyBindingPath#includes}).
+     */
+    public void removePropertyBinding(PropertyBindingPath target) {
+        bindings.removeIf(existing -> existing.targetPath().includes(target));
+    }
+
+    /** Every state, depth first. */
+    public void forEachState(Consumer<StateTreeEditorState> visitor) {
+        for (StateTreeEditorState subTree : subTrees) {
+            visit(subTree, visitor);
+        }
+    }
+
+    private static void visit(@Nullable StateTreeEditorState state, Consumer<StateTreeEditorState> visitor) {
+        if (state == null) {
+            return;
+        }
+        visitor.accept(state);
+        for (StateTreeEditorState child : state.children) {
+            visit(child, visitor);
+        }
+    }
+
+    /** The state with this id, or null — Unreal's {@code GetStateByID}. */
+    @Nullable
+    public StateTreeEditorState findState(UUID id) {
+        StateTreeEditorState[] found = new StateTreeEditorState[1];
+        forEachState(state -> {
+            if (found[0] == null && state.id.equals(id)) {
+                found[0] = state;
+            }
+        });
+        return found[0];
+    }
+}

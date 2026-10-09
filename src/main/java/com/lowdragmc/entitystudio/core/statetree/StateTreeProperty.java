@@ -1,0 +1,35 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * <b>What a node's property is for, as far as bindings go</b> — Unreal's {@code Category} metadata on a node's instance data
+ * ({@code StateTreePropertyBindings.cpp:35-68}). A field with no annotation is a {@link Usage#PARAMETER}.
+ */
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.FIELD)
+public @interface StateTreeProperty {
+
+    Usage value() default Usage.PARAMETER;
+
+    /** An Input that may stay unbound (Unreal's {@code Optional} meta). */
+    boolean optional() default false;
+
+    /** A list the editor keeps the length of — Unreal's {@code EditFixedSize}: a copy fills it, never resizes it. */
+    boolean fixedSize() default false;
+
+    /** Unreal's {@code EStateTreePropertyUsage}. */
+    enum Usage {
+        /** A value set in the editor, which a binding may replace. */
+        PARAMETER,
+        /** Must be bound — the compiler says so when it is not (unless optional). */
+        INPUT,
+        /** Written by the node; a source for others' bindings, and for output bindings. */
+        OUTPUT,
+        /** Bound to the context object of its class. */
+        CONTEXT
+    }
+}

@@ -1,0 +1,2987 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionFallback;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionRules;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateChangeType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.UpdatePhase;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * <b>Runs a tree for one owner</b> — Unreal's {@code FStateTreeExecutionContext} ({@code StateTreeExecutionContext.cpp}), ported
+ * function by function from the specs in {@code docs/design/52-research/} (doc 52 §3.1): Start, Stop and Tick; the transition
+ * pass with its priorities, delays, events and completion handling; state selection with every selection behavior and the
+ * state selection rules; Enter / Exit / StateCompleted in Unreal's order; global evaluators and tasks; bindings copied at
+ * Unreal's moments; events and scheduling.
+ *
+ * <p>Made per call, as Unreal's is: {@code new StateTreeExecutionContext(owner, tree, instanceData)} then {@link #start},
+ * {@link #tick} or {@link #stop}. Everything that lasts lives in the {@link StateTreeInstanceData}.
+ *
+ * <p>⏳ Linked / linked-asset / subtree states and several root states are recognised and fail with a message — the second
+ * cut adds them (doc 52 §2.2 point 7).
+ */
+public class StateTreeExecutionContext {
+
+    /**
+     * What {@link #start} may be given — Unreal's {@code FStartParameters} ({@code StateTreeExecutionContext.h:440-471}): global
+     * parameters, a random seed, the extension that wakes the tree, another tree's event queue, and a state to start in by
+     * tag instead of the root ({@code startStateTag}, matched exactly or hierarchically).
+     */
+    public record StartParameters(@Nullable StateTreePropertyBag globalParameters, @Nullable Integer randomSeed,
+                                  @Nullable StateTreeExecutionExtension extension,
+                                  @Nullable StateTreeEventQueue sharedEventQueue, @Nullable GameplayTag startStateTag,
+                                  boolean startStateTagExact) {
+        public static final StartParameters DEFAULT = new StartParameters(null, null, null, null, null, true);
+
+        public static StartParameters seeded(int randomSeed) {
+            return new StartParameters(null, randomSeed, null, null, null, true);
+        }
+
+        public StartParameters withGlobalParameters(@Nullable StateTreePropertyBag parameters) {
+            return new StartParameters(parameters, randomSeed, extension, sharedEventQueue, startStateTag, startStateTagExact);
+        }
+
+        public StartParameters withRandomSeed(@Nullable Integer seed) {
+            return new StartParameters(globalParameters, seed, extension, sharedEventQueue, startStateTag, startStateTagExact);
+        }
+
+        public StartParameters withExtension(@Nullable StateTreeExecutionExtension value) {
+            return new StartParameters(globalParameters, randomSeed, value, sharedEventQueue, startStateTag, startStateTagExact);
+        }
+
+        public StartParameters withSharedEventQueue(@Nullable StateTreeEventQueue queue) {
+            return new StartParameters(globalParameters, randomSeed, extension, queue, startStateTag, startStateTagExact);
+        }
+
+        public StartParameters withStartState(@Nullable GameplayTag tag, boolean exact) {
+            return new StartParameters(globalParameters, randomSeed, extension, sharedEventQueue, tag, exact);
+        }
+    }
+
+    /** Hands a tree the external data its nodes linked — Unreal's {@code CollectExternalData} callback. */
+    public interface ExternalDataCollector {
+        /** Fills {@code out} (one per desc); false when a required item is missing. */
+        boolean collect(StateTreeExecutionContext context, StateTree tree, List<StateTreeLinker.ExternalDataDesc> descs,
+                        Object[] out);
+    }
+
+    protected final Object owner;
+    protected final StateTree rootTree;
+    protected final StateTreeInstanceData storage;
+    protected StateTreeLog log = StateTreeLog.DEFAULT;
+    @Nullable
+    private ExternalDataCollector collector;
+    private Object[] externalData = new Object[0];
+    private boolean externalCollected;
+    private boolean externalOk;
+    private final Object[] contextData;
+
+    // ---- per-call state (Unreal's context members) ----
+    @Nullable
+    private RequestedTransition requested;
+    private boolean allowDirectTransitions;
+    @Nullable
+    private StateTreeExecutionFrame currentFrame;
+    @Nullable
+    private StateTreeExecutionFrame currentParentFrame;
+    private int currentState = StateTreeStateHandle.INVALID;
+    @Nullable
+    private StateTreeNodeBase currentNode;
+    @Nullable
+    private Object currentNodeData;
+    @Nullable
+    private StateTreeEvent.Shared currentTransitionEvent;
+    @Nullable
+    private SelectStateResult currentSelection;
+    private boolean allowedToScheduleNextTick = true;
+
+    public StateTreeExecutionContext(Object owner, StateTree tree, StateTreeInstanceData instanceData) {
+        this.owner = owner;
+        this.rootTree = tree;
+        this.storage = instanceData;
+        List<StateTreeSchema.ContextDataDesc> descs = tree.schema.contextData();
+        this.contextData = new Object[descs.size()];
+        if (contextData.length > 0) {
+            contextData[0] = owner;
+        }
+    }
+
+    public void setLog(StateTreeLog log) {
+        this.log = log;
+    }
+
+    public void setExternalDataCollector(@Nullable ExternalDataCollector collector) {
+        this.collector = collector;
+        this.externalCollected = false;
+    }
+
+    /** Sets a context item other than the owner (index 0). */
+    public void setContextData(int index, Object value) {
+        contextData[index] = value;
+    }
+
+    public Object getOwner() {
+        return owner;
+    }
+
+    public StateTree getStateTree() {
+        return rootTree;
+    }
+
+    public StateTreeInstanceData getInstanceDataStorage() {
+        return storage;
+    }
+
+    private StateTreeExecutionState exec() {
+        return storage.executionState;
+    }
+
+    /** Unreal's {@code IsValid}: a tree ready to run. */
+    public boolean isValid() {
+        return rootTree.isReadyToRun();
+    }
+
+    /** Unreal's {@code CollectActiveExternalData}, once per context. */
+    private boolean collectExternalData() {
+        if (externalCollected) {
+            return externalOk;
+        }
+        externalCollected = true;
+        List<StateTreeLinker.ExternalDataDesc> descs = rootTree.externalData();
+        externalData = new Object[descs.size()];
+        if (descs.isEmpty()) {
+            externalOk = true;
+            return true;
+        }
+        boolean ok = collector == null || collector.collect(this, rootTree, descs, externalData);
+        if (ok) {
+            for (int i = 0; i < descs.size(); i++) {
+                if (descs.get(i).required() && externalData[i] == null) {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        externalOk = ok;
+        return ok;
+    }
+
+    // =====================================================================================================================
+    // Start / Stop / Tick — doc 52 research ue-selection-enter-exit.md D
+    // =====================================================================================================================
+
+    public StateTreeRunStatus start() {
+        return start(StartParameters.DEFAULT);
+    }
+
+    /** Unreal's {@code Start} (EC:1461-1673, spec D.1). */
+    public StateTreeRunStatus start(StartParameters params) {
+        if (!isValid()) {
+            log.warning("StateTree: Start failed — the tree is not ready to run.");
+            return StateTreeRunStatus.FAILED;
+        }
+        if (exec().currentPhase != UpdatePhase.UNSET) {
+            log.error("StateTree: Start called while the tree is running a phase (reentrant).");
+            return StateTreeRunStatus.FAILED;
+        }
+        if (exec().treeRunStatus == StateTreeRunStatus.RUNNING) {
+            stop(StateTreeRunStatus.STOPPED);
+        }
+        boolean wasAllowed = allowedToScheduleNextTick;
+        allowedToScheduleNextTick = false;
+        try {
+            storage.reset();
+            StateTreeExecutionState exec = exec();
+            exec.executionExtension = params.extension();
+            if (params.sharedEventQueue() != null) {
+                storage.setSharedEventQueue(params.sharedEventQueue());
+            }
+            StateTreePropertyBag defaults = rootTree.defaultParameters;
+            if (params.globalParameters() != null && params.globalParameters().sameLayout(defaults)) {
+                storage.globalParameters = params.globalParameters().copy();
+            } else {
+                storage.globalParameters = defaults.copy();
+            }
+            exec.randomStream.initialize(params.randomSeed() != null ? params.randomSeed() : (int) System.nanoTime());
+
+            SelectStateResult selection = new SelectStateResult();
+            int initId = storage.generateUniqueId();
+            // GetSelectStartStateInfo (EC:258-294): the root, or the tagged state under its top state
+            int startState = StateTreeStateHandle.INVALID;
+            int frameRoot = StateTreeStateHandle.INVALID;
+            if (params.startStateTag() != null) {
+                if (params.startStateTag().isValid()) {
+                    int tagged = rootTree.findStateByTag(params.startStateTag(), params.startStateTagExact());
+                    if (StateTreeStateHandle.isValid(tagged)) {
+                        startState = tagged;
+                        frameRoot = tagged;
+                        for (int p = rootTree.states[tagged].parent; StateTreeStateHandle.isValid(p);
+                             p = rootTree.states[p].parent) {
+                            frameRoot = p;
+                        }
+                    }
+                }
+            } else if (rootTree.states.length > 0) {
+                startState = StateTreeStateHandle.ROOT;
+                frameRoot = StateTreeStateHandle.ROOT;
+            }
+            if (!StateTreeStateHandle.isValid(startState)) {
+                log.warning("Start: The start state in tree " + rootTree + " could not be found. The overriding state tag is "
+                        + "either invalid or no state corresponds to that tag.");
+                return StateTreeRunStatus.FAILED;
+            }
+            StateTreeExecutionFrame frame0 = new StateTreeExecutionFrame(rootTree, frameRoot, initId, true);
+            selection.temporaryFrames.add(frame0);
+            if (!collectExternalData()) {
+                log.warning("Start: Failed to collect external data ('" + owner + "' using StateTree '" + rootTree + "')");
+                return StateTreeRunStatus.FAILED;
+            }
+            exec.currentPhase = UpdatePhase.START_TREE;
+            selection.selectedFrames.add(frame0.frameId);
+            StateTreeTransitionResult startTransition = new StateTreeTransitionResult();
+            startTransition.changeType = StateChangeType.CHANGED;
+            startTransition.currentRunStatus = StateTreeRunStatus.RUNNING;
+            StateTreeRunStatus globals = startGlobalsForFrame(null, frame0, startTransition);
+            if (globals == StateTreeRunStatus.RUNNING) {
+                tickEvaluatorsForFrame(frame0, 0.0f);
+                exec.treeRunStatus = StateTreeRunStatus.RUNNING;
+                exec.lastTickStatus = StateTreeRunStatus.UNSET;
+                SelectArgs args = new SelectArgs();
+                args.activeStates = new ArrayList<>();
+                args.source = new ActiveState(frame0.frameId, 0, StateTreeStateHandle.INVALID);
+                args.targetTree = rootTree;
+                args.targetState = startState;
+                args.selectionRules = rootTree.stateSelectionRules;
+                if (selectState(args, selection)) {
+                    StateTreeTransitionResult transition = new StateTreeTransitionResult();
+                    transition.targetState = frameRoot;
+                    transition.currentRunStatus = StateTreeRunStatus.UNSET;
+                    exec.lastTickStatus = enterState(selection, transition);
+                    if (exec.lastTickStatus != StateTreeRunStatus.RUNNING) {
+                        stateCompleted();
+                    }
+                    if (exec.activeFrames.isEmpty() || exec.activeFrames.get(0).activeStates.isEmpty()) {
+                        globals = StateTreeRunStatus.FAILED;
+                        exec.treeRunStatus = StateTreeRunStatus.FAILED;
+                        log.error("Start: Failed to enter the initial state on '" + owner + "' using StateTree '" + rootTree
+                                + "'. Check that the StateTree logic can always select a state at start.");
+                    }
+                } else {
+                    globals = StateTreeRunStatus.FAILED;
+                    exec.treeRunStatus = StateTreeRunStatus.FAILED;
+                    log.error("Start: Failed to select initial state on '" + owner + "' using StateTree '" + rootTree
+                            + "'. Check that the StateTree logic can always select a state at start.");
+                }
+            } else {
+                exec.treeRunStatus = globals;
+            }
+            if (exec.treeRunStatus != StateTreeRunStatus.RUNNING) {
+                StateTreeTransitionResult end = new StateTreeTransitionResult();
+                end.targetState = StateTreeStateHandle.fromCompletionStatus(globals);
+                end.currentRunStatus = globals;
+                end.changeType = StateChangeType.CHANGED;
+                stopGlobalsForFrame(null, frame0, end);
+                exec.activeFrames.clear();
+                exec.treeRunStatus = globals;
+            }
+            storage.resetTemporaryInstances();
+            exec.currentPhase = UpdatePhase.UNSET;
+            StateTreeRunStatus result = exec.treeRunStatus;
+            if (exec.requestedStop != StateTreeRunStatus.UNSET && exec.treeRunStatus == StateTreeRunStatus.RUNNING) {
+                result = stop(exec.requestedStop);
+            }
+            return result;
+        } finally {
+            allowedToScheduleNextTick = wasAllowed;
+        }
+    }
+
+    public StateTreeRunStatus stop() {
+        return stop(StateTreeRunStatus.STOPPED);
+    }
+
+    /** Unreal's {@code Stop} (EC:1675-1752, spec D.2): deferred while the tree is busy. */
+    public StateTreeRunStatus stop(StateTreeRunStatus completionStatus) {
+        if (!isValid() || !collectExternalData()) {
+            return StateTreeRunStatus.FAILED;
+        }
+        StateTreeRunStatus status = completionStatus;
+        if (status == StateTreeRunStatus.UNSET || status == StateTreeRunStatus.RUNNING) {
+            status = StateTreeRunStatus.STOPPED;
+        }
+        StateTreeExecutionState exec = exec();
+        if (exec.currentPhase != UpdatePhase.UNSET) {
+            exec.requestedStop = status;
+            return StateTreeRunStatus.RUNNING;
+        }
+        boolean wasAllowed = allowedToScheduleNextTick;
+        allowedToScheduleNextTick = false;
+        try {
+            exec.currentPhase = UpdatePhase.STOP_TREE;
+            StateTreeRunStatus result = exec.treeRunStatus;
+            if (exec.treeRunStatus == StateTreeRunStatus.RUNNING) {
+                StateTreeTransitionResult transition = new StateTreeTransitionResult();
+                transition.targetState = StateTreeStateHandle.fromCompletionStatus(status);
+                transition.currentRunStatus = status;
+                exitState(null, transition);
+                exec.activeFrames.clear();
+                result = status;
+            }
+            exec.treeRunStatus = status;
+            exec.currentPhase = UpdatePhase.UNSET;
+            // Unreal's InstanceData.Reset(): a new execution state — the tree reads Unset again
+            storage.reset();
+            externalCollected = false;
+            return result;
+        } finally {
+            allowedToScheduleNextTick = wasAllowed;
+        }
+    }
+
+    /** Unreal's {@code Tick} (EC:1812-1831): update tasks, then transitions. */
+    public StateTreeRunStatus tick(float deltaTime) {
+        boolean wasAllowed = allowedToScheduleNextTick;
+        allowedToScheduleNextTick = false;
+        try {
+            StateTreeRunStatus prelude = tickPrelude();
+            if (prelude != StateTreeRunStatus.RUNNING) {
+                return prelude;
+            }
+            tickUpdateTasksInternal(deltaTime);
+            tickTriggerTransitionsInternal();
+            return tickPostlude();
+        } finally {
+            allowedToScheduleNextTick = wasAllowed;
+        }
+    }
+
+    /** Unreal's {@code TickUpdateTasks}: only the task half of a tick. */
+    public StateTreeRunStatus tickUpdateTasks(float deltaTime) {
+        boolean wasAllowed = allowedToScheduleNextTick;
+        allowedToScheduleNextTick = false;
+        try {
+            StateTreeRunStatus prelude = tickPrelude();
+            if (prelude != StateTreeRunStatus.RUNNING) {
+                return prelude;
+            }
+            tickUpdateTasksInternal(deltaTime);
+            return tickPostlude();
+        } finally {
+            allowedToScheduleNextTick = wasAllowed;
+        }
+    }
+
+    /** Unreal's {@code TickTriggerTransitions}: only the transition half of a tick. */
+    public StateTreeRunStatus tickTriggerTransitions() {
+        boolean wasAllowed = allowedToScheduleNextTick;
+        allowedToScheduleNextTick = false;
+        try {
+            StateTreeRunStatus prelude = tickPrelude();
+            if (prelude != StateTreeRunStatus.RUNNING) {
+                return prelude;
+            }
+            tickTriggerTransitionsInternal();
+            return tickPostlude();
+        } finally {
+            allowedToScheduleNextTick = wasAllowed;
+        }
+    }
+
+    private StateTreeRunStatus tickPrelude() {
+        if (!isValid()) {
+            log.warning("StateTree: Tick failed — the tree is not ready to run.");
+            return StateTreeRunStatus.FAILED;
+        }
+        if (!collectExternalData()) {
+            log.warning("StateTree: Tick failed — the external data could not be collected.");
+            return StateTreeRunStatus.FAILED;
+        }
+        StateTreeExecutionState exec = exec();
+        if (exec.treeRunStatus != StateTreeRunStatus.RUNNING) {
+            return exec.treeRunStatus;
+        }
+        if (exec.currentPhase != UpdatePhase.UNSET) {
+            log.error("StateTree: Tick called while the tree is running a phase (reentrant).");
+            return StateTreeRunStatus.FAILED;
+        }
+        exec.currentPhase = UpdatePhase.TICK_STATE_TREE;
+        return StateTreeRunStatus.RUNNING;
+    }
+
+    private StateTreeRunStatus tickPostlude() {
+        StateTreeExecutionState exec = exec();
+        exec.currentPhase = UpdatePhase.UNSET;
+        StateTreeRunStatus result = exec.treeRunStatus;
+        if (exec.requestedStop != StateTreeRunStatus.UNSET) {
+            result = stop(exec.requestedStop);
+        }
+        return result;
+    }
+
+    /** EC:1873-1963 (spec D.4). */
+    private void tickUpdateTasksInternal(float deltaTime) {
+        StateTreeExecutionState exec = exec();
+        if (exec.requestedStop != StateTreeRunStatus.UNSET) {
+            return;
+        }
+        float dt = Math.max(0.0f, deltaTime);
+        for (StateTreeExecutionState.DelayedTransition delayed : exec.delayedTransitions) {
+            delayed.timeLeft -= dt;
+        }
+        StateTreeRunStatus previous = exec.lastTickStatus;
+        exec.lastTickStatus = tickTasks(dt);
+        if (exec.lastTickStatus != StateTreeRunStatus.RUNNING && exec.requestedStop == StateTreeRunStatus.UNSET
+                && previous == StateTreeRunStatus.RUNNING) {
+            stateCompleted();
+        }
+    }
+
+    /** EC:1965-2033 (spec D.5): up to five transitions in one tick. */
+    private void tickTriggerTransitionsInternal() {
+        StateTreeExecutionState exec = exec();
+        if (exec.requestedStop != StateTreeRunStatus.UNSET) {
+            return;
+        }
+        for (int iteration = 0; iteration < 5; iteration++) {
+            try {
+                if (!applyTriggeredTransition()) {
+                    break;
+                }
+            } finally {
+                storage.resetTemporaryInstances();
+            }
+        }
+    }
+
+    /** One iteration of the loop (EC:1980-2032): false to stop iterating — the tree finished, or a state runs. */
+    private boolean applyTriggeredTransition() {
+        StateTreeExecutionState exec = exec();
+        if (triggerTransitions()) {
+            RequestedTransition applying = requested;
+            exitState(applying.selection, applying.transition);
+            if (StateTreeStateHandle.isCompletion(applying.transition.targetState)) {
+                exec.treeRunStatus = StateTreeStateHandle.toCompletionStatus(applying.transition.targetState);
+                // ExitState with no selection stopped every frame; Unreal only ensures it did
+                if (!exec.activeFrames.isEmpty()) {
+                    StateTreeTransitionResult end = new StateTreeTransitionResult();
+                    end.targetState = StateTreeStateHandle.fromCompletionStatus(exec.treeRunStatus);
+                    end.currentRunStatus = exec.treeRunStatus;
+                    for (int fi = exec.activeFrames.size() - 1; fi >= 0; fi--) {
+                        stopGlobalsForFrame(fi > 0 ? exec.activeFrames.get(fi - 1) : null, exec.activeFrames.get(fi), end);
+                    }
+                    exec.activeFrames.clear();
+                }
+                requested = null;
+                return false;
+            }
+            StateTreeRunStatus status = enterState(applying.selection, applying.transition);
+            requested = null;
+            exec.lastTickStatus = status;
+            if (exec.lastTickStatus != StateTreeRunStatus.RUNNING) {
+                stateCompleted();
+            }
+        }
+        // ⏳ delegates: Unreal goes on while delegates were broadcast
+        return exec.lastTickStatus != StateTreeRunStatus.RUNNING;
+    }
+
+    // =====================================================================================================================
+    // Update tasks — spec D.4
+    // =====================================================================================================================
+
+    /** EC:4747-4921. */
+    private StateTreeRunStatus tickTasks(float deltaTime) {
+        StateTreeExecutionState exec = exec();
+        exec.hasPendingCompletedState = false;
+        if (exec.activeFrames.isEmpty()) {
+            return StateTreeRunStatus.FAILED;
+        }
+        int enabledTotal = 0;
+        boolean shouldTick = true;
+        for (int fi = 0; fi < exec.activeFrames.size(); fi++) {
+            StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+            StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
+            if (frame.globalFrame) {
+                StateTreeRunStatus frameResult = tickGlobalsForFrame(parent, frame, deltaTime);
+                if (frameResult != StateTreeRunStatus.RUNNING) {
+                    if (fi == 0) {
+                        exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop, frameResult);
+                    }
+                    shouldTick = false;
+                    break;
+                }
+            }
+            StateTree tree = frame.tree;
+            StateTreeExecutionFrame savedFrame = currentFrame;
+            StateTreeExecutionFrame savedParent = currentParentFrame;
+            int savedState = currentState;
+            currentFrame = frame;
+            currentParentFrame = parent;
+            try {
+                for (int si = 0; si < frame.activeStates.num(); si++) {
+                    int handle = frame.activeStates.get(si);
+                    int stateId = frame.activeStates.stateId(si);
+                    StateTreeCompactState state = tree.states[handle];
+                    StateTreeTasksStatus.View status = frame.status(handle);
+                    currentState = handle;
+                    if (state.copyParameterBindingsOnTick && state.parameterBindingsBatch >= 0) {
+                        StateTreeStateInstanceData data = frame.stateData.get(stateId);
+                        if (data != null && data.parameters != null) {
+                            tree.bindings.copyBatch(state.parameterBindingsBatch, data.parameters, this::resolveDataHandle);
+                        }
+                    }
+                    boolean stop = false;
+                    if (state.shouldTickTasks(storage.eventQueue.hasEvents())) {
+                        boolean result = tickTaskRange(frame, stateId, state.tasksBegin, state.tasksNum, status, shouldTick,
+                                deltaTime);
+                        shouldTick = result && !status.hasAnyFailed();
+                        stop = !result;
+                    }
+                    enabledTotal += state.enabledTasksNum;
+                    if (stop) {
+                        break;
+                    }
+                }
+            } finally {
+                currentFrame = savedFrame;
+                currentParentFrame = savedParent;
+                currentState = savedState;
+            }
+        }
+        StateTreeRunStatus first = StateTreeRunStatus.RUNNING;
+        StateTreeRunStatus frames = StateTreeRunStatus.RUNNING;
+        StateTreeRunStatus states = StateTreeRunStatus.RUNNING;
+        for (int fi = 0; fi < exec.activeFrames.size(); fi++) {
+            StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+            if (frame.globalFrame) {
+                StateTreeRunStatus g = frame.globalStatus().completionRunStatus();
+                if (fi == 0) {
+                    first = g;
+                }
+                frames = StateTreeRunStatus.priority(frames, g);
+            }
+            for (int si = 0; si < frame.activeStates.num() && states != StateTreeRunStatus.FAILED; si++) {
+                states = StateTreeRunStatus.priority(states,
+                        frame.status(frame.activeStates.get(si)).completionRunStatus());
+            }
+        }
+        if (first != StateTreeRunStatus.RUNNING) {
+            exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop, frames);
+        } else if (enabledTotal == 0 && states == StateTreeRunStatus.RUNNING && frames == StateTreeRunStatus.RUNNING) {
+            StateTreeExecutionFrame last = exec.activeFrames.get(exec.activeFrames.size() - 1);
+            if (!last.activeStates.isEmpty()) {
+                last.status(last.activeStates.last()).setCompletionStatus(StateTreeRunStatus.SUCCEEDED.toTaskStatus());
+            } else {
+                last.globalStatus().setCompletionStatus(StateTreeRunStatus.SUCCEEDED.toTaskStatus());
+            }
+            states = StateTreeRunStatus.SUCCEEDED;
+        }
+        exec.hasPendingCompletedState = states != StateTreeRunStatus.RUNNING || frames != StateTreeRunStatus.RUNNING;
+        return states;
+    }
+
+    /** EC:4923-5037: one state's (or the global) tasks. */
+    private boolean tickTaskRange(StateTreeExecutionFrame frame, int stateId, int begin, int num,
+                                  StateTreeTasksStatus.View status, boolean shouldTick, float deltaTime) {
+        StateTree tree = frame.tree;
+        for (int k = 0; k < num; k++) {
+            int t = begin + k;
+            StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+            if (!task.taskEnabled) {
+                continue;
+            }
+            if (t > frame.activeNodeIndex) {
+                shouldTick = false;
+                break;
+            }
+            boolean hasEvents = storage.eventQueue.hasEvents();
+            boolean running = status.isRunning(k);
+            boolean needs = shouldTick && running
+                    && (task.shouldCallTick || (hasEvents && task.shouldCallTickOnlyOnEvents));
+            Object data = stateId == 0 ? frame.globalInstances[t - tree.evaluatorsBegin] : nodeData(frame, stateId, t);
+            if (needs && task.bindingsBatch >= 0 && task.shouldCopyBoundPropertiesOnTick) {
+                copyInputBindings(task, data);
+            }
+            if (!needs) {
+                if (!running && shouldTick && status.hasAnyFailed()) {
+                    shouldTick = false;
+                }
+                continue;
+            }
+            StateTreeRunStatus result;
+            StateTreeNodeBase savedNode = currentNode;
+            Object savedData = currentNodeData;
+            currentNode = task;
+            currentNodeData = data;
+            try {
+                result = task.tick(this, deltaTime);
+            } finally {
+                currentNode = savedNode;
+                currentNodeData = savedData;
+            }
+            int current = status.setTaskStatusWithPriority(k, result.toTaskStatus(), null);
+            result = StateTreeRunStatus.fromTaskStatus(current);
+            if (result != StateTreeRunStatus.FAILED) {
+                copyOutputBindings(task, data);
+            }
+            if (status.isConsidered(k) && result == StateTreeRunStatus.FAILED) {
+                shouldTick = false;
+                break;
+            }
+        }
+        return shouldTick;
+    }
+
+    // =====================================================================================================================
+    // Global evaluators and tasks — spec C.9
+    // =====================================================================================================================
+
+    /** EC:4349-4537. */
+    private StateTreeRunStatus startGlobalsForFrame(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
+                                                    StateTreeTransitionResult transition) {
+        if (!frame.globalFrame) {
+            return StateTreeRunStatus.RUNNING;
+        }
+        frame.haveEntered = true;
+        StateTree tree = frame.tree;
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        currentFrame = frame;
+        currentParentFrame = parent;
+        currentState = StateTreeStateHandle.INVALID;
+        try {
+            for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd(); e++) {
+                StateTreeEvaluatorBase evaluator = (StateTreeEvaluatorBase) tree.nodes[e];
+                frame.activeNodeIndex = e;
+                Object data = frame.globalInstances[e - tree.evaluatorsBegin];
+                copyInputBindings(evaluator, data);
+                callNode(evaluator, data, () -> evaluator.treeStart(this));
+                copyOutputBindings(evaluator, data);
+            }
+            StateTreeRunStatus result = StateTreeRunStatus.RUNNING;
+            StateTreeTasksStatus.View globalStatus = frame.globalStatus();
+            StateTreeTransitionResult tr = transition.copy();
+            tr.currentState = StateTreeStateHandle.INVALID;
+            for (int k = 0; k < tree.globalTasksNum; k++) {
+                int t = tree.globalTasksBegin + k;
+                StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                if (!task.taskEnabled) {
+                    continue;
+                }
+                frame.activeNodeIndex = t;
+                Object data = frame.globalInstances[t - tree.evaluatorsBegin];
+                copyInputBindings(task, data);
+                StateTreeRunStatus r = callNode(task, data, () -> task.enterState(this, tr));
+                int current = globalStatus.setTaskStatusWithPriority(k, r.toTaskStatus(), null);
+                r = StateTreeRunStatus.fromTaskStatus(current);
+                if (r != StateTreeRunStatus.FAILED) {
+                    copyOutputBindings(task, data);
+                }
+                if (globalStatus.isConsidered(k)) {
+                    result = StateTreeRunStatus.priority(result, r);
+                    if (result == StateTreeRunStatus.FAILED) {
+                        break;
+                    }
+                }
+            }
+            return result;
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+    }
+
+    /** EC:4629-4720: global tasks exit in reverse, then evaluators stop in reverse. */
+    private void stopGlobalsForFrame(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
+                                     StateTreeTransitionResult transition) {
+        if (!frame.globalFrame || !frame.haveEntered) {
+            return;
+        }
+        StateTree tree = frame.tree;
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        currentFrame = frame;
+        currentParentFrame = parent;
+        currentState = StateTreeStateHandle.INVALID;
+        try {
+            StateTreeTransitionResult tr = transition.copy();
+            tr.currentState = StateTreeStateHandle.INVALID;
+            for (int t = Math.min(frame.activeNodeIndex + 1, tree.globalTasksEnd()) - 1; t >= tree.globalTasksBegin; t--) {
+                StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                Object data = frame.globalInstances[t - tree.evaluatorsBegin];
+                if (task.taskEnabled) {
+                    callNode(task, data, () -> {
+                        task.exitState(this, tr);
+                        return null;
+                    });
+                    copyOutputBindings(task, data);
+                }
+                frame.activeNodeIndex = t - 1;
+            }
+            for (int e = Math.min(frame.activeNodeIndex + 1, tree.evaluatorsEnd()) - 1; e >= tree.evaluatorsBegin; e--) {
+                StateTreeEvaluatorBase evaluator = (StateTreeEvaluatorBase) tree.nodes[e];
+                Object data = frame.globalInstances[e - tree.evaluatorsBegin];
+                callNode(evaluator, data, () -> evaluator.treeStop(this));
+                copyOutputBindings(evaluator, data);
+                frame.activeNodeIndex = e - 1;
+            }
+            frame.activeNodeIndex = -1;
+            frame.haveEntered = false;
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+    }
+
+    /** EC:4261-4302. */
+    private StateTreeRunStatus tickGlobalsForFrame(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
+                                                   float deltaTime) {
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        currentFrame = frame;
+        currentParentFrame = parent;
+        currentState = StateTreeStateHandle.INVALID;
+        try {
+            tickEvaluatorsForFrame(frame, deltaTime);
+            StateTree tree = frame.tree;
+            StateTreeTasksStatus.View globalStatus = frame.globalStatus();
+            if (!globalStatus.hasAnyFailed() && tree.shouldTickGlobalTasks(storage.eventQueue.hasEvents())) {
+                tickTaskRange(frame, 0, tree.globalTasksBegin, tree.globalTasksNum, globalStatus, true, deltaTime);
+            }
+            return globalStatus.completionRunStatus();
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+    }
+
+    private void tickEvaluatorsForFrame(StateTreeExecutionFrame frame, float deltaTime) {
+        StateTree tree = frame.tree;
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        currentFrame = frame;
+        try {
+            for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd(); e++) {
+                StateTreeEvaluatorBase evaluator = (StateTreeEvaluatorBase) tree.nodes[e];
+                Object data = frame.globalInstances[e - tree.evaluatorsBegin];
+                copyInputBindings(evaluator, data);
+                callNode(evaluator, data, () -> evaluator.tick(this, deltaTime));
+                copyOutputBindings(evaluator, data);
+            }
+        } finally {
+            currentFrame = savedFrame;
+        }
+    }
+
+    // =====================================================================================================================
+    // Trigger transitions — spec D.6 / transitions spec A.5
+    // =====================================================================================================================
+
+    private record Handler(int frameIndex, int state, int stateId, int task, TransitionPriority priority) {
+        boolean isTask() {
+            return task >= 0;
+        }
+    }
+
+    /** EC:5734-6386. */
+    private boolean triggerTransitions() {
+        StateTreeExecutionState exec = exec();
+        boolean wasAllowed = allowDirectTransitions;
+        allowDirectTransitions = true;
+        requested = null;
+        try {
+            // 1. buffered requests
+            List<StateTreeInstanceData.TransitionRequest> requests = new ArrayList<>(storage.transitionRequests);
+            storage.transitionRequests.clear();
+            for (StateTreeInstanceData.TransitionRequest request : requests) {
+                StateTreeExecutionFrame frame = findActiveFrame(request.sourceFrameId());
+                if (frame != null && frame.activeStates.containsId(request.sourceStateId())) {
+                    TransitionArgs args = new TransitionArgs();
+                    args.priority = request.priority();
+                    args.fallback = request.fallback();
+                    requestTransitionInternal(frame, request.sourceStateId(), frame.tree, request.targetState(), args);
+                }
+            }
+
+            // 2. expired delays (swap removal)
+            List<StateTreeExecutionState.DelayedTransition> expired = new ArrayList<>();
+            List<StateTreeExecutionState.DelayedTransition> delays = exec.delayedTransitions;
+            int di = 0;
+            while (di < delays.size()) {
+                if (delays.get(di).timeLeft <= 0.0f) {
+                    expired.add(delays.get(di));
+                    removeAtSwap(delays, di);
+                } else {
+                    di++;
+                }
+            }
+
+            // 3. handlers, deepest frame first, leaf to root
+            List<Handler> handlers = new ArrayList<>();
+            if (!exec.activeFrames.isEmpty()) {
+                boolean hasEvents = storage.eventQueue.hasEvents();
+                for (int fi = exec.activeFrames.size() - 1; fi >= 0; fi--) {
+                    StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+                    StateTree tree = frame.tree;
+                    int activeNode = frame.activeNodeIndex;
+                    for (int si = frame.activeStates.num() - 1; si >= 0; si--) {
+                        int handle = frame.activeStates.get(si);
+                        int id = frame.activeStates.stateId(si);
+                        StateTreeCompactState state = tree.states[handle];
+                        if (state.hasTransitionTasks) {
+                            for (int t = Math.min(activeNode + 1, state.tasksBegin + state.tasksNum) - 1;
+                                 t >= state.tasksBegin; t--) {
+                                StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                                if (task.shouldAffectTransitions && task.taskEnabled) {
+                                    handlers.add(new Handler(fi, handle, id, t, task.transitionHandlingPriority));
+                                }
+                            }
+                        }
+                        boolean hasExpired = false;
+                        for (StateTreeExecutionState.DelayedTransition delayed : expired) {
+                            if (delayed.stateId == id) {
+                                hasExpired = true;
+                                break;
+                            }
+                        }
+                        if (state.shouldTickTransitions(hasEvents, false) || state.hasTransitionTasks || hasExpired) {
+                            handlers.add(new Handler(fi, handle, id, -1, TransitionPriority.NORMAL));
+                        }
+                    }
+                    if (frame.globalFrame && tree.hasGlobalTransitionTasks) {
+                        for (int t = Math.min(activeNode + 1, tree.globalTasksEnd()) - 1; t >= tree.globalTasksBegin; t--) {
+                            StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                            if (task.shouldAffectTransitions && task.taskEnabled) {
+                                handlers.add(new Handler(fi, StateTreeStateHandle.INVALID, 0, t,
+                                        task.transitionHandlingPriority));
+                            }
+                        }
+                    }
+                }
+                // stable sort, priority descending
+                List<Handler> sorted = new ArrayList<>(handlers);
+                sorted.sort((a, b) -> b.priority().compareTo(a.priority()));
+                handlers = sorted;
+            }
+
+            // 4. tick / event / delayed transitions
+            for (Handler handler : handlers) {
+                StateTreeExecutionFrame frame = exec.activeFrames.get(handler.frameIndex());
+                StateTreeExecutionFrame parent = handler.frameIndex() > 0
+                        ? exec.activeFrames.get(handler.frameIndex() - 1) : null;
+                StateTreeExecutionFrame savedFrame = currentFrame;
+                StateTreeExecutionFrame savedParent = currentParentFrame;
+                int savedState = currentState;
+                currentFrame = frame;
+                currentParentFrame = parent;
+                currentState = handler.state();
+                try {
+                    StateTree tree = frame.tree;
+                    if (handler.isTask()) {
+                        StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[handler.task()];
+                        if (!task.taskEnabled) {
+                            continue;
+                        }
+                        Object data = handler.state() == StateTreeStateHandle.INVALID
+                                ? frame.globalInstances[handler.task() - tree.evaluatorsBegin]
+                                : nodeData(frame, handler.stateId(), handler.task());
+                        copyInputBindings(task, data);
+                        callNode(task, data, () -> {
+                            task.triggerTransitions(this);
+                            return null;
+                        });
+                        continue;
+                    }
+                    StateTreeCompactState state = tree.states[handler.state()];
+                    for (int k = 0; k < state.transitionsNum; k++) {
+                        int transitionIndex = state.transitionsBegin + k;
+                        StateTreeCompactTransition transition = tree.transitions[transitionIndex];
+                        if (!transition.enabled) {
+                            continue;
+                        }
+                        if (requested != null && !transition.priority.isAbove(requested.transition.priority)) {
+                            continue;
+                        }
+                        if (TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_STATE_COMPLETED)) {
+                            continue;
+                        }
+                        if (transition.hasDelay()) {
+                            boolean fired = false;
+                            for (StateTreeExecutionState.DelayedTransition delayed : expired) {
+                                if (delayed.stateId != handler.stateId() || delayed.transitionIndex != transitionIndex) {
+                                    continue;
+                                }
+                                TransitionArgs args = new TransitionArgs();
+                                args.priority = transition.priority;
+                                args.transitionEvent = delayed.capturedEvent;
+                                args.fallback = transition.fallback;
+                                args.selectionRules = transition.selectionRules(SelectionRules.NONE);
+                                if (requestTransitionInternal(frame, handler.stateId(), tree, transition.state, args)) {
+                                    if (delayed.capturedEvent != null && transition.consumeEventOnSelect) {
+                                        consumeEvent(delayed.capturedEvent);
+                                    }
+                                    fired = true;
+                                    break;
+                                }
+                            }
+                            if (fired) {
+                                continue;
+                            }
+                        }
+                        List<StateTreeEvent.Shared> events = triggerEvents(transition, null);
+                        for (StateTreeEvent.Shared event : events) {
+                            StateTreeEvent.Shared savedEvent = currentTransitionEvent;
+                            currentTransitionEvent = event;
+                            boolean passed;
+                            try {
+                                passed = testAllConditions(parent, frame, handler.state(), transition.conditionsBegin,
+                                        transition.conditionsNum, true);
+                            } finally {
+                                currentTransitionEvent = savedEvent;
+                            }
+                            if (!passed) {
+                                continue;
+                            }
+                            if (transition.hasDelay()) {
+                                int hash = event != null ? System.identityHashCode(event) : 0;
+                                boolean pending = false;
+                                for (StateTreeExecutionState.DelayedTransition delayed : exec.delayedTransitions) {
+                                    if (delayed.stateId == handler.stateId() && delayed.transitionIndex == transitionIndex
+                                            && delayed.capturedEventHash == hash) {
+                                        pending = true;
+                                        break;
+                                    }
+                                }
+                                if (pending) {
+                                    continue;
+                                }
+                                float duration = transition.delay.randomDuration(exec.randomStream);
+                                if (duration > 0.0f) {
+                                    exec.delayedTransitions.add(new StateTreeExecutionState.DelayedTransition(
+                                            handler.stateId(), transitionIndex, duration, event, hash));
+                                    continue;
+                                }
+                            }
+                            TransitionArgs args = new TransitionArgs();
+                            args.priority = transition.priority;
+                            args.transitionEvent = event;
+                            args.fallback = transition.fallback;
+                            args.selectionRules = transition.selectionRules(SelectionRules.NONE);
+                            if (requestTransitionInternal(frame, handler.stateId(), tree, transition.state, args)) {
+                                if (event != null && transition.consumeEventOnSelect) {
+                                    consumeEvent(event);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                } finally {
+                    currentFrame = savedFrame;
+                    currentParentFrame = savedParent;
+                    currentState = savedState;
+                }
+            }
+
+            // 5. completion — only if nothing was requested
+            if (requested == null && (exec.lastTickStatus != StateTreeRunStatus.RUNNING || exec.hasPendingCompletedState)) {
+                StateTreeRunStatus completed = StateTreeRunStatus.UNSET;
+                int startFrame = -1;
+                int startState = -1;
+                for (int fi = 0; fi < exec.activeFrames.size(); fi++) {
+                    StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+                    if (frame.globalFrame) {
+                        StateTreeRunStatus g = frame.globalStatus().completionRunStatus();
+                        if (g != StateTreeRunStatus.RUNNING) {
+                            if (fi == 0) {
+                                exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop, g);
+                                break;
+                            }
+                            // ⏳ a linked asset's global tasks complete its parent linked state
+                            break;
+                        }
+                    }
+                    for (int si = 0; si < frame.activeStates.num(); si++) {
+                        StateTreeRunStatus s = frame.status(frame.activeStates.get(si)).completionRunStatus();
+                        if (s != StateTreeRunStatus.RUNNING) {
+                            completed = s;
+                            startFrame = fi;
+                            startState = si;
+                            break;
+                        }
+                    }
+                    if (completed != StateTreeRunStatus.UNSET) {
+                        break;
+                    }
+                }
+                if (completed != StateTreeRunStatus.UNSET) {
+                    boolean succeeded = completed == StateTreeRunStatus.SUCCEEDED;
+                    boolean failed = completed == StateTreeRunStatus.FAILED;
+                    boolean stopped = completed == StateTreeRunStatus.STOPPED;
+                    int trigger = succeeded ? TransitionTrigger.ON_STATE_SUCCEEDED : TransitionTrigger.ON_STATE_FAILED;
+                    outer:
+                    for (int fi = startFrame; fi >= 0; fi--) {
+                        StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+                        StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
+                        StateTree tree = frame.tree;
+                        StateTreeExecutionFrame savedFrame = currentFrame;
+                        StateTreeExecutionFrame savedParent = currentParentFrame;
+                        int savedState = currentState;
+                        currentFrame = frame;
+                        currentParentFrame = parent;
+                        try {
+                            for (int si = fi == startFrame ? startState : frame.activeStates.num() - 1; si >= 0; si--) {
+                                int handle = frame.activeStates.get(si);
+                                StateTreeCompactState state = tree.states[handle];
+                                if (!state.shouldTickCompletionTransitions(succeeded, failed)) {
+                                    continue;
+                                }
+                                currentState = handle;
+                                for (int k = 0; k < state.transitionsNum; k++) {
+                                    int transitionIndex = state.transitionsBegin + k;
+                                    StateTreeCompactTransition transition = tree.transitions[transitionIndex];
+                                    if (!transition.enabled) {
+                                        continue;
+                                    }
+                                    boolean accepted = !stopped ? TransitionTrigger.hasAny(transition.trigger, trigger)
+                                            : transition.trigger == TransitionTrigger.ON_STATE_COMPLETED;
+                                    if (!accepted) {
+                                        continue;
+                                    }
+                                    if (testAllConditions(parent, frame, handle, transition.conditionsBegin,
+                                            transition.conditionsNum, true)) {
+                                        TransitionArgs args = new TransitionArgs();
+                                        args.priority = TransitionPriority.NORMAL;
+                                        args.fallback = transition.fallback;
+                                        args.selectionRules = transition.selectionRules(SelectionRules.NONE);
+                                        if (requestTransitionInternal(frame, frame.activeStates.stateId(si), tree,
+                                                transition.state, args)) {
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (requested != null) {
+                                    break outer;
+                                }
+                            }
+                        } finally {
+                            currentFrame = savedFrame;
+                            currentParentFrame = savedParent;
+                            currentState = savedState;
+                        }
+                    }
+                    if (requested == null) {
+                        StateTreeExecutionFrame root = exec.activeFrames.get(0);
+                        if (!requestTransitionInternal(root, root.activeStates.stateId(0), root.tree,
+                                StateTreeStateHandle.ROOT, new TransitionArgs())) {
+                            log.warning("StateTree: Failed to select root state.");
+                            exec.requestedStop = StateTreeRunStatus.priority(exec.requestedStop,
+                                    StateTreeRunStatus.FAILED);
+                        }
+                    }
+                }
+            }
+
+            // 6. ⏳ a completion target from a sub-frame completes its parent linked state
+
+            // 7. a None target only blocks
+            if (requested != null && !StateTreeStateHandle.isValid(requested.transition.targetState)) {
+                requested = null;
+            }
+            return requested != null;
+        } finally {
+            allowDirectTransitions = wasAllowed;
+            if (storage.owningEventQueue) {
+                storage.eventQueue.clearEventsForCurrentTransitionProcessingPhase();
+            }
+        }
+    }
+
+    /** EC:170-209: which events a transition is tested with; a single null for a tick trigger. */
+    private List<StateTreeEvent.Shared> triggerEvents(StateTreeCompactTransition transition,
+                                                      @Nullable StateTreeEvent.Shared transitionEvent) {
+        List<StateTreeEvent.Shared> out = new ArrayList<>();
+        if (transition.trigger == TransitionTrigger.ON_EVENT) {
+            if (transitionEvent != null) {
+                out.add(transitionEvent);
+            } else {
+                for (StateTreeEvent.Shared event : storage.eventQueue.events()) {
+                    if (transition.requiredEvent.matches(event.get())) {
+                        out.add(event);
+                    }
+                }
+            }
+        } else if (TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_TICK)) {
+            out.add(null);
+        }
+        // ⏳ OnDelegate
+        return out;
+    }
+
+    // =====================================================================================================================
+    // Requesting a transition — spec B.2, D.7
+    // =====================================================================================================================
+
+    private static final class TransitionArgs {
+        TransitionPriority priority = TransitionPriority.NORMAL;
+        @Nullable
+        StateTreeEvent.Shared transitionEvent;
+        SelectionFallback fallback = SelectionFallback.NONE;
+        int selectionRules = SelectionRules.NONE;
+    }
+
+    private static final class RequestedTransition {
+        @Nullable
+        SelectStateResult selection;
+        final StateTreeTransitionResult transition = new StateTreeTransitionResult();
+    }
+
+    /** EC:5501-5678. */
+    private boolean requestTransitionInternal(StateTreeExecutionFrame sourceFrame, int sourceStateId, StateTree targetTree,
+                                              int targetState, TransitionArgs args) {
+        if (requested != null && !args.priority.isAbove(requested.transition.priority)) {
+            return false;
+        }
+        if (StateTreeStateHandle.isCompletion(targetState)) {
+            setupNextTransition(sourceFrame, sourceStateId, targetState, args);
+            return true;
+        }
+        if (!StateTreeStateHandle.isValid(targetState) || targetTree == null) {
+            setupNextTransition(sourceFrame, sourceStateId, StateTreeStateHandle.INVALID, args);
+            return true;
+        }
+        SelectStateResult selection = new SelectStateResult();
+        SelectArgs select = new SelectArgs();
+        select.activeStates = activePath();
+        if (sourceStateId != 0) {
+            int handle = sourceFrame.activeStates.findHandle(sourceStateId);
+            if (!StateTreeStateHandle.isValid(handle)) {
+                return false;
+            }
+            select.source = new ActiveState(sourceFrame.frameId, sourceStateId, handle);
+        } else {
+            select.source = new ActiveState(sourceFrame.frameId, 0, StateTreeStateHandle.INVALID);
+        }
+        select.targetTree = targetTree;
+        select.targetState = targetState;
+        select.transitionEvent = args.transitionEvent;
+        select.fallback = args.fallback;
+        select.selectionRules = sourceFrame.tree.stateSelectionRules | args.selectionRules;
+        if (!selectState(select, selection)) {
+            return false;
+        }
+        setupNextTransition(sourceFrame, sourceStateId, targetState, args);
+        requested.selection = selection;
+        for (SelectionEvent selectionEvent : selection.selectionEvents) {
+            StateTreeExecutionFrame frame = findFrame(selectionEvent.state().frameId(), selection);
+            StateTree tree = frame != null ? frame.tree : rootTree;
+            if (tree.states[selectionEvent.state().handle()].consumeEventOnSelect) {
+                consumeEvent(selectionEvent.event());
+            }
+        }
+        return true;
+    }
+
+    private void setupNextTransition(StateTreeExecutionFrame sourceFrame, int sourceStateId, int targetState,
+                                     TransitionArgs args) {
+        requested = new RequestedTransition();
+        StateTreeTransitionResult transition = requested.transition;
+        transition.sourceFrameId = sourceFrame.frameId;
+        transition.sourceStateId = sourceStateId;
+        transition.targetState = targetState;
+        transition.currentState = StateTreeStateHandle.INVALID;
+        transition.currentRunStatus = exec().lastTickStatus;
+        transition.changeType = StateChangeType.CHANGED;
+        transition.priority = args.priority;
+    }
+
+    /**
+     * <b>Asks for a transition</b> — Unreal's {@code RequestTransition} (EC:2176-2239, spec D.7): applied at once from inside
+     * the transition pass (a task's {@code triggerTransitions}), otherwise buffered for the next one.
+     */
+    public void requestTransition(int targetState, TransitionPriority priority, SelectionFallback fallback) {
+        if (!isValid()) {
+            log.warning("StateTree: RequestTransition on a tree that is not ready.");
+            return;
+        }
+        if (allowDirectTransitions && currentFrame != null) {
+            TransitionArgs args = new TransitionArgs();
+            args.priority = priority;
+            args.fallback = fallback;
+            int stateId = currentFrame.activeStates.findStateId(currentState);
+            requestTransitionInternal(currentFrame, stateId, currentFrame.tree, targetState, args);
+            return;
+        }
+        StateTreeExecutionState exec = exec();
+        if (exec.activeFrames.isEmpty()) {
+            log.warning("StateTree: RequestTransition before Start — Start() must be called first.");
+            return;
+        }
+        StateTreeExecutionFrame frame = currentFrame != null ? currentFrame : exec.activeFrames.get(0);
+        if (frame.activeStates.isEmpty()) {
+            log.warning("StateTree: RequestTransition on a frame with no active state.");
+            return;
+        }
+        int index = frame.activeStates.indexOfReverse(currentState);
+        int sourceStateId = index >= 0 ? frame.activeStates.stateId(index) : frame.activeStates.stateId(0);
+        storage.addTransitionRequest(new StateTreeInstanceData.TransitionRequest(targetState, priority, fallback,
+                frame.frameId, sourceStateId), log);
+        scheduleNextTick(StateTreeScheduledTick.Reason.TRANSITION_REQUEST);
+    }
+
+    public void requestTransition(int targetState) {
+        requestTransition(targetState, TransitionPriority.NORMAL, SelectionFallback.NONE);
+    }
+
+    // =====================================================================================================================
+    // State selection — spec B.3–B.11
+    // =====================================================================================================================
+
+    /** An active state in a path: its frame, the id it was entered under (0 for none yet), and its handle. */
+    record ActiveState(int frameId, int stateId, int handle) {
+    }
+
+    record SelectionEvent(ActiveState state, StateTreeEvent.Shared event) {
+    }
+
+    /** Unreal's {@code FSelectStateResult}. */
+    static final class SelectStateResult {
+        final List<ActiveState> selectedStates = new ArrayList<>();
+        final List<Integer> selectedFrames = new ArrayList<>();
+        final List<StateTreeExecutionFrame> temporaryFrames = new ArrayList<>();
+        final List<SelectionEvent> selectionEvents = new ArrayList<>();
+        @Nullable
+        ActiveState targetState;
+
+        SelectStateResult copy() {
+            SelectStateResult copy = new SelectStateResult();
+            copy.selectedStates.addAll(selectedStates);
+            copy.selectedFrames.addAll(selectedFrames);
+            copy.temporaryFrames.addAll(temporaryFrames);
+            copy.selectionEvents.addAll(selectionEvents);
+            copy.targetState = targetState;
+            return copy;
+        }
+
+        void restore(SelectStateResult from) {
+            selectedStates.clear();
+            selectedStates.addAll(from.selectedStates);
+            selectedFrames.clear();
+            selectedFrames.addAll(from.selectedFrames);
+            temporaryFrames.clear();
+            temporaryFrames.addAll(from.temporaryFrames);
+            selectionEvents.clear();
+            selectionEvents.addAll(from.selectionEvents);
+            targetState = from.targetState;
+        }
+    }
+
+    /** Unreal's {@code FSelectStateArguments}. */
+    private static final class SelectArgs {
+        List<ActiveState> activeStates = new ArrayList<>();
+        ActiveState source;
+        StateTree targetTree;
+        int targetState = StateTreeStateHandle.INVALID;
+        @Nullable
+        StateTreeEvent.Shared transitionEvent;
+        SelectionFallback fallback = SelectionFallback.NONE;
+        boolean forced;
+        int selectionRules;
+
+        SelectArgs withTarget(int target) {
+            SelectArgs copy = new SelectArgs();
+            copy.activeStates = activeStates;
+            copy.source = source;
+            copy.targetTree = targetTree;
+            copy.targetState = target;
+            copy.transitionEvent = transitionEvent;
+            copy.fallback = fallback;
+            copy.forced = forced;
+            copy.selectionRules = selectionRules;
+            return copy;
+        }
+    }
+
+    /** A view on an int array — Unreal's {@code TArrayView} over the path, which the fallback writes through. */
+    private static final class IntView {
+        final int[] array;
+        final int begin;
+        final int end;
+
+        IntView(int[] array, int begin, int end) {
+            this.array = array;
+            this.begin = begin;
+            this.end = end;
+        }
+
+        int size() {
+            return end - begin;
+        }
+
+        int get(int i) {
+            return array[begin + i];
+        }
+
+        IntView from(int i) {
+            return new IntView(array, Math.min(begin + i, end), end);
+        }
+
+        static IntView of(int... values) {
+            return new IntView(values, 0, values.length);
+        }
+
+        static final IntView EMPTY = new IntView(new int[0], 0, 0);
+    }
+
+    /** Unreal's {@code FSelectStateInternalArguments}. */
+    private record InternalArgs(List<ActiveState> missingActiveStates, int missingSourceFrameId,
+                                List<ActiveState> missingSourceStates, IntView missingStatesToReachTarget) {
+    }
+
+    /** The active path: every frame's states, root frame first. */
+    private List<ActiveState> activePath() {
+        List<ActiveState> path = new ArrayList<>();
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            for (int i = 0; i < frame.activeStates.num(); i++) {
+                path.add(new ActiveState(frame.frameId, frame.activeStates.stateId(i), frame.activeStates.get(i)));
+            }
+        }
+        return path;
+    }
+
+    /** EC:6600-6888 (spec B.3). */
+    private boolean selectState(SelectArgs args, SelectStateResult result) {
+        if (!StateTreeStateHandle.isValid(args.targetState) || StateTreeStateHandle.isCompletion(args.targetState)) {
+            return false;
+        }
+        if (args.targetTree == null || args.targetState >= args.targetTree.states.length) {
+            return false;
+        }
+        if (args.source.frameId() == 0) {
+            return false;
+        }
+        StateTree tree = args.targetTree;
+        List<Integer> reversed = new ArrayList<>();
+        for (int h = args.targetState; StateTreeStateHandle.isValid(h); h = tree.states[h].parent) {
+            reversed.add(h);
+        }
+        if (reversed.size() > StateTreeActiveStates.MAX_STATES) {
+            log.error("SelectState: Reached max execution depth when trying to select state " + tree.states[args.targetState]
+                    + " from '" + stateStatus() + "'.  '" + owner + "' using StateTree '" + rootTree + "'.");
+            return false;
+        }
+        int[] path = new int[reversed.size()];
+        for (int i = 0; i < path.length; i++) {
+            path[i] = reversed.get(reversed.size() - 1 - i);
+        }
+        List<ActiveState> sourceStates;
+        if (args.source.stateId() != 0) {
+            int index = args.activeStates.indexOf(args.source);
+            if (index < 0) {
+                log.error("SelectState: The source do not exist in the active path when trying to select state "
+                        + tree.states[args.targetState] + " from '" + stateStatus() + "'. '" + owner + "' using StateTree '"
+                        + rootTree + "'.");
+                return false;
+            }
+            sourceStates = args.activeStates.subList(0, index + 1);
+        } else {
+            int index = -1;
+            for (int i = 0; i < args.activeStates.size(); i++) {
+                if (args.activeStates.get(i).frameId() == args.source.frameId()) {
+                    index = i;
+                    break;
+                }
+            }
+            sourceStates = index >= 0 ? args.activeStates.subList(0, index + 1) : List.of();
+        }
+        StateTreeExecutionFrame sourceFrame = findFrame(args.source.frameId(), result);
+        if (sourceFrame == null) {
+            return false;
+        }
+        result.selectedStates.clear();
+        int targetFrameId = 0;
+        if (sourceFrame.hasRoot(tree, path[0])) {
+            targetFrameId = sourceFrame.frameId;
+            // EC:6755-6769: the active states of the frames before the source's, as they are
+            int currentFrameId = 0;
+            for (ActiveState active : args.activeStates) {
+                if (currentFrameId != active.frameId()) {
+                    currentFrameId = active.frameId();
+                    if (active.frameId() == args.source.frameId()) {
+                        break;
+                    }
+                    result.selectedFrames.add(currentFrameId);
+                }
+                result.selectedStates.add(active);
+            }
+        } else {
+            // EC:6771-6834: the target is not under the source frame's root — a frame up the path, or another root
+            int found = sourceStates.size() - 1;
+            boolean foundRootState = false;
+            boolean foundStateTree = false;
+            // Unreal never updates this id in the search, so every state's frame is looked at
+            int currentFrameId = 0;
+            for (; found >= 0; found--) {
+                int frameId = sourceStates.get(found).frameId();
+                if (frameId != currentFrameId) {
+                    StateTreeExecutionFrame processFrame = findFrame(frameId, result);
+                    if (processFrame == null) {
+                        return false;
+                    }
+                    if (processFrame.tree == tree) {
+                        foundStateTree = true;
+                        if (processFrame.rootState == path[0]) {
+                            foundRootState = true;
+                        } else if (foundRootState) {
+                            targetFrameId = frameId;
+                            break;
+                        }
+                    } else if (foundStateTree) {
+                        break;
+                    }
+                }
+            }
+            if (found < 0 && !foundStateTree) {
+                log.error("SelectState: Encountered unrecognized state " + tree.states[args.targetState]
+                        + " during state selection from '" + stateStatus() + "'.  '" + owner + "' using StateTree '"
+                        + rootTree + "'.");
+                return false;
+            }
+            for (int i = 0; i < found + 1; i++) {
+                ActiveState active = args.activeStates.get(i);
+                if (currentFrameId != active.frameId()) {
+                    currentFrameId = active.frameId();
+                    result.selectedFrames.add(currentFrameId);
+                }
+                result.selectedStates.add(active);
+            }
+        }
+        int done = result.selectedStates.size();
+        InternalArgs internal = new InternalArgs(
+                done <= args.activeStates.size() ? args.activeStates.subList(done, args.activeStates.size()) : List.of(),
+                targetFrameId,
+                done <= sourceStates.size() ? sourceStates.subList(done, sourceStates.size()) : List.of(),
+                new IntView(path, 0, path.length));
+        if (selectStateInternal(args, internal, result)) {
+            return true;
+        }
+        if (args.fallback == SelectionFallback.NEXT_SELECTABLE_SIBLING && path.length >= 2 && targetFrameId != 0) {
+            StateTreeCompactState parent = tree.states[path[path.length - 2]];
+            int child = tree.states[path[path.length - 1]].childrenEnd;
+            while (child < parent.childrenEnd) {
+                path[path.length - 1] = child;
+                if (selectStateInternal(args.withTarget(child), internal, result)) {
+                    return true;
+                }
+                child = tree.states[child].childrenEnd;
+            }
+        }
+        return false;
+    }
+
+    /** EC:6904-7418 (spec B.4): one state of the path per call. */
+    private boolean selectStateInternal(SelectArgs args, InternalArgs internal, SelectStateResult result) {
+        if (internal.missingStatesToReachTarget().size() == 0) {
+            return true;
+        }
+        StateTree tree = args.targetTree;
+        int handle = internal.missingStatesToReachTarget().get(0);
+        StateTreeCompactState state = tree.states[handle];
+        if (!state.enabled) {
+            return false;
+        }
+        if (state.selectionBehavior == SelectionBehavior.NONE) {
+            return false;
+        }
+        boolean stateAdded = false;
+        boolean frameAdded = false;
+        boolean success = false;
+        try {
+            boolean newFrame = false;
+            if (internal.missingSourceStates().isEmpty() && internal.missingSourceFrameId() == 0) {
+                // EC:6979-7007: going down from what is selected; a state that is not under it starts a frame of its own
+                if (result.selectedStates.isEmpty()) {
+                    return false;
+                }
+                ActiveState previous = result.selectedStates.get(result.selectedStates.size() - 1);
+                if (previous.handle() != state.parent) {
+                    StateTreeExecutionFrame previousFrame = findFrame(previous.frameId(), result);
+                    if (previousFrame == null) {
+                        return false;
+                    }
+                    StateTreeExecutionFrame frame = StateTreeExecutionFrame.withNewRoot(storage.generateUniqueId(),
+                            handle, previousFrame);
+                    result.temporaryFrames.add(frame);
+                    result.selectedFrames.add(frame.frameId);
+                    frameAdded = true;
+                    newFrame = true;
+                }
+            } else {
+                int missingFrameId = !internal.missingSourceStates().isEmpty()
+                        ? internal.missingSourceStates().get(0).frameId() : internal.missingSourceFrameId();
+                StateTreeExecutionFrame missingFrame = findFrame(missingFrameId, result);
+                if (missingFrame == null || missingFrame.tree != tree) {
+                    return false;
+                }
+                int nextFrameId = missingFrameId;
+                // EC:7019-7038: a top state that is not the frame's root — another root of the tree — gets a new frame
+                if ((!internal.missingSourceStates().isEmpty() && !StateTreeStateHandle.isValid(state.parent)
+                        && missingFrame.rootState != handle)
+                        || (internal.missingSourceStates().isEmpty() && missingFrame.rootState != handle)) {
+                    StateTreeExecutionFrame frame = StateTreeExecutionFrame.withNewRoot(storage.generateUniqueId(),
+                            handle, missingFrame);
+                    result.temporaryFrames.add(frame);
+                    nextFrameId = frame.frameId;
+                    newFrame = true;
+                }
+                if (result.selectedFrames.isEmpty()
+                        || result.selectedFrames.get(result.selectedFrames.size() - 1) != nextFrameId) {
+                    result.selectedFrames.add(nextFrameId);
+                    frameAdded = true;
+                }
+                Boolean fromSource = selectStateFromSourceInternal(args, internal, result, missingFrame, state, handle,
+                        newFrame);
+                if (fromSource != null) {
+                    success = fromSource;
+                    return success;
+                }
+            }
+            StateTreeExecutionFrame nextFrame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1),
+                    result);
+            StateTreeExecutionFrame nextParentFrame = result.selectedFrames.size() > 1
+                    ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
+            // EC:7084: from here on, a state event binding reads this selection's events
+            SelectStateResult savedSelection = currentSelection;
+            currentSelection = result;
+            try {
+                boolean isTarget = internal.missingStatesToReachTarget().size() <= 1;
+                boolean checkPrerequisites = !args.forced
+                        && (isTarget || state.checkPrerequisitesWhenActivatingChildDirectly);
+                boolean inActive = !newFrame && !internal.missingActiveStates().isEmpty()
+                        && internal.missingActiveStates().get(0).handle() == handle
+                        && internal.missingActiveStates().get(0).frameId() == nextFrame.frameId;
+                boolean completed = nextFrame.status(handle).isCompleted();
+                boolean createNew = decideNew(args.selectionRules, inActive, isTarget, completed);
+                if (state.type == StateType.LINKED || state.type == StateType.LINKED_ASSET) {
+                    log.warning("StateTree: ⏳ linked states are not supported yet ('" + state.name + "').");
+                    return false;
+                }
+                updateSelectionParameters(nextParentFrame, nextFrame, state, handle);
+                List<StateTreeEvent.Shared> events = requiredEventCandidates(args, state, handle, isTarget,
+                        checkPrerequisites);
+                if (events.isEmpty()) {
+                    return false;
+                }
+                if (createNew) {
+                    result.selectedStates.add(new ActiveState(nextFrame.frameId, storage.generateUniqueId(), handle));
+                    stateAdded = true;
+                    int inFrame = 0;
+                    for (int i = result.selectedStates.size() - 1; i >= 0
+                            && result.selectedStates.get(i).frameId() == nextFrame.frameId; i--) {
+                        inFrame++;
+                    }
+                    if (inFrame > StateTreeActiveStates.MAX_STATES) {
+                        log.error("SelectStateInternal: Reached max execution depth when trying to select state "
+                                + state.name + " from '" + tree + "'.  '" + owner + "' using StateTree '" + rootTree + "'.");
+                        return false;
+                    }
+                } else {
+                    result.selectedStates.add(internal.missingActiveStates().get(0));
+                    stateAdded = true;
+                }
+                ActiveState added = result.selectedStates.get(result.selectedStates.size() - 1);
+                if (isTarget && result.targetState == null) {
+                    result.targetState = added;
+                }
+                InternalArgs next = new InternalArgs(
+                        createNew ? List.of() : tail(internal.missingActiveStates()), 0, List.of(),
+                        isTarget ? IntView.EMPTY : internal.missingStatesToReachTarget().from(1));
+                for (StateTreeEvent.Shared event : events) {
+                    boolean recorded = false;
+                    if (event != null) {
+                        result.selectionEvents.add(new SelectionEvent(added, event));
+                        recorded = true;
+                    }
+                    if (checkPrerequisites && !testAllConditions(nextParentFrame, nextFrame, handle,
+                            state.enterConditionsBegin, state.enterConditionsNum, false)) {
+                        if (recorded) {
+                            result.selectionEvents.remove(result.selectionEvents.size() - 1);
+                        }
+                        continue;
+                    }
+                    boolean ok;
+                    if (!isTarget) {
+                        ok = selectStateInternal(args, next, result);
+                    } else if (!args.forced) {
+                        ok = selectByBehavior(args, next, result, tree, state, handle);
+                    } else {
+                        ok = true;
+                    }
+                    if (ok) {
+                        success = true;
+                        break;
+                    }
+                    if (recorded) {
+                        result.selectionEvents.remove(result.selectionEvents.size() - 1);
+                    }
+                }
+                return success;
+            } finally {
+                currentSelection = savedSelection;
+            }
+        } finally {
+            if (!success) {
+                if (stateAdded && !result.selectedStates.isEmpty()) {
+                    result.selectedStates.remove(result.selectedStates.size() - 1);
+                }
+                if (frameAdded && !result.selectedFrames.isEmpty()) {
+                    result.selectedFrames.remove(result.selectedFrames.size() - 1);
+                }
+            }
+        }
+    }
+
+    private static <T> List<T> tail(List<T> list) {
+        return list.isEmpty() ? list : list.subList(1, list.size());
+    }
+
+    /** EC:7092-7113 (spec B.5). */
+    private static boolean decideNew(int rules, boolean inActive, boolean isTarget, boolean completed) {
+        int both = SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES
+                | SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES;
+        if ((rules & both) != 0) {
+            boolean createNew = false;
+            if ((rules & SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES) != 0) {
+                createNew = !inActive || completed;
+            }
+            if ((rules & SelectionRules.RESELECTED_STATE_CREATES_NEW_STATES) != 0) {
+                createNew = createNew || isTarget || !inActive;
+            }
+            return createNew;
+        }
+        return !inActive;
+    }
+
+    /** EC:7420-7506 (spec B.11): states shared by the source's path and the target's are kept as they are. */
+    @Nullable
+    private Boolean selectStateFromSourceInternal(SelectArgs args, InternalArgs internal, SelectStateResult result,
+                                                  StateTreeExecutionFrame frame, StateTreeCompactState state, int handle,
+                                                  boolean newFrame) {
+        if (internal.missingSourceStates().isEmpty() || internal.missingStatesToReachTarget().size() <= 1 || newFrame) {
+            return null;
+        }
+        ActiveState source0 = internal.missingSourceStates().get(0);
+        boolean diverged = handle != source0.handle();
+        boolean completedAncestor = false;
+        if (!diverged) {
+            boolean completedRule = (args.selectionRules & SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES) != 0;
+            if (internal.missingSourceStates().size() == 1) {
+                if (completedRule) {
+                    diverged = frame.status(handle).isCompleted();
+                }
+            } else if (completedRule) {
+                completedAncestor = frame.status(handle).isCompleted();
+            }
+        }
+        if (diverged) {
+            return null;
+        }
+        result.selectedStates.add(source0);
+        boolean ok = selectStateInternal(args, new InternalArgs(tail(internal.missingActiveStates()), 0,
+                tail(internal.missingSourceStates()), internal.missingStatesToReachTarget().from(1)), result);
+        if (ok && completedAncestor && result.selectedStates.contains(source0)) {
+            ok = false;
+        }
+        if (!ok && !result.selectedStates.isEmpty()) {
+            result.selectedStates.remove(result.selectedStates.size() - 1);
+        }
+        return ok;
+    }
+
+    /** EC:7206-7255 (spec B.6): the events a state with a required event could be entered with; a single null for none needed. */
+    private List<StateTreeEvent.Shared> requiredEventCandidates(SelectArgs args, StateTreeCompactState state, int handle,
+                                                                boolean isTarget, boolean checkPrerequisites) {
+        List<StateTreeEvent.Shared> list = new ArrayList<>();
+        if (!state.hasRequiredEventToEnter) {
+            list.add(null);
+            return list;
+        }
+        boolean canUseTransitionEvent = args.transitionEvent != null && args.targetState == handle && isTarget;
+        if (canUseTransitionEvent && state.requiredEventToEnter.matches(args.transitionEvent.get())) {
+            list.add(args.transitionEvent);
+            return list;
+        }
+        for (StateTreeEvent.Shared event : storage.eventQueue.events()) {
+            if (state.requiredEventToEnter.matches(event.get())) {
+                list.add(event);
+            }
+        }
+        if (!checkPrerequisites && list.isEmpty()) {
+            list.add(null);
+        }
+        return list;
+    }
+
+    /** Spec B.8: the target picks its leaf by its selection behavior. */
+    private boolean selectByBehavior(SelectArgs args, InternalArgs next, SelectStateResult result, StateTree tree,
+                                     StateTreeCompactState state, int handle) {
+        switch (state.selectionBehavior) {
+            case TRY_ENTER_STATE -> {
+                return true;
+            }
+            case TRY_SELECT_CHILDREN_IN_ORDER -> {
+                if (!state.hasChildren()) {
+                    return true;
+                }
+                for (int c = state.childrenBegin; c < state.childrenEnd; c = tree.states[c].childrenEnd) {
+                    if (selectStateInternal(args, childArgs(next, c), result)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            case TRY_SELECT_CHILDREN_AT_RANDOM -> {
+                if (!state.hasChildren()) {
+                    return true;
+                }
+                List<Integer> children = new ArrayList<>();
+                for (int c = state.childrenBegin; c < state.childrenEnd; c = tree.states[c].childrenEnd) {
+                    children.add(c);
+                }
+                while (!children.isEmpty()) {
+                    int index = exec().randomStream.randRange(0, children.size() - 1);
+                    if (selectStateInternal(args, childArgs(next, children.get(index)), result)) {
+                        return true;
+                    }
+                    removeAtSwap(children, index);
+                }
+                return false;
+            }
+            case TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY -> {
+                if (!state.hasChildren()) {
+                    return true;
+                }
+                List<int[]> children = new ArrayList<>();
+                List<Float> scores = new ArrayList<>();
+                StateTreeExecutionFrame frame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1),
+                        result);
+                StateTreeExecutionFrame parent = result.selectedFrames.size() > 1
+                        ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
+                for (int c = state.childrenBegin; c < state.childrenEnd; c = tree.states[c].childrenEnd) {
+                    children.add(new int[]{c});
+                    scores.add(utilityScore(parent, frame, tree, c));
+                }
+                while (!children.isEmpty()) {
+                    int best = -1;
+                    float high = -Float.MAX_VALUE;
+                    for (int i = 0; i < children.size(); i++) {
+                        if (scores.get(i) > high) {
+                            high = scores.get(i);
+                            best = i;
+                        }
+                    }
+                    if (best < 0) {
+                        return false;
+                    }
+                    if (selectStateInternal(args, childArgs(next, children.get(best)[0]), result)) {
+                        return true;
+                    }
+                    removeAtSwap(children, best);
+                    removeAtSwap(scores, best);
+                }
+                return false;
+            }
+            case TRY_SELECT_CHILDREN_AT_RANDOM_WEIGHTED_BY_UTILITY -> {
+                if (!state.hasChildren()) {
+                    return true;
+                }
+                List<Integer> children = new ArrayList<>();
+                List<Float> scores = new ArrayList<>();
+                float total = 0.0f;
+                StateTreeExecutionFrame frame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1),
+                        result);
+                StateTreeExecutionFrame parent = result.selectedFrames.size() > 1
+                        ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
+                for (int c = state.childrenBegin; c < state.childrenEnd; c = tree.states[c].childrenEnd) {
+                    float score = utilityScore(parent, frame, tree, c);
+                    if (score > 0.0f) {
+                        children.add(c);
+                        scores.add(score);
+                        total += score;
+                    }
+                }
+                while (!children.isEmpty()) {
+                    float pick = exec().randomStream.fRand() * total;
+                    float accumulated = 0.0f;
+                    for (int i = 0; i < children.size(); i++) {
+                        accumulated += scores.get(i);
+                        if (pick <= accumulated || i == children.size() - 1) {
+                            if (selectStateInternal(args, childArgs(next, children.get(i)), result)) {
+                                return true;
+                            }
+                            total -= scores.get(i);
+                            removeAtSwap(children, i);
+                            removeAtSwap(scores, i);
+                            break;
+                        }
+                    }
+                }
+                return false;
+            }
+            case TRY_FOLLOW_TRANSITIONS -> {
+                return tryFollowTransitions(args, result, tree, state, handle);
+            }
+            default -> {
+                return false;
+            }
+        }
+    }
+
+    private static InternalArgs childArgs(InternalArgs next, int child) {
+        return new InternalArgs(next.missingActiveStates(), 0, List.of(), IntView.of(child));
+    }
+
+    /** EC:8150-8285 (spec B.8.7). */
+    private boolean tryFollowTransitions(SelectArgs args, SelectStateResult result, StateTree tree,
+                                         StateTreeCompactState state, int handle) {
+        boolean success = false;
+        TransitionPriority current = TransitionPriority.NONE;
+        StateTreeExecutionFrame frame = findFrame(result.selectedFrames.get(result.selectedFrames.size() - 1), result);
+        StateTreeExecutionFrame parent = result.selectedFrames.size() > 1
+                ? findFrame(result.selectedFrames.get(result.selectedFrames.size() - 2), result) : null;
+        for (int k = 0; k < state.transitionsNum; k++) {
+            StateTreeCompactTransition transition = tree.transitions[state.transitionsBegin + k];
+            if (!transition.enabled) {
+                continue;
+            }
+            if (!transition.priority.isAbove(current)) {
+                continue;
+            }
+            if (TransitionTrigger.hasAny(transition.trigger, TransitionTrigger.ON_STATE_COMPLETED)) {
+                continue;
+            }
+            if (!StateTreeStateHandle.isValid(transition.state) || StateTreeStateHandle.isCompletion(transition.state)) {
+                continue;
+            }
+            if (transition.hasDelay()) {
+                continue;
+            }
+            boolean loop = false;
+            for (ActiveState selected : result.selectedStates) {
+                if (selected.handle() == transition.state) {
+                    loop = true;
+                    break;
+                }
+            }
+            if (loop) {
+                log.warning("SelectStateInternal_TryFollowTransitions: Loop detected when trying to select state "
+                        + tree.states[transition.state] + " from '" + stateStatus() + "'. Prior states: "
+                        + describePath(result.selectedStates) + ".  '" + owner + "' using StateTree '" + tree + "'.");
+                continue;
+            }
+            for (StateTreeEvent.Shared event : triggerEvents(transition, args.transitionEvent)) {
+                StateTreeEvent.Shared savedEvent = currentTransitionEvent;
+                SelectStateResult savedSelection = currentSelection;
+                currentTransitionEvent = event;
+                currentSelection = result;
+                boolean passed;
+                try {
+                    passed = testAllConditions(parent, frame, handle, transition.conditionsBegin, transition.conditionsNum,
+                            false);
+                } finally {
+                    currentTransitionEvent = savedEvent;
+                    currentSelection = savedSelection;
+                }
+                if (!passed) {
+                    continue;
+                }
+                SelectStateResult backup = result.copy();
+                SelectArgs followArgs = new SelectArgs();
+                followArgs.activeStates = new ArrayList<>(backup.selectedStates);
+                followArgs.source = backup.selectedStates.get(backup.selectedStates.size() - 1);
+                followArgs.targetTree = tree;
+                followArgs.targetState = transition.state;
+                followArgs.transitionEvent = event;
+                followArgs.fallback = transition.fallback;
+                followArgs.selectionRules = transition.selectionRules(tree.stateSelectionRules);
+                result.selectedStates.clear();
+                result.selectedFrames.clear();
+                if (selectStateWithKnownSource(followArgs, result)) {
+                    current = transition.priority;
+                    success = true;
+                    if (event != null && transition.consumeEventOnSelect) {
+                        consumeEvent(event);
+                    }
+                    break;
+                }
+                result.restore(backup);
+            }
+        }
+        return success;
+    }
+
+    /** {@link #selectState} from a source in the selection being made — the active path given is that selection. */
+    private boolean selectStateWithKnownSource(SelectArgs args, SelectStateResult result) {
+        return selectState(args, result);
+    }
+
+    /** EC:5278-5392 (spec B.9): a state's utility, 0 without considerations. */
+    private float utilityScore(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame, StateTree tree,
+                               int handle) {
+        StateTreeCompactState state = tree.states[handle];
+        if (state.considerationsNum == 0) {
+            return 0.0f;
+        }
+        ExpressionOperand[] operands = new ExpressionOperand[5];
+        float[] values = new float[5];
+        java.util.Arrays.fill(operands, ExpressionOperand.COPY);
+        int level = 0;
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        currentFrame = frame;
+        currentParentFrame = parent;
+        currentState = handle;
+        try {
+            for (int i = 0; i < state.considerationsNum; i++) {
+                int index = state.considerationsBegin + i;
+                StateTreeConsiderationBase consideration = (StateTreeConsiderationBase) tree.nodes[index];
+                Object template = tree.defaultInstanceData[index];
+                Object data = template == null ? null : StateTreeStructs.copy(template);
+                if (data != null && consideration.bindingsBatch >= 0
+                        && !copyBatchWithValidation(tree, consideration.bindingsBatch, data)) {
+                    values[0] = 0.0f;
+                    break;
+                }
+                float value = callNode(consideration, data, () -> consideration.getNormalizedScore(this));
+                int open = Math.max(0, consideration.deltaIndent) + 1;
+                int close = Math.max(0, -consideration.deltaIndent) + 1;
+                operands[level] = i == 0 ? ExpressionOperand.COPY : consideration.operand;
+                level += open;
+                values[level] = value;
+                for (int c = 0; c < close; c++) {
+                    level--;
+                    values[level] = switch (operands[level]) {
+                        case COPY -> values[level + 1];
+                        case AND -> Math.min(values[level], values[level + 1]);
+                        case OR -> Math.max(values[level], values[level + 1]);
+                        case MULTIPLY -> values[level] * values[level + 1];
+                    };
+                    operands[level] = ExpressionOperand.COPY;
+                }
+            }
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+        return state.weight * values[0];
+    }
+
+    // =====================================================================================================================
+    // Conditions — spec B.7
+    // =====================================================================================================================
+
+    /**
+     * EC:5055-5181: indent = parentheses, no short circuit; a condition whose bindings cannot be copied makes the whole
+     * expression false. {@code onActive}: sources only among active instances (transitions); else selection-time data too.
+     */
+    private boolean testAllConditions(@Nullable StateTreeExecutionFrame parent, @Nullable StateTreeExecutionFrame frame,
+                                      int stateHandle, int begin, int num, boolean onActive) {
+        if (num == 0) {
+            return true;
+        }
+        StateTree tree = frame != null ? frame.tree : rootTree;
+        ExpressionOperand[] operands = new ExpressionOperand[5];
+        boolean[] values = new boolean[5];
+        java.util.Arrays.fill(operands, ExpressionOperand.COPY);
+        int level = 0;
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        currentFrame = frame;
+        currentParentFrame = parent;
+        currentState = stateHandle;
+        try {
+            for (int i = 0; i < num; i++) {
+                int index = begin + i;
+                StateTreeConditionBase condition = (StateTreeConditionBase) tree.nodes[index];
+                boolean value;
+                if (condition.evaluationMode == StateTreeTypes.ConditionEvaluationMode.EVALUATED) {
+                    Object template = tree.defaultInstanceData[index];
+                    Object data = template == null ? null : StateTreeStructs.copy(template);
+                    if (condition.bindingsBatch >= 0 && data != null) {
+                        boolean copied = onActive ? tree.bindings.copyBatch(condition.bindingsBatch, data,
+                                this::resolveDataHandle) : copyBatchWithValidation(tree, condition.bindingsBatch, data);
+                        if (!copied) {
+                            // EC:5107-5116
+                            log.warning("Evaluation forced to false: source data cannot be accessed (e.g. enter conditions "
+                                    + "trying to access inactive parent state)");
+                            values[0] = false;
+                            break;
+                        }
+                    }
+                    value = callNode(condition, data, () -> condition.testCondition(this));
+                } else {
+                    value = condition.evaluationMode == StateTreeTypes.ConditionEvaluationMode.FORCED_TRUE;
+                }
+                int open = Math.max(0, condition.deltaIndent) + 1;
+                int close = Math.max(0, -condition.deltaIndent) + 1;
+                operands[level] = i == 0 ? ExpressionOperand.COPY : condition.operand;
+                level += open;
+                values[level] = value;
+                for (int c = 0; c < close; c++) {
+                    level--;
+                    values[level] = switch (operands[level]) {
+                        case COPY -> values[level + 1];
+                        case AND -> values[level] && values[level + 1];
+                        case OR -> values[level] || values[level + 1];
+                        case MULTIPLY -> throw new IllegalStateException("Multiply is for considerations only");
+                    };
+                    operands[level] = ExpressionOperand.COPY;
+                }
+            }
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+        return values[0];
+    }
+
+    /** EC:5183-5269: an enter condition's own state-change callbacks. */
+    private void runConditionCallbacks(StateTreeExecutionFrame frame, StateTreeCompactState state, int handle, int phase,
+                                       StateTreeTransitionResult transition) {
+        if (!state.hasStateChangeConditions) {
+            return;
+        }
+        StateTree tree = frame.tree;
+        int first = state.enterConditionsBegin;
+        int last = first + state.enterConditionsNum - 1;
+        boolean forward = phase == 0;
+        for (int n = 0; n < state.enterConditionsNum; n++) {
+            int index = forward ? first + n : last - n;
+            StateTreeConditionBase condition = (StateTreeConditionBase) tree.nodes[index];
+            if (!condition.hasShouldCallStateChangeEvents) {
+                continue;
+            }
+            boolean call = phase == 2 || transition.changeType == StateChangeType.CHANGED
+                    || (transition.changeType == StateChangeType.SUSTAINED && condition.shouldStateChangeOnReselect);
+            if (!call) {
+                continue;
+            }
+            Object template = tree.defaultInstanceData[index];
+            Object data = template == null ? null : StateTreeStructs.copy(template);
+            if (data != null && condition.bindingsBatch >= 0) {
+                copyInputBindings(condition, data);
+            }
+            callNode(condition, data, () -> {
+                switch (phase) {
+                    case 0 -> condition.enterState(this, transition);
+                    case 1 -> condition.exitState(this, transition);
+                    default -> condition.stateCompleted(this, exec().lastTickStatus, frame.activeStates);
+                }
+                return null;
+            });
+        }
+    }
+
+    // =====================================================================================================================
+    // Exit / Enter / StateCompleted — spec C
+    // =====================================================================================================================
+
+    /** EC:3904-4084 (spec C.1). */
+    private void exitState(@Nullable SelectStateResult selection, StateTreeTransitionResult transition) {
+        StateTreeExecutionState exec = exec();
+        if (exec.activeFrames.isEmpty()) {
+            return;
+        }
+        copyAllBindingsOnActiveInstancesForExit();
+        List<ActiveState> active = activePath();
+        ActiveState target = selection != null ? selection.targetState : null;
+        int common = 0;
+        if (selection != null) {
+            int n = Math.min(active.size(), selection.selectedStates.size());
+            while (common < n && active.get(common).equals(selection.selectedStates.get(common))) {
+                common++;
+            }
+        }
+        List<ActiveState> changed = active.subList(common, active.size());
+        boolean hasSustained = target != null && active.subList(0, common).contains(target);
+        List<Integer> selectedFrames = selection != null ? selection.selectedFrames : List.of();
+        boolean proceed = true;
+        StateTreeTransitionResult tr = transition.copy();
+        for (int fi = exec.activeFrames.size() - 1; fi >= 0 && proceed; fi--) {
+            StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+            StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
+            StateTree tree = frame.tree;
+            StateTreeExecutionFrame savedFrame = currentFrame;
+            StateTreeExecutionFrame savedParent = currentParentFrame;
+            int savedState = currentState;
+            currentFrame = frame;
+            currentParentFrame = parent;
+            try {
+                for (int si = frame.activeStates.num() - 1; si >= 0 && proceed; si--) {
+                    ActiveState s = new ActiveState(frame.frameId, frame.activeStates.stateId(si),
+                            frame.activeStates.get(si));
+                    StateTreeCompactState state = tree.states[s.handle()];
+                    boolean isCommon = !changed.contains(s);
+                    if (isCommon && !hasSustained) {
+                        proceed = false;
+                        break;
+                    }
+                    if (isCommon && s.equals(target)) {
+                        proceed = false;
+                    }
+                    currentState = s.handle();
+                    tr.currentState = s.handle();
+                    tr.changeType = isCommon ? StateChangeType.SUSTAINED : StateChangeType.CHANGED;
+                    for (int t = Math.min(frame.activeNodeIndex + 1, state.tasksBegin + state.tasksNum) - 1;
+                         t >= state.tasksBegin; t--) {
+                        StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                        if (task.taskEnabled && (tr.changeType == StateChangeType.CHANGED
+                                || task.shouldStateChangeOnReselect)) {
+                            Object data = nodeData(frame, s.stateId(), t);
+                            StateTreeTransitionResult call = tr.copy();
+                            callNode(task, data, () -> {
+                                task.exitState(this, call);
+                                return null;
+                            });
+                            copyOutputBindings(task, data);
+                        }
+                        frame.activeNodeIndex = t - 1;
+                    }
+                    runConditionCallbacks(frame, state, s.handle(), 1, tr);
+                    if ((tree.stateSelectionRules & SelectionRules.COMPLETED_TRANSITION_STATES_CREATE_NEW_STATES) == 0
+                            && isCommon) {
+                        frame.status(s.handle()).resetStatus(state.tasksNum);
+                    }
+                    if (!isCommon) {
+                        cleanState(s.stateId());
+                        frame.activeStates.pop();
+                    }
+                }
+            } finally {
+                currentFrame = savedFrame;
+                currentParentFrame = savedParent;
+                currentState = savedState;
+            }
+            boolean frameCommon = selectedFrames.contains(frame.frameId);
+            if (frame.globalFrame && (proceed || !frameCommon)) {
+                StateTreeTransitionResult globalTransition = tr.copy();
+                globalTransition.currentState = StateTreeStateHandle.INVALID;
+                globalTransition.changeType = frameCommon ? StateChangeType.SUSTAINED : StateChangeType.CHANGED;
+                stopGlobalsForFrame(parent, frame, globalTransition);
+            }
+            if (!frameCommon) {
+                exec.activeFrames.remove(fi);
+            }
+        }
+    }
+
+    /** EC:226-233: the delayed transitions of a state that left. */
+    private void cleanState(int stateId) {
+        exec().delayedTransitions.removeIf(delayed -> delayed.stateId == stateId);
+    }
+
+    /** EC:3245-3332 (ExitState policy): inputs of every active node, before any Exit runs. */
+    private void copyAllBindingsOnActiveInstancesForExit() {
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            StateTree tree = frame.tree;
+            StateTreeExecutionFrame savedFrame = currentFrame;
+            currentFrame = frame;
+            try {
+                if (frame.globalFrame) {
+                    for (int e = tree.evaluatorsBegin; e < tree.evaluatorsEnd() && e <= frame.activeNodeIndex; e++) {
+                        copyInputBindings(tree.nodes[e], frame.globalInstances[e - tree.evaluatorsBegin]);
+                    }
+                    for (int t = tree.globalTasksBegin; t < tree.globalTasksEnd() && t <= frame.activeNodeIndex; t++) {
+                        StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                        if (task.shouldCopyBoundPropertiesOnExitState) {
+                            copyInputBindings(task, frame.globalInstances[t - tree.evaluatorsBegin]);
+                        }
+                    }
+                }
+                for (int si = 0; si < frame.activeStates.num(); si++) {
+                    int handle = frame.activeStates.get(si);
+                    int stateId = frame.activeStates.stateId(si);
+                    StateTreeCompactState state = tree.states[handle];
+                    int savedState = currentState;
+                    currentState = handle;
+                    try {
+                        for (int t = state.tasksBegin; t < state.tasksBegin + state.tasksNum && t <= frame.activeNodeIndex;
+                             t++) {
+                            StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                            if (task.shouldCopyBoundPropertiesOnExitState) {
+                                copyInputBindings(task, nodeData(frame, stateId, t));
+                            }
+                        }
+                    } finally {
+                        currentState = savedState;
+                    }
+                }
+            } finally {
+                currentFrame = savedFrame;
+            }
+        }
+    }
+
+    /** EC:2374-2729 (spec C.2): kept states keep their data, new ones get the tree's defaults, the rest goes. */
+    private void updateInstanceData(SelectStateResult selection) {
+        for (ActiveState s : selection.selectedStates) {
+            StateTreeExecutionFrame frame = findFrame(s.frameId(), selection);
+            if (frame == null) {
+                continue;
+            }
+            if (findActiveFrame(frame.frameId) == null) {
+                // EC:2502-2546: a frame that is not active yet gets its globals' instance data anew
+                frame.resetBorrowedGlobals();
+            }
+            if (!frame.activeStates.containsId(s.stateId()) || !frame.stateData.containsKey(s.stateId())) {
+                StateTreeStateInstanceData data = new StateTreeStateInstanceData(frame.tree, s.handle());
+                // EC:2603-2668: a new state takes the parameters its selection made
+                StateTreePropertyBag temporary = storage.consumeTemporaryParameters(frame.frameId, s.handle());
+                if (temporary != null) {
+                    data.parameters = temporary;
+                }
+                frame.stateData.put(s.stateId(), data);
+            }
+        }
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            frame.stateData.keySet().removeIf(id -> {
+                for (ActiveState s : selection.selectedStates) {
+                    if (s.stateId() == id) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+        }
+    }
+
+    /** EC:3545-3626 (spec C.3). */
+    private void captureNewStateEvents(SelectStateResult selection) {
+        List<StateTreeEvent.Shared> inUse = new ArrayList<>();
+        for (StateTreeExecutionState.DelayedTransition delayed : exec().delayedTransitions) {
+            if (delayed.capturedEvent != null) {
+                inUse.add(delayed.capturedEvent);
+            }
+        }
+        boolean targetReached = false;
+        for (ActiveState s : selection.selectedStates) {
+            StateTreeExecutionFrame frame = findFrame(s.frameId(), selection);
+            if (frame == null) {
+                continue;
+            }
+            boolean common = frame.activeStates.containsId(s.stateId());
+            targetReached |= s.equals(selection.targetState);
+            if (!(!common || targetReached)) {
+                continue;
+            }
+            StateTreeCompactState state = frame.tree.states[s.handle()];
+            if (!state.hasRequiredEventToEnter) {
+                continue;
+            }
+            StateTreeEvent.Shared event = null;
+            for (SelectionEvent selectionEvent : selection.selectionEvents) {
+                if (selectionEvent.state().equals(s)) {
+                    event = selectionEvent.event();
+                    break;
+                }
+            }
+            if (event == null) {
+                continue;
+            }
+            StateTreeStateInstanceData data = frame.stateData.get(s.stateId());
+            if (data != null) {
+                data.event = inUse.contains(event) ? event.copy() : event;
+            }
+            inUse.add(event);
+        }
+    }
+
+    /** EC:3634-3897 (spec C.4). */
+    private StateTreeRunStatus enterState(@Nullable SelectStateResult selection, StateTreeTransitionResult transition) {
+        try {
+            return enterStateInternal(selection, transition);
+        } finally {
+            // EC:3648
+            storage.resetTemporaryInstances();
+        }
+    }
+
+    private StateTreeRunStatus enterStateInternal(@Nullable SelectStateResult selection,
+                                                  StateTreeTransitionResult transition) {
+        StateTreeExecutionState exec = exec();
+        if (selection == null) {
+            return StateTreeRunStatus.FAILED;
+        }
+        updateInstanceData(selection);
+        if (selection.selectedStates.isEmpty()) {
+            return StateTreeRunStatus.FAILED;
+        }
+        captureNewStateEvents(selection);
+        exec.stateChangeCount++;
+        StateTreeTransitionResult tr = transition.copy();
+        StateTreeRunStatus result = StateTreeRunStatus.RUNNING;
+        boolean targetReached = false;
+        int currentFrameId = 0;
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        try {
+            for (ActiveState s : selection.selectedStates) {
+                boolean frameIsNew = s.frameId() != currentFrameId;
+                currentFrameId = s.frameId();
+                int fi = indexOfActiveFrame(s.frameId());
+                boolean added = false;
+                if (fi < 0) {
+                    StateTreeExecutionFrame temporary = null;
+                    for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
+                        if (frame.frameId == s.frameId()) {
+                            temporary = frame;
+                            break;
+                        }
+                    }
+                    if (temporary == null) {
+                        break;
+                    }
+                    exec.activeFrames.add(temporary);
+                    fi = exec.activeFrames.size() - 1;
+                    added = true;
+                }
+                StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+                StateTreeExecutionFrame parent = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
+                boolean common = frame.activeStates.containsId(s.stateId());
+                targetReached |= s.equals(selection.targetState);
+                boolean sustained = common && targetReached;
+                if (common && !sustained) {
+                    continue;
+                }
+                if (frameIsNew && !added && !frame.haveEntered && frame.globalFrame) {
+                    StateTreeTransitionResult globalTransition = tr.copy();
+                    globalTransition.currentState = StateTreeStateHandle.INVALID;
+                    globalTransition.changeType = StateChangeType.SUSTAINED;
+                    result = StateTreeRunStatus.priority(result, startGlobalsForFrame(parent, frame, globalTransition));
+                    if (result == StateTreeRunStatus.FAILED) {
+                        break;
+                    }
+                }
+                StateTree tree = frame.tree;
+                StateTreeCompactState state = tree.states[s.handle()];
+                currentFrame = frame;
+                currentParentFrame = parent;
+                currentState = s.handle();
+                if (!sustained) {
+                    frame.status(s.handle()).resetStatus(state.tasksNum);
+                    if (!frame.activeStates.push(s.handle(), s.stateId())) {
+                        log.error("StateTree: Reached the maximum number of active states (" + StateTreeActiveStates.MAX_STATES
+                                + ").");
+                        break;
+                    }
+                }
+                tr.currentState = s.handle();
+                tr.changeType = sustained ? StateChangeType.SUSTAINED : StateChangeType.CHANGED;
+                runConditionCallbacks(frame, state, s.handle(), 0, tr);
+                StateTreeTasksStatus.View status = frame.status(s.handle());
+                for (int k = 0; k < state.tasksNum; k++) {
+                    int t = state.tasksBegin + k;
+                    StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                    if (!task.taskEnabled) {
+                        continue;
+                    }
+                    frame.activeNodeIndex = t;
+                    Object data = nodeData(frame, s.stateId(), t);
+                    copyInputBindings(task, data);
+                    if (tr.changeType == StateChangeType.CHANGED || task.shouldStateChangeOnReselect) {
+                        StateTreeTransitionResult call = tr.copy();
+                        StateTreeRunStatus r = callNode(task, data, () -> task.enterState(this, call));
+                        int current = status.setTaskStatusWithPriority(k, r.toTaskStatus(), null);
+                        r = StateTreeRunStatus.fromTaskStatus(current);
+                        if (r != StateTreeRunStatus.FAILED) {
+                            copyOutputBindings(task, data);
+                        }
+                        if (status.isConsidered(k)) {
+                            result = StateTreeRunStatus.priority(result, r);
+                            if (result == StateTreeRunStatus.FAILED) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (result == StateTreeRunStatus.FAILED) {
+                    break;
+                }
+            }
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+        exec.hasPendingCompletedState = result != StateTreeRunStatus.RUNNING;
+        return result;
+    }
+
+    /** EC:4091-4154 (spec C.6): every active state of every frame, leaf to root, tasks in reverse. */
+    private void stateCompleted() {
+        StateTreeExecutionState exec = exec();
+        if (exec.activeFrames.isEmpty()) {
+            return;
+        }
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        try {
+            for (int fi = exec.activeFrames.size() - 1; fi >= 0; fi--) {
+                StateTreeExecutionFrame frame = exec.activeFrames.get(fi);
+                StateTree tree = frame.tree;
+                currentFrame = frame;
+                currentParentFrame = fi > 0 ? exec.activeFrames.get(fi - 1) : null;
+                for (int si = frame.activeStates.num() - 1; si >= 0; si--) {
+                    int handle = frame.activeStates.get(si);
+                    int stateId = frame.activeStates.stateId(si);
+                    StateTreeCompactState state = tree.states[handle];
+                    currentState = handle;
+                    for (int t = state.tasksBegin + state.tasksNum - 1; t >= state.tasksBegin; t--) {
+                        StateTreeTaskBase task = (StateTreeTaskBase) tree.nodes[t];
+                        if (t <= frame.activeNodeIndex && task.taskEnabled) {
+                            Object data = nodeData(frame, stateId, t);
+                            callNode(task, data, () -> {
+                                task.stateCompleted(this, exec.lastTickStatus, frame.activeStates);
+                                return null;
+                            });
+                        }
+                    }
+                    runConditionCallbacks(frame, state, handle, 2, new StateTreeTransitionResult());
+                }
+            }
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+    }
+
+    // =====================================================================================================================
+    // Finishing a task — spec C.8
+    // =====================================================================================================================
+
+    /**
+     * <b>Completes a task from inside its own callback</b> — Unreal's {@code FinishTask} (EC:2246-2306): only the node being
+     * called; its status goes up to Succeeded or Failed, and the tree looks at it at its next transitions.
+     */
+    public void finishTask(StateTreeTaskBase task, FinishTaskType type) {
+        if (currentNode != task || currentFrame == null) {
+            log.warning("StateTree: FinishTask can only be called on the node being called.");
+            return;
+        }
+        int taskStatus = type == FinishTaskType.SUCCEEDED ? StateTreeRunStatus.SUCCEEDED.toTaskStatus()
+                : StateTreeRunStatus.FAILED.toTaskStatus();
+        StateTree tree = currentFrame.tree;
+        if (StateTreeStateHandle.isValid(currentState) && !StateTreeStateHandle.isCompletion(currentState)) {
+            StateTreeCompactState state = tree.states[currentState];
+            int k = task.nodeIndex - state.tasksBegin;
+            StateTreeTasksStatus.View status = currentFrame.status(currentState);
+            status.setTaskStatusWithPriority(k, taskStatus, null);
+            exec().hasPendingCompletedState |= status.isCompleted();
+        } else {
+            int k = task.nodeIndex - tree.globalTasksBegin;
+            StateTreeTasksStatus.View status = currentFrame.globalStatus();
+            status.setTaskStatusWithPriority(k, taskStatus, null);
+            exec().hasPendingCompletedState |= status.isCompleted();
+        }
+    }
+
+    // =====================================================================================================================
+    // Events — transitions spec B
+    // =====================================================================================================================
+
+    /** Unreal's {@code SendEvent} (EC:918-938): queued for the next transitions; wakes a sleeping tree. */
+    public void sendEvent(GameplayTag tag, @Nullable Object payload, String origin) {
+        if (!isValid()) {
+            log.warning("StateTree: SendEvent on a tree that is not ready.");
+            return;
+        }
+        if (storage.eventQueue.sendEvent(owner, tag, payload, origin, log)) {
+            scheduleNextTick(StateTreeScheduledTick.Reason.EVENT);
+        }
+    }
+
+    public void sendEvent(GameplayTag tag) {
+        sendEvent(tag, null, "");
+    }
+
+    /** Unreal's {@code ConsumeEvent}: by identity. */
+    public boolean consumeEvent(StateTreeEvent.Shared event) {
+        return storage.eventQueue.consumeEvent(event);
+    }
+
+    /** The events waiting — Unreal's {@code GetEventsToProcess}. */
+    public List<StateTreeEvent.Shared> getEventsToProcess() {
+        return storage.eventQueue.events();
+    }
+
+    // =====================================================================================================================
+    // Scheduling — transitions spec D
+    // =====================================================================================================================
+
+    /** Unreal's {@code AddScheduledTickRequest}: a handle to update or remove it with. */
+    public int addScheduledTickRequest(StateTreeScheduledTick tick) {
+        int handle = exec().addScheduledTickRequest(tick);
+        scheduleNextTick(StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
+        return handle;
+    }
+
+    public void updateScheduledTickRequest(int handle, StateTreeScheduledTick tick) {
+        if (exec().updateScheduledTickRequest(handle, tick)) {
+            scheduleNextTick(StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
+        }
+    }
+
+    public void removeScheduledTickRequest(int handle) {
+        if (exec().removeScheduledTickRequest(handle)) {
+            scheduleNextTick(StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);
+        }
+    }
+
+    /**
+     * <b>A handle to reach this tree later</b> — Unreal's {@code MakeWeakExecutionContext}: made in a node's callback, it
+     * remembers that node, its state and its frame (see {@link StateTreeWeakExecutionContext}).
+     */
+    public StateTreeWeakExecutionContext makeWeakExecutionContext() {
+        return new StateTreeWeakExecutionContext(this);
+    }
+
+    @Nullable
+    StateTreeExecutionFrame currentlyProcessedFrame() {
+        return currentFrame;
+    }
+
+    int currentlyProcessedNodeIndex() {
+        return currentNode != null ? currentNode.nodeIndex : -1;
+    }
+
+    /** EC:945-954. */
+    private void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
+        if (allowedToScheduleNextTick && rootTree.isScheduledTickAllowed() && exec().executionExtension != null) {
+            exec().executionExtension.scheduleNextTick(reason);
+        }
+    }
+
+    /** Unreal's {@code GetNextScheduledTick} (EC:409-570, transitions spec D.2). */
+    public StateTreeScheduledTick getNextScheduledTick() {
+        if (!isValid()) {
+            return StateTreeScheduledTick.sleep();
+        }
+        StateTreeExecutionState exec = exec();
+        if (exec.treeRunStatus != StateTreeRunStatus.RUNNING) {
+            return StateTreeScheduledTick.sleep();
+        }
+        for (StateTreeExecutionFrame frame : exec.activeFrames) {
+            if (!frame.tree.isScheduledTickAllowed()) {
+                return StateTreeScheduledTick.everyFrames(StateTreeScheduledTick.Reason.FORCED);
+            }
+        }
+        boolean hasEvents = storage.eventQueue.hasEvents();
+        Float customRate = null;
+        StateTreeScheduledTick.Reason customReason = StateTreeScheduledTick.Reason.NONE;
+        boolean everyFrame = false;
+        StateTreeScheduledTick.Reason reason = StateTreeScheduledTick.Reason.NONE;
+        for (StateTreeExecutionFrame frame : exec.activeFrames) {
+            if (frame.tree.doesRequestTickGlobalTasks(hasEvents)) {
+                everyFrame = true;
+            }
+            for (int si = 0; si < frame.activeStates.num(); si++) {
+                StateTreeCompactState state = frame.tree.states[frame.activeStates.get(si)];
+                if (state.hasCustomTickRate) {
+                    if (customRate == null || customRate > state.customTickRate) {
+                        customRate = state.customTickRate;
+                        customReason = StateTreeScheduledTick.Reason.STATE_CUSTOM_TICK_RATE;
+                    }
+                } else if (customRate == null) {
+                    if (state.doesRequestTickTasks(hasEvents)) {
+                        everyFrame = true;
+                        reason = StateTreeScheduledTick.Reason.TASK_TICKING;
+                    } else if (state.shouldTickTransitions(hasEvents, false)) {
+                        everyFrame = true;
+                        reason = StateTreeScheduledTick.Reason.TRANSITION_TICKING;
+                    }
+                }
+            }
+        }
+        if (customRate == null && everyFrame) {
+            return StateTreeScheduledTick.everyFrames(reason);
+        }
+        if (customRate != null && customRate <= 0.0f) {
+            return StateTreeScheduledTick.everyFrames(customReason);
+        }
+        if (!exec.scheduledTickRequests.isEmpty()) {
+            StateTreeScheduledTick request = exec.cachedScheduledTickRequest;
+            if (request.shouldTickEveryFrames() || request.shouldTickOnceNextFrame()) {
+                return request;
+            }
+            // FMath::Min(A, B) = A < B ? A : B — a tie takes the newer one's reason
+            if (customRate == null || request.tickRate() <= customRate) {
+                customRate = request.tickRate();
+                customReason = request.reason();
+            }
+        }
+        if (!storage.transitionRequests.isEmpty()) {
+            return StateTreeScheduledTick.nextFrame(StateTreeScheduledTick.Reason.TRANSITION_REQUEST);
+        }
+        if (hasEvents && storage.owningEventQueue) {
+            return StateTreeScheduledTick.nextFrame(StateTreeScheduledTick.Reason.EVENT);
+        }
+        if (exec.hasPendingCompletedState) {
+            return StateTreeScheduledTick.nextFrame(StateTreeScheduledTick.Reason.COMPLETED_STATE);
+        }
+        for (StateTreeExecutionState.DelayedTransition delayed : exec.delayedTransitions) {
+            if (customRate == null || delayed.timeLeft <= customRate) {
+                customRate = delayed.timeLeft;
+                customReason = StateTreeScheduledTick.Reason.DELAYED_TRANSITION;
+            }
+        }
+        if (customRate != null) {
+            return StateTreeScheduledTick.customTickRate(customRate, customReason);
+        }
+        return StateTreeScheduledTick.sleep();
+    }
+
+    // =====================================================================================================================
+    // Node data and bindings
+    // =====================================================================================================================
+
+    /**
+     * <b>A node's instance data</b>, read in its callback — Unreal's {@code GetInstanceData}. Null for a node with none.
+     */
+    @Nullable
+    public Object getInstanceData(StateTreeNodeBase node) {
+        if (node == currentNode) {
+            return currentNodeData;
+        }
+        if (currentFrame == null) {
+            return null;
+        }
+        StateTree tree = currentFrame.tree;
+        int index = node.nodeIndex;
+        if (index >= tree.evaluatorsBegin && index < tree.globalTasksEnd() && currentFrame.globalInstances != null) {
+            return currentFrame.globalInstances[index - tree.evaluatorsBegin];
+        }
+        for (int si = currentFrame.activeStates.num() - 1; si >= 0; si--) {
+            StateTreeCompactState state = tree.states[currentFrame.activeStates.get(si)];
+            if (index >= state.tasksBegin && index < state.tasksBegin + state.tasksNum) {
+                return nodeData(currentFrame, currentFrame.activeStates.stateId(si), index);
+            }
+        }
+        return null;
+    }
+
+    /** {@link #getInstanceData}, cast. */
+    @SuppressWarnings("unchecked")
+    public <T> T getInstanceData(StateTreeNodeBase node, Class<T> type) {
+        return (T) getInstanceData(node);
+    }
+
+    /** A node's Start-to-Stop data — Unreal's execution runtime data. */
+    @Nullable
+    public Object getExecutionRuntimeData(StateTreeNodeBase node) {
+        return storage.executionRuntimeData(currentFrame != null ? currentFrame.tree : rootTree, node.nodeIndex);
+    }
+
+    /** An item of external data a node linked — Unreal's {@code GetExternalData}. */
+    @SuppressWarnings("unchecked")
+    public <T> T getExternalData(StateTreeLinker.Handle<T> handle) {
+        if (!externalCollected) {
+            collectExternalData();
+        }
+        return handle.index() < externalData.length ? (T) externalData[handle.index()] : null;
+    }
+
+    /** The state being processed, or invalid — Unreal's {@code GetCurrentlyProcessedState}. */
+    public int getCurrentlyProcessedState() {
+        return currentState;
+    }
+
+    @Nullable
+    private Object nodeData(StateTreeExecutionFrame frame, int stateId, int nodeIndex) {
+        StateTreeStateInstanceData data = frame.stateData.get(stateId);
+        if (data == null) {
+            return null;
+        }
+        StateTreeCompactState state = frame.tree.states[data.handle];
+        int k = nodeIndex - state.tasksBegin;
+        return k >= 0 && k < data.tasks.length ? data.tasks[k] : null;
+    }
+
+    private interface NodeCall<R> {
+        R call();
+    }
+
+    private <R> R callNode(StateTreeNodeBase node, @Nullable Object data, NodeCall<R> call) {
+        StateTreeNodeBase savedNode = currentNode;
+        Object savedData = currentNodeData;
+        currentNode = node;
+        currentNodeData = data;
+        try {
+            return call.call();
+        } finally {
+            currentNode = savedNode;
+            currentNodeData = savedData;
+        }
+    }
+
+    private void callNode(StateTreeNodeBase node, @Nullable Object data, Runnable call) {
+        callNode(node, data, () -> {
+            call.run();
+            return null;
+        });
+    }
+
+    /** A node's input bindings into its data; false when a source could not be read. */
+    private boolean copyInputBindings(StateTreeNodeBase node, @Nullable Object data) {
+        if (node.bindingsBatch < 0 || data == null) {
+            return true;
+        }
+        StateTreeExecutionFrame frame = currentFrame;
+        return rootTreeOf(frame).bindings.copyBatch(node.bindingsBatch, data, this::resolveDataHandle);
+    }
+
+    /** A node's output bindings out of its data. */
+    private void copyOutputBindings(StateTreeNodeBase node, @Nullable Object data) {
+        if (node.outputBindingsBatch < 0 || data == null) {
+            return;
+        }
+        StateTreePropertyBindings bindings = rootTreeOf(currentFrame).bindings;
+        for (StateTreePropertyBindings.Copy copy : bindings.batchCopies(node.outputBindingsBatch)) {
+            bindings.copyProperty(copy, resolveDataHandle(copy.externalHandle), data);
+        }
+    }
+
+    private StateTree rootTreeOf(@Nullable StateTreeExecutionFrame frame) {
+        return frame != null ? frame.tree : rootTree;
+    }
+
+    /**
+     * A state's parameters as a binding reads them — Unreal's {@code GetDataViewOrTemporary} for state parameter data: the
+     * active instance of that state (by handle, as Unreal's {@code IsActiveInstanceHandleSourceValid}), else the temporary
+     * copy made while selecting it; null when neither exists.
+     */
+    @Nullable
+    private StateTreePropertyBag stateParameters(StateTreeExecutionFrame frame, int stateHandle) {
+        int index = frame.activeStates.indexOfReverse(stateHandle);
+        if (index >= 0) {
+            StateTreeStateInstanceData data = frame.stateData.get(frame.activeStates.stateId(index));
+            return data != null ? data.parameters : null;
+        }
+        return storage.temporaryParameters(frame.frameId, stateHandle);
+    }
+
+    /**
+     * EC:7162-7204: while a state is selected its parameters exist — the active ones, else a temporary copy of its defaults
+     * — and its parameter bindings are copied into them, so its enter conditions and its children can read them. ⚠️ As
+     * Unreal: when the state is active and is selected as a new instance, the bindings land in the active instance and the
+     * new one starts from the defaults (doc 52 research E.x).
+     */
+    private void updateSelectionParameters(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
+                                           StateTreeCompactState state, int handle) {
+        StateTreeExecutionFrame savedFrame = currentFrame;
+        StateTreeExecutionFrame savedParent = currentParentFrame;
+        int savedState = currentState;
+        currentFrame = frame;
+        currentParentFrame = parent;
+        currentState = handle;
+        try {
+            StateTreePropertyBag parameters = stateParameters(frame, handle);
+            if (parameters == null) {
+                parameters = state.parameters != null ? state.parameters.copy() : new StateTreePropertyBag();
+                storage.addTemporaryParameters(frame.frameId, handle, parameters);
+            }
+            if (state.parameterBindingsBatch >= 0) {
+                // the copy may fail — by design, as Unreal's (EC:7200-7202)
+                copyBatchWithValidation(frame.tree, state.parameterBindingsBatch, parameters);
+            }
+        } finally {
+            currentFrame = savedFrame;
+            currentParentFrame = savedParent;
+            currentState = savedState;
+        }
+    }
+
+    /**
+     * Unreal's {@code CopyBatchWithValidation} (EC:3340-3412): stops at the first source that is not there now — a state that
+     * is not active, an event not being tested — and says so; the copies before it stay done.
+     */
+    private boolean copyBatchWithValidation(StateTree tree, int batchIndex, Object target) {
+        StateTreePropertyBindings bindings = tree.bindings;
+        boolean ok = true;
+        for (StateTreePropertyBindings.Copy copy : bindings.batchCopies(batchIndex)) {
+            Object source = resolveDataHandle(copy.externalHandle);
+            if (source == null) {
+                return false;
+            }
+            ok &= bindings.copyProperty(copy, source, target);
+        }
+        return ok;
+    }
+
+    /** The active states, for messages — Unreal's {@code GetStateStatusString}. */
+    private String stateStatus() {
+        return String.join("/", getActiveStateNames());
+    }
+
+    private String describePath(List<ActiveState> path) {
+        StringBuilder text = new StringBuilder();
+        for (ActiveState state : path) {
+            StateTreeExecutionFrame frame = findActiveFrame(state.frameId());
+            if (!text.isEmpty()) {
+                text.append('.');
+            }
+            text.append(frame != null ? frame.tree.states[state.handle()].name : String.valueOf(state.handle()));
+        }
+        return text.toString();
+    }
+
+    /** Where a binding's source is now — Unreal's {@code GetDataView}. */
+    @Nullable
+    Object resolveDataHandle(StateTreeDataHandle handle) {
+        StateTreeExecutionFrame frame = currentFrame;
+        switch (handle.source()) {
+            case CONTEXT -> {
+                return handle.index() < contextData.length ? contextData[handle.index()] : null;
+            }
+            case EXTERNAL -> {
+                return handle.index() < externalData.length ? externalData[handle.index()] : null;
+            }
+            case GLOBAL_PARAMETER -> {
+                return storage.globalParameters;
+            }
+            case EVALUATOR, GLOBAL_TASK -> {
+                StateTreeExecutionFrame global = frame != null && frame.globalFrame ? frame
+                        : (exec().activeFrames.isEmpty() ? frame : exec().activeFrames.get(0));
+                if (global == null || global.globalInstances == null) {
+                    return null;
+                }
+                return global.globalInstances[handle.index() - global.tree.evaluatorsBegin];
+            }
+            case TASK -> {
+                if (frame == null) {
+                    return null;
+                }
+                int index = frame.activeStates.indexOfReverse(handle.stateHandle());
+                return index >= 0 ? nodeData(frame, frame.activeStates.stateId(index), handle.index()) : null;
+            }
+            case STATE_PARAMETER -> {
+                return frame == null ? null : stateParameters(frame, handle.stateHandle());
+            }
+            case STATE_EVENT -> {
+                if (currentSelection != null && frame != null) {
+                    for (SelectionEvent selectionEvent : currentSelection.selectionEvents) {
+                        if (selectionEvent.state().handle() == handle.stateHandle()
+                                && selectionEvent.state().frameId() == frame.frameId) {
+                            return selectionEvent.event().get();
+                        }
+                    }
+                }
+                if (frame == null) {
+                    return null;
+                }
+                int index = frame.activeStates.indexOfReverse(handle.stateHandle());
+                if (index >= 0) {
+                    StateTreeStateInstanceData data = frame.stateData.get(frame.activeStates.stateId(index));
+                    return data != null && data.event != null ? data.event.get() : null;
+                }
+                return null;
+            }
+            case TRANSITION_EVENT -> {
+                return currentTransitionEvent != null ? currentTransitionEvent.get() : null;
+            }
+            default -> {
+                return null;
+            }
+        }
+    }
+
+    // =====================================================================================================================
+    // Queries
+    // =====================================================================================================================
+
+    /** The tree's status — Unreal's {@code GetStateTreeRunStatus}. */
+    public StateTreeRunStatus getStateTreeRunStatus() {
+        return exec().treeRunStatus;
+    }
+
+    public StateTreeRunStatus getLastTickStatus() {
+        return exec().lastTickStatus;
+    }
+
+    /** The names of the active states, every frame in order — Unreal's {@code GetActiveStateNames}. */
+    public List<String> getActiveStateNames() {
+        List<String> names = new ArrayList<>();
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            for (int i = 0; i < frame.activeStates.num(); i++) {
+                names.add(frame.tree.states[frame.activeStates.get(i)].name);
+            }
+        }
+        return names;
+    }
+
+    // =====================================================================================================================
+    // Helpers
+    // =====================================================================================================================
+
+    @Nullable
+    private StateTreeExecutionFrame findActiveFrame(int frameId) {
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            if (frame.frameId == frameId) {
+                return frame;
+            }
+        }
+        return null;
+    }
+
+    private int indexOfActiveFrame(int frameId) {
+        List<StateTreeExecutionFrame> frames = exec().activeFrames;
+        for (int i = 0; i < frames.size(); i++) {
+            if (frames.get(i).frameId == frameId) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Nullable
+    private StateTreeExecutionFrame findFrame(int frameId, @Nullable SelectStateResult selection) {
+        StateTreeExecutionFrame frame = findActiveFrame(frameId);
+        if (frame != null || selection == null) {
+            return frame;
+        }
+        for (StateTreeExecutionFrame temporary : selection.temporaryFrames) {
+            if (temporary.frameId == frameId) {
+                return temporary;
+            }
+        }
+        return null;
+    }
+
+    /** Unreal's {@code RemoveAtSwap}. */
+    private static <T> void removeAtSwap(List<T> list, int index) {
+        int last = list.size() - 1;
+        if (index != last) {
+            list.set(index, list.get(last));
+        }
+        list.remove(last);
+    }
+}

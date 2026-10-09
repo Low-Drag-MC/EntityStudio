@@ -1,0 +1,95 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
+import org.jetbrains.annotations.Nullable;
+
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+/**
+ * <b>A node as the editor keeps it</b> — Unreal's {@code FStateTreeEditorNode} ({@code StateTreeEditorNode.h}): the node object, its
+ * instance data (made from the node's {@link StateTreeNodeBase#getInstanceDataType} when added, then edited), its execution
+ * runtime data, the id bindings name it by, and — for conditions and considerations — how it joins the one before it.
+ *
+ * <p>The compiler copies the node and the data ({@link StateTreeStructs#copy}), as Unreal's copies the structs: what is
+ * changed here after compiling does not reach the compiled tree.
+ *
+ * @param <T> the node's class
+ */
+public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
+
+    /** What bindings to its instance data name. */
+    public final UUID id;
+    private final T node;
+    @Nullable
+    private Object instanceData;
+    @Nullable
+    private Object executionRuntimeData;
+    /** Conditions and considerations: how deep in the expression's parentheses (0–4). */
+    public int expressionIndent;
+    /** Conditions and considerations: how it joins the one before it (the first is always Copy). */
+    public ExpressionOperand expressionOperand = ExpressionOperand.AND;
+
+    public StateTreeEditorNode(T node) {
+        this(UUID.randomUUID(), node);
+    }
+
+    public StateTreeEditorNode(UUID id, T node) {
+        this.id = id;
+        this.node = node;
+        Class<?> type = node.getInstanceDataType();
+        this.instanceData = type == null ? null : StateTreeStructs.instantiate(type);
+        Class<?> runtime = node.getExecutionRuntimeDataType();
+        this.executionRuntimeData = runtime == null ? null : StateTreeStructs.instantiate(runtime);
+    }
+
+    /** The node itself — its own settings, shared by every run of the compiled tree. */
+    public T getNode() {
+        return node;
+    }
+
+    /** Its instance data's defaults — what each run starts from. */
+    @Nullable
+    public Object instanceData() {
+        return instanceData;
+    }
+
+    /** {@link #instanceData}, cast. */
+    @SuppressWarnings("unchecked")
+    public <D> D getInstanceData() {
+        return (D) instanceData;
+    }
+
+    public void setInstanceData(@Nullable Object instanceData) {
+        this.instanceData = instanceData;
+    }
+
+    @Nullable
+    public Object executionRuntimeData() {
+        return executionRuntimeData;
+    }
+
+    public void setExecutionRuntimeData(@Nullable Object executionRuntimeData) {
+        this.executionRuntimeData = executionRuntimeData;
+    }
+
+    /** The node's name — Unreal's {@code GetName}. */
+    public String getName() {
+        return node.name;
+    }
+
+    /** What bindings to the node object itself name — Unreal's {@code GetNodeID}. */
+    public UUID nodeId() {
+        return combine(id, "Node Struct");
+    }
+
+    /** Unreal's {@code FGuid::Combine(id, NewDeterministicGuid(salt))}: an id derived from another, the same every time. */
+    static UUID combine(UUID id, String salt) {
+        return UUID.nameUUIDFromBytes((id + "/" + salt).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Override
+    public String toString() {
+        return "EditorNode(" + node + ")";
+    }
+}
