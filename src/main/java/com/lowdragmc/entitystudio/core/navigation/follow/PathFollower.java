@@ -430,11 +430,11 @@ public final class PathFollower {
     /**
      * <b>A move that ends as soon as it starts</b> — Unreal's {@code RequestMoveWithImmediateFinish}: a new id, and
      * the listener told {@code result} at once. For a body already at its goal. A request under way ends
-     * {@code ABORTED | NEW_REQUEST}, and the body is stopped.
+     * {@code ABORTED | NEW_REQUEST} and {@code replacedFlags} — as {@link #requestMove}'s — and the body is stopped.
      *
      * @return the id; {@link #INVALID_REQUEST} when asked from inside the notice that a request is being replaced
      */
-    public long requestMoveWithImmediateFinish(PathFollowingResult result) {
+    public long requestMoveWithImmediateFinish(PathFollowingResult result, int replacedFlags) {
         if (superseding) {
             return INVALID_REQUEST;
         }
@@ -442,7 +442,8 @@ public final class PathFollower {
             stopMovementOnFinish = true;
             superseding = true;
             try {
-                finish(PathFollowingResult.of(PathFollowingResult.Code.ABORTED, PathFollowingResult.NEW_REQUEST));
+                finish(PathFollowingResult.of(PathFollowingResult.Code.ABORTED,
+                        PathFollowingResult.NEW_REQUEST | replacedFlags & PathFollowingResult.USER_ABORT_FLAG_MASK));
             } finally {
                 superseding = false;
             }

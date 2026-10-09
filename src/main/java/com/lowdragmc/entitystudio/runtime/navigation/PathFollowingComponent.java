@@ -718,13 +718,15 @@ public class PathFollowingComponent extends ESComponent {
 
     /**
      * <b>A move that ends as soon as it starts</b> — Unreal's {@code RequestMoveWithImmediateFinish}: a body already
-     * at its goal. The move under way, if any, ends {@code ABORTED | NEW_REQUEST} and the body stops.
+     * at its goal. The move under way, if any, ends {@code ABORTED | NEW_REQUEST} and {@code replacedFlags} — a script's
+     * move adds {@code FORCED_SCRIPT}, as Unreal's {@code MoveToLocation} aborts the move first with it — and the body
+     * stops.
      */
-    public long requestMoveWithImmediateFinish(PathFollowingResult result) {
+    public long requestMoveWithImmediateFinish(PathFollowingResult result, int replacedFlags) {
         if (!(level() instanceof ServerLevel) || !isActive()) {
             return PathFollower.INVALID_REQUEST;
         }
-        return follower.requestMoveWithImmediateFinish(result);
+        return follower.requestMoveWithImmediateFinish(result, replacedFlags);
     }
 
     /** <b>Stops the move</b> and the body — Unreal's {@code AbortMove}; {@link PathFollower#ANY_REQUEST} for whichever. */

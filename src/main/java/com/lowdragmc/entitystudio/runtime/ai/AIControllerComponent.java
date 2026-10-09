@@ -580,8 +580,10 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
             }
         }
         if (PathFollowingComponent.hasReached(host, forNow)) {
+            // the move under way ends as any replaced move does: a script's forced (Unreal's MoveToLocation aborts it
+            // ForcedScript | NewRequest before asking, AIController.cpp:592-631)
             long id = following.requestMoveWithImmediateFinish(PathFollowingResult.of(PathFollowingResult.Code.SUCCESS,
-                    PathFollowingResult.ALREADY_AT_GOAL));
+                    PathFollowingResult.ALREADY_AT_GOAL), replacedFlags);
             return id == PathFollower.INVALID_REQUEST ? MoveRequestResult.FAILED
                     : new MoveRequestResult(MoveRequestResult.Code.ALREADY_AT_GOAL, id);
         }

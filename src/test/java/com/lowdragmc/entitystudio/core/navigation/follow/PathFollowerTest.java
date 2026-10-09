@@ -286,15 +286,36 @@ class PathFollowerTest {
         PathFollower follower = follower(notices);
         long under = follower.requestMove(corner(), PathFollower.Goal.at(5.5, 0, 6.5), 0);
         long id = follower.requestMoveWithImmediateFinish(
-                PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, PathFollowingResult.ALREADY_AT_GOAL));
+                PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, PathFollowingResult.ALREADY_AT_GOAL), 0);
         assertTrue(id > under);
         assertEquals(List.of(under, id), notices.ids);
         assertTrue(notices.results.get(0).has(PathFollowingResult.NEW_REQUEST));
+        assertFalse(notices.results.get(0).has(PathFollowingResult.FORCED_SCRIPT), "nobody forced it");
         assertTrue(notices.last().isSuccess() && notices.last().has(PathFollowingResult.ALREADY_AT_GOAL));
         assertTrue(follower.lastMoveReachedGoal());
         PathFollower.Command out = new PathFollower.Command();
         follower.follow(body(1, 0, 0.5), DT, out);
         assertTrue(out.stop, "the replaced move's body is stopped");
+    }
+
+    /**
+     * A script's move to where the body already is ends the move under way as any move a script asks for does —
+     * {@code FORCED_SCRIPT} with {@code NEW_REQUEST} — as Unreal's {@code MoveToLocation} aborts it so before asking.
+     */
+    @Test
+    void aMoveThatEndsAtOnceEndsTheOneUnderWayWithTheFlagsItWasAskedWith() {
+        Notices notices = new Notices();
+        PathFollower follower = follower(notices);
+        long under = follower.requestMove(corner(), PathFollower.Goal.at(5.5, 0, 6.5), 0);
+        follower.requestMoveWithImmediateFinish(
+                PathFollowingResult.of(PathFollowingResult.Code.SUCCESS, PathFollowingResult.ALREADY_AT_GOAL),
+                PathFollowingResult.FORCED_SCRIPT);
+        assertEquals(under, notices.ids.get(0));
+        PathFollowingResult replaced = notices.results.get(0);
+        assertEquals(PathFollowingResult.Code.ABORTED, replaced.code());
+        assertTrue(replaced.has(PathFollowingResult.NEW_REQUEST) && replaced.has(PathFollowingResult.FORCED_SCRIPT)
+                && replaced.has(PathFollowingResult.USER_ABORT), "forced, a new request: " + replaced);
+        assertTrue(notices.last().isSuccess() && notices.last().has(PathFollowingResult.ALREADY_AT_GOAL));
     }
 
     // ---- reaching ----

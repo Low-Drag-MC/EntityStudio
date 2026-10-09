@@ -472,42 +472,53 @@ public final class StateTreeNodesGameTest {
 
     /**
      * A move another asks for in Move To's place: one nobody forced is not Move To's end — it waits on, as Unreal's
-     * {@code UAITask_MoveTo} does, even once that other move has ended; one a script forced ends it, failed.
+     * {@code UAITask_MoveTo} does, even once that other move has ended; one a script forced ends it, failed — a script's
+     * move to where the body already stands too, as Unreal's {@code MoveToLocation} aborts the move under way
+     * {@code ForcedScript | NewRequest} before it finds the body there.
      */
     @GameTest(template = "nav_area", batch = "state_tree_move", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
     @SuppressWarnings("unchecked")
     public static void aMoveAskedForInMoveTosPlaceEndsItOnlyWhenForced(GameTestHelper helper) {
         deck(helper);
-        Vec3 far = at(helper, 22.5, DECK + 1, 5.5);
-        StateTreeComponent[] bodies = new StateTreeComponent[2];
-        for (int i = 0; i < 2; i++) {
+        int[] lanes = {4, 7, 10};
+        StateTreeComponent[] bodies = new StateTreeComponent[3];
+        for (int i = 0; i < 3; i++) {
             StateTreeEditorData data = tree();
             StateTreeEditorNode<StateTreeMoveToTask>[] moveTo = new StateTreeEditorNode[1];
             moveTree(data, data.addSubTree("Root"), moveTo);
-            moveTo[0].<StateTreeMoveToTask.Data>getInstanceData().destination = far.add(0, 0, i * 3);
-            bodies[i] = body(helper, 4, DECK + 1, 4 + i * 3, data, true);
+            moveTo[0].<StateTreeMoveToTask.Data>getInstanceData().destination = at(helper, 22.5, DECK + 1,
+                    lanes[i] + 0.5);
+            bodies[i] = body(helper, 4, DECK + 1, lanes[i], data, true);
         }
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    ready(helper, bodies[0]);
-                    ready(helper, bodies[1]);
+                    for (StateTreeComponent body : bodies) {
+                        ready(helper, body);
+                    }
                 })
                 .thenExecute(() -> {
-                    bodies[0].startLogic();
-                    bodies[1].startLogic();
+                    for (StateTreeComponent body : bodies) {
+                        body.startLogic();
+                    }
                 })
                 .thenIdle(5)
                 .thenExecute(() -> {
                     AIControllerComponent plain = bodies[0].owner().getComponent(AIControllerComponent.class);
                     AIControllerComponent forced = bodies[1].owner().getComponent(AIControllerComponent.class);
+                    AIControllerComponent forcedHere = bodies[2].owner().getComponent(AIControllerComponent.class);
                     // somewhere else, so each is a move made, not one already there
                     plain.moveTo(com.lowdragmc.entitystudio.runtime.navigation.MoveRequest.toLocation(
                             at(helper, 3.5, DECK + 1, 4.5)));
                     forced.moveToLocation(at(helper, 3.5, DECK + 1, 7.5));
+                    helper.assertTrue(following(bodies[2]).status() == PathFollowingStatus.MOVING,
+                            "the third on its way");
+                    forcedHere.moveToLocation(bodies[2].hostEntity().position());
                 })
                 .thenWaitUntil(() -> helper.assertTrue(bodies[1].getActiveStateNames().equals(List.of("Root", "Failed")),
                         "a forced move ends Move To, failed: " + bodies[1].getActiveStateNames()))
+                .thenWaitUntil(() -> helper.assertTrue(in(bodies[2], "Root", "Failed"),
+                        "and a forced one to where the body stands: " + bodies[2].getActiveStateNames()))
                 .thenWaitUntil(() -> helper.assertTrue(bodies[0].owner().getComponent(PathFollowingComponent.class)
                         .status() == PathFollowingStatus.IDLE, "the move that took Move To's place ended"))
                 .thenIdle(2)
