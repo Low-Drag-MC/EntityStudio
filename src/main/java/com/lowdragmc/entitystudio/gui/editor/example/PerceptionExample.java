@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
@@ -231,13 +232,17 @@ public final class PerceptionExample {
     /**
      * <b>A move over, a player still in sight is gone after again</b> — sight tells of a player only when it starts or
      * stops seeing them (Unreal's: on change), so a move that ended on the way, or at a player who walked on, would
-     * otherwise leave it standing and looking. Half a second on, so a player stood beside it is asked after twice a
-     * second, not every tick; a move taken over by another — a noise, a hit — is that one's to finish.
+     * otherwise leave it standing and looking. Half a second on after it got there, so a player stood beside it is
+     * asked after twice a second, not every tick; two seconds on after it did not — a player in sight it cannot get to,
+     * up a pillar or in the air, is asked a search for every two seconds, not every half (review before the merge M1).
+     * A move taken over by another — a noise, a hit — is that one's to finish, and so is one begun while it waited:
+     * only a body standing idle goes after them again (M2).
      *
      * <pre>
-     * On Move Completed(result) ─► Branch(result is "ABORTED") ─false─► Delay(0.5)
-     *   ─► For Each(Get Currently Perceived Actors(sight)) ─► Branch(Entity As Player(item).ok)
-     *        ─► Move To Actor(item) ─► Break
+     * On Move Completed(result) ─► Branch(result is "ABORTED") ─false─► Branch(result is "SUCCESS")
+     *   ─true─► Delay(0.5) ┐
+     *   ─false─► Delay(2) ─┴► Branch(Get Move Status is "IDLE") ─► For Each(Get Currently Perceived Actors(sight))
+     *        ─► Branch(Entity As Player(item).ok) ─► Move To Actor(item) ─► Break
      * </pre>
      */
     private static void keepChasing(CustomGraphModelImpl model) {
@@ -253,25 +258,48 @@ public final class PerceptionExample {
         NodeModel ifOver = addNode(model, BranchNode.class, new Vector2f(300, 900));
         wire(model, completed, "next", ifOver, "in");
         wire(model, takenOver, "out", ifOver, "cond");
-        NodeModel wait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(600, 900));
-        setInputConstant(wait, "duration", 0.5f);
-        wire(model, ifOver, "falseExec", wait, "trigger");
+        NodeModel reached = addNode(model, MatchesNode.class, new Vector2f(600, 1250));
+        wire(model, resultName, "out", reached, "in");
+        setInputConstant(reached, "pattern", PathFollowingResult.Code.SUCCESS.name());
+        NodeModel ifReached = addNode(model, BranchNode.class, new Vector2f(600, 900));
+        wire(model, ifOver, "falseExec", ifReached, "in");
+        wire(model, reached, "out", ifReached, "cond");
+        NodeModel shortWait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
+                new Vector2f(900, 800));
+        setInputConstant(shortWait, "duration", 0.5f);
+        wire(model, ifReached, "trueExec", shortWait, "trigger");
+        NodeModel longWait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
+                new Vector2f(900, 1000));
+        setInputConstant(longWait, "duration", 2f);
+        wire(model, ifReached, "falseExec", longWait, "trigger");
+        // idle still: a move begun while it waited — a hit, a noise — is that one's
+        NodeModel status = GraphAuthoring.addFunction(model, AIControllerComponent.class, "getMoveStatus",
+                new Vector2f(1200, 1100));
+        NodeModel statusName = addNode(model, ToStringNode.class, new Vector2f(1200, 1250));
+        wire(model, status, MemberNodes.RESULT, statusName, "in");
+        NodeModel idle = addNode(model, MatchesNode.class, new Vector2f(1200, 1400));
+        wire(model, statusName, "out", idle, "in");
+        setInputConstant(idle, "pattern", PathFollowingStatus.IDLE.name());
+        NodeModel ifIdle = addNode(model, BranchNode.class, new Vector2f(1200, 900));
+        wire(model, shortWait, "completed", ifIdle, "in");
+        wire(model, longWait, "completed", ifIdle, "in");
+        wire(model, idle, "out", ifIdle, "cond");
         NodeModel seen = GraphAuthoring.addFunction(model, AIPerceptionComponent.class, "getCurrentlyPerceivedActors",
-                new Vector2f(600, 1100));
+                new Vector2f(1500, 1100));
         setInputConstant(seen, "sense", AISenses.SIGHT);
-        NodeModel each = addNode(model, ForEachNode.class, new Vector2f(900, 900));
-        wire(model, wait, "completed", each, "in");
+        NodeModel each = addNode(model, ForEachNode.class, new Vector2f(1500, 900));
+        wire(model, ifIdle, "trueExec", each, "in");
         wire(model, seen, MemberNodes.RESULT, each, "list");
-        NodeModel asPlayer = addNode(model, EntityCastNodes.AsPlayer.class, new Vector2f(900, 1100));
+        NodeModel asPlayer = addNode(model, EntityCastNodes.AsPlayer.class, new Vector2f(1500, 1250));
         wire(model, each, "item", asPlayer, "entity");
-        NodeModel ifPlayer = addNode(model, BranchNode.class, new Vector2f(1200, 900));
+        NodeModel ifPlayer = addNode(model, BranchNode.class, new Vector2f(1800, 900));
         wire(model, each, "body", ifPlayer, "in");
         wire(model, asPlayer, "ok", ifPlayer, "cond");
         NodeModel chase = GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToActor",
-                new Vector2f(1500, 900));
+                new Vector2f(2100, 900));
         wire(model, ifPlayer, "trueExec", chase, "trigger");
         wire(model, each, "item", chase, "goal");
-        NodeModel done = addNode(model, BreakNode.class, new Vector2f(1800, 900));
+        NodeModel done = addNode(model, BreakNode.class, new Vector2f(2400, 900));
         wire(model, chase, "next", done, "in");
     }
 }

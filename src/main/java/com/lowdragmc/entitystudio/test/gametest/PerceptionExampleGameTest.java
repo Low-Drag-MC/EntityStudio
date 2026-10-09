@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
+import com.lowdragmc.entitystudio.runtime.ai.perception.AIStimulus;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionLibrary;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -79,6 +82,8 @@ public final class PerceptionExampleGameTest {
         ServerPlayer[] hitter = new ServerPlayer[1];
         PathFollowingComponent following = ESEntityRuntime.find(watcher, PathFollowingComponent.class);
         long[] chase = new long[1];
+        List<AIStimulus> told = new ArrayList<>();
+        perception.onTargetPerceptionUpdated().add(update -> told.add(update.stimulus()));
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     PerceptionSystem system = PerceptionSystem.existing(watcher.level());
@@ -117,14 +122,18 @@ public final class PerceptionExampleGameTest {
                 .thenExecute(() -> {
                     chase[0] = following.currentRequestId();
                     PerceptionLibrary.reportNoiseEvent(helper.getLevel(), helper.absoluteVec(
-                            new Vec3(28.5, DECK + 1, 8.5)), 1f, seen, 0f, "step");
+                            new Vec3(28.5, DECK + 1, 8.5)), 1f, seen, 0f, "side step");
                 })
                 // heard the next tick
                 .thenIdle(3)
-                .thenExecute(() -> helper.assertTrue(following.currentRequestId() == chase[0]
-                        && following.goalActor() == seen, "a step of the player it is after is no place to go and "
-                        + "look: the move was " + chase[0] + ", now " + following.currentRequestId() + " to "
-                        + following.goalActor()))
+                .thenExecute(() -> {
+                    // heard, or the move being the same says nothing (review before the merge)
+                    helper.assertTrue(told.stream().anyMatch(stimulus -> AISenses.HEARING.equals(stimulus.sense())
+                            && "side step".equals(stimulus.tag())), "the step heard: " + told);
+                    helper.assertTrue(following.currentRequestId() == chase[0] && following.goalActor() == seen,
+                            "a step of the player it is after is no place to go and look: the move was " + chase[0]
+                                    + ", now " + following.currentRequestId() + " to " + following.goalActor());
+                })
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < NEAR,
                         "and got to them: " + watcher.distanceTo(seen)))
                 // the first player gone, or the two would go on telling each other where they are each time one sees
@@ -143,6 +152,51 @@ public final class PerceptionExampleGameTest {
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(hitter[0]) < NEAR,
                         "gone to the player that hit it: " + watcher.distanceTo(hitter[0])))
                 .thenSucceed();
+    }
+
+    /**
+     * A player in sight it cannot get to — in the air above the deck, eight blocks ahead — is gone after again two
+     * seconds on, not half a second: a search every two seconds, not two a second (review before the merge M1).
+     */
+    @GameTest(template = "nav_area", batch = OUT_OF_REACH_BATCH, timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aPlayerItSeesButCannotGetToIsAskedAfterEveryTwoSeconds(GameTestHelper helper) {
+        for (int x = 0; x <= 15; x++) {
+            for (int z = 0; z <= 31; z++) {
+                helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        StudioLivingEntity watcher = watcher(helper, "Watcher", 4, 8, PerceptionExample.script());
+        AIPerceptionComponent perception = ESEntityRuntime.find(watcher, AIPerceptionComponent.class);
+        AIControllerComponent controller = ESEntityRuntime.find(watcher, AIControllerComponent.class);
+        // straight ahead, four blocks up: seen, never stood beside
+        ServerPlayer up = mockPlayer(helper, 4.5, 16.5);
+        up.moveTo(helper.absoluteVec(new Vec3(4.5, DECK + 5, 16.5)));
+        List<PathFollowingResult> ended = new ArrayList<>();
+        controller.addMoveCompletedListener((id, result) -> ended.add(result));
+        int[] from = new int[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(perception.getCurrentlyPerceivedActors(AISenses.SIGHT)
+                        .contains(up), "it sees the player in the air"))
+                .thenWaitUntil(() -> helper.assertFalse(ended.isEmpty(), "a move after them ended"))
+                .thenExecute(() -> from[0] = ended.size())
+                .thenIdle(100)
+                .thenExecute(() -> {
+                    List<PathFollowingResult> since = List.copyOf(ended.subList(from[0], ended.size()));
+                    EntityStudio.LOGGER.info("[es] watcher, a player out of reach: {} moves ended in five seconds: {}",
+                            since.size(), since);
+                    helper.assertTrue(!since.isEmpty() && since.size() <= 4, "asked after again, every two seconds: "
+                            + since.size() + " moves ended in five seconds: " + since);
+                })
+                .thenSucceed();
+    }
+
+    private static final String OUT_OF_REACH_BATCH = "perception_example_out_of_reach";
+
+    /** ⚠️ Its mock player out of the level, passed or failed — see {@link #removeMockPlayers}. */
+    @AfterBatch(batch = OUT_OF_REACH_BATCH)
+    public static void removeOutOfReachPlayers(ServerLevel level) {
+        removeMockPlayers(level);
     }
 
     /** A watcher — the example's brain, its script — at ({@code x}, {@code z}), facing south. */
