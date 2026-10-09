@@ -17,7 +17,7 @@ import java.util.List;
  * <h2>The formula, verbatim</h2>
  *
  * <pre>
- *   the first qualifying OVERRIDE short-circuits and wins outright
+ *   the first OVERRIDE short-circuits and wins outright
  *   otherwise: ((base + ADD_BASE) × MULTIPLY_ADDITIVE ÷ DIVIDE_ADDITIVE × MULTIPLY_COMPOUND) + ADD_FINAL
  *
  *   ADD_BASE / MULTIPLY_ADDITIVE / DIVIDE_ADDITIVE / ADD_FINAL:  bias + Σ(magnitude − bias)
@@ -37,9 +37,8 @@ import java.util.List;
  * ({@code bAllowGameplayModEvaluationChannels = false}) and doc 33 §4.2 keeps it that way — one
  * channel, with the field reserved.
  *
- * <p><b>Tag filters.</b> Unreal's {@code Qualifies()} lets a modifier apply only while its source or
- * target carries certain tags. The hook is {@link Mod#qualifies} here and always answers true until
- * M2 wires the containers in; the shape is kept so that the call site does not move.
+ * <p><b>Tag filters</b> — Unreal's {@code Qualifies()} — are asked as a modifier is installed
+ * ({@code EffectModifier.qualifies}): what sits here already qualified.
  */
 public final class Aggregator {
 
@@ -56,11 +55,6 @@ public final class Aggregator {
      *                  because of the bias in {@link ModOp#bias()}
      */
     public record Mod(int source, ModOp op, float magnitude) {
-
-        /** Unreal's {@code FAggregatorMod::Qualifies} — see the class note; always true until M2. */
-        public boolean qualifies() {
-            return true;
-        }
     }
 
     private final List<Mod> mods = new ArrayList<>(0);
@@ -77,10 +71,6 @@ public final class Aggregator {
      */
     public boolean removeAll(int source) {
         return mods.removeIf(mod -> mod.source == source);
-    }
-
-    public void clear() {
-        mods.clear();
     }
 
     public boolean isEmpty() {
@@ -112,11 +102,8 @@ public final class Aggregator {
         float compound = 1f;
         for (int i = 0; i < mods.size(); i++) {
             Mod mod = mods.get(i);
-            if (!mod.qualifies()) {
-                continue;
-            }
             switch (mod.op) {
-                // ⚠️ First qualifying override wins outright — not the largest, not the last. The
+                // ⚠️ First override wins outright — not the largest, not the last. The
                 // order modifiers were added in is therefore part of the answer.
                 case OVERRIDE -> {
                     return mod.magnitude;

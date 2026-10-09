@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -61,7 +60,7 @@ class EffectRemovedWhileItLandsTest {
     private static void cureOn(Body body, GameplayTag tag) {
         body.onTagAdded = added -> {
             if (added.equals(tag)) {
-                body.effects.removeMatching(GameplayTagQuery.matchingAny(GameplayTagContainer.of(POISON)));
+                body.effects.removeMatching(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)), null);
             }
         };
     }
@@ -133,7 +132,7 @@ class EffectRemovedWhileItLandsTest {
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(POISONED, SICK)))
                 .build();
         body.onTagAdded = added -> body.effects.removeMatching(
-                GameplayTagQuery.matchingAny(GameplayTagContainer.of(POISON)));
+                EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(POISON)), null);
 
         body.effects.apply(EffectSpec.of(poison), 0);
 

@@ -116,6 +116,24 @@ class EffectLimitsTest {
     }
 
     /**
+     * ⭐ <b>Refresh Duration starts the clock over even at one stack</b> — Unreal goes by the expiration policy whatever
+     * the count ({@code GameplayEffect.cpp:5410-5427}): nothing is removed.
+     */
+    @Test
+    void refreshDurationStartsTheClockOverEvenAtOneStack() {
+        Body body = new Body();
+        EffectDef lingering = EffectDef.builder("es:lingering").lasting(2f)
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                .stackPolicies(Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION, Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.REFRESH_DURATION)
+                .build();
+        body.effects.apply(at(lingering, 1), 0);
+        body.effects.tick(2.05f);
+        assertEquals(1, body.effects.list().size(), "⭐ still on");
+        assertEquals(2f, remaining(body), 0.1f, "on a clock started over");
+    }
+
+    /**
      * ⭐⭐ <b>A duration Set Duration locked outlasts a shorter Max Duration</b> — Unreal's clamp writes the spec's
      * duration, which the lock keeps, and its expiry waits the locked duration out ({@code GameplayEffect.cpp:1928-1931,
      * 5391, 5429-5432}): ten locked against a cap of four lasts ten.

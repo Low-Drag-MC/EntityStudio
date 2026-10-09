@@ -260,7 +260,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         return body;
     }
 
-    /** The Java ability this activation is running, or null when it is not one. ⚠️ Tests only. */
+    /** The Java ability this activation is running, or null when it is not one. */
     @Nullable
     public GameplayAbility written() {
         return body.written();
@@ -742,14 +742,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Whether a node in this ability's graph is waiting on a timer right now.
+     * Whether this run is waiting on something right now — a latent node's timer or a task.
      *
      * <p>The reading that separates "the wind-up is running" from "the graph stopped": an ability
      * that is active with nothing pending has reached a dead end, which is a different bug from one
      * whose wait is simply not up yet, and from outside the two look the same.
      */
     public boolean isWaiting() {
-        return !latentActions.isEmpty();
+        return !latentActions.isEmpty() || !tasks.isEmpty();
     }
 
     /** Runs the body — once for each run, by the ability system. */
@@ -907,13 +907,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Everything a run was waiting on, let go — its timers, waits, tasks, bindings and the cues it put on to last as
-     * long as it did; what {@link #end} does after the end entries — telling who waits on its end in between, as Unreal
-     * does — and {@link #abandon} does instead of them.
-     *
-     * <p>⚠️ Every one of them, whatever another throws ({@link #letGo}): a wait's cancel, a task's, an event binding's
-     * unsubscribe, a cue's removal are code of their own, and one that threw used to leave the rest in place — firing
-     * into the instance's next run — and the run itself never let go of, its grant counted active for good.
+     * A run's timers and latent waits, let go — the first half of what {@link #end} does after the end entries (the
+     * rest is {@link #sweepRest}, after telling who waits on its end, as Unreal does) and {@link #abandon} does instead
+     * of them. Each wait whatever another's cancel throws ({@link #letGo}).
      */
     private void clearWaits() {
         // ⚠️ Unreal's bStopWhenAbilityEnds, and the reason a task has to know its ability: a
@@ -949,7 +945,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The rest of {@link #clearWaits}: its tasks, bindings and cues.
+     * The rest of {@link #clearWaits}: its tasks, bindings and the cues it put on to last as long as it did — each
+     * whatever another throws ({@link #letGo}), or one that threw would leave the rest firing into the next run.
      *
      * @param ending whether this is {@link #end}'s sweep, in which a task's own end still runs its chain in the graph
      *               ({@link #sweeping}) — not {@link #abandon}'s, which runs none of the run's ending
@@ -1346,11 +1343,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
                 });
     }
 
-    /**
-     * For tests and {@code /es attr}: the runner, so a variable it set can be read back.
-     *
-     * <p>⚠️ Null for a Java ability, which has no blackboard — its state is its own fields.
-     */
+    /** The graph's runner, whose variables can be read back; null for a Java ability, whose state is its own fields. */
     @Nullable
     public EsScriptRunner runner() {
         return body.runner();

@@ -102,7 +102,7 @@ public class EffectPredictionGameTest {
             int handle = server.grantAbility(spell, 1);
             tell(server, owner);
             assertTrue(helper, "the client can pay, and is not cooling down",
-                    owner.canAfford(SPELL, 1) && !owner.isOnCooldown(SPELL));
+                    owner.checkAbilityCost(handle) && owner.checkAbilityCooldown(handle));
             assertEq(helper, "so no cooldown time is left", 0f, owner.cooldownTimeRemaining(handle).remaining(), EPS);
 
             PredictionKey key = predicting(owner, body -> {
@@ -110,7 +110,7 @@ public class EffectPredictionGameTest {
                 assertTrue(helper, "and the cost", body.applyEffectToSelf(cost()));
             });
             assertEq(helper, "the stamina went at once", 15f, owner.attribute(AttributeSets.STAMINA), EPS);
-            assertTrue(helper, "and it is cooling down at once", owner.isOnCooldown(SPELL));
+            assertTrue(helper, "and it is cooling down at once", !owner.checkAbilityCooldown(handle));
             assertEq(helper, "with the whole cooldown to run", 2f, owner.cooldownTimeRemaining(handle).remaining(), EPS);
             assertEq(helper, "out of two seconds", 2f, owner.cooldownTimeRemaining(handle).duration(), EPS);
             assertTrue(helper, "both are predictions", owner.active().stream().allMatch(ActiveEffect::isPredicted));
@@ -125,13 +125,13 @@ public class EffectPredictionGameTest {
             tell(server, owner);
             assertEq(helper, "the answer arrived and the prediction let go: spent once, not twice", 15f,
                     owner.attribute(AttributeSets.STAMINA), EPS);
-            assertTrue(helper, "still cooling down, now on the server's say-so", owner.isOnCooldown(SPELL));
+            assertTrue(helper, "still cooling down, now on the server's say-so", !owner.checkAbilityCooldown(handle));
             assertEq(helper, "and the time left is the server's copy's, half a second on", 1.5f,
                     owner.cooldownTimeRemaining(handle).remaining(), EPS);
             assertTrue(helper, "and only the server's copy is left",
                     owner.active().size() == 1 && owner.active().getFirst().isMirror());
-            assertTrue(helper, "a second press is refused right here", !owner.canAfford(SPELL, 1)
-                    || owner.isOnCooldown(SPELL));
+            assertTrue(helper, "a second press is refused right here", !owner.checkAbilityCost(handle)
+                    || !owner.checkAbilityCooldown(handle));
 
             // ⚠️ and nothing more is predicted under a key the server has answered: nothing would take it back
             assertTrue(helper, "the key is answered", owner.isAcknowledged(key.current()));
@@ -155,9 +155,9 @@ public class EffectPredictionGameTest {
                 body.applyEffectToSelf(cooldown());
                 body.applyEffectToSelf(cost());
             });
-            assertTrue(helper, "predicted", owner.isOnCooldown(SPELL));
+            assertTrue(helper, "predicted", owner.hasTag(COOLING));
             PredictionKeyDelegates.reject(key.current());
-            assertTrue(helper, "rejected, the cooldown is gone", !owner.isOnCooldown(SPELL));
+            assertTrue(helper, "rejected, the cooldown is gone", !owner.hasTag(COOLING));
             assertEq(helper, "and the stamina is back", 20f, owner.attribute(AttributeSets.STAMINA), EPS);
             assertTrue(helper, "nothing is left", owner.active().isEmpty());
         } finally {
@@ -313,7 +313,7 @@ public class EffectPredictionGameTest {
             owner.effects().tick(1f);
             assertEq(helper, "its clock runs here", 1f, owner.effects().timeRemaining(held), EPS);
             owner.effects().tick(1.1f);
-            assertTrue(helper, "and runs out here", owner.active().isEmpty() && !owner.isOnCooldown(SPELL));
+            assertTrue(helper, "and runs out here", owner.active().isEmpty() && !owner.hasTag(COOLING));
         } finally {
             PredictionKeyDelegates.clear();
         }

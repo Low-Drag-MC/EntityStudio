@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitAttributeChangeTask;
@@ -311,16 +313,9 @@ public class AbilityGameTest {
     }
 
     /**
-     * ⚠️⚠️⚠️ <b>A cost is checked and spent at the ability's level, not at one.</b>
-     *
-     * <p>{@code canAfford} and {@code commitAbility} both built their specs with a literal {@code 1}
-     * while {@code AbilitySpec.level()} sat in the caller's hand — so a cost written as a curve,
-     * which is Unreal's ordinary way of making a rank-5 spell cost more, was checked against the
-     * rank-1 number and then spent at the rank-1 number. A level-5 fireball cost a level-1
-     * fireball's mana, for ever, and nothing said anything.
-     *
-     * <p>⚠️ The reading is the stamina, not the refusal: an ability granted at level 5 with a curve
-     * of {@code level → level} must take <b>five</b>.
+     * ⚠️ <b>A cost is checked and spent at the ability's level, not at one</b>, as Unreal passes
+     * {@code GetAbilityLevel} to both: an ability granted at level 5 with a cost curve of {@code level → level} takes
+     * <b>five</b> — the reading is the stamina, not the refusal.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -391,8 +386,8 @@ public class AbilityGameTest {
      *
      * <p>⚠️ Note what the two answers are. The call still returns <b>true</b> — the graph owns an
      * event by that name, and the caller is entitled to know that it exists — while nothing runs.
-     * The Java route returns false in the same situation, because {@code onEvent} is its only
-     * lookup. That asymmetry is documented on {@code AbilityBody#onEvent} and asserted on both
+     * The Java route returns false in the same situation, because {@code onCustomScriptEvent} is its only
+     * lookup. That asymmetry is documented on {@code AbilityBody#onCustomScriptEvent} and asserted on both
      * sides so it cannot drift into being an accident.
      */
     @GameTest(template = "empty")
@@ -1442,6 +1437,31 @@ public class AbilityGameTest {
         assertTrue(helper, "and reads back as Unreal's default, Per Execution",
                 com.lowdragmc.entitystudio.runtime.asset.AbilityCodec.readSettings(bare).net().instancingPolicy()
                         == com.lowdragmc.entitystudio.core.ability.InstancingPolicy.INSTANCED_PER_EXECUTION);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The editor keeps a requirement's query it does not draw</b> — an ability opened and saved in the ability
+     * editor, whose requirements carry a query written in Java, starts where it was refused before once the query
+     * is lost.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAbilityEditorKeepsARequirementsQuery(GameTestHelper helper) {
+        GameplayTagQuery activation = GameplayTagQuery.matchingAny(GameplayTagContainer.of(GameplayTag.of("estest.editor.a")));
+        GameplayTagQuery source = GameplayTagQuery.matchingAll(GameplayTagContainer.of(GameplayTag.of("estest.editor.b")));
+        GameplayTagQuery target = GameplayTagQuery.matchingNone(GameplayTagContainer.of(GameplayTag.of("estest.editor.c")));
+        AbilitySettings authored = AbilitySettings.of(null,
+                        new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, activation),
+                        null, null, null, "", "")
+                .withSourceRequirements(new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, source))
+                .withTargetRequirements(new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.EMPTY, target));
+        var document = new com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument();
+        document.setSettings(authored);
+        AbilitySettings saved = document.toSettings();
+        assertTrue(helper, "⭐ the activation query came back", saved.activationRequirements().query().equals(activation));
+        assertTrue(helper, "the source query came back", saved.sourceRequirements().query().equals(source));
+        assertTrue(helper, "the target query came back", saved.targetRequirements().query().equals(target));
         helper.succeed();
     }
 

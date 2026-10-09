@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;

@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
 public abstract sealed class WaitGameplayTagTask implements AbilityTask
         permits WaitGameplayTagAddedTask, WaitGameplayTagRemovedTask {
 
-    protected final AbilityActivation run;
+    private final AbilityActivation run;
     private final GameplayTag tag;
     @Nullable
     private final AbilitySystemComponent watched;

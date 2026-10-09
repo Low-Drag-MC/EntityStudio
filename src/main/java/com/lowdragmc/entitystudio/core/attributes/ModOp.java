@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import com.mojang.serialization.Codec;
 
 import java.util.Locale;
 
@@ -37,8 +36,6 @@ public enum ModOp {
     MULTIPLY_COMPOUND,
     /** {@code + Σ}, but after every multiply — a flat bonus no percentage can scale. Unreal's {@code AddFinal}. */
     ADD_FINAL;
-
-    public static final Codec<ModOp> CODEC = Codec.STRING.xmap(ModOp::byName, ModOp::name);
 
     /**
      * The op with this name, or {@link #ADD_BASE} for anything unknown.

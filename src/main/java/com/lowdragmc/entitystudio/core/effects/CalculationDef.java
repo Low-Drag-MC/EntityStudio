@@ -30,10 +30,6 @@ public record CalculationDef(String id, @Nullable CompoundTag graph, Calculation
         settings = settings == null ? CalculationSettings.NONE : settings;
     }
 
-    public static CalculationDef of(String id, @Nullable CompoundTag graph) {
-        return new CalculationDef(id, graph, CalculationSettings.NONE);
-    }
-
     /** Whether this asset carries a graph to run. */
     public boolean hasGraph() {
         return graph != null;

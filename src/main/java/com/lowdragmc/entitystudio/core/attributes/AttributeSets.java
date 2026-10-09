@@ -10,18 +10,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>Every attribute set this game knows about</b> — the registry {@link AttributeSetDef}s live in,
- * whether they came from Java or from an {@code es_attribute_set} asset.
+ * <b>The attribute sets defined in Java</b> — the built-ins, and an add-on's own.
  *
- * <p>Two routes in, deliberately (doc 33 §8 Q2). Java is for the ones the framework itself reasons
- * about — an execution that does damage has to know which attribute health <i>is</i> — and for an
- * add-on that wants compile-time names. The asset is for a game's own numbers, and is the answer to
- * the loudest complaint about Unreal's version, where an attribute has to be a C++ member and adding
- * one to a shipped game is a code change.
+ * <p>One of two routes in (doc 33 §8 Q2). Java is for the ones the framework itself reasons about —
+ * an execution that does damage has to know which attribute health <i>is</i> — and for an add-on that
+ * wants compile-time names. The other is an {@code es_attribute_set} asset, resolved through a tree's
+ * library behind this registry ({@code GameplayAssets}); it is a game's own numbers without a code
+ * change, which Unreal's C++-member attributes cannot offer.
  *
- * <p>⚠️ Ids are global. Redefining one replaces it, and the last definition wins — an asset
- * deliberately overriding a built-in's bounds is a legitimate thing to want, and refusing it would
- * mean a game could never widen {@code es:health}'s ceiling.
+ * <p>Ids are global; redefining one replaces it.
  */
 public final class AttributeSets {
 
@@ -137,23 +134,6 @@ public final class AttributeSets {
         return List.copyOf(DEFS.values());
     }
 
-    /**
-     * Every registered set's <b>id</b>, for the picker on the field that grants them.
-     *
-     * <p>⚠️ This did not exist until an ability system's {@code attributeSets} field got a picker,
-     * and its absence was the whole of the problem: {@link #allAttributeIds} listed the attributes
-     * for the effect editor, so the one list nobody could get was the one the granting field needs.
-     * An author had to know {@code es:vitals} by heart or read the source.
-     */
-    public static List<String> allSetIds() {
-        return List.copyOf(DEFS.keySet());
-    }
-
-    /** Whether a set is registered from Java, as opposed to being an asset. */
-    public static boolean has(String id) {
-        return id != null && DEFS.containsKey(id.toLowerCase(Locale.ROOT));
-    }
-
     /** Every attribute id any registered set declares, for the attribute picker. */
     public static List<String> allAttributeIds() {
         List<String> ids = new ArrayList<>();
@@ -230,27 +210,15 @@ public final class AttributeSets {
      * {@code UAttributeSet::PostGameplayEffectExecute}, which is where Lyra's {@code HealthSet}
      * turns its {@code Damage} into a change to {@code Health}.
      *
-     * <p>⚠️⚠️ <b>This is the rule this file's own javadoc has claimed since M1 and did not have.</b>
-     * {@link #DAMAGE} and {@link #HEALING} were declared, granted and documented as "an execution
-     * writes it and the set's own rule turns it into a real change to health" — and nothing, in the
-     * whole project, ever read either of them. An effect that wrote damage changed nothing at all.
+     * <p>⚠️ <b>Once per execution, not once per write.</b> Hanging this off an attribute listener is the obvious
+     * implementation and it is wrong: an execution that emits {@code damage += 10} and then {@code damage ×= 0.5} means
+     * 5, while consuming on each write means 10 and then 5 — <b>15</b>. Unreal consumes in
+     * {@code PostGameplayEffectExecute}, after the whole spec has executed, for exactly this reason.
      *
-     * <p>⚠️⚠️⚠️ <b>Once per execution, not once per write.</b> Hanging this off an attribute
-     * listener is the obvious implementation and it is wrong: an execution that emits
-     * {@code damage += 10} and then {@code damage ×= 0.5} means 5, while consuming on each write
-     * means 10 and then 5 — <b>15</b>. Unreal consumes in {@code PostGameplayEffectExecute}, after
-     * the whole spec has executed, for exactly this reason.
-     *
-     * @return whether anything was consumed — the caller uses it to tell a hit that landed from one
-     *         that was entirely blocked
-     */
-    public static boolean consumeMeta(AttributeContainer container) {
-        return consumeMeta(container, null, null);
-    }
-
-    /**
      * @param onDamage  what to do with the damage, or null to move {@link #HEALTH} directly
      * @param onHealing the same, upwards
+     * @return whether anything was consumed — the caller uses it to tell a hit that landed from one
+     *         that was entirely blocked
      */
     public static boolean consumeMeta(AttributeContainer container,
                                       @Nullable java.util.function.Consumer<Float> onDamage,

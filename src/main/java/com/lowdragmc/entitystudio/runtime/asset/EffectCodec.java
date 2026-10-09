@@ -39,8 +39,8 @@ import java.util.List;
  * reordered after assets had been saved — its own header says so in shouting capitals. A name costs
  * a handful of bytes and cannot be reordered into a different meaning.
  *
- * <p>⚠️ Defaults are omitted, so the commonest effect — one line, instant, a constant — is four
- * strings and a float, and a diff of an asset shows what an author actually set.
+ * <p>⚠️ Defaults are omitted, so the commonest effect — one line, instant, a constant — is a handful
+ * of keys, and a diff of an asset shows what an author actually set.
  */
 public final class EffectCodec {
 
@@ -113,8 +113,7 @@ public final class EffectCodec {
             if (effect.clearStackOnOverflow()) {
                 stacking.putBoolean("clearStackOnOverflow", true);
             }
-            // ⚠️ Written only when OFF, and read back defaulting to on — so an asset saved before
-            // this flag existed keeps scaling its modifiers by the stack count, which is what it did.
+            // written only when off: on is the default
             if (!effect.factorInStackCount()) {
                 stacking.putBoolean("factorInStackCount", false);
             }
@@ -317,11 +316,7 @@ public final class EffectCodec {
 
     // ---- a magnitude ------------------------------------------------------------------------
 
-    /**
-     * ⚠️ A constant is written as a bare float rather than a compound, because that is what almost
-     * every magnitude in a real game is and a file of three-field compounds saying "type:
-     * SCALABLE_FLOAT, value: 3" is unreadable.
-     */
+    /** A magnitude, its defaults omitted — a constant is {@code {value: 3}}, with no type. */
     static CompoundTag writeMagnitude(EffectMagnitude magnitude) {
         CompoundTag tag = new CompoundTag();
         if (magnitude.type() != MagnitudeType.SCALABLE_FLOAT) {

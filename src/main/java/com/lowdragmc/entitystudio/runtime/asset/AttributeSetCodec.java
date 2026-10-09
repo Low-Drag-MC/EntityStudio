@@ -25,9 +25,6 @@ import java.util.List;
  * fixed when it compiles and adding one to a shipped game is a code change. That is the loudest
  * complaint about that layer. Ours is a name and a few numbers, so a set can be authored, shipped in
  * a pack, and added to by somebody with no compiler.
- *
- * <p>The infinities are written as their own flags rather than as {@code Float.POSITIVE_INFINITY},
- * because NBT round-trips an infinity happily and a file full of them reads like a mistake.
  */
 public final class AttributeSetCodec {
 

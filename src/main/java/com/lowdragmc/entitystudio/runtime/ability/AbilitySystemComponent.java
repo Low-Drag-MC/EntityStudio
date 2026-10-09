@@ -116,29 +116,13 @@ import java.util.function.Consumer;
  * and side-effects". Tags, attributes, effects and abilities each have their own layer beneath this
  * class; what they share is the owner, the wire and the rules, and those are here.
  *
- * <h2>This round: the tag layer</h2>
+ * <h2>Tags</h2>
  *
- * <p>Two counted tag sets, and the questions every gate asks of their union:
- *
- * <ul>
- *   <li><b>Local</b> tags — {@link #addLooseTag}. Held by <i>this copy</i> of the body because
- *       something on this side put them there: a montage window that opened, a predicted ability
- *       that started. Every side that plays the montage opens the window itself, so the tag is never
- *       sent; sending it would add a round trip's lag and a second copy on the side that already has
- *       it. Unreal's loose tags are local for the same reason.</li>
- *   <li><b>Replicated</b> tags — {@link #addReplicatedTag}. Decided by the authority and told to every
- *       watcher: a phase a boss entered, a status a server-side script set. A client cannot add one;
- *       it sees the server's.</li>
- * </ul>
- *
- * <p>{@link #hasTag} is true when either holds it, {@link #tagCount} is the sum, and a listener
- * hears the combined count — so nothing above this class knows there are two, which is the point:
- * an ability blocked by {@code state.stunned} does not care whether the stun came over the wire.
- *
- * <p>⚠️ Unreal's 5.7 answer is per-tag replication <i>state</i> on one container
- * ({@code EGameplayTagReplicationState}); the two-container form is the same idea with the state
- * decided at the call rather than carried on every entry, and it fits a wire that is one
- * {@code custom} field per component.
+ * <p>Counted tags in one container per {@link TagReplicationState} — Unreal 5.8's per-tag replication state
+ * ({@code EGameplayTagReplicationState}, {@link #addLooseTag(GameplayTag, int, TagReplicationState)}): a tag held only
+ * here (a montage window every side opens itself) is never sent; one told to the owner or to everyone is. Every gate
+ * asks their union — {@link #hasTag}, {@link #tagCount} — so an ability blocked by {@code state.stunned} does not care
+ * whether the stun came over the wire.
  */
 @ScriptClass(category = "es_abilities")
 public class AbilitySystemComponent extends ESComponent
@@ -1588,7 +1572,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * ⚠️ The four fields above are {@link AssetRef} so the Inspector gives them a picker, and every
+     * ⚠️ The reference fields above are {@link AssetRef} so the Inspector gives them a picker, and every
      * accessor here is in plain references — which is what the runtime resolves and what a prefab
      * built in code writes. {@code AssetRef} is a <b>widget type</b>: it serialises as the bare
      * string it wraps, so nothing about storage or the wire changed when they stopped being
@@ -1795,18 +1779,16 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Nullable
     public com.lowdragmc.entitystudio.core.effects.Executions.Execution calculation(String ref) {
-        net.minecraft.nbt.CompoundTag graph = assets().get(ESAssetKinds.CALCULATION, ref);
-        if (graph == null) {
+        net.minecraft.nbt.CompoundTag payload = assets().get(ESAssetKinds.CALCULATION, ref);
+        if (payload == null) {
             return null;
         }
         var cached = calculations.get(ref);
-        if (cached == null || !cached.isFor(graph)) {
-            // ⚠️ The payload is a document now — a graph AND the class defaults beside it (doc 33
-            // §24). `graphOf` also reads a file written in the old bare-graph shape, because an
-            // asset that silently becomes empty is a weapon that silently stops hurting.
-            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(ref, graph,
+        if (cached == null || !cached.isFor(payload)) {
+            // a document: the graph and the class defaults beside it (doc 33 §24)
+            cached = com.lowdragmc.entitystudio.runtime.script.CalculationExecution.of(ref, payload,
                     com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.readSettings(
-                            graph.getCompound("settings")));
+                            payload.getCompound("settings")));
             calculations.put(ref, cached);
         }
         return cached;
@@ -2715,7 +2697,7 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable
     public List<Integer> findAllAbilitiesWithInputID(int inputID) {
         List<Integer> handles = new ArrayList<>(1);
-        for (AbilitySpec spec : abilitiesWithInputId(inputID)) {
+        for (AbilitySpec spec : findAllAbilitySpecsFromInputID(inputID)) {
             handles.add(spec.handle());
         }
         return handles;
@@ -3185,7 +3167,7 @@ public class AbilitySystemComponent extends ESComponent
                 }
                 callActivateAbility(spec, activation, event);
             }
-            markAbilitySpecDirty(spec);   // :1983, after either branch
+            markAbilitySpecDirty(spec);   // :1983
             abilityLastActivatedTime = gameTick() / 20f;   // :1984-1988
             return true;
         }
@@ -3569,36 +3551,11 @@ public class AbilitySystemComponent extends ESComponent
     // ---- cost and cooldown, built in: what a Java ability's own goes back to (doc 33 §35.28 I) ----
 
     /**
-     * <b>Whether the body could pay</b> what a settings costs at a level — the cost and the extras — by Unreal's
-     * {@code CheckCost} ({@code GameplayAbility.cpp:1115-1136}) over {@code CanApplyAttributeModifiers}
-     * ({@code GameplayEffect.cpp:5497-5528}).
-     *
-     * <p>⚠️⚠️ It is deliberately weaker than it looks, and this is Unreal's weakness copied on
-     * purpose: only <b>additive</b> modifiers are pre-checked, and only against zero. A cost that
-     * multiplies, or one computed by a custom magnitude, is not predicted — it is simply applied on
-     * commit and clamped. Doing better would mean evaluating the whole effect twice, and the answer
-     * would still be a guess the moment anything else modifies the same attribute in between.
-     *
-     * <p>⚠️⚠️⚠️ <b>At the ability's level, not at one.</b> Both this and {@code commitAbility} built
-     * their specs with a literal {@code 1} while {@code AbilitySpec.level()} sat in the caller's
-     * hand. A cost written as a curve — Unreal's ordinary way of making a rank-5 spell cost more —
-     * was therefore checked against the rank-1 number and then spent at the rank-1 number, for ever.
-     * Unreal passes {@code GetAbilityLevel(Handle, ActorInfo)} to both.
+     * <b>Whether the body could pay {@code cost} at {@code level}</b> — Unreal's {@code CanApplyAttributeModifiers}
+     * ({@code GameplayEffect.cpp:5497-5528}); nothing to pay is paid. ⚠️ As weak as Unreal's, on purpose: only additive
+     * modifiers are checked, and only against zero — a cost that multiplies, or a custom magnitude, is applied on commit
+     * and clamped.
      */
-    public boolean canAfford(AbilitySettings settings, int level) {
-        for (String ref : settings.allCosts()) {
-            if (!canPay(resolveCost(ref), level)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /** Whether the body could pay {@code cost} at {@code level} — see {@link #canAfford}. Nothing to pay is paid. */
-    private boolean canPay(@Nullable EffectDef cost, int level) {
-        return canPay(cost, level, EffectContext.NONE);
-    }
-
     private boolean canPay(@Nullable EffectDef cost, int level, EffectContext context) {
         if (cost == null) {
             return true;
@@ -3626,19 +3583,6 @@ public class AbilitySystemComponent extends ESComponent
                             + "it is treated as free", ref);
         }
         return cost;
-    }
-
-    /**
-     * <b>Whether the cooldown effect is on the body</b> — Unreal asks the cooldown effect for its
-     * granted tags and then whether the owner holds any of them.
-     *
-     * <p>⚠️ Through the <b>tags the effect grants</b> rather than "is that effect on me", which is
-     * what lets several abilities share one cooldown by naming the same effect, and what lets a
-     * cooldown be cleared by anything that removes the tag.
-     */
-    public boolean isOnCooldown(AbilitySettings settings) {
-        GameplayTagContainer tags = cooldownTagsOf(settings.hasCooldown() ? resolveEffect(settings.cooldownEffect()) : null);
-        return tags != null && !tags.isEmpty() && hasAny(tags);
     }
 
     /**
@@ -4171,16 +4115,7 @@ public class AbilitySystemComponent extends ESComponent
      * it is not counted yet ({@link #callActivateAbility}).
      */
     public int cancelAbilitiesWithTags(GameplayTagContainer tags, @Nullable AbilityActivation except) {
-        if (tags == null || tags.isEmpty()) {
-            return 0;
-        }
-        int cancelled = 0;
-        for (AbilitySpec spec : List.copyOf(abilities)) {
-            if (spec.isActive() && spec.def().settings().assetTags().hasAny(tags)) {
-                cancelled += cancelAbilitySpec(spec, except);
-            }
-        }
-        return cancelled;
+        return tags == null || tags.isEmpty() ? 0 : cancelAbilities(tags, null, except);
     }
 
     /**
@@ -5828,9 +5763,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Applies an effect to this body, at a level, from a context.
-     *
-     * <p>⚠️ <b>Authority only</b> — see {@link #applyEffectToSelf(EffectDef)}.
+     * Applies an effect to this body, at a level, from a context — on the authority, or predicted on a client under the
+     * key of the action under way.
      *
      * @return the active effect's handle, {@code 0} for an instant one, {@code -1} when refused
      */
@@ -6021,48 +5955,12 @@ public class AbilitySystemComponent extends ESComponent
         return query == null || query.isEmpty() ? 0 : removeMatching(EffectQuery.ofEffectTags(query), null);
     }
 
-    /**
-     * Seconds until the effect under {@code handle} runs out — Unreal's
-     * {@code GetActiveGameplayEffectRemainingDuration}; -1 for one that never does, 0 for no such effect. On a
-     * client it counts from when the authority started the clock.
-     */
-    public float effectTimeRemaining(int handle) {
-        ActiveEffect effect = effects.byHandle(handle);
-        return effect == null ? 0f : effects.timeRemaining(effect);
-    }
-
-    /**
-     * How long the effect under {@code handle} was set to last when its clock last started — Unreal's
-     * {@code GetActiveGameplayEffectTotalDuration}; -1 for one that never runs out, 0 for no such effect.
-     */
-    public float effectDuration(int handle) {
-        ActiveEffect effect = effects.byHandle(handle);
-        if (effect == null) {
-            return 0f;
-        }
-        return effect.def().duration() == EffectDuration.HAS_DURATION ? effect.durationSeconds() : -1f;
-    }
-
+    /** What an effect's Cancel Abilities With Tags asks: every run of each grant whose asset tags match, cancelled. */
     @Override
     public int cancelAbilities(GameplayTagContainer tags) {
         if (tags == null || tags.isEmpty()) {
             return 0;
         }
-        // ⚠️⚠️⚠️ Two bugs lived in this loop and they hid each other.
-        //
-        // ① It matched the ability's **id read as a tag** — "until M4 gives an ability its own asset
-        //    tags", said a comment M4 then made obsolete. A tag segment is [a-z0-9_-]+, so a COLON
-        //    is illegal: `GameplayTag.tryOf("es:swing")` is null for every namespaced id, which is
-        //    every real one. The component could not match anything, ever, and said nothing.
-        // ② It called the one-argument `endAbility`, i.e. cancelled = false, while the sibling
-        //    `cancelAbilitiesWithTags` below passes true. Even the local is called `cancelled`.
-        //
-        // ⇒ Asset tags, like the sibling, and a cancellation, like the sibling. What ② cost is the
-        // whole point of the distinction: a stun lands mid-cast, the cast's On End Ability fires
-        // with wasCancelled = false, and the graph plays its follow-through as though it had
-        // finished — releasing the projectile it was charging.
-        //
-        // ⇒ And now the sibling itself, which cancels every run of each grant that matches, counted by run.
         return cancelAbilitiesWithTags(tags);
     }
 
@@ -6409,7 +6307,7 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** The tag a body carries once it is dead, when {@code DEATH_CLEANUP} is taken over. */
+    /** The tag a body carries once it is dead, when the ability system clears it on death ({@code CLEAR_ON_DEATH}). */
     public static final String DEAD_TAG = "state.dead";
 
     /**
@@ -6423,9 +6321,8 @@ public class AbilitySystemComponent extends ESComponent
      * made itself uncancellable running ({@code AbilitySystemComponent_Abilities.cpp:1329-1384},
      * {@code GameplayAbility.cpp:743}).
      *
-     * <p>⚠️⚠️ Abilities before effects. An ability's {@code On End} may well remove an effect or
-     * read an attribute, and doing it the other way round hands it a body that has already been
-     * emptied — the same ordering Unreal's own death handling uses.
+     * <p>⚠️ Abilities before effects: an ability's {@code On End} may well remove an effect or read an attribute, and
+     * the other way round hands it a body already emptied — the order a Lyra-style death does it in.
      */
     public void onDied() {
         for (AbilitySpec spec : List.copyOf(abilities)) {
@@ -6825,7 +6722,7 @@ public class AbilitySystemComponent extends ESComponent
     public List<Float> getActiveEffectsDuration(EffectQuery query) {
         List<Float> lasts = new ArrayList<>();
         for (ActiveEffect effect : effects.matching(query)) {
-            lasts.add(effectDuration(effect.handle()));
+            lasts.add(getActiveGameplayEffectTotalDuration(effect.handle()));
         }
         return lasts;
     }
@@ -6956,7 +6853,7 @@ public class AbilitySystemComponent extends ESComponent
         if (effect == null) {
             return 0f;
         }
-        float lasts = effectDuration(activeHandle);
+        float lasts = getActiveGameplayEffectTotalDuration(activeHandle);
         return lasts < 0f ? -1f : effect.startTick() / 20f + lasts;
     }
 
@@ -6984,9 +6881,9 @@ public class AbilitySystemComponent extends ESComponent
             return "";
         }
         return effect.def().id() + " [" + activeHandle + "] stacks " + effect.stacks() + ", level "
-                + effect.spec().level() + ", " + (effectDuration(activeHandle) < 0f ? "infinite"
+                + effect.spec().level() + ", " + (getActiveGameplayEffectTotalDuration(activeHandle) < 0f ? "infinite"
                 : String.format(java.util.Locale.ROOT, "%.2fs of %.2fs left", effects.timeRemaining(effect),
-                effectDuration(activeHandle))) + (effect.isInhibited() ? ", inhibited" : "");
+                getActiveGameplayEffectTotalDuration(activeHandle))) + (effect.isInhibited() ? ", inhibited" : "");
     }
 
     /**
@@ -7023,7 +6920,8 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(category = "es_effects")
     public float getActiveGameplayEffectRemainingDuration(int activeHandle) {
-        return effectTimeRemaining(activeHandle);
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        return effect == null ? 0f : effects.timeRemaining(effect);
     }
 
     /**
@@ -7034,7 +6932,11 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(category = "es_effects")
     public float getActiveGameplayEffectTotalDuration(int activeHandle) {
-        return effectDuration(activeHandle);
+        ActiveEffect effect = effects.byHandle(activeHandle);
+        if (effect == null) {
+            return 0f;
+        }
+        return effect.def().duration() == EffectDuration.HAS_DURATION ? effect.durationSeconds() : -1f;
     }
 
     /**
@@ -7208,9 +7110,8 @@ public class AbilitySystemComponent extends ESComponent
      * {@code Apply Effect} states and the M2/M3a bug it exists to make unwritable — "who you hit
      * decides whether your attack exists".
      *
-     * <p>⚠️ <b>Authority only</b>, like every other way of applying one. Attributes are the
-     * server's, so an area attack resolved on a client would be a different set of numbers on two
-     * machines with nothing saying so.
+     * <p>⚠️ The server's, or a client's predicting under the targeting's key, like every other way of applying one —
+     * what the server decides replaces what the client predicted.
      *
      * <p>⚠️⚠️ A body among the targets with <b>no ability system</b> still takes it, through
      * {@code PlainBodyTarget} — exactly as a single hit reaches one. Almost nothing a character
@@ -8439,28 +8340,10 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /**
-     * The grants that answer to {@code inputId} — Unreal's {@code FindAllAbilitiesWithInputID}; none for
-     * {@link AbilitySpec#NO_INPUT}, which is no input rather than an input nothing is bound to
-     * ({@code AbilitySystemComponent_Abilities.cpp:1041-1056}).
-     */
-    public List<AbilitySpec> abilitiesWithInputId(int inputId) {
-        List<AbilitySpec> found = new ArrayList<>(1);
-        if (inputId == AbilitySpec.NO_INPUT) {
-            return found;
-        }
-        for (AbilitySpec spec : abilities) {
-            if (spec.inputId() == inputId) {
-                found.add(spec);
-            }
-        }
-        return found;
-    }
-
     /** Takes back every grant that answers to {@code inputId} — Unreal's {@code ClearAllAbilitiesWithInputID}. */
     public int revokeAbilitiesWithInputId(int inputId) {
         int revoked = 0;
-        for (AbilitySpec spec : abilitiesWithInputId(inputId)) {
+        for (AbilitySpec spec : findAllAbilitySpecsFromInputID(inputId)) {
             if (revokeAbility(spec.handle())) {
                 revoked++;
             }
@@ -8732,12 +8615,11 @@ public class AbilitySystemComponent extends ESComponent
         return tag == null ? GameplayTag.NONE : tag;
     }
 
-    // ---- replication: the replicated layer, as one field ----
+    // ---- replication ----
 
     /**
-     * The replicated tags travel as one {@code custom} field: {@code count}, then per tag its wire
-     * form ({@link TagWire}) and its explicit count. NET only — a tag is a decision the world made
-     * <i>now</i>, not one it reloads; Unreal saves none of this either.
+     * What crosses the wire, field by field: the tags, the attributes' bases, the effects, the grants and the rest. NET
+     * only — the world's state <i>now</i>, not one it reloads; Unreal saves none of this either.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -8822,13 +8704,7 @@ public class AbilitySystemComponent extends ESComponent
     private static void writeNbt(ESStateOut out, @Nullable CompoundTag tag) {
         out.bool(tag != null);
         if (tag != null) {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (DataOutputStream data = new DataOutputStream(bytes)) {
-                NbtIo.write(tag, data);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            byte[] written = bytes.toByteArray();
+            byte[] written = nbtBytes(tag);
             out.bytes(written, 0, written.length);
         }
     }
@@ -8839,10 +8715,9 @@ public class AbilitySystemComponent extends ESComponent
         if (!in.bool()) {
             return null;
         }
-        byte[] bytes = in.bytes();
-        try (DataInputStream data = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            return NbtIo.read(data);
-        } catch (IOException e) {
+        try {
+            return nbtOf(in.bytes());
+        } catch (UncheckedIOException e) {
             return null;
         }
     }
@@ -9172,23 +9047,11 @@ public class AbilitySystemComponent extends ESComponent
     /** Unreal's {@code FGameplayEffectContext::NetSerialize}, as {@link GameplayEventWire} already writes it. */
     private byte[] encodeContext(EffectContext context) {
         Entity host = hostEntity();
-        CompoundTag tag = GameplayEventWire.writeContext(context, host == null ? null : host.level());
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            NbtIo.write(tag, out);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return bytes.toByteArray();
+        return nbtBytes(GameplayEventWire.writeContext(context, host == null ? null : host.level()));
     }
 
     private EffectContext decodeContext(byte[] bytes) {
-        CompoundTag tag;
-        try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            tag = NbtIo.read(in);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        CompoundTag tag = nbtOf(bytes);
         Entity host = hostEntity();
         if (host == null) {
             tag.remove("hit");   // a hit is read against a world, and a fixture has none
@@ -9320,6 +9183,6 @@ public class AbilitySystemComponent extends ESComponent
 
     @Override
     public String toString() {
-        return "AbilitySystemComponent{local=" + localTags + ", replicated=" + replicatedTags + "}";
+        return "AbilitySystemComponent{tags=" + tagLayers + "}";
     }
 }

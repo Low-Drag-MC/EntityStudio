@@ -1027,7 +1027,7 @@ public final class AbilityActivationApiGameTest {
         helper.succeed();
     }
 
-    /** Refuses whatever its tags say while {@link #REFUSE} holds — a C++ {@code DoesAbilitySatisfyTagRequirements}. */
+    /** Refuses whatever its tags say while {@code refuse} holds — a C++ {@code DoesAbilitySatisfyTagRequirements}. */
     private static final class OwnRules implements GameplayAbility {
         static boolean refuse;
 

@@ -29,10 +29,6 @@ public final class AbilitySpec {
     private int activeCount;
     private boolean inputPressed;
 
-    public AbilitySpec(int handle, AbilityDef def, int level) {
-        this(handle, def, level, NO_INPUT);
-    }
-
     public AbilitySpec(int handle, AbilityDef def, int level, int inputId) {
         this.handle = handle;
         this.def = def;

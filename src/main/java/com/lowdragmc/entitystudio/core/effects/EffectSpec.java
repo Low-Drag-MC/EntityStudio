@@ -360,13 +360,7 @@ public final class EffectSpec {
         return liveSource == null ? sourceSnapshot : liveSource;
     }
 
-    /**
-     * Which of the two a capture should be read from.
-     *
-     * <p>⚠️ This is the only consumer of {@link AttributeCapture#snapshot()}, and the flag was
-     * <b>stored and honoured nowhere</b> until M3a — a snapshotting capture and a live one behaved
-     * identically, which made the editor's checkbox decoration.
-     */
+    /** Which of the two a capture is read from — the snapshot, or the applier as it is now ({@link AttributeCapture#snapshot()}). */
     @Nullable
     public AttributeContainer sourceFor(AttributeCapture capture) {
         return capture != null && !capture.snapshot() ? liveSource() : sourceSnapshot;
@@ -415,12 +409,6 @@ public final class EffectSpec {
     @Nullable
     public Function<String, Executions.Execution> calculationLibrary() {
         return calculations;
-    }
-
-    /** The formula {@code ref} names, out of the library this effect came from. */
-    @Nullable
-    public Executions.Execution calculation(String ref) {
-        return calculations == null || ref == null || ref.isEmpty() ? null : calculations.apply(ref);
     }
 
     /**

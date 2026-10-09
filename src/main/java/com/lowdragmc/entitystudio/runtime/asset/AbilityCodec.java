@@ -18,8 +18,7 @@ import net.minecraft.nbt.CompoundTag;
  * defaults next to the Blueprint for the same reason: they are enforced before the graph is
  * entered, so they are not part of it.
  *
- * <p>Both sections are <b>omitted when empty</b>, so an ability nobody has put gates on has a
- * byte-identical file to the one it had before gates existed.
+ * <p>Both sections are <b>omitted when empty</b>, and so is every setting at its default.
  *
  * <p>As with an effect, the ability's <b>id is its file name</b> and is not in the payload.
  */

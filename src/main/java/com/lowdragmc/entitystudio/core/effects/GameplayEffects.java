@@ -77,15 +77,4 @@ public final class GameplayEffects {
         ids.sort(String::compareTo);
         return ids;
     }
-
-    /**
-     * Forgets everything.
-     *
-     * <p>⚠️ Unlike {@link Executions#resetForTests} there is nothing to put back: this registry
-     * ships empty, because the framework itself names no effect. Every built-in <i>formula</i> is an
-     * execution; an effect is always somebody's content.
-     */
-    public static void resetForTests() {
-        REGISTERED.clear();
-    }
 }

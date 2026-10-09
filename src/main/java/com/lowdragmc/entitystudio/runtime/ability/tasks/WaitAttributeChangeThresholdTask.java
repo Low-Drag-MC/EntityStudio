@@ -50,7 +50,6 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
     private final WaitAttributeChangeTask.Comparison comparison;
     private final float comparisonValue;
     private final boolean triggerOnce;
-    @Nullable
     private final AbilitySystemComponent watched;
     @Nullable
     private AttributeContainer.Listener listener;
@@ -92,9 +91,6 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
 
     @Override
     public void activate() {
-        if (watched == null) {
-            return;
-        }
         if (attribute.isEmpty()) {
             // Unreal reads nothing as 0 and answers that once (AbilitySystemComponent.cpp:483-496); said here too
             WarnOnce.warn("ability-task-no-attribute-threshold", "[es] Wait For Attribute Change Threshold was given no "
@@ -136,7 +132,7 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
 
     @Override
     public void cancel() {
-        if (watched != null && listener != null) {
+        if (listener != null) {
             watched.attributes().removeListener(listener);
             listener = null;
         }

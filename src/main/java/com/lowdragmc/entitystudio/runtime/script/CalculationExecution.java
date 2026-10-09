@@ -126,8 +126,7 @@ public final class CalculationExecution implements Executions.Execution {
 
     @Nullable
     private EsScriptRunner build() {
-        // ⚠️ The graph INSIDE the payload — and `graphOf` also reads a file written before the
-        // payload had a second half, so an older calculation is not read as an empty graph.
+        // the graph INSIDE the payload, the class defaults being beside it
         EsScriptRunner built = EsScriptRunner.of(
                 com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.graphOf(payload),
                 EsCalculationGraph::new);

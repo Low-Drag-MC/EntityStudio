@@ -48,7 +48,6 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final GameplayTag tag;
-    @Nullable
     private final AbilitySystemComponent watched;
     @Nullable
     private AbilitySystemComponent.TagRegistration registration;
@@ -82,18 +81,16 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
 
     @Override
     public void activate() {
-        if (watched != null) {
-            registration = watched.addTagListener(tag, EventType.ANY_COUNT_CHANGE, (changed, newCount, oldCount) -> {
-                if (run.shouldBroadcastTaskDelegates()) {
-                    tagCountChanged.broadcast(new Count(newCount));
-                }
-            });
-        }
+        registration = watched.addTagListener(tag, EventType.ANY_COUNT_CHANGE, (changed, newCount, oldCount) -> {
+            if (run.shouldBroadcastTaskDelegates()) {
+                tagCountChanged.broadcast(new Count(newCount));
+            }
+        });
     }
 
     @Override
     public void cancel() {
-        if (watched != null && registration != null) {
+        if (registration != null) {
             watched.removeTagListener(registration);
             registration = null;
         }

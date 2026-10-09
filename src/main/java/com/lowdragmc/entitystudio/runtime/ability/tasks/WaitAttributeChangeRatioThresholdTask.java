@@ -51,7 +51,6 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
     private final WaitAttributeChangeTask.Comparison comparison;
     private final float comparisonValue;
     private final boolean triggerOnce;
-    @Nullable
     private final AbilitySystemComponent watched;
     @Nullable
     private AttributeContainer.Listener listener;
@@ -100,9 +99,6 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
 
     @Override
     public void activate() {
-        if (watched == null) {
-            return;
-        }
         lastNumerator = watched.attributes().current(numerator);
         lastDenominator = watched.attributes().current(denominator);
         matchedLast = passes(lastNumerator, lastDenominator);
@@ -170,7 +166,7 @@ public final class WaitAttributeChangeRatioThresholdTask implements AbilityTask 
 
     @Override
     public void cancel() {
-        if (watched != null && listener != null) {
+        if (listener != null) {
             watched.attributes().removeListener(listener);
             listener = null;
         }

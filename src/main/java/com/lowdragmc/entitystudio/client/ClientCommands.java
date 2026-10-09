@@ -387,9 +387,8 @@ public class ClientCommands {
                         + "the server's answer replaces them without spending twice - and pressing J "
                         + "while it cools down is refused right there, with nothing sent";
             } else if (which == Which.JAVA_GAS) {
-                var built = com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample
-                        .install("JavaGas");
-                prefab = built.prefab().toString();
+                prefab = com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample
+                        .install("JavaGas").toString();
                 next = "wear it and press K: /es mount @s body " + prefab + " replace  then K. "
                         + "Each press spends 2 of esjava:vigour and takes attack power minus armour "
                         + "off your health - and NONE of that is a file. /es attr @s shows the "

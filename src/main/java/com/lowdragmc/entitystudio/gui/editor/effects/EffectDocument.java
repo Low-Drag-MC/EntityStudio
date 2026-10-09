@@ -211,17 +211,12 @@ public class EffectDocument implements IConfigurable {
         this.durationMagnitude = constant(seconds);
     }
 
-    /** The duration's magnitude, live — the row the inspector edits. */
-    public MagnitudeRow durationMagnitude() {
-        return durationMagnitude;
-    }
-
     /** The period as a plain number of seconds. */
     public void setPeriod(float seconds) {
         this.period = constant(seconds);
     }
 
-    /** The period's magnitude, live — the row the inspector edits. */
+    /** The period's magnitude, live. */
     public MagnitudeRow period() {
         return period;
     }
@@ -233,11 +228,6 @@ public class EffectDocument implements IConfigurable {
     public void setStacking(Stacking.Type type, int limit) {
         this.stacking = type == null ? Stacking.Type.NONE : type;
         this.stackLimit = Math.max(0, limit);
-    }
-
-    /** The overflow effects, live — what the inspector's list edits. */
-    public List<String> overflowEffects() {
-        return overflowEffects;
     }
 
     /** The live rows — an editor adds to and removes from this list. */

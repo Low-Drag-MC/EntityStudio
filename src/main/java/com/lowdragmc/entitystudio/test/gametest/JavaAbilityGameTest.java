@@ -1721,8 +1721,8 @@ public class JavaAbilityGameTest {
      *
      * <p>⚠️⚠️ The two routes answer differently <b>on purpose</b> and that is asserted here too: a
      * graph knows its events up front, so it can still say "yes I have one, but I did not run it";
-     * a Java ability cannot — {@code onEvent} <i>is</i> the lookup — so it reports "not handled".
-     * See {@code AbilityBody#onEvent}.
+     * a Java ability cannot — {@code onCustomScriptEvent} <i>is</i> the lookup — so it reports "not handled".
+     * See {@code AbilityBody#onCustomScriptEvent}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

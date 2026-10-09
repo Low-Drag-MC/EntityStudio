@@ -245,13 +245,13 @@ class AbilitySystemComponentTagsTest {
     }
 
     @Test
-    void toStringShowsBothLayers() {
+    void toStringShowsEachLayer() {
         AbilitySystemComponent system = standalone();
         system.addLooseTag(STUNNED);
         system.addReplicatedTag(PHASE2);
         String text = system.toString();
-        assertTrue(text.contains("local={state.stunned=1}"), text);
-        assertTrue(text.contains("replicated={boss.phase2=1}"), text);
+        assertTrue(text.contains("NONE={state.stunned=1}"), text);
+        assertTrue(text.contains("TAG_AND_COUNT_TO_ALL={boss.phase2=1}"), text);
         assertNotNull(system.type());
         assertEquals(AbilitySystemComponent.TYPE, system.type());
     }

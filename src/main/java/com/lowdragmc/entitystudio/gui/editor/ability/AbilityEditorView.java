@@ -161,8 +161,4 @@ public class AbilityEditorView extends View {
         assetPath = path;
         graphEditor.setRootPath(path);
     }
-
-    public AbilityGraphEditorView graphEditor() {
-        return graphEditor;
-    }
 }

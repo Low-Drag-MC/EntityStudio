@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.attributes;
 
-import com.mojang.serialization.Codec;
 
 /**
  * <b>Which attribute a field means</b> — Unreal's {@code FGameplayAttribute}, as a field type so
@@ -23,8 +22,6 @@ import com.mojang.serialization.Codec;
 public record AttributeRef(String id) {
 
     public static final AttributeRef EMPTY = new AttributeRef("");
-
-    public static final Codec<AttributeRef> CODEC = Codec.STRING.xmap(AttributeRef::of, AttributeRef::id);
 
     public AttributeRef {
         id = id == null ? "" : id;

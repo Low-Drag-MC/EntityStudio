@@ -77,9 +77,4 @@ public final class CustomMagnitudes {
         }
         return calculation.compute(level, source, target, caller);
     }
-
-    /** Forgets everything — for a test that registers its own. */
-    public static void resetForTests() {
-        REGISTERED.clear();
-    }
 }

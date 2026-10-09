@@ -699,7 +699,7 @@ public class AresWitherQueenScenario implements UIScenario {
             });
             g.check("and the block is the one bound to its input", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
-                return system != null && system.abilitiesWithInputId(AresMoves.BLOCK_INPUT).size() == 1;
+                return system != null && system.findAllAbilitySpecsFromInputID(AresMoves.BLOCK_INPUT).size() == 1;
             });
             g.timeoutMs(20_000).waitUntil("standing", ctx -> standing(ctx));
             g.step("write down what her client plays", ctx -> ctx.put(CLIENT, Recorder.on("client",

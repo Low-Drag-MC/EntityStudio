@@ -174,8 +174,8 @@ public class SnowSwordScenario implements UIScenario {
             });
             g.check("and the block pressed and the block held are the ones bound to their inputs", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
-                return system != null && system.abilitiesWithInputId(SnowSwordMoves.BLOCK_INPUT).size() == 1
-                        && system.abilitiesWithInputId(SnowSwordMoves.BLOCK_HELD_INPUT).size() == 1;
+                return system != null && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_INPUT).size() == 1
+                        && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_HELD_INPUT).size() == 1;
             });
             g.timeoutMs(20_000).waitUntil("standing", ctx -> SnowSwordExample.IDLE.equals(activeState(ctx)));
             g.step("write down what its client plays", ctx -> ctx.put(CLIENT, Recorder.on("client",

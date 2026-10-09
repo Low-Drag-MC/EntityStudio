@@ -79,7 +79,6 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     private final Comparison comparison;
     private final float comparisonValue;
     private final boolean triggerOnce;
-    @Nullable
     private final AbilitySystemComponent watched;
     @Nullable
     private AttributeContainer.Listener listener;
@@ -149,9 +148,6 @@ public final class WaitAttributeChangeTask implements AbilityTask {
                     + "watches nothing");
             return;
         }
-        if (watched == null) {
-            return;
-        }
         String id = attribute.id();
         ActiveEffects effects = watched.effects();
         listener = (owner, def, oldValue, newValue) -> {
@@ -189,7 +185,7 @@ public final class WaitAttributeChangeTask implements AbilityTask {
 
     @Override
     public void cancel() {
-        if (watched != null && listener != null) {
+        if (listener != null) {
             watched.attributes().removeListener(listener);
             listener = null;
         }

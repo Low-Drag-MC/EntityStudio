@@ -140,11 +140,6 @@ public final class TargetDataTypes {
         return type;
     }
 
-    @Nullable
-    public static Type<?> byId(String id) {
-        return BY_ID.get(id);
-    }
-
     /** A handle as what travels. An entry whose kind was never registered is left out, and said so. */
     public static CompoundTag write(TargetDataHandle handle) {
         CompoundTag out = new CompoundTag();

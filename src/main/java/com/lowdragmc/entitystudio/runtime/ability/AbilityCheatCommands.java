@@ -237,7 +237,8 @@ public final class AbilityCheatCommands {
                     source.sendFailure(Component.literal("failed to start '" + def.id() + "' on " + who
                             + (why == null ? "" : ": " + why)));
                 }
-            } else if (system.grantAbilityAndActivateOnce(def, 1, 0, null) != 0) {
+            } else if (system.grantAbilityAndActivateOnce(def, 1, AbilitySpec.NO_INPUT, null) != 0) {
+                // on no input, as Unreal's grant here is a bare spec of the class (INDEX_NONE)
                 started++;
                 source.sendSuccess(() -> Component.literal("granted, then started '" + def.id() + "' on " + who), true);
             } else {
@@ -361,7 +362,11 @@ public final class AbilityCheatCommands {
             if (system == null) {
                 continue;
             }
-            for (ActiveEffect effect : system.effects().list()) {
+            // off a copy: each removal takes from the list, and what it sets off may take more
+            for (ActiveEffect effect : List.copyOf(system.effects().list())) {
+                if (effect.isRemoved()) {
+                    continue;
+                }
                 boolean match = handleWanted > 0 ? effect.handle() == handleWanted
                         : effect.def().id().toLowerCase(Locale.ROOT).contains(text);
                 if (match && system.removeActiveGameplayEffect(effect.handle())) {

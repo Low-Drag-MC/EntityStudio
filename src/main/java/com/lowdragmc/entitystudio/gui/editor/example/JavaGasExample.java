@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
@@ -206,11 +205,11 @@ public final class JavaGasExample {
     }
 
     /**
-     * Writes the three input-layer files and the prefab, and returns what the scenario reads.
+     * Writes the three input-layer files and the prefab, and returns the prefab.
      *
      * @param name the prefab's name
      */
-    public static Built install(String name) {
+    public static ResourceLocation install(String name) {
         register();
 
         String actionRef = writeAsset(InputActionResource.INSTANCE, name + "Swing",
@@ -242,12 +241,7 @@ public final class JavaGasExample {
         controls.setContextRef(contextRef);
         root.addComponent(controls);
 
-        return new Built(writePrefab(name, root), actionRef, contextRef, scriptRef);
-    }
-
-    /** What {@link #install} made, for the command's message and the scenario's assertions. */
-    public record Built(ResourceLocation prefab, String actionRef, String contextRef,
-                        String scriptRef) {
+        return writePrefab(name, root);
     }
 
     /**

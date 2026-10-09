@@ -108,13 +108,7 @@ public class CalculationGraphGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    /**
-     * The same formula, as a <b>document</b> — a graph and the class defaults beside it (doc 33 §24).
-     *
-     * <p>⚠️ Everything else in this file hands the library a <b>bare graph</b>, which is the shape
-     * every {@code es_calculation} written before the Details pane existed has on disk. That those
-     * tests still pass is the migration guarantee, exercised six times over; this is the other shape.
-     */
+    /** A formula as the library holds it — a <b>document</b>: the graph and the class defaults beside it (doc 33 §24). */
     private static CompoundTag declaring(CompoundTag graph, CalculationSettings settings) {
         return CalculationCodec.write(new CalculationDef("", graph, settings));
     }
@@ -208,12 +202,14 @@ public class CalculationGraphGameTest {
                     // ⚠️ Compared case-INSENSITIVELY on purpose: a reference reaches the resolver as
                     // the author typed it, and a library that only answered the folded form would
                     // work for every all-lowercase test asset and fail for every real one.
-                    case String r when r.equalsIgnoreCase(FORMULA_REF) -> formula();
-                    case String r when r.equalsIgnoreCase(BLOCKED_FORMULA_REF) -> blockedFormula();
+                    case String r when r.equalsIgnoreCase(FORMULA_REF) -> declaring(formula(), CalculationSettings.NONE);
+                    case String r when r.equalsIgnoreCase(BLOCKED_FORMULA_REF) ->
+                            declaring(blockedFormula(), CalculationSettings.NONE);
                     // ⚠️⚠️ And one deliberately squatting on a built-in's name — see
                     // anAssetCannotShadowABuiltInFormula.
                     case String r when r.equalsIgnoreCase(
-                            com.lowdragmc.entitystudio.core.effects.DamageExecution.ID) -> blockedFormula();
+                            com.lowdragmc.entitystudio.core.effects.DamageExecution.ID) ->
+                            declaring(blockedFormula(), CalculationSettings.NONE);
                     // ⚠️ Declares the TARGET's armour and nothing else, so the source capture the
                     // very same graph performs is one it is not allowed to make.
                     case String r when r.equalsIgnoreCase(HALF_DECLARED_REF) -> declaring(formula(),

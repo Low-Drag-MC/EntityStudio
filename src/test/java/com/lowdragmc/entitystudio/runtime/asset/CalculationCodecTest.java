@@ -52,20 +52,12 @@ class CalculationCodecTest {
         assertTrue(read.hasGraph());
     }
 
-    /**
-     * ⚠️⚠️⚠️ <b>A file written before the payload had a second half still reads.</b>
-     *
-     * <p>Every {@code es_calculation} on disk today <i>is</i> the graph, with no {@code graph} key
-     * around it. Reading one of those as "a document with no graph" would make every weapon that
-     * names it deal nothing — and that failure looks exactly like a balance decision, which is why
-     * it gets its own test rather than being trusted to the shape of the code.
-     */
+    /** The graph is handed out as the same instance every time — what a calculation's cache is keyed on. */
     @Test
-    void aFileWrittenAsABareGraphStillReadsAsOne() {
-        CompoundTag old = graphLike();
+    void theGraphIsTheSameInstanceEachTime() {
+        CompoundTag payload = CalculationCodec.write(new CalculationDef("es:drawn", graphLike(), CalculationSettings.NONE));
 
-        assertSame(old, CalculationCodec.graphOf(old));
-        assertTrue(CalculationCodec.read("es:old", old).hasGraph());
+        assertSame(CalculationCodec.graphOf(payload), CalculationCodec.graphOf(payload));
     }
 
     /** And the other direction: a document with only settings is not mistaken for a graph. */

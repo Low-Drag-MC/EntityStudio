@@ -1177,16 +1177,17 @@ public final class ActiveEffects {
     /** What happens when a lasting effect's clock runs out. */
     private void expire(ActiveEffect effect) {
         EffectDef def = effect.def();
-        // ⚠️ Not premature: it ran its course (GameplayEffect.cpp:5462, 5487)
-        if (def.stacking() == Stacking.Type.NONE || effect.stacks() <= 1) {
-            remove(effect, false, false);
-            return;
-        }
-        // ⚠️ Started over on the duration it was given when its clock last started, as Unreal restarts on the duration
-        // it stored then (:5417-5432, 5476-5480) — an extended one's extended length, held to its Max Duration
+        // ⚠️ By its expiration policy whatever its stack count, as Unreal's (:5410-5427): Refresh Duration starts the
+        // clock over even at one stack, and nothing is removed. Not premature when it does come off: it ran its course
+        // (:5462, 5487). Started over on the duration it was given when its clock last started, as Unreal restarts on the
+        // duration it stored then (:5476-5480) — an extended one's extended length, held to its Max Duration
         switch (def.stackExpiration()) {
             case CLEAR_ENTIRE_STACK -> remove(effect, false, false);
             case REMOVE_SINGLE_STACK_AND_REFRESH_DURATION -> {
+                if (effect.stacks() <= 1) {
+                    remove(effect, false, false);
+                    return;
+                }
                 int before = effect.stacks();
                 effect.setStacks(effect.stacks() - 1);
                 effect.restartDuration(effect.durationSeconds(), clock.getAsLong());
@@ -1412,20 +1413,6 @@ public final class ActiveEffects {
             events.onEffectRemoved.broadcast(info);
         }
         listener.removed(effect, info);
-    }
-
-    /** Takes off every effect whose <b>asset tags</b> match — a cure, a dispel. */
-    public int removeMatching(GameplayTagQuery query) {
-        return removeMatching(query, null);
-    }
-
-    /**
-     * Takes off every effect whose <b>asset tags</b> match — the effect's own and the ones its application added,
-     * Unreal's {@code GetAllAssetTags}, what an effect query's {@code EffectTagQuery} is asked of
-     * ({@code GameplayEffect.cpp:6133-6146}) — but none of {@code sparedId}'s.
-     */
-    public int removeMatching(GameplayTagQuery query, @Nullable String sparedId) {
-        return query == null || query.isEmpty() ? 0 : removeMatching(EffectQuery.ofEffectTags(query), sparedId);
     }
 
     /**
@@ -1758,21 +1745,10 @@ public final class ActiveEffects {
     }
 
     /**
-     * <b>Re-reads a live capture and reinstalls the modifiers if the answer moved</b> — the thing
-     * {@link EffectDef#readsLiveAttributes()} has always been for and has never been asked.
-     *
-     * <h2>⚠️⚠️⚠️ The third time this project has paid for the same shape</h2>
-     *
-     * <p>A capture with {@code snapshot = false} means "read it again while the effect is on the
-     * body". Nothing read it again: {@code addModifiers} ran at apply, at a stack change and at
-     * un-inhibit, and {@code tick} never called it — so a live capture and a snapshotted one behaved
-     * identically, and the editor's snapshot checkbox did nothing for a lasting modifier.
-     * {@code EffectSpec}'s own javadoc holds up the two previous occurrences as a warning, and the
-     * fix for those added {@code EffectDef.readsLiveAttributes()} — which then had no callers either.
-     *
-     * <p>⚠️ Only effects that <b>say</b> they re-read pay for this, which is the entire reason that
-     * method exists; and reinstalling only on a change keeps a live effect from marking its
-     * attributes dirty every tick, which this layer would turn into a packet.
+     * <b>Re-reads a live capture and reinstalls the modifiers if the answer moved</b> — what a capture with
+     * {@code snapshot = false} means: read it again while the effect is on the body. Asked each tick of the effects
+     * that say they re-read ({@link EffectDef#readsLiveAttributes()}); reinstalling only on a change keeps a live effect
+     * from marking its attributes dirty every tick, which this layer would turn into a packet.
      *
      * @return whether anything was reinstalled — the caller announces it
      */

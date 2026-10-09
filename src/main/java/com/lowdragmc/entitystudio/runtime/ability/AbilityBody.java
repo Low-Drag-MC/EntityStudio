@@ -217,18 +217,13 @@ public interface AbilityBody {
         resume(run, node, extra);
     }
 
-    /**
-     * The runner, for {@code /es attr} and for tests that read a variable back.
-     *
-     * <p>⚠️ Debug only. Nothing in the runtime may branch on this being null — that is the whole
-     * point of this interface. Null for a body with no blackboard, whose state is its own fields.
-     */
+    /** The graph's runner — null for a body with no blackboard, whose state is its own fields. */
     @Nullable
     default EsScriptRunner runner() {
         return null;
     }
 
-    /** The Java ability, for tests that assert one instance per activation. ⚠️ Debug only, as above. */
+    /** The Java ability — null for a body that is not one. */
     @Nullable
     default GameplayAbility written() {
         return null;

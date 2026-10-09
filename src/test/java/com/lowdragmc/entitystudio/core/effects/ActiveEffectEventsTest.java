@@ -178,7 +178,8 @@ class ActiveEffectEventsTest {
 
         body.effects.apply(EffectSpec.of(burn), 0);
         body.effects.apply(EffectSpec.of(chill), 0);
-        body.effects.removeMatching(GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(FIRE))));
+        body.effects.removeMatching(
+                EffectQuery.ofEffectTags(GameplayTagQuery.matchingAny(GameplayTagContainer.of(List.of(FIRE)))), null);
         body.tags.add(BURNING);
         body.effects.tick(0.05f);
 

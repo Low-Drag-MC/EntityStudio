@@ -21,17 +21,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ScopedPredictionWindow implements AutoCloseable {
 
+    /** A window that does nothing — the other side's. */
+    private static final ScopedPredictionWindow INERT = new ScopedPredictionWindow(null, PredictionKey.NONE, false);
+
     @Nullable
     private final AbilitySystemComponent owner;
     private final PredictionKey restore;
-    private final boolean clearScopedKey;
     private final boolean acknowledge;
 
-    private ScopedPredictionWindow(@Nullable AbilitySystemComponent owner, PredictionKey restore,
-                                   boolean clearScopedKey, boolean acknowledge) {
+    private ScopedPredictionWindow(@Nullable AbilitySystemComponent owner, PredictionKey restore, boolean acknowledge) {
         this.owner = owner;
         this.restore = restore;
-        this.clearScopedKey = clearScopedKey;
         this.acknowledge = acknowledge;
     }
 
@@ -48,11 +48,11 @@ public final class ScopedPredictionWindow implements AutoCloseable {
     public static ScopedPredictionWindow server(@Nullable AbilitySystemComponent system, PredictionKey key,
                                                 boolean acknowledge) {
         if (system == null || !system.isAuthority()) {
-            return new ScopedPredictionWindow(null, PredictionKey.NONE, false, false);
+            return INERT;
         }
         PredictionKey previous = system.scopedPredictionKey();
         system.setScopedPredictionKey(key == null ? PredictionKey.NONE : key);
-        return new ScopedPredictionWindow(system, previous, true, acknowledge);
+        return new ScopedPredictionWindow(system, previous, acknowledge);
     }
 
     /**
@@ -61,13 +61,13 @@ public final class ScopedPredictionWindow implements AutoCloseable {
      */
     public static ScopedPredictionWindow client(@Nullable AbilitySystemComponent system, boolean canGenerateNewKey) {
         if (system == null || system.isAuthority() || !canGenerateNewKey) {
-            return new ScopedPredictionWindow(null, PredictionKey.NONE, false, false);
+            return INERT;
         }
         PredictionKey previous = system.scopedPredictionKey();
         // ⚠️ Dependent even on no key at all (a fresh one then), and not at all on a server key,
         // which "can't have dependent keys" and stays in force — Unreal's GenerateDependentPredictionKey
         system.setScopedPredictionKey(previous.generateDependentPredictionKey());
-        return new ScopedPredictionWindow(system, previous, true, false);
+        return new ScopedPredictionWindow(system, previous, false);
     }
 
     /**
@@ -77,11 +77,11 @@ public final class ScopedPredictionWindow implements AutoCloseable {
      */
     public static ScopedPredictionWindow reinstall(@Nullable AbilitySystemComponent system, PredictionKey key) {
         if (system == null) {
-            return new ScopedPredictionWindow(null, PredictionKey.NONE, false, false);
+            return INERT;
         }
         PredictionKey previous = system.scopedPredictionKey();
         system.setScopedPredictionKey(key);
-        return new ScopedPredictionWindow(system, previous, true, false);
+        return new ScopedPredictionWindow(system, previous, false);
     }
 
     /**
@@ -100,8 +100,6 @@ public final class ScopedPredictionWindow implements AutoCloseable {
                 owner.acknowledgePredictionKey(key);
             }
         }
-        if (clearScopedKey) {
-            owner.setScopedPredictionKey(restore);
-        }
+        owner.setScopedPredictionKey(restore);
     }
 }

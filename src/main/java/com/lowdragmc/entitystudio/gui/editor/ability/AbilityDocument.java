@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
 import com.lowdragmc.entitystudio.core.ability.NetSecurityPolicy;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -43,8 +44,8 @@ import java.util.List;
  * Details pane on the right.
  *
  * <p>The mutable twin of {@link AbilitySettings}, the way {@code EffectDocument} is the mutable twin
- * of an effect: containers are held as their packed text so the tag rows can edit them in place, and
- * {@link #toSettings()} is what the runtime gets.
+ * of an effect: the tag rows edit its containers in place, and {@link #toSettings()} is what the
+ * runtime gets.
  */
 public class AbilityDocument implements IConfigurable {
 
@@ -75,6 +76,13 @@ public class AbilityDocument implements IConfigurable {
     private final GameplayTagContainer sourceBlockedTags = new GameplayTagContainer();
     private final GameplayTagContainer targetRequiredTags = new GameplayTagContainer();
     private final GameplayTagContainer targetBlockedTags = new GameplayTagContainer();
+    /**
+     * The three requirements' queries, carried through undrawn — Unreal's ability has no query row, and one written in
+     * Java or by hand would otherwise be lost on the next save.
+     */
+    private GameplayTagQuery activationQuery = GameplayTagQuery.EMPTY;
+    private GameplayTagQuery sourceQuery = GameplayTagQuery.EMPTY;
+    private GameplayTagQuery targetQuery = GameplayTagQuery.EMPTY;
     private String costEffect = "";
     private String cooldownEffect = "";
     private final List<String> additionalCosts = new ArrayList<>();
@@ -202,6 +210,9 @@ public class AbilityDocument implements IConfigurable {
         sourceBlockedTags.set(settings.sourceRequirements().ignore());
         targetRequiredTags.set(settings.targetRequirements().require());
         targetBlockedTags.set(settings.targetRequirements().ignore());
+        activationQuery = settings.activationRequirements().query();
+        sourceQuery = settings.sourceRequirements().query();
+        targetQuery = settings.targetRequirements().query();
         costEffect = settings.costEffect();
         cooldownEffect = settings.cooldownEffect();
         additionalCosts.clear();
@@ -222,7 +233,7 @@ public class AbilityDocument implements IConfigurable {
         return new AbilitySettings(
                 GameplayTagContainer.of(assetTags.explicit()),
                 new GameplayTagRequirements(GameplayTagContainer.of(requireTags.explicit()),
-                        GameplayTagContainer.of(ignoreTags.explicit()), null),
+                        GameplayTagContainer.of(ignoreTags.explicit()), activationQuery),
                 GameplayTagContainer.of(ownedTags.explicit()),
                 GameplayTagContainer.of(cancelTags.explicit()),
                 GameplayTagContainer.of(blockTags.explicit()),
@@ -231,9 +242,9 @@ public class AbilityDocument implements IConfigurable {
                         serverRespectsRemoteAbilityCancellation, retriggerInstancedAbility, replicateInputDirectly,
                         instancingPolicy),
                 new GameplayTagRequirements(GameplayTagContainer.of(sourceRequiredTags.explicit()),
-                        GameplayTagContainer.of(sourceBlockedTags.explicit()), null),
+                        GameplayTagContainer.of(sourceBlockedTags.explicit()), sourceQuery),
                 new GameplayTagRequirements(GameplayTagContainer.of(targetRequiredTags.explicit()),
-                        GameplayTagContainer.of(targetBlockedTags.explicit()), null));
+                        GameplayTagContainer.of(targetBlockedTags.explicit()), targetQuery));
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */

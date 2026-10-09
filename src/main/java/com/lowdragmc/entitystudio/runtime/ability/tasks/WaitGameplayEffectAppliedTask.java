@@ -35,7 +35,7 @@ import java.util.Set;
  */
 public abstract class WaitGameplayEffectAppliedTask implements AbilityTask {
 
-    protected final AbilityActivation run;
+    private final AbilityActivation run;
     @Nullable
     private final TargetDataFilter filter;
     private final GameplayTagRequirements sourceRequirements;

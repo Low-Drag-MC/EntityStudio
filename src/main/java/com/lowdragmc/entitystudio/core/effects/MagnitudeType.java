@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import com.mojang.serialization.Codec;
 
 /**
  * <b>Where a modifier's number comes from</b> — Unreal's
@@ -32,8 +31,6 @@ public enum MagnitudeType {
      * makes a single {@code Damage} effect serve every attack in the game.
      */
     SET_BY_CALLER;
-
-    public static final Codec<MagnitudeType> CODEC = Codec.STRING.xmap(MagnitudeType::byName, MagnitudeType::name);
 
     /** Unknown reads as {@link #SCALABLE_FLOAT}: a constant is the least surprising degradation. */
     public static MagnitudeType byName(String name) {

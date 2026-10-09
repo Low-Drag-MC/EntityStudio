@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -11,7 +10,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -611,7 +609,8 @@ class ActiveEffectsTest {
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f)).build();
         body.effects.apply(EffectSpec.of(sting).addDynamicAssetTags(GameplayTagContainer.of(POISONED)), 0);
 
-        assertEquals(1, body.effects.removeMatching(GameplayTagQuery.parse("any(" + POISONED.name() + ")")));
+        assertEquals(1, body.effects.removeMatching(
+                EffectQuery.ofEffectTags(GameplayTagQuery.parse("any(" + POISONED.name() + ")")), null));
         assertTrue(body.effects.list().isEmpty());
     }
 
@@ -1006,7 +1005,8 @@ class ActiveEffectsTest {
 
         assertTrue(body.effects.list().stream().anyMatch(e -> e.def().id().equals("es:smoulder")),
                 "the immunity to fire did not turn it away");
-        assertEquals(0, body.effects.removeMatching(fire), "nor does a cure for fire take it off");
+        assertEquals(0, body.effects.removeMatching(EffectQuery.ofEffectTags(fire), null),
+                "nor does a cure for fire take it off");
     }
 
     /**

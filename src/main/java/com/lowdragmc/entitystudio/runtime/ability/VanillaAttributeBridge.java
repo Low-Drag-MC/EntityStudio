@@ -36,10 +36,9 @@ import java.util.List;
  *       doubling, every reload, forever.</li>
  * </ul>
  *
- * <p>⚠️⚠️ <b>The push is the delta, not the value.</b> Our base is read <i>from</i> Minecraft when
- * the bridge is installed, so the two agree before anything modifies anything; after that what we
- * contribute is {@code current − base}, which is precisely the part Minecraft does not already know.
- * Pushing the whole value would count Minecraft's own base twice.
+ * <p>⚠️⚠️ <b>The push is the delta, not the value.</b> What we contribute is {@code current − base}
+ * on our side — what our modifiers make of our own declared base — on top of whatever Minecraft's
+ * base is. Pushing the whole value would count Minecraft's own base twice.
  *
  * <p>⚠️⚠️⚠️ <b>Minecraft clamps and we do not.</b> {@code RangedAttribute} stops armour at 30,
  * toughness at 20, knockback resistance at 1 and max health at 1024. A body whose {@code es:armor}
@@ -80,7 +79,7 @@ public final class VanillaAttributeBridge {
     }
 
     /**
-     * Seeds our bases from Minecraft's and starts pushing.
+     * Brings health and its ceiling in line with the body ({@link #reconcileVitals}) and starts pushing.
      *
      * <p>⚠️ Idempotent and cheap to retry: the body may not be in a world yet when the component
      * loads, and there is no event for "now you are". The caller asks again until this says yes.

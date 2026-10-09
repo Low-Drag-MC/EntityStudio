@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.effects;
 
-import com.mojang.serialization.Codec;
 
 /**
  * <b>How long an effect lasts</b> — Unreal's {@code EGameplayEffectDurationType}
@@ -25,8 +24,6 @@ public enum EffectDuration {
     HAS_DURATION,
     /** Holds them until something takes it off — a stance, a piece of equipment, a curse. */
     INFINITE;
-
-    public static final Codec<EffectDuration> CODEC = Codec.STRING.xmap(EffectDuration::byName, EffectDuration::name);
 
     /** Unknown reads as {@link #INSTANT}: a one-off change is the least surprising degradation. */
     public static EffectDuration byName(String name) {

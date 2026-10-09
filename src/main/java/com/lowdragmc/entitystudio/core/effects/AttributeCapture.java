@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
-import com.mojang.serialization.Codec;
 
 /**
  * <b>Which body's attribute, read which way, and when</b> — Unreal's
@@ -35,8 +34,6 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
         /** Whoever has it. */
         TARGET;
 
-        public static final Codec<Side> CODEC = Codec.STRING.xmap(Side::byName, Side::name);
-
         public static Side byName(String name) {
             return "SOURCE".equalsIgnoreCase(name) ? SOURCE : TARGET;
         }
@@ -57,9 +54,6 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
         BASE_VALUE,
         /** ⚠️ {@code current − base}: the buffs and nothing else. "Scales with how buffed you are". */
         BONUS_MAGNITUDE;
-
-        public static final Codec<Calculation> CODEC =
-                Codec.STRING.xmap(Calculation::byName, Calculation::name);
 
         public static Calculation byName(String name) {
             if (name != null) {

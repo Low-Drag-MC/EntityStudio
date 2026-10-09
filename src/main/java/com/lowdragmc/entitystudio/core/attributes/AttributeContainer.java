@@ -77,7 +77,6 @@ public final class AttributeContainer {
     }
 
     private final Map<String, Entry> entries = new HashMap<>(8);
-    private final List<String> granted = new ArrayList<>(2);
     private final List<Listener> listeners = new ArrayList<>(0);
 
     /**
@@ -93,9 +92,6 @@ public final class AttributeContainer {
     public int grant(AttributeSetDef set) {
         if (set == null) {
             return 0;
-        }
-        if (!granted.contains(set.id())) {
-            granted.add(set.id());
         }
         int added = 0;
         for (AttributeDef def : set.defs()) {
@@ -119,7 +115,6 @@ public final class AttributeContainer {
      */
     public AttributeContainer snapshot() {
         AttributeContainer copy = new AttributeContainer();
-        copy.granted.addAll(granted);
         for (Map.Entry<String, Entry> each : entries.entrySet()) {
             Entry frozen = new Entry(each.getValue().def);
             frozen.base = each.getValue().base;

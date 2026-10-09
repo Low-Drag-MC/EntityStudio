@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -283,11 +282,5 @@ public final class VanillaDamageBridge {
         if (system != null && system.isAuthority() && system.vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {
             system.onDied();
         }
-    }
-
-    /** Used by the tests to name the same body Minecraft would. */
-    public static boolean bridges(LivingEntity entity) {
-        AbilitySystemComponent system = AbilitySystems.of(entity);
-        return system != null && system.isAuthority();
     }
 }

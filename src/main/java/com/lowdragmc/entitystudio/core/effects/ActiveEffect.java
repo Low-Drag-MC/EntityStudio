@@ -217,10 +217,6 @@ public final class ActiveEffect {
         return remainingSeconds;
     }
 
-    public void setRemainingSeconds(float seconds) {
-        this.remainingSeconds = seconds;
-    }
-
     public void tickDown(float seconds) {
         remainingSeconds -= seconds;
     }

@@ -172,13 +172,11 @@ class EffectCodecTest {
     }
 
     /**
-     * ⚠️⚠️ <b>Stacks-scale-modifiers survives a save, and an old file still means "on".</b> A flag
-     * the codec drops is one the editor silently resets on the author's next Save — the shape that
-     * ate an author's executions once already — and a flag that read back as {@code false} by
-     * default would quietly halve every stacking effect written before it existed.
+     * ⚠️⚠️ <b>Stacks-scale-modifiers survives a save, and a file without it means "on".</b> A flag
+     * the codec drops is one the editor silently resets on the author's next Save.
      */
     @Test
-    void theStackScalingFlagSurvivesAndDefaultsToOnForOlderFiles() {
+    void theStackScalingFlagSurvivesAndDefaultsToOn() {
         EffectDef off = EffectDef.builder("es:mark").lasting(9f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .factorInStackCount(false)
@@ -187,13 +185,12 @@ class EffectCodecTest {
         CompoundTag tag = EffectCodec.write(off);
         assertEquals(off, EffectCodec.read("es:mark", tag));
 
-        // an asset written before the flag existed: the key is simply not there
         tag.getCompound("stacking").remove("factorInStackCount");
         assertTrue(EffectCodec.read("es:mark", tag).factorInStackCount(),
-                "⚠️ an older file keeps scaling by the stack count, which is what it did");
+                "⚠️ a file without the key scales by the stack count");
     }
 
-    /** The period inhibition policy survives a save, and an older file reads as Unreal's default. */
+    /** The period inhibition policy survives a save, and a file without it reads as Unreal's default. */
     @Test
     void thePeriodInhibitionPolicySurvivesAndDefaultsToNeverReset() {
         EffectDef poison = EffectDef.builder("es:poison").lasting(9f).every(1f, false)

@@ -6,9 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /**
  * <b>Where an aim is measured from, or to</b> — Unreal's {@code FGameplayAbilityTargetingLocationInfo}
@@ -68,8 +66,8 @@ public record TargetingLocation(Kind kind, Vec3 literalPosition, Quaternionf lit
     /**
      * Where it is now — Unreal's {@code GetTargetingTransform().GetLocation()}.
      *
-     * <p>⚠️ A body or an object that is gone reads as the level's zero, as Unreal's identity does
-     * ({@code GameplayAbilityTargetTypes.cpp:120}) — a location is only ever as good as what it names.
+     * <p>⚠️ A body or an object it does not have reads as the level's zero, as Unreal's identity does
+     * ({@code GameplayAbilityTargetTypes.cpp:120}); a body that has left the level reads where it was.
      */
     public Vec3 location() {
         return switch (kind) {

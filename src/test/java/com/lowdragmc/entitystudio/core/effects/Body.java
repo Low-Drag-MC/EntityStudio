@@ -11,12 +11,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>A body, as the effect layer sees one</b> — thirty lines, no world.
+ * <b>A body, as the effect layer sees one</b> — no world.
  *
  * <p>That the whole effect layer can be exercised against this is the point of
- * {@link EffectComponent.EffectTarget} and the reason these tests run in milliseconds. It lives in
- * its own file rather than inside one test because two of them need it now, and a helper copied
- * into the second file is a helper that drifts from the first.
+ * {@link EffectComponent.EffectTarget} and the reason these tests run in milliseconds.
  */
 final class Body implements EffectComponent.EffectTarget {
 
@@ -122,10 +120,6 @@ final class Body implements EffectComponent.EffectTarget {
 
     float armour() {
         return attributes.current(AttributeSets.ARMOR);
-    }
-
-    float attackPower() {
-        return attributes.current(AttributeSets.ATTACK_POWER);
     }
 
     /** Sets a base value outright — a fixture writing the state a test starts from. */

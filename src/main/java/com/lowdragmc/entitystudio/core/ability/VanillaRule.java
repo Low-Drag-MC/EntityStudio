@@ -136,11 +136,6 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
         return rule;
     }
 
-    /** Every registered rule, for the set that grants them and for a picker. */
-    public static List<VanillaRule> all() {
-        return List.copyOf(RULES.values());
-    }
-
     /** The declarations of every registered rule, in a stable order. */
     public static List<AttributeDef> defs() {
         List<VanillaRule> rules = new ArrayList<>(RULES.values());

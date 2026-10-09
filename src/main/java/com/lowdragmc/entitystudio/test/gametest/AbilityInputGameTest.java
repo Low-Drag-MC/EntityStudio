@@ -104,8 +104,8 @@ public class AbilityInputGameTest {
         assertEq(helper, "and tells nothing that is not running", 2, RELEASES.get());
 
         body.grantAbility(def, 1);
-        assertEq(helper, "the grants on an input are found by it", 2, body.abilitiesWithInputId(3).size());
-        assertTrue(helper, "and no input is no input: -1 finds nothing", body.abilitiesWithInputId(-1).isEmpty());
+        assertEq(helper, "the grants on an input are found by it", 2, body.findAllAbilitySpecsFromInputID(3).size());
+        assertTrue(helper, "and no input is no input: -1 finds nothing", body.findAllAbilitySpecsFromInputID(-1).isEmpty());
         helper.succeed();
     }
 
@@ -129,14 +129,14 @@ public class AbilityInputGameTest {
         body.setAbilitySetRefs(List.of(set.id()));
         adopt(library, body);
         assertEq(helper, "every row the library has was granted, and only those", 3, body.abilities().size());
-        assertEq(helper, "the two on input 3 are found by it", 2, body.abilitiesWithInputId(3).size());
+        assertEq(helper, "the two on input 3 are found by it", 2, body.findAllAbilitySpecsFromInputID(3).size());
         assertEq(helper, "the row with no input is on none", AbilitySpec.NO_INPUT, body.abilities().get(1).inputId());
         assertTrue(helper, "each at level 1, as Unreal's set gives them", body.abilities().stream()
                 .allMatch(spec -> spec.level() == 1 && spec.def().id().equals(def.id())));
 
         body.abilityLocalInputPressed(3);
         assertEq(helper, "and the input starts what the set bound to it", 2,
-                (int) body.abilitiesWithInputId(3).stream().filter(AbilitySpec::isActive).count());
+                (int) body.findAllAbilitySpecsFromInputID(3).stream().filter(AbilitySpec::isActive).count());
         assertTrue(helper, "and not the grant on no input", !body.abilities().get(1).isActive());
 
         Copy client = new Copy(true);
@@ -219,7 +219,7 @@ public class AbilityInputGameTest {
 
         tell(server, owner);
         assertTrue(helper, "the owner is told the block", owner.isAbilityInputBlocked(3));
-        assertEq(helper, "and each grant's input", 2, owner.abilitiesWithInputId(3).size());
+        assertEq(helper, "and each grant's input", 2, owner.findAllAbilitySpecsFromInputID(3).size());
 
         server.unblockAbilityByInputId(3);
         assertTrue(helper, "one block of two taken off still blocks", server.isAbilityInputBlocked(3));

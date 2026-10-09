@@ -36,9 +36,4 @@ public final class TargetActorClasses {
         root.addComponent(actor);
         return root;
     }
-
-    /** Whether a prefab is a target actor class — one at its root, Unreal's {@code TSubclassOf<AGameplayAbilityTargetActor>}. */
-    public static boolean isTargetActorClass(ESObject template) {
-        return template.getComponent(GameplayAbilityTargetActor.class) != null;
-    }
 }

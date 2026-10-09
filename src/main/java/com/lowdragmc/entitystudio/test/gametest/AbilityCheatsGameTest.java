@@ -428,8 +428,11 @@ public final class AbilityCheatsGameTest {
 
         es(helper, "effect apply " + who + " cheats_stain");
         assertEq(helper, "a level left out is 1", 1, system.effectNamed(stain.id()).spec().level());
+        es(helper, "effect apply " + who + " cheats_stain");
         said = es(helper, "effect remove " + who + " stain");
         assertTrue(helper, "⭐ and by the text its name holds: " + said, system.effectNamed(stain.id()) == null);
+        assertEq(helper, "⭐ every match, each said — the list taken off as it is walked: " + said, 2,
+                (int) said.stream().filter(line -> line.startsWith("removed [")).count());
         said = es(helper, "effect remove " + who + " stain");
         assertTrue(helper, "nothing left to remove: said so", anyHolds(said, "found no active gameplay effect"));
         pig.discard();

@@ -61,22 +61,11 @@ public final class Executions {
     }
 
     /**
-     * Runs one.
+     * Runs one — registered under the name, or else in {@code authored}.
      *
      * <p>⚠️ A name nobody registered <b>does nothing and says so once</b>, rather than throwing —
      * the {@link CustomMagnitudes} rule, for the same reason: an asset naming a calculation from a
      * mod that is not installed should go quiet, not take the world down.
-     *
-     * @return whether a calculation actually ran. The caller needs this to tell "the execution said
-     *         no conditional effects" apart from "there was no execution", which Unreal decides the
-     *         same way ({@code GameplayEffect.cpp:3275})
-     */
-    public static boolean run(String id, ExecutionContext context, ExecutionOutput output) {
-        return run(id, context, output, null);
-    }
-
-    /**
-     * The same, looking in {@code authored} when nothing is registered under the name.
      *
      * <p>⚠️ Registry first, asset second, and that order is the one a name clash has to resolve the
      * safe way round: a built-in formula the engine itself names ({@code es:damage_execution}) must
@@ -84,6 +73,9 @@ public final class Executions {
      *
      * @param authored where an {@code es_calculation} asset is looked up — the <b>applier's</b>
      *                 library, see {@code EffectSpec#calculations}
+     * @return whether a calculation actually ran. The caller needs this to tell "the execution said
+     *         no conditional effects" apart from "there was no execution", which Unreal decides the
+     *         same way ({@code GameplayEffect.cpp:3275})
      */
     public static boolean run(String id, ExecutionContext context, ExecutionOutput output,
                               @Nullable java.util.function.Function<String, Execution> authored) {
@@ -104,8 +96,7 @@ public final class Executions {
     /**
      * Forgets everything an add-on or a test registered, and puts the built-ins back.
      *
-     * <p>⚠️⚠️ <b>Puts them back</b>, unlike {@link CustomMagnitudes#resetForTests} which has none to
-     * put back. A reset that left the registry empty would take {@code es:damage_execution} away
+     * <p>⚠️⚠️ <b>Puts them back</b>. A reset that left the registry empty would take {@code es:damage_execution} away
      * from every test that ran after it, and the symptom — damage silently becoming zero — looks
      * exactly like a broken formula.
      */
