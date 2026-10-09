@@ -253,7 +253,7 @@ public final class ScriptMembers {
             for (String name : table.formerNames()) {
                 FORMER_OWNERS.put(name, owner);
             }
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("script-table-load:" + tableName, "could not read the script member table {}: {}", tableName,
                     e.toString());
             return ClassMembers.none(owner);

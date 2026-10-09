@@ -12,15 +12,29 @@ public final class Thrown {
     private Thrown() {
     }
 
-    /** What was caught so far, {@code next} added: the first, the later ones kept under it — but never itself. */
+    /**
+     * What was caught so far, {@code next} added: the first, the later ones kept under it — but never itself. ⚠️ An
+     * {@link Error} nobody should catch (a stack overflow, out of memory — anything but a {@link LinkageError}, which a
+     * mod's missing class is) leads whenever it came: kept under a plain exception, a caller that takes exceptions would
+     * take it too.
+     */
     public static Throwable first(@Nullable Throwable first, Throwable next) {
         if (first == null) {
             return next;
         }
-        if (next != first) {
-            first.addSuppressed(next);
+        if (next == first) {
+            return first;
         }
+        if (grave(next) && !grave(first)) {
+            next.addSuppressed(first);
+            return next;
+        }
+        first.addSuppressed(next);
         return first;
+    }
+
+    private static boolean grave(Throwable thrown) {
+        return thrown instanceof Error && !(thrown instanceof LinkageError);
     }
 
     /**

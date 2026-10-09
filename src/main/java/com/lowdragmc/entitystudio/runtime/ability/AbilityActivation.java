@@ -207,7 +207,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public boolean shouldRespondToEvent(GameplayEventData event) {
         try {
             return body.shouldRespondToEvent(this, event);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("ability-respond-threw-" + system.threwAt(spec.def().id(), e), e,
                     "the ability '{}' threw while deciding whether to respond to an event; it does not", spec.def().id());
             return false;
@@ -226,7 +226,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     void onGiveAbility() {
         try {
             body.onGiveAbility(this);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("ability-give-threw-" + system.threwAt(spec.def().id(), e), e,
                     "the ability '{}' threw while being given; it is given all the same", spec.def().id());
         }
@@ -236,7 +236,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     void onRemoveAbility() {
         try {
             body.onRemoveAbility(this);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("ability-remove-threw-" + system.threwAt(spec.def().id(), e), e,
                     "the ability '{}' threw while being taken away; it is taken away all the same", spec.def().id());
         }
@@ -295,6 +295,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         confirmListeners.clear();
         endTaskInstanceNames.clear();
         cancelTaskInstanceNames.clear();
+        // ⚠️ the one it replaces closed first: a Per Actor instance's first is bound into before any run (Should Respond
+        // To Event), and nothing else would ever close it — what it bound would fire into every run after
+        boundEvents.close();
         boundEvents = new BoundEvents(this::side);
         ownedTagsHeld = 0;
         // "bIsActive = true; bIsBlockingOtherAbilities = true; bIsCancelable = true" (GameplayAbility.cpp:963-968) — not
@@ -587,7 +590,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         for (int i = listeners.size() - 1; i >= 0; i--) {
             try {
                 listeners.get(i).run();
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 system.listenerThrew("'" + spec.def().id() + "' confirmed", e);
             }
         }
@@ -725,7 +728,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private boolean waitsOnRemotePlayerData(AbilityTask task) {
         try {
             return task.isWaitingOnRemotePlayerData();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("ability-task-check-threw-" + system.threwAt(spec.def().id(), e), e,
                     "a task of the ability '{}' threw as it was asked whether it waits on the player's data; taken as no",
                     spec.def().id());
@@ -775,7 +778,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!ended) {
             try {
                 body.onCommitExecute(this);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 hookThrew("commit", "committed", e);
             }
         }
@@ -862,7 +865,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         ending = true;
         try {
             body.onEnd(this, cancelled);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             // ⚠️ Said once, and the run ends all the same: a teardown that throws (a Java onEnd; a graph's own throws
             // stay in its flow) must not leave a run nobody can end and a grant nobody can take away. Its waits are
             // swept, the other side is told, the ability system lets go — as a graph's broken On End leaves them.
@@ -999,7 +1002,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private void letGo(Runnable step) {
         try {
             step.run();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("ability-let-go-threw-" + system.threwAt(spec.def().id(), e), e,
                     "something the ability '{}' was letting go of threw; the rest is let go all the same", spec.def().id());
         }
@@ -1092,7 +1095,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!ended) {
             try {
                 body.onWaitingForConfirmInputBegin(this);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 hookThrew("confirm-wait", "began waiting on a confirm", e);
             }
         }
@@ -1102,7 +1105,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public void onWaitingForConfirmInputEnd() {
         try {
             body.onWaitingForConfirmInputEnd(this);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             hookThrew("confirm-wait", "stopped waiting on a confirm", e);
         }
     }
@@ -1112,7 +1115,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!ended) {
             try {
                 body.onInputPressed(this);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 hookThrew("input", "heard its input", e);
             }
         }
@@ -1123,7 +1126,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (!ended) {
             try {
                 body.onInputReleased(this);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 hookThrew("input", "heard its input", e);
             }
         }
@@ -1272,7 +1275,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             }
             try {
                 task.tickTask(deltaSeconds);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 WarnOnce.warn("ability-task-tick-threw-" + system.threwAt(spec.def().id(), e), e,
                         "a task of the ability '{}' threw as it ticked; it has ended", spec.def().id());
                 endTask(task);
@@ -1651,7 +1654,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         AbilitySpec grant = system.ability(spec.handle());
         try {
             body.applyAbilityTagsToGameplayEffectSpec(this, made, grant);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             hookThrew("ability-tags", "put its tags on a spec", e);
         }
         if (grant != null) {
@@ -1665,7 +1668,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         editingSpecValues++;
         try {
             body.editSpecValues(this, made);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             hookThrew("edit-spec-values", "edited a spec's values", e);
         } finally {
             editingSpecValues--;
@@ -2194,7 +2197,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             if (hasTask(task)) {
                 try {
                     task.externalConfirm();
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     thrown = com.lowdragmc.entitystudio.core.util.Thrown.first(thrown, e);
                 } finally {
                     if (endTask) {
@@ -2305,7 +2308,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private String nameOf(ScriptTask task) {
         try {
             return task.instanceName();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("ability-task-name-threw-" + system.threwAt(spec.def().id(), e), e,
                     "a task of the ability '{}' threw as it was asked its name; it answers to none", spec.def().id());
             return null;

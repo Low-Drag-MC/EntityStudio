@@ -137,7 +137,7 @@ public final class BoundEvents {
                 Binding binding = bindings.remove(i);
                 try {
                     release(binding);
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     said(binding, e);
                 }
             }
@@ -211,7 +211,7 @@ public final class BoundEvents {
                     removed++;
                     try {
                         release(bound);
-                    } catch (RuntimeException | LinkageError e) {
+                    } catch (Exception | LinkageError e) {
                         thrown = Thrown.first(thrown, e);
                     }
                 }
@@ -247,7 +247,7 @@ public final class BoundEvents {
         for (Object each : sourcesOf(found, source, entity)) {
             try {
                 removed += unbindAll(found, each);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 thrown = Thrown.first(thrown, e);
             }
         }
@@ -292,7 +292,7 @@ public final class BoundEvents {
                 removed++;
                 try {
                     release(binding);
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     thrown = Thrown.first(thrown, e);
                 }
             }
@@ -345,14 +345,16 @@ public final class BoundEvents {
         // object, which for a Per Actor ability outlives its run — see the class)
         life.on = false;
         life = new Life();
-        for (Binding binding : bindings) {
+        // the list emptied first: whatever gets past the catch below (an Error) leaves none of them listed
+        List<Binding> going = List.copyOf(bindings);
+        bindings.clear();
+        for (Binding binding : going) {
             try {
                 release(binding);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 said(binding, e);
             }
         }
-        bindings.clear();
     }
 
     /** Taking bindings again — a graph starting to run. */

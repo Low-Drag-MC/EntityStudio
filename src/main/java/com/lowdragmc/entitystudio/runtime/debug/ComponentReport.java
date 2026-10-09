@@ -71,7 +71,7 @@ public record ComponentReport(ComponentAddress address, boolean found, Map<Strin
                 try {
                     encode(reading, body, entry.getValue());
                     encoded.add(Map.entry(entry.getKey(), body));
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     body.release();
                     WarnOnce.warn("debug-encode-" + entry.getKey(),
                             "could not encode the debugger's '{}' reading: {}", entry.getKey(), e);
@@ -112,7 +112,7 @@ public record ComponentReport(ComponentAddress address, boolean found, Map<Strin
             try {
                 readings.put(id, reading.codec().decode(new RegistryFriendlyByteBuf(bytes,
                         buffer.registryAccess())));
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 // one reading's mistake costs that section, not the others and not the connection
                 WarnOnce.warn("debug-decode-" + id, "could not decode the debugger's '{}' reading: {}", id, e);
             }

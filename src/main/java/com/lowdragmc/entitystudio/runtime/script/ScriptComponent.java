@@ -596,7 +596,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             }
             try {
                 task.tickTask(deltaSeconds);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-task-tick-threw-" + side() + "-"
                                 + resolvedScript + "#" + e.getClass().getName() + "@" + (at.length == 0 ? "?" : at[0]), e,
@@ -721,7 +721,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private void letGo(Runnable step) {
         try {
             step.run();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
             String going = resolvedScript;
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-let-go-threw-" + side() + "-" + going + "#"

@@ -98,7 +98,7 @@ public final class PredictionKeyDelegates {
         for (Runnable action : actions) {
             try {
                 action.run();
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("prediction-callback-threw-" + e.getClass().getName()
                                 + "@" + (at.length == 0 ? "?" : at[0].toString()), e,

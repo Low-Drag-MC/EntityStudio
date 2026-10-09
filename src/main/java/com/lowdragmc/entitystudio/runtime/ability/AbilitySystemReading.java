@@ -170,7 +170,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     private static AbilitySystemComponent.EffectTime cooldownOf(AbilitySystemComponent system, int handle) {
         try {
             return system.cooldownTimeRemaining(handle);
-        } catch (RuntimeException | LinkageError thrown) {
+        } catch (Exception | LinkageError thrown) {
             return AbilitySystemComponent.EffectTime.NONE;
         }
     }
@@ -200,7 +200,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
         String said;
         try {
             said = task.debugString();
-        } catch (RuntimeException | LinkageError thrown) {
+        } catch (Exception | LinkageError thrown) {
             said = task.getClass().getSimpleName() + " (could not describe itself: " + thrown + ")";
         }
         return DebugText.capped(said == null ? task.getClass().getSimpleName() + " (says nothing)" : said,

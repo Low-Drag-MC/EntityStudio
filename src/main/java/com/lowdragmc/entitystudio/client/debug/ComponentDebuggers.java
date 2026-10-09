@@ -154,7 +154,7 @@ public final class ComponentDebuggers {
             } else {
                 debugger.describe(context.as(), into);
             }
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("debug-describe-" + debugger.getClass().getName(),
                     "the debugger '{}' could not describe {}: {}", debugger.titleKey(), context.address(), e);
             into.add(new DebugLine("  could not describe this: " + e, DebugLine.BAD));
@@ -165,7 +165,7 @@ public final class ComponentDebuggers {
     public static DebugSection createSection(ComponentDebugger<?> debugger, DebugContext<?> context) {
         try {
             return debugger.createSection(context.as());
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             WarnOnce.warn("debug-section-" + debugger.getClass().getName(),
                     "the debugger '{}' could not build its section for {}: {}", debugger.titleKey(),
                     context.address(), e);

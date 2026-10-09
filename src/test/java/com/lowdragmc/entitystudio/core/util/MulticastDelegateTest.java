@@ -104,4 +104,38 @@ class MulticastDelegateTest {
         none.close();
         assertTrue(delegate.isEmpty());
     }
+
+    /**
+     * ⭐ A listener that throws a checked exception it never declared — Kotlin has no checked exceptions, so a mod
+     * written in it does — is caught like any other: the listeners after it still hear.
+     */
+    @Test
+    void aCheckedExceptionThrownSneakilyStopsNoOtherListener() {
+        MulticastDelegate<String> delegate = new MulticastDelegate<>();
+        List<String> heard = new ArrayList<>();
+        delegate.add(event -> sneaky(new java.io.IOException("from a mod")));
+        delegate.add(event -> heard.add("after"));
+        delegate.broadcast("x");
+        assertEquals(List.of("after"), heard);
+    }
+
+    /** ⭐ Of two throws, an Error nobody should catch leads whenever it came; a missing class does not. */
+    @Test
+    void anErrorNobodyShouldCatchLeadsWhereverItCame() {
+        RuntimeException plain = new IllegalStateException("plain");
+        StackOverflowError grave = new StackOverflowError();
+        Throwable led = Thrown.first(plain, grave);
+        assertTrue(led == grave, "the overflow leads");
+        assertTrue(java.util.Arrays.asList(grave.getSuppressed()).contains(plain), "the plain one under it");
+        RuntimeException other = new IllegalArgumentException("other");
+        NoClassDefFoundError missing = new NoClassDefFoundError("a mod's");
+        assertTrue(Thrown.first(other, missing) == other, "a missing class does not lead");
+        assertTrue(Thrown.first(new StackOverflowError(), new OutOfMemoryError()) instanceof StackOverflowError,
+                "between two of them, the first");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <E extends Throwable> void sneaky(Throwable thrown) throws E {
+        throw (E) thrown;
+    }
 }

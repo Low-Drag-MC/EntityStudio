@@ -434,7 +434,7 @@ final class MemberCall implements ScriptCall {
     private void invoke(MemberFunction function, @Nullable Object target) {
         try {
             function.invoker().invoke(target, this);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             warnThrew(function, e);
             lane = NO_RESULT;
             value = null;
@@ -479,7 +479,7 @@ final class MemberCall implements ScriptCall {
                 if (property.directWrite() && target instanceof ESComponent component) {
                     component.markStateDirty();
                 }
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 warnThrew(property, e);
             } finally {
                 bind(outerExec, outerEval, outerContext, outerMember, outerArgs);
@@ -507,7 +507,7 @@ final class MemberCall implements ScriptCall {
     private void read(MemberProperty property, Object target) {
         try {
             property.getter().get(target, this);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             warnThrew(property, e);
             lane = NO_RESULT;
             value = null;

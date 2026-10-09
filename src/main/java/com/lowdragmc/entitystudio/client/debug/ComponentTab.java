@@ -343,7 +343,7 @@ final class ComponentTab extends View {
     private <T> T guarded(Built built, String doing, Supplier<T> call) {
         try {
             return call.get();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             warn(built, doing, e);
             DebugSection broken = built.section;
             built.section = LinesSection.failed("this section failed to " + doing + ": " + e);
@@ -369,7 +369,7 @@ final class ComponentTab extends View {
     private void quietly(Built built, String doing, Runnable call) {
         try {
             call.run();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             warn(built, doing, e);
         }
     }

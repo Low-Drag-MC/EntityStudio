@@ -268,7 +268,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     public final boolean acceptsReplicatedTargetData(TargetDataHandle data, AbilityActivation run) {
         try {
             return onReplicatedTargetDataReceived(data);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             said("check of a player's aim", e, run);
             return false;
         }
@@ -284,7 +284,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     public final boolean mayConfirm() {
         try {
             return isConfirmTargetingAllowed();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             said("confirm check", e, owningAbility);
             return false;
         }
@@ -304,18 +304,25 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     /**
      * Unreal's {@code CancelTargeting}: it hands back nothing, and goes away — ⚠️ whatever what listens for its cancel
      * throws past being said (an {@code Error}, a checked one thrown sneakily): the player's cancel it was bound on is
-     * used up.
+     * used up. What its going throws is kept under the listener's throw, as {@link #confirmTargeting} keeps it.
      */
     public void cancelTargeting() {
         if (replicatedCancelBinding != null) {
             replicatedCancelBinding.run();
             replicatedCancelBinding = null;
         }
+        Throwable thrown = null;
         try {
             tellEach("cancel", canceled, TargetDataHandle.EMPTY);
-        } finally {
-            destroy();
+        } catch (Throwable e) {
+            thrown = e;
         }
+        try {
+            destroy();
+        } catch (Throwable e) {
+            thrown = Thrown.first(thrown, e);
+        }
+        Thrown.handOn(thrown);
     }
 
     /**
@@ -335,7 +342,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     public final boolean producesTargetData() {
         try {
             return shouldProduceTargetData();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             said("check of whether it makes the data", e, owningAbility);
             return false;
         }
@@ -410,7 +417,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     private void ticked(float deltaSeconds) {
         try {
             tick(deltaSeconds);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             said("tick", e, owningAbility);
         }
     }
@@ -446,7 +453,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
             }
             try {
                 listener.accept(data);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 StackTraceElement[] at = e.getStackTrace();
                 AbilityActivation ability = owningAbility;
                 Level level = level();
@@ -524,7 +531,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
         }
         try {
             onEndPlay();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             said("end of play", e, owningAbility);
         }
     }

@@ -372,7 +372,7 @@ public final class ESTimers {
             for (int call = 0; call < calls; call++) {
                 try {
                     timer.callback.run();
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     // an exception, or a class the callback reaches that is not there (an optional mod missing) — that
                     // timer broken and nothing else, as a script member's call is kept (MemberCall); any other Error
                     // goes on out

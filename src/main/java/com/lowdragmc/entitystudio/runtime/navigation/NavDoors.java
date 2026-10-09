@@ -42,7 +42,7 @@ public final class NavDoors {
         }
         try {
             return openable.passage() == NavOpenable.Passage.DOOR;
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             threw(openable, e);
             return false;
         }
@@ -65,7 +65,7 @@ public final class NavDoors {
             }
             return openable.opensByHand(state) && agent.canAll(openable.area().requires())
                     && openable.open(level, pos, state, opener);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             threw(openable, e);
             return false;
         }
@@ -82,7 +82,7 @@ public final class NavDoors {
             if (openable.isOpen(state) && openable.opensByHand(state)) {
                 openable.close(level, pos, state, closer);
             }
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             threw(openable, e);
         }
     }

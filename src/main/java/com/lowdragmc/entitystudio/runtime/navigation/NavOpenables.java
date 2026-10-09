@@ -195,7 +195,7 @@ public final class NavOpenables {
                 if (entry.openable().matches(state)) {
                     return entry.openable();
                 }
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 if (FAILED.add(entry.id())) {
                     EntityStudio.LOGGER.warn("[es] navigation openable '{}' could not say whether {} is one; taken"
                             + " as not, and said no more", entry.id(), state, e);

@@ -1232,7 +1232,7 @@ public class AbilitySystemComponent extends ESComponent
             if (holds(listeners, listener)) {
                 try {
                     tell.accept(listener);
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     listenerThrew(what, e);
                 }
             }
@@ -1283,7 +1283,7 @@ public class AbilitySystemComponent extends ESComponent
     private void tell(TagRegistration registration, GameplayTag tag, int now, int was) {
         try {
             registration.listener.onTagCountChanged(tag, now, was);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("asc-tag-listener-threw-" + threwAt(tag.name(), e), e,
                     "something listening to '{}' threw; the change goes on without it", tag.name());
         }
@@ -1339,7 +1339,7 @@ public class AbilitySystemComponent extends ESComponent
                         // with no key: Unreal passes FPredictionKey() here, not the scoped one
                         internalTryActivateAbility(spec.handle(), PredictionKey.NONE, GameplayEventData.of(
                                 tag, hostEntity(), hostEntity(), newCount));
-                    } catch (RuntimeException | LinkageError e) {
+                    } catch (Exception | LinkageError e) {
                         // its own: the others are still started and stopped, and whoever changed the tag goes on
                         triggeredThrew(spec, "'" + tag.name() + "' coming on", e);
                     }
@@ -1936,7 +1936,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         try {
             abilitySource(spec);   // made, and told it was given (tellGiven)
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
         }
     }
@@ -1971,7 +1971,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             return refusal(spec, source, event == null ? null : event.instigatorTags(),
                     event == null ? null : event.targetTags(), relevant) == null;
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
                     "whether '{}' may start could not be asked — what it asks threw; the start is refused",
                     spec.def().id());
@@ -2171,7 +2171,7 @@ public class AbilitySystemComponent extends ESComponent
     private void hear(EventRegistration registration, GameplayEventData event) {
         try {
             registration.listener().onGameplayEvent(event);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("asc-event-listener-threw-" + threwAt(event.tag().name(), e),
                     e, "something listening for '{}' threw; the others hear it all the same", event.tag().name());
         }
@@ -2205,7 +2205,7 @@ public class AbilitySystemComponent extends ESComponent
                     if (internalTryActivateAbility(spec.handle(), scopedPredictionKey, event)) {
                         started++;
                     }
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     triggeredThrew(spec, "event '" + event.tag().name() + "'", e);
                 }
             }
@@ -2438,7 +2438,7 @@ public class AbilitySystemComponent extends ESComponent
                     return false;
                 }
                 source = spec.def().settings().net().instancedPerActor() ? abilitySource(spec) : questionSource(spec);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 couldNotMake(spec, e);
                 return false;
             }
@@ -2483,7 +2483,7 @@ public class AbilitySystemComponent extends ESComponent
         for (AbilitySpec spec : activatableAbilitiesWithAllTags(gameplayTagContainer, true)) {
             try {
                 any |= tryActivateAbility(spec.handle(), allowRemoteActivation);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 thrown = Thrown.first(thrown, e);
             }
         }
@@ -2825,7 +2825,7 @@ public class AbilitySystemComponent extends ESComponent
     private boolean satisfiesTagRequirements(AbilitySpec spec) {
         try {
             return satisfiesTagRequirements(spec, keptSource(spec), null, null, null);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
                     "whether '{}' may start could not be asked — what it asks threw; it is left out", spec.def().id());
             return false;
@@ -3112,7 +3112,7 @@ public class AbilitySystemComponent extends ESComponent
                 return false;
             }
             source = perActor ? abilitySource(spec) : questionSource(spec);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
             return false;
         }
@@ -3162,7 +3162,7 @@ public class AbilitySystemComponent extends ESComponent
         AbilityActivation activation;
         try {
             activation = perActor ? source : AbilityActivation.of(this, spec);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
             return false;
         }
@@ -3430,7 +3430,7 @@ public class AbilitySystemComponent extends ESComponent
         try {
             return refusal(spec, keptSource(spec), event == null ? null : event.instigatorTags(),
                     event == null ? null : event.targetTags(), null);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-gate-threw-" + threwAt(spec.def().id(), e), e,
                     "whether '{}' may start could not be asked — what it asks threw", spec.def().id());
             return "what it asks threw";
@@ -3524,7 +3524,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         try {
             return questionSource(spec);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
             return null;
         }
@@ -3915,7 +3915,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         try {
             return abilitySource(spec);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
             return null;
         }
@@ -4542,7 +4542,7 @@ public class AbilitySystemComponent extends ESComponent
                 return abilitySource(spec);
             }
             kept = AbilityActivation.of(this, spec);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
             return null;
         }
@@ -7484,7 +7484,7 @@ public class AbilitySystemComponent extends ESComponent
                 spec.setInputPressed(false);
                 markAbilitySpecDirty(spec);
             }
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             // its body threw as it started: given up on, and the client told the run it had started ended
             // (AbilityActivation.abandon) — what is asked before the client is told is refused there instead (a gate
             // that throws, an instance that cannot be made), so the client is answered
@@ -7517,7 +7517,7 @@ public class AbilitySystemComponent extends ESComponent
     public void clientTryActivateAbility(int handle) {
         try {
             clientTryActivate(handle);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             remoteStartThrew(handle, "the server", e);
         }
     }
@@ -7543,7 +7543,7 @@ public class AbilitySystemComponent extends ESComponent
     public void clientActivateAbilitySucceed(int handle, PredictionKey key, @Nullable GameplayEventData event) {
         try {
             clientActivateSucceeded(handle, key, event);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             remoteStartThrew(handle, "the server", e);
         }
     }
@@ -7578,7 +7578,7 @@ public class AbilitySystemComponent extends ESComponent
                 return;   // its giving let it go — see internalTryActivateAbility
             }
             activation = net.instancedPerActor() ? abilitySource(spec) : AbilityActivation.of(this, spec);
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             couldNotMake(spec, e);
             return;
         }
@@ -7671,7 +7671,7 @@ public class AbilitySystemComponent extends ESComponent
                 } else {
                     clientTryActivate(info.handle());
                 }
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 AbilitySpec spec = ability(info.handle());
                 String named = spec == null ? "#" + info.handle() : spec.def().id();
                 com.lowdragmc.entitystudio.core.util.WarnOnce.warn("ability-pending-threw-" + threwAt(named, e), e,
@@ -8260,7 +8260,7 @@ public class AbilitySystemComponent extends ESComponent
         for (Runnable callback : waiting) {
             try {
                 callback.run();
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 listenerThrew(what, e);
             }
         }
@@ -8364,7 +8364,7 @@ public class AbilitySystemComponent extends ESComponent
             } else {
                 try {
                     tryActivateAbility(spec.handle());
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     thrown = Thrown.first(thrown, e);
                 }
             }
@@ -8580,7 +8580,7 @@ public class AbilitySystemComponent extends ESComponent
                 } else {
                     spawnedTargetActors.add(actor);
                 }
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 thrown = Thrown.first(thrown, e);
                 keepListed(actor);
             }
@@ -8603,7 +8603,7 @@ public class AbilitySystemComponent extends ESComponent
             if (!actor.isDestroyed()) {
                 try {
                     actor.cancelTargeting();
-                } catch (RuntimeException | LinkageError e) {
+                } catch (Exception | LinkageError e) {
                     thrown = Thrown.first(thrown, e);
                     keepListed(actor);
                 }

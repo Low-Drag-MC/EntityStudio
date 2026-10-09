@@ -127,7 +127,7 @@ public final class ComponentReadings {
                 if (value != null) {
                     readings.put(reading.id(), value);
                 }
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 // ⚠️ LinkageError too: this is the server tick, and another mod's reading that reaches for a
                 // class this side lacks (a client one, on a dedicated server) must cost its entry, not the tick
                 WarnOnce.warn("debug-read-" + reading.id(),

@@ -220,7 +220,7 @@ final class ScriptEventBindings {
         one.held().on = false;
         try {
             one.subscription().close();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (Exception | LinkageError e) {
             StackTraceElement[] at = e.getStackTrace();
             String event = one.group().event().id();
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn("script-event-close-threw-" + host.side() + "-" + event

@@ -80,7 +80,7 @@ public final class MulticastDelegate<T> {
         for (Slot slot : told) {
             try {
                 ((Consumer<T>) slot.listener()).accept(event);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 LOGGER.error("[es] a listener threw on {}", event, e);
             }
         }
