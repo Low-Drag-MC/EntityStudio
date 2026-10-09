@@ -119,6 +119,11 @@ public class StateTreeExecutionContext {
         this.log = log;
     }
 
+    /** Where this run says what went wrong — a node's own messages go here too (Unreal's {@code UE_VLOG} to the owner). */
+    public StateTreeLog getLog() {
+        return log;
+    }
+
     public void setExternalDataCollector(@Nullable ExternalDataCollector collector) {
         this.collector = collector;
         this.externalCollected = false;

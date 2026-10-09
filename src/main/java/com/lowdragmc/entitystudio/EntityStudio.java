@@ -92,6 +92,9 @@ public class EntityStudio {
                     // type that is not registered when a clip is read loads as an unknown notify
                     // that never fires. The client adds its sound and effect types on its own side.
                     com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes.bootstrap();
+                    // And the state tree node types and schemas, the same way: a node type not registered when a
+                    // tree is read loads as an unknown node, and the tree does not compile
+                    com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins.bootstrap();
                     // The kinds of texture source and of material, for the same reason: a material
                     // read before its kind is registered keeps the binding but cannot draw it
                     com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials.bootstrap();

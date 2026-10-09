@@ -99,6 +99,28 @@ public final class StateTreeEditorData {
         bindings.removeIf(existing -> existing.targetPath().includes(target));
     }
 
+    /**
+     * Unreal's {@code ReparentStates}: every state's parent set from the children lists — what a tree read from a file or
+     * pasted needs before anything walks up it.
+     */
+    public void reparentStates() {
+        for (StateTreeEditorState subTree : subTrees) {
+            if (subTree != null) {
+                subTree.parent = null;
+                reparent(subTree);
+            }
+        }
+    }
+
+    private static void reparent(StateTreeEditorState state) {
+        for (StateTreeEditorState child : state.children) {
+            if (child != null) {
+                child.parent = state;
+                reparent(child);
+            }
+        }
+    }
+
     /** Every state, depth first. */
     public void forEachState(Consumer<StateTreeEditorState> visitor) {
         for (StateTreeEditorState subTree : subTrees) {

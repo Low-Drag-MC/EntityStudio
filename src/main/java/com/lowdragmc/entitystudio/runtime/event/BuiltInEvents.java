@@ -66,6 +66,8 @@ final class BuiltInEvents {
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
+        // state trees (doc 52)
+        ESEvents.register(com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

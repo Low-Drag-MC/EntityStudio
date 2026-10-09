@@ -740,6 +740,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ai.perception.ActorPerception.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.SenseEvent.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense.class,
+            // state trees (doc 52)
+            com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
             Fixture.class, Parcel.class);
 
     /**

@@ -5,11 +5,13 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ShapeOutline;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -23,7 +25,8 @@ import java.util.WeakHashMap;
  * <b>Lines drawn into a level for a while</b> — the part of Unreal's {@code DrawDebugHelpers} a
  * collision query draws with: {@code DrawDebugLine}, {@code DrawDebugPoint}, {@code DrawDebugBox} /
  * {@code Sphere} / {@code Capsule}, {@code DrawDebugDirectionalArrow} and
- * {@code FlushPersistentDebugLines}.
+ * {@code FlushPersistentDebugLines}; and {@code DrawDebugString} / {@code FlushDebugStrings}, which a state tree's Debug
+ * Text draws with.
  *
  * <p>Either side draws into the level it asked in. The local client draws what it can see: its own
  * level's lines and, in a game it hosts, the server level's of the same dimension — so a query a
@@ -85,6 +88,36 @@ public final class DebugDraw {
     /** Per level, what is drawn in it. Weak, so a level let go of takes its lines with it. */
     private static final Map<Level, ArrayDeque<Kept>> BY_LEVEL = new WeakHashMap<>();
 
+    /**
+     * One string drawn — Unreal's HUD debug text ({@code AHUD::AddDebugText}): where, what, its colour, its scale over the
+     * small font, and whether it has a shadow.
+     */
+    public record Text(double x, double y, double z, String text, int argb, float scale, boolean shadow) {
+    }
+
+    private static final class KeptText {
+        final Text text;
+        /** The actor it was drawn from, or null for the world — Unreal's {@code SrcActor} (the world settings for none). */
+        @Nullable
+        final Entity base;
+        /** Seconds left; {@link #FOREVER} until flushed. */
+        float remaining;
+
+        KeptText(Text text, @Nullable Entity base, float remaining) {
+            this.text = text;
+            this.base = base;
+            this.remaining = remaining;
+        }
+    }
+
+    /** Unreal's -1 duration: until {@link #flushDebugStrings}. */
+    private static final float FOREVER = -1f;
+    /** Unreal's {@code r.DebugSafeZone.MaxDebugTextStringsPerActor} default: strings past it for one actor are not added. */
+    public static final int MAX_STRINGS_PER_ACTOR = 128;
+
+    /** Per level, the strings drawn in it. */
+    private static final Map<Level, ArrayDeque<KeptText>> TEXT_BY_LEVEL = new WeakHashMap<>();
+
     private DebugDraw() {
     }
 
@@ -134,6 +167,68 @@ public final class DebugDraw {
         line(level, to, back.subtract(side.scale(spread)), argb, persistent, lifeTime);
         line(level, to, back.add(lift.scale(spread)), argb, persistent, lifeTime);
         line(level, to, back.subtract(lift.scale(spread)), argb, persistent, lifeTime);
+    }
+
+    /**
+     * Unreal's {@code DrawDebugString} ({@code DrawDebugHelpers.cpp:743-769}, {@code HUD.cpp:795-867}): {@code text} at
+     * {@code location} — from where {@code testBaseActor} stands now, when one is given (it does not follow the actor after),
+     * or at {@code location} itself — for {@code duration} seconds, or until {@link #flushDebugStrings} when negative; a
+     * string of no duration is still drawn once, as Unreal's gets one frame. Drawn over the world, facing whoever looks, the
+     * same size however far — Unreal's HUD projects it onto the screen. A transparent colour is white.
+     *
+     * <p>As Unreal's: empty {@code text} takes away every string drawn from {@code testBaseActor} — with none, every string
+     * drawn at a place in the world; one actor keeps at most {@link #MAX_STRINGS_PER_ACTOR}, later ones not added.
+     */
+    public static void string(Level level, Vec3 location, String text, @Nullable Entity testBaseActor, int argb,
+                              float duration, boolean drawShadow, float fontScale) {
+        if (level == null) {
+            return;
+        }
+        synchronized (BY_LEVEL) {
+            ArrayDeque<KeptText> kept = TEXT_BY_LEVEL.computeIfAbsent(level, ignored -> new ArrayDeque<>());
+            if (text.isEmpty()) {
+                kept.removeIf(each -> each.base == testBaseActor);
+                return;
+            }
+            int ofBase = 0;
+            for (KeptText each : kept) {
+                if (each.base == testBaseActor) {
+                    ofBase++;
+                }
+            }
+            if (ofBase >= MAX_STRINGS_PER_ACTOR) {
+                return;
+            }
+            if (kept.size() >= LIMIT) {
+                kept.pollFirst();
+            }
+            Vec3 at = testBaseActor == null ? location : location.add(testBaseActor.position());
+            int colour = argb == 0 ? 0xFFFFFFFF : argb;
+            kept.addLast(new KeptText(new Text(at.x, at.y, at.z, text, colour, fontScale, drawShadow), testBaseActor,
+                    duration < 0f ? FOREVER : duration));
+        }
+    }
+
+    /** Unreal's {@code FlushDebugStrings}: every string drawn in the level, gone. */
+    public static void flushDebugStrings(Level level) {
+        synchronized (BY_LEVEL) {
+            TEXT_BY_LEVEL.remove(level);
+        }
+    }
+
+    /** The strings drawn in {@code level} now, oldest first — a copy, for the renderer. */
+    public static List<Text> texts(Level level) {
+        synchronized (BY_LEVEL) {
+            ArrayDeque<KeptText> kept = TEXT_BY_LEVEL.get(level);
+            if (kept == null || kept.isEmpty()) {
+                return List.of();
+            }
+            List<Text> out = new ArrayList<>(kept.size());
+            for (KeptText each : kept) {
+                out.add(each.text);
+            }
+            return out;
+        }
     }
 
     /** Unreal's {@code FlushPersistentDebugLines}: the persistent ones go; the timed ones run out as usual. */
@@ -210,6 +305,23 @@ public final class DebugDraw {
         Level level = event.getLevel();
         float seconds = level.tickRateManager().millisecondsPerTick() / 1000f;
         synchronized (BY_LEVEL) {
+            ArrayDeque<KeptText> texts = TEXT_BY_LEVEL.get(level);
+            if (texts != null) {
+                texts.removeIf(each -> {
+                    // Unreal drops a string whose actor is gone (HUD.cpp:693-697)
+                    if (each.base != null && each.base.isRemoved()) {
+                        return true;
+                    }
+                    if (each.remaining == FOREVER) {
+                        return false;
+                    }
+                    if (each.remaining <= 0f) {
+                        return true;
+                    }
+                    each.remaining -= seconds;
+                    return false;
+                });
+            }
             ArrayDeque<Kept> kept = BY_LEVEL.get(level);
             if (kept == null || kept.isEmpty()) {
                 return;

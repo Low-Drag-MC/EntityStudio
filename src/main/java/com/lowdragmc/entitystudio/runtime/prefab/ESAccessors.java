@@ -203,6 +203,32 @@ public final class ESAccessors {
                         com.lowdragmc.entitystudio.runtime.ai.perception.SenseName::id))
                 .build(), 100);
 
+        // A place in the world — Unreal's FVector, which a state tree node's properties are (doc 52): doubles, for a world
+        // millions of blocks wide. Immutable, so no copy mark.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(net.minecraft.world.phys.Vec3.class)
+                .codec(net.minecraft.world.phys.Vec3.CODEC)
+                .streamCodec(net.minecraft.network.codec.StreamCodec.composite(
+                        ByteBufCodecs.DOUBLE, v -> v.x, ByteBufCodecs.DOUBLE, v -> v.y, ByteBufCodecs.DOUBLE, v -> v.z,
+                        net.minecraft.world.phys.Vec3::new))
+                .build(), 100);
+
+        // A state tree's value of any enum (doc 52, Unreal's FStateTreeAnyEnum): the enum's name and the constant's on
+        // disk. Mutable, so a copy has to be a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.class)
+                .codec(com.mojang.serialization.Codec.STRING.xmap(
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::parse,
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::write))
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::parse,
+                        com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum::write))
+                .copyMark(any -> com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum.of(any.value))
+                .build(), 100);
+
+        // A Java class — a state tree's Object Class Is (doc 52, Unreal's TSubclassOf): its full name on disk; a class this
+        // build does not have reads as nothing. Immutable.
+        AccessorRegistries.registerAccessor(classAccessor(), 100);
+
         // A sense's config — registered for the BASE type, as a turn generator's is, so an ai_perception's
         // List<AISenseConfig> keeps whichever kinds it holds: the sense's id and its own fields. ⚠️ Mutable — the
         // Inspector edits its dials in place — so a copy has to be a new one.
@@ -212,5 +238,24 @@ public final class ESAccessors {
                 .streamCodec(com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs.STREAM_CODEC)
                 .copyMark(config -> config == null ? null : config.copy())
                 .build(), 100);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static CustomDirectAccessor<Class> classAccessor() {
+        return CustomDirectAccessor.builder(Class.class)
+                .codec(com.mojang.serialization.Codec.STRING.xmap(ESAccessors::classNamed, Class::getName))
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(ESAccessors::classNamed, Class::getName))
+                .build();
+    }
+
+    /** The class a file names, or nothing — Unreal's missing class reference loads as null; it does not fail the load. */
+    @SuppressWarnings("rawtypes")
+    @org.jetbrains.annotations.Nullable
+    private static Class classNamed(String name) {
+        try {
+            return Class.forName(name, false, ESAccessors.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
     }
 }

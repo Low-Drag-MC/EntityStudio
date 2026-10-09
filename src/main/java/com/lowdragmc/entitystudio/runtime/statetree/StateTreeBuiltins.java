@@ -1,0 +1,94 @@
+package com.lowdragmc.entitystudio.runtime.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeGameplayTagConditions;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+
+/**
+ * <b>What a state tree file can name, and how its values behave</b> (doc 52 §3.4), registered at common setup on both
+ * sides — explicitly, as every type registry here is: a node type a file names before its class was touched would load as
+ * an unknown node and the tree would not compile.
+ *
+ * <ul>
+ *   <li>The schema of a {@code state_tree} component, and Unreal's built-in nodes, in the order a menu offers them.</li>
+ *   <li>The object types: what a binding treats as a reference to something living on its own (Unreal's object
+ *       pointers) — nulled when the way to it is gone, never copied, never saved in a file.</li>
+ *   <li>Copies of mutable game values, so two runs of a tree never share one (Unreal copies every struct).</li>
+ * </ul>
+ */
+public final class StateTreeBuiltins {
+
+    /** The schema id of the {@code state_tree} component's trees — Unreal's {@code StateTreeComponentSchema}. */
+    public static final String COMPONENT_SCHEMA = "es:component";
+
+    private static boolean done;
+
+    private StateTreeBuiltins() {
+    }
+
+    public static synchronized void bootstrap() {
+        if (done) {
+            return;
+        }
+        done = true;
+        StateTreeSchemas.register(COMPONENT_SCHEMA, StateTreeComponentSchema.class, StateTreeComponentSchema::new);
+
+        // tasks — Unreal's StateTreeModule ones, then GameplayStateTree's
+        StateTreeNodeTypes.register("es:delay", StateTreeDelayTask.class, StateTreeDelayTask::new);
+        StateTreeNodeTypes.register("es:debug_text", StateTreeDebugTextTask.class, StateTreeDebugTextTask::new);
+        StateTreeNodeTypes.register("es:move_to", StateTreeMoveToTask.class, StateTreeMoveToTask::new);
+        // conditions — Unreal's StateTreeCommonConditions, gameplay tag and object conditions, in their order
+        StateTreeNodeTypes.register("es:compare_int", StateTreeCommonConditions.CompareInt.class,
+                StateTreeCommonConditions.CompareInt::new);
+        StateTreeNodeTypes.register("es:compare_float", StateTreeCommonConditions.CompareFloat.class,
+                StateTreeCommonConditions.CompareFloat::new);
+        StateTreeNodeTypes.register("es:compare_bool", StateTreeCommonConditions.CompareBool.class,
+                StateTreeCommonConditions.CompareBool::new);
+        StateTreeNodeTypes.register("es:compare_enum", StateTreeCommonConditions.CompareEnum.class,
+                StateTreeCommonConditions.CompareEnum::new);
+        StateTreeNodeTypes.register("es:compare_distance", StateTreeCommonConditions.CompareDistance.class,
+                StateTreeCommonConditions.CompareDistance::new);
+        StateTreeNodeTypes.register("es:compare_name", StateTreeCommonConditions.CompareName.class,
+                StateTreeCommonConditions.CompareName::new);
+        StateTreeNodeTypes.register("es:random", StateTreeCommonConditions.Random.class,
+                StateTreeCommonConditions.Random::new);
+        StateTreeNodeTypes.register("es:matches_tag", StateTreeGameplayTagConditions.MatchesTag.class,
+                StateTreeGameplayTagConditions.MatchesTag::new);
+        StateTreeNodeTypes.register("es:has_tag", StateTreeGameplayTagConditions.HasTag.class,
+                StateTreeGameplayTagConditions.HasTag::new);
+        StateTreeNodeTypes.register("es:has_tags", StateTreeGameplayTagConditions.HasTags.class,
+                StateTreeGameplayTagConditions.HasTags::new);
+        StateTreeNodeTypes.register("es:matches_tag_query", StateTreeGameplayTagConditions.MatchesQuery.class,
+                StateTreeGameplayTagConditions.MatchesQuery::new);
+        StateTreeNodeTypes.register("es:object_is_valid", StateTreeObjectConditions.IsValid.class,
+                StateTreeObjectConditions.IsValid::new);
+        StateTreeNodeTypes.register("es:object_equals", StateTreeObjectConditions.Equals.class,
+                StateTreeObjectConditions.Equals::new);
+        StateTreeNodeTypes.register("es:object_class_is", StateTreeObjectConditions.ClassIs.class,
+                StateTreeObjectConditions.ClassIs::new);
+        // considerations
+        StateTreeNodeTypes.register("es:constant", StateTreeCommonConsiderations.Constant.class,
+                StateTreeCommonConsiderations.Constant::new);
+
+        StateTreeStructs.registerObjectType(Entity.class);
+        StateTreeStructs.registerObjectType(Level.class);
+        StateTreeStructs.registerObjectType(ESObject.class);
+        StateTreeStructs.registerObjectType(ESComponent.class);
+
+        StateTreeStructs.registerCopier(ItemStack.class, ItemStack::copy);
+        // a block position may be a mutable one: the copy is the immutable position it stands at
+        StateTreeStructs.registerCopier(BlockPos.class, BlockPos::immutable);
+        StateTreeStructs.registerCopier(Tag.class, Tag::copy);
+    }
+}

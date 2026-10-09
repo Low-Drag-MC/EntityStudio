@@ -82,6 +82,7 @@ public final class ESAssetKinds {
     public static final String CALCULATION_ID = "calculation";
     public static final String TARGETING_PRESET_ID = "targeting_preset";
     public static final String SENSE_ID = "sense";
+    public static final String STATE_TREE_ID = "state_tree";
     public static final String GAMEPLAY_CUE_ID = "gameplay_cue";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
@@ -170,6 +171,13 @@ public final class ESAssetKinds {
             .builder(SENSE_ID, CompoundTag.class)
             .file(com.lowdragmc.entitystudio.runtime.asset.SenseCodec.TYPE, data -> data).build());
     /**
+     * A state tree as edited (doc 52) — Unreal's {@code UStateTree}'s editor data. The server's, as Unreal's component runs
+     * there; what runs is {@link #COMPILED_STATE_TREE}.
+     */
+    public static final ESAssetKind<CompoundTag> STATE_TREE = register(ESAssetKind
+            .builder(STATE_TREE_ID, CompoundTag.class)
+            .file(com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec.TYPE, data -> data).build());
+    /**
      * A targeting preset — Unreal's {@code UTargetingPreset}. ⚠️ One object is shared by every search
      * made with it, so nothing may change what it answers.
      */
@@ -220,6 +228,14 @@ public final class ESAssetKinds {
             ESAssetKind.builder("compiled_move_graph", CompiledMoveGraph.class)
                     .derivedFrom(MOVE_GRAPH, MoveGraphAssetCompiler::compile)
                     .invalidatedBy(MoveGraphContext::generation).build();
+    /**
+     * A state tree compiled — Unreal's {@code UStateTree}'s runtime arrays: one per asset instance and side, shared by every
+     * body running it ({@code StateTreeAssetCompiler}).
+     */
+    public static final ESAssetKind<com.lowdragmc.entitystudio.core.statetree.StateTree> COMPILED_STATE_TREE =
+            ESAssetKind.builder("compiled_state_tree", com.lowdragmc.entitystudio.core.statetree.StateTree.class)
+                    .derivedFrom(STATE_TREE, com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler::compile)
+                    .build();
 
     private ESAssetKinds() {
     }

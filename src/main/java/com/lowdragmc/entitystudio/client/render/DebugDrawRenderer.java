@@ -5,7 +5,9 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.server.IntegratedServer;
@@ -20,9 +22,10 @@ import java.util.List;
  * <b>What {@link DebugDraw} holds, drawn</b> — this client's level's lines and, in a game it hosts,
  * the server level's of the same dimension (a server-side script asked with its debug on).
  *
- * <p>Depth-tested, as Unreal draws debug lines by default ({@code SDPG_World}): a trace behind a wall
- * is hidden by it. Always on, unlike the F3+B outlines — a query that asks to be drawn is an author
- * asking to see it, and the switch is on the query.
+ * <p>Lines depth-tested, as Unreal draws debug lines by default ({@code SDPG_World}): a trace behind a
+ * wall is hidden by it. Strings over everything, as Unreal's HUD draws them. Always on, unlike the
+ * F3+B outlines — a query that asks to be drawn is an author asking to see it, and the switch is on
+ * the query.
  */
 public final class DebugDrawRenderer {
 
@@ -36,12 +39,20 @@ public final class DebugDrawRenderer {
             return;
         }
         List<DebugDraw.Mark> marks = new ArrayList<>(DebugDraw.marks(level));
+        List<DebugDraw.Text> texts = new ArrayList<>(DebugDraw.texts(level));
         IntegratedServer server = minecraft.getSingleplayerServer();
         if (server != null) {
             ServerLevel hosted = server.getLevel(level.dimension());
             if (hosted != null) {
                 marks.addAll(DebugDraw.marks(hosted));
+                texts.addAll(DebugDraw.texts(hosted));
             }
+        }
+        // how many blocks one pixel is at one block away: a point and a string are sized on screen, as Unreal's are
+        double pixelAtOne = 2.0 * Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2.0)
+                / Math.max(1, minecraft.getWindow().getHeight());
+        if (!texts.isEmpty()) {
+            renderTexts(poseStack, bufferSource, camera, texts, pixelAtOne);
         }
         if (marks.isEmpty()) {
             return;
@@ -53,9 +64,6 @@ public final class DebugDrawRenderer {
         double cx = camera.getPosition().x;
         double cy = camera.getPosition().y;
         double cz = camera.getPosition().z;
-        // how many blocks one pixel is at one block away: a point is sized on screen, as Unreal's is
-        double pixelAtOne = 2.0 * Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2.0)
-                / Math.max(1, minecraft.getWindow().getHeight());
         Vector3f left = camera.getLeftVector();
         Vector3f up = camera.getUpVector();
         for (DebugDraw.Mark mark : marks) {
@@ -81,5 +89,37 @@ public final class DebugDrawRenderer {
             ColliderOutlines.segment(buffer, pose, topRight, bottomLeft, mark.argb());
         }
         bufferSource.endBatch(RenderType.lines());
+    }
+
+    /**
+     * Unreal's HUD debug text ({@code HUD.cpp:683-773}): each string facing the camera, its top left at its place, the
+     * font's pixels the GUI's at {@code scale}, over the world rather than in it; one behind the camera is not drawn.
+     */
+    private static void renderTexts(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera,
+                                    List<DebugDraw.Text> texts, double pixelAtOne) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Font font = minecraft.font;
+        double guiScale = minecraft.getWindow().getGuiScale();
+        double cx = camera.getPosition().x;
+        double cy = camera.getPosition().y;
+        double cz = camera.getPosition().z;
+        Vector3f look = camera.getLookVector();
+        for (DebugDraw.Text text : texts) {
+            double dx = text.x() - cx;
+            double dy = text.y() - cy;
+            double dz = text.z() - cz;
+            if (dx * look.x() + dy * look.y() + dz * look.z() <= 0.0) {
+                continue;
+            }
+            float scale = (float) (Math.sqrt(dx * dx + dy * dy + dz * dz) * pixelAtOne * guiScale * text.scale());
+            poseStack.pushPose();
+            poseStack.translate(dx, dy, dz);
+            poseStack.mulPose(camera.rotation());
+            poseStack.scale(scale, -scale, scale);
+            font.drawInBatch(text.text(), 0f, 0f, text.argb(), text.shadow(), poseStack.last().pose(), bufferSource,
+                    Font.DisplayMode.SEE_THROUGH, 0, LightTexture.FULL_BRIGHT);
+            poseStack.popPose();
+        }
+        bufferSource.endBatch();
     }
 }

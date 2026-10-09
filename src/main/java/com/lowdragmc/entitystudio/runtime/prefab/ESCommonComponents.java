@@ -227,6 +227,12 @@ public final class ESCommonComponents {
                         com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent.TYPE,
                         com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent::new)
                 .category(ESComponentType.CONTROL));
+        // Unreal's UStateTreeComponent (doc 52): a state tree run on the body — one component for AI and not, its context
+        // the body, everything else a node needs found on the body as external data
+        shipped(ESComponentType.of(
+                        com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.TYPE,
+                        com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent::new)
+                .category(ESComponentType.CONTROL));
         // The script — Unreal's actor blueprint. Both sides: Begin Play, End Play and Tick run on
         // the server and on every client copy, and the input entries run on the client that steers
         // the body, driven by the player input component above (see ScriptComponent).

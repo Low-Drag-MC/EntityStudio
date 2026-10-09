@@ -50,6 +50,8 @@ public final class StateTree {
     boolean cachedRequestGlobalTickOnlyOnEvents;
     private final List<StateTreeLinker.ExternalDataDesc> externalData = new ArrayList<>();
     private boolean ready;
+    /** What messages call it — Unreal's path name; the asset it was compiled from ({@link #setName}). */
+    private volatile String name = "StateTree";
     /** Editor id → compiled index, for the debugger and the editor (Unreal's {@code IDToStateMappings} and the like). */
     final Map<UUID, Integer> idToState = new HashMap<>();
     final Map<UUID, Integer> idToNode = new HashMap<>();
@@ -75,6 +77,20 @@ public final class StateTree {
         this.globalTasksMask = globalTasksMask;
         this.defaultParameters = defaultParameters;
         this.bindings = bindings;
+    }
+
+    /** Names it for messages: whoever compiled it, before sharing it. */
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public String name() {
+        return name;
+    }
+
+    @Override
+    public String toString() {
+        return name;
     }
 
     /**

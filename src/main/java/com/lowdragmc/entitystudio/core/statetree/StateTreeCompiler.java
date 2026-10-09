@@ -97,6 +97,13 @@ public final class StateTreeCompiler {
             log.error("", "Missing Schema. Please set valid schema in the State Tree Asset settings.");
             return null;
         }
+        if (data.schema instanceof StateTreeUnknownSchema unknown) {
+            log.error("", "The schema '" + unknown.typeId() + "' is not registered (missing schema).");
+            return null;
+        }
+        if (!checkNodesKnown(data)) {
+            return null;
+        }
         schema = data.schema;
         bindingsCompiler = new StateTreePropertyBindingCompiler(bindings, log);
 
@@ -145,6 +152,36 @@ public final class StateTreeCompiler {
             return null;
         }
         return tree;
+    }
+
+    /**
+     * Refuses a tree holding a node whose type this build does not have ({@link StateTreeUnknownNode}) — Unreal's asset with a
+     * missing node struct, which does not run ({@code StateTree.cpp:817}). Every such node is named, not just the first.
+     */
+    private boolean checkNodesKnown(StateTreeEditorData data) {
+        List<StateTreeEditorNode<?>> all = new ArrayList<>(data.evaluators);
+        all.addAll(data.globalTasks);
+        data.forEachState(state -> {
+            all.addAll(state.enterConditions);
+            all.addAll(state.tasks);
+            all.addAll(state.considerations);
+            if (state.singleTask != null) {
+                all.add(state.singleTask);
+            }
+            for (StateTreeEditorTransition transition : state.transitions) {
+                if (transition != null) {
+                    all.addAll(transition.conditions);
+                }
+            }
+        });
+        boolean ok = true;
+        for (StateTreeEditorNode<?> node : all) {
+            if (node != null && node.getNode() instanceof StateTreeUnknownNode unknown) {
+                log.error(node.getName(), "The node type '" + unknown.typeId() + "' is not registered (missing node).");
+                ok = false;
+            }
+        }
+        return ok;
     }
 
     // =====================================================================================================================
@@ -1055,6 +1092,18 @@ public final class StateTreeCompiler {
         return new int[]{input, out};
     }
 
+    /** The path on to the value inside, when it ends at a {@link StateTreeAnyEnum}; else the path. */
+    private static PropertyBindingPath toAnyEnumValue(StateTreePropertyAccess.Layout layout, PropertyBindingPath path) {
+        StateTreePropertyAccess.ResolvedPath resolved = StateTreePropertyAccess.resolve(layout, path, new StringBuilder());
+        if (resolved == null || resolved.isWhole() || resolved.leafType() == null
+                || resolved.leafType().type() != StateTreeAnyEnum.class) {
+            return path;
+        }
+        List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
+        segments.add(new PropertyBindingPath.Segment("value", -1));
+        return path.withSegments(segments);
+    }
+
     /** {@code StateTreeCompiler.cpp:2833-3188}. */
     private boolean getAndValidateBindings(StateTreeBindableStructDesc target, @Nullable Object targetValue,
                                            List<StateTreeEditorPropertyBinding> copyBindings,
@@ -1146,8 +1195,11 @@ public final class StateTreeCompiler {
                         + StateTreePropertyBindingCompiler.describe(target, binding.targetPath()) + " is not output property.");
                 output = false;
             }
-            StateTreeEditorPropertyBinding fixed = new StateTreeEditorPropertyBinding(sourcePathFromValue,
-                    targetPathFromValue, output);
+            // StateTreeCompiler.cpp:3042-3057: a binding to or from an any-enum copies into or out of its value — which is
+            // what lets one bind an enum of any type to it
+            StateTreeEditorPropertyBinding fixed = new StateTreeEditorPropertyBinding(
+                    toAnyEnumValue(source.layout(), sourcePathFromValue),
+                    toAnyEnumValue(target.layout(), targetPathFromValue), output);
             (output ? outputBindings : copyBindings).add(fixed);
         }
         if (!ok) {

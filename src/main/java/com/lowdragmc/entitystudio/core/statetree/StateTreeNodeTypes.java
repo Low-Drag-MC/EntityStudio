@@ -1,0 +1,123 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
+
+/**
+ * <b>Every kind of node a tree file can name</b> — what Unreal finds by a node struct's path: an id ({@code es:delay}), the
+ * class, and how to make one. Registered in code, in order (the editor offers them in that order), and at setup rather than as
+ * a class loads: a node registered by its own class loading is one a file may name before anything loaded it. A file naming
+ * an id nobody registered loads as a {@link StateTreeUnknownNode}, which keeps what the file said.
+ */
+public final class StateTreeNodeTypes {
+
+    /** Which of Unreal's four node bases a node is. */
+    public enum Kind {
+        TASK,
+        CONDITION,
+        EVALUATOR,
+        CONSIDERATION;
+
+        @Nullable
+        static Kind of(Class<?> nodeClass) {
+            if (StateTreeTaskBase.class.isAssignableFrom(nodeClass)) {
+                return TASK;
+            }
+            if (StateTreeConditionBase.class.isAssignableFrom(nodeClass)) {
+                return CONDITION;
+            }
+            if (StateTreeEvaluatorBase.class.isAssignableFrom(nodeClass)) {
+                return EVALUATOR;
+            }
+            if (StateTreeConsiderationBase.class.isAssignableFrom(nodeClass)) {
+                return CONSIDERATION;
+            }
+            return null;
+        }
+    }
+
+    /** One kind of node: its id, its class, how to make one. */
+    public record Type(String id, Class<? extends StateTreeNodeBase> nodeClass, Kind kind,
+                       Supplier<? extends StateTreeNodeBase> factory) {
+
+        /** A new node of this type, its settings the class's defaults. */
+        public StateTreeNodeBase create() {
+            return factory.get();
+        }
+
+        /** The name's lang key: {@code es.state_tree.node.<namespace>.<path>}. */
+        public String nameKey() {
+            return "es.state_tree.node." + id.replace(':', '.');
+        }
+    }
+
+    private static final Map<String, Type> BY_ID = new LinkedHashMap<>();
+    private static final Map<Class<?>, Type> BY_CLASS = new HashMap<>();
+
+    private StateTreeNodeTypes() {
+    }
+
+    /**
+     * Makes a node class nameable in a file. Registering the same class under the same id again is harmless.
+     *
+     * @throws IllegalArgumentException when the class is none of the four node kinds
+     * @throws IllegalStateException    when the id or the class is registered already as something else
+     */
+    public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
+                                                                          Supplier<T> factory) {
+        Kind kind = Kind.of(nodeClass);
+        if (kind == null) {
+            throw new IllegalArgumentException(nodeClass.getName() + " is not a task, condition, evaluator or consideration");
+        }
+        Type existing = BY_ID.get(id);
+        if (existing != null) {
+            if (existing.nodeClass() == nodeClass) {
+                return existing;
+            }
+            throw new IllegalStateException("the state tree node type '" + id + "' is registered already, as "
+                    + existing.nodeClass().getName());
+        }
+        Type byClass = BY_CLASS.get(nodeClass);
+        if (byClass != null) {
+            throw new IllegalStateException(nodeClass.getName() + " is registered already, as '" + byClass.id() + "'");
+        }
+        Type type = new Type(id, nodeClass, kind, factory);
+        BY_ID.put(id, type);
+        BY_CLASS.put(nodeClass, type);
+        return type;
+    }
+
+    /** The type registered under the id, or null. */
+    @Nullable
+    public static synchronized Type byId(String id) {
+        return BY_ID.get(id);
+    }
+
+    /** The type a node class is registered as, or null. */
+    @Nullable
+    public static synchronized Type byClass(Class<?> nodeClass) {
+        return BY_CLASS.get(nodeClass);
+    }
+
+    /** Every registered type, in registration order. */
+    public static synchronized List<Type> all() {
+        return List.copyOf(new ArrayList<>(BY_ID.values()));
+    }
+
+    /** The registered types of one kind, in registration order. */
+    public static synchronized List<Type> all(Kind kind) {
+        List<Type> types = new ArrayList<>();
+        for (Type type : BY_ID.values()) {
+            if (type.kind() == kind) {
+                types.add(type);
+            }
+        }
+        return types;
+    }
+}

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Array;
@@ -62,6 +63,8 @@ public final class StateTreeStructs {
 
     static {
         OBJECT_TYPES.add(Class.class);
+        // a tag container is edited in place: each run its own, as Unreal's FGameplayTagContainer is a struct
+        registerCopier(GameplayTagContainer.class, GameplayTagContainer::copy);
     }
 
     private StateTreeStructs() {

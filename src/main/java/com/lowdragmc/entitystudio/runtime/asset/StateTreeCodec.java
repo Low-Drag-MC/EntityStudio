@@ -1,0 +1,754 @@
+package com.lowdragmc.entitystudio.runtime.asset;
+
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorEventDesc;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownSchema;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
+import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
+import com.lowdragmc.lowdraglib2.syncdata.SyncValueHolder;
+import com.lowdragmc.lowdraglib2.utils.PersistedParser;
+import com.mojang.serialization.DynamicOps;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.Array;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * <b>An {@code es_state_tree} on disk</b> — a tree as edited (Unreal's {@code UStateTreeEditorData}, doc 52 §3.4), which the
+ * runtime compiles once per asset ({@code ESAssetKinds.COMPILED_STATE_TREE}). Defaults are left out:
+ *
+ * <pre>
+ *   schema:      {type: "es:component", [data: {…its saved fields}]}
+ *   parameters:  {id: uuid, [entries: [entry]]}           entry: {name, type: class, [container], [value]}
+ *   [evaluators: [node]]  [globalTasks: [node]]  [globalTasksCompletion: "ALL"]
+ *   [states: [state]]                                     (the top states — Unreal's SubTrees)
+ *   [bindings: [{source: path, target: path, [output: 1b]}]]          path: {[struct: uuid], [path: "a.b[1]"]}
+ *
+ *   node:        {id, type: "es:delay", [name], [node: {…}], [data: {…}], [indent], [operand],
+ *                 [enabled], [completion] (where they differ from the class's own), [evaluation]}
+ *   state:       {id, name, parametersId, [description], [tag], [type], [selection], [completion], [subtree: link],
+ *                 [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters], [prerequisites: 0b],
+ *                 [hasRequiredEvent: 1b],
+ *                 [requiredEvent: event], [weight], [enabled: 0b], [enterConditions], [tasks], [considerations],
+ *                 [singleTask: node], [transitions], [children]}
+ *   transition:  {id, [trigger], [event], [to: link], [priority], [delay: 1b], [duration], [variance], [conditions],
+ *                 [reactivate], [enabled: 0b]}
+ *   link:        {[type: "GOTO_STATE"], [id], [name]}
+ *   event:       {[tag], [payload: class], [consume: 0b]}
+ * </pre>
+ *
+ * <p>A node's and a schema's own fields are saved as every other object's are — the {@code @Configurable} and
+ * {@code @Persisted} ones ({@code PersistedParser}), what Unreal's {@code UPROPERTY} is; so are a node's instance data's.
+ * A node or schema type this build does not have loads as a {@link StateTreeUnknownNode} / {@link StateTreeUnknownSchema}
+ * and saves back as it was read. A parameter's value is saved by its class's serializer; one holding an object that lives
+ * on its own (an entity — {@link StateTreeStructs#isObjectReference}) saves no value, as nothing in a file can point at one
+ * (a class is saved). A field that does not read is left at its default and said once; the rest of the tree still loads.
+ *
+ * <p>⏳ A Linked Asset state's tree is not saved yet: the second cut (doc 52 §2.2 point 7) brings linked assets.
+ */
+public final class StateTreeCodec {
+
+    /** The resource type's name, which is also the folder and the file suffix. */
+    public static final String TYPE = "es_state_tree";
+
+    private StateTreeCodec() {
+    }
+
+    // =====================================================================================================================
+    // write
+    // =====================================================================================================================
+
+    public static CompoundTag write(StateTreeEditorData data) {
+        CompoundTag tag = new CompoundTag();
+        tag.put("schema", writeSchema(data.schema));
+        tag.put("parameters", writeBag(data.rootParametersId, data.rootParameters));
+        putNodes(tag, "evaluators", data.evaluators);
+        putNodes(tag, "globalTasks", data.globalTasks);
+        if (data.globalTasksCompletion != TasksCompletion.ANY) {
+            tag.putString("globalTasksCompletion", data.globalTasksCompletion.name());
+        }
+        ListTag states = new ListTag();
+        for (StateTreeEditorState state : data.subTrees) {
+            if (state != null) {
+                states.add(writeState(state));
+            }
+        }
+        if (!states.isEmpty()) {
+            tag.put("states", states);
+        }
+        ListTag bindings = new ListTag();
+        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+            CompoundTag b = new CompoundTag();
+            b.put("source", writePath(binding.sourcePath()));
+            b.put("target", writePath(binding.targetPath()));
+            if (binding.output()) {
+                b.putBoolean("output", true);
+            }
+            bindings.add(b);
+        }
+        if (!bindings.isEmpty()) {
+            tag.put("bindings", bindings);
+        }
+        return tag;
+    }
+
+    private static CompoundTag writeSchema(@Nullable StateTreeSchema schema) {
+        CompoundTag tag = new CompoundTag();
+        if (schema instanceof StateTreeUnknownSchema unknown) {
+            tag.putString("type", unknown.typeId());
+            if (unknown.saved() instanceof CompoundTag saved && !saved.isEmpty()) {
+                tag.put("data", saved.copy());
+            }
+            return tag;
+        }
+        if (schema == null) {
+            return tag;
+        }
+        StateTreeSchemas.Type type = StateTreeSchemas.byClass(schema.getClass());
+        if (type == null) {
+            throw new IllegalStateException("the schema " + schema.getClass().getName()
+                    + " is not registered (StateTreeSchemas.register) — it cannot be saved");
+        }
+        tag.putString("type", type.id());
+        CompoundTag saved = PersistedParser.serializeNBT(schema, ESRegistries.lookup());
+        if (!saved.isEmpty()) {
+            tag.put("data", saved);
+        }
+        return tag;
+    }
+
+    private static void putNodes(CompoundTag into, String key, List<StateTreeEditorNode<?>> nodes) {
+        ListTag list = new ListTag();
+        for (StateTreeEditorNode<?> node : nodes) {
+            if (node != null) {
+                list.add(writeNode(node));
+            }
+        }
+        if (!list.isEmpty()) {
+            into.put(key, list);
+        }
+    }
+
+    private static CompoundTag writeNode(StateTreeEditorNode<?> editorNode) {
+        StateTreeNodeBase node = editorNode.getNode();
+        if (node instanceof StateTreeUnknownNode unknown) {
+            // what the file said, unchanged but for the id the editor may have given it
+            CompoundTag tag = unknown.saved() instanceof CompoundTag saved ? saved.copy() : new CompoundTag();
+            tag.putUUID("id", editorNode.id);
+            tag.putString("type", unknown.typeId());
+            return tag;
+        }
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getClass());
+        if (type == null) {
+            throw new IllegalStateException("the node class " + node.getClass().getName()
+                    + " is not registered (StateTreeNodeTypes.register) — it cannot be saved");
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.putUUID("id", editorNode.id);
+        tag.putString("type", type.id());
+        if (!node.name.isEmpty()) {
+            tag.putString("name", node.name);
+        }
+        CompoundTag own = PersistedParser.serializeNBT(node, ESRegistries.lookup());
+        if (!own.isEmpty()) {
+            tag.put("node", own);
+        }
+        Object instance = editorNode.instanceData();
+        if (instance != null) {
+            CompoundTag data = PersistedParser.serializeNBT(instance, ESRegistries.lookup());
+            if (!data.isEmpty()) {
+                tag.put("data", data);
+            }
+        }
+        if (editorNode.expressionIndent != 0) {
+            tag.putInt("indent", editorNode.expressionIndent);
+        }
+        if (editorNode.expressionOperand != ExpressionOperand.AND) {
+            tag.putString("operand", editorNode.expressionOperand.name());
+        }
+        // the flags as they differ from the class's own (Debug Text is not considered for completion by default)
+        StateTreeNodeBase defaults = type.create();
+        if (node instanceof StateTreeTaskBase task && defaults instanceof StateTreeTaskBase base) {
+            if (task.taskEnabled != base.taskEnabled) {
+                tag.putBoolean("enabled", task.taskEnabled);
+            }
+            if (task.consideredForCompletion != base.consideredForCompletion) {
+                tag.putBoolean("completion", task.consideredForCompletion);
+            }
+        }
+        if (node instanceof StateTreeConditionBase condition
+                && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
+            tag.putString("evaluation", condition.evaluationMode.name());
+        }
+        return tag;
+    }
+
+    private static CompoundTag writeState(StateTreeEditorState state) {
+        CompoundTag tag = new CompoundTag();
+        tag.putUUID("id", state.id);
+        tag.putString("name", state.name);
+        tag.putUUID("parametersId", state.parametersId);
+        if (!state.description.isEmpty()) {
+            tag.putString("description", state.description);
+        }
+        if (state.tag.isValid()) {
+            tag.putString("tag", state.tag.name());
+        }
+        if (state.type != StateType.STATE) {
+            tag.putString("type", state.type.name());
+        }
+        if (state.selectionBehavior != SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER) {
+            tag.putString("selection", state.selectionBehavior.name());
+        }
+        if (state.tasksCompletion != TasksCompletion.ANY) {
+            tag.putString("completion", state.tasksCompletion.name());
+        }
+        if (state.linkedSubtree.linkType != TransitionType.NONE) {
+            tag.put("subtree", writeLink(state.linkedSubtree));
+        }
+        // both kept, as Unreal's: the rate stays set while its switch is off
+        if (state.hasCustomTickRate) {
+            tag.putBoolean("hasTickRate", true);
+        }
+        if (state.customTickRate != 0f) {
+            tag.putFloat("tickRate", state.customTickRate);
+        }
+        if (state.copyParameterBindingsOnTick) {
+            tag.putBoolean("copyParametersOnTick", true);
+        }
+        if (state.parameters.size() > 0) {
+            tag.put("parameters", writeBagEntries(state.parameters));
+        }
+        if (!state.checkPrerequisitesWhenActivatingChildDirectly) {
+            tag.putBoolean("prerequisites", false);
+        }
+        if (state.hasRequiredEventToEnter) {
+            tag.putBoolean("hasRequiredEvent", true);
+        }
+        CompoundTag event = writeEvent(state.requiredEventToEnter);
+        if (!event.isEmpty()) {
+            tag.put("requiredEvent", event);
+        }
+        if (state.weight != 1.0f) {
+            tag.putFloat("weight", state.weight);
+        }
+        if (!state.enabled) {
+            tag.putBoolean("enabled", false);
+        }
+        putNodes(tag, "enterConditions", state.enterConditions);
+        putNodes(tag, "tasks", state.tasks);
+        putNodes(tag, "considerations", state.considerations);
+        if (state.singleTask != null) {
+            tag.put("singleTask", writeNode(state.singleTask));
+        }
+        ListTag transitions = new ListTag();
+        for (StateTreeEditorTransition transition : state.transitions) {
+            if (transition != null) {
+                transitions.add(writeTransition(transition));
+            }
+        }
+        if (!transitions.isEmpty()) {
+            tag.put("transitions", transitions);
+        }
+        ListTag children = new ListTag();
+        for (StateTreeEditorState child : state.children) {
+            if (child != null) {
+                children.add(writeState(child));
+            }
+        }
+        if (!children.isEmpty()) {
+            tag.put("children", children);
+        }
+        return tag;
+    }
+
+    private static CompoundTag writeTransition(StateTreeEditorTransition transition) {
+        CompoundTag tag = new CompoundTag();
+        tag.putUUID("id", transition.id);
+        if (transition.trigger != TransitionTrigger.ON_STATE_COMPLETED) {
+            tag.putInt("trigger", transition.trigger);
+        }
+        CompoundTag event = writeEvent(transition.requiredEvent);
+        if (!event.isEmpty()) {
+            tag.put("event", event);
+        }
+        CompoundTag to = writeLink(transition.state);
+        if (!to.isEmpty()) {
+            tag.put("to", to);
+        }
+        if (transition.priority != TransitionPriority.NORMAL) {
+            tag.putString("priority", transition.priority.name());
+        }
+        if (transition.delayTransition) {
+            tag.putBoolean("delay", true);
+        }
+        if (transition.delayDuration != 0f) {
+            tag.putFloat("duration", transition.delayDuration);
+        }
+        if (transition.delayRandomVariance != 0f) {
+            tag.putFloat("variance", transition.delayRandomVariance);
+        }
+        putNodes(tag, "conditions", transition.conditions);
+        if (transition.reactivateTargetState != ReactivateRule.DEFAULT) {
+            tag.putString("reactivate", transition.reactivateTargetState.name());
+        }
+        if (!transition.transitionEnabled) {
+            tag.putBoolean("enabled", false);
+        }
+        return tag;
+    }
+
+    private static CompoundTag writeLink(StateTreeStateLink link) {
+        CompoundTag tag = new CompoundTag();
+        if (link.linkType != TransitionType.NONE) {
+            tag.putString("type", link.linkType.name());
+        }
+        if (link.id != null) {
+            tag.putUUID("id", link.id);
+        }
+        if (!link.name.isEmpty()) {
+            tag.putString("name", link.name);
+        }
+        return tag;
+    }
+
+    private static CompoundTag writeEvent(StateTreeEditorEventDesc event) {
+        CompoundTag tag = new CompoundTag();
+        if (event.tag.isValid()) {
+            tag.putString("tag", event.tag.name());
+        }
+        if (event.payloadStruct != null) {
+            tag.putString("payload", event.payloadStruct.getName());
+        }
+        if (!event.consumeEventOnSelect) {
+            tag.putBoolean("consume", false);
+        }
+        return tag;
+    }
+
+    private static CompoundTag writePath(PropertyBindingPath path) {
+        CompoundTag tag = new CompoundTag();
+        if (path.structId() != null) {
+            tag.putUUID("struct", path.structId());
+        }
+        if (!path.isEmpty()) {
+            tag.putString("path", path.toString());
+        }
+        return tag;
+    }
+
+    private static CompoundTag writeBag(UUID id, StateTreePropertyBag bag) {
+        CompoundTag tag = bag.size() > 0 ? writeBagEntries(bag) : new CompoundTag();
+        tag.putUUID("id", id);
+        return tag;
+    }
+
+    /** A bag of parameters as a file holds them ({@code entries}) — what a component's overrides save as. */
+    public static CompoundTag writeParameters(StateTreePropertyBag bag) {
+        return writeBagEntries(bag);
+    }
+
+    /** {@link #writeParameters} back, into {@code into}. */
+    public static void readParameters(CompoundTag tag, StateTreePropertyBag into) {
+        readBagEntries(tag, into);
+    }
+
+    private static CompoundTag writeBagEntries(StateTreePropertyBag bag) {
+        ListTag entries = new ListTag();
+        for (StateTreePropertyBag.Entry entry : bag.entries()) {
+            CompoundTag e = new CompoundTag();
+            e.putString("name", entry.name());
+            StateTreePropertyType type = entry.type();
+            Class<?> valueClass = type.isContainer() ? type.elementType() : type.type();
+            e.putString("type", valueClass == null ? Object.class.getName() : valueClass.getName());
+            if (type.container() != StateTreePropertyType.Container.NONE) {
+                e.putString("container", type.container().name());
+            }
+            Tag value = writeValue(type, entry.value());
+            if (value != null) {
+                e.put("value", value);
+            }
+            entries.add(e);
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.put("entries", entries);
+        return tag;
+    }
+
+    @Nullable
+    private static Tag writeValue(StateTreePropertyType type, @Nullable Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (!type.isContainer()) {
+            return encode(type.type(), value);
+        }
+        ListTag list = new ListTag();
+        Class<?> element = type.elementType() == null ? Object.class : type.elementType();
+        if (value instanceof List<?> elements) {
+            for (Object item : elements) {
+                list.add(elementTag(element, item));
+            }
+        } else if (value.getClass().isArray()) {
+            for (int i = 0; i < Array.getLength(value); i++) {
+                list.add(elementTag(element, Array.get(value, i)));
+            }
+        }
+        return list;
+    }
+
+    /** One list element: its value in a compound, or an empty one for nothing (a list keeps its length). */
+    private static CompoundTag elementTag(Class<?> element, @Nullable Object item) {
+        CompoundTag tag = new CompoundTag();
+        Tag value = item == null ? null : encode(element, item);
+        if (value != null) {
+            tag.put("v", value);
+        }
+        return tag;
+    }
+
+    /**
+     * A value by its class's serializer, or null for one nothing serializes: an object living on its own (an entity), which
+     * nothing in a file can point at — or anything else, said once. A class has a serializer, and is saved.
+     */
+    @Nullable
+    private static Tag encode(Class<?> type, Object value) {
+        Class<?> boxed = StateTreeStructs.box(type);
+        if (AccessorRegistries.findByTypeOrNull(boxed) == null) {
+            if (!StateTreeStructs.isObjectReference(boxed)) {
+                WarnOnce.warn("state-tree-unsaveable-" + boxed.getName(),
+                        "a state tree parameter of class {} cannot be saved: nothing serializes it", boxed.getName());
+            }
+            return null;
+        }
+        Object saved = new SyncValueHolder<>("value", boxed, value).ref.readPersisted(ops());
+        return saved instanceof Tag tag ? tag : null;
+    }
+
+    private static DynamicOps<Tag> ops() {
+        return ESRegistries.lookup().createSerializationContext(NbtOps.INSTANCE);
+    }
+
+    // =====================================================================================================================
+    // read
+    // =====================================================================================================================
+
+    public static StateTreeEditorData read(CompoundTag tag) {
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.schema = readSchema(tag.getCompound("schema"));
+        CompoundTag parameters = tag.getCompound("parameters");
+        if (parameters.hasUUID("id")) {
+            data.rootParametersId = parameters.getUUID("id");
+        }
+        readBagEntries(parameters, data.rootParameters);
+        readNodes(tag, "evaluators", data.evaluators);
+        readNodes(tag, "globalTasks", data.globalTasks);
+        data.globalTasksCompletion = readEnum(tag, "globalTasksCompletion", TasksCompletion.class, TasksCompletion.ANY);
+        for (Tag state : tag.getList("states", Tag.TAG_COMPOUND)) {
+            data.subTrees.add(readState((CompoundTag) state));
+        }
+        for (Tag b : tag.getList("bindings", Tag.TAG_COMPOUND)) {
+            CompoundTag binding = (CompoundTag) b;
+            PropertyBindingPath source = readPath(binding.getCompound("source"));
+            PropertyBindingPath target = readPath(binding.getCompound("target"));
+            if (source != null && target != null) {
+                data.bindings.add(new StateTreeEditorPropertyBinding(source, target, binding.getBoolean("output")));
+            }
+        }
+        data.reparentStates();
+        return data;
+    }
+
+    @Nullable
+    private static StateTreeSchema readSchema(CompoundTag tag) {
+        if (!tag.contains("type", Tag.TAG_STRING)) {
+            return null;
+        }
+        String id = tag.getString("type");
+        StateTreeSchemas.Type type = StateTreeSchemas.byId(id);
+        if (type == null) {
+            return new StateTreeUnknownSchema(id, tag.getCompound("data").copy());
+        }
+        StateTreeSchema schema = type.create();
+        readFields(tag.getCompound("data"), schema, "schema " + id);
+        return schema;
+    }
+
+    private static void readNodes(CompoundTag from, String key, List<StateTreeEditorNode<?>> into) {
+        for (Tag node : from.getList(key, Tag.TAG_COMPOUND)) {
+            into.add(readNode((CompoundTag) node));
+        }
+    }
+
+    private static StateTreeEditorNode<?> readNode(CompoundTag tag) {
+        UUID id = tag.hasUUID("id") ? tag.getUUID("id") : UUID.randomUUID();
+        String typeId = tag.getString("type");
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byId(typeId);
+        if (type == null) {
+            StateTreeUnknownNode unknown = new StateTreeUnknownNode(typeId, tag.copy());
+            unknown.name = tag.getString("name");
+            return new StateTreeEditorNode<>(id, unknown);
+        }
+        StateTreeNodeBase node = type.create();
+        node.name = tag.getString("name");
+        readFields(tag.getCompound("node"), node, "node " + typeId);
+        if (node instanceof StateTreeTaskBase task) {
+            if (tag.contains("enabled", Tag.TAG_BYTE)) {
+                task.taskEnabled = tag.getBoolean("enabled");
+            }
+            if (tag.contains("completion", Tag.TAG_BYTE)) {
+                task.consideredForCompletion = tag.getBoolean("completion");
+            }
+        }
+        if (node instanceof StateTreeConditionBase condition) {
+            condition.evaluationMode = readEnum(tag, "evaluation", ConditionEvaluationMode.class,
+                    ConditionEvaluationMode.EVALUATED);
+        }
+        StateTreeEditorNode<?> editorNode = new StateTreeEditorNode<>(id, node);
+        Object instance = editorNode.instanceData();
+        if (instance != null) {
+            readFields(tag.getCompound("data"), instance, "node data " + typeId);
+        }
+        editorNode.expressionIndent = tag.getInt("indent");
+        editorNode.expressionOperand = readEnum(tag, "operand", ExpressionOperand.class, ExpressionOperand.AND);
+        return editorNode;
+    }
+
+    private static StateTreeEditorState readState(CompoundTag tag) {
+        StateTreeEditorState state = new StateTreeEditorState(tag.getString("name"));
+        if (tag.hasUUID("id")) {
+            state.id = tag.getUUID("id");
+        }
+        if (tag.hasUUID("parametersId")) {
+            state.parametersId = tag.getUUID("parametersId");
+        }
+        state.description = tag.getString("description");
+        state.tag = readTag(tag, "tag");
+        state.type = readEnum(tag, "type", StateType.class, StateType.STATE);
+        state.selectionBehavior = readEnum(tag, "selection", SelectionBehavior.class,
+                SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER);
+        state.tasksCompletion = readEnum(tag, "completion", TasksCompletion.class, TasksCompletion.ANY);
+        state.linkedSubtree = readLink(tag.getCompound("subtree"));
+        state.hasCustomTickRate = tag.getBoolean("hasTickRate");
+        state.customTickRate = tag.getFloat("tickRate");
+        state.copyParameterBindingsOnTick = tag.getBoolean("copyParametersOnTick");
+        readBagEntries(tag.getCompound("parameters"), state.parameters);
+        state.checkPrerequisitesWhenActivatingChildDirectly = !tag.contains("prerequisites", Tag.TAG_BYTE)
+                || tag.getBoolean("prerequisites");
+        state.hasRequiredEventToEnter = tag.getBoolean("hasRequiredEvent");
+        readEvent(tag.getCompound("requiredEvent"), state.requiredEventToEnter);
+        state.weight = tag.contains("weight", Tag.TAG_FLOAT) ? tag.getFloat("weight") : 1.0f;
+        state.enabled = !tag.contains("enabled", Tag.TAG_BYTE) || tag.getBoolean("enabled");
+        readNodes(tag, "enterConditions", state.enterConditions);
+        readNodes(tag, "tasks", state.tasks);
+        readNodes(tag, "considerations", state.considerations);
+        if (tag.contains("singleTask", Tag.TAG_COMPOUND)) {
+            state.singleTask = readNode(tag.getCompound("singleTask"));
+        }
+        for (Tag transition : tag.getList("transitions", Tag.TAG_COMPOUND)) {
+            state.transitions.add(readTransition((CompoundTag) transition));
+        }
+        for (Tag child : tag.getList("children", Tag.TAG_COMPOUND)) {
+            state.children.add(readState((CompoundTag) child));
+        }
+        return state;
+    }
+
+    private static StateTreeEditorTransition readTransition(CompoundTag tag) {
+        StateTreeEditorTransition transition = new StateTreeEditorTransition();
+        if (tag.hasUUID("id")) {
+            transition.id = tag.getUUID("id");
+        }
+        transition.trigger = tag.contains("trigger", Tag.TAG_INT) ? tag.getInt("trigger")
+                : TransitionTrigger.ON_STATE_COMPLETED;
+        readEvent(tag.getCompound("event"), transition.requiredEvent);
+        transition.state = readLink(tag.getCompound("to"));
+        transition.priority = readEnum(tag, "priority", TransitionPriority.class, TransitionPriority.NORMAL);
+        transition.delayTransition = tag.getBoolean("delay");
+        transition.delayDuration = tag.getFloat("duration");
+        transition.delayRandomVariance = tag.getFloat("variance");
+        readNodes(tag, "conditions", transition.conditions);
+        transition.reactivateTargetState = readEnum(tag, "reactivate", ReactivateRule.class, ReactivateRule.DEFAULT);
+        transition.transitionEnabled = !tag.contains("enabled", Tag.TAG_BYTE) || tag.getBoolean("enabled");
+        return transition;
+    }
+
+    private static StateTreeStateLink readLink(CompoundTag tag) {
+        StateTreeStateLink link = new StateTreeStateLink(readEnum(tag, "type", TransitionType.class, TransitionType.NONE));
+        if (tag.hasUUID("id")) {
+            link.id = tag.getUUID("id");
+        }
+        link.name = tag.getString("name");
+        return link;
+    }
+
+    private static void readEvent(CompoundTag tag, StateTreeEditorEventDesc into) {
+        into.tag = readTag(tag, "tag");
+        into.payloadStruct = tag.contains("payload", Tag.TAG_STRING) ? classNamed(tag.getString("payload")) : null;
+        into.consumeEventOnSelect = !tag.contains("consume", Tag.TAG_BYTE) || tag.getBoolean("consume");
+    }
+
+    @Nullable
+    private static PropertyBindingPath readPath(CompoundTag tag) {
+        UUID struct = tag.hasUUID("struct") ? tag.getUUID("struct") : null;
+        return PropertyBindingPath.parse(struct, tag.getString("path"));
+    }
+
+    private static void readBagEntries(CompoundTag tag, StateTreePropertyBag into) {
+        for (Tag e : tag.getList("entries", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) e;
+            String name = entry.getString("name");
+            Class<?> valueClass = classNamed(entry.getString("type"));
+            if (valueClass == null) {
+                WarnOnce.warn("state-tree-unknown-class-" + entry.getString("type"),
+                        "the state tree parameter '{}' is of a class this build does not have: {}", name,
+                        entry.getString("type"));
+                valueClass = Object.class;
+            }
+            StateTreePropertyType.Container container = readEnum(entry, "container", StateTreePropertyType.Container.class,
+                    StateTreePropertyType.Container.NONE);
+            StateTreePropertyType type = switch (container) {
+                case NONE -> StateTreePropertyType.of(valueClass);
+                case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
+                case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
+            };
+            into.add(name, type);
+            if (entry.contains("value")) {
+                Object value = readValue(type, entry.get("value"));
+                if (value != null) {
+                    into.set(name, value);
+                }
+            }
+        }
+    }
+
+    @Nullable
+    private static Object readValue(StateTreePropertyType type, Tag tag) {
+        if (!type.isContainer()) {
+            return decode(type.type(), tag);
+        }
+        if (!(tag instanceof ListTag list)) {
+            return null;
+        }
+        Class<?> element = type.elementType() == null ? Object.class : type.elementType();
+        List<Object> values = new ArrayList<>(list.size());
+        for (Tag item : list) {
+            Tag value = item instanceof CompoundTag holder ? holder.get("v") : null;
+            values.add(value == null ? StateTreeStructs.defaultValue(element) : decode(element, value));
+        }
+        if (type.container() == StateTreePropertyType.Container.ARRAY) {
+            Object array = Array.newInstance(element, values.size());
+            for (int i = 0; i < values.size(); i++) {
+                Object value = values.get(i);
+                if (value != null || !element.isPrimitive()) {
+                    Array.set(array, i, value);
+                }
+            }
+            return array;
+        }
+        return values;
+    }
+
+    /** {@link #encode} back; nothing for a value that does not read (a class this build does not have, say). */
+    @Nullable
+    private static Object decode(Class<?> type, Tag tag) {
+        Class<?> boxed = StateTreeStructs.box(type);
+        if (AccessorRegistries.findByTypeOrNull(boxed) == null) {
+            return null;
+        }
+        SyncValueHolder<Object> holder = new SyncValueHolder<>("value", boxed, null);
+        try {
+            holder.ref.writePersisted(ops(), tag);
+        } catch (RuntimeException e) {
+            WarnOnce.warn("state-tree-unreadable-" + boxed.getName(), e,
+                    "a state tree parameter of class {} could not be read; it is left at its default", boxed.getName());
+            return null;
+        }
+        return holder.getValue();
+    }
+
+    /**
+     * An object's saved fields read into it; one that does not read leaves the rest at their defaults, said once per kind —
+     * one field (a class from a mod no longer here) does not cost the whole tree.
+     */
+    private static void readFields(CompoundTag tag, Object into, String what) {
+        try {
+            PersistedParser.deserializeNBT(tag, into, ESRegistries.lookup());
+        } catch (RuntimeException e) {
+            WarnOnce.warn("state-tree-unreadable-" + what, e,
+                    "a state tree's {} could not be read in full; what could not is left at its default", what);
+        }
+    }
+
+    private static GameplayTag readTag(CompoundTag tag, String key) {
+        if (!tag.contains(key, Tag.TAG_STRING)) {
+            return GameplayTag.NONE;
+        }
+        GameplayTag value = GameplayTag.tryOf(tag.getString(key));
+        return value == null ? GameplayTag.NONE : value;
+    }
+
+    private static <E extends Enum<E>> E readEnum(CompoundTag tag, String key, Class<E> type, E fallback) {
+        if (!tag.contains(key, Tag.TAG_STRING)) {
+            return fallback;
+        }
+        try {
+            return Enum.valueOf(type, tag.getString(key));
+        } catch (IllegalArgumentException unknown) {
+            return fallback;
+        }
+    }
+
+    /** Primitive names as {@link Class#getName} writes them. */
+    private static final Map<String, Class<?>> PRIMITIVES = Map.of(
+            "boolean", boolean.class, "byte", byte.class, "short", short.class, "char", char.class,
+            "int", int.class, "long", long.class, "float", float.class, "double", double.class);
+
+    /** The class a file names, or null — loaded, not initialised. */
+    @Nullable
+    static Class<?> classNamed(String name) {
+        Class<?> primitive = PRIMITIVES.get(name);
+        if (primitive != null) {
+            return primitive;
+        }
+        try {
+            return Class.forName(name, false, StateTreeCodec.class.getClassLoader());
+        } catch (ClassNotFoundException | LinkageError e) {
+            return null;
+        }
+    }
+}

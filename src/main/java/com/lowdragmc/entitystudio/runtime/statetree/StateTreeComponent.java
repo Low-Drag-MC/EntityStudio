@@ -1,0 +1,785 @@
+package com.lowdragmc.entitystudio.runtime.statetree;
+
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.statetree.StateTree;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionExtension;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeLog;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeScheduledTick;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * <b>Runs a state tree on its body</b> (doc 52) — Unreal's {@code UStateTreeComponent} ({@code StateTreeComponent.h/.cpp}),
+ * function by function: Start / Restart / Stop / Pause / Resume Logic, events, the run status and its change event, and a
+ * tick that sleeps when the tree has nothing to do ({@code ScheduleTickFrame}) and is woken by whatever gives it something —
+ * an event, a request, a finished task ({@link StateTreeExecutionExtension}).
+ *
+ * <p>One component for every tree, AI or not (doc 52 §2.2): the context is the body it is on ({@link StateTreeComponentSchema});
+ * anything else a node needs it asks for as external data — a component of the body, the body itself, its level — found
+ * when the tree starts ({@code CollectExternalData}).
+ *
+ * <h2>Where it runs</h2>
+ *
+ * <p>⚠️ <b>On the server only</b>, as Unreal's AI trees are (their controller exists nowhere else). Unreal's plain component
+ * runs on every machine that has the actor; doc 52 §3.4 records the difference. A client copy never ticks.
+ *
+ * <h2>When it starts</h2>
+ *
+ * <p>Unreal starts it at Begin Play ({@code bStartLogicAutomatically}) and ticks it from the next frame. A tree mounted on a
+ * body has no Begin Play here ({@link ESComponent#onBeginPlay}), so it begins on its first tick instead, and is ticked from
+ * the one after — the same order. A tree put in the level or spawned begins at once.
+ *
+ * <h2>A save over its asset</h2>
+ *
+ * <p>The tree running is stopped and the new one started, as a script saved over is ({@code ScriptComponent}): the instance
+ * data belongs to the tree it was made for. Noticed when the component next ticks — a tree asleep notices when it wakes —
+ * or when it is started again. An asset that does not resolve (gone, or caught mid-write) leaves the running tree as it is.
+ */
+@ScriptClass(category = "es_ai/es_state_tree")
+public class StateTreeComponent extends ESComponent {
+
+    public static final String TYPE = "state_tree";
+
+    /** What a change of run status hands over — Unreal's {@code FStateTreeRunStatusChanged}. */
+    public record RunStatusChanged(StateTreeRunStatus runStatus) {
+    }
+
+    /** <b>State Tree Run Status Changed</b> — Unreal's {@code OnStateTreeRunStatusChanged}: started, finished, stopped. */
+    public static final ESEvent<StateTreeComponent, RunStatusChanged> ON_STATE_TREE_RUN_STATUS_CHANGED = ESEvent
+            .builder("entitystudio:state_tree/run_status_changed", "es.event.state_tree.run_status_changed",
+                    StateTreeComponent.class, RunStatusChanged.class)
+            .docs("es.event.state_tree.run_status_changed")
+            .category("es.event.category.ai")
+            .providedBy("es.event.provider.state_tree")
+            .side(ESEvent.Side.SERVER)
+            .delegate(component -> component.runStatusChanged)
+            .locator(ESEventLocators.inTree(StateTreeComponent.class))
+            .param("runStatus", StateTreeRunStatus.class, "es.event.param.run_status", RunStatusChanged::runStatus)
+            .build();
+
+    /** The tree it runs — Unreal's {@code StateTreeRef}. */
+    @Configurable(name = "es.state_tree.component.state_tree", tips = "es.state_tree.component.state_tree.tips")
+    @ESAssetRef(ESAssetKinds.STATE_TREE_ID)
+    private AssetRef stateTree = AssetRef.EMPTY;
+
+    /** Unreal's {@code bStartLogicAutomatically}: started when it begins, else when someone calls Start Logic. */
+    @Configurable(name = "es.state_tree.component.start_logic_automatically",
+            tips = "es.state_tree.component.start_logic_automatically.tips")
+    private boolean startLogicAutomatically = true;
+
+    /**
+     * The tree's parameters this component sets instead of the asset — Unreal's {@code FStateTreeReference} parameters with
+     * their override flags: only what is here is overridden, the rest follow the asset. Saved beside the fields.
+     */
+    private final transient StateTreePropertyBag parameterOverrides = new StateTreePropertyBag();
+
+    /** Unreal's {@code InstanceData} — belongs to {@link #runningTree}. */
+    private transient StateTreeInstanceData instanceData = new StateTreeInstanceData();
+    private final transient MulticastDelegate<RunStatusChanged> runStatusChanged = new MulticastDelegate<>();
+    private final transient StateTreeExecutionExtension extension = reason -> conditionalEnableTick();
+    /** The compiled tree {@link #instanceData} was made for, or null before the first start. */
+    @Nullable
+    private transient StateTree runningTree;
+    /** Unreal's {@code bIsRunning}: started and not stopped since — a finished tree still is. */
+    private transient boolean running;
+    /** Unreal's {@code bIsPaused}. */
+    private transient boolean paused;
+    /** Its Begin Play has run: from {@link #onBeginPlay}, or its first tick. */
+    private transient boolean begun;
+    /** Unreal's {@code CurrentlyRunningExecContext}: the context a tick or a start is inside, against re-entering. */
+    @Nullable
+    private transient StateTreeExecutionContext currentContext;
+    /**
+     * Unreal's {@code FTickFunction::LastIntervalTickSeconds} ({@code TickTaskManager.cpp:2825-2846}), in game ticks: when
+     * the tree ticks at an interval (anything but every frame) it is handed the time since it last ran — or since it
+     * started — so a tree woken early or slowed by a custom rate counts what passed; -1 while it ticks every frame, and
+     * after its tick was off (a tree woken from sleep counts one tick, as Unreal's).
+     */
+    private transient long lastIntervalTick = -1L;
+    /** Whether the tick is at an interval — Unreal's {@code bWasInterval}. */
+    private transient boolean intervalTick;
+    /**
+     * What the running tree's nodes were last handed ({@link #collectExternalData}). A component switched off is not found
+     * again — the body's lookup takes running ones only — where Unreal's {@code FindComponentByClass} still finds it; and a
+     * body going away switches its components off before this one stops its tree, whose nodes then have to be told
+     * (Unreal's {@code EndPlay} stops the tree before anything is gone). So a component not found is the one handed
+     * before, while it is not destroyed.
+     */
+    @Nullable
+    private transient Object[] lastExternalData;
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    // =====================================================================================================================
+    // lifecycle
+    // =====================================================================================================================
+
+    @Override
+    public void onEnable() {
+        // a copy that does not run never ticks; the one that does keeps its tick on until it has begun
+        setTickEnabled(runsHere());
+    }
+
+    /** A tree put in the level or spawned begins at once — Unreal's Begin Play. */
+    @Override
+    public void onBeginPlay() {
+        if (runsHere() && !begun) {
+            begin();
+        }
+    }
+
+    /** Unreal's {@code EndPlay}: stopped; switched back on, it begins again. */
+    @Override
+    public void onDisable() {
+        stopLogic("Disabled");
+        begun = false;
+    }
+
+    @Override
+    public void onDestroy() {
+        stopLogic("Destroyed");
+    }
+
+    /** Unreal's {@code InitializeComponent} + {@code BeginPlay}. */
+    private void begin() {
+        begun = true;
+        if (startLogicAutomatically) {
+            String invalid = validReferenceError();
+            if (invalid != null) {
+                log().error("ValidateStateTreeReference: " + invalid + ". Cannot initialize.");
+            }
+            startLogic();
+        } else {
+            disableTick();
+        }
+    }
+
+    /**
+     * Unreal's {@code TickComponent} — after the first, which is its Begin Play (see the class comment): the tree ticked
+     * with the time since it last was, and the next tick scheduled by what the tree wants.
+     */
+    @Override
+    public void updateTick(float deltaSeconds) {
+        if (!runsHere()) {
+            setTickEnabled(false);
+            return;
+        }
+        if (!begun) {
+            begin();
+            return;
+        }
+        if (followAsset()) {
+            // the new tree started: its first tick comes when it asks for one, as Unreal's StartTree only schedules
+            return;
+        }
+        float delta = deltaTime(deltaSeconds);
+        if (!running || paused) {
+            log().warning("TickComponent: Ticking a paused or a not running State Tree component.");
+            disableTick();
+            return;
+        }
+        StateTree tree = runningTree;
+        if (tree == null) {
+            log().warning("TickComponent: Trying to tick State Tree component with invalid asset.");
+            running = false;
+            disableTick();
+            return;
+        }
+        if (currentContext != null) {
+            log().error("Reentrant call to TickComponent is not allowed.");
+            return;
+        }
+        StateTreeExecutionContext context = newContext(tree);
+        currentContext = context;
+        try {
+            if (setContextRequirements(context, false)) {
+                StateTreeRunStatus previous = context.getStateTreeRunStatus();
+                StateTreeRunStatus current = context.tick(delta);
+                scheduleTickFrame(context.getNextScheduledTick());
+                if (current != previous) {
+                    broadcast(current);
+                }
+            } else {
+                log().warning("Context Requirements in TickComponent failed. Component tick is disabled.");
+                disableTick();
+            }
+        } finally {
+            currentContext = null;
+        }
+    }
+
+    /**
+     * The asset saved over under a running tree: the old one stopped — its states left — and the new one started. An asset
+     * that does not resolve now — gone, or caught mid-write — leaves the running tree running: Unreal's keeps the tree it
+     * holds. True when it started the new one.
+     */
+    private boolean followAsset() {
+        if (!running || currentContext != null) {
+            return false;
+        }
+        StateTree current = resolveTree();
+        if (current == null || current == runningTree) {
+            return false;
+        }
+        startTree();
+        return true;
+    }
+
+    /** {@code FTickFunction::CalculateDeltaTime}: the frame's time, or at an interval the time since the last interval tick. */
+    private float deltaTime(float frameSeconds) {
+        Level level = level();
+        if (!intervalTick || level == null) {
+            lastIntervalTick = -1L;
+            return frameSeconds;
+        }
+        long now = level.getGameTime();
+        float delta = lastIntervalTick >= 0L ? (now - lastIntervalTick) / 20.0f : frameSeconds;
+        lastIntervalTick = now;
+        return delta;
+    }
+
+    // =====================================================================================================================
+    // Start / Restart / Stop / Pause / Resume — UBrainComponent's, as UStateTreeComponent does them
+    // =====================================================================================================================
+
+    /** Unreal's {@code StartLogic}: starts the tree — anew, if it runs already. */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void startLogic() {
+        startTree();
+    }
+
+    /** Unreal's {@code RestartLogic}: the same as Start Logic. */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void restartLogic() {
+        startTree();
+    }
+
+    /**
+     * Unreal's {@code StopLogic}: stops the tree; it stays stopped until started again.
+     *
+     * @param reason why, for the log
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void stopLogic(String reason) {
+        if (!running) {
+            return;
+        }
+        disableTick();
+        StateTree tree = runningTree;
+        if (tree == null) {
+            running = false;
+            log().warning("StopLogic: Trying to stop State Tree component with invalid asset.");
+            return;
+        }
+        if (currentContext != null) {
+            // inside its own tick or start: the stop waits for the end of it, in the same context (Unreal's :245-249)
+            stopTree(currentContext);
+            return;
+        }
+        StateTreeExecutionContext context = newContext(tree);
+        if (setContextRequirements(context, false)) {
+            stopTree(context);
+        } else {
+            log().warning("Context Requirements in StopLogic failed. Component tick is disabled.");
+        }
+    }
+
+    private void stopTree(StateTreeExecutionContext context) {
+        running = false;
+        StateTreeRunStatus previous = context.getStateTreeRunStatus();
+        StateTreeRunStatus current = context.stop();
+        // a listener may start it again
+        if (current != previous) {
+            broadcast(current);
+        }
+    }
+
+    /** Unreal's {@code Cleanup}. */
+    public void cleanup() {
+        stopLogic("Cleanup");
+    }
+
+    /** Unreal's {@code PauseLogic}: no ticks until resumed; events still queue. */
+    public void pauseLogic(String reason) {
+        paused = true;
+        disableTick();
+    }
+
+    /** Unreal's {@code ResumeLogic}: ticking again as the tree wants. */
+    public void resumeLogic(String reason) {
+        paused = false;
+        if (running && runningTree != null) {
+            scheduleTickFrame(newContext(runningTree).getNextScheduledTick());
+        } else {
+            disableTick();
+        }
+    }
+
+    /** Unreal's {@code IsRunning}: started and not stopped — a tree that finished still is. */
+    @ScriptCallable(pure = true)
+    public boolean isRunning() {
+        return running;
+    }
+
+    /** Unreal's {@code IsPaused}: paused, not ticked, until resumed. */
+    @ScriptCallable(pure = true)
+    public boolean isPaused() {
+        return paused;
+    }
+
+    /** Unreal's {@code StartTree}. */
+    private void startTree() {
+        if (!runsHere()) {
+            return;
+        }
+        StateTree tree = resolveTree();
+        if (validReferenceError() != null || tree == null) {
+            running = false;
+            disableTick();
+            return;
+        }
+        if (currentContext != null) {
+            log().error("Reentrant call to StartTree is not allowed.");
+            return;
+        }
+        if (tree != runningTree) {
+            // the instance data is made for one tree: one still running on it is stopped first — its states left, as
+            // Unreal's Start stops a running instance (StateTreeExecutionContext.cpp:1486-1490) — and the new one starts
+            // from nothing
+            if (running) {
+                stopLogic("The State Tree asset changed");
+                if (running) {
+                    // somebody told of the stop started the new one already
+                    return;
+                }
+            }
+            instanceData = new StateTreeInstanceData();
+            runningTree = tree;
+            lastExternalData = null;
+        }
+        StateTreeExecutionContext context = newContext(tree);
+        currentContext = context;
+        try {
+            if (setContextRequirements(context, true)) {
+                StateTreeRunStatus previous = context.getStateTreeRunStatus();
+                StateTreeRunStatus current = context.start(StateTreeExecutionContext.StartParameters.DEFAULT
+                        .withGlobalParameters(globalParameters(tree)).withExtension(extension));
+                running = current == StateTreeRunStatus.RUNNING;
+                // Unreal's tick, enabled here, runs the next frame and counts its interval from then: the time is
+                // counted from the start, however the next tick comes
+                Level level = level();
+                lastIntervalTick = level == null ? -1L : level.getGameTime();
+                scheduleTickFrame(context.getNextScheduledTick());
+                if (current != previous) {
+                    broadcast(current);
+                }
+            } else {
+                log().warning("Context Requirements in StartTree failed. Component tick is disabled.");
+                disableTick();
+            }
+        } finally {
+            currentContext = null;
+        }
+    }
+
+    // =====================================================================================================================
+    // the tree and its parameters
+    // =====================================================================================================================
+
+    /**
+     * Unreal's {@code SetStateTree}: refused while the tree runs; checked at once when the component is in the world (a
+     * prefab being put together in code has nothing to check it against yet).
+     *
+     * @param stateTree the state tree asset to run from the next Start Logic
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void setStateTree(@ScriptPin(kind = "asset:" + ESAssetKinds.STATE_TREE_ID) String stateTree) {
+        if (instanceData.executionState().treeRunStatus() == StateTreeRunStatus.RUNNING) {
+            log().warning("SetStateTree : Trying to change the state tree on a running instance.");
+            return;
+        }
+        this.stateTree = AssetRef.of(stateTree);
+        if (!this.stateTree.isEmpty() && runsHere()) {
+            String invalid = validReferenceError();
+            if (invalid != null) {
+                log().error("ValidateStateTreeReference: " + invalid + ". Cannot initialize.");
+            }
+        }
+    }
+
+    /** The tree it runs. */
+    @ScriptCallable(pure = true)
+    public String getStateTree() {
+        return stateTree.ref();
+    }
+
+    /**
+     * Unreal's {@code SetStartLogicAutomatically}: whether the tree starts as the body begins.
+     *
+     * @param startLogicAutomatically on, it starts by itself; off, it waits for Start Logic
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void setStartLogicAutomatically(boolean startLogicAutomatically) {
+        this.startLogicAutomatically = startLogicAutomatically;
+    }
+
+    public boolean startsLogicAutomatically() {
+        return startLogicAutomatically;
+    }
+
+    /**
+     * Sets a parameter of the tree for this component — Unreal's override flag on {@code FStateTreeReference}'s parameters;
+     * a running tree takes it at its next start, as Unreal's. Checked against the asset when the component can see it; a
+     * prefab put together in code before it is anywhere is checked when the tree starts, and a value not of the asset's
+     * type is then left out.
+     *
+     * @return false when the asset is there and has no such parameter, or not of the value's type
+     */
+    public boolean setParameterOverride(String name, Object value) {
+        StateTree tree = resolveTree();
+        StateTreePropertyType type;
+        if (tree != null) {
+            type = tree.defaultParameters().typeOf(name);
+            if (type == null) {
+                log().warning("setParameterOverride: The State Tree '" + stateTree.ref() + "' has no parameter '" + name
+                        + "'.");
+                return false;
+            }
+            if (!fits(type, value)) {
+                log().warning("setParameterOverride: '" + name + "' is a " + type.type().getSimpleName() + ", not a "
+                        + value.getClass().getSimpleName() + ".");
+                return false;
+            }
+        } else if (value instanceof List<?> || value.getClass().isArray()) {
+            log().warning("setParameterOverride: a list for '" + name + "' needs the tree to say its elements' type — "
+                    + "set it once the component is in the world.");
+            return false;
+        } else {
+            type = StateTreePropertyType.of(value.getClass());
+        }
+        parameterOverrides.add(name, type);
+        parameterOverrides.set(name, StateTreeStructs.copyValue(value));
+        return true;
+    }
+
+    /** Lets the asset's value of a parameter through again. */
+    public void clearParameterOverride(String name) {
+        parameterOverrides.remove(name);
+    }
+
+    /** The parameters this component overrides — read only. */
+    public List<StateTreePropertyBag.Entry> parameterOverrides() {
+        return parameterOverrides.entries();
+    }
+
+    private static boolean fits(StateTreePropertyType type, Object value) {
+        if (type.isContainer()) {
+            return type.type().isInstance(value);
+        }
+        return StateTreeStructs.box(type.type()).isInstance(value);
+    }
+
+    /**
+     * The asset's parameters with this component's overrides — each one the asset still has, with a value of its type
+     * (Unreal's {@code SyncParameters} keeps an override only while its property is still in the asset).
+     */
+    private StateTreePropertyBag globalParameters(StateTree tree) {
+        StateTreePropertyBag parameters = tree.defaultParameters().copy();
+        for (StateTreePropertyBag.Entry entry : parameterOverrides.entries()) {
+            StateTreePropertyType type = parameters.typeOf(entry.name());
+            if (type != null && entry.value() != null && fits(type, entry.value())) {
+                parameters.set(entry.name(), StateTreeStructs.copyValue(entry.value()));
+            }
+        }
+        return parameters;
+    }
+
+    @Override
+    public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
+        return parameterOverrides.size() == 0 ? new CompoundTag() : StateTreeCodec.writeParameters(parameterOverrides);
+    }
+
+    @Override
+    public void beforeDeserialize() {
+        for (StateTreePropertyBag.Entry entry : parameterOverrides.entries()) {
+            parameterOverrides.remove(entry.name());
+        }
+    }
+
+    @Override
+    public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
+        beforeDeserialize();
+        if (tag instanceof CompoundTag compound) {
+            StateTreeCodec.readParameters(compound, parameterOverrides);
+        }
+    }
+
+    // =====================================================================================================================
+    // events and status
+    // =====================================================================================================================
+
+    /**
+     * Unreal's {@code SendStateTreeEvent}: queued for the tree's next transitions, and the tree woken for them.
+     *
+     * @param tag     what the event is — what an On Event transition waits for
+     * @param payload anything handed along with it, which a transition may bind from
+     * @param origin  who sent it, for the debugger
+     */
+    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    public void sendStateTreeEvent(GameplayTag tag, @Nullable Object payload, String origin) {
+        if (!running) {
+            log().warning("SendStateTreeEvent: Trying to send event to a State Tree that is not started yet.");
+            return;
+        }
+        StateTree tree = runningTree;
+        if (tree == null) {
+            log().warning("SendStateTreeEvent: Trying to send event to State Tree component with invalid asset.");
+            return;
+        }
+        newContext(tree).sendEvent(tag, payload, origin == null ? "" : origin);
+    }
+
+    /** {@link #sendStateTreeEvent} with no payload and no origin. */
+    public void sendStateTreeEvent(GameplayTag tag) {
+        sendStateTreeEvent(tag, null, "");
+    }
+
+    /** Unreal's {@code GetStateTreeRunStatus}. */
+    @ScriptCallable(pure = true)
+    public StateTreeRunStatus getStateTreeRunStatus() {
+        return instanceData.executionState().treeRunStatus();
+    }
+
+    /** Unreal's {@code GetActiveStateNames} (a debugging aid): the active states, root to leaf. */
+    public List<String> getActiveStateNames() {
+        StateTree tree = runningTree;
+        return tree == null ? List.of() : newContext(tree).getActiveStateNames();
+    }
+
+    /** Unreal's {@code OnStateTreeRunStatusChanged}, for Java. */
+    public MulticastDelegate<RunStatusChanged> onStateTreeRunStatusChanged() {
+        return runStatusChanged;
+    }
+
+    /** The compiled tree running, or null. */
+    @Nullable
+    public StateTree runningTree() {
+        return runningTree;
+    }
+
+    /** What the running tree keeps per run — for the debugger. */
+    public StateTreeInstanceData instanceData() {
+        return instanceData;
+    }
+
+    private void broadcast(StateTreeRunStatus status) {
+        runStatusChanged.broadcast(new RunStatusChanged(status));
+    }
+
+    // =====================================================================================================================
+    // scheduling — Unreal's ScheduleTickFrame / ConditionalEnableTick / DisableTick
+    // =====================================================================================================================
+
+    /** {@code StateTreeComponent.cpp:298-342}: asleep, every tick, the next tick, or at the tree's rate. */
+    private void scheduleTickFrame(StateTreeScheduledTick next) {
+        if (!running || paused) {
+            disableTick();
+            return;
+        }
+        if (next.shouldSleep()) {
+            disableTick();
+            return;
+        }
+        setTickEnabled(true);
+        if (next.shouldTickEveryFrames()) {
+            intervalTick = false;
+            setTickInterval(1);
+        } else {
+            // the next tick only is still an interval — Unreal's FORCE_TICK_INTERVAL_DT — and so counts the time since
+            intervalTick = true;
+            setTickInterval(next.shouldTickOnceNextFrame() ? 1 : ticksFor(next.tickRate()));
+        }
+    }
+
+    /** A rate in seconds as whole ticks: the first tick at or past it, as Unreal's interval cool-down fires. */
+    static int ticksFor(float seconds) {
+        return Math.max(1, (int) Math.ceil(seconds * 20.0f - 1.0e-4f));
+    }
+
+    /** Unreal's {@code ConditionalEnableTick}: something wants the tree ticked. */
+    private void conditionalEnableTick() {
+        scheduleTickFrame(StateTreeScheduledTick.nextFrame(StateTreeScheduledTick.Reason.FORCED));
+    }
+
+    /** Unreal's {@code DisableTick}; a tick switched off forgets when it last ran ({@code SetTickFunctionEnable}, :2452-2455). */
+    private void disableTick() {
+        setTickEnabled(false);
+        lastIntervalTick = -1L;
+    }
+
+    // =====================================================================================================================
+    // context — Unreal's SetContextRequirements / CollectExternalData
+    // =====================================================================================================================
+
+    private StateTreeExecutionContext newContext(StateTree tree) {
+        StateTreeExecutionContext context = new StateTreeExecutionContext(hostEntity(), tree, instanceData);
+        context.setLog(log());
+        return context;
+    }
+
+    /**
+     * {@code StateTreeComponentSchema::SetContextRequirements} (:155-208): the owner of the class the tree's schema expects,
+     * and the external data found by {@link #collectExternalData}.
+     */
+    private boolean setContextRequirements(StateTreeExecutionContext context, boolean logErrors) {
+        if (!context.isValid()) {
+            return false;
+        }
+        context.setExternalDataCollector(this::collectExternalData);
+        if (!(context.getStateTree().schema() instanceof StateTreeComponentSchema schema)) {
+            if (logErrors) {
+                log().error("SetContextData: Expected StateTree asset to contain StateTreeComponentSchema. "
+                        + "StateTree will not update.");
+            }
+            return false;
+        }
+        Entity owner = hostEntity();
+        if (owner == null || !schema.ownerClass().isInstance(owner)) {
+            if (logErrors) {
+                log().error("SetContextData: Could not find context actor of type " + schema.ownerClass().getSimpleName()
+                        + ". StateTree will not update.");
+                log().error("SetContextRequirements: Missing external data requirements. StateTree will not update.");
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * {@code StateTreeComponentSchema::CollectExternalData} (:210-275): a component — the body's running one of that class,
+     * the driving mount's first ({@link ESEntityRuntime#find}); an entity — the body, if it is one; a level — the body's. Each
+     * missing item said.
+     */
+    private boolean collectExternalData(StateTreeExecutionContext context, StateTree tree,
+                                        List<StateTreeLinker.ExternalDataDesc> descs, Object[] out) {
+        Level level = level();
+        if (level == null) {
+            log().error("CollectExternalData: External data can't find the world ('" + hostEntity() + "' using StateTree '"
+                    + tree + "').");
+            return false;
+        }
+        Entity owner = hostEntity();
+        if (owner == null) {
+            log().error("CollectExternalData: The external data owner is invalid (using StateTree '" + tree + "').");
+            return false;
+        }
+        Object[] last = tree == runningTree && lastExternalData != null && lastExternalData.length == descs.size()
+                ? lastExternalData : null;
+        int issues = 0;
+        for (int i = 0; i < descs.size(); i++) {
+            Class<?> type = descs.get(i).type();
+            Object found = null;
+            String what = null;
+            if (ESComponent.class.isAssignableFrom(type)) {
+                found = ESEntityRuntime.find(owner, type);
+                if (found == null && last != null && last[i] instanceof ESComponent handed && !handed.isDestroyed()) {
+                    found = handed;
+                }
+                what = "component";
+            } else if (Entity.class.isAssignableFrom(type)) {
+                found = type.isInstance(owner) ? owner : null;
+                what = "actor";
+            } else if (Level.class.isAssignableFrom(type)) {
+                found = type.isInstance(level) ? level : null;
+                what = "world";
+            }
+            out[i] = found;
+            if (what != null && found == null) {
+                log().error("StateTree " + tree + ": Could not find required " + what + " " + type.getSimpleName());
+                issues++;
+            }
+        }
+        if (issues == 0 && tree == runningTree) {
+            lastExternalData = out.clone();
+        }
+        return issues == 0;
+    }
+
+    /** {@code HasValidStateTreeReference}: why the reference cannot run, or null. */
+    @Nullable
+    private String validReferenceError() {
+        if (stateTree.isEmpty()) {
+            return "The State Tree asset is not set";
+        }
+        StateTree tree = resolveTree();
+        if (tree == null || !tree.isReadyToRun()) {
+            return "The State Tree schema is not ready to run";
+        }
+        if (!(tree.schema() instanceof StateTreeComponentSchema)) {
+            return "The State Tree schema is not compatible";
+        }
+        return null;
+    }
+
+    @Nullable
+    private StateTree resolveTree() {
+        return stateTree.isEmpty() ? null : assets().get(ESAssetKinds.COMPILED_STATE_TREE, stateTree.ref());
+    }
+
+    /** A tree in the world on the server: on an entity, or placed by itself — not a document, not a client's copy. */
+    private boolean runsHere() {
+        PrefabInstance tree = tree();
+        return tree != null && !tree.isEditor() && (tree.host() != null || tree.isPlaced())
+                && tree.level() instanceof ServerLevel;
+    }
+
+    /** The log, each message saying whose — Unreal's {@code UE_VLOG} names the owner its messages are about. */
+    private StateTreeLog log() {
+        return log;
+    }
+
+    /** Whose is worked out as a message is written, not for every context made. */
+    private final transient StateTreeLog log = new StateTreeLog() {
+        @Override
+        public void warning(String message) {
+            StateTreeLog.DEFAULT.warning(hostEntity() + ": " + message);
+        }
+
+        @Override
+        public void error(String message) {
+            StateTreeLog.DEFAULT.error(hostEntity() + ": " + message);
+        }
+    };
+}

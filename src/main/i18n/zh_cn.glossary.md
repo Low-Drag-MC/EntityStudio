@@ -114,6 +114,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | animation blueprint (ABP) | 动画蓝图 |
 | anim graph | 动画图表 |
 | state machine / state / transition | 状态机 / 状态 / 过渡 |
+| state tree（StateTree，doc 52）/ its state / transition / run status / scheduled tick | 状态树 / 状态 / 过渡 / 运行状态 / 计划刻 |
 | transition rule | 过渡规则 |
 | entry (state machine) | 入口 |
 | blend / blend space / blend profile | 混合 / 混合空间 / 混合配置 |
