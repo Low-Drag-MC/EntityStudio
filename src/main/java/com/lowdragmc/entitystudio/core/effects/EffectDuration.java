@@ -2,22 +2,16 @@ package com.lowdragmc.entitystudio.core.effects;
 
 
 /**
- * <b>How long an effect lasts</b> — Unreal's {@code EGameplayEffectDurationType}
- * ({@code GameplayEffect.h:686-694}).
- *
- * <p>⚠️ The three are not three lengths of the same thing. {@link #INSTANT} changes the
- * <b>base</b> value and then does not exist; the other two add <b>modifiers</b> to the current value
- * and hold them until they end. That is why damage is instant and a buff is not: damage that was a
- * modifier would be undone when it expired.
+ * How long an effect lasts — Unreal's {@code EGameplayEffectDurationType} ({@code GameplayEffect.h:686-694}).
+ * {@link #INSTANT} changes the base value and then does not exist; the other two hold modifiers on the current value
+ * until they end — so damage is instant, or it would be undone when it expired.
  */
 public enum EffectDuration {
 
     /**
-     * Applied once to the base value and gone — damage, healing, a resource spent.
-     *
-     * <p>⚠️ Instant application uses a different arithmetic from the aggregation every other effect
-     * goes through: see {@link EffectApplication#applyToBase}. It is also the only duration a meta
-     * attribute may be modified by ({@code GameplayPrediction.h:228-234}).
+     * Applied once to the base value and gone — damage, healing, a resource spent. With its own arithmetic (see
+     * {@link EffectApplication#applyToBase}), and the only duration a meta attribute may be modified by
+     * ({@code GameplayPrediction.h:228-234}).
      */
     INSTANT,
     /** Holds its modifiers for a computed length of time, then removes them. */

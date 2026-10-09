@@ -20,11 +20,9 @@ import java.util.List;
  * <p>What is at its default is not written: no {@code min}/{@code max} for none, {@code meta} and {@code initialOnly}
  * only when true, {@code replicate} only when false.
  *
- * <p>⚠️⚠️ <b>This is the half of doc 33 §4.2 that Unreal cannot have.</b> An Unreal attribute is a
- * reflected C++ member of a {@code UAttributeSet} subclass, so the set of attributes a game has is
- * fixed when it compiles and adding one to a shipped game is a code change. That is the loudest
- * complaint about that layer. Ours is a name and a few numbers, so a set can be authored, shipped in
- * a pack, and added to by somebody with no compiler.
+ * <p>Differs from Unreal on purpose (doc 33 §4.2): an Unreal attribute is a C++ member of a
+ * {@code UAttributeSet} subclass, fixed at compile time; ours is a name and a few numbers, so a set
+ * can be authored and shipped in a pack with no compiler.
  */
 public final class AttributeSetCodec {
 

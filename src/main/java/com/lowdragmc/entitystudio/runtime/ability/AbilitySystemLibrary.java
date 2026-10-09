@@ -173,12 +173,11 @@ public final class AbilitySystemLibrary {
      * The event a script sends: the payload under the call's tag, its empty instigator this body and its empty target
      * {@code told}.
      *
-     * <p>⚠️ The call's tag left empty, the payload's own — ours, from when this was a node, and waiting on the user's
-     * word (doc 33 §35.16; §27.3's "fill what is empty" ruled on the instigator and the target): Unreal sends under the
-     * call's whatever the payload says ({@code AbilitySystemBlueprintLibrary.cpp:82-99},
-     * {@code GameplayAbility.cpp:173-188}). Neither has one, it goes with none, as Unreal's {@code HandleGameplayEvent}
-     * takes it ({@code AbilitySystemComponent_Abilities.cpp:2564-2604}): it starts nothing, and reaches those listening
-     * with no tag.
+     * <p>⚠️ The call's tag left empty, the payload's own is sent — ours, pending the user's word (doc 33 §35.16; §27.3
+     * ruled on the instigator and the target): Unreal sends under the call's whatever the payload says
+     * ({@code AbilitySystemBlueprintLibrary.cpp:82-99}, {@code GameplayAbility.cpp:173-188}). With neither, it goes with
+     * none, as Unreal's {@code HandleGameplayEvent} takes it ({@code AbilitySystemComponent_Abilities.cpp:2564-2604}):
+     * it starts nothing and reaches listeners with no tag.
      */
     static GameplayEventData eventFor(ScriptContext context, @Nullable Entity told, @Nullable GameplayTag eventTag,
                                       @Nullable GameplayEventData payload) {

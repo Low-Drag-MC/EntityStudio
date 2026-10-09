@@ -1,26 +1,22 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 /**
- * <b>How an ability behaves across the network, and what it runs on</b> — the part of Unreal's
- * {@code UGameplayAbility} class defaults its details panel files under <i>Advanced</i>
- * ({@code GameplayAbility.h:691–715}), with its defaults ({@code GameplayAbility.cpp:64–107}; the two net policies
- * are never assigned there, so they are the zero values).
+ * How an ability behaves across the network, and what it runs on — the part of Unreal's {@code UGameplayAbility}
+ * class defaults filed under Advanced ({@code GameplayAbility.h:691–715}), with its defaults
+ * ({@code GameplayAbility.cpp:64–107}; the two net policies are never assigned there, so they are the zero values).
  *
  * @param executionPolicy                        where it runs
  * @param securityPolicy                         what a client may ask of it on the server
  * @param serverRespectsRemoteAbilityCancellation whether the server's run ends when the client's does
- * @param retriggerInstancedAbility              whether starting it while it runs ends that run and starts again,
- *                                               rather than being refused — a Per Actor ability's alone, as in Unreal
- *                                               ({@code AbilitySystemComponent_Abilities.cpp:1832-1852}): a Per
- *                                               Execution one simply runs again beside it
- * @param replicateInputDirectly                 whether the client tells the server of every press and release
- *                                               of its input while it runs — Unreal's {@code bReplicateInputDirectly}
- *                                               ({@code GameplayAbility.h:478-480}), off by default: a reliable call
- *                                               per press, which only reaches the ability's own input hooks.
- *                                               {@code Wait Input Press} and {@code Wait Input Release} send what
- *                                               they wait for themselves
- * @param instancingPolicy                       what it runs on — see {@link InstancingPolicy}; Unreal files it under
- *                                               the same Advanced category
+ * @param retriggerInstancedAbility              whether starting it while it runs ends that run and starts again
+ *                                               rather than being refused — Per Actor only, as in Unreal
+ *                                               ({@code AbilitySystemComponent_Abilities.cpp:1832-1852})
+ * @param replicateInputDirectly                 whether the client tells the server of every press and release of
+ *                                               its input while it runs — Unreal's {@code bReplicateInputDirectly}
+ *                                               ({@code GameplayAbility.h:478-480}), off by default. It only reaches
+ *                                               the ability's own input hooks; {@code Wait Input Press} /
+ *                                               {@code Wait Input Release} send what they wait for themselves
+ * @param instancingPolicy                       what it runs on — see {@link InstancingPolicy}
  */
 public record AbilityNetSettings(NetExecutionPolicy executionPolicy, NetSecurityPolicy securityPolicy,
                                  boolean serverRespectsRemoteAbilityCancellation,

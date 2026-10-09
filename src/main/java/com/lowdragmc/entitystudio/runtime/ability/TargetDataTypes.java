@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>How target data crosses the wire</b> — Unreal's table of every {@code FGameplayAbilityTargetData}
+ * How target data crosses the wire — Unreal's table of every {@code FGameplayAbilityTargetData}
  * struct and each one's {@code NetSerialize} ({@code AbilitySystemGlobals.cpp:369–393};
  * {@code GameplayAbilityTargetTypes.cpp:195–340}): what a client aimed at, sent to the server.
  *
@@ -32,12 +32,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * The three Unreal ships are registered here; a project adds its own with {@link #register} on both
  * sides, as Unreal's table is built from every struct either side has.
  *
- * <p>Bodies travel as entity ids and are looked up again on arrival: a body the receiver cannot find
- * is left out, as Unreal's weak pointers resolve to nothing. A volume and a place on a tree travel as
- * {@link com.lowdragmc.entitystudio.runtime.rpc.NetObjects} names them — the body, the mount and the ids
- * there, which both sides share because both build the tree from the same prefab. What Unreal never
- * sends is not sent here either: the ability a location came from, and the
- * attack a hit came out of.
+ * <p>Bodies travel as entity ids and are looked up again on arrival: a body the receiver cannot find is left out, as
+ * Unreal's weak pointers resolve to nothing. A volume and a place on a tree travel as
+ * {@link com.lowdragmc.entitystudio.runtime.rpc.NetObjects} names them (both sides build the tree from the same
+ * prefab). What Unreal never sends is not sent here either: the ability a location came from, and the attack a hit
+ * came out of.
  *
  * <p>⚠️ No limit on a list of bodies. Unreal's {@code ActorArray} silently drops everything past the
  * 31st ({@code NetSerialization.h:618–653}) — a limit of its array serialiser, not a rule.

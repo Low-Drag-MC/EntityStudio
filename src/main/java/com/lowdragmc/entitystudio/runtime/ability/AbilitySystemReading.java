@@ -21,16 +21,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Takes the reading</b> — one {@link AbilityDebugSnapshot} off a live body.
+ * Takes the reading — one {@link AbilityDebugSnapshot} off a live body.
  *
- * <p>⚠️ <b>Authority side only.</b> Everything worth reading is the authority's: see the snapshot's
- * own class note for what a client does not have. Nothing here refuses to run on a client — a client
- * can legitimately take a reading of its own half for comparison — but a debugger that showed one
- * without saying which side it came from would be worse than no debugger.
+ * <p>⚠️ Authority side: everything worth reading is the authority's (see the snapshot's class note). A client may take
+ * a reading of its own half for comparison, but a debugger must say which side it came from.
  *
- * <p>⚠️ <b>A copy, not a view.</b> Every list is built fresh, so the reading can cross a thread
- * (integrated server → render thread) or a wire without anybody holding a reference into a
- * component that is still being ticked.
+ * <p>A copy, not a view: every list is built fresh, so the reading can cross a thread (integrated server → render
+ * thread) or a wire without holding a reference into a component still being ticked.
  *
  * <p>The shape Unreal's {@code showdebug abilitysystem} and its Gameplay Debugger's {@code Abilities}
  * page have, merged: attributes with what is acting on them, the effects with what they grant and what each modifier
@@ -93,10 +90,8 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     }
 
     /**
-     * Every term acting on one attribute.
-     *
-     * <p>⚠️ This is the panel's whole reason to exist and it is <b>only</b> here: the aggregator is
-     * not replicated, so no client has ever been able to answer "why is this number 17".
+     * Every term acting on one attribute — only here: the aggregator is not replicated, so no client can answer "why
+     * is this number 17".
      */
     private static List<AbilityDebugSnapshot.Modifier> modifiers(AttributeContainer container, String id) {
         Aggregator aggregator = container.modifiers(id);
@@ -147,8 +142,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
         var granted = system.abilities();
         List<AbilityDebugSnapshot.Ability> read = new ArrayList<>(granted.size());
         for (var spec : granted) {
-            // ⚠️ The reason, not a boolean: "on cooldown" and "blocked by another ability" look the
-            // same from outside and are the two answers somebody is actually after.
+            // the reason, not a boolean: "on cooldown" and "blocked by another ability" look the same from outside
             String why = system.whyNotActivate(spec.handle());
             AbilitySystemComponent.EffectTime cooldown = cooldownOf(system, spec.handle());
             // an input of none is never blocked, as Unreal's index check says (AbilitySystemComponent.cpp:3009)
@@ -162,10 +156,9 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     }
 
     /**
-     * Its cooldown's time left, or none when asking threw. ⚠️ Asking runs the ability's own cooldown tags — a mod's Java
-     * ability's code — and a throw here would take the whole reading with it, the attributes and effects of the body
-     * included, in just the case somebody opened the debugger for. What it asks is said once by the gate
-     * ({@code whyNotActivate}), which asks the same.
+     * Its cooldown's time left, or none when asking threw. ⚠️ Asking runs a mod's Java ability's code, and a throw here
+     * would take the whole reading with it. The throw is said once by the gate ({@code whyNotActivate}), which asks the
+     * same.
      */
     private static AbilitySystemComponent.EffectTime cooldownOf(AbilitySystemComponent system, int handle) {
         try {
@@ -193,8 +186,8 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
 
     /**
      * What a task says of itself, cut at {@link AbilityDebugSnapshot#TASK_TEXT_CAP}. ⚠️ A mod's task that throws, is
-     * missing a class or says nothing says that instead: the reading is taken on the server's tick, and one task's
-     * text — a throw, a null, or a string too long for the wire — would otherwise lose the whole reading.
+     * missing a class or says nothing says that instead: one task's text — a throw, a null, or a string too long for
+     * the wire — would otherwise lose the whole reading.
      */
     private static String describe(ScriptTask task) {
         String said;
@@ -221,12 +214,9 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
     }
 
     /**
-     * Every layer, each marked with whether anyone is told about it.
-     *
-     * <p>⚠️ The mark is the point. Under Full, effects grant into the <b>local</b> layer, which nobody
-     * is told about — a client works those out from its copies of the effects — and a loose tag added
-     * there no client ever sees. That is the normal case rather than a fault, and a panel that did not
-     * say so would look like it was lying.
+     * Every layer, each marked with whether anyone is told about it. Under Full, effects grant into the local layer,
+     * which nobody is told about (a client works those out from its copies of the effects), so a loose tag added there
+     * no client ever sees — normal, not a fault.
      */
     private static List<AbilityDebugSnapshot.Tag> tags(AbilitySystemComponent system) {
         List<AbilityDebugSnapshot.Tag> read = new ArrayList<>();

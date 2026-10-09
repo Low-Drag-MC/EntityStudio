@@ -8,12 +8,10 @@ import net.minecraft.network.chat.Component;
 /**
  * The graph half of the ability editor.
  *
- * <p>⚠️ <b>Its Save writes the whole document</b>, graph and class defaults together — the same
- * arrangement {@code AbpGraphEditorView} uses and for the same reason: an ability is one asset, so
- * there is one Save, and an edit in the Details pane dirties the same button a moved node does. No
- * new save infrastructure, and no way to write half an ability.
+ * <p>⚠️ Its Save writes the whole document, graph and class defaults together, as
+ * {@code AbpGraphEditorView} does.
  *
- * <p>⚠️ On the script canvas, whose menu holds the script members: an ability graph has every script node,
+ * <p>On the script canvas, whose menu holds the script members: an ability graph has every script node,
  * and a member is one only through that menu.
  */
 public class AbilityGraphEditorView extends GraphEditorView {

@@ -10,19 +10,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Where an effect, an ability or an attribute set comes from: the registry first, then the asking
- * body's own library.</b>
+ * Where an effect, an ability or an attribute set comes from: the registry first, then the asking body's own library.
  *
  * <p>The registries are a source every library asks before its own ({@link #REGISTRIES}, see
  * {@link ESAssets}), so every asker agrees what {@code es:damage} is, and a project cannot shadow
  * {@code es:vitals} with a file of that name (doc 33 §8 Q2).
  *
- * <h2>⚠️⚠️⚠️ The SOURCE's library, never the receiver's</h2>
- *
- * <p>An effect resolved through whoever is being hit means "who you attack decides whether your
- * attack exists" — a mod's own damage effect works against its own bodies and vanishes against a
- * vanilla zombie, silently. That bug shipped twice (M2 for the node, M3a for the effects an effect
- * brings with it), which is why {@link #get} takes the system doing the applying.
+ * <p>⚠️ The source's library, never the receiver's — which is why {@link #get} takes the system doing the applying.
+ * Resolved through whoever is hit, a mod's own damage effect would work against its own bodies and silently vanish
+ * against a vanilla zombie.
  */
 public final class GameplayAssets {
 
@@ -52,11 +48,9 @@ public final class GameplayAssets {
     }
 
     /**
-     * <b>The registry's spelling of a reference</b> — the bare id, however the field was filled in.
-     *
-     * <p>The registry's entries are also offered by the resource browser as built-ins, and a picker
-     * stores what the browser calls one — {@code built-in(es:damage)}. Unwrapped here rather than in
-     * the picker, so both spellings resolve, a dedicated server's included.
+     * The registry's spelling of a reference — the bare id. A picker stores what the resource browser calls a built-in
+     * ({@code built-in(es:damage)}); unwrapped here rather than in the picker, so both spellings resolve, a dedicated
+     * server's included.
      */
     private static String registryId(String ref) {
         if (ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(")")) {

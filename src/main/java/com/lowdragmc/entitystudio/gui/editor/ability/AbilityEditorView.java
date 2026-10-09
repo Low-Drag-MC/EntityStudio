@@ -31,15 +31,11 @@ import java.util.function.Consumer;
  * └────────────────────────────────────┴──────────────┘
  * </pre>
  *
- * <p>⚠️⚠️ <b>The Details pane is the point of this view.</b> An ability's class defaults spent one
- * commit as options on the {@code Activate Ability} node, which was the cheap way and wrong twice:
- * they are the <b>asset's</b> properties, not a node's, and deleting the entry node took the only
- * place to edit them with it. Unreal shows them in a Details panel beside the graph; so does the
- * Animation Blueprint next door; so does this.
+ * <p>The Details pane holds the ability's class defaults — the asset's properties, not a node's —
+ * beside the graph, as Unreal's does.
  *
- * <p>⚠️ One Save, for both halves. {@link AbilityGraphEditorView#serializeGraph()} writes the whole
- * document, so an edit on the right dirties the same button a moved node does and there is no way
- * to write half an ability.
+ * <p>⚠️ One Save, for both halves: {@link AbilityGraphEditorView#serializeGraph()} writes the whole
+ * document, so an edit on the right dirties the same button a moved node does.
  */
 public class AbilityEditorView extends View {
 
@@ -93,13 +89,8 @@ public class AbilityEditorView extends View {
         // any edit in the Details pane dirties the document's one Save button
         document.setOnChanged(graphEditor::markAsDirty);
         graphEditor.loadGraph(document.graph(), onSaved);
-        // ⚠️⚠️ The Details pane is shown from the start and never emptied: unlike the Animation
-        // Blueprint's inspector, which follows a selection, this one always inspects the same thing —
-        // the ability. There is nothing else it could show, and a pane that is blank until you click
-        // the right node is how the class defaults got lost the first time.
-        //
-        // ⚠️ On ADDED rather than in the constructor, which is also what the ABP does: a pane that
-        // is re-docked gets its contents back, and nothing here depends on construction order.
+        // The Details pane always inspects the ability itself, never a selection. On ADDED rather
+        // than in the constructor, as the ABP does, so a re-docked pane gets its contents back.
         addEventListener(UIEvents.ADDED, e -> inspector.inspect(document, null, () -> { }));
     }
 
@@ -120,14 +111,9 @@ public class AbilityEditorView extends View {
     }
 
     /**
-     * ⚠️⚠️ <b>Closing a clean ability asks nothing.</b>
-     *
-     * <p>{@code View.onClose()} — the base — shows a confirm dialog <b>unconditionally</b>, with no
-     * idea whether anything was edited, so an ability opened and closed again asked "are you sure"
-     * for nothing. Every other document editor in this project overrides it ({@code ABPEditorView},
-     * {@code ClipEditorView}); this one did not, which is the whole of that bug.
-     *
-     * <p>Dirty, it asks the question worth asking — save first? — rather than "are you sure".
+     * Closing a clean ability asks nothing; a dirty one asks "save first?". Overridden, as in
+     * {@code ABPEditorView} and {@code ClipEditorView}, because the base {@code View.onClose()} shows
+     * a confirm dialog unconditionally.
      */
     @Override
     protected void onClose() {
@@ -146,10 +132,7 @@ public class AbilityEditorView extends View {
                 }, Runnables.doNothing()).show(getModularUI());
     }
 
-    /**
-     * The asset's name, as a montage's or a blueprint's tab says it — two abilities open at once were two tabs called
-     * Ability — with the unsaved marker.
-     */
+    /** The asset's name, as a montage's or a blueprint's tab says it, with the unsaved marker. */
     private net.minecraft.network.chat.Component tabName() {
         String name = assetPath == null ? net.minecraft.network.chat.Component.translatable(VIEW_NAME).getString()
                 : com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup.displayName(assetPath);

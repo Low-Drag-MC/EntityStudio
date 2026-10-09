@@ -28,32 +28,20 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>One execution row of an effect, while an author is editing it</b> — the mutable form of
+ * One execution row of an effect while an author is editing it — the mutable form of
  * {@link ExecutionDef} (doc 33 §4.3 / §19).
  *
- * <h2>⚠️⚠️⚠️ What this fixed, which was not "no UI"</h2>
- *
- * <p>{@code EffectDocument} did not read {@code def.executions()} and did not write them either. So
- * an effect with an execution — the whole of the damage pipeline — <b>lost it the moment anybody
- * opened that effect in the editor and pressed Save</b>. Not greyed out, not refused: gone, with the
- * asset still loading and the hit quietly doing nothing afterwards. The round trip is the fix; the
- * inspector below is what makes the feature reachable at all.
- *
  * <p>Everything an execution carries is always drawn — the formula, its passed-in tags, the scoped modifiers and the
- * follow-ups all mean something whatever the formula is. A scoped modifier's own row is the exception that shows two
- * shapes in one (see {@link ScopedRow}); its magnitude is a {@link MagnitudeRow}, held whole.
+ * follow-ups all mean something whatever the formula is. A scoped modifier's row shows two shapes in one (see
+ * {@link ScopedRow}); its magnitude is a {@link MagnitudeRow}, held whole.
  */
 public class EffectExecutionRow {
 
-    /**
-     * Which formula runs. Empty means the row is only "and also apply these", which Unreal allows
-     * and which is what makes a calculation-less row an unconditional follow-up.
-     */
+    /** Which formula runs. Empty means the row is only "and also apply these", which Unreal allows. */
     public String calculation = "";
     /**
-     * Tags the row hands the calculation — Unreal's {@code PassedInTags}. Not the effect's tags and
-     * not the body's: they belong to <i>this row</i>, so one effect can run one formula twice with
-     * different flavours.
+     * Tags the row hands the calculation — Unreal's {@code PassedInTags}. They belong to this row,
+     * not the effect or the body, so one effect can run one formula twice with different flavours.
      */
     public final GameplayTagContainer passedInTags = new GameplayTagContainer();
     public final List<ScopedRow> scoped = new ArrayList<>();
@@ -62,9 +50,8 @@ public class EffectExecutionRow {
     /** One scoped modifier — see {@link ScopedModifier} for the two shapes it has. */
     public static class ScopedRow {
         /**
-         * ⚠️ Which shape this is. A capture-backed one adjusts an attribute <i>for this execution
-         * only</i>; a transient is a named number the formula reads back. Both are in the same row
-         * because they are the same idea seen from two sides.
+         * Which shape this is: a capture-backed one adjusts an attribute for this execution only; a
+         * transient is a named number the formula reads back.
          */
         public boolean isTransient;
         public String transientName = "";
@@ -73,14 +60,13 @@ public class EffectExecutionRow {
         public AttributeCapture.Side side = AttributeCapture.Side.SOURCE;
         /**
          * ⚠️ Which reading of the attribute it adjusts — part of what a scoped modifier is matched to the formula's
-         * capture by ({@code ExecutionContext.keyOf}: side, calculation, attribute). It was always written as the
-         * attribute's value, so a scoped modifier over a formula's base-value capture reached nothing.
+         * capture by ({@code ExecutionContext.keyOf}: side, calculation, attribute).
          */
         public AttributeCapture.Calculation calculation = AttributeCapture.Calculation.MAGNITUDE;
         /** Whether the source side is read as it was when the spec was made — {@code EffectSpec.sourceFor}. */
         public boolean snapshot;
         public ModOp op = ModOp.ADD_BASE;
-        /** By how much — the whole magnitude, see {@link MagnitudeRow}; it was saved as a constant whatever it was. */
+        /** By how much — the whole magnitude, see {@link MagnitudeRow}. */
         public MagnitudeRow magnitude = new MagnitudeRow();
 
         public ScopedRow() {
@@ -157,7 +143,7 @@ public class EffectExecutionRow {
                 effects.add(row.toConditional());
             }
         }
-        // ⚠️ A snapshot of the containers, not the containers: the document goes on being edited.
+        // a snapshot of the containers: the document goes on being edited
         return new ExecutionDef(calculation,
                 GameplayTagContainer.of(passedInTags.explicit()).immutable(), modifiers, effects);
     }
@@ -166,9 +152,7 @@ public class EffectExecutionRow {
     public static Configurator configurator(Supplier<EffectExecutionRow> get,
                                             Consumer<EffectExecutionRow> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        // ⚠️⚠️ A picker, not a text box and not a dropdown. The formulas a project has are the
-        // built-in ones PLUS every es_calculation in its library, and that second half is unbounded
-        // — the same reason the attribute field beside it is a search box rather than a selector.
+        // a search picker: the formulas are the built-ins plus every es_calculation in the library
         row.addConfigurators(new CalculationConfigurator("es.effect.execution_calculation",
                 () -> get.get().calculation,
                 id -> {
@@ -179,10 +163,9 @@ public class EffectExecutionRow {
                 () -> get.get().passedInTags, value -> set.accept(get.get()), true)
                 .setTips("es.effect.execution_passed_in_tags.tips"));
 
-        // ⚠️⚠️ The rows are built knowing which formula this execution names, because the formula
-        // decides what may be scope-modified on it (Unreal's InvalidScopedModifierAttributes) and
-        // which names count as temporary variables (ValidTransientAggregatorIdentifiers). Without
-        // the reference those two class defaults have no reader and are decoration.
+        // the rows know which formula this execution names: it decides what may be scope-modified
+        // (Unreal's InvalidScopedModifierAttributes) and which transient names exist
+        // (ValidTransientAggregatorIdentifiers)
         ArrayConfiguratorGroup<ScopedRow> scoped = new ArrayConfiguratorGroup<>(
                 "es.effect.execution_scoped", true, () -> get.get().scoped,
                 (rowGet, rowSet) -> scopedRow(rowGet, rowSet, () -> get.get().calculation), true);
@@ -231,9 +214,7 @@ public class EffectExecutionRow {
                     get.get().isTransient = Boolean.TRUE.equals(value);
                     set.accept(get.get());
                 }, false, true).setTips("es.effect.scoped_is_transient.tips"));
-        // ⚠️ A picker over the names the formula declares, not a free text box — a transient whose
-        // name the formula never mentions is a modifier that silently does nothing, and this is the
-        // one place the author could have been told.
+        // a picker over the names the formula declares: a transient it never mentions silently does nothing
         row.addConfigurators(TransientNameConfigurator.of("es.effect.scoped_transient_name",
                 () -> get.get().transientName,
                 value -> {

@@ -26,13 +26,11 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>One component of an effect, while an author is editing it</b> — the mutable, uniform form of
- * the twelve {@link EffectComponents} records.
+ * One component of an effect while an author is editing it — the mutable, uniform form of the twelve
+ * {@link EffectComponents} records.
  *
- * <p>⚠️ <b>One row type that holds every field rather than twelve row types</b>, and shows only the fields its kind
- * reads. The row object keeps what was typed for another kind, so an author who changes their mind and back finds it
- * where they left it; what is drawn is only what this kind does something with — a row of fifteen controls, most of
- * them ignored, was the opposite of telling an author what matters (and the same rule {@link MagnitudeRow} follows).
+ * <p>One row type holds every field but shows only the fields its kind reads, as {@link MagnitudeRow} does; what was
+ * typed for another kind is kept, so switching kind and back loses nothing.
  */
 public class EffectComponentRow {
 
@@ -52,26 +50,18 @@ public class EffectComponentRow {
             EffectComponents.ApplyVanillaMobEffect.KIND);
 
     public String kind = EffectComponents.GrantTagsToTarget.KIND;
-    /**
-     * The tag list the tag-shaped kinds read.
-     *
-     * <p>⚠️⚠️ A <b>container</b>, and drawn as tag rows with a picker. All five of these were packed
-     * text in a plain text box — an author had to know the syntax, got no list of what exists, no
-     * add, no remove, and no complaint about a typo. The runtime type was a container the whole
-     * time; only the editor was speaking strings.
-     */
+    /** The tag list the tag-shaped kinds read, drawn as tag rows with a picker. */
     public final GameplayTagContainer tags = new GameplayTagContainer();
     /** The effect queries the immunity and removal kinds read — Unreal 5.8's arrays of {@code FGameplayEffectQuery}. */
     public final List<EffectQueryRow> queries = new ArrayList<>();
     /**
      * Application requirement — the tag-requirements kind only: Unreal's {@code FGameplayTagRequirements}, the two
-     * lists and the query beside them. ⚠️ The query used to be dropped on the way out, so an application requirement
-     * written as a query was gone after one Save.
+     * lists and the query beside them.
      */
     public final GameplayTagContainer requireApplication = new GameplayTagContainer();
     public final GameplayTagContainer ignoreApplication = new GameplayTagContainer();
     public String applicationQuery = "";
-    /** Ongoing requirement: failing it <b>inhibits</b> rather than removes. */
+    /** Ongoing requirement: failing it inhibits rather than removes. */
     public final GameplayTagContainer requireOngoing = new GameplayTagContainer();
     public final GameplayTagContainer ignoreOngoing = new GameplayTagContainer();
     public String ongoingQuery = "";
@@ -101,10 +91,7 @@ public class EffectComponentRow {
      */
     public static final class GrantRow {
         public String ability = "";
-        /**
-         * The level it is granted at — Unreal's {@code LevelScalableFloat}, a number and its level curve. Held whole, as
-         * every magnitude here is ({@link MagnitudeRow}), so a form given in Java survives being opened.
-         */
+        /** The level it is granted at — Unreal's {@code LevelScalableFloat}, a number and its level curve. */
         public MagnitudeRow level = MagnitudeRow.of(EffectMagnitude.constant(1f));
         public int inputId = -1;
         public EffectComponents.GrantAbilities.RemovalPolicy removalPolicy =
@@ -200,9 +187,7 @@ public class EffectComponentRow {
     @Nullable
     public EffectComponent toComponent() {
         return switch (kind) {
-            // ⚠️ Copied on the way out, always: the component is shared with the runtime and this
-            // row goes on being edited, so handing it these very containers would let a built
-            // effect change under it.
+            // copied: the component is shared with the runtime and this row goes on being edited
             case EffectComponents.AssetTags.KIND ->
                     new EffectComponents.AssetTags(copyOf(tags));
             case EffectComponents.GrantTagsToTarget.KIND ->
@@ -256,8 +241,8 @@ public class EffectComponentRow {
 
     /**
      * What the kind dropdown calls a kind — Unreal's component display names ({@code UCLASS(DisplayName=…)} on each
-     * {@code UGameplayEffectComponent}), not the id the file keeps. ⚠️ Spelt out, each key a literal, so that
-     * {@code LangCoverageTest} sees them; a kind this build has not got shows its id.
+     * {@code UGameplayEffectComponent}), not the id the file keeps. Each key a literal, so {@code LangCoverageTest}
+     * sees them; a kind this build has not got shows its id.
      */
     public static String kindKey(String kind) {
         return switch (kind) {
@@ -278,9 +263,8 @@ public class EffectComponentRow {
     }
 
     /**
-     * What one kind reads. ⚠️ Pickers, not text boxes, wherever a thing exists to be picked: every one of these was a
-     * box an author had to know the syntax for, with no list of what exists and no complaint about a typo. The queries
-     * stay text, because a query IS an expression — through the query editor, which refuses what does not parse.
+     * What one kind reads — pickers wherever a thing exists to be picked. Queries stay text, through the query editor,
+     * which refuses what does not parse.
      */
     private static void kindRows(String chosen, ConfiguratorGroup rows, Supplier<EffectComponentRow> get,
                                  Consumer<EffectComponentRow> set) {
@@ -355,7 +339,7 @@ public class EffectComponentRow {
         onApplication.setAddDefault(EffectExecutionRow.ConditionalRow::new);
         onApplication.setCanAdd(true);
         onApplication.setCanRemove(true);
-        // ⚠️ Written back on every change, or a row added, removed or reordered is lost at save
+        // ⚠️ written back on every change, or a row added, removed or reordered is lost at save
         onApplication.setOnUpdate(list -> {
             get.get().onApplication.clear();
             get.get().onApplication.addAll(list);
@@ -375,10 +359,7 @@ public class EffectComponentRow {
                 () -> set.accept(get.get()), "es_effect_additional_prematurely_add"));
     }
 
-    /**
-     * The abilities a Grant Abilities component grants, a row each — the ability through the library's picker rather
-     * than a text box that has to be spelt right.
-     */
+    /** The abilities a Grant Abilities component grants, a row each, the ability through the library's picker. */
     private static Configurator grantList(Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
         ArrayConfiguratorGroup<GrantRow> list = new ArrayConfiguratorGroup<>("es.effect.ability_grants", true,
                 () -> get.get().grants, (grant, update) -> grantRow(grant, update), true);

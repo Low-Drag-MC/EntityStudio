@@ -60,6 +60,16 @@ class AttributeContainerTest {
         assertEquals(0f, container.current(AttributeSets.HEALTH), EPS);
     }
 
+    /** An authored floor above the ceiling is granted rather than thrown on, and the floor wins. */
+    @Test
+    void aFloorAboveTheCeilingIsGrantedAndTheFloorWins() {
+        AttributeContainer container = new AttributeContainer();
+        container.grant(AttributeSetDef.of("estest:upside_down", AttributeDef.of("estest:upside", 5f, 10f, 2f)));
+        assertEquals(10f, container.base("estest:upside"), EPS);
+        container.addToBase("estest:upside", -100f);
+        assertEquals(10f, container.current("estest:upside"), EPS);
+    }
+
     /**
      * ⚠️⚠️ <b>And on an attribute with no hook at all</b> — which is most of them.
      *

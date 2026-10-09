@@ -6,25 +6,18 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>One line of an effect</b>: which attribute, how, by how much — Unreal's
- * {@code FGameplayModifierInfo} ({@code GameplayEffect.h:565}).
+ * One line of an effect: which attribute, how, by how much — Unreal's {@code FGameplayModifierInfo}
+ * ({@code GameplayEffect.h:565}).
  *
- * <p>⚠️ {@code magnitude} is the <b>multiplier</b> for the multiply operators, not the fraction: a
- * +50% buff is {@code 1.5}. See {@link ModOp#bias()} for why, and for the {@code 50% + 50% = ×2.0}
- * rule that follows from it.
- *
- * <p>The magnitude is one of {@link MagnitudeType}'s four forms, and the tag filters are Unreal's
- * {@code SourceTags} / {@code TargetTags} — a modifier that only counts while the applier or the
- * receiver carries certain tags, which is how "this armour only helps against fire" stays a property
- * of the armour instead of an {@code if} in six places.
+ * <p>⚠️ {@code magnitude} is the multiplier for the multiply operators, not the fraction: a +50% buff is {@code 1.5}.
+ * See {@link ModOp#bias()} for why, and for the {@code 50% + 50% = ×2.0} rule that follows from it.
  *
  * @param attribute   which attribute it moves; empty means the line does nothing
  * @param op          how it combines with everything else on that attribute
- * @param magnitude   how much, in one of four forms
- * @param sourceTags  ⚠️ the modifier only counts while the <b>applier</b> has all of these. Unreal's
- *                    {@code SourceTags}; the filter is what makes "this armour only helps against
- *                    fire" a property of the armour rather than an if in six places
- * @param targetTags  the same, of whoever has the effect
+ * @param magnitude   how much, in one of {@link MagnitudeType}'s four forms
+ * @param sourceTags  the modifier only counts while the applier has all of these — Unreal's {@code SourceTags}:
+ *                    "this armour only helps against fire" stays a property of the armour
+ * @param targetTags  the same, of whoever has the effect — Unreal's {@code TargetTags}
  */
 public record EffectModifier(AttributeRef attribute, ModOp op, EffectMagnitude magnitude,
                              GameplayTagContainer sourceTags, GameplayTagContainer targetTags) {

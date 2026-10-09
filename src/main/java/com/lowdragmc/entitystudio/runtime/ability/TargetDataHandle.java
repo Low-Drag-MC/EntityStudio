@@ -12,20 +12,18 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * <b>Who an ability is aimed at, as a list</b> — Unreal's {@code FGameplayAbilityTargetDataHandle}
+ * Who an ability is aimed at, as a list — Unreal's {@code FGameplayAbilityTargetDataHandle}
  * ({@code GameplayAbilityTargetTypes.h:202–296}) and the part of {@code UAbilitySystemBlueprintLibrary}
  * that makes and reads one (doc 41 §10.1).
  *
- * <p><b>A list because a hit is one entry.</b> A sweep that met three bodies is three
- * {@link TargetData.SingleTargetHit}s, each with its own part and point; an effect applied to the handle
- * gives each body a context holding its own hit ({@link AbilitySystemComponent#applyEffectToTargets}),
- * so a calculation reads "the head" for the one struck in the head.
+ * <p>A list because a hit is one entry: an effect applied to the handle gives each body a context holding its own hit
+ * ({@link AbilitySystemComponent#applyEffectToTargets}), so a calculation reads "the head" for the one struck there.
  *
- * <p>⚠️ Immutable. Unreal's handle shares its entries between copies and {@code Append} adds to the one
- * it is called on; its Blueprint {@code AppendTargetDataHandle} takes the handle by value and so answers a
- * new one — which is what {@link #append} does.
+ * <p>⚠️ Immutable. Unreal's handle shares its entries between copies and {@code Append} adds to the one it is called
+ * on; its Blueprint {@code AppendTargetDataHandle} takes the handle by value and answers a new one, as {@link #append}
+ * does.
  *
- * <p>⚠️ An index out of range reads as nothing — Unreal's {@code IsValidIndex} guard on every getter.
+ * <p>An index out of range reads as nothing — Unreal's {@code IsValidIndex} guard on every getter.
  */
 public final class TargetDataHandle {
 
@@ -152,13 +150,13 @@ public final class TargetDataHandle {
     }
 
     /**
-     * <b>Keeps the bodies {@code filter} passes</b> — Unreal's {@code FilterTargetData}
+     * Keeps the bodies {@code filter} passes — Unreal's {@code FilterTargetData}
      * ({@code AbilitySystemBlueprintLibrary.cpp}).
      *
-     * <p>Unreal's rules, all three of which surprise: an entry that names <b>no bodies</b> is dropped
-     * whatever the filter — a {@link TargetData.LocationInfo} never survives filtering; an entry that
-     * loses every body is dropped; and one that loses only some keeps its shape with fewer bodies, which
-     * only an {@link TargetData.ActorArray} can. A null filter keeps every body — Unreal's empty handle.
+     * <p>Unreal's rules, all three of which surprise: an entry that names no bodies is dropped whatever the filter —
+     * a {@link TargetData.LocationInfo} never survives filtering; an entry that loses every body is dropped; and one
+     * that loses only some keeps its shape with fewer bodies, which only an {@link TargetData.ActorArray} can. A null
+     * filter keeps every body — Unreal's empty handle.
      */
     public TargetDataHandle filter(@Nullable TargetDataFilter filter) {
         List<TargetData> kept = new ArrayList<>(entries.size());
@@ -221,8 +219,8 @@ public final class TargetDataHandle {
     }
 
     /**
-     * Unreal's {@code GetAllActorsFromTargetData}: every entry's bodies in order, <b>repeats kept</b> as
-     * Unreal keeps them — a body hit in two places is in the list twice.
+     * Unreal's {@code GetAllActorsFromTargetData}: every entry's bodies in order, repeats kept as Unreal keeps them —
+     * a body hit in two places is in the list twice.
      */
     public List<Entity> allActors() {
         List<Entity> all = new ArrayList<>(entries.size());

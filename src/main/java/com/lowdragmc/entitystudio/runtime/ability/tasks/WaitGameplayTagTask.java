@@ -11,10 +11,10 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What the two tag waits share</b> — Unreal's {@code UAbilityTask_WaitGameplayTag}
+ * What the two tag waits share — Unreal's {@code UAbilityTask_WaitGameplayTag}
  * ({@code AbilityTask_WaitGameplayTagBase.cpp}): the body it watches, and the tag's count crossing zero.
  *
- * <p>⚠️ Answers at once when the body is <b>already</b> in the state asked about, as Unreal's {@code Activate} does
+ * <p>⚠️ Answers at once when the body is already in the state asked about, as Unreal's {@code Activate} does
  * ({@code AbilityTask_WaitGameplayTag.cpp:26-43}) — "wait until stunned" on a body already stunned — and then, unless
  * {@code onlyTriggerOnce}, keeps listening: every later arrival answers again until the ability ends.
  *

@@ -14,8 +14,8 @@ package com.lowdragmc.entitystudio.runtime.script;
  * silently offered, and the failure it produces is an entry that looks connected and never fires.
  * Implementing an interface is done by the person adding the node, in the file they are already in.
  *
- * <p>⚠️ Nothing reads this at runtime. It is a fact about <i>who can run me</i>, and the two things
- * that consume it are a library filter and a guard test ({@code ScriptEntryHostingGameTest}).
+ * <p>⚠️ Nothing reads this at runtime. It is a fact about <i>who can run me</i>, read by the
+ * libraries of the graphs that cannot host the entry.
  */
 public interface ScriptHostedEntry {
 }

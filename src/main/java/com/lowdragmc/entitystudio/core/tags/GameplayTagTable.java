@@ -5,14 +5,11 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * <b>A table of declared tags</b> — the asset an author edits to give a project its vocabulary.
- * Unreal's {@code DefaultGameplayTags.ini}: one {@code +GameplayTagList=(Tag=…, DevComment=…)} per
- * line, plus the redirects ({@code GameplayTagsSettings.h:42-44, 88-105}).
+ * A table of declared tags — the asset that gives a project its vocabulary. Unreal's
+ * {@code DefaultGameplayTags.ini}: one {@code +GameplayTagList=(Tag=…, DevComment=…)} per line, plus the redirects
+ * ({@code GameplayTagsSettings.h:42-44, 88-105}).
  *
- * <p>Several tables may exist — one per mod, one per pack, one an author made for a boss — and
- * every one of them is read at startup by both sides and folded into {@link GameplayTags}. Text
- * ini was Unreal's choice so that two people adding tags do not conflict on one file; here the same
- * is bought by "as many tables as you like", which also lets a data pack ship one.
+ * <p>Any number of tables may exist; each is read at startup by both sides and folded into {@link GameplayTags}.
  *
  * <p>Immutable value; the editor's document holds a mutable copy and builds one of these to save.
  */

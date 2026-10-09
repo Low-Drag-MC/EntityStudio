@@ -5,52 +5,29 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Everything about an ability that is not its graph</b> — Unreal's class defaults on
- * {@code UGameplayAbility} ({@code GameplayAbility.h:474-770}).
- *
- * <p>⚠️⚠️ <b>These are the gates, and their whole point is that they are not branches.</b> An
- * ability that cannot be cast while stunned, costs stamina, goes on cooldown and interrupts whatever
- * else the body was doing says all four of those <i>here</i> — so every one of them is enforced in
- * one place, before the graph is entered, and the graph is only about what the ability does. The
- * alternative is what a script without an ability layer looks like: four checks at the top of every
- * chain that presses a key, each written slightly differently.
+ * Everything about an ability that is not its graph — Unreal's class defaults on {@code UGameplayAbility}
+ * ({@code GameplayAbility.h:474-770}). These are the gates, enforced in one place before the graph is entered.
  *
  * <p>The tag sets are Unreal's, with its names after 5.5:
  *
  * <ul>
- *   <li>{@code assetTags} — what this ability <b>is</b>. Nothing reads them to decide whether it may
- *       run; they are what <i>other</i> abilities' {@code cancel} and {@code block} sets match
- *       against, and what a UI groups by.</li>
- *   <li>{@code activationRequirements} — what the <b>owner</b> must and must not hold for it to
- *       start. ⚠️ Unreal checks <b>blocked before required</b> and reports the blocked one first
- *       ({@code GameplayAbility.cpp:406}), because "you are stunned" is a better answer than "you
- *       are not holding a sword".</li>
- *   <li>{@code activationOwnedTags} — held by the owner <b>for as long as it runs</b>, and taken
- *       back when it ends however it ended. This is how one ability blocks another without either
- *       knowing about the other: the caster holds {@code state.casting}, and anything whose
- *       activation requirements ignore that tag cannot start.</li>
- *   <li>{@code cancelAbilitiesWithTag} — abilities <b>already running</b> that this one interrupts
- *       when it starts. ⚠️ Applied <i>before</i> this ability counts as running, or a set that
- *       matches its own asset tags would cancel itself ({@code GameplayAbility.cpp:1001}).</li>
- *   <li>{@code blockAbilitiesWithTag} — abilities that may not <b>start</b> while this one runs.
- *       Cancel is about the past, block is about the future, and an ability usually wants both.</li>
- *   <li>{@code sourceRequirements} / {@code targetRequirements} — what the <b>event</b> that starts it says
- *       its instigator and its target held: Unreal's {@code SourceRequired/BlockedTags} and
- *       {@code TargetRequired/BlockedTags}. ⚠️ Asked only of an activation an event started — a trigger,
- *       or an activation handed an event — because only an event says who caused it and to whom
+ *   <li>{@code assetTags} — what this ability is. Nothing reads them to decide whether it may run; other abilities'
+ *       {@code cancel} and {@code block} sets match against them.</li>
+ *   <li>{@code activationRequirements} — what the owner must and must not hold for it to start. Unreal checks
+ *       blocked before required and reports the blocked one first ({@code GameplayAbility.cpp:406}).</li>
+ *   <li>{@code activationOwnedTags} — held by the owner for as long as it runs, and taken back however it ends.</li>
+ *   <li>{@code cancelAbilitiesWithTag} — abilities already running that this one interrupts when it starts.
+ *       ⚠️ Applied before this ability counts as running, or a set matching its own asset tags would cancel itself
+ *       ({@code GameplayAbility.cpp:1001}).</li>
+ *   <li>{@code blockAbilitiesWithTag} — abilities that may not start while this one runs.</li>
+ *   <li>{@code sourceRequirements} / {@code targetRequirements} — what the event that starts it says its instigator
+ *       and target held: Unreal's {@code SourceRequired/BlockedTags} and {@code TargetRequired/BlockedTags}.
+ *       ⚠️ Asked only of an activation an event started — a trigger, or an activation handed an event
  *       ({@code GameplayAbility.cpp:409-427}); an ability activated by name skips them.</li>
  * </ul>
  *
- * <p>And the two that are effects rather than tags, which is Unreal's real economy:
- *
- * <ul>
- *   <li>{@code costEffect} — applied to the caster on commit. Being an effect rather than a number
- *       is the whole design: a cost can be any attribute, can scale with level, and can be modified
- *       by other effects, none of which a number on this record could do.</li>
- *   <li>{@code cooldownEffect} — likewise, and the cooldown <i>is</i> the effect's duration. The
- *       ability is on cooldown exactly while the owner holds a tag that effect grants, which is why
- *       two abilities can share one cooldown by naming the same effect.</li>
- * </ul>
+ * <p>{@code costEffect} is applied to the caster on commit. {@code cooldownEffect}'s duration is the cooldown: the
+ * ability is on cooldown while the owner holds a tag that effect grants, so two abilities can share one cooldown.
  *
  * @param assetTags              what this ability is
  * @param activationRequirements what the owner must and must not hold to start it
@@ -59,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  * @param blockAbilitiesWithTag  abilities that cannot start while it runs
  * @param costEffect             the effect applied to the caster on commit, or empty
  * @param cooldownEffect         the effect whose duration is the cooldown, or empty
- * @param additionalCosts        further effects paid alongside the cost — see the field note
+ * @param additionalCosts        further effects paid alongside {@code costEffect}
  * @param net                    what it runs on, where it runs and what a client may ask of it — Unreal's Advanced
  *                               category, {@link AbilityNetSettings}
  * @param sourceRequirements     what an event's instigator must and must not have held, by the event's own
@@ -163,9 +140,8 @@ public record AbilitySettings(GameplayTagContainer assetTags,
         net = net == null ? AbilityNetSettings.DEFAULT : net;
         sourceRequirements = sourceRequirements == null ? new GameplayTagRequirements() : sourceRequirements;
         targetRequirements = targetRequirements == null ? new GameplayTagRequirements() : targetRequirements;
-        // ⚠️ Unset rows are dropped here rather than defended against everywhere downstream: an
-        // editor list starts a new row empty, and a trigger that names no tag is a row an author has
-        // not filled in yet, not an ability that answers to nothing.
+        // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against
+        // downstream.
         if (triggers == null || triggers.isEmpty()) {
             triggers = java.util.List.of();
         } else {

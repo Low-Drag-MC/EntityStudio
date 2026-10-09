@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 /**
- * <b>The ability system's cheats</b> — Unreal's {@code AbilitySystem.IgnoreCooldowns}, {@code AbilitySystem.IgnoreCosts}
- * and {@code AbilitySystem.GlobalAbilityScale} ({@code AbilitySystemGlobals.cpp:34-42}): switches for testing and
- * iterating, never for play. Process-wide, as Unreal's are.
+ * The ability system's cheats — Unreal's {@code AbilitySystem.IgnoreCooldowns}, {@code AbilitySystem.IgnoreCosts}
+ * and {@code AbilitySystem.GlobalAbilityScale} ({@code AbilitySystemGlobals.cpp:34-42}): for testing, never for play.
+ * Process-wide, as Unreal's are.
  *
- * <p>⚠️ Set by the server's {@code /es ability} commands and sent to every client as they change and as a player joins
- * (doc 33 §37.13), where Unreal's live in each process's own console: a client asks its own gate before it predicts, and
- * one that had not been told would refuse what the server allows — and ours have no console to be told at.
+ * <p>⚠️ Differs: set by the server's {@code /es ability} commands and sent to every client as they change and as a
+ * player joins (doc 33 §37.13), where Unreal's live in each process's console. A client asks its own gate before it
+ * predicts, so it must be told.
  */
 public final class AbilitySystemCheats {
 

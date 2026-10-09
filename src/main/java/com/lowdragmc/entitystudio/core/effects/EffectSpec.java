@@ -7,21 +7,15 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Function;
 
 /**
- * <b>An application being prepared</b> — Unreal's {@code FGameplayEffectSpec}
- * ({@code GameplayEffect.h:1035}), and the thing that answers "the same effect, but how much".
+ * An application being prepared — Unreal's {@code FGameplayEffectSpec} ({@code GameplayEffect.h:1035}): one use of the
+ * immutable, shared {@link EffectDef}, at a level, from a context, with the caller's numbers filled in and the
+ * snapshotted attributes already read. The separation is what makes one {@code Damage} asset serve every attack.
  *
- * <p>⚠️⚠️ <b>The distinction this exists to make.</b> {@link EffectDef} is the asset — immutable,
- * shared by every body it is ever applied to. A spec is one <i>use</i> of it: at a level, from a
- * context, with the caller's numbers filled in, and with the snapshotted attributes already read.
- * Unreal separates them for the same reason, and the separation is what makes one {@code Damage}
- * asset serve every attack in the game.
+ * <p>Snapshotting happens here, at creation: an arrow's damage is decided at the bow, so buffing the archer while it is
+ * in the air changes nothing. A capture that is not snapshotted is read at evaluation.
  *
- * <p><b>Snapshotting happens here</b>, at creation, and that is the whole point of the word: an
- * arrow's damage is decided at the bow, so buffing the archer while it is in the air changes
- * nothing. A capture that is <i>not</i> snapshotted is left to be read at evaluation.
- *
- * <p>⚠️ The level is not decoration and is not the ability's: {@code MakeOutgoingSpec(class, level,
- * context)} is one call in Unreal, and every scalable magnitude in the effect reads that number.
+ * <p>The level is the spec's, not the ability's: {@code MakeOutgoingSpec(class, level, context)} is one call in Unreal,
+ * and every scalable magnitude in the effect reads that number.
  */
 public final class EffectSpec {
 
@@ -30,60 +24,40 @@ public final class EffectSpec {
     private final EffectContext context;
     private final SetByCallerMagnitudes setByCaller = new SetByCallerMagnitudes();
     /**
-     * What the source's attributes <b>were</b> when this was made — a frozen copy.
-     *
-     * <p>⚠️⚠️⚠️ <b>A copy, since M3a; before that it was the live container.</b> The class note
-     * above has said "an arrow's damage is decided at the bow, so buffing the archer while it is in
-     * the air changes nothing" since M2, and it was <b>not true</b> — the field held a reference, so
-     * every snapshotting capture read whatever the archer's attributes were at the moment the effect
-     * landed. Nothing noticed because {@link EffectMagnitude#readsLive()} — the one method that
-     * knows the difference — had no callers at all.
+     * What the source's attributes were when this was made — a frozen copy, not the live container, so a snapshotting
+     * capture does not read the applier as it is when the effect lands.
      */
     @Nullable
     private final AttributeContainer sourceSnapshot;
-    /** The same container, still live, for a capture that asked <b>not</b> to be snapshotted. */
+    /** The same container, still live, for a capture that asked not to be snapshotted. */
     @Nullable
     private final AttributeContainer liveSource;
     /**
-     * <b>The library this effect came out of</b> — the <i>applier</i>'s, and the one every effect
-     * this one names must be looked up in too.
-     *
-     * <p>⚠️⚠️⚠️ Without it, a conditional, additional or overflow effect is resolved through the
-     * <b>receiver</b>'s library. That is the M2 bug all over again one level down: "who did I hit"
-     * decides whether the follow-up exists, so a fire strike sets another player alight and does
-     * nothing at all to a vanilla zombie, silently. The {@code Apply Effect} node was taught to
-     * resolve through the source; the effects that effect brings with it were not, and nothing
-     * tested it until an execution's conditional effect went missing in a game test.
+     * The library this effect came out of — the applier's, and the one every effect this one names is looked up in
+     * too. ⚠️ Resolved through the receiver's library instead, "who did I hit" would decide whether a conditional,
+     * additional or overflow effect exists — see {@code ActiveEffects.resolve}.
      */
     @Nullable
     private Function<String, EffectDef> library;
     /**
-     * <b>The same library, for the formulas this effect's rows name.</b>
-     *
-     * <p>⚠️ A second function rather than a wider one so that the two are set together at the same
-     * call and cannot drift apart — and for exactly the reason above it: an {@code es_calculation}
-     * resolved through the <b>receiver</b>'s library means a mod's own damage formula exists when it
-     * hits one of its own bodies and vanishes when it hits a vanilla zombie. It is the same bug in
-     * the same place, one asset kind further down, and it was already shipped twice.
+     * The same library, for the formulas this effect's rows name — set together with {@link #library} so the two
+     * cannot drift apart, and for the same reason.
      */
     @Nullable
     private Function<String, Executions.Execution> calculations;
 
     /**
-     * <b>How many stacks this application is worth</b> — Unreal's {@code FGameplayEffectSpec::StackCount},
-     * set by {@code SetStackCount} and exposed on the author's side as the {@code Stacks} parameter of
-     * {@code ApplyGameplayEffectToOwner} / {@code ToTarget}.
+     * How many stacks this application is worth — Unreal's {@code FGameplayEffectSpec::StackCount}, set by
+     * {@code SetStackCount} and exposed as the {@code Stacks} parameter of {@code ApplyGameplayEffectToOwner} /
+     * {@code ToTarget}.
      *
-     * <p>⚠️⚠️ <b>Not the same as applying the effect that many times.</b> One application of three
-     * stacks asks the stacking rules <i>once</i>: one duration refresh, one period reset, one
-     * overflow decision. Three applications ask them three times, which is a different answer
-     * wherever any of those policies is not idempotent — and there is no way to write the first with
-     * the second.
+     * <p>⚠️ Not the same as applying the effect that many times: one application of three stacks asks the stacking
+     * rules once — one duration refresh, one period reset, one overflow decision.
      */
     private int stacks = 1;
 
     /**
-     * <b>Tags this one application carries on top of its effect's own</b> — Unreal's
+     * Tags this one application carries on top of its effect's own — Unreal's
      * {@code DynamicAssetTags} ({@code GameplayEffect.h:1248}): what an attack said the blow was
      * ({@code attack.heavy}), so one {@code Damage} asset can be told a heavy swing from a light one.
      * Part of the source's tags as every tag requirement and every formula reads them.
@@ -92,7 +66,7 @@ public final class EffectSpec {
             new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
 
     /**
-     * <b>Tags this one application grants on top of its effect's own</b> — Unreal's {@code DynamicGrantedTags}
+     * Tags this one application grants on top of its effect's own — Unreal's {@code DynamicGrantedTags}
      * ({@code GameplayEffect.h:1238-1240}): held on the target for as long as the effect is on and awake, exactly as
      * the effect's {@code Grant Tags To Target} are ({@code GameplayEffect.cpp:4658-4680}, {@code :4971-4986}) — real
      * owned tags, which every tag requirement sees. What lets one {@code Buff} asset be a buff "from the fire totem".
@@ -108,7 +82,7 @@ public final class EffectSpec {
             new com.lowdragmc.entitystudio.core.tags.GameplayTagContainer();
 
     /**
-     * <b>What this application says about itself beyond its own asset tags</b> — the rest of Unreal's
+     * What this application says about itself beyond its own asset tags — the rest of Unreal's
      * {@code CapturedSourceTags.GetSpecTags()}: the spec tags an effect that applied this one carried, which a
      * linked spec keeps ({@link #linkFrom}).
      *
@@ -320,12 +294,12 @@ public final class EffectSpec {
     }
 
     /**
-     * Carries over what an effect applied <b>on behalf of</b> {@code original} inherits from it — Unreal's
+     * Carries over what an effect applied on behalf of {@code original} inherits from it — Unreal's
      * {@code InitializeFromLinkedSpec} ({@code GameplayEffect.cpp:1738-1759}), the way it builds an overflow effect
      * ({@code :3716}) and an effect a removal brings ({@code AdditionalEffectsGameplayEffectComponent.cpp:111}):
      * <ul>
      *   <li>the original's spec tags, less its own asset tags — what was said about the blow carries on to what the
-     *       blow sets off, and what the original effect <i>was</i> does not;</li>
+     *       blow sets off, and what the original effect was does not;</li>
      *   <li>every Set By Caller number ({@code CopySetByCallerMagnitudes}), so a "detonates for the stacks' damage"
      *       overflow reads the damage the stack was applied with.</li>
      * </ul>
@@ -349,11 +323,8 @@ public final class EffectSpec {
     }
 
     /**
-     * The applier's attributes <b>now</b>, for a capture that asked not to be snapshotted.
-     *
-     * <p>⚠️ Null once the applier is gone is not a case this distinguishes — a live capture off a
-     * source that no longer exists reads the snapshot, which is the last thing that was true about
-     * them, rather than zero.
+     * The applier's attributes now, for a capture that asked not to be snapshotted; the snapshot when there is no live
+     * container.
      */
     @Nullable
     public AttributeContainer liveSource() {
@@ -367,11 +338,8 @@ public final class EffectSpec {
     }
 
     /**
-     * Fills in a magnitude the effect asks for under {@code tag} — Unreal's {@code SetSetByCallerMagnitude(FGameplayTag)}.
-     *
-     * <p>This is what lets one {@code Damage} asset be every attack: the ability works out how much
-     * and says so, and the effect carries the rules about armour, tags and stacking that are the
-     * same whichever attack it was.
+     * Fills in a magnitude the effect asks for under {@code tag} — Unreal's {@code SetSetByCallerMagnitude(FGameplayTag)}:
+     * the ability says how much, the effect carries the rules.
      */
     public EffectSpec setByCaller(GameplayTag tag, float magnitude) {
         setByCaller.set(tag, magnitude);

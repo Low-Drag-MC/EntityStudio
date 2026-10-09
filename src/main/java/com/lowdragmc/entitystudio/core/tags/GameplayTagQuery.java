@@ -9,18 +9,11 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * <b>A boolean expression over a tag container</b> — Unreal's {@code FGameplayTagQuery}
- * ({@code GameplayTagContainer.h:716}), with the same nine expression kinds
- * ({@code EGameplayTagQueryExprType}, {@code :688-701}).
+ * A boolean expression over a tag container — Unreal's {@code FGameplayTagQuery}
+ * ({@code GameplayTagContainer.h:716}), with the same expression kinds ({@code EGameplayTagQueryExprType},
+ * {@code :688-701}, less {@code Undefined}). Most gates are a {@link GameplayTagRequirements}; a query says anything.
  *
- * <p>Where a {@link GameplayTagRequirements} says "all of these, none of those", a query says
- * anything: <i>armed, and not (stunned or dead), and exactly one of the two stances</i>. It is the
- * ten percent case; most gates are requirements.
- *
- * <h2>Authored as text</h2>
- *
- * <p>Unreal edits the tree in a dedicated widget. Here the tree <b>is</b> its text, in function
- * form, one function per expression kind:
+ * <p>Unreal edits the tree in a dedicated widget; here the tree is its text, one function per expression kind:
  *
  * <pre>
  *   any(a, b)            AnyTagsMatch        — the container has a tag under a, or under b
@@ -33,16 +26,12 @@ import java.util.List;
  *   noneOf(e1, e2)       NoExprMatch         — no sub-expression holds
  * </pre>
  *
- * <p>{@code allOf(any(state.armed), none(state.stunned, state.dead))} reads as it runs. Names and
- * parentheses only, so the printed form of a parsed query is the query — {@link #write} then
- * {@link #parse} is the identity, which is what lets it live in a node option and an asset field
- * as one string. Whitespace is free; a name is a {@link GameplayTag}.
+ * <p>{@link #write} then {@link #parse} is the identity, so a query lives in a node option or an asset field as one
+ * string. Whitespace is free; a name is a {@link GameplayTag}.
  *
- * <h2>The empty query</h2>
- *
- * <p>Matches <b>nothing</b> ({@code GameplayTagContainer.cpp:1769-1778}). The places that treat an
- * absent query as "no condition" — {@link GameplayTagRequirements} — check {@link #isEmpty} first,
- * exactly as Unreal's {@code FGameplayTagRequirements::RequirementsMet} does.
+ * <p>⚠️ The empty query matches nothing ({@code GameplayTagContainer.cpp:1769-1778}). Places that treat an absent
+ * query as "no condition" ({@link GameplayTagRequirements}) check {@link #isEmpty} first, as Unreal's
+ * {@code FGameplayTagRequirements::RequirementsMet} does.
  */
 public final class GameplayTagQuery {
 
@@ -345,7 +334,7 @@ public final class GameplayTagQuery {
 
     // ---- reading ----
 
-    /** Whether the container satisfies the query. <b>False for the empty query.</b> */
+    /** Whether the container satisfies the query. False for the empty query. */
     public boolean matches(@Nullable GameplayTagContainer container) {
         return root != null && container != null && root.matches(container);
     }

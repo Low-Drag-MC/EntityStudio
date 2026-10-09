@@ -8,19 +8,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>The numbers no table can express</b> — Unreal's {@code UGameplayModMagnitudeCalculation}
- * ("MMC"), as a registry of named calculations.
+ * The numbers no table can express — Unreal's {@code UGameplayModMagnitudeCalculation} ("MMC"), as a registry of named
+ * calculations: distance falloff, a combo counter, how many allies are nearby. A name rather than Unreal's
+ * {@code UClass}, so an add-on can register one and an asset naming a calculation nobody installed keeps its data and
+ * goes quiet.
  *
- * <p>Distance falloff, a combo counter, the weather, how many allies are nearby: things that depend
- * on the world rather than on two attributes and a coefficient. Unreal makes each one a
- * {@code UClass} an author picks; ours is a name, so an add-on can register one and an asset that
- * names a calculation nobody installed keeps its data and goes quiet — the rule
- * {@code ChannelName} set for this project.
- *
- * <p>⚠️ <b>Java only for now, and that is the honest state.</b> doc 33 §4.3 has these as either a
- * script graph or a Java class; the graph half is the same machinery an <i>execution</i> needs
- * ("compute something from a spec and hand back numbers"), and doc 33 §6.1b puts executions in M3.
- * Building half of that machinery here would mean building it twice.
+ * <p>Java only for now: doc 33 §4.3 also allows a script graph.
  */
 public final class CustomMagnitudes {
 
@@ -61,11 +54,8 @@ public final class CustomMagnitudes {
     }
 
     /**
-     * Runs one.
-     *
-     * <p>⚠️ A name nobody registered answers <b>0</b> and says so once, rather than throwing. An
-     * asset that names a calculation from a mod which is not installed should go quiet, not take the
-     * world down — and a zero is visible in a way an exception in a tick is not.
+     * Runs one. A name nobody registered answers 0 and says so once, rather than throwing: an asset naming a
+     * calculation from a mod that is not installed goes quiet.
      */
     public static float compute(String id, int level, @Nullable AttributeContainer source,
                                 @Nullable AttributeContainer target, @Nullable SetByCallerMagnitudes caller) {

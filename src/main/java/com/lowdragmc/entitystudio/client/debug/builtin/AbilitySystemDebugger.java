@@ -90,10 +90,8 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
         }
         lines.add(new DebugLine("Attributes", HEADING));
         for (AbilityDebugSnapshot.Attribute attribute : snapshot.attributes()) {
-            // ⚠️ A meta attribute is shown only when it is NOT zero. It is a scratchpad inside one
-            // execution, so zero is the whole of its normal life and a permanent row of zeroes would
-            // push the numbers somebody came for off the panel. Non-zero between executions is a bug
-            // and is exactly what should catch the eye.
+            // a meta attribute is shown only when non-zero: it is a scratchpad inside one execution,
+            // so non-zero between executions is a bug worth catching the eye
             if (attribute.meta() && attribute.base() == 0f && attribute.current() == 0f) {
                 continue;
             }
@@ -219,9 +217,8 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             if (tag.count() > 1) {
                 text += " ×" + tag.count();
             }
-            // ⚠️ The local layer is where effects grant, and it does not replicate — so this marker
-            // is on the tags a player's own client has never heard of. Without it the panel reads as
-            // "the client knows all this", which is the opposite of true.
+            // the local layer, where effects grant, does not replicate: these tags the player's own
+            // client has never heard of
             if (!tag.replicated()) {
                 text += "  [server only]";
             }

@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>An ability whose body is the graph on its asset</b> — Unreal's Blueprint route.
+ * An ability whose body is the graph on its asset — Unreal's Blueprint route.
  *
  * <p>The entries are read once, here, rather than searched for on every activation: a graph's
  * shape does not change while it runs, and {@code entriesOf} walks every node.
@@ -35,12 +35,11 @@ public final class GraphAbilityBody implements AbilityBody {
     private final Map<String, List<NodeModel>> customScriptEvents;
 
     /**
-     * ⚠️⚠️ The runner <b>keeps a failure in the flow it happened in</b> ({@link EsScriptRunner#keepFailuresInTheirFlow}):
-     * a character's script retires its runner at the first throw — one complaint, not twenty a second — but an
-     * ability's runner lives as long as its instance does, and a Blueprint's VM goes on after a runtime error. A
-     * retired runner here refused every event after one question threw, skipped the On End of a run whose flow broke
-     * (so what that gives back stayed taken) and dropped what was queued behind the broken flow. (Unreal's VM goes on
-     * past the failing node in the same flow, which a KilaGraph node that throws cannot — the flow stops there.)
+     * ⚠️ The runner keeps a failure in the flow it happened in ({@link EsScriptRunner#keepFailuresInTheirFlow}): a
+     * character's script retires its runner at the first throw, but an ability's runner lives as long as its instance,
+     * and a Blueprint's VM goes on after a runtime error — a retired runner would refuse every later event, skip a
+     * broken run's On End and drop what was queued. (Unreal's VM goes on past the failing node in the same flow, which a
+     * KilaGraph node that throws cannot — the flow stops there.)
      *
      * @param ability what a failure of its flows is said under, once for each definition of it
      * @param side    which copy it runs on — said apart, as a world played alone runs both in one game
@@ -69,15 +68,11 @@ public final class GraphAbilityBody implements AbilityBody {
     }
 
     /**
-     * ⚠️ <b>What every node of the run published stays readable until the run ends</b> — Unreal's ubergraph
-     * frame, which lives as long as the ability instance: a node after a task reads what an earlier task handed
-     * back, as the blast reads where its circle was put down when its montage blends in.
+     * ⚠️ What every node of the run published stays readable until the run ends — Unreal's ubergraph frame, which
+     * lives as long as the ability instance: a node after a task reads what an earlier task handed back, not only
+     * while a {@code Delay} is pending.
      *
-     * <p>It used to be kept only while a {@code Delay} was pending ({@link AbilityActivation#isWaiting}), so a
-     * chain resumed by a task — a montage's pins, a wait's answer — read nothing of what came before it: the
-     * blast searched round the world's origin.
-     *
-     * <p>⚠️ And through the end, until the run has let go of its tasks: a Start Ability State's last word runs its chain
+     * <p>And through the end, until the run has let go of its tasks: a Start Ability State's last word runs its chain
      * then, and reads what came before as Unreal's does — the frame is let go after ({@link AbilityActivation#end}).
      */
     @Override
@@ -166,8 +161,8 @@ public final class GraphAbilityBody implements AbilityBody {
 
     /**
      * ⚠️ Now, even from inside this graph's own run — an {@code End Ability} reached from {@code On Activate} — as
-     * Unreal calls {@code K2_OnEndAbility} there and then ({@code GameplayAbility.cpp:819}). Queued behind the run, it
-     * ran after the ability had let go of its tags and its tasks, and read a body it was no longer on.
+     * Unreal calls {@code K2_OnEndAbility} there and then ({@code GameplayAbility.cpp:819}); queued, it would run after
+     * the ability let go of its tags and tasks.
      */
     @Override
     public void onEnd(AbilityActivation run, boolean cancelled) {
@@ -178,8 +173,8 @@ public final class GraphAbilityBody implements AbilityBody {
 
     /**
      * Now, inside the {@code Commit Ability} that went through — Unreal calls {@code K2_CommitExecute} from inside
-     * {@code CommitAbility}, before it returns ({@code GameplayAbility.cpp:600-606}). It used to queue behind the run
-     * the commit was made in, so an ability that committed and ended in one flow ran it after its end.
+     * {@code CommitAbility}, before it returns ({@code GameplayAbility.cpp:600-606}), so an ability that commits and
+     * ends in one flow runs it before its end.
      */
     @Override
     public void onCommitExecute(AbilityActivation run) {
@@ -194,8 +189,7 @@ public final class GraphAbilityBody implements AbilityBody {
         if (entries == null || entries.isEmpty()) {
             return false;
         }
-        // ⚠️ True even when it was refused: the caller asked "is there such an event", and a graph
-        // that owns one but has ended is a different answer from a graph that never had one.
+        // true even when refused — see AbilityBody#onCustomScriptEvent
         if (run.isRunnable()) {
             runner.execute(run.context(new EsLatentNodes.CustomScriptEventCall(name, args)), entries);
         }

@@ -6,12 +6,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /**
- * <b>A damage formula an author drew</b> — Unreal's {@code UGameplayEffectExecutionCalculation}
- * Blueprint, as an asset (doc 33 §19, §24).
- *
- * <p>The same document shape an {@link com.lowdragmc.entitystudio.core.ability.AbilityDef} has, for
- * the same reason: a graph <b>and</b> the class defaults around it, which Unreal shows in a Details
- * panel beside the Blueprint and which cannot live on a node an author can delete.
+ * A damage formula an author drew — Unreal's {@code UGameplayEffectExecutionCalculation} Blueprint, as an asset
+ * (doc 33 §19, §24): a graph and the class defaults around it, as an
+ * {@link com.lowdragmc.entitystudio.core.ability.AbilityDef} has — defaults that cannot live on a node an author can
+ * delete.
  *
  * @param id       the asset's name — the reference an effect's execution row names
  * @param graph    the formula's graph, as saved; null for one nobody has drawn yet

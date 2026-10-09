@@ -12,41 +12,23 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <b>A set of tags</b> — Unreal's {@code FGameplayTagContainer}.
+ * A set of tags — Unreal's {@code FGameplayTagContainer}. Keeps, as Unreal does
+ * ({@code GameplayTagContainer.h:618-624}), the tags that were added, in order, and their closure with every ancestor,
+ * maintained on write so a hierarchical query is one set lookup.
  *
- * <p>Two things are kept, as Unreal keeps them ({@code GameplayTagContainer.h:618-624}): the tags
- * that were <b>added</b>, in order, and the closure of those with every ancestor, so that the
- * hierarchical question — "is anything in here under {@code state}" — is one set lookup and not a
- * walk per tag per query. Adding is rare and querying is every activation check, so the closure is
- * maintained on write.
+ * <p>⚠️ {@link #hasAny} of an empty argument is false; {@link #hasAll} of an empty argument is true. These are Unreal's
+ * ({@code GameplayTagContainer.h:326-416}): an empty required set means "no requirement", an empty blocked set
+ * "nothing blocks".
  *
- * <h2>The empty-argument rules, which every caller gets wrong once</h2>
- *
- * <ul>
- *   <li>{@link #hasAny} of an <b>empty</b> argument is <b>false</b> — there is nothing to have.</li>
- *   <li>{@link #hasAll} of an <b>empty</b> argument is <b>true</b> — every requirement of none is met.</li>
- * </ul>
- *
- * <p>These are Unreal's ({@code GameplayTagContainer.h:326-416}) and they are what makes an empty
- * {@code ActivationRequiredTags} mean "no requirement" and an empty {@code ActivationBlockedTags}
- * mean "nothing blocks", without either being a special case.
- *
- * <h2>Mutable, with an immutable door</h2>
- *
- * <p>A container on an asset is edited in place by the Inspector and read by everything else, so
- * it is mutable; {@link #EMPTY} and {@link #immutable()} are for the places a shared constant is
- * handed round. Equality is set equality: the order tags were added does not make two containers
- * different.
+ * <p>Mutable (an asset's container is edited in place by the Inspector); {@link #EMPTY} and {@link #immutable()} are
+ * for shared constants. Equality is set equality, regardless of order.
  */
 public class GameplayTagContainer implements Iterable<GameplayTag> {
 
     /** The container with nothing in it; refuses to be added to. */
     public static final GameplayTagContainer EMPTY = new Immutable(new GameplayTagContainer());
 
-    /**
-     * Persists as a list of names — the same {@code ListTag} of {@code StringTag}s a montage's
-     * tags were written as before this type existed, so those files read back unchanged.
-     */
+    /** Persists as a list of names. */
     public static final Codec<GameplayTagContainer> CODEC = GameplayTag.CODEC.listOf()
             .xmap(GameplayTagContainer::of, GameplayTagContainer::explicit);
 
@@ -190,7 +172,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
         return explicit.isEmpty() ? GameplayTag.NONE : explicit.get(0);
     }
 
-    /** <b>Hierarchical</b>: whether any tag here is {@code tag} or under it. */
+    /** Hierarchical: whether any tag here is {@code tag} or under it. */
     public boolean hasTag(@Nullable GameplayTag tag) {
         return tag != null && !tag.isNone() && closure.contains(tag);
     }
@@ -200,7 +182,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
         return tag != null && !tag.isNone() && explicitContains(tag);
     }
 
-    /** Hierarchical; <b>false</b> for an empty argument. */
+    /** Hierarchical; false for an empty argument. */
     public boolean hasAny(@Nullable GameplayTagContainer other) {
         if (other == null) {
             return false;
@@ -213,7 +195,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
         return false;
     }
 
-    /** Hierarchical; <b>true</b> for an empty argument. */
+    /** Hierarchical; true for an empty argument. */
     public boolean hasAll(@Nullable GameplayTagContainer other) {
         if (other == null) {
             return true;
@@ -226,7 +208,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
         return true;
     }
 
-    /** Exact; <b>false</b> for an empty argument. */
+    /** Exact; false for an empty argument. */
     public boolean hasAnyExact(@Nullable GameplayTagContainer other) {
         if (other == null) {
             return false;
@@ -239,7 +221,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
         return false;
     }
 
-    /** Exact; <b>true</b> for an empty argument. */
+    /** Exact; true for an empty argument. */
     public boolean hasAllExact(@Nullable GameplayTagContainer other) {
         if (other == null) {
             return true;
@@ -292,8 +274,7 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
     }
 
     private boolean explicitContains(GameplayTag tag) {
-        // Linear on purpose: containers hold a handful of tags and identity comparison is one
-        // reference test; a second set per container would cost more than it saved.
+        // Linear on purpose: containers hold a handful of tags, compared by identity.
         for (int i = 0, n = explicit.size(); i < n; i++) {
             if (explicit.get(i) == tag) {
                 return true;

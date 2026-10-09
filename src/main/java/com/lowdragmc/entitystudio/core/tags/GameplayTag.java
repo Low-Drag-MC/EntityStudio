@@ -8,47 +8,28 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * <b>A hierarchical name</b> — Unreal's {@code FGameplayTag} ({@code GameplayTagContainer.h:222}: a
- * single {@code FName}, hierarchical by {@code .}).
+ * A hierarchical name — Unreal's {@code FGameplayTag} ({@code GameplayTagContainer.h:222}: a single {@code FName},
+ * hierarchical by {@code .}). {@code state.stunned} is a child of {@code state}.
  *
- * <p>{@code state.stunned} is a child of {@code state}; {@code ability.attack.heavy} is a child of
- * {@code ability.attack}. The whole gameplay layer above this class is addressed by these names:
- * what an ability <i>is</i>, what blocks it, what a cooldown is, what a cue plays, what an event
- * means. None of them is an enum, because the set is open — an add-on defines its own under any
- * root it likes and every query in the framework keeps working.
+ * <p>Interned: one object per name, so {@code ==} is equality. Names are folded to lower case on the way in (Unreal's
+ * {@code FName} compares case-insensitively). Segments are {@code [a-z0-9_-]}, separated by {@code .}; anything else
+ * is refused rather than rewritten.
  *
- * <h2>Identity</h2>
+ * <p>A tag exists the moment something names it and is registered once a tag table or {@link GameplayTags#define}
+ * declares it. Registration is what the picker lists and the network table carries; an unregistered tag still
+ * matches, counts and persists, so an asset naming a tag whose mod is missing keeps its data. ⚠️ Differs: Unreal makes
+ * an unregistered request an invalid tag ({@code RequestGameplayTag(…, ErrorIfNotFound)}).
  *
- * <p>Interned: one object per name, so {@code ==} is equality and a container can hold references.
- * Names are folded to lower case on the way in (Unreal's {@code FName} compares case-insensitively;
- * lower-casing is how this project already folds montage tags and resource locations), so
- * {@code State.Stunned} and {@code state.stunned} are one tag. Segments are {@code [a-z0-9_-]},
- * separated by {@code .}; anything else is refused rather than quietly rewritten.
- *
- * <h2>Registered and not</h2>
- *
- * <p>A tag <b>exists</b> the moment something names it and is <b>registered</b> once a tag table or
- * a mod's own {@link GameplayTags#define} declared it. Registration is what the picker lists and
- * what the network table carries; an unregistered tag still matches, still counts, still persists —
- * an asset naming a tag whose mod is not installed keeps its data and goes quiet, which is the
- * rule {@code ChannelName} set for this project. Unreal instead makes an unregistered request an
- * <i>invalid</i> tag ({@code RequestGameplayTag(…, ErrorIfNotFound)}), and the cost of that shows
- * up as every asset silently losing the tags it names.
- *
- * <h2>Matching</h2>
- *
- * <p>{@link #matches} is hierarchical and reads <i>"is this tag {@code other}, or under it"</i>:
- * {@code state.stunned.hard} matches {@code state.stunned} and {@code state}; {@code state} does
- * <b>not</b> match {@code state.stunned} ({@code GameplayTagContainer.h:84-91}). {@link #matchesExact}
- * is identity. The asymmetry is the whole point of a hierarchy: an ability blocked by {@code state}
- * is blocked by every state there is, and one blocked by {@code state.stunned} only by being stunned.
+ * <p>{@link #matches} reads "is this tag {@code other}, or under it": {@code state.stunned.hard} matches
+ * {@code state.stunned} and {@code state}; {@code state} does not match {@code state.stunned}
+ * ({@code GameplayTagContainer.h:84-91}). {@link #matchesExact} is identity.
  */
 public final class GameplayTag implements Comparable<GameplayTag> {
 
     /** The tag that is no tag — Unreal's {@code FGameplayTag::EmptyTag}. Matches nothing, not even itself. */
     public static final GameplayTag NONE = new GameplayTag("", null);
 
-    /** Persists as the bare name, so a field that used to be a {@code String} reads back unchanged. */
+    /** Persists as the bare name. */
     public static final Codec<GameplayTag> CODEC = Codec.STRING.comapFlatMap(
             name -> {
                 try {
@@ -90,16 +71,14 @@ public final class GameplayTag implements Comparable<GameplayTag> {
      * The tag with that name, made if it does not exist yet.
      *
      * @param name a dotted name; folded to lower case; empty or null gives {@link #NONE}
-     * @throws IllegalArgumentException for a name that is not {@code segment(.segment)*} of
-     *                                  {@code [a-z0-9_-]} — refused rather than rewritten, so an
-     *                                  author sees the mistake where it was made
+     * @throws IllegalArgumentException for a name that is not {@code segment(.segment)*} of {@code [a-z0-9_-]}
      */
     public static GameplayTag of(@Nullable String name) {
         if (name == null) {
             return NONE;
         }
-        // ⭐ Already a tag's own spelling — what a graph pin hands over every frame: one lookup,
-        // not a split and a pattern match per segment
+        // Fast path for a tag's own spelling (what a graph pin hands over every frame): one lookup,
+        // no split and pattern match
         GameplayTag known = GameplayTags.interned(name);
         if (known != null) {
             return known;
@@ -143,11 +122,8 @@ public final class GameplayTag implements Comparable<GameplayTag> {
     /**
      * Lower-cased and trimmed, validated — the one spelling a name has.
      *
-     * <p>⚠️⚠️ <b>The spelling, not the destination.</b> {@link #of} resolves redirects, which is
-     * right for a <i>reference</i> and wrong for the two places that talk about a name as a name: a
-     * tag <b>table</b>, whose rows declare literal names and whose redirects are keyed by the old
-     * one. Fold {@code a} through {@code of} while {@code a → b} is live and you get {@code b},
-     * so a redirect re-read from its own table reads as {@code b → b} and deletes itself.
+     * <p>⚠️ The spelling, not the destination: {@link #of} resolves redirects, which is wrong for a tag table's rows
+     * and redirect keys — re-reading {@code a → b} through {@code of} would give {@code b → b}.
      *
      * @throws IllegalArgumentException when the name is not well-formed
      */
@@ -229,7 +205,7 @@ public final class GameplayTag implements Comparable<GameplayTag> {
     // ---- matching ----
 
     /**
-     * <b>Hierarchical</b>: this tag is {@code other}, or is under it.
+     * Hierarchical: this tag is {@code other}, or is under it.
      *
      * <p>{@code ability.attack.heavy.matches(ability.attack)} is true; {@code ability.attack.matches(ability.attack.heavy)}
      * is false. {@link #NONE} matches nothing and nothing matches it.

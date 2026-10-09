@@ -1,13 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 /**
- * <b>The signals a client and a server pass about one run of an ability</b> — Unreal's
- * {@code EAbilityGenericReplicatedEvent} ({@code GameplayAbilityTargetTypes.h:662–687}), in its order:
- * a confirmation, a cancellation, the ability's key going down and up again, a generic signal each way,
- * and six for a game to name.
+ * The signals a client and a server pass about one run of an ability — Unreal's
+ * {@code EAbilityGenericReplicatedEvent} ({@code GameplayAbilityTargetTypes.h:662–687}), in its order.
  *
- * <p>⚠️ Sent by <b>ordinal</b>, as Unreal's is — this list is a wire format, and adding to it anywhere
- * but the end changes what every older client means.
+ * <p>⚠️ Sent by ordinal, as Unreal's is — this list is a wire format; add only at the end.
  */
 public enum GenericReplicatedEvent {
     /** A generic confirmation to commit the ability. */

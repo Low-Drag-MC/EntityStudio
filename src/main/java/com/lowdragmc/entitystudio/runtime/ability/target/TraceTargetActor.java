@@ -26,11 +26,11 @@ import org.joml.Vector3f;
 import java.util.List;
 
 /**
- * <b>A target actor that aims with a trace</b> — Unreal's abstract {@code AGameplayAbilityTargetActor_Trace}
+ * A target actor that aims with a trace — Unreal's abstract {@code AGameplayAbilityTargetActor_Trace}
  * ({@code GameplayAbilityTargetActor_Trace.cpp}): every frame it traces where the player is aiming, moves
  * itself (and its reticle) there, and when confirmed hands back the hit.
  *
- * <p><b>Aiming is two traces</b>, Unreal's: the camera's ray, clipped to a sphere of {@link #maxRange}
+ * <p>Aiming is two traces, Unreal's: the camera's ray, clipped to a sphere of {@link #maxRange}
  * around where the aim starts, finds what the player is looking at; the aim is then redrawn from the start
  * towards that point. So the range is measured from the caster, not from the camera, and a third-person
  * camera still puts the target under the crosshair.
@@ -148,7 +148,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     /**
-     * <b>Where the aim goes</b> — Unreal's {@code AimWithPlayerController} ({@code GameplayAbilityTargetActor_Trace.cpp:84–123}).
+     * Where the aim goes — Unreal's {@code AimWithPlayerController} ({@code GameplayAbilityTargetActor_Trace.cpp:84–123}).
      *
      * <p>⚠️ With no player steering the body, Unreal {@code check}s and crashes (§17.10.4 #4); ours aims along
      * the body's own look instead, which is what "the controller's view" is for a body nobody controls.

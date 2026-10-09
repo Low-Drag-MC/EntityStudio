@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * <b>The numbers a spec's caller filled in</b> — Unreal's {@code SetByCallerTagMagnitudes} and
+ * The numbers a spec's caller filled in — Unreal's {@code SetByCallerTagMagnitudes} and
  * {@code SetByCallerNameMagnitudes} ({@code GameplayEffect.h:1279-1280}): two tables, by tag and by name, and a tag and a
  * name spelled alike are two different numbers.
  *

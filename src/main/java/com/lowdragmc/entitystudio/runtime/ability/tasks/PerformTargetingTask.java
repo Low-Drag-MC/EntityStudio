@@ -28,8 +28,8 @@ import java.util.List;
  * <p>Now, {@code On Target Ready} is told before the node goes on and the task is over; with {@code allowAsync} it is told
  * from the tick that finishes the search, and the ability ending first takes the search out of the queue.
  *
- * <p>⚠️ Two differences, both kept from before. What is handed over is the search's results, where Unreal's hands a
- * request handle to read them from. And the body is both source <b>and instigator</b>: Unreal's task never sets the
+ * <p>⚠️ Two differences. What is handed over is the search's results, where Unreal's hands a
+ * request handle to read them from. And the body is both source and instigator: Unreal's task never sets the
  * instigator, so a preset's "ignore the instigator" does nothing there; here it leaves this body out, as its name says.
  */
 @ScriptClass(category = "es_ability_task")

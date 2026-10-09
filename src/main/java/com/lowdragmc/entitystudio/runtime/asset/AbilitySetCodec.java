@@ -16,8 +16,7 @@ import java.util.List;
  *   abilities: [ {ability: "entitystudio:AresLight1", input: 1}, {ability: "entitystudio:AresDodge"}, … ]
  * </pre>
  *
- * <p>A row with no input leaves {@code input} out rather than writing {@code -1}: "bound to nothing"
- * is the absence of a binding, and a file of minus ones reads like a list of mistakes.
+ * <p>A row with no input leaves {@code input} out rather than writing {@code -1}.
  */
 public final class AbilitySetCodec {
 

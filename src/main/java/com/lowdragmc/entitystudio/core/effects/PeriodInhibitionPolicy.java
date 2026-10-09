@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.effects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What a periodic effect's clock does when it stops being inhibited</b> — Unreal's
+ * What a periodic effect's clock does when it stops being inhibited — Unreal's
  * {@code EGameplayEffectPeriodInhibitionRemovedPolicy} ({@code GameplayEffect.h:735-746}), {@code NeverReset} by
  * default ({@code GameplayEffect.cpp:188}). While inhibited the clock runs on and its ticks do nothing, as Unreal's
  * period timer does ({@code GameplayEffect.cpp:4765}).

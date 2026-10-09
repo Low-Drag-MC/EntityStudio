@@ -18,9 +18,7 @@ import java.util.List;
  *   settings: { capture: [...], requiresPassedInTags: 1, invalidScoped: [...], transient: [...] }
  * </pre>
  *
- * <p>⚠️ <b>The graph is nested under a key rather than being the payload itself</b> — the same
- * arrangement {@link AbilityCodec} uses, and the reason is the same: a calculation is a document,
- * and a payload that <i>is</i> the graph has nowhere to put the class defaults beside it.
+ * <p>The graph is nested under a key so the class defaults can sit beside it, as in {@link AbilityCodec}.
  */
 public final class CalculationCodec {
 
@@ -50,11 +48,8 @@ public final class CalculationCodec {
     }
 
     /**
-     * The graph inside a payload; empty for a calculation nobody has drawn.
-     *
-     * <p>⚠️ Public because the runtime reads it without wanting the rest: an execution needs the
-     * graph and nothing else, and {@code AbilitySystemComponent.calculation} caches on the tag's
-     * <b>identity</b> — so it must be handed the same nested instance every time rather than a copy.
+     * The graph inside a payload; empty for a calculation nobody has drawn. Public because
+     * {@code CalculationExecution} needs the graph and nothing else.
      */
     public static CompoundTag graphOf(CompoundTag payload) {
         return payload.getCompound(GRAPH);

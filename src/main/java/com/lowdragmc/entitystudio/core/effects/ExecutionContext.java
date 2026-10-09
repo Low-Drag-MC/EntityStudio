@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * <b>What a calculation is handed</b> — Unreal's {@code FGameplayEffectCustomExecutionParameters}
+ * What a calculation is handed — Unreal's {@code FGameplayEffectCustomExecutionParameters}
  * ({@code GameplayEffectExecutionCalculation.h:21}).
  *
  * <p>Everything an execution is allowed to know: the spec (its level, its context, what the caller
@@ -21,12 +21,10 @@ import java.util.Map;
  * Reading is done through {@link #capture} rather than off the containers directly, because that is
  * the only path the {@linkplain ScopedModifier scoped modifiers} are folded into.
  *
- * <p>⚠️⚠️ <b>An execution must not write anything.</b> Its whole output is the
- * {@link ExecutionOutput} it is handed beside this; touching an {@link AttributeContainer} from in
- * here would move a number outside the one path that clamps, notifies and replicates. The
- * containers are exposed because a calculation legitimately needs to ask "does this body even have
- * armour" — and there is nothing but this sentence stopping a Java execution from writing to one,
- * which is why the script-graph flavour (M3c) will not offer setters at all.
+ * <p>⚠️ An execution must not write anything: its whole output is the {@link ExecutionOutput} it is
+ * handed beside this. The containers are exposed so a calculation can ask "does this body even have
+ * armour"; a Java execution writing to one moves a number outside the one path that clamps, notifies
+ * and replicates, and a calculation graph is offered no setters.
  */
 @ScriptClass(category = "es_calculation_graph")
 public final class ExecutionContext {
@@ -46,14 +44,10 @@ public final class ExecutionContext {
     /** What the formula currently running declared about itself. */
     private final CalculationSettings declared;
     /**
-     * ⚠️⚠️⚠️ <b>Whether there was a Details pane to declare in at all.</b>
-     *
-     * <p>False for an execution registered from Java, and that is the whole distinction: Unreal's
-     * {@code RelevantAttributesToCapture} and {@code bRequiresPassedInTags} are
-     * {@code EditDefaultsOnly} properties of a <b>Blueprint</b>, and the C++ equivalent of "declare
-     * what you read" is the code that reads it. Gating a Java execution on a list it has no way to
-     * fill in would mean {@code Executions.define} could never read a passed-in tag — which a unit
-     * test caught the moment it was tried, because a Java formula is a first-class one here.
+     * Whether there was a Details pane to declare in at all — false for an execution registered from Java. Unreal's
+     * {@code RelevantAttributesToCapture} and {@code bRequiresPassedInTags} are {@code EditDefaultsOnly} properties of
+     * a Blueprint; the C++ equivalent of "declare what you read" is the code that reads it, so a Java formula is never
+     * gated on a list it has no way to fill in.
      */
     private final boolean declaredByGraph;
 
@@ -117,15 +111,10 @@ public final class ExecutionContext {
     /**
      * The tags this execution row carries — {@code GameplayEffect.h:548}.
      *
-     * <p>⚠️ Empty unless the formula <b>declared</b> that it reads them
-     * ({@code bRequiresPassedInTags}, {@link CalculationSettings#requiresPassedInTags}). Unreal's
-     * default is off for the same reason: a formula that never asks should not make every effect
-     * naming it gather a container.
-     *
-     * <p>⚠️⚠️ <b>Strict for a graph, unlike {@link CalculationSettings#allows}</b> — and the
-     * difference is worth knowing. An empty capture list is ambiguous ("declares nothing" or "was
-     * written before the field existed"), so it means unrestricted; a boolean is not ambiguous, and
-     * {@code false} is exactly as much a declaration as {@code true}.
+     * <p>For a graph, empty unless the formula declared that it reads them ({@code bRequiresPassedInTags},
+     * {@link CalculationSettings#requiresPassedInTags}), as Unreal's default is off. ⚠️ Strict, unlike
+     * {@link CalculationSettings#allows}: an empty capture list is ambiguous and means unrestricted, but {@code false}
+     * is as much a declaration as {@code true}.
      */
     public GameplayTagContainer passedInTags() {
         return !declaredByGraph || declared.requiresPassedInTags()
@@ -133,14 +122,9 @@ public final class ExecutionContext {
     }
 
     /**
-     * The same context, told what the graph formula about to run declares about itself.
-     *
-     * <p>⚠️⚠️ A new instance rather than a field somebody sets: one context is handed to a chain of
-     * formulas (a conditional effect brought along by a hit has its own), and a declaration that
-     * leaked from one to the next would let a formula read what its neighbour was allowed to.
-     *
-     * <p>⚠️ Called only by {@code CalculationExecution} — i.e. only for a graph. A Java execution
-     * keeps the undeclared context it was handed; see {@link #declaredByGraph}.
+     * The same context, told what the graph formula about to run declares about itself — a new instance, so that a
+     * declaration cannot leak from one formula in a chain to the next. Called only by {@code CalculationExecution}: a
+     * Java execution keeps the undeclared context it was handed (see {@link #declaredByGraph}).
      */
     public ExecutionContext declaring(CalculationSettings settings) {
         return new ExecutionContext(spec, source, target, sourceTags, targetTags, passedInTags,
@@ -149,19 +133,15 @@ public final class ExecutionContext {
     }
 
     /**
-     * Reads a captured attribute, <b>with this execution's scoped modifiers folded in</b>.
-     *
-     * <p>⚠️ Not {@code capture.read(container)} — that is the raw number. The difference is the
-     * entire purpose of {@link ScopedModifier}, and an execution that read the container directly
-     * would silently ignore every adjustment the effect asked for.
+     * Reads a captured attribute with this execution's scoped modifiers folded in — not
+     * {@code capture.read(container)}, the raw number, which ignores every {@link ScopedModifier}.
      */
     public float capture(AttributeCapture capture) {
         if (capture == null || capture.isEmpty()) {
             return 0f;
         }
-        // ⚠️⚠️⚠️ Unreal's RelevantAttributesToCapture, enforced where it is enforced there: an
-        // attribute the formula did not declare reads as nothing. Said out loud, because "the
-        // formula decided zero" and "the formula was not allowed to look" are the same number.
+        // ⚠️ Unreal's RelevantAttributesToCapture: an attribute the formula did not declare reads as nothing — said
+        // out loud, as "the formula decided zero" is the same number
         if (declaredByGraph && !declared.allows(capture)) {
             com.lowdragmc.entitystudio.core.util.WarnOnce.warn(
                     "capture-undeclared-" + capture.attribute().id() + "-" + capture.side(),
@@ -312,11 +292,8 @@ public final class ExecutionContext {
     }
 
     /**
-     * The key a capture is remembered under.
-     *
-     * <p>⚠️ Side and calculation are part of it, not just the attribute: "the source's armour" and
-     * "the target's armour" are two different captures, and a scoped modifier over one must not
-     * move the other.
+     * The key a capture is remembered under — side and calculation as well as the attribute, so that a scoped modifier
+     * over the source's armour does not move the target's.
      */
     static String keyOf(AttributeCapture capture) {
         return capture.side().name() + '|' + capture.calculation().name() + '|' + capture.attribute().id();

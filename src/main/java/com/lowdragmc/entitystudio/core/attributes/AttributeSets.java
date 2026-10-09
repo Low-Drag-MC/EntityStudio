@@ -10,13 +10,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * <b>The attribute sets defined in Java</b> — the built-ins, and an add-on's own.
+ * The attribute sets defined in Java — the built-ins, and an add-on's own.
  *
- * <p>One of two routes in (doc 33 §8 Q2). Java is for the ones the framework itself reasons about —
- * an execution that does damage has to know which attribute health <i>is</i> — and for an add-on that
- * wants compile-time names. The other is an {@code es_attribute_set} asset, resolved through a tree's
- * library behind this registry ({@code GameplayAssets}); it is a game's own numbers without a code
- * change, which Unreal's C++-member attributes cannot offer.
+ * <p>One of two routes in (doc 33 §8 Q2): Java for the sets the framework itself reasons about (an execution
+ * that does damage has to know which attribute health is) and for compile-time names; an
+ * {@code es_attribute_set} asset, resolved through a tree's library behind this registry
+ * ({@code GameplayAssets}), for a game's own numbers without a code change.
  *
  * <p>Ids are global; redefining one replaces it.
  */
@@ -36,10 +35,9 @@ public final class AttributeSets {
     /** The victim's side of it. */
     public static final String ARMOR = "es:armor";
     /**
-     * How well the armour holds up against a <b>big</b> hit — Minecraft's second armour number, and
-     * the reason a diamond set is not simply "more iron". Without it, dialling Minecraft's armour
-     * down ({@link com.lowdragmc.entitystudio.core.ability.VanillaRule#ARMOR}) would replace half of
-     * it and silently drop the other half.
+     * How well the armour holds up against a big hit — Minecraft's second armour number. Without it, dialling
+     * Minecraft's armour down ({@link com.lowdragmc.entitystudio.core.ability.VanillaRule#ARMOR}) would replace
+     * half of it and silently drop the other half.
      */
     public static final String ARMOR_TOUGHNESS = "es:armor_toughness";
     /** 0 = knocked back as normal, 1 = not moved at all. Minecraft's range, so the bridge is 1:1. */
@@ -48,28 +46,20 @@ public final class AttributeSets {
     public static final String ATTACK_SPEED = "es:attack_speed";
 
     /**
-     * ⚠️⚠️ <b>Meta.</b> How much damage is being dealt <i>right now</i>, inside one execution —
-     * never stored, never sent, never modifiable by a lasting effect. An execution writes it and the
-     * set's own rule turns it into a real change to {@link #HEALTH}. It exists so that "how much
-     * damage" can be computed by the same modifier machinery as everything else while never being a
-     * number anything can carry around.
+     * ⚠️ Meta: how much damage is being dealt inside one execution — never stored, never sent, never modifiable by a
+     * lasting effect. An execution writes it and {@link #consumeMeta} turns it into a change to {@link #HEALTH}, so
+     * "how much damage" goes through the same modifier machinery as everything else.
      */
     public static final String DAMAGE = "es:damage";
     /** The same, healing. */
     public static final String HEALING = "es:healing";
     /**
-     * ⚠️⚠️ <b>Meta.</b> How far this hit shoves, in Minecraft's own knockback units (its melee is
-     * {@code 0.4}).
+     * ⚠️ Meta: how far this hit shoves, in Minecraft's own knockback units (its melee is {@code 0.4}).
      *
-     * <p>⚠️⚠️⚠️ <b>Writing it replaces Minecraft's, it does not add to it.</b> {@code LivingEntity.hurt}
-     * applies {@code 0.4} of its own to every hit that is not {@code NO_KNOCKBACK} — so an effect
-     * that merely <i>added</i> some would give a "gentle shove" that was stronger than vanilla's,
-     * and there would be no number at all that means "do not shove". Saying what the knockback is
-     * replaces whatever the game was going to do: say nothing and vanilla's stands, say {@code 0}
-     * and the hit does not move them, say {@code 1.2} and it is exactly 1.2.
-     *
-     * <p>⚠️ Minecraft's {@code KNOCKBACK_RESISTANCE} and our {@code es:vanilla_knockback} dial still
-     * apply on top, because they belong to the <b>body being shoved</b> rather than to the hit.
+     * <p>Writing it replaces Minecraft's knockback rather than adding to it ({@code LivingEntity.hurt} applies its own
+     * {@code 0.4} to every hit that is not {@code NO_KNOCKBACK}): say nothing and vanilla's stands, say {@code 0} and
+     * the hit does not move them, say {@code 1.2} and it is exactly 1.2. Minecraft's {@code KNOCKBACK_RESISTANCE} and
+     * our {@code es:vanilla_knockback} dial still apply on top — they belong to the body being shoved, not the hit.
      */
     public static final String KNOCKBACK = "es:knockback";
 
@@ -78,14 +68,11 @@ public final class AttributeSets {
     /** The set anything that fights has. */
     public static final String COMBAT = "es:combat";
     /**
-     * <b>How much of each of Minecraft's own behaviours applies to this body</b> — see
-     * {@link com.lowdragmc.entitystudio.core.ability.VanillaRule}, which is where the whole of that
-     * idea is documented.
+     * How much of each of Minecraft's own behaviours applies to this body — see
+     * {@link com.lowdragmc.entitystudio.core.ability.VanillaRule}.
      *
-     * <p>⚠️ Granted by default, and that costs nothing: every one of them defaults to "exactly as
-     * Minecraft does it", so a body that has an ability system and says nothing behaves like a body
-     * that has none. What it buys is that an effect can move any of them without the author having
-     * to have predicted, when they built the prefab, that they would one day want a brittle debuff.
+     * <p>Granted by default at no cost: every one defaults to "exactly as Minecraft does it", and an effect can then
+     * move any of them without the prefab having planned for it.
      */
     public static final String VANILLA =
             com.lowdragmc.entitystudio.core.ability.VanillaRule.SET;
@@ -95,8 +82,8 @@ public final class AttributeSets {
     static {
         define(AttributeSetDef.of(VITALS,
                 AttributeDef.of(MAX_HEALTH, 20f, 1f, Float.POSITIVE_INFINITY),
-                // ⚠️ The ceiling is max health, an attribute — see installCeilings. The constant floor is
-                // still here, because "health is never negative" must not depend on the other one being there.
+                // The ceiling is max health (see installCeilings); the constant floor stays so that
+                // "health is never negative" does not depend on max health being there.
                 AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH),
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA)));
@@ -104,8 +91,7 @@ public final class AttributeSets {
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),
                 AttributeDef.atLeast(ARMOR, 0f, 0f),
                 AttributeDef.atLeast(ARMOR_TOUGHNESS, 0f, 0f),
-                // ⚠️ Bounded at one because that is what the number means — "all of it" — and not
-                // because Minecraft's attribute happens to stop there.
+                // Bounded at one because that is what the number means — "all of it".
                 AttributeDef.of(KNOCKBACK_RESISTANCE, 0f, 0f, 1f),
                 AttributeDef.atLeast(ATTACK_SPEED, 4f, 0f),
                 AttributeDef.atLeast(MOVE_SPEED, 4.3f, 0f),
@@ -151,9 +137,8 @@ public final class AttributeSets {
     /**
      * The definition of {@code attributeId} from whichever registered set declares it.
      *
-     * <p>⚠️ First match wins if two sets disagree about the same id. They should not — the id is the
-     * identity — but an asset that redeclares a built-in with different bounds is exactly the
-     * override this registry allows, and the container an owner actually has is the authority.
+     * <p>First match wins if two sets disagree about the same id; the container an owner actually has is the
+     * authority.
      */
     @Nullable
     public static AttributeDef findAttribute(String attributeId) {
@@ -171,19 +156,15 @@ public final class AttributeSets {
      * health, stamina never above max stamina, and whatever a set an author made says. Unreal leaves all of it to a
      * project's own set: the value bounded in {@code PreAttributeChange} and {@code PreAttributeBaseChange}
      * ({@code AttributeSet.h:213-231}), and pulled down as its ceiling moves in {@code PostAttributeChange}
-     * ({@code AttributeSet.h:223}). After every set is granted, not per set: the two can arrive from different sets. A
-     * ceiling the body has not got is said once and bounds nothing.
+     * ({@code AttributeSet.h:223}). Call after every set is granted, not per set: the two can arrive from different
+     * sets. A ceiling the body has not got is warned once and bounds nothing.
      *
-     * <p>⚠️ And the other half, which is easy to leave out: when max health <b>moves</b>, health has
-     * to be pulled down with it. A clamp alone only runs when health itself changes, so a character
-     * whose max health buff expires would keep the health the buff let it reach until the next time
-     * anything touched it. And what it starts at is brought under the ceiling at once — a set that starts mana above
-     * max mana does not keep it there until something touches it.
+     * <p>Besides the clamp, the value is pulled down whenever its ceiling moves (a clamp alone only runs when the value
+     * itself changes), and brought under the ceiling at once on install.
      *
-     * <p>⚠️⚠️ <b>The authority pulls the base down; a copy, only its current.</b> The base is the authority's — a copy
-     * is sent what it came to ({@link AttributeContainer#setBaseFromReplication}). A copy that lowered its own base under
-     * a max health its prediction lowered would keep the lower base when the server never agreed, as nothing new would
-     * be sent.
+     * <p>⚠️ The authority pulls the base down; a copy only its current. A copy's base is sent to it
+     * ({@link AttributeContainer#setBaseFromReplication}); lowering it under a predicted ceiling would stick when the
+     * server never agreed, as nothing new would be sent.
      *
      * @param authority whether the bases are this container's own — the server's, or a body nobody sends anything to —
      *                  rather than sent to it
@@ -206,14 +187,12 @@ public final class AttributeSets {
     }
 
     /**
-     * <b>Turns the meta attributes a pass wrote into real changes</b> — Unreal's
-     * {@code UAttributeSet::PostGameplayEffectExecute}, which is where Lyra's {@code HealthSet}
-     * turns its {@code Damage} into a change to {@code Health}.
+     * Turns the meta attributes a pass wrote into real changes — Unreal's
+     * {@code UAttributeSet::PostGameplayEffectExecute}, where Lyra's {@code HealthSet} turns its {@code Damage} into a
+     * change to {@code Health}.
      *
-     * <p>⚠️ <b>Once per execution, not once per write.</b> Hanging this off an attribute listener is the obvious
-     * implementation and it is wrong: an execution that emits {@code damage += 10} and then {@code damage ×= 0.5} means
-     * 5, while consuming on each write means 10 and then 5 — <b>15</b>. Unreal consumes in
-     * {@code PostGameplayEffectExecute}, after the whole spec has executed, for exactly this reason.
+     * <p>⚠️ Once per execution, not once per write (so not from an attribute listener): {@code damage += 10} then
+     * {@code damage ×= 0.5} means 5, not 10 + 5.
      *
      * @param onDamage  what to do with the damage, or null to move {@link #HEALTH} directly
      * @param onHealing the same, upwards
@@ -230,14 +209,11 @@ public final class AttributeSets {
     }
 
     /**
-     * <b>Takes the knockback scratchpad, whatever it says</b>, and empties it.
+     * Takes the knockback scratchpad, whatever it says, and empties it.
      *
-     * <p>⚠️⚠️⚠️ <b>Not part of {@link #consumeMeta}, and not because it is different in kind.</b>
-     * The other two are consumed when they are <i>non-zero</i>, which is right for them: nobody
-     * writes "deal zero damage" and means it. For a shove, <b>zero is the whole point</b> — "this
-     * stab plants them" is a thing an author must be able to say, and it is indistinguishable from
-     * "said nothing" by looking at the number. So the caller, which can see whether the effect
-     * mentioned it at all, decides; this only does the taking.
+     * <p>Not part of {@link #consumeMeta}, which skips zero: for a shove, zero ("this stab plants them") is
+     * meaningful and cannot be told from "said nothing" by the number. The caller, which sees whether the effect
+     * mentioned it, decides.
      *
      * @return what was written, never negative
      */
@@ -253,9 +229,8 @@ public final class AttributeSets {
     /**
      * Moves health by {@code sign ×} whatever is sitting in {@code meta}, and empties it.
      *
-     * <p>⚠️ Emptied whether or not it moved health: a meta attribute is a scratchpad for <b>one</b>
-     * execution, so a leftover would be added again by the next effect to touch this body — a
-     * poison tick silently carrying the last sword hit's damage.
+     * <p>Emptied whether or not it moved health: a meta attribute is a scratchpad for one execution, and a leftover
+     * would be applied again by the next effect to touch this body.
      */
     private static boolean consume(AttributeContainer container, String meta, float sign,
                                    @Nullable java.util.function.Consumer<Float> handler) {
@@ -268,9 +243,8 @@ public final class AttributeSets {
         }
         container.setBase(meta, 0f);
         if (handler != null) {
-            // ⚠️ Emptied FIRST, then handed over. The handler may route the number through
-            // Minecraft's own damage pipeline, which can re-enter this layer; a scratchpad still
-            // holding the number at that moment would be consumed twice.
+            // ⚠️ Emptied before handing over: the handler may re-enter this layer through Minecraft's
+            // damage pipeline, and a scratchpad still holding the number would be consumed twice.
             handler.accept(amount);
         } else if (container.has(HEALTH)) {
             container.setBase(HEALTH, container.base(HEALTH) + sign * amount);
@@ -291,9 +265,8 @@ public final class AttributeSets {
     }
 
     /**
-     * {@code value} under its ceiling as it is now. ⚠️ The authority's base too, not only the current: a base left above
-     * a ceiling that came down would come back with the ceiling — max health lost to a debuff and given back would give
-     * the health back with it. Ours to say: the engine bounds nothing (doc 33 §38.4).
+     * {@code value} under its ceiling as it is now. The authority's base too, not only the current: a base left above
+     * a lowered ceiling would come back when the ceiling does (doc 33 §38.4).
      */
     private static void bringUnder(AttributeContainer container, String value, boolean authority) {
         if (authority) {

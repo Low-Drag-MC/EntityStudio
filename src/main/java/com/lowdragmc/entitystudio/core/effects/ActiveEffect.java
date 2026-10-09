@@ -3,29 +3,20 @@ package com.lowdragmc.entitystudio.core.effects;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An effect that is currently on somebody</b> — Unreal's {@code FActiveGameplayEffect}
- * ({@code GameplayEffect.h:1489}).
+ * An effect that is currently on somebody — Unreal's {@code FActiveGameplayEffect} ({@code GameplayEffect.h:1489}):
+ * an {@link EffectSpec} living on a body, with a handle, a clock, a stack count, and the modifiers it put into the
+ * target's aggregators so that they can be taken out again.
  *
- * <p>{@link EffectDef} is the asset, {@link EffectSpec} is one use of it being prepared, and this is
- * that use <i>living on a body</i>: with a handle, a clock, a stack count, and the modifiers it put
- * into the target's aggregators so that they can be taken out again.
- *
- * <h2>⚠️⚠️⚠️ Three states, not two</h2>
- *
- * <p>Applied, <b>inhibited</b>, removed. Unreal's header is explicit about the middle one
- * ({@code GameplayEffectComponent.h:45-52}): an inhibited effect is <b>not removed</b> — it stays on
- * the body, dormant, with its modifiers pulled out of the aggregators, and may be un-inhibited later
- * without being reapplied. That is how "your regeneration is suspended while you are stunned" works
- * without the regeneration losing its remaining duration, its stacks, or its identity.
- *
- * <p>Treating inhibition as removal is the natural mistake and produces a game where a stun resets
- * every buff's timer.
+ * <p>⚠️ Three states, not two: applied, inhibited, removed. An inhibited effect is not removed
+ * ({@code GameplayEffectComponent.h:45-52}) — it stays on the body, dormant, with its modifiers out of the aggregators,
+ * and may wake later without being reapplied, keeping its remaining duration, its stacks and its identity: a stun must
+ * not reset every buff's timer.
  */
 public final class ActiveEffect {
 
     private final int handle;
     /**
-     * The application it is made of — <b>the latest one</b> for a stacked effect: Unreal replaces it with every
+     * The application it is made of — the latest one for a stacked effect: Unreal replaces it with every
      * stack that lands ({@code ExistingStackableGE->Spec = Spec}, {@code GameplayEffect.cpp:4280}), so a second
      * application at a higher level or with a new Set By Caller number is what the effect is worth from then on.
      * Always the same effect: a stack only ever lands on one of its own.
@@ -39,21 +30,15 @@ public final class ActiveEffect {
     private int stacks = 1;
     private boolean inhibited;
     /**
-     * The magnitudes currently installed on the body, for an effect that re-reads its captures
-     * ({@link EffectDef#readsLiveAttributes()}).
-     *
-     * <p>⚠️⚠️ Held so that a live effect can be re-evaluated every tick and <b>reinstalled only when
-     * the answer moved</b>. Reinstalling unconditionally would work, and would mark every attribute
-     * it touches dirty on every tick — which this layer replicates declaratively, so it would put a
-     * packet on the wire per live effect per tick for a number that had not changed.
-     *
-     * <p>⚠️ Null until the first install, and null for the overwhelming majority of effects, which
-     * snapshot and therefore never need it.
+     * The magnitudes currently installed on the body, so that an effect that re-reads its captures
+     * ({@link EffectDef#readsLiveAttributes()}) is reinstalled only when the answer moved — reinstalling every tick
+     * would mark its attributes dirty, and put a packet on the wire, every tick. Null while nothing is installed:
+     * asleep, periodic, or not on yet.
      */
     @Nullable
     private float[] installedMagnitudes;
     /**
-     * What each modifier row comes to for <b>one</b> stack — Unreal's {@code FModifierSpec::EvaluatedMagnitude}:
+     * What each modifier row comes to for one stack — Unreal's {@code FModifierSpec::EvaluatedMagnitude}:
      * the authority's working, and all a client's copy has to go on. NaN for a row that does not qualify.
      */
     @Nullable
@@ -62,7 +47,7 @@ public final class ActiveEffect {
     private float durationSeconds;
     /**
      * The game tick the duration clock last started on — Unreal's {@code StartServerWorldTime}. A client's copy
-     * counts from it: what crosses the wire is <i>when</i>, not how long is left, which would change every tick.
+     * counts from it: what crosses the wire is when, not how long is left, which would change every tick.
      */
     private long startTick;
     /** The period as last worked out — Unreal's {@code Spec.Period}. */
@@ -120,7 +105,7 @@ public final class ActiveEffect {
      * Takes {@code latest} as what this effect is made of — see {@link #spec}. Package-private: only the container
      * swaps it, because what the old spec granted has to come off and the new one's go on.
      *
-     * <p>⚠️ The same <b>definition</b>, as Unreal's stack search compares the definition itself
+     * <p>⚠️ The same definition, as Unreal's stack search compares the definition itself
      * ({@code GameplayEffect.cpp:3690}): an asset edited while its effect is on a body is a new definition, and the tags
      * and components the old one put on came off under the old one. By value, as the search does. And the stack count
      * stays this effect's — the application that landed says how many it adds, not how many there are

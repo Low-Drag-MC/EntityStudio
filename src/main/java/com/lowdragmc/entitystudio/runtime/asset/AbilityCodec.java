@@ -13,14 +13,11 @@ import net.minecraft.nbt.CompoundTag;
  *               cancelTags[], blockTags[], cost, cooldown }   (omitted when it has no gates)
  * </pre>
  *
- * <p>⚠️ <b>The graph is nested under a key rather than being the payload itself</b>, so that the
- * gates can sit beside it — which is exactly what {@code settings} is. Unreal keeps them as class
- * defaults next to the Blueprint for the same reason: they are enforced before the graph is
- * entered, so they are not part of it.
+ * <p>The graph is nested under a key so the gates ({@code settings}) can sit beside it — as Unreal
+ * keeps them as class defaults next to the Blueprint, enforced before the graph is entered.
  *
- * <p>Both sections are <b>omitted when empty</b>, and so is every setting at its default.
- *
- * <p>As with an effect, the ability's <b>id is its file name</b> and is not in the payload.
+ * <p>Both sections are omitted when empty, and so is every setting at its default. The ability's id
+ * is its file name and is not in the payload.
  */
 public final class AbilityCodec {
 
@@ -79,9 +76,7 @@ public final class AbilityCodec {
             for (var trigger : settings.triggers()) {
                 CompoundTag row = new CompoundTag();
                 row.putString("tag", trigger.tag().name());
-                // ⚠️ By NAME, not by ordinal: an enum's order is a thing a later commit reorders
-                // without noticing, and a saved asset would then answer a different kind of
-                // happening than the one its author picked.
+                // by name, not ordinal, so reordering the enum cannot change a saved asset's meaning
                 row.putString("source", trigger.source().name());
                 list.add(row);
             }
@@ -89,7 +84,7 @@ public final class AbilityCodec {
         }
         if (!settings.net().isDefault()) {
             CompoundTag net = new CompoundTag();
-            // by name, for the reason the triggers are
+            // by name, as the triggers are
             net.putString("execution", settings.net().executionPolicy().name());
             net.putString("security", settings.net().securityPolicy().name());
             net.putBoolean("respectsRemoteCancellation", settings.net().serverRespectsRemoteAbilityCancellation());

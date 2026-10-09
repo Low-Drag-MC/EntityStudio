@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.core.effects;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 
 /**
- * <b>Minecraft's own armour curve, computed from our attributes</b> — the formula to pick when the
- * point of taking armour over is to keep the game feeling the same.
+ * Minecraft's own armour curve, computed from our attributes — the formula to pick when taking armour over should keep
+ * the game feeling the same.
  *
  * <pre>
  *   f     = 2 + toughness / 4
@@ -14,22 +14,15 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
  *
  * <p>Transcribed from {@code CombatRules.getDamageAfterAbsorb} (1.21.1) with the constants it names
  * — {@code MAX_ARMOR 20}, {@code ARMOR_PROTECTION_DIVIDER 25}, {@code BASE_ARMOR_TOUGHNESS 2},
- * {@code MIN_ARMOR_RATIO 0.2} — so the reader can check it against the source rather than trust it.
+ * {@code MIN_ARMOR_RATIO 0.2}.
  *
- * <h2>Why this and {@link DamageExecution} both ship</h2>
- *
- * <p>They answer different questions. {@link DamageExecution} is <b>ours</b>: flat subtraction, one
- * line, the thing a designer can reason about. This one is <b>Minecraft's</b>: diminishing returns,
- * a toughness term that only matters against big hits, a floor that stops heavy armour being
- * negated by a single huge hit. A project taking armour over so that its own {@code es:armor} drives
- * the same curve the player already knows wants this one; a project designing its own combat wants
- * the other. Shipping only the simple one would mean "take over vanilla armour" silently changes
+ * <p>{@link DamageExecution} is ours, a flat subtraction a designer can reason about; this is Minecraft's, with
+ * diminishing returns and a toughness term. Shipping only the simple one would make "take over vanilla armour" change
  * every damage number in the game.
  *
- * <p>⚠️ What it does <b>not</b> reproduce: the weapon-item hook vanilla runs on the armour ratio
- * ({@code EnchantmentHelper.modifyArmorEffectiveness} — armour-piercing enchantments). That needs a
- * level, an item and the enchantment registry, none of which belong in {@code core}, and it is the
- * half an author is expected to keep vanilla's ({@code ENCHANTMENT_PROTECTION} is its own switch).
+ * <p>Not reproduced: the weapon-item hook vanilla runs on the armour ratio
+ * ({@code EnchantmentHelper.modifyArmorEffectiveness} — armour-piercing enchantments), which needs a level, an item and
+ * the enchantment registry, none of which belong in {@code core} ({@code ENCHANTMENT_PROTECTION} is its own switch).
  */
 public final class VanillaArmorExecution implements Executions.Execution {
 

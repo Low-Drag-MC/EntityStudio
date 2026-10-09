@@ -15,7 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Aims at a spot on the ground</b> — Unreal's {@code AGameplayAbilityTargetActor_GroundTrace}
+ * Aims at a spot on the ground — Unreal's {@code AGameplayAbilityTargetActor_GroundTrace}
  * ({@code GameplayAbilityTargetActor_GroundTrace.cpp}): where the aim lands, straight down to the ground, and —
  * when it has a size — the nearest spot back towards the caster where something that size fits.
  *
@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>⚠️ Three of Unreal's faults are not copied (§17.10.4 #1–3): with {@code Instant} confirmation Unreal's
  * never confirms (it is asked before it has traced once) — this one traces first; when no spot is found
  * Unreal leaves the point lifted by the shape's height and the reticle floats — this one sets it back down;
- * and a refused click no longer leaves it deaf to the next one (the base class).
+ * and a refused click does not leave it deaf to the next one (the base class).
  */
 public class GroundTraceTargetActor extends TraceTargetActor {
 
@@ -93,7 +93,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     }
 
     /**
-     * <b>Where the aim meets the ground</b> — Unreal's {@code PerformTrace}
+     * Where the aim meets the ground — Unreal's {@code PerformTrace}
      * ({@code GameplayAbilityTargetActor_GroundTrace.cpp:143–203}).
      */
     @Override
@@ -121,15 +121,13 @@ public class GroundTraceTargetActor extends TraceTargetActor {
             Vec3 lifted = hit.location().add(0, collisionHeightOffset, 0);
             // Unreal's GetActorLocation, which for a character is the middle of its capsule, not its feet
             Vec3 from = source.getBoundingBox().getCenter().add(0, collisionHeightOffset, 0);
-            // ⚠️ Nothing below where it aims — the void, or past the world this side has loaded — is no spot, said at
-            // once. Unreal searches back towards the caster all the same ("hopefully this is only possible in debug
-            // maps"), a sweep per 20–50 cm from wherever the aim ended: aimed at the horizon at its default range
-            // that is tens of thousands of sweeps a frame. What it gives up: a spot at a cliff's edge found by
-            // aiming past it into the void.
+            // ⚠️ Nothing below where it aims (the void, or past the loaded world) is no spot, said at once. Unreal
+            // searches back towards the caster all the same, a sweep per 20–50 cm — tens of thousands a frame aimed at
+            // the horizon. What it gives up: a spot at a cliff's edge found by aiming past it into the void.
             HitResult adjusted = hit.blocking() ? adjustCollisionResultForShape(level, from, lifted, source) : null;
             lastTraceWasGood = adjusted != null;
-            // ⚠️ Down again whichever way it went — Unreal lowers it only when a spot was found, and a
-            // refused spot's reticle hung in the air by the shape's height (§17.10.4 #2)
+            // Down again whichever way it went — Unreal lowers it only when a spot was found, leaving a
+            // refused spot's reticle in the air by the shape's height (§17.10.4 #2)
             hit = lastTraceWasGood ? at(adjusted, adjusted.location().subtract(0, collisionHeightOffset, 0))
                     : at(hit, lifted.subtract(0, collisionHeightOffset, 0));
         }
@@ -142,7 +140,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
     }
 
     /**
-     * <b>The nearest spot back towards the caster where the shape fits</b> — Unreal's
+     * The nearest spot back towards the caster where the shape fits — Unreal's
      * {@code AdjustCollisionResultForShape} ({@code :42–140}): stepping back from the aim point in steps of
      * half the radius (clamped to 0.2–0.5 blocks, Unreal's 20–50 cm), sweeping the shape down at each, the
      * first that does not start inside anything and lands on something that is not a body.

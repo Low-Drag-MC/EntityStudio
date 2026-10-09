@@ -49,12 +49,9 @@ public final class ExecutionOutput {
     }
 
     /**
-     * Whether this execution's {@linkplain ConditionalEffect conditional effects} should follow.
-     *
-     * <p>⚠️ Defaults to <b>true</b>, as Unreal's does: an execution that ran without objecting is
-     * an execution that succeeded. A damage calculation that decided the hit was fully blocked calls
-     * this with {@code false} so that "and also set them on fire" does not happen off a hit that did
-     * nothing.
+     * Whether this execution's {@linkplain ConditionalEffect conditional effects} should follow — true by default, as
+     * Unreal's: an execution that ran without objecting succeeded. A calculation that decided the hit was fully blocked
+     * turns it off.
      */
     public ExecutionOutput setTriggerConditionalEffects(boolean trigger) {
         this.triggerConditionalEffects = trigger;
@@ -67,11 +64,8 @@ public final class ExecutionOutput {
 
     /**
      * Says the calculation has already accounted for the stack count, so the engine must not scale
-     * the output again — {@code IsStackCountHandledManually} ({@code GameplayEffect.cpp:3291}).
-     *
-     * <p>⚠️ The one that needs this is any non-linear formula. Three stacks of a flat +2 is +6 and
-     * scaling afterwards is right; three stacks of "the higher of two numbers" is not three times
-     * anything, and the engine scaling it would invent a number the calculation never computed.
+     * the output again — {@code IsStackCountHandledManually} ({@code GameplayEffect.cpp:3291}). For a non-linear
+     * formula: three stacks of "the higher of two numbers" is not three times anything.
      */
     public ExecutionOutput markStackCountHandledManually() {
         this.stackCountHandledManually = true;

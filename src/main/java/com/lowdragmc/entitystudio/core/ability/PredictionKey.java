@@ -3,23 +3,16 @@ package com.lowdragmc.entitystudio.core.ability;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * <b>A prediction key</b> — Unreal's {@code FPredictionKey} ({@code GameplayPrediction.h:296–414}):
- * the number a client stamps on what it did ahead of the server, so the server can say which of
- * those things it agreed with.
+ * A prediction key — Unreal's {@code FPredictionKey} ({@code GameplayPrediction.h:296–414}): the number a client
+ * stamps on what it did ahead of the server. What it predicted is registered against the key
+ * ({@link PredictionKeyDelegates}); the server runs the same thing under the same key and rejects or acknowledges it on
+ * the owner-only wire.
  *
- * <p>A client makes one when it starts predicting (an ability activating, a target confirmed) and
- * sends it with the request; everything it did in the meantime is registered against it
- * ({@link PredictionKeyDelegates}); the server runs the same thing under the same key and either
- * <b>rejects</b> it or <b>acknowledges</b> it on the owner-only wire, which is when the client drops
- * its own copies of what it predicted.
+ * <p>Two counters, as in Unreal: client keys, and server keys for what nobody predicted ({@code ServerInitiated}) —
+ * kept apart "so the server and client aren't synchronised in terms of key generation, or it can hide bugs"
+ * ({@code GameplayPrediction.cpp:241}). A server key is never acknowledged and cannot be predicted under.
  *
- * <p>Two counters, as in Unreal: one for keys a client makes, one for keys the server makes when
- * nobody predicted ({@code ServerInitiated}) — kept apart "so the server and client aren't
- * synchronised in terms of key generation, or it can hide bugs" ({@code GameplayPrediction.cpp:241}).
- * A server key is never acknowledged and cannot be predicted under.
- *
- * <p>⚠️ An {@code int} where Unreal has an {@code int16}: the counter wraps back to 1 at the top
- * either way, and a wider one only makes that later.
+ * <p>An {@code int} where Unreal has an {@code int16}; either wraps back to 1.
  */
 public final class PredictionKey {
 
@@ -104,10 +97,7 @@ public final class PredictionKey {
         return next;
     }
 
-    /**
-     * A fresh client key number — one counter for the whole process, which is what makes a key from
-     * an ability and a key from a script's own montage play never the same number.
-     */
+    /** A fresh client key number — one counter for the whole process, so keys from different callers never collide. */
     public static int nextClientKey() {
         return next(CLIENT_KEYS);
     }

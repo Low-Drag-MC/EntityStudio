@@ -9,32 +9,19 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>Tags with reference counts</b> — Unreal's {@code FGameplayTagCountContainer}
- * ({@code GameplayEffectTypes.h:1096}), the thing an ability system component actually holds.
+ * Tags with reference counts — Unreal's {@code FGameplayTagCountContainer} ({@code GameplayEffectTypes.h:1096}), the
+ * thing an ability system component holds. Counts per explicit tag, and derives a second count per tag including
+ * everything under it ({@code state} is held twice when {@code state.slowed} and {@code state.stunned} are held once
+ * each), which the hierarchical {@link #hasTag} reads.
  *
- * <p>A tag on a living thing is rarely a fact and usually a <i>count</i>: two slow effects both
- * grant {@code state.slowed}, one wears off, the other is still there. So this container counts
- * per explicit tag, and derives a second count per tag <i>including everything under it</i> —
- * {@code state} is held twice when {@code state.slowed} and {@code state.stunned} are held once each
- * — which is what the hierarchical {@link #hasTag} reads.
+ * <p>Listeners come in Unreal's two flavours ({@code EGameplayTagEventType}, {@code GameplayEffectTypes.h:1031-1043}).
+ * A change to {@code state.stunned} notifies listeners on {@code state.stunned} and on {@code state}, as Unreal's
+ * {@code GatherTagChangeDelegates} does ({@code GameplayEffectTypes.cpp:847-902}).
  *
- * <h2>Events</h2>
+ * <p>⚠️ Listeners run after every count of one change is updated, so they see a consistent state. A listener may
+ * remove itself while called — the list is copied before dispatch.
  *
- * <p>Something waiting for a tag registers on it, in one of two flavours
- * ({@code EGameplayTagEventType}, {@code GameplayEffectTypes.h:1031-1043}):
- * {@link EventType#NEW_OR_REMOVED} fires only when a count crosses zero, in either direction;
- * {@link EventType#ANY_COUNT_CHANGE} fires on every change. A change to {@code state.stunned}
- * notifies listeners on {@code state.stunned} <b>and on {@code state}</b>, because {@code state}'s
- * own count changed — that is Unreal's {@code GatherTagChangeDelegates}
- * ({@code GameplayEffectTypes.cpp:847-902}).
- *
- * <p>⚠️ Listeners run <b>after</b> the counts are updated, and after every count of one change is
- * updated: a listener that reads the container sees the new state, and one that changes it again
- * changes a consistent one. A listener removing itself while being called is fine — the list is
- * copied before dispatch.
- *
- * <p>Not thread-safe: it belongs to a component, and a component's state is written on its
- * owner's clock.
+ * <p>Not thread-safe: written on its owning component's clock.
  */
 public final class GameplayTagCountContainer {
 
@@ -47,9 +34,8 @@ public final class GameplayTagCountContainer {
     }
 
     /**
-     * What a listener is told: which tag, its count now and its count before — both hierarchical,
-     * children included. Unreal's delegate carries only the new count; the old one is here so that
-     * whoever combines two of these containers can still tell a zero crossing from a change.
+     * What a listener is told: which tag, its count now and before — both hierarchical. Unreal's delegate carries only
+     * the new count; the old one lets whoever combines two of these containers tell a zero crossing from a change.
      */
     @FunctionalInterface
     public interface Listener {
@@ -145,8 +131,8 @@ public final class GameplayTagCountContainer {
                 explicitView.add(tag);
             }
         }
-        // Walk up: the tag and every ancestor moves by the same delta, and each is a tag somebody
-        // may be listening on. Gather first, dispatch after, so a listener sees the whole change.
+        // The tag and every ancestor move by the same delta. Gather first, dispatch after, so a
+        // listener sees the whole change.
         List<Pending> pending = null;
         for (GameplayTag each = tag; each != null; each = each.parent()) {
             int was = hierarchical.getInt(each);
@@ -201,7 +187,7 @@ public final class GameplayTagCountContainer {
         return tag == null ? 0 : explicit.getInt(tag);
     }
 
-    /** <b>Hierarchical</b>: {@code tag} or anything under it is held. */
+    /** Hierarchical: {@code tag} or anything under it is held. */
     public boolean hasTag(@Nullable GameplayTag tag) {
         return tag != null && hierarchical.getInt(tag) > 0;
     }

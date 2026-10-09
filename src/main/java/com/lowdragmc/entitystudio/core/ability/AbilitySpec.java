@@ -1,18 +1,11 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 /**
- * <b>One ability, as granted to one body</b> — Unreal's {@code FGameplayAbilitySpec}
- * ({@code GameplayAbilitySpec.h:168}).
+ * One ability, as granted to one body — Unreal's {@code FGameplayAbilitySpec} ({@code GameplayAbilitySpec.h:168}).
+ * {@link AbilityDef} is the shared asset; this is one body's mutable grant of it: level, input, whether it is running.
  *
- * <p>The distinction this exists to make: {@link AbilityDef} is the asset, shared by every body that
- * has it; this is that body's copy of the mutable part. Two characters with the same fireball have
- * one def and two specs, and it is the spec that remembers whose it is, what level it was granted
- * at, which input it answers to, and whether it is running right now.
- *
- * <p>⚠️ The <b>handle</b> is the identity everything else uses. A def's id would not do: a body can
- * legitimately be granted the same ability twice (a weapon and a trinket both granting it), and
- * revoking one of them must not take the other's away — which is the same reason an aggregator
- * removes modifiers by source rather than by value.
+ * <p>⚠️ The handle, not the def's id, is the identity everything else uses: a body can be granted the same ability
+ * twice (a weapon and a trinket), and revoking one must not take the other away.
  *
  * <p>Its instances live on the ability system, keyed by this handle: the one a Per Actor grant keeps, and the runs
  * going now.
@@ -109,9 +102,8 @@ public final class AbilitySpec {
 
     /**
      * The triggers this grant has beyond its ability's own — Unreal's {@code DynamicAbilityTriggers}
-     * ({@code GameplayAbilitySpec.h}): what one body's grant answers that the asset does not, registered with the asset's
-     * as it is given ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the
-     * grant. Empty for none.
+     * ({@code GameplayAbilitySpec.h}), registered with the asset's as it is given
+     * ({@code AbilitySystemComponent_Abilities.cpp:577-578}) and told to the owner's client with the grant.
      */
     public java.util.List<AbilityTrigger> dynamicAbilityTriggers() {
         return dynamicAbilityTriggers;
@@ -153,8 +145,8 @@ public final class AbilitySpec {
 
     /**
      * What this grant came from — Unreal's {@code SourceObject} ({@code GameplayAbilitySpec.h:209-211}): a weapon, a
-     * pickup, the effect's own source when an effect granted it. Held weakly, as Unreal's is; it goes into the context of
-     * every effect the ability makes ({@code MakeEffectContext}) and gives them its tags when it has any
+     * pickup, the granting effect's source. Held weakly, as Unreal's is; it goes into the context of every effect the
+     * ability makes ({@code MakeEffectContext}) and gives them its tags when it has any
      * ({@link com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface}). Told to the owner's client with the grant
      * when it can cross the wire. Null for none, and once it is gone
      * ({@link com.lowdragmc.entitystudio.core.effects.EffectContext#liveSource}).
@@ -165,17 +157,16 @@ public final class AbilitySpec {
     }
 
     /**
-     * Set as it is granted, or told. Unreal's is a public field a project may change afterwards; a change made here is
-     * told to the owner's client once the grant is marked changed ({@code AbilitySystemComponent.markAbilitySpecDirty}).
-     * ⚠️ Held weakly: something somebody else keeps alive.
+     * Set as it is granted, or told. A later change reaches the owner's client once the grant is marked changed
+     * ({@code AbilitySystemComponent.markAbilitySpecDirty}). ⚠️ Held weakly: something somebody else keeps alive.
      */
     public void setSourceObject(@org.jetbrains.annotations.Nullable Object source) {
         this.sourceObject = source == null ? null : new java.lang.ref.WeakReference<>(source);
     }
 
     /**
-     * The reference {@link #sourceObject} is read through — a new one each time it is set: what how it crosses the wire
-     * is kept against, written once for each, so a source removed or collected later does not change what was sent.
+     * The reference {@link #sourceObject} is read through — a new one each time it is set. The wire encoding is cached
+     * against it, so a source removed or collected later does not change what was sent.
      */
     @org.jetbrains.annotations.Nullable
     public java.lang.ref.WeakReference<Object> sourceObjectReference() {
@@ -187,9 +178,9 @@ public final class AbilitySpec {
 
     /**
      * Tags every effect this grant's ability makes carries as its source's — Unreal's {@code GetDynamicSpecSourceTags}
-     * ({@code GameplayAbilitySpec.h:241-249}), told to the owner's client with the grant. Changed in place, as Unreal's is,
-     * and then the grant is marked changed so its owner hears ({@code AbilitySystemComponent.markAbilitySpecDirty}).
-     * ⚠️ Only the effects' source tags: not the ability's own tags, as no query or block reads them in Unreal either.
+     * ({@code GameplayAbilitySpec.h:241-249}), told to the owner's client with the grant. Changed in place, then mark
+     * the grant changed ({@code AbilitySystemComponent.markAbilitySpecDirty}). Only the effects' source tags — no query
+     * or block reads them as the ability's own, in Unreal either.
      */
     public com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags() {
         return dynamicSpecSourceTags;
@@ -200,27 +191,20 @@ public final class AbilitySpec {
 
     /**
      * The set-by-caller numbers every effect this grant's ability makes starts with — Unreal's
-     * {@code SetByCallerTagMagnitudes} ({@code GameplayAbilitySpec.h:271-272}): what the effect that granted it carried,
-     * or what its granter put in. Changed in place. ⚠️ Not told to the owner's client, as Unreal's is not replicated: a
-     * client's prediction makes its effects without them.
+     * {@code SetByCallerTagMagnitudes} ({@code GameplayAbilitySpec.h:271-272}). Changed in place. ⚠️ Not told to the
+     * owner's client, as Unreal's is not replicated: a client's prediction makes its effects without them.
      */
     public java.util.Map<com.lowdragmc.entitystudio.core.tags.GameplayTag, Float> setByCallerTagMagnitudes() {
         return setByCallerTagMagnitudes;
     }
 
     /**
-     * <b>A grant to be given</b> — what Unreal's caller builds as an {@code FGameplayAbilitySpec} before
-     * {@code GiveAbility} ({@code GameplayAbilityTypes.cpp:316-342}): everything a grant starts with, so its ability is
-     * told it was given with all of it in place.
+     * A grant to be given — what Unreal's caller builds as an {@code FGameplayAbilitySpec} before {@code GiveAbility}
+     * ({@code GameplayAbilityTypes.cpp:316-342}), so its ability is told it was given with all of it in place.
      *
-     * @param ability                  the ability
-     * @param level                    its level; at least 1
-     * @param inputId                  the input it answers to, or {@link #NO_INPUT}
-     * @param sourceObject             what it came from, or null — ⚠️ held weakly once granted, so something somebody
-     *                                 else keeps alive: a body, an item, an object of a tree
-     * @param dynamicSpecSourceTags    tags its effects carry as their source's
-     * @param setByCallerTagMagnitudes numbers its effects start with
-     * @param dynamicAbilityTriggers   triggers beyond its ability's own
+     * @param level        at least 1
+     * @param inputId      the input it answers to, or {@link #NO_INPUT}
+     * @param sourceObject what it came from, or null — ⚠️ held weakly once granted
      */
     public record Grant(AbilityDef ability, int level, int inputId, @org.jetbrains.annotations.Nullable Object sourceObject,
                         com.lowdragmc.entitystudio.core.tags.GameplayTagContainer dynamicSpecSourceTags,
@@ -321,16 +305,14 @@ public final class AbilitySpec {
     private boolean removedOnceActivated;
 
     /**
-     * Whether a run of it is being activated right now: from the start of its setting up (its owned tags and its cancel
-     * and block sets going on, before it is counted — {@link #isActive} — and nothing ends or cancels it) until its
-     * {@code On Activate} has returned. A revoke made meanwhile waits for that ({@link #isRemovedOnceActivated}), as
-     * Unreal's waits for its ability list lock.
+     * Whether a run of it is being activated right now: from the start of its setting up (owned tags and cancel/block
+     * sets going on, before it is counted in {@link #isActive}) until its {@code On Activate} has returned. A revoke
+     * made meanwhile waits for that ({@link #isRemovedOnceActivated}), as Unreal's waits for its ability list lock.
      *
-     * <p>⚠️ Unreal's lock starts earlier — at the top of {@code InternalTryActivateAbility}
+     * <p>⚠️ Differs: Unreal's lock starts earlier — at the top of {@code InternalTryActivateAbility}
      * ({@code AbilitySystemComponent_Abilities.cpp:1723-1724}), around the event question, the gates and a retrigger's
-     * end too — and covers every grant of the body. A revoke made in those (a retriggered run's On End taking its own
-     * grant away) goes at once here, and the run that would have begun is refused; Unreal begins it and ends it as the
-     * lock is let go.
+     * end — and covers every grant of the body. A revoke made there (a retriggered run's On End taking its own grant
+     * away) goes at once here and the run is refused; Unreal begins it and ends it as the lock is let go.
      */
     public boolean isActivating() {
         return activating > 0;

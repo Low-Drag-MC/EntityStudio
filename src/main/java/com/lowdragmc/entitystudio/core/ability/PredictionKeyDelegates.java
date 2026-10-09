@@ -6,18 +6,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>What to do when the server decides</b> — Unreal's {@code FPredictionKeyDelegates}
- * ({@code GameplayPrediction.h:435–467}, {@code .cpp:257–380}): per key, what to undo if it is
- * rejected and what to drop if it is acknowledged ("caught up"). A predicted cost is removed on
- * either; a predicted montage is stopped on rejection.
+ * What to do when the server decides — Unreal's {@code FPredictionKeyDelegates} ({@code GameplayPrediction.h:435–467},
+ * {@code .cpp:257–380}): per key, what to undo if it is rejected and what to drop if it is acknowledged ("caught up").
  *
- * <p>One table for the whole process, as Unreal's is — keys come from one counter per process, so
- * they cannot collide, and a single-player world's integrated server never files anything here
- * (the authority predicts nothing). Synchronised because both of that world's threads may still ask.
+ * <p>One table for the whole process, as Unreal's is: keys come from one counter per process, and the authority
+ * predicts nothing. Synchronised because both threads of a single-player world may still ask.
  *
- * <p>⚠️ Firing removes the entry <b>before</b> running it, as Unreal's {@code Reject} and
- * {@code CatchUpTo} do: a callback that settles a dependent key re-enters here, and a dependency
- * chain would otherwise run round in a circle.
+ * <p>⚠️ Firing removes the entry before running it, as Unreal's {@code Reject} and {@code CatchUpTo} do: a callback
+ * that settles a dependent key re-enters here, and a dependency chain would otherwise loop.
  */
 public final class PredictionKeyDelegates {
 
@@ -49,7 +45,7 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * Runs {@code key}'s rejection callbacks <b>without</b> settling it — Unreal's
+     * Runs {@code key}'s rejection callbacks without settling it — Unreal's
      * {@code BroadcastRejectedDelegate}, which is what a client does when the server says an
      * activation failed: the entry stays until the key is acknowledged or dropped.
      */
@@ -88,11 +84,9 @@ public final class PredictionKeyDelegates {
     }
 
     /**
-     * ⚠️ Each callback whatever another throws — an exception, or a class it reaches that is not there — said once: the
-     * entry is already forgotten, so one that stopped the rest lost them for good (a predicted effect never taken off, a
-     * predicted cue left on), and whoever settled the key — a client hearing its start was refused, its state read —
-     * went no further. Unreal runs each on its own ({@code GameplayPrediction.cpp:323-355}). Any other {@code Error}
-     * goes on out.
+     * ⚠️ Runs each callback whatever another throws (an exception or a {@code LinkageError}, warned once): the entry is
+     * already forgotten, so one that stopped the rest would lose them for good. Unreal runs each on its own
+     * ({@code GameplayPrediction.cpp:323-355}). Any other {@code Error} propagates.
      */
     private static void runEach(List<Runnable> actions) {
         for (Runnable action : actions) {

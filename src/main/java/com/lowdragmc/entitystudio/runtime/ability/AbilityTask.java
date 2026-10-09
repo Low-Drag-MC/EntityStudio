@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 /**
- * <b>Something an activation is waiting on</b> — Unreal's {@code UAbilityTask} (doc 33 §26).
+ * Something an activation is waiting on — Unreal's {@code UAbilityTask} (doc 33 §26).
  *
  * <p>Held by the activation ({@link AbilityActivation#beginTask}) until it ends itself
  * ({@link AbilityActivation#endTask}) or the ability ends — as many as were started, as Unreal's

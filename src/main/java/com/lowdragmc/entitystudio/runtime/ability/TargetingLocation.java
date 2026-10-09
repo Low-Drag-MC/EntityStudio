@@ -9,13 +9,12 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
 /**
- * <b>Where an aim is measured from, or to</b> — Unreal's {@code FGameplayAbilityTargetingLocationInfo}
- * ({@code GameplayAbilityTargetTypes.h:315–370}): a point written down, or a body or an object of a
- * tree that is <b>read when asked</b>.
+ * Where an aim is measured from, or to — Unreal's {@code FGameplayAbilityTargetingLocationInfo}
+ * ({@code GameplayAbilityTargetTypes.h:315–370}): a point written down, or a body or an object of a tree.
  *
- * <p>⚠️ Read when asked, not when made: an origin of {@link Kind#ACTOR} is wherever the body is when an
- * effect reads it, which is Unreal's {@code GetTargetingTransform} ({@code GameplayAbilityTargetTypes.cpp:95–122})
- * — the caster's position at the moment the damage lands, not at the moment it aimed.
+ * <p>⚠️ Read when asked, not when made: an origin of {@link Kind#ACTOR} is wherever the body is when an effect reads
+ * it — Unreal's {@code GetTargetingTransform} ({@code GameplayAbilityTargetTypes.cpp:95–122}) — the caster's position
+ * when the damage lands, not when it aimed.
  *
  * @param kind            which of the three it is — Unreal's {@code LocationType}
  * @param literalPosition the point, for {@link Kind#LITERAL}

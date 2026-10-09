@@ -6,41 +6,28 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An ability written in Java</b> — Unreal's {@code UGameplayAbility} subclass, the half of that
- * class that is <i>not</i> a Blueprint (doc 33 §4.4).
+ * An ability written in Java — Unreal's {@code UGameplayAbility} subclass, the half of that class that is not a
+ * Blueprint (doc 33 §4.4). In Unreal C++ is the engine's own way and Blueprint the other; with a graph alone, shipping
+ * a hundred abilities, unit-testing or generating them has nowhere to stand.
  *
- * <h2>Why this exists beside the graph</h2>
+ * <p>The two routes meet at {@link AbilityActivation}: every ability graph node is a thin call onto it
+ * ({@code Commit Ability} is {@code activation.commitAbility()}), so a Java ability has the same powers, in the same
+ * order, with the same gates. Nothing in the runtime knows which kind it is running.
  *
- * <p>Because in Unreal it does. {@code UGameplayAbility} is a C++ class that a project subclasses;
- * Blueprint is the <b>other</b> way of writing one, offered because designers want it, and the
- * engine's own abilities are C++. An ability layer where the only way to write one is a graph is not
- * the same shape — it is a graph editor with an ability system underneath, and anything that wants
- * to ship a hundred abilities, or to unit-test one, or to generate them, has nowhere to stand.
- *
- * <p>⭐ <b>The two routes meet at {@link AbilityActivation}.</b> Every node in the ability graph
- * library is a thin call onto that object — {@code Commit Ability} is
- * {@code activation.commitAbility()}, {@code End Ability} is {@code activation.end(false)},
- * a {@code Wait} parks a timer on it. So a Java ability is handed the same object and has the same
- * powers, in the same order, with the same gates already applied. Nothing about the runtime knows
- * which kind it is running.
- *
- * <h2>⚠️ What is still true of both</h2>
+ * <h2>What is true of both</h2>
  *
  * <ul>
- *   <li><b>Reaching the end of {@link #onActivate} does not end the ability.</b> Unreal's contract,
- *       and the reason is waiting: an ability that ended when its body returned could not wait for a
- *       montage, and waiting is what most abilities do. Call {@link AbilityActivation#end} — or
- *       park a timer and end later.</li>
- *   <li><b>Activating does not commit.</b> The gates were <i>checked</i> before you were called;
- *       they are <i>paid</i> by {@code run.commitAbility()}, which is what lets an
- *       ability begin, look around and decide not to happen without charging for it.</li>
- *   <li><b>How many objects there are is the ability's instancing policy</b>, as in Unreal — the registry takes
- *       a factory and calls it as the policy says. {@code InstancedPerExecution} (Unreal's default): once per
- *       activation, so per-cast state in fields is the cast's own, and several casts may run at once.
- *       {@code InstancedPerActor}: once per grant, as it is granted, so fields are kept from one activation to the
- *       next and one runs at a time. The hooks asked before any cast exists — {@link #onGiveAbility},
- *       {@link #onRemoveAbility}, {@link #shouldRespondToEvent} — are asked of that one object, or for a Per
- *       Execution ability of one made for the grant, where Unreal asks its class default object.</li>
+ *   <li>Reaching the end of {@link #onActivate} does not end the ability — Unreal's contract, as abilities wait. Call
+ *       {@link AbilityActivation#end}, or park a timer and end later.</li>
+ *   <li>Activating does not commit. The gates were checked before you were called; they are paid by
+ *       {@code run.commitAbility()}, so an ability may look around and decide not to happen for free.</li>
+ *   <li>How many objects there are is the ability's instancing policy, as in Unreal — the registry takes a factory and
+ *       calls it as the policy says. {@code InstancedPerExecution} (Unreal's default): once per activation, so fields
+ *       are the cast's own and several casts may run at once. {@code InstancedPerActor}: once per grant, as it is
+ *       granted, so fields persist between activations and one runs at a time. The hooks asked before any cast
+ *       exists — {@link #onGiveAbility}, {@link #onRemoveAbility}, {@link #shouldRespondToEvent} — are asked of that
+ *       one object, or for a Per Execution ability of one made for the grant, where Unreal asks its class default
+ *       object.</li>
  * </ul>
  */
 public interface GameplayAbility {
@@ -97,17 +84,17 @@ public interface GameplayAbility {
     }
 
     /**
-     * <b>The ability's own say in whether it may start</b> — Unreal's {@code K2_CanActivateAbility}
+     * The ability's own say in whether it may start — Unreal's {@code K2_CanActivateAbility}
      * ({@code GameplayAbility.h:543-545}), and what a C++ override of {@code CanActivateAbility} that asks
-     * {@code Super} first adds: asked <b>only once every built-in gate passed</b> — its cooldown, its cost, its tags, its
-     * input — and last ({@code GameplayAbility.cpp:549-573}). Saying no refuses the start, and whoever hears refusals
+     * {@code Super} first adds: asked only once every built-in gate passed — cooldown, cost, tags, input — and last
+     * ({@code GameplayAbility.cpp:549-573}). No refuses the start, and whoever hears refusals
      * ({@link AbilitySystemComponent#onAbilityFailed}) is given
      * {@link com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings#activateFailCanActivateAbilityTag} and what
      * this put in {@code relevantTags}. Yes, unless overridden.
      *
-     * <p>⚠️ Asked before any cast begins — answer, do not act — of the object a Per Actor grant keeps (which may be
-     * running) or the one a Per Execution grant keeps for questions: Unreal's {@code AbilitySource}. Asked also by the
-     * attribute debugger, as Unreal's {@code showdebug abilitysystem} asks it. What it throws refuses the start, said once.
+     * <p>⚠️ Asked before any cast begins — answer, do not act — of Unreal's {@code AbilitySource}: the object a Per
+     * Actor grant keeps (which may be running) or the one a Per Execution grant keeps for questions. Also asked by the
+     * attribute debugger, as by Unreal's {@code showdebug abilitysystem}. What it throws refuses the start, said once.
      *
      * @param source       the instance that answers for the grant
      * @param relevantTags put here what made it say no — a fresh container, Unreal's {@code K2FailTags}
@@ -117,7 +104,7 @@ public interface GameplayAbility {
     }
 
     /**
-     * <b>Whether its tags let it start</b> — Unreal's {@code DoesAbilitySatisfyTagRequirements}
+     * Whether its tags let it start — Unreal's {@code DoesAbilitySatisfyTagRequirements}
      * ({@code GameplayAbility.cpp:349-443}), a C++ virtual: what the gates and Try Activate Abilities By Tag ask. Built
      * in: blocked first, then missing, every check made — {@link AbilitySystemComponent#doesAbilitySatisfyTagRequirements}.
      * An override that adds rules of its own calls {@code GameplayAbility.super.doesAbilitySatisfyTagRequirements}, as a
@@ -192,14 +179,12 @@ public interface GameplayAbility {
     }
 
     /**
-     * It finished, however it finished — once it had begun: a run whose {@link #onActivate} threw, or that was given up
-     * on while it was being set up, is let go of without it ({@code AbilityActivation.abandon}). Unreal's
-     * {@code OnEndAbility}.
+     * It finished, however it finished — Unreal's {@code OnEndAbility}; only once it had begun: a run whose
+     * {@link #onActivate} threw, or given up on while being set up, is let go of without it
+     * ({@code AbilityActivation.abandon}).
      *
-     * <p>⚠️ <b>One method with a flag, not two.</b> Almost everything an ability has to undo — a tag
-     * it took, a camera it moved — has to be undone both ways, and two entry points make "undo it
-     * whatever happened" the thing an author has to remember to write twice. The half they forget is
-     * always the interrupted one.
+     * <p>One method with a flag, not two: almost everything an ability undoes must be undone both ways, and with two
+     * entry points the interrupted half is the one forgotten.
      *
      * @param cancelled whether it was cancelled — interrupted, cancelled by another ability or an effect, by its own
      *                  cancel — rather than ended; taken away while it ran is ended, as in Unreal, not cancelled, and
@@ -217,12 +202,11 @@ public interface GameplayAbility {
     }
 
     /**
-     * <b>Fills in a spec this ability made, before anything is done with it</b> — Unreal's {@code BP_EditSpecValues}
+     * Fills in a spec this ability made, before anything is done with it — Unreal's {@code BP_EditSpecValues}
      * ({@code GameplayAbility.h:623-625}), called at the end of {@code MakeOutgoingGameplayEffectSpec}
-     * ({@code GameplayAbility.cpp:1376}): for every effect it makes — Make Outgoing Gameplay Effect Spec, Apply Gameplay
-     * Effect To Owner and To Target, its cost and its cooldown — but not one a caller made elsewhere and handed it. A
-     * set-by-caller number, a dynamic tag; not its stacks, which those applying it set after, as Unreal's do
-     * ({@code :2047}, {@code :2112}).
+     * ({@code GameplayAbility.cpp:1376}): for every effect it makes, cost and cooldown included, but not one a caller
+     * made elsewhere and handed it. A set-by-caller number, a dynamic tag; not its stacks, which those applying it set
+     * after, as Unreal's do ({@code :2047}, {@code :2112}).
      *
      * <p>⚠️ Unreal's is {@code const}: change the spec, not the ability — and nothing that waits. A spec made in here is
      * not edited again ({@link AbilityActivation#makeOutgoingGameplayEffectSpec}). What it throws is said once, and the
@@ -235,12 +219,11 @@ public interface GameplayAbility {
     }
 
     /**
-     * <b>What a spec this ability makes carries from it</b> — Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec}
+     * What a spec this ability makes carries from it — Unreal's {@code ApplyAbilityTagsToGameplayEffectSpec}
      * ({@code GameplayAbility.h:212-213}, a C++ virtual "likely to be overridden per project"; {@code GameplayAbility.cpp:1381-1403}),
-     * asked before {@link #editSpecValues} for every spec the ability makes. Built in
-     * ({@link AbilityActivation#applyAbilityTagsToSpec}): its asset tags, its grant's dynamic source tags and source
-     * object's tags as the spec's source tags, and the grant's set-by-caller numbers it has not got. An override that adds
-     * to that calls {@code GameplayAbility.super.applyAbilityTagsToGameplayEffectSpec}, as a C++ one calls {@code Super}.
+     * asked before {@link #editSpecValues} for every spec the ability makes. Built in: see
+     * {@link AbilityActivation#applyAbilityTagsToSpec}; an override that adds to it calls
+     * {@code GameplayAbility.super.applyAbilityTagsToGameplayEffectSpec}, as a C++ one calls {@code Super}.
      * ⚠️ The grant's set-by-caller numbers replace the spec's tag numbers right after, as Unreal's do
      * ({@code :1372-1375}): put set-by-caller numbers in {@link #editSpecValues}.
      *
@@ -283,8 +266,8 @@ public interface GameplayAbility {
      * {@code Call Custom Script Event} or a timer set by event — which a graph ability answers with its
      * {@code Custom Script Event} entry of that name. The arguments are by parameter name.
      *
-     * <p>⚠️ A Java ability that parks a timer with {@code run.timers()}, or listens to an event with
-     * {@code ESEvent.listen}, gets its callback directly and does not need this.
+     * <p>A Java ability that parks a timer with {@code run.timers()}, or listens with {@code ESEvent.listen}, gets its
+     * callback directly and does not need this.
      *
      * @return whether it was handled, so that "nobody listened" can be told from "it did nothing"
      */

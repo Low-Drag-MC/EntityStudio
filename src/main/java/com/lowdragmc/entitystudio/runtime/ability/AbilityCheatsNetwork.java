@@ -16,7 +16,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * <b>Hands every client the server's ability cheats</b> ({@link AbilitySystemCheats}) — as the {@code /es ability} commands
+ * Hands every client the server's ability cheats ({@link AbilitySystemCheats}) — as the {@code /es ability} commands
  * change them, and as a player joins. Unreal's live in each process's console and are not replicated; ours are set on the
  * server alone, and a client that had not been told would refuse in its own gate what it then could not predict
  * (doc 33 §37.13). A world this process hosts is not told — the server it runs has the same switches already.

@@ -34,13 +34,10 @@ import java.util.List;
 /**
  * NBT form of an {@link EffectDef} — the {@code data} of an {@code es_effect} asset file.
  *
- * <p>⚠️ <b>Every enum is written by name.</b> Unreal writes ordinals and is stuck with
- * {@code Override = 3} sitting in the middle of its multiply operators, because the enum was
- * reordered after assets had been saved — its own header says so in shouting capitals. A name costs
- * a handful of bytes and cannot be reordered into a different meaning.
+ * <p>⚠️ Every enum is written by name, never by ordinal — Unreal writes ordinals and is stuck with
+ * {@code Override = 3} in the middle of its multiply operators after a reorder.
  *
- * <p>⚠️ Defaults are omitted, so the commonest effect — one line, instant, a constant — is a handful
- * of keys, and a diff of an asset shows what an author actually set.
+ * <p>Defaults are omitted, so a diff of an asset shows what an author actually set.
  */
 public final class EffectCodec {
 
@@ -62,8 +59,7 @@ public final class EffectCodec {
                 tag.put("maxDurationMagnitude", writeMagnitude(effect.maxDurationMagnitude()));
             }
         }
-        // ⚠️ by value (EffectMagnitude.isNothing) — a zero period read back from a file is not the ZERO instance, and the
-        // reference comparison this was wrote it out again as a period on every save
+        // by value (isNothing), not by reference: a zero period read back from a file is not the ZERO instance
         if (!effect.period().isNothing()) {
             tag.put("period", writeMagnitude(effect.period()));
             if (effect.executeOnApplication()) {
@@ -137,7 +133,7 @@ public final class EffectCodec {
             }
             tag.put("cues", cues);
         }
-        // ⚠️ Written only when OFF, and read back defaulting to on, as factorInStackCount is
+        // written only when off, as factorInStackCount is
         if (!effect.requireModifierSuccessToTriggerCues()) {
             tag.putBoolean("requireModifierSuccessToTriggerCues", false);
         }
@@ -278,7 +274,6 @@ public final class EffectCodec {
                 row.put("requiredSourceTags", writeTags(effect.requiredSourceTags()));
             }
             if (effect.removedWithItsApplier()) {
-                // by name, as every enum in an asset is
                 row.putString("removalPolicy", effect.removalPolicy().name());
                 row.putInt("stackCountToRemove", effect.stackCountToRemove());
             }
@@ -377,11 +372,7 @@ public final class EffectCodec {
         return tag.contains(key) ? ClipCodec.readCurve(tag.getCompound(key)) : null;
     }
 
-    /**
-     * One capture, written the same way wherever it appears — a magnitude's, a scoped modifier's, or
-     * a calculation's declared list ({@code CalculationCodec}, which is why these two are shared
-     * rather than package-private to this file).
-     */
+    /** One capture, written the same way wherever it appears — also by {@code CalculationCodec}. */
     static CompoundTag writeCapture(AttributeCapture capture) {
         CompoundTag tag = new CompoundTag();
         tag.putString("attribute", capture.attribute().id());
@@ -401,9 +392,8 @@ public final class EffectCodec {
     // ---- a component ------------------------------------------------------------------------
 
     /**
-     * ⚠️ A component this build does not know is <b>dropped with a warning</b>, not refused. An asset
-     * carrying a rule from a mod that is not installed should lose that rule and keep the rest — the
-     * same degradation an unregistered tag gets.
+     * A component this build does not know is dropped with a warning, not refused: an asset carrying
+     * a rule from a mod that is not installed loses that rule and keeps the rest.
      */
     static CompoundTag writeComponent(EffectComponent component) {
         CompoundTag tag = new CompoundTag();
@@ -437,7 +427,6 @@ public final class EffectCodec {
                     each.putString("ability", grant.ability());
                     each.put("level", writeMagnitude(grant.level()));
                     each.putInt("inputId", grant.inputId());
-                    // by name, as every enum in an asset is
                     each.putString("removalPolicy", grant.removalPolicy().name());
                     grants.add(each);
                 }
@@ -523,9 +512,9 @@ public final class EffectCodec {
     }
 
     /**
-     * Effect queries, as an immunity or a "removes other effects" component holds them — the parts an asset can say:
-     * the four tag queries, the attribute and the definition. A source object, handles to ignore and a custom match are
-     * a running game's, not an asset's, as Unreal's details panel cannot set them either.
+     * Effect queries as an immunity or a "removes other effects" component holds them: the four tag queries, the
+     * attribute and the definition. A source object, handles to ignore and a custom match are runtime-only, as in
+     * Unreal's details panel.
      */
     private static ListTag writeEffectQueries(List<EffectQuery> queries) {
         ListTag list = new ListTag();
@@ -579,8 +568,7 @@ public final class EffectCodec {
 
     // ---- small shared forms -----------------------------------------------------------------
 
-    // ⚠️ The tag forms live in TagNbt, not here: an ability asset carries five tag containers and a
-    // requirements block of its own, and a second copy of this is a second thing to keep in step.
+    // the tag forms live in TagNbt, shared with the ability codec
     private static ListTag writeTags(GameplayTagContainer tags) {
         return TagNbt.writeTags(tags);
     }

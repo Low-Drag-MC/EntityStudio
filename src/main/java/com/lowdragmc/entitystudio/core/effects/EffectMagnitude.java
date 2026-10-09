@@ -5,18 +5,12 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How much</b> — Unreal's {@code FGameplayEffectModifierMagnitude} ({@code GameplayEffect.h:124}),
- * in its four forms.
+ * How much — Unreal's {@code FGameplayEffectModifierMagnitude} ({@code GameplayEffect.h:124}), in its four forms: one
+ * record with a {@link MagnitudeType}, so an inspector draws the type as a dropdown and the rows below it change.
  *
- * <p>One record with a {@link MagnitudeType} rather than four classes, because that is what an
- * inspector can draw: the type is a dropdown and the rows below it change. Unreal's is the same
- * shape for the same reason.
- *
- * <p>⚠️⚠️ <b>The curve is a {@link ClipCurve} over level, not a data table.</b> Unreal's
- * {@code FScalableFloat} points at a row of a {@code UCurveTable} — a second asset type, a row name
- * that must match, and the silent failure when it does not. We already have a curve type that an
- * author can draw, so a scalable float is a number and a curve, and "no curve" means "does not scale
- * with level" rather than "look for a table".
+ * <p>The curve is a {@link ClipCurve} over level, not a data table: Unreal's {@code FScalableFloat} points at a row of
+ * a {@code UCurveTable}; here a scalable float is a number and a curve, and "no curve" means "does not scale with
+ * level".
  *
  * @param type        which of the four
  * @param value       the constant, for {@link MagnitudeType#SCALABLE_FLOAT}; the coefficient for
@@ -25,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  *                    is a scalable float in Unreal too ({@code FAttributeBasedFloat::Coefficient},
  *                    {@code GameplayEffect.h:152-154})
  * @param capture     {@link MagnitudeType#ATTRIBUTE_BASED} only: whose attribute, read how and when
- * @param preAdd      {@link MagnitudeType#ATTRIBUTE_BASED} only: added <b>before</b> the coefficient
+ * @param preAdd      {@link MagnitudeType#ATTRIBUTE_BASED} only: added before the coefficient
  * @param preAddCurve optional, with it: {@code preAdd × preAddCurve(level)} — Unreal's
  *                    {@code PreMultiplyAdditiveValue}, a scalable float ({@code GameplayEffect.h:156-158})
  * @param postAdd     {@link MagnitudeType#ATTRIBUTE_BASED} only: added after it
@@ -50,17 +44,12 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
     public static final EffectMagnitude ZERO = constant(0f);
 
     /**
-     * Whether this is <b>nothing at all</b>, by value rather than by identity.
+     * Whether this is nothing at all, by value rather than by identity: {@code == EffectMagnitude.ZERO} is a reference
+     * comparison that misses any other {@code constant(0f)}, such as one a codec read back.
      *
-     * <p>⚠️⚠️⚠️ {@code EffectDef.isPeriodic()} used to ask {@code period != EffectMagnitude.ZERO},
-     * which is a reference comparison on a record: <b>any other</b> {@code constant(0f)} — one a
-     * codec read back, one a Java-built asset made — answered "this effect is periodic", and the
-     * period then clamped to a millisecond and executed about a thousand times a second.
-     *
-     * <p>⚠️ A form whose value is only known at runtime ({@code SET_BY_CALLER},
-     * {@code ATTRIBUTE_BASED}, {@code CUSTOM}) is <b>never</b> "nothing": its author declared a
-     * period, and whether the number comes out zero is a question for the moment it is evaluated —
-     * see {@code ActiveEffects.tick}, which says so out loud rather than spinning.
+     * <p>A form whose value is only known at runtime ({@code SET_BY_CALLER}, {@code ATTRIBUTE_BASED}, {@code CUSTOM})
+     * is never "nothing": its author declared a period, and whether it comes out zero is for the moment it is
+     * evaluated — see {@code ActiveEffects.tickPeriod}.
      */
     public boolean isNothing() {
         return type == MagnitudeType.SCALABLE_FLOAT && value == 0f && curve == null;
@@ -139,9 +128,8 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
     }
 
     /**
-     * ⚠️ Whether this magnitude has to be re-read every time the effect is evaluated, rather than
-     * once when the spec was made. Only a non-snapshotting attribute capture does — everything else
-     * is decided at creation, which is what makes an instant effect's arithmetic a one-off.
+     * Whether this magnitude has to be re-read every time the effect is evaluated, rather than once when the spec was
+     * made — only a non-snapshotting attribute capture does.
      */
     public boolean readsLive() {
         return type == MagnitudeType.ATTRIBUTE_BASED && !capture.snapshot();
@@ -179,9 +167,7 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
                 String key = dataTag.isValid() ? dataTag.name() : dataName;
                 Float set = caller == null ? null
                         : dataTag.isValid() ? caller.get(dataTag) : caller.getByName(dataName);
-                // ⚠️ Missing reads as 0 and says so once. Unreal logs an error and uses 0 too; the
-                // alternative — refusing the whole effect — turns one unfilled tag into "the
-                // ability silently does nothing", which is harder to find than a zero.
+                // missing reads as 0 and says so once, as Unreal logs an error and uses 0
                 if (set == null) {
                     com.lowdragmc.entitystudio.core.util.WarnOnce.warn("set-by-caller-" + key,
                             "nothing set the magnitude '{}' this effect asked for; using 0", key);

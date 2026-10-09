@@ -12,17 +12,12 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>The name of a scoped modifier's temporary variable</b> — and, crucially, <b>the names the
- * formula it belongs to actually recognises</b>.
+ * The name of a scoped modifier's temporary variable, offering the names the formula declares —
+ * Unreal's {@code ValidTransientAggregatorIdentifiers}, an editor-only class default on the
+ * calculation. A transient the formula never asks for silently does nothing.
  *
- * <p>Unreal's {@code ValidTransientAggregatorIdentifiers}, which is a class default on the
- * calculation and is editor-only there too: it exists so that this field is a choice rather than a
- * guess. A transient whose name the formula never asks for is a modifier that <b>silently does
- * nothing</b> — the effect saves, the hit lands, the number is simply not the one the author meant.
- *
- * <p>⚠️ A search box rather than a dropdown, and what was typed is still offered: an effect may be
- * written before the formula declares the name, and an author can do the two in either order. The
- * list is the explanation, the field is the value — the rule this project keeps relearning.
+ * <p>A search box rather than a dropdown, and what was typed is still offered: an effect may be
+ * written before the formula declares the name.
  */
 public final class TransientNameConfigurator {
 

@@ -5,14 +5,14 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Where a player is looking from, and which way</b> — Unreal's {@code APlayerController::GetPlayerViewPoint}.
+ * Where a player is looking from, and which way — Unreal's {@code APlayerController::GetPlayerViewPoint}.
  *
  * <p>On the server it is the body's eyes along its look, which is what Unreal's server answers for a remote
- * controller. On the player's own client it is the same line <b>at the frame being drawn</b> — the eyes and
+ * controller. On the player's own client it is the same line at the frame being drawn — the eyes and
  * the look interpolated to it — so a circle following the aim does not trail the view by a tick.
  *
  * <p>⚠️ Not the camera's position, which is what Unreal's client answers, and the same line nonetheless: the
- * third-person camera sits behind the head <b>on</b> the look line (moved closer, never off it, when a wall is in
+ * third-person camera sits behind the head on the look line (moved closer, never off it, when a wall is in
  * the way), so a ray from it along the look is the ray from the eyes, begun further back. Only the front view is
  * off that line, and nobody aims in it.
  */

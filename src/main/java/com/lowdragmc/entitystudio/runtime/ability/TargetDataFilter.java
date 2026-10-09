@@ -5,7 +5,7 @@ import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Which bodies of a target datum to keep</b> — Unreal's {@code FGameplayTargetDataFilter} made into a
+ * Which bodies of a target datum to keep — Unreal's {@code FGameplayTargetDataFilter} made into a
  * handle by {@code MakeFilterHandle} ({@code GameplayAbilityTargetDataFilter.h:20–125}), what
  * {@link TargetDataHandle#filter} reads.
  *

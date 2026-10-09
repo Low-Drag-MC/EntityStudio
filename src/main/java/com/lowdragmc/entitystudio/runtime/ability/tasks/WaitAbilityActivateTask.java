@@ -127,8 +127,7 @@ public final class WaitAbilityActivateTask implements AbilityTask {
 
     /**
      * Unreal's {@code OnAbilityActivate}: filtered, broadcast while this ability runs, then {@code EndTask} when only
-     * once — and once is once: a start the broadcast sets off reaches a task already answered, as
-     * {@code Wait Gameplay Event}'s does.
+     * once — and once is once, as {@code Wait Gameplay Event}'s is.
      */
     private void activated(AbilityActivation activated) {
         if (answered && triggerOnce) {

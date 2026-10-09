@@ -10,19 +10,13 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * <b>A named group of attributes an owner can be given</b> — Unreal's {@code UAttributeSet}
- * subclass, as data.
+ * A named group of attributes an owner can be given — Unreal's {@code UAttributeSet} subclass, as data. A set is the
+ * unit of granting.
  *
- * <p>A set is the unit of granting: an owner has the vitals set, or the vitals set and the mana
- * set. Unreal's reason for grouping at all is that its attributes are C++ members and therefore have
- * to live in <i>some</i> class; ours is the practical one — a boss that needs four extra numbers
- * should be able to be given them without every arrow in the world carrying the fields too.
- *
- * <p>⚠️ <b>Ids are unique across the whole game, not per set.</b> Two sets that both declare
- * {@code es:health} are the same attribute seen twice, and an owner granted both gets one. This is
- * the opposite of Unreal, where {@code AttackSet.Health} and {@code DefenceSet.Health} are two
- * unrelated attributes that a modifier must name a class to disambiguate — the source of its
- * "partial match on the set's name" initialiser bug ({@code AttributeSet.h:316}).
+ * <p>⚠️ Differs: ids are unique across the whole game, not per set. Two sets that both declare {@code es:health} are
+ * the same attribute, and an owner granted both gets one; in Unreal {@code AttackSet.Health} and
+ * {@code DefenceSet.Health} are unrelated (cf. its "partial match on the set's name" initialiser bug,
+ * {@code AttributeSet.h:316}).
  *
  * @param id   the set's own name, for the picker and for error messages
  * @param defs the attributes, in the order an inspector should list them
@@ -31,9 +25,7 @@ public record AttributeSetDef(String id, List<AttributeDef> defs) {
 
     public AttributeSetDef {
         id = id == null ? "" : id.toLowerCase(Locale.ROOT);
-        // ⚠️ De-duplicated here rather than refused: a set that names the same attribute twice is an
-        // authoring slip, and the alternative to keeping the first one is an asset that will not
-        // load at all. The later one is dropped so that the order an inspector shows is stable.
+        // De-duplicated rather than refused, so the asset still loads; the first one is kept.
         Map<String, AttributeDef> unique = new LinkedHashMap<>();
         if (defs != null) {
             for (AttributeDef def : defs) {

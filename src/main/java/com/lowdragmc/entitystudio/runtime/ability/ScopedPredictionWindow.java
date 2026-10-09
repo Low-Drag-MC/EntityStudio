@@ -4,19 +4,19 @@ import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The stretch of code a prediction key covers</b> — Unreal's {@code FScopedPredictionWindow}
+ * The stretch of code a prediction key covers — Unreal's {@code FScopedPredictionWindow}
  * ({@code GameplayPrediction.cpp:387–535}), as a try-with-resources.
  *
  * <p>Two forms, one per side, and each does nothing on the other:
  *
  * <ul>
- *   <li>{@link #client} — on a client, a <b>new key</b> tied to the one already open
+ *   <li>{@link #client} — on a client, a new key tied to the one already open
  *       ({@link PredictionKey#generateDependentPredictionKey}), so what is predicted from here on is
  *       filed under it; the old key comes back when the window closes.</li>
- *   <li>{@link #server} — on the authority, the <b>key the client sent</b> installed as the one in
- *       force, so what the server does in reply is filed under the same number; and when the window
- *       closes that key is <b>acknowledged</b> on the owner-only wire, which is how the client learns
- *       it may drop what it predicted. A key the server made itself is never acknowledged.</li>
+ *   <li>{@link #server} — on the authority, the key the client sent installed as the one in force, so what the server
+ *       does in reply is filed under the same number; when the window closes that key is acknowledged on the
+ *       owner-only wire, so the client may drop what it predicted. A key the server made itself is never
+ *       acknowledged.</li>
  * </ul>
  */
 public final class ScopedPredictionWindow implements AutoCloseable {
@@ -85,7 +85,7 @@ public final class ScopedPredictionWindow implements AutoCloseable {
     }
 
     /**
-     * ⚠️ The acknowledgement goes out only for a <b>valid client key</b> — Unreal's rule
+     * ⚠️ The acknowledgement goes out only for a valid client key — Unreal's rule
      * ({@code GameplayPrediction.cpp:510–533}): sending a zero would overwrite a slot the client has not
      * read yet, and a server key would stomp one of the client's with a number it never made.
      */

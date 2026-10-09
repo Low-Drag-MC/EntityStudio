@@ -13,27 +13,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>One piece of who an ability is aimed at</b> — Unreal's {@code FGameplayAbilityTargetData}
+ * One piece of who an ability is aimed at — Unreal's {@code FGameplayAbilityTargetData}
  * ({@code GameplayAbilityTargetTypes.h:80–170}); a {@link TargetDataHandle} is a list of them (doc 41 §10.1).
  *
  * <p>Unreal's three shapes, with Unreal's answers to the same five questions — which bodies, which hit,
  * from where, to where, and whether the bodies can be swapped:
  *
  * <ul>
- *   <li>{@link SingleTargetHit} — one hit: a sweep that met three bodies is three of these, each with its
- *       own part and point.</li>
+ *   <li>{@link SingleTargetHit} — one hit: a sweep that met three bodies is three of these.</li>
  *   <li>{@link ActorArray} — bodies picked from somewhere: an area around the caster.</li>
  *   <li>{@link LocationInfo} — two points and no bodies: a ground target.</li>
  * </ul>
  *
- * <p>⚠️ <b>Bodies are held, not looked up</b>, and {@link #actors()} leaves out the ones that have left
- * the world since — Unreal's weak pointers resolving to null, without the nulls. A target datum lives
- * from the query that made it to the apply that spends it; an effect that keeps the hit keeps a
+ * <p>⚠️ Bodies are held, not looked up, and {@link #actors()} leaves out the ones that have left the world since —
+ * Unreal's weak pointers resolving to null, without the nulls. A target datum lives from the query that made it to the
+ * apply that spends it; an effect that keeps the hit keeps a
  * {@link com.lowdragmc.entitystudio.runtime.combat.KeptHit} instead, which holds nothing.
  *
- * <p><b>Open, as Unreal's is</b>: a project adds its own kind of datum by implementing this and
- * registering how it crosses the wire ({@link TargetDataTypes#register}) — what a client aimed at
- * travels to the server as one of these (doc 41 §17.10).
+ * <p>Open, as Unreal's is: a project adds its own kind of datum by implementing this and registering how it crosses
+ * the wire ({@link TargetDataTypes#register}) (doc 41 §17.10).
  */
 public interface TargetData {
 
@@ -84,9 +82,9 @@ public interface TargetData {
     }
 
     /**
-     * <b>Writes this onto an effect's context</b> — Unreal's {@code AddTargetDataToContext}
-     * ({@code GameplayAbilityTargetTypes.cpp:68–88}): the bodies if asked for, the hit <b>only if the
-     * context has none yet</b>, and the origin, which replaces one already there.
+     * Writes this onto an effect's context — Unreal's {@code AddTargetDataToContext}
+     * ({@code GameplayAbilityTargetTypes.cpp:68–88}): the bodies if asked for, the hit only if the
+     * context has none yet, and the origin, which replaces one already there.
      */
     default EffectContext addTo(EffectContext context, boolean includeActors) {
         EffectContext out = context;
@@ -110,7 +108,7 @@ public interface TargetData {
     // ---- the three shapes ----
 
     /**
-     * <b>One hit</b> — Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit}
+     * One hit — Unreal's {@code FGameplayAbilityTargetData_SingleTargetHit}
      * ({@code GameplayAbilityTargetTypes.h:560–640}).
      *
      * <p>Its origin is where the trace started, turned toward where it was going, and its end point is
@@ -178,14 +176,13 @@ public interface TargetData {
     }
 
     /**
-     * <b>Bodies picked from somewhere</b> — Unreal's {@code FGameplayAbilityTargetData_ActorArray}
+     * Bodies picked from somewhere — Unreal's {@code FGameplayAbilityTargetData_ActorArray}
      * ({@code GameplayAbilityTargetTypes.h:457–545}): the origin faces the first body still there, and the
      * end point is where that body stands.
      *
-     * <p>⚠️ <b>Without a source it has no origin</b>, where Unreal's always has one: its
-     * {@code AbilityTargetDataFromActor} leaves the source at the identity transform, so the origin it
-     * reports — and writes onto every effect's context — is the level's zero. Stricter than Unreal on
-     * purpose: a knockback that reads the origin would push away from the world's centre.
+     * <p>⚠️ Without a source it has no origin, where Unreal's always has one: its {@code AbilityTargetDataFromActor}
+     * leaves the source at the identity transform, so the origin it writes onto every effect's context is the level's
+     * zero. Stricter on purpose: a knockback that reads the origin would push away from the world's centre.
      *
      * @param source where they were picked from, or null
      * @param bodies the bodies
@@ -268,7 +265,7 @@ public interface TargetData {
     }
 
     /**
-     * <b>Two points and no bodies</b> — Unreal's {@code FGameplayAbilityTargetData_LocationInfo}
+     * Two points and no bodies — Unreal's {@code FGameplayAbilityTargetData_LocationInfo}
      * ({@code GameplayAbilityTargetTypes.h:390–445}): a ground target, a line drawn from the hand.
      */
     record LocationInfo(TargetingLocation source, TargetingLocation target) implements TargetData {

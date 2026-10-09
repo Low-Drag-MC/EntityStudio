@@ -10,50 +10,32 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 
 /**
- * <b>What an ability actually does</b>, with no opinion about how it was written.
+ * What an ability actually does, with no opinion about how it was written.
  *
- * <p>Two implementations: {@link GraphAbilityBody} runs the graph on the asset,
- * {@link JavaAbilityBody} calls a {@link GameplayAbility}. {@link AbilityActivation} holds one of
- * these and never asks which.
+ * <p>Two implementations: {@link GraphAbilityBody} runs the graph on the asset, {@link JavaAbilityBody} calls a
+ * {@link GameplayAbility}. {@link AbilityActivation} holds one and never asks which — a new route (a script asset, a
+ * datapack, another mod) is one class here, not a branch in each of its methods.
  *
- * <h2>⚠️⚠️⚠️ Why this interface exists — it is a correction</h2>
+ * <p>A body is built per instance, and how many instances there are is the ability's instancing policy, as in Unreal:
+ * one per activation for {@code InstancedPerExecution} (the default), so it may hold per-cast state; one per grant for
+ * {@code InstancedPerActor}, so what it holds is kept from one activation to the next.
  *
- * <p>The first cut put both routes in {@code AbilityActivation} as two nullable fields and
- * <b>four {@code if (java != null)} branches</b> ({@code start}, {@code end}, {@code callCustomScriptEvent},
- * {@code hasEntry}). Its own class note claimed "nothing about the runtime knows which kind it is
- * running", which those four branches made false the moment they were written — and every future
- * route (an ability from a script asset, from a datapack, from another mod) would have added a
- * fifth branch to each of them rather than one class here.
- *
- * <p>A body is built <b>per instance</b>, and how many instances there are is the ability's instancing policy, as in
- * Unreal: one per activation for {@code InstancedPerExecution} (the default), so it may hold per-cast state; one per
- * grant for {@code InstancedPerActor}, so what it holds is kept from one activation to the next.
- *
- * <h2>⚠️ The asymmetry in {@link #onCustomScriptEvent} is real, not an accident of this split</h2>
- *
- * <p>A graph knows its custom script events up front — they are entry nodes — so it can answer "there is
- * no such event" without running anything. A Java ability cannot: {@code onCustomScriptEvent} <i>is</i> the
- * lookup. That is why the contract below is "deliver it if you can, and say whether this body owns
- * such an event", rather than a separate {@code handles(name)} that one of the two could not honour.
+ * <p>{@link #onCustomScriptEvent}'s contract is "deliver it if you can, and say whether this body owns such an event":
+ * a graph knows its events up front (entry nodes), but for a Java ability the call is the lookup, so a separate
+ * {@code handles(name)} could not be honoured by both.
  */
 public interface AbilityBody {
 
     /**
-     * Whether there is anything to run at all.
-     *
-     * <p>A Java ability always has one — {@code onActivate} is not optional, which is the whole
-     * difference between "an ability that does nothing" and "an ability somebody wrote". A graph
+     * Whether there is anything to run at all: always for a Java ability ({@code onActivate} is not optional); a graph
      * needs an {@code Activate Ability} entry.
      */
     boolean hasEntry();
 
     /**
-     * Called once, after the activation exists and before {@link #onActivate}, so a body that needs
-     * to reach back at it can.
-     *
-     * <p>The graph one uses it to keep its exec outputs alive while a wait is pending; the Java one
-     * does not need it. It is a separate step because the activation cannot be passed to the body's
-     * constructor — the activation is what holds the body.
+     * Called once, after the activation exists and before {@link #onActivate}, so a body can reach back at it — a
+     * separate step because the activation is what holds the body. The graph one keeps its exec outputs alive while a
+     * wait is pending.
      */
     default void bind(AbilityActivation run) {
     }
@@ -153,11 +135,8 @@ public interface AbilityBody {
     }
 
     /**
-     * Runs the teardown. Called exactly once a run, before its waits are swept — Unreal's {@code K2_OnEndAbility}
-     * runs while the ability is still whole ({@code GameplayAbility.cpp:819}).
-     *
-     * <p>⚠️ Called even when there is nothing to do, so that {@code AbilityActivation.end} has one
-     * path rather than a test for "does this body have an end".
+     * Runs the teardown. Called exactly once a run, even with nothing to do, before its waits are swept — Unreal's
+     * {@code K2_OnEndAbility} runs while the ability is still whole ({@code GameplayAbility.cpp:819}).
      */
     void onEnd(AbilityActivation run, boolean cancelled);
 
@@ -195,9 +174,8 @@ public interface AbilityBody {
     /**
      * Delivers a custom script event, called by name, to this ability's own handler.
      *
-     * @return whether this body owns such an event — <b>whether or not it ran</b>. An activation
-     *         that has ended refuses to run one, and the caller still wants to know the difference
-     *         between "refused" and "no such event".
+     * @return whether this body owns such an event, whether or not it ran — an ended activation refuses to run one,
+     *         and the caller still tells "refused" from "no such event"
      */
     boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args);
 
@@ -210,7 +188,7 @@ public interface AbilityBody {
     }
 
     /**
-     * The same, <b>before returning</b> — even from inside a run of this body's graph: what a task's delegate does,
+     * The same, before returning — even from inside a run of this body's graph: what a task's delegate does,
      * which Unreal's VM runs inside the broadcast. Only called while the activation is still running or ending.
      */
     default void resumeNow(AbilityActivation run, NodeModel node, @Nullable Object extra) {

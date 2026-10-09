@@ -9,14 +9,14 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 /**
- * <b>What one run of an ability has been sent by the other side</b> — Unreal's
+ * What one run of an ability has been sent by the other side — Unreal's
  * {@code FAbilityReplicatedDataCache} ({@code GameplayAbilityTypes.h:489–543}): the target data a client
  * aimed at, whether it confirmed or cancelled, and the twelve generic signals, each with whoever is
  * waiting on it.
  *
- * <p>⚠️⚠️ <b>Written first, then told</b> — the reason this is a cache and not only a set of listeners.
- * The client's message can arrive before the server's run has reached the node that waits on it; the
- * data is kept here, and a task that registers late replays it ({@code callReplicatedTargetDataDelegatesIfSet}).
+ * <p>⚠️ Written first, then told: the client's message can arrive before the server's run has reached the node that
+ * waits on it, so the data is kept here and a task that registers late replays it
+ * ({@code callReplicatedTargetDataDelegatesIfSet}).
  *
  * <p>One per grant and activation key, held by the {@link AbilitySystemComponent} and dropped when that
  * run ends.

@@ -9,47 +9,25 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * <b>Every attribute one owner has, with its two values</b> — the runtime side of
- * {@link AttributeSetDef}, and what an {@code AbilitySystemComponent} keeps.
+ * Every attribute one owner has, with its two values — the runtime side of {@link AttributeSetDef}, and what an
+ * {@code AbilitySystemComponent} keeps.
  *
- * <h2>Two values, and why</h2>
+ * <p>The base is what a permanent change moves (damage, a level-up, a spent resource); the current is the base seen
+ * through every modifier on it now. Unreal's {@code FGameplayAttributeData} is these two floats
+ * ({@code AttributeSet.h:21}). ⚠️ A temporary change never writes the base: it is a modifier in an
+ * {@link Aggregator}, and the current is recomputed.
  *
- * <p>Each attribute has a <b>base</b> and a <b>current</b>. The base is what a permanent change
- * moves: damage taken, a level-up, a spent resource. The current is the base seen through every
- * modifier on it right now: a buff, a piece of armour, a stance. Unreal's
- * {@code FGameplayAttributeData} is exactly these two floats ({@code AttributeSet.h:21}).
+ * <p>Clamping has two levels: the constant bounds on {@link AttributeDef}, always applied, and an optional
+ * {@link Clamp} hook for bounds that are themselves attributes. Unreal has only the hooks ({@code PreAttributeChange}
+ * for the current, {@code PreAttributeBaseChange} for the base, {@code AttributeSet.h:213-231}). Both base and current
+ * are clamped, and the current again on every recompute; a base the authority sent is the exception
+ * ({@link #setBaseFromReplication}).
  *
- * <p>⚠️ <b>A buff must never write the base.</b> If a {@code +10 max health} buff wrote the number,
- * removing it would have to remember what the value was before — and by then something else has
- * changed it, so it restores a number that was never right. Every temporary change is a modifier in
- * an {@link Aggregator} and the current value is recomputed. This is the single thing GAS is for
- * and the commonest bug in the ad-hoc stats system it replaces.
- *
- * <h2>Clamping</h2>
- *
- * <p>Two levels: the constant bounds on {@link AttributeDef}, always applied, and an optional
- * {@link Clamp} hook for the bounds that are themselves attributes — health against max health.
- * Unreal has only the hooks ({@code PreAttributeChange} for the current, {@code PreAttributeBaseChange}
- * for the base, {@code AttributeSet.h:213-231}), which is why "never below zero" is hand-written per
- * attribute in every project that uses it, and why it is occasionally forgotten.
- *
- * <p>⚠️ Clamping applies to <b>both</b> base and current, and is re-applied every time the current
- * is recomputed — a max-health buff expiring has to pull the current health down with it. A base the
- * authority sent is the exception ({@link #setBaseFromReplication}).
- *
- * <h2>Threading</h2>
- *
- * <p>Owned by its component and touched on the game thread. Nothing here is synchronised; the
- * animation side never reads it.
+ * <p>Game thread only; nothing here is synchronised.
  */
 public final class AttributeContainer {
 
-    /**
-     * The bound that is itself an attribute — Unreal's {@code PreAttributeChange}.
-     *
-     * <p>Handed the whole container because that is the entire point: health's ceiling is max
-     * health, and a shield's is whatever the shield generator says this frame.
-     */
+    /** A bound decided by other attributes (health's ceiling is max health) — Unreal's {@code PreAttributeChange}. */
     @FunctionalInterface
     public interface Clamp {
         float clamp(AttributeContainer owner, AttributeDef def, float value);
@@ -82,10 +60,8 @@ public final class AttributeContainer {
     /**
      * Adds every attribute {@code set} declares that this owner does not already have.
      *
-     * <p>⚠️ Already-present attributes are <b>left alone</b>, not reset. Granting the vitals set to
-     * something that already has health must not heal it — two sets sharing an id is the normal
-     * case (see {@link AttributeSetDef}), and a grant that silently restored a boss to full health
-     * because a second set mentioned it is the kind of bug that only shows up in a boss fight.
+     * <p>⚠️ Already-present attributes are left alone, not reset: two sets sharing an id is normal
+     * ({@link AttributeSetDef}), and granting the second must not heal the body.
      *
      * @return how many attributes this actually added
      */
@@ -103,15 +79,11 @@ public final class AttributeContainer {
     }
 
     /**
-     * <b>These numbers, frozen</b> — what an effect spec keeps so that an arrow's damage is decided
-     * at the bow.
+     * These numbers, frozen — what an effect spec keeps so that an arrow's damage is decided at the bow.
      *
-     * <p>Both halves are copied, so a capture reading {@link AttributeCapture#calculation()} of
-     * {@code BASE_VALUE} or {@code BONUS_MAGNITUDE} off a snapshot gets what it would have got at
-     * the moment it was taken, not a base with the bonus already folded in.
-     *
-     * <p>⚠️ <b>Nothing else is copied</b> — no clamps, no listeners, no modifiers. A snapshot is a
-     * reading, not a body: writing to one is meaningless and nothing is watching it.
+     * <p>Base and current are both copied, so a capture's {@code BASE_VALUE} or {@code BONUS_MAGNITUDE}
+     * ({@link AttributeCapture#calculation()}) reads as at the moment it was taken. Nothing else is copied — no
+     * clamps, listeners or modifiers: a snapshot is a reading, not a body.
      */
     public AttributeContainer snapshot() {
         AttributeContainer copy = new AttributeContainer();
@@ -142,9 +114,8 @@ public final class AttributeContainer {
     /**
      * Gives {@code id} a bound that other attributes decide. Replaces any previous hook.
      *
-     * <p>It is not applied to the value the container already holds — it takes effect on the next change. A caller
-     * that wants what is there brought under it at once writes the value again, as
-     * {@link AttributeSets#installCeilings} does at load.
+     * <p>Not applied to the value already held — only from the next change; {@link AttributeSets#installCeilings}
+     * writes the value again to bring it under at once.
      */
     public void setClamp(String id, @Nullable Clamp clamp) {
         Entry entry = entries.get(key(id));
@@ -180,9 +151,7 @@ public final class AttributeContainer {
     /**
      * Moves the base — damage, healing, a level-up, a resource spent.
      *
-     * <p>Clamped, then the current is recomputed, then listeners hear about the current having
-     * moved. ⚠️ Listeners are told about the <b>current</b>, not the base: a UI bar, a death check
-     * and an ability gate all care about the number that is in effect.
+     * <p>Clamped, then the current is recomputed. ⚠️ Listeners are told about the current, not the base.
      */
     public void setBase(String id, float value) {
         Entry entry = entries.get(key(id));
@@ -194,13 +163,12 @@ public final class AttributeContainer {
     }
 
     /**
-     * <b>Takes the base the authority sent, as it is</b> — no bound applied to it — then recomputes the current, which
-     * is bounded as ever. Unreal's {@code SetBaseAttributeValueFromReplication} sets the aggregator's base with no
-     * {@code PreAttributeBaseChange} ({@code GameplayEffect.cpp:3743-3770}).
+     * Takes the base the authority sent unbounded, then recomputes the current, which is bounded as ever. Unreal's
+     * {@code SetBaseAttributeValueFromReplication} sets the aggregator's base with no {@code PreAttributeBaseChange}
+     * ({@code GameplayEffect.cpp:3743-3770}).
      *
-     * <p>⚠️ The authority already bounded it. A copy bounding it again would bound it by its own ceilings, which may
-     * not have arrived yet: the bases are read one by one, and mana read before the max mana that rose with it would be
-     * held under the old max mana — for good, as a ceiling that rises lets what is under it rise but does not raise it.
+     * <p>⚠️ The authority already bounded it. Bounding again by a copy's own ceilings, read one by one, could hold mana
+     * under a max mana that has not arrived yet — for good, since a rising ceiling does not raise what is under it.
      */
     public void setBaseFromReplication(String id, float value) {
         Entry entry = entries.get(key(id));
@@ -258,12 +226,10 @@ public final class AttributeContainer {
     /**
      * Re-evaluates {@code id}'s current value.
      *
-     * <p>Public because a {@link Clamp} that reads another attribute makes that attribute's change a
-     * reason to recompute this one — max health moving has to pull health down. ⚠️ Unreal solves the
-     * same problem with a two-level dirty notification ({@code OnDirty} / {@code OnDirtyRecursive},
-     * {@code GameplayEffectAggregator.h:329-330}) because doing it naively is a delegate storm when
-     * A depends on B depends on A. Ours has no dependency graph yet: a copy's ceilings call this by
-     * hand ({@link AttributeSets#installCeilings}), and the general answer waits until something needs it.
+     * <p>Public because a {@link Clamp} that reads another attribute makes that attribute's change a reason to
+     * recompute this one. Unreal propagates this with a two-level dirty notification ({@code OnDirty} /
+     * {@code OnDirtyRecursive}, {@code GameplayEffectAggregator.h:329-330}); ours has no dependency graph, and a copy's
+     * ceilings call this by hand ({@link AttributeSets#installCeilings}).
      */
     public void recompute(String id) {
         Entry entry = entries.get(key(id));
@@ -279,12 +245,9 @@ public final class AttributeContainer {
         }
         float previous = entry.current;
         entry.current = updated;
-        // ⚠️⚠️⚠️ Copied before dispatch, as GameplayTagCountContainer and
-        // AbilitySystemComponent.onLayerChanged both do. Indexing the live list skips the listener
-        // AFTER any that removes itself while being called: the one at i is gone, i+1 shifts down
-        // into i, and i++ steps over it. Nothing removed itself here until the ability layer's
-        // Wait Attribute Change did, and the symptom is the worst kind — a second ability waiting
-        // on the same attribute never hears the change and hangs, silently.
+        // ⚠️ Copied before dispatch, as GameplayTagCountContainer and AbilitySystemComponent.onLayerChanged
+        // do: a listener may remove itself while called (Wait Attribute Change), and indexing the live
+        // list would then skip the one after it.
         for (Listener listener : listeners.toArray(new Listener[0])) {
             listener.onAttributeChanged(this, entry.def, previous, updated);
         }

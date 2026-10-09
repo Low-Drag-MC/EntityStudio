@@ -39,53 +39,35 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>An ability's instance, and the run going on in it</b> — Unreal's instanced {@code UGameplayAbility}, which is
- * the object its Blueprint graph runs on.
+ * An ability's instance, and the run going on in it — Unreal's instanced {@code UGameplayAbility}, which is
+ * the object its Blueprint graph runs on: what a task belongs to, what {@code On End} runs on, and where the
+ * ability's own variables live.
  *
- * <p>⚠️⚠️ <b>This class is the thing the first cut of the layer did not have</b>, and every gap it
- * left came from that. An ability whose body was a custom event on the character's script had no
- * object with a lifetime, so: a task could not know which ability it was inside (Unreal's
- * {@code bStopWhenAbilityEnds} had nothing to hang on); there was no {@code On End} to run when
- * something interrupted it; an ability's own variables were the character's; and "this ability" had
- * no meaning inside the graph. All four are properties of an <i>activation</i>, and this is it.
+ * <p>It is the run's {@link LatentHost}: a {@code Wait Delay} inside an ability comes back here, into the ability's
+ * own graph at the node that waited, and {@link #end} clears every timer set under this activation — Unreal's
+ * {@code bStopWhenAbilityEnds}, so a cancelled ability does not get its cast time's payoff a second later.
  *
- * <h2>It is the run's {@link LatentHost}</h2>
- *
- * <p>Which is the load-bearing consequence. A {@code Wait Delay} inside an ability comes back
- * <b>here</b> — into the ability's own graph, at the node that waited — rather than into the
- * character's script, where that node does not exist. And {@link #end} clears every timer set under
- * this activation, which is exactly {@code bStopWhenAbilityEnds}: a cancelled ability does not get
- * its cast time's payoff a second later.
- *
- * <h2>One instance, one run or many</h2>
- *
- * <p>What the ability's {@code InstancingPolicy} says, as Unreal's: an {@code InstancedPerExecution} grant (the
- * default, {@code GameplayAbility.cpp:102}) makes one of these for every activation, and several may run at once; an
- * {@code InstancedPerActor} grant makes one as it is granted and runs it again and again, one run at a time, keeping
- * what its graph or its fields hold between runs. So this object is the <b>instance</b>, and a run is a span of its
- * life: {@link #beginRun} starts one — what the last run left behind is put back as it was — and {@link #end} ends
- * it. Between runs it waits, ended; the instance a Per Execution grant is asked questions on never runs at all.
+ * <p>One instance, one run or many, as the ability's {@code InstancingPolicy} says: an {@code InstancedPerExecution}
+ * grant (the default, {@code GameplayAbility.cpp:102}) makes one of these for every activation, and several may run
+ * at once; an {@code InstancedPerActor} grant makes one as it is granted and runs it again and again, one run at a
+ * time, keeping what its graph or its fields hold between runs. A run is a span of the instance's life:
+ * {@link #beginRun} starts one — what the last run left behind is put back as it was — and {@link #end} ends it. The
+ * instance a Per Execution grant is asked questions on never runs at all.
  */
 @ScriptClass(category = "es_ability_graph")
 public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     private final AbilitySystemComponent system;
     private final AbilitySpec spec;
-    /**
-     * What this ability does — a graph, or Java, and <b>this class does not know which</b>.
-     *
-     * <p>⚠️⚠️ That is load-bearing, not tidiness. See {@link AbilityBody} for what was here before
-     * and why four branches on the answer were worse than one field.
-     */
+    /** What this ability does — a graph or Java; this class deliberately does not know which (see {@link AbilityBody}). */
     private final AbilityBody body;
 
     /** The action each waiting node has pending, by node — Unreal's FLatentActionManager, for this run. */
     private final Map<UUID, LatentAction> latentActions = new HashMap<>();
 
     /**
-     * The tasks running under this run — Unreal's {@code ActiveTasks} on {@code UGameplayAbility}: as many as were
-     * started, a node reached twice holding two. Separate from {@link #latentActions}: a latent node waits on one
-     * action at a time, a task node starts another on every run through it.
+     * The tasks running under this run — Unreal's {@code ActiveTasks}: a task node reached twice holds two, where a
+     * latent node ({@link #latentActions}) waits on one action at a time.
      */
     private final List<ScriptTask> tasks = new ArrayList<>();
 
@@ -118,10 +100,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @Nullable
     private GameplayEventData event;
 
-    /**
-     * Whether it is not running — true until a run begins and again once that run has ended: a Per Actor grant's
-     * instance waits like this between activations, and so does the one a Per Execution grant is asked things on.
-     */
+    /** Whether it is not running — true until a run begins and again once it has ended (a Per Actor instance between runs). */
     private boolean ended = true;
     private boolean cancelled;
     /** ⚠️ True only while the end entries are running — see {@link #end}. */
@@ -171,20 +150,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Builds an activation for the ability, or null when there is no body to run.
+     * Builds an activation for the ability, or null when there is no body to run (no graph, no registered name) —
+     * the caller says so rather than leaving an ability that silently never fires.
      *
-     * <p>Null is not an error only in the sense that it cannot crash: an ability whose asset carries
-     * no graph and whose name nothing registered is an ability that does nothing, and the caller
-     * says so out loud rather than leaving a body with an ability that silently never fires.
-     *
-     * <p>⚠️ Throws what making a Java one throws — its factory, its constructor, a class it reaches that is not there, a
-     * factory that makes nothing ({@link GameplayAbilities#create}). The ability system catches it where it asked
+     * <p>Throws what making a Java one throws ({@link GameplayAbilities#create}); the ability system catches it
      * ({@code AbilitySystemComponent.couldNotMake}).
      */
     @Nullable
     public static AbilityActivation of(AbilitySystemComponent system, AbilitySpec spec) {
-        // ⚠️ Registry first, asset second — the rule Executions follows, for the same reason: a file
-        // dropped into a pack must not silently take over behaviour a mod registered under that name.
+        // Registry first, asset second, as Executions: a file dropped into a pack must not take over
+        // behaviour a mod registered under that name.
         GameplayAbility written = GameplayAbilities.create(spec.def().id());
         if (written != null) {
             return new AbilityActivation(system, spec, new JavaAbilityBody(written));
@@ -216,12 +191,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Tells the body the ability was given — {@link AbilityBody#onGiveAbility}. A Java hook that throws is said once
-     * and the grant stands: what the body does about being given is not what makes it given.
+     * and the grant stands.
      *
-     * <p>⚠️ What each of the body's hooks keeps here is an exception and a {@link LinkageError} — a Java ability that
-     * reaches a class that is not there (an optional mod missing) is that ability broken and nothing else — said once
-     * for this side, the ability and where it threw ({@code AbilitySystemComponent.threwAt}). Any other {@code Error}
-     * goes on out.
+     * <p>Each body hook here catches exceptions and {@link LinkageError} (a missing optional mod breaks only that
+     * ability), said once per side, ability and throw site ({@code AbilitySystemComponent.threwAt}). Any other
+     * {@code Error} goes on out.
      */
     void onGiveAbility() {
         try {
@@ -273,15 +247,13 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>A run begins on this instance</b> — the instance's half of Unreal's {@code PreActivate}
+     * A run begins on this instance — the instance's half of Unreal's {@code PreActivate}
      * ({@code GameplayAbility.cpp:963-985}): it is running, its event is this run's ({@code CurrentEventData}), the
-     * other side's run has not ended ({@code RemoteInstanceEnded = false}), and nothing a run before it left behind is
-     * still here. How it stands with the other side — its mode and key — is set just before, by whoever started it.
+     * other side's run has not ended ({@code RemoteInstanceEnded = false}). Its mode and key are set just before, by
+     * whoever started it.
      *
-     * <p>⚠️ What a run leaves behind is swept as it ends — its waits, tasks, timers and cues ({@link #end},
-     * {@link #abandon}). What is put back here is the rest: who waits on the server's confirmation, the task names
-     * queued for the next tick, the bindings ({@code Unbind} closed the last run's for good), and how many of its
-     * owned tags the last run got as far as holding.
+     * <p>Waits, tasks, timers and cues are swept as a run ends ({@link #end}, {@link #abandon}); what is reset here is
+     * the rest: confirmation listeners, queued task names, the bindings and the count of owned tags held.
      */
     void beginRun(@Nullable GameplayEventData event) {
         serial++;
@@ -295,8 +267,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         confirmListeners.clear();
         endTaskInstanceNames.clear();
         cancelTaskInstanceNames.clear();
-        // ⚠️ the one it replaces closed first: a Per Actor instance's first is bound into before any run (Should Respond
-        // To Event), and nothing else would ever close it — what it bound would fire into every run after
+        // close the old one first: a Per Actor instance's first is bound into before any run (Should Respond To Event),
+        // and nothing else would close it
         boundEvents.close();
         boundEvents = new BoundEvents(this::side);
         ownedTagsHeld = 0;
@@ -334,8 +306,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     /** Unreal's {@code bIsBlockingOtherAbilities} — see {@link #isBlockingOtherAbilities}. */
     private boolean blockingOtherAbilities = true;
     /**
-     * Whether this run's block set is counted on the ability system right now — what is taken off is what this says, not
-     * what the flag says, so nothing is taken off that was not put on, and nothing put on is left behind.
+     * Whether this run's block set is counted on the ability system right now — what is taken off follows this, not the
+     * flag, so nothing is taken off that was not put on.
      */
     private boolean blocksCounted;
     /** Whether who hears of starts was told of this run — and so is told of its end. */
@@ -343,9 +315,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Whether a cancel reaches this run — Unreal's {@code CanBeCanceled} ({@code GameplayAbility.cpp:691-700}): yes as it
-     * begins, until its {@link #setCanBeCanceled} says otherwise. One that may not be cancelled runs on through every
-     * cancel — by tag, by grant, its own Cancel Ability, a body dying — and is still ended by what is not a cancel: an
-     * End Ability, a revoke, its body switched off, the other side's cancel ({@code ForceCancelAbilityDueToReplication}).
+     * begins, until {@link #setCanBeCanceled} says otherwise. One that may not be cancelled is still ended by what is not
+     * a cancel: End Ability, a revoke, its body switched off, the other side's cancel
+     * ({@code ForceCancelAbilityDueToReplication}).
      */
     public boolean canBeCanceled() {
         return cancelable;
@@ -428,7 +400,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>Cancels it, if it may be cancelled</b> — Unreal's {@code CancelAbility} ({@code GameplayAbility.cpp:741-769}):
+     * Cancels it, if it may be cancelled — Unreal's {@code CancelAbility} ({@code GameplayAbility.cpp:741-769}):
      * nothing at all when it may not ({@link #canBeCanceled}); otherwise its end, cancelled — the other side told first
      * when {@code replicate}, then who waits on its cancel, then its end ({@link #end(boolean, boolean)}).
      *
@@ -440,10 +412,10 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * How many of its {@code ActivationOwnedTags}, in order, this run has put on the body — all of them once it is
-     * set up, fewer only when an {@code Error} what one of them set off threw stopped the rest (an exception or a
-     * {@link LinkageError} is kept where it was thrown, {@code AbilitySystemComponent.triggeredThrew}). What its end
-     * takes off again: a tag it never got as far as holding is one some other holder has.
+     * How many of its {@code ActivationOwnedTags}, in order, this run has put on the body — all once set up, fewer only
+     * when an {@code Error} from what one of them set off stopped the rest (exceptions and {@link LinkageError} are kept
+     * where thrown, {@code AbilitySystemComponent.triggeredThrew}). Its end takes off only these: a tag it never held is
+     * another holder's.
      */
     private int ownedTagsHeld;
 
@@ -483,23 +455,19 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>Gives up on a run whose start did not go through</b> — its body's own start threw (a Java {@code onActivate}),
-     * or an {@code Error} came out of what its setting up set off (an exception or a {@link LinkageError} is kept where
-     * it was thrown), or its grant or its body went, or its ability system was switched off, while it was being set up:
-     * what {@link #end} does, without its end entries, as the run never got as far as an end of its own. A Per Actor
-     * instance runs again, and a task or timer of this run left in place would fire into that one.
+     * Gives up on a run whose start did not go through — its body's own start threw (a Java {@code onActivate}), an
+     * {@code Error} came out of its setting up, or its grant, body or ability system went while it was being set up:
+     * what {@link #end} does, without its end entries. A Per Actor instance runs again, and a task or timer left in
+     * place would fire into that run.
      *
      * <p>⚠️ Told to the other side all the same, as an end is — Unreal's ended instance replicates its end
-     * ({@code GameplayAbility.cpp:864-867}), and its other half hears its remote instance went
-     * ({@code SetRemoteInstanceHasEnded}): the server may already have told the player's client the run started
-     * ({@code CLIENT_ACTIVATE_SUCCEED} goes before the body is entered), a client's own predicted run the server is
-     * starting too, and a server's run waiting on its player's data would wait for ever on a copy that is gone. ⚠️ Not
-     * while the body is being let go of ({@code tellsTheOtherSide}): a client copy switched off does not end the server's
-     * run, and a tree thrown away tells nobody — but the authority switched off as it set the run up tells its owner,
-     * whose mirror was told the run started and would run on with nothing to end it.
+     * ({@code GameplayAbility.cpp:864-867}) and its other half hears {@code SetRemoteInstanceHasEnded}: the server may
+     * already have told the client the run started ({@code CLIENT_ACTIVATE_SUCCEED} goes before the body is entered),
+     * and a server's run waiting on its player's data would wait for ever. Not while the body is being let go of
+     * ({@code tellsTheOtherSide}) — but an authority switched off as it set the run up tells its owner, whose mirror
+     * would otherwise run on with nothing to end it.
      *
-     * <p>And let go of by the ability system, with what was sent about it — once: a run that ended already was let go of
-     * by its end.
+     * <p>Let go of by the ability system once: a run that ended already was let go of by its end.
      */
     void abandon() {
         if (ended) {
@@ -603,8 +571,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * Hears the server confirm this predicted run; nothing if it is not predicting. Told the last added first, as Unreal's
-     * native broadcast is, and dead once taken back — the confirm clears its list before it tells anybody, and one
-     * taken back by a listener told before it is not told after (Unreal broadcasts in place,
+     * native broadcast is; one taken back by a listener told before it is not told (Unreal broadcasts in place,
      * {@code GameplayAbility.cpp:1035-1036}, and skips what was unbound).
      *
      * <p>⚠️ One added while the confirm tells is kept for its run, where Unreal's {@code Clear} after the broadcast drops
@@ -635,22 +602,19 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>The key a montage this run plays is filed under</b> — the same number on both copies, which is
-     * what lets the owner's client recognise the server's record of a play as the one it already made
-     * ({@code MontageReplication}) and the server match the travel the client sends for it.
+     * The key a montage this run plays is filed under — the same number on both copies, so the owner's client
+     * recognises the server's record of a play as the one it already made ({@code MontageReplication}) and the server
+     * matches the travel the client sends for it.
      *
-     * <p>The window's key when one is open (Unreal's {@code GetPredictionKeyForNewAction}, which is
-     * what its {@code PlayMontage} files a predicted play under), and otherwise the run's own
-     * activation key when a client made it. ⚠️ The second half is ours: Unreal's owning client never
-     * applies the server's montage state at all ({@code OnRep_ReplicatedAnimMontage} returns for a
-     * locally controlled body), so it has no need for the two plays to share a number outside a
-     * window; our montage records are applied to every copy, and a play filed under nothing on one side
-     * would be played a second time on the other.
+     * <p>The window's key when one is open (Unreal's {@code GetPredictionKeyForNewAction}, what its {@code PlayMontage}
+     * files a predicted play under), otherwise the run's own activation key when a client made it. ⚠️ The second half
+     * is ours: Unreal's owning client never applies the server's montage state ({@code OnRep_ReplicatedAnimMontage}
+     * returns for a locally controlled body); our montage records are applied to every copy, so a play filed under
+     * nothing on one side would be played a second time on the other.
      *
-     * <p>⚠️ A run the server started and the owner mirrors ({@code ServerInitiated}) is under a key the
-     * <b>server</b> made, whose number can equal one this client made for something else — so it is
-     * filed under the <b>negated</b> number, which no client key ever is. A server-only run has no mirror,
-     * and is filed under nothing, so that the owner plays it from the record like any other copy.
+     * <p>A run the server started and the owner mirrors ({@code ServerInitiated}) is under a server-made key whose
+     * number can equal a client's, so it is filed under the negated number, which no client key ever is. A server-only
+     * run has no mirror and is filed under nothing, so the owner plays it from the record like any other copy.
      *
      * @return 0 when there is no mirrored run to agree with
      */
@@ -668,13 +632,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>Whether {@code context} is a client's run of an ability</b> — the copy that predicts, or mirrors
-     * a server-started run, while the server runs the same graph.
+     * Whether {@code context} is a client's run of an ability — the copy that predicts, or mirrors a server-started
+     * run, while the server runs the same graph.
      *
-     * <p>⚠️ What a node the server alone may carry out (an effect, damage, a replicated tag) asks before
-     * it warns "this ran on a client and did nothing — gate it on Has Authority": inside an ability that
-     * advice is wrong. Unreal's graph runs on both copies and its server-only calls simply do nothing on
-     * the client; the server's run does them.
+     * <p>What a server-only node (an effect, damage, a replicated tag) asks before it warns "this ran on a client — gate
+     * it on Has Authority": inside an ability that advice is wrong, as Unreal's graph runs on both copies and its
+     * server-only calls simply do nothing on the client.
      */
     public static boolean isClientRun(@Nullable ScriptContext context) {
         return context != null && context.latent() instanceof AbilityActivation run && !run.system().isAuthority();
@@ -722,8 +685,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * A task's {@code isWaitingOnRemotePlayerData} — Unreal's virtual {@code IsWaitingOnRemotePlayerdata}
-     * ({@code AbilityTask.h:166}) — a throw (a mod's task) a no, said once: it used to go out to the other side's message
-     * that the run ended, leaving this run neither ended nor cancelled.
+     * ({@code AbilityTask.h:166}) — a throw (a mod's task) is a no, said once, rather than escaping the other side's
+     * end message and leaving this run neither ended nor cancelled.
      */
     private boolean waitsOnRemotePlayerData(AbilityTask task) {
         try {
@@ -742,11 +705,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Whether this run is waiting on something right now — a latent node's timer or a task.
-     *
-     * <p>The reading that separates "the wind-up is running" from "the graph stopped": an ability
-     * that is active with nothing pending has reached a dead end, which is a different bug from one
-     * whose wait is simply not up yet, and from outside the two look the same.
+     * Whether this run is waiting on something right now — a latent node's timer or a task. Tells "the wind-up is
+     * running" from "the graph reached a dead end", which look the same from outside.
      */
     public boolean isWaiting() {
         return !latentActions.isEmpty() || !tasks.isEmpty();
@@ -759,11 +719,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Whether a body may run something right now — still going, or inside its own teardown.
-     *
-     * <p>⚠️ {@code ending} is included on purpose: an {@code On End} chain is allowed to call this
-     * ability's own events, and gating on {@code !ended} alone would make a teardown unable to use
-     * the ability it is tearing down.
+     * Whether a body may run something right now — still going, or inside its own teardown. ⚠️ {@code ending} is
+     * included on purpose: an {@code On End} chain may call this ability's own events.
      */
     public boolean isRunnable() {
         return !ended || ending;
@@ -785,26 +742,21 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>Ends it, once</b>, runs the {@code On End Ability} entries, and sweeps up everything it was
-     * waiting on.
+     * Ends it, once, runs the {@code On End Ability} entries, and sweeps up everything it was waiting on.
      *
-     * <p>⚠️ <b>The order is Unreal's and it matters</b> ({@code GameplayAbility.cpp:802-901}):
+     * <p>⚠️ The order is Unreal's and it matters ({@code GameplayAbility.cpp:802-901}):
      * <ol>
      *   <li>the flag, first — Unreal's {@code bIsAbilityEnding} ({@code :815}) — so an {@code End Ability}
      *       reached from inside the end entries finds it already ended and does nothing rather than recursing;</li>
-     *   <li>the end entries, <b>while the ability is still whole</b> — {@code K2_OnEndAbility} ({@code :819}) runs
+     *   <li>the end entries, while the ability is still whole — {@code K2_OnEndAbility} ({@code :819}) runs
      *       before its latent actions and timers are cleared ({@code :828-836}), before its tasks end
      *       ({@code :852-860}), before its {@code ActivationOwnedTags} come off ({@code :870}) and before its blocks
-     *       are lifted ({@code :885-889}); and it runs <b>there and then</b>, even when the {@code End Ability} that
+     *       are lifted ({@code :885-889}); and it runs there and then, even when the {@code End Ability} that
      *       asked for it is a node of this same graph ({@link EsScriptRunner#executeNow});</li>
      *   <li>then the waits, the tasks, what the graph bound — including anything the end entries started, which
      *       Unreal's sweep after them takes too;</li>
      *   <li>and last the ability system's half: tags, blocks, the grant ready again.</li>
      * </ol>
-     *
-     * <p>It used to clear the waits first and queue the end entries behind a run of the graph that was under way,
-     * so an {@code On End} reached from the graph's own {@code End Ability} ran after all of that — reading a body
-     * whose {@code ActivationOwnedTags} were already gone.
      *
      * @param cancelled whether it is cancelled rather than ended — {@code On End}'s pin
      * @return false when it had already ended or has not begun yet, or when what heard its cancel ended it first
@@ -817,15 +769,14 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * The same, saying whether the other side is told — false for an end that came <i>from</i> the
      * other side, as Unreal's {@code bReplicateEndAbility} / {@code bReplicateCancelAbility}.
      *
-     * <p>⚠️ A cancel is told <b>first</b> and an end <b>last</b>, Unreal's two orders:
-     * {@code CancelAbility} replicates before it does anything else ({@code GameplayAbility.cpp:741–769}),
-     * {@code EndAbility} only once the tasks are gone ({@code :864-867}). The other side gets a cancel
-     * before anything this side's teardown sends it, and an end after.
+     * <p>⚠️ A cancel is told first and an end last, Unreal's two orders: {@code CancelAbility} replicates before it does
+     * anything else ({@code GameplayAbility.cpp:741–769}), {@code EndAbility} only once the tasks are gone
+     * ({@code :864-867}).
      *
-     * <p>⚠️ Not a run still being set up ({@link #isStarting}) — it begins, and can be ended once it runs. Unreal's
-     * {@code IsEndAbilityValid} refuses it while its grant is not counted active yet ({@code GameplayAbility.cpp:791-797},
-     * the count comes at {@code :1012}); but it asks the grant, so with another run of a Per Execution grant counted it
-     * lets the end through and the end takes that other run's count — not copied: refused here whatever else runs.
+     * <p>Not a run still being set up ({@link #isStarting}). Unreal's {@code IsEndAbilityValid} refuses it while its
+     * grant is not counted active yet ({@code GameplayAbility.cpp:791-797}, the count comes at {@code :1012}), but asks
+     * the grant, so with another run of a Per Execution grant counted it lets the end through and takes that run's
+     * count — not copied: refused here whatever else runs.
      *
      * @return false when it had already ended or has not begun yet, or when what heard its cancel ended it first
      */
@@ -840,19 +791,15 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (cancelled && !onGameplayAbilityCancelled.isEmpty()) {
             // while it is still whole, before its end — Unreal's CancelAbility (GameplayAbility.cpp:759-761)
             onGameplayAbilityCancelled.broadcast(null);
-            // ⚠️⚠️ What heard it may have ended the run already — a montage task's On Interrupted reaching End Ability,
-            // as the examples wire it — and Unreal's own EndAbility after the broadcast is then refused
-            // (IsEndAbilityValid, :775): On End runs once, told what the End Ability that came first told it. It used to
-            // run a second time here, cancelled.
+            // ⚠️ What heard it may have ended the run already (a montage task's On Interrupted reaching End Ability);
+            // Unreal's EndAbility after the broadcast is then refused (IsEndAbilityValid, :775): On End runs once
             if (ended) {
                 return false;
             }
-            // ⚠️ And when it started it again in there — a Per Actor run, its instance going again — Unreal's EndAbility
-            // finds that run active and ends it, cancelled (:767): the cancel lands on whatever the ability is running.
-            // So does this one, and tells the other side of the run it ends now, which Unreal leaves out
-            // (bReplicateEndAbility is false there: the cancel it replicated was the first run's). Whether or not this
-            // cancel came from the other side: that one heard of the new run as it started, and nothing else would tell
-            // it the run is over — its copy would run on with nobody to end it
+            // If it was started again in there (a Per Actor instance), Unreal's EndAbility ends that run, cancelled
+            // (:767). So does this one, and also tells the other side of the run it ends, which Unreal leaves out
+            // (bReplicateEndAbility is false there) — whether or not this cancel came from the other side: that side
+            // heard of the new run as it started, and nothing else would tell it the run is over
             if (serial != run) {
                 system.replicateEndOrCancelAbility(this, true);
             }
@@ -860,15 +807,12 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         ended = true;
         tearingDown = true;
         this.cancelled = cancelled;
-        // ⚠️ Always, even for a body with no teardown: one path beats a test for "does this body
-        // have an end", and `ending` being true around a no-op is unobservable.
         ending = true;
         try {
             body.onEnd(this, cancelled);
         } catch (Exception | LinkageError e) {
-            // ⚠️ Said once, and the run ends all the same: a teardown that throws (a Java onEnd; a graph's own throws
-            // stay in its flow) must not leave a run nobody can end and a grant nobody can take away. Its waits are
-            // swept, the other side is told, the ability system lets go — as a graph's broken On End leaves them.
+            // said once, and the run ends all the same: a teardown that throws (a Java onEnd; a graph's own throws stay
+            // in its flow) must not leave a run nobody can end and a grant nobody can take away
             WarnOnce.warn("ability-end-threw-" + system.threwAt(spec.def().id(), e), e,
                     "the ability '{}' threw while ending; it has ended all the same", spec.def().id());
         } finally {
@@ -912,8 +856,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * of them. Each wait whatever another's cancel throws ({@link #letGo}).
      */
     private void clearWaits() {
-        // ⚠️ Unreal's bStopWhenAbilityEnds, and the reason a task has to know its ability: a
-        // cancelled cast must not deliver its payoff a second later.
+        // Unreal's bStopWhenAbilityEnds: a cancelled cast must not deliver its payoff a second later
         ESTimers timers = timers();
         if (timers != null) {
             timers.clearAll(this);
@@ -952,9 +895,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      *               ({@link #sweeping}) — not {@link #abandon}'s, which runs none of the run's ending
      */
     private void sweepRest(boolean ending) {
-        // ⚠️⚠️ The subscriptions, which the timer sweep above cannot reach. Copied first: a task's
-        // cancel is allowed to end another one (a montage stopped here tells its own watcher), and
-        // a ConcurrentModificationException inside `end` would leave the ability half-ended.
+        // ⚠️ Copied first: a task's cancel may end another one (a montage stopped here tells its own watcher)
         if (!tasks.isEmpty()) {
             List<ScriptTask> running = new ArrayList<>(tasks);
             tasks.clear();
@@ -968,18 +909,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
             } finally {
                 sweeping = false;
             }
-            // and a timer what they said as they went set under this run (Set Timer by Event), which the sweep of the run's
-            // timers came too early for, as Unreal's does (GameplayAbility.cpp:831-835, then :852) — for a Per Execution
-            // instance, which is gone once it has ended: Unreal marks it garbage (AbilitySystemComponent_Abilities.cpp:1282)
-            // and a timer whose object is gone never fires (TimerManager.cpp:417-430; a looping one is dropped,
-            // :1344-1356). A Per Actor instance lives on, and so does its timer, as Unreal's
+            // and a timer their last words set under this run (Set Timer by Event), which the run's timer sweep came too
+            // early for (GameplayAbility.cpp:831-835, then :852) — Per Execution only: Unreal marks that instance
+            // garbage (AbilitySystemComponent_Abilities.cpp:1282) and a timer whose object is gone never fires
+            // (TimerManager.cpp:417-430; a looping one is dropped, :1344-1356). A Per Actor instance's timer lives on
             ESTimers timers = timers();
             if (timers != null && !spec.def().settings().net().instancedPerActor()) {
                 timers.clearAll(this);
             }
         }
-        // and what its graph bound with Bind Event, for good — what On End bound too, which would outlive the run:
-        // there is no graph left to call back into. Each binding goes whatever another's unsubscribe throws (close)
+        // and what its graph bound with Bind Event (On End's too), for good; each goes whatever another's unsubscribe throws
         boundEvents.close();
         // the cues it put on to last as long as it did (GameplayAbility.cpp:872-877)
         if (!trackedCues.isEmpty()) {
@@ -992,9 +931,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * One step of letting a run go — said once, with where it threw, and the rest goes on, as {@link #end} goes on past
-     * an {@code On End} that throws: Unreal's teardown has no exception to stop it half-way, and a Blueprint's broken
-     * handler costs its broadcast nothing.
+     * One step of letting a run go — a throw is said once and the rest goes on: Unreal's teardown has no exception to
+     * stop it half-way.
      */
     private void letGo(Runnable step) {
         try {
@@ -1014,9 +952,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * ⚠️ <b>The activation, not the component.</b> Every timer a waiting node sets is owned by this
-     * object, so {@link #end} can clear exactly this ability's waits and nobody else's — two
-     * abilities running at once on the same body do not sweep each other up.
+     * ⚠️ The activation, not the component: {@link #end} clears exactly this ability's timers, so two abilities on the
+     * same body do not sweep each other's up.
      */
     @Override
     public Object timerOwner() {
@@ -1025,9 +962,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     @Override
     public void resume(NodeModel node, Object extra) {
-        // ⚠️ An ability that has ended still gets its timers cleared above, but a resume can also
-        // arrive from a montage callback or an event; refusing it here is the second gate, and the
-        // one that covers anything whose cancellation is not a timer.
+        // a resume can also come from a montage callback or an event, not only a timer; this is the gate for those
         if (!ended) {
             body.resume(this, node, extra);
         } else if (extra instanceof com.lowdragmc.entitystudio.runtime.script.LatentInfo.Resume finished) {
@@ -1042,9 +977,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * ⚠️ Not once it has ended: a wait started after {@link #end} swept them — {@code End Ability} then a
-     * {@code Delay} — would sit here unswept, nothing ever taking it back. Let go at once instead, as
-     * {@link #beginTask} lets a task go.
+     * ⚠️ Not once it has ended: a wait started after {@link #end} swept them ({@code End Ability} then a {@code Delay})
+     * would never be taken back, so it is let go at once, as {@link #beginTask} lets a task go.
      */
     @Override
     public void putLatentAction(UUID node, @Nullable LatentAction action) {
@@ -1060,13 +994,11 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     // ---- ability tasks: the waits that are subscriptions rather than timers ----
 
     /**
-     * <b>Holds a task and starts it</b> — Unreal's {@code ReadyForActivation}, which adds it to the ability's
-     * {@code ActiveTasks}.
-     *
-     * <p>Inside {@code On End} too, as Unreal's: {@code K2_OnEndAbility} runs while the ability is still active
-     * ({@code GameplayAbility.cpp:819}, {@code bIsActive = false} at {@code :847}), so a task it starts activates —
-     * one answered at once answers — and the sweep right after ({@code :852-860}) takes it with the rest.
-     * ⚠️ Refused, and cancelled on the spot, once the end is through: nothing would ever take it back.
+     * Holds a task and starts it — Unreal's {@code ReadyForActivation}, which adds it to the ability's
+     * {@code ActiveTasks}. Inside {@code On End} too, as Unreal's: {@code K2_OnEndAbility} runs while the ability is
+     * still active ({@code GameplayAbility.cpp:819}, {@code bIsActive = false} at {@code :847}), and the sweep right after
+     * ({@code :852-860}) takes it with the rest. ⚠️ Refused, and cancelled on the spot, once the end is through: nothing
+     * would ever take it back.
      *
      * @return false when the activation had already ended, so nothing is waiting
      */
@@ -1130,10 +1062,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * A Java body's hook it is told something in threw — its input ({@code onInputPressed} / {@code onInputReleased}),
-     * a task's waiting on the player's confirm: said once, as its other hooks are ({@link #onGiveAbility}), and what told
-     * it goes on — the press still reaches the other runs, the other grants on the input and the run's own
-     * {@code Wait Input Press}; the wait still starts or stops — as Unreal's are code that cannot stop them.
+     * A Java body's hook threw (its input, a task's confirm wait): said once, as its other hooks are
+     * ({@link #onGiveAbility}), and what told it goes on — the press still reaches the other runs, the other grants and
+     * the run's own {@code Wait Input Press}; the wait still starts or stops.
      */
     private void hookThrew(String hook, String as, Throwable thrown) {
         WarnOnce.warn("ability-" + hook + "-threw-" + system.threwAt(spec.def().id(), thrown), thrown,
@@ -1142,9 +1073,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
 
     /**
      * A task ending itself — Unreal's {@code EndTask}, which takes it off the ability's list as well. ⚠️ Only one still
-     * held: Unreal's does nothing to a task already finished ({@code GameplayTask.cpp:171}), and one is asked twice
-     * whenever it ends itself inside what was going to end it anyway — a wait that answers as it is confirmed by name and
-     * asked to end, a task the run's end swept up that ends itself after. It used to be cancelled again each time.
+     * held: Unreal's does nothing to a task already finished ({@code GameplayTask.cpp:171}), and a task may end itself
+     * inside what was going to end it anyway (a wait confirmed by name and asked to end, a task the run's end swept up).
      */
     @Override
     public void endTask(ScriptTask task) {
@@ -1176,9 +1106,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     /**
      * Whether a task this activation holds broadcasts what it heard — Unreal's
      * {@code ShouldBroadcastAbilityTaskDelegates}, {@code Ability->IsActive()} ({@code AbilityTask.cpp:197-207}): while
-     * it runs, and still inside {@code On End}, where Unreal's ability is active until {@code K2_OnEndAbility} has
-     * returned ({@code GameplayAbility.cpp:819}, {@code bIsActive = false} at {@code :847}) — an {@code On End} that
-     * takes off the effect its own task waits on hears it come off. Not once the end is through.
+     * it runs, and still inside {@code On End} (see {@link #beginTask}); not once the end is through.
      */
     public boolean shouldBroadcastTaskDelegates() {
         return isRunnable();
@@ -1258,9 +1186,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * ({@code GameplayTasksComponent.cpp:258-307}), from the ability system's tick. Over a copy, as Unreal's: a task
      * this run's ticks start is ticked from the next one, and one another's tick ended is not ticked. ⚠️ The copy is
      * this run's, taken as its turn comes, where Unreal's is the whole component's: one another run's tick starts here
-     * before this run's turn is ticked in the same tick — when this run already held a ticking task as the ability
-     * system gathered its runs. ⚠️ One that throws is said once and ended, as a task whose wait broke: it would throw
-     * again every tick.
+     * before this run's turn is ticked in the same tick. One that throws is said once and ended: it would throw again
+     * every tick.
      */
     void tickTasks(float deltaSeconds) {
         if (tasks.isEmpty() || !isRunnable()) {
@@ -1281,9 +1208,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Runs this <b>ability's</b> custom script events — not the character's. An ability that factors a
-     * chain out into a named event keeps it to itself, which is the other half of "its variables are
-     * its own". A Java ability hears it in {@link GameplayAbility#onCustomScriptEvent}.
+     * Runs this ability's custom script events — not the character's. A Java ability hears it in
+     * {@link GameplayAbility#onCustomScriptEvent}.
      */
     @Override
     public boolean callCustomScriptEvent(String name, @Nullable Map<String, Object> args) {
@@ -1305,8 +1231,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The run's context: the body the ability is on, the ability system that granted it, and
-     * <b>this</b> as the latent host — which is how every node in the graph reaches the activation.
+     * The run's context: the body the ability is on, the ability system that granted it, and this as the latent host —
+     * how every node in the graph reaches the activation.
      */
     ScriptContext context(@Nullable Object extra) {
         // ⚠️ Only for the run it was asked in: a Per Actor instance can begin its next run while a chain of the last
@@ -1627,17 +1553,15 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * <b>A spec of an effect from this ability</b> — Unreal's {@code MakeOutgoingGameplayEffectSpec}
+     * A spec of an effect from this ability — Unreal's {@code MakeOutgoingGameplayEffectSpec}
      * ({@code GameplayAbility.cpp:1349-1379}): the ability system's spec ({@link AbilitySystemComponent#makeOutgoingSpec}),
-     * then this ability's own {@code Edit Spec Values} ({@code :1376}). Every effect the ability makes passes here — the
-     * Make Outgoing Gameplay Effect Spec node, Apply Gameplay Effect To Owner and To Target, its cost and its cooldown —
-     * as each of Unreal's does ({@code :2044}, {@code :2109}, {@code :1106-1145}).
+     * then this ability's own {@code Edit Spec Values} ({@code :1376}). Every effect the ability makes passes here, as
+     * each of Unreal's does ({@code :2044}, {@code :2109}, {@code :1106-1145}).
      *
-     * <p>⚠️ A spec made from inside Edit Spec Values itself — an Apply, a Commit or a Make reached from there — is not
-     * edited again, and that is said once: editing it would make another, for ever, and the stack overflow is an
-     * {@code Error} that nothing on the way catches. Unreal's cannot get there — its Edit Spec Values is {@code const},
-     * which cannot call Apply or Commit on its ability — and its VM stops a {@code const} Make reached from it at the
-     * recursion limit ({@code ScriptCore.cpp:1241-1260}).
+     * <p>⚠️ A spec made from inside Edit Spec Values itself is not edited again (said once): it would recurse into a
+     * stack overflow nothing catches. Unreal's cannot get there — its Edit Spec Values is {@code const}, which cannot
+     * call Apply or Commit, and its VM stops a {@code const} Make at the recursion limit
+     * ({@code ScriptCore.cpp:1241-1260}).
      *
      * @param context where it comes from — {@link #makeEffectContext}, or a graph's (which adds the hit its run answers)
      */
@@ -1673,7 +1597,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     private int editingSpecValues;
 
     /**
-     * <b>What a spec this ability makes carries from it</b> — the built-in {@code ApplyAbilityTagsToGameplayEffectSpec}
+     * What a spec this ability makes carries from it — the built-in {@code ApplyAbilityTagsToGameplayEffectSpec}
      * ({@code GameplayAbility.cpp:1381-1403}), which a Java ability may replace
      * ({@link GameplayAbility#applyAbilityTagsToGameplayEffectSpec}): as its source's own tags (Unreal's
      * {@code CapturedSourceTags.SpecTags}, here {@link EffectSpec#sourceSpecTags}) the ability's asset tags, then — when
@@ -2176,9 +2100,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * data. Now, not next tick.
      *
      * <p>⚠️ Every one, whatever another's confirm throws, and each ended when asked whatever its own confirm threw — as
-     * Unreal's {@code ExternalConfirm(bEndTask)} always ends it ({@code GameplayTask.cpp:185-195}): one that threw used to
-     * stop the rest unconfirmed and itself not ended. The first throw goes to the caller once all are through; what an
-     * end throws is said once.
+     * Unreal's {@code ExternalConfirm(bEndTask)} always ends it ({@code GameplayTask.cpp:185-195}). The first throw goes
+     * to the caller once all are through; what an end throws is said once.
      *
      * @param instanceName the name its factory was given
      * @param endTask      end it as well
@@ -2252,10 +2175,9 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * Unreal's {@code EndOrCancelTasksByInstanceName} ({@code GameplayAbility.cpp:1613-1672}): every name to end first,
      * then every name to cancel — so a task both ended and cancelled in one tick is ended, and says nothing.
      *
-     * <p>⚠️ As Unreal's: each list walked as it stands — a name a task's end adds is ended in this same pass — and then
-     * emptied; it used to walk a copy and then empty the list, dropping such a name for good. And each task let go of
-     * whatever another's end throws ({@link #letGo}): one that threw used to stop the pass, leaving the rest running and
-     * both lists full, so a later End Task By Instance Name ended the stale names — a newer task of one of them included.
+     * <p>⚠️ As Unreal's, each list is walked as it stands — a name a task's end adds is ended in this same pass — and
+     * then emptied. Each task is let go of whatever another's end throws ({@link #letGo}), so a throw cannot leave both
+     * lists full for a later pass to end a newer task of a stale name.
      */
     private void endOrCancelTasksByInstanceName() {
         for (int j = 0; j < endTaskInstanceNames.size(); j++) {
@@ -2294,8 +2216,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * A task's {@code instanceName}, a throw (a mod's task) taken as a name nothing asks for, said once — it used to stop
-     * a confirm by name before any task was confirmed, and the next tick's pass with both name lists left full.
+     * A task's {@code instanceName}; a throw (a mod's task) is taken as a name nothing asks for, said once, so it cannot
+     * stop a confirm or the next tick's pass by name.
      */
     @Nullable
     private String nameOf(ScriptTask task) {

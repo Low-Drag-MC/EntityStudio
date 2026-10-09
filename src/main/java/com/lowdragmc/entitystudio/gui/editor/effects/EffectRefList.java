@@ -11,10 +11,7 @@ import java.util.function.Supplier;
  * <b>A list of effects, each picked from the library</b> — an effect's overflow effects (Unreal's
  * {@code OverflowEffects}, a {@code TArray<TSubclassOf<UGameplayEffect>>}, each entry a class picker), and the ones an
  * Additional Effects component brings as it comes off, by how it ended ({@code AdditionalEffectsGameplayEffectComponent.h:55-64}).
- * What it brings on application is a list of conditional effects, drawn as an execution's are.
- *
- * <p>⚠️ They were one text box of {@code ;}-separated references, which an author had to spell right with nothing to
- * pick from and nothing to say when they had not — the same defect doc 33 §24.1 took out of every other reference row.
+ * What it brings on application is a list of conditional effects, drawn as an execution's are (doc 33 §24.1).
  */
 final class EffectRefList {
 
@@ -28,8 +25,7 @@ final class EffectRefList {
      */
     static ArrayConfiguratorGroup<String> of(String nameKey, String tipKey, Supplier<List<String>> refs,
                                              Runnable changed, String addId) {
-        // open, as the ability's additional costs are: it is drawn only where it means something (under a stacking type,
-        // under the Additional Effects kind), so folding it as well is a second click for nothing
+        // open, as the ability's additional costs are: it is drawn only where it means something already
         ArrayConfiguratorGroup<String> list = new ArrayConfiguratorGroup<>(nameKey, false, refs,
                 (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter), true);
         list.setTips(tipKey);
@@ -37,8 +33,7 @@ final class EffectRefList {
         list.setCanAdd(true);
         list.setCanRemove(true);
         list.setCanReorder(true);
-        // ⚠️ Written back: the list re-reads its source, so a row it added or a pick in one that never reached the
-        // owner's list was gone the frame after
+        // ⚠️ written back: the list re-reads its source, so an add or pick not written here is gone the frame after
         list.setOnUpdate(edited -> {
             List<String> held = refs.get();
             held.clear();

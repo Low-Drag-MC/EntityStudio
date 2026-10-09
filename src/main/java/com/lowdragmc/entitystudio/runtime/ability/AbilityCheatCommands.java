@@ -35,13 +35,13 @@ import java.util.Locale;
 import java.util.TreeSet;
 
 /**
- * <b>The ability system's cheats</b> — Unreal's {@code UAbilitySystemCheatManagerExtension}
+ * The ability system's cheats — Unreal's {@code UAbilitySystemCheatManagerExtension}
  * ({@code AbilitySystemCheatManagerExtension.cpp:146-530}) and its three {@code AbilitySystem.*} switches
  * ({@code AbilitySystemGlobals.cpp:34-42}), as {@code /es ability …} and {@code /es effect …}: grant, activate, cancel and
  * list abilities; apply, remove and list effects; ignore cooldowns, ignore costs, scale abilities' time. A name is found
  * as Unreal finds a class ({@code :23-78}): the name itself, else the shortest one holding it, case aside.
  *
- * <p>⚠️ Ours, said where it is decided (doc 33 §37.13): on whichever bodies the selector names, where Unreal's act on the
+ * <p>⚠️ Ours (doc 33 §37.13): on whichever bodies the selector names, where Unreal's act on the
  * issuing player's own pawn; run on the server, where Unreal's run in the issuing client's console — an ability a player's
  * client predicts is started there through the server's {@code Client Try Activate Ability}, as Unreal's console would
  * have started it locally; and the switches are sent to every client ({@link AbilityCheatsNetwork}), where Unreal's are
@@ -224,8 +224,10 @@ public final class AbilityCheatCommands {
             String id = fuzzyFind(search, abilityIds());
             AbilityDef def = id == null ? null : system.resolveAbility(id);
             if (def == null) {
-                source.sendFailure(Component.literal("could not find a gameplay ability by '" + search + "'"));
-                return started;
+                // per body, as the grant's: what resolves is each body's library
+                source.sendFailure(Component.literal("could not find a gameplay ability by '" + search + "' for "
+                        + who));
+                continue;
             }
             AbilitySpec granted = system.abilityNamed(def.id());
             if (granted != null) {

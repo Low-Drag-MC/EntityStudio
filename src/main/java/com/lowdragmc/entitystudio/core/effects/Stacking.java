@@ -1,13 +1,10 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 /**
- * <b>What happens when an effect lands on somebody who already has it</b> — Unreal's four stacking
- * enums ({@code GameplayEffectTypes.h:177}, {@code GameplayEffect.h:698-733}), together because they
- * are one decision with four parts and an author reads them as one paragraph.
+ * What happens when an effect lands on somebody who already has it — Unreal's four stacking enums
+ * ({@code GameplayEffectTypes.h:177}, {@code GameplayEffect.h:698-733}).
  *
- * <p>⚠️ The default — {@link Type#NONE} — is that there is no such thing as "already has it": every
- * application is its own instance, with its own duration, and five poisons are five poisons. That is
- * right far more often than it sounds, and it is Unreal's default too.
+ * <p>The default, {@link Type#NONE}, is Unreal's too: every application is its own instance, with its own duration.
  */
 public final class Stacking {
 
@@ -18,7 +15,7 @@ public final class Stacking {
     public enum Type {
         /** No stacking. Each application is a separate instance. */
         NONE,
-        /** Stacks only when the <b>same applier</b> reapplies it: two archers poison independently. */
+        /** Stacks only when the same applier reapplies it: two archers poison independently. */
         AGGREGATE_BY_SOURCE,
         /** Stacks per target, whoever applied it: a bleed is a bleed however many blades caused it. */
         AGGREGATE_BY_TARGET;
@@ -32,9 +29,9 @@ public final class Stacking {
     public enum DurationPolicy {
         /** The clock restarts. The ordinary "reapplying a buff refreshes it". */
         REFRESH_ON_SUCCESSFUL_APPLICATION,
-        /** ⚠️ The clock is never touched: the effect ends when the FIRST application would have. */
+        /** The clock is never touched: the effect ends when the first application would have. */
         NEVER_REFRESH,
-        /** The new application's duration is <b>added</b> to what is left. */
+        /** The new application's duration is added to what is left. */
         EXTEND_DURATION;
 
         public static DurationPolicy byName(String name) {
@@ -45,10 +42,10 @@ public final class Stacking {
     /** What a new stack does to a periodic effect's tick — {@code EGameplayEffectStackingPeriodPolicy}. */
     public enum PeriodPolicy {
         /**
-         * The period starts over: progress towards the next tick is <b>discarded</b>, and an effect that executes on
+         * The period starts over: progress towards the next tick is discarded, and an effect that executes on
          * application executes again on the next tick, as the period's first (Unreal's {@code SetTimerForNextTick},
-         * {@code GameplayEffect.cpp:4494-4507}). ⚠️ Without that, reapplied fast enough it never ticks.
-         * <b>Unreal's default</b> ({@code :193}).
+         * {@code GameplayEffect.cpp:4494-4507}) — without that, reapplied fast enough it never ticks. Unreal's default
+         * ({@code :193}).
          */
         RESET_ON_SUCCESSFUL_APPLICATION,
         /** The tick keeps its own rhythm whatever arrives. */
@@ -65,7 +62,7 @@ public final class Stacking {
         CLEAR_ENTIRE_STACK,
         /** One stack falls off and the clock restarts — the "stacks decay one at a time" shape. */
         REMOVE_SINGLE_STACK_AND_REFRESH_DURATION,
-        /** ⚠️ The clock restarts and nothing is removed: effectively infinite until something else ends it. */
+        /** The clock restarts and nothing is removed: effectively infinite until something else ends it. */
         REFRESH_DURATION;
 
         public static ExpirationPolicy byName(String name) {

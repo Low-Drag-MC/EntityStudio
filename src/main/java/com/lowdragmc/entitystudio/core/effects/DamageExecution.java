@@ -4,37 +4,25 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 
 /**
- * <b>The damage formula that ships</b> — the one execution a project gets without writing one.
+ * The damage formula that ships — the one execution a project gets without writing one.
  *
  * <pre>
  *   dealt = max(0, raw × multiplier − armour)
  * </pre>
  *
  * <ul>
- *   <li><b>raw</b> — what the ability set under the tag {@code damage} ({@link #DAMAGE_CALLER}), or, if it set nothing,
- *       the attacker's {@link AttributeSets#ATTACK_POWER} <b>as it was when the spec was made</b>.
- *       Snapshotted, because a hit is as strong as the swing that threw it: a buff that expires
- *       while the arrow is in the air must not weaken the arrow.</li>
- *   <li><b>multiplier</b> — a transient ({@value #MULTIPLIER}), which is how a head shot, a crit or
- *       a combo finisher gets its ×2 without every one of them needing its own effect asset. Unset
- *       means 1.</li>
- *   <li><b>armour</b> — the victim's {@link AttributeSets#ARMOR}, read live, so a shield raised
- *       between the swing and the landing counts.</li>
+ *   <li>raw — what the ability set under the tag {@code damage} ({@link #DAMAGE_CALLER}), or else the attacker's
+ *       {@link AttributeSets#ATTACK_POWER} as it was when the spec was made: a hit is as strong as the swing that
+ *       threw it.</li>
+ *   <li>multiplier — a transient ({@value #MULTIPLIER}) a head shot, a crit or a finisher sets. Unset means 1.</li>
+ *   <li>armour — the victim's {@link AttributeSets#ARMOR}, read live.</li>
  * </ul>
  *
- * <p>⚠️ The output is {@link AttributeSets#DAMAGE}, a <b>meta</b> attribute, not health — see
- * {@link AttributeSets#consumeMeta}. The indirection is what lets "how much damage" and "what
- * damage does to this body" be two separate decisions: a body with a shield attribute, or one that
- * takes damage to armour first, changes the second without touching this formula.
+ * <p>The output is {@link AttributeSets#DAMAGE}, a meta attribute, not health — see {@link AttributeSets#consumeMeta}.
+ * Fully blocked is not a hit: 0 turns the row's {@linkplain ConditionalEffect conditional effects} off.
  *
- * <p>⚠️⚠️ <b>Fully blocked is not a hit.</b> Armour at or above the raw damage produces 0 and turns
- * the row's {@linkplain ConditionalEffect conditional effects} off — otherwise "and also set them
- * on fire" would fire off a hit that did nothing, which is the bug that makes players say the
- * armour is not working.
- *
- * <p>⚠️ Lyra's {@code LyraDamageExecution} is the shape this follows (doc 33 §4.3), and <b>Lyra is
- * not installed on this machine</b> — the formula above is ours and the citation is from
- * documentation, not from source anybody here has read.
+ * <p>The shape follows Lyra's {@code LyraDamageExecution} (doc 33 §4.3), cited from documentation — Lyra's source is
+ * not installed here.
  */
 public final class DamageExecution implements Executions.Execution {
 

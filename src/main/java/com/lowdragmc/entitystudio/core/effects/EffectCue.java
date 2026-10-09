@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 /**
- * <b>One cue an effect plays</b> — Unreal's {@code FGameplayEffectCue} ({@code GameplayEffect.h:600-649}): the cue tags,
+ * One cue an effect plays — Unreal's {@code FGameplayEffectCue} ({@code GameplayEffect.h:600-649}): the cue tags,
  * and how the effect's level maps onto the {@code 0..1} a cue is handed as its magnitude.
  *
  * <p>An effect names what it looks like by tag, never by asset: a poison says {@code GameplayCue.Poison} and whatever

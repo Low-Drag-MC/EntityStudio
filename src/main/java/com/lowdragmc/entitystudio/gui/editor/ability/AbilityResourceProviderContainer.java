@@ -17,10 +17,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Resource panel behaviour for gameplay abilities — the ability counterpart of the Animation
- * Blueprint's container, and for the same reason: an ability is a <b>document</b> (a graph and the
- * class defaults around it), not a graph, so double-clicking one opens {@link AbilityEditorView}
- * rather than LDLib2's stock graph editor.
+ * Resource panel behaviour for gameplay abilities, as the Animation Blueprint's container: an ability
+ * is a graph plus class defaults, so double-clicking one opens {@link AbilityEditorView} rather than
+ * LDLib2's stock graph editor.
  */
 public class AbilityResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
 

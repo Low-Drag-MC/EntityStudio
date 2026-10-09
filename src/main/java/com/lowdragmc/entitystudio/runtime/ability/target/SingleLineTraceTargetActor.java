@@ -9,7 +9,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>Aims at whatever the aim meets</b> — Unreal's {@code AGameplayAbilityTargetActor_SingleLineTrace}
+ * Aims at whatever the aim meets — Unreal's {@code AGameplayAbilityTargetActor_SingleLineTrace}
  * ({@code GameplayAbilityTargetActor_SingleLineTrace.cpp}): one trace from where the aim starts along the
  * player's aim; confirmed, it hands back what it hit — or the end of the line — as one hit.
  *

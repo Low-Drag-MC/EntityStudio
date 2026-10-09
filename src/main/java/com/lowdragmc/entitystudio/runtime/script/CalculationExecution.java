@@ -12,44 +12,27 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * <b>An {@code es_calculation} asset, as an execution the effect engine can run</b> — the bridge
- * between {@link EsCalculationGraph} and {@link Executions.Execution}.
- *
- * <p>From the engine's side there is no difference between this and the two formulas that ship in
- * Java: both are handed an {@link ExecutionContext} and an {@link ExecutionOutput} and both return
- * having written some modifiers. That is what makes an authored formula a first-class one rather
- * than a special case with an asterisk.
+ * An {@code es_calculation} asset as an execution the effect engine can run — the bridge between
+ * {@link EsCalculationGraph} and {@link Executions.Execution}. To the engine it is no different from
+ * a formula written in Java.
  */
 public final class CalculationExecution implements Executions.Execution {
 
     private final String ref;
     /**
-     * ⚠️ Kept so that an edit is noticed. A library hands back the <b>same instance</b> for the
-     * same reference until the file changes (the {@code AssetSource} contract), so a different
-     * instance means somebody saved, and the runner has to be rebuilt.
-     *
-     * <p>⚠️⚠️ This is the whole <b>payload</b>, not the graph inside it — identity is what the cache
-     * compares, and the nested graph is a fresh object on every {@code getCompound}.
+     * ⚠️ Kept so that an edit is noticed: a library hands back the same payload instance for the same
+     * reference until the file changes (the {@code AssetSource} contract), so a different instance
+     * means the runner has to be rebuilt. The cache compares this whole payload, not the graph inside it.
      */
     private final CompoundTag payload;
     /** The class defaults beside the graph — see {@link CalculationSettings}. */
     private final CalculationSettings settings;
 
     /**
-     * ⚠️⚠️⚠️ <b>One runner, reused, and a flag saying it is busy.</b> Two things pull in opposite
-     * directions here:
-     *
-     * <ul>
-     *   <li>Building one deserialises the whole graph, and a calculation runs <b>on every hit</b> —
-     *       the one time this project decoded assets per use it cost eleven seconds of stall, so
-     *       per-run construction is not on the table.</li>
-     *   <li>KilaGraph's executor is <b>not re-entrant</b>, and executions do nest: a conditional
-     *       effect brought along by one hit is applied inside that hit, and it may have a
-     *       calculation of its own — the same one, if an author reused it.</li>
-     * </ul>
-     *
-     * <p>⇒ Keep one and lend it out; if it is already lent, the nested run builds a throwaway. The
-     * common path allocates nothing and the rare path is correct, which is the right way round.
+     * ⚠️ One runner, reused, and a flag saying it is busy. Building one deserialises the whole graph
+     * and a calculation runs on every hit, so it is not built per run; but KilaGraph's executor is not
+     * re-entrant and executions nest (a conditional effect applied inside a hit may run the same
+     * calculation). So the runner is lent out, and a nested run while it is lent builds a throwaway.
      */
     @Nullable
     private EsScriptRunner runner;
@@ -90,18 +73,14 @@ public final class CalculationExecution implements Executions.Execution {
         try {
             List<NodeModel> entries = active.graph().entriesOf(EsCalculationNodes.OnCalculate.class);
             if (entries.isEmpty()) {
-                // ⚠️ Said, and loudly. A calculation with no entry writes nothing, and "nothing was
-                // written" is indistinguishable from "the formula decided zero" at every layer above
-                // this one — which is how a hit that does nothing becomes a balance discussion.
+                // warned: writing nothing is indistinguishable from "the formula decided zero" above here
                 WarnOnce.warn("calculation-no-entry-" + ref,
                         "[es] the calculation '%s' has no Event Calculate, so it answers nothing "
                                 + "and every effect that names it deals no damage", ref);
                 return;
             }
-            // ⚠️⚠️ The formula runs against a context that knows what this formula DECLARED —
-            // which attributes it may read, and whether the effect's passed-in tags reach it at
-            // all. Unreal's two class defaults, honoured where they are honoured there: inside the
-            // capture, not as a check somebody has to remember to write in the graph.
+            // the context knows what this formula declared (which attributes it may read, whether
+            // passed-in tags reach it) — Unreal's two class defaults, enforced inside the capture
             active.execute(ScriptContext.standalone(
                     new EsCalculationNodes.Run(context.declaring(settings), output), 0f), entries);
         } finally {
@@ -126,7 +105,7 @@ public final class CalculationExecution implements Executions.Execution {
 
     @Nullable
     private EsScriptRunner build() {
-        // the graph INSIDE the payload, the class defaults being beside it
+        // the graph inside the payload; the class defaults sit beside it
         EsScriptRunner built = EsScriptRunner.of(
                 com.lowdragmc.entitystudio.runtime.asset.CalculationCodec.graphOf(payload),
                 EsCalculationGraph::new);

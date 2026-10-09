@@ -13,11 +13,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * <b>Where a damage formula begins</b> (doc 33 §4.3). What it reads of the two bodies and what it writes back are
  * {@link ExecutionContext}'s and {@link ExecutionOutput}'s script functions (doc 47) — the same Java the executions
- * that ship ({@code es:damage_execution}, {@code es:vanilla_armor_execution}) call, so the built-ins stay readable as
- * worked examples of what a graph is allowed to do.
+ * that ship ({@code es:damage_execution}, {@code es:vanilla_armor_execution}) call.
  *
- * <p>⚠️ Declared against {@link EsCalculationGraph} only. A formula's entry in a character script has no execution to
- * be run by, and a node that compiles, runs and does nothing is the failure this layer is least able to afford.
+ * <p>Declared against {@link EsCalculationGraph} only: in a character script there is no execution to run it.
  */
 public final class EsCalculationNodes {
 

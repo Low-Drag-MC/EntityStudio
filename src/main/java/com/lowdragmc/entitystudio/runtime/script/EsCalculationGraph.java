@@ -11,38 +11,20 @@ import java.util.List;
 
 /**
  * <b>A damage formula as a graph</b> — Unreal's {@code UGameplayEffectExecutionCalculation}
- * Blueprint (doc 33 §4.3 / §15).
+ * Blueprint (doc 33 §4.3 / §15). Unreal's is {@code Blueprintable} with a {@code BlueprintNativeEvent}
+ * {@code Execute} ({@code UE_5.8}); this lets a game write its own formula without Java.
  *
- * <h2>Why this exists</h2>
+ * <p>⚠️ A calculation is a pure function: handed the attacker's and victim's numbers, some tags, the
+ * level and the stack count, it answers with modifiers and does not act — as in Unreal, it runs in
+ * the middle of applying an effect, where changing the world would change what the rest of the
+ * application is reading.
  *
- * <p>Because Unreal's does, and not as an afterthought:
- * {@code UGameplayEffectExecutionCalculation} is {@code Blueprintable} and its {@code Execute} is a
- * {@code BlueprintNativeEvent} (verified on this machine, {@code UE_5.8}). An execution that can
- * only be written in Java is the same shape as an attribute that can only be declared in C++ —
- * which is the loudest complaint about Unreal's version and the thing {@code es_attribute_set}
- * exists to answer. M3a shipped the engine with a registry of two built-in formulas; this is the
- * half that lets a game write its own.
+ * <p>⚠️ The script library is included anyway, a deliberate trade: arithmetic, branching and variables
+ * are most of a formula. The cost is that a body-shaped node ({@code Apply Effect}, {@code Play
+ * Montage}) can be dropped in and will silently do nothing; only the entries are filtered (below).
+ * Narrowing the calls wants a marker interface across every body-scoped node.
  *
- * <h2>⚠️ A calculation is a pure function, and that is a real constraint</h2>
- *
- * <p>It is handed two sets of numbers (the attacker's and the victim's), some tags, the level and
- * the stack count, and it answers with modifiers. It does <b>not</b> act: it cannot apply an effect,
- * play a montage, move a body or start an ability. Unreal's has the same shape for the same reason —
- * the engine runs it in the middle of applying a gameplay effect, and a calculation that changed the
- * world halfway through that would be changing the world the rest of the application is reading.
- *
- * <p>⚠️⚠️ <b>The script library is included anyway</b>, which is a deliberate trade and the sharp
- * edge of this type. Arithmetic, comparison, branching and variables are the bulk of what a formula
- * is made of and re-declaring them here would be a second copy of thirty nodes. The cost is that a
- * body-shaped node — {@code Apply Effect}, {@code Play Montage} — can be dropped into a calculation,
- * where it will find no owner and do nothing. The entries are filtered (below) because an entry that
- * never fires is worse still, but the calls are not, and an author who reaches for one gets silence.
- * ⇒ Marked here rather than discovered later; narrowing the library properly wants a marker
- * interface across every body-scoped node, which is its own piece of work.
- *
- * <p>It extends {@link EsScriptGraph} for the reason {@link EsAbilityGraph} gives: the graph model is
- * where every one of KilaGraph's wire rules lives, and inheriting makes forgetting them impossible
- * rather than merely fixed.
+ * <p>It extends {@link EsScriptGraph} for the reason {@link EsAbilityGraph} gives.
  */
 public class EsCalculationGraph extends EsScriptGraph {
 
@@ -58,8 +40,7 @@ public class EsCalculationGraph extends EsScriptGraph {
     /**
      * The calculation's own nodes, the script's, and KilaGraph's.
      *
-     * <p>⚠️ Also the deserialisation whitelist — LDLib2 resolves a saved node by fully-qualified
-     * class name against this list and <b>silently drops</b> anything missing.
+     * <p>⚠️ Also the deserialisation whitelist — see {@link EsAbilityGraph#getSupportNodes()}.
      */
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
@@ -77,14 +58,9 @@ public class EsCalculationGraph extends EsScriptGraph {
     private volatile List<Class<? extends Node>> supportNodes;
 
     /**
-     * ⚠️ Every entry only a {@code ScriptComponent} can run is hidden, as in {@link EsAbilityGraph} —
-     * nothing indexes {@code On Begin Play} out of a calculation's graph, so dropped into one it
-     * would sit there looking like a working entry and never fire.
-     *
-     * <p>⚠️⚠️ And the ability entries too. An ability's {@code Activate} is run by an activation,
-     * and a calculation has none; the filter is by interface for the script ones and by class for
-     * these, because {@link EsAbilityGraph}'s nodes are declared against that type and so would not
-     * appear here at all were it not for {@code getSupportNodes} pulling the script library in.
+     * ⚠️ Every entry only a {@code ScriptComponent} can run is hidden, as in {@link EsAbilityGraph}.
+     * The ability entries need no filter: they are registered against {@link EsAbilityGraph}, which
+     * this does not extend, so they never appear here.
      */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {

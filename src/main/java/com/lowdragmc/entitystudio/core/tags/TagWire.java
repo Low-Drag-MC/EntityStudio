@@ -5,19 +5,12 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>How a tag crosses the wire</b>: by index into {@link GameplayTags#netTable()} when it is in
- * it, by name when it is not — and always by name going to disk ({@link ESStateOut#onDisk}), where
- * the next load numbers its own table.
+ * How a tag crosses the wire: by index into {@link GameplayTags#netTable()} when it is in it, by name when it is not
+ * — and always by name going to disk ({@link ESStateOut#onDisk}), where the next load numbers its own table.
  *
- * <p>One varint either way: {@code 0} says "a name follows", {@code n + 1} says "table entry
- * {@code n}". A table of four thousand tags costs two bytes a tag, which is what Unreal's
- * {@code FGameplayTagNetIndex} costs and the reason it exists ({@code GameplayTagContainer.h:33});
- * the by-name path costs the name, and exists so that a tag the server never declared —
- * a client's own, in a test, in the editor — is not a crash but a longer packet.
- *
- * <p>Read and written through {@link ESStateOut}/{@link ESStateIn}, the one encoder every
- * replicated field already goes through, so a tag in a component's {@code custom} field costs
- * nothing new.
+ * <p>One varint: {@code 0} says "a name follows", {@code n + 1} says "table entry {@code n}" — Unreal's
+ * {@code FGameplayTagNetIndex} ({@code GameplayTagContainer.h:33}). The by-name path lets a tag the server never
+ * declared travel instead of failing.
  */
 public final class TagWire {
 
@@ -30,10 +23,8 @@ public final class TagWire {
             out.utf("");
             return;
         }
-        // An index is never stale: the one place that assigns indices clears the previous table's
-        // before numbering the next (GameplayTags.assign), so "has an index" is "is in the table".
-        // ⚠️ But only for this session's wire: going to disk, the next load's table may number it
-        // differently, so a save names it.
+        // An index is never stale: GameplayTags.assign clears the previous table's before numbering
+        // the next. ⚠️ Going to disk, the next load may number it differently, so a save names it.
         int index = out.onDisk() ? -1 : tag.netIndex();
         if (index >= 0) {
             out.varInt(index + 1);

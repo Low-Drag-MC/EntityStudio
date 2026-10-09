@@ -8,37 +8,18 @@ import net.minecraft.network.codec.StreamCodec;
 import java.util.List;
 
 /**
- * <b>One body's gameplay state, as a reading</b> — what the attribute debugger draws, and the only
- * form it ever sees.
+ * One body's gameplay state, as a reading taken on the server — what the ability debugger draws, and the only form
+ * it ever sees.
  *
- * <h2>⚠️⚠️⚠️ Why this exists at all, rather than the debugger reading the components</h2>
+ * <p>⚠️ Not read from the client's components: a client is never sent meta attributes, set-by-caller values,
+ * captures, the local tag layer or which effects the server holds inhibited, and under Minimal (or Mixed, to anyone
+ * but the owner) it holds no effects at all. In singleplayer, reading the integrated server's components from the
+ * render thread would be a data race, so the same reading over the same channel serves both.
  *
- * <p><b>The client does not have the answer.</b> What an {@code AbilitySystemComponent} replicates
- * ({@code defineState}) is its tags, its attributes' <b>base</b> values and — under Full, or to the
- * owner under Mixed — copies of its active effects, from which a client works out their modifiers and
- * tags. It never replicates meta attributes ({@code replicate = false} by definition), set-by-caller
- * values, captures, the local tag layer, or which effects the <b>server</b> holds inhibited; and under
- * Minimal, or Mixed to anyone but the owner, a client holds no effects at all. So on a client:
+ * <p>Read-only, as Unreal's GAS debug tools are.
  *
- * <ul>
- *   <li>{@code current} is only as right as the copies it was sent;</li>
- *   <li>the effects list may be <b>empty</b>, depending on the mode;</li>
- *   <li>"which effect made this number what it is", as the server sees it, <b>does not exist</b>.</li>
- * </ul>
- *
- * <p>A debugger built on what the client holds would show what that client happens to be told. So
- * the server takes this reading and sends it.
- *
- * <p>⚠️ <b>And singleplayer does not escape it.</b> The integrated server runs on its own thread;
- * reading its components from the render thread is a data race whatever the numbers look like. The
- * same reading, over the same channel, is the answer on both.
- *
- * <p>⚠️ <b>Read-only, deliberately.</b> Unreal's two GAS debug tools are both read-only too, and
- * making this one writable would mean a permission model, a rollback story and an argument with
- * prediction — for a window whose job is to answer "why is this number 17".
- *
- * <p>Which component it is of is not here: it travels in the envelope every reading of one component
- * shares ({@code ComponentReport}).
+ * <p>Which component it is of travels in the envelope every reading of one component shares
+ * ({@code ComponentReport}).
  *
  * @param cheats             the server's ability cheats as the reading was taken
  * @param attributes         every attribute, with what is acting on it
@@ -62,8 +43,8 @@ public record AbilityDebugSnapshot(Cheats cheats,
     /**
      * The ability cheats on the server — Unreal's {@code AbilitySystem.IgnoreCooldowns}, {@code AbilitySystem.IgnoreCosts}
      * and {@code AbilitySystem.GlobalAbilityScale} ({@code AbilitySystemGlobals.cpp:39-42}). Server-wide, not this
-     * body's; on the reading because "why did that cost nothing" is asked looking at a body — Unreal's display has no
-     * line for them, so this one is ours.
+     * body's; on the reading because "why did that cost nothing" is asked looking at a body. Unreal's display has no
+     * line for them.
      */
     public record Cheats(boolean ignoreCooldowns, boolean ignoreCosts, float globalAbilityScale) {
 
@@ -83,18 +64,13 @@ public record AbilityDebugSnapshot(Cheats cheats,
     }
 
     /**
-     * One term in an attribute's aggregator — <b>and which effect put it there</b>.
+     * One term in an attribute's aggregator, and which effect put it there — {@code ActiveEffects.addModifiers}
+     * passes the active effect's handle as the modifier's source. Unreal splits this across two tools
+     * ({@code AbilitySystem.DebugIncludeModifiers} for the terms, the Gameplay Debugger for the effects) and neither
+     * says which belongs to which.
      *
-     * <p>⚠️ The link is free and nobody had used it: {@code ActiveEffects.addModifiers} passes the
-     * {@link Effect#handle() active effect's handle} as the modifier's source
-     * ({@code attributes.addModifier(effect.handle(), …)}), so every term already knows its effect.
-     * Unreal has the same information and splits it across two tools that cannot be shown together —
-     * {@code AbilitySystem.DebugIncludeModifiers} draws the terms, the Gameplay Debugger draws the
-     * effects, and neither says which belongs to which.
-     *
-     * @param effectHandle the {@link Effect#handle()} that added it, or {@code 0} for a term nothing
-     *                     active accounts for — which is itself worth seeing, because it means a
-     *                     modifier outlived the effect that added it
+     * @param effectHandle the {@link Effect#handle()} that added it, or {@code 0} for a term nothing active accounts
+     *                     for — a modifier that outlived its effect
      */
     public record Modifier(int effectHandle, ModOp op, float magnitude) {
 
@@ -107,11 +83,9 @@ public record AbilityDebugSnapshot(Cheats cheats,
     }
 
     /**
-     * @param meta       ⚠️ a scratchpad that exists only inside one execution. It is shown because a
-     *                   non-zero one <b>between</b> executions is a bug worth seeing, not because an
-     *                   author is meant to watch it
-     * @param replicated whether a client would have been told this one at all — the honest marker on
-     *                   the panel
+     * @param meta       a scratchpad that exists only inside one execution — shown because a non-zero one between
+     *                   executions is a bug
+     * @param replicated whether a client would have been told this one at all
      */
     public record Attribute(String id, float base, float current, float min, float max,
                             boolean meta, boolean replicated, List<Modifier> modifiers) {
@@ -120,9 +94,8 @@ public record AbilityDebugSnapshot(Cheats cheats,
                 Modifier.STREAM_CODEC.apply(ByteBufCodecs.list());
 
         /**
-         * ⚠️ Written out by hand because {@code StreamCodec.composite} stops at <b>six</b> fields
-         * and this has eight. The order below is the contract between the two halves and nothing
-         * checks it at compile time — which is why there is a round-trip test.
+         * ⚠️ By hand because {@code StreamCodec.composite} stops at six fields and this has eight. The write and read
+         * order must match; only the round-trip test checks it.
          */
         public static final StreamCodec<RegistryFriendlyByteBuf, Attribute> STREAM_CODEC =
                 StreamCodec.of((buffer, value) -> {
@@ -287,10 +260,8 @@ public record AbilityDebugSnapshot(Cheats cheats,
     }
 
     /**
-     * @param count      how many things are holding it — a tag is a counter, and "granted twice,
-     *                   removed once" is a real state
-     * @param replicated ⚠️ the local layer is <b>not</b> replicated (effects grant into it), so this
-     *                   is the marker that says "a client would not have known about this one"
+     * @param count      how many things are holding it
+     * @param replicated false for the local layer (effects grant into it), which a client is not sent
      */
     public record Tag(String name, int count, boolean replicated) {
 

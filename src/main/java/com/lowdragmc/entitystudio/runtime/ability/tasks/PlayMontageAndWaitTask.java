@@ -33,7 +33,7 @@ import org.jetbrains.annotations.Nullable;
  * ability's — the ability the one animating and this montage the body's current one — an ability cut short stops it
  * ({@code bStopWhenAbilityEnds}, on by default), and a cancel stops it and says {@code On Interrupted}.
  *
- * <p>What Unreal's has not got, kept from before: the two notify delegates with the notify's name (Unreal's
+ * <p>What Unreal's has not got: the two notify delegates with the notify's name (Unreal's
  * {@code PlayMontageAndWaitForEvent} is sample content), and so the name on every delegate, empty on the others; whose
  * montage player it plays on; whether it stops the others in its group; the prediction key; and how its root motion mixes
  * with the movement mode's. ⚠️ Not Unreal's {@code AnimRootMotionTranslationScale}: the root motion is a Mover layered
@@ -252,13 +252,12 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
      * or any blend-out, unless it may still be interrupted afterwards — lets the ability go as the one animating
      * ({@code :32-38}), whatever the delegates then say.
      *
-     * <p>⚠️ <b>This play</b>, where Unreal compares the montage ({@code :20}). Compared by the montage, an ability that
-     * plays the same montage again is let go of when it hears its first play cut, if it hears that after its second play
-     * was recorded — its Stop When Ability Ends and its own Montage Jump To Section then never reach its montage again.
-     * Unreal hears a cut made from gameplay code at once, inside the play, before it is recorded, and takes the ability
-     * straight back; only a play made while the anim instance's montage events are queued — an ability started from an
-     * anim notify ({@code AnimInstance.cpp:960} before {@code :963}; the queue is open {@code :2275-2579}) — hears it late
-     * and is let go of for good. Ours always hear it late, at the montages' next advance (doc 33 §35.33).
+     * <p>⚠️ Compares this play, where Unreal compares the montage ({@code :20}): ours always hear a cut late, at the
+     * montages' next advance, so by the montage an ability playing the same montage again would be let go of by its
+     * first play's cut, and its Stop When Ability Ends and Montage Jump To Section would never reach its montage again.
+     * Unreal hears a cut from gameplay code at once, before the new play is recorded; only a play made while the anim
+     * instance's montage events are queued — an ability started from an anim notify ({@code AnimInstance.cpp:960}
+     * before {@code :963}; the queue is open {@code :2275-2579}) — hears it late there (doc 33 §35.33).
      */
     private void onBlendingOut(boolean interrupted) {
         if (play != null && run.currentMontagePlay() == play && (interrupted || !allowInterruptAfterBlendOut)) {

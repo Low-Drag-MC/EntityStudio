@@ -4,22 +4,17 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>An effect another one brings with it</b> — Unreal's {@code FConditionalGameplayEffect}
+ * An effect another one brings with it — Unreal's {@code FConditionalGameplayEffect}
  * ({@code GameplayEffect.h:494-522}): an execution's (when its calculation says the hit landed) and an Additional Effects
- * component's on application.
+ * component's on application. "When this damage lands and the attacker is on fire, also set them alight."
  *
- * <p>"When this damage lands and the attacker is on fire, also set them alight." The pair is one
- * thing rather than two because the condition is about the <b>attacker</b>, and an effect applied
- * to the victim has no other way to ask about them.
- *
- * <p>⚠️ Conditional on the <b>execution</b>, not on the damage: an execution that ran and decided
- * nothing happened ({@link ExecutionOutput#setTriggerConditionalEffects}) takes these with it. And
- * an execution row with <b>no calculation at all</b> applies them unconditionally — Unreal's own
- * default ({@code GameplayEffect.cpp:3275}, "Default to true if there is no CalculationClass
- * specified"), which is what makes a calculation-less row a usable "and also apply these" list.
+ * <p>Conditional on the execution, not on the damage: an execution that decided nothing happened
+ * ({@link ExecutionOutput#setTriggerConditionalEffects}) takes these with it, and an execution row with no calculation
+ * applies them unconditionally — Unreal's default ({@code GameplayEffect.cpp:3275}, "Default to true if there is no
+ * CalculationClass specified").
  *
  * @param effect             the effect asset to apply to the same target
- * @param requiredSourceTags ⚠️ the <b>applier</b>'s tags, not the target's. Empty means no condition
+ * @param requiredSourceTags ⚠️ the applier's tags, not the target's. Empty means no condition
  * @param removalPolicy      what becomes of the effect it applied when the one that applied it comes off — read only
  *                           by an Additional Effects component's on-application list, as Unreal's is
  *                           ({@code GameplayEffect.h:510-513})

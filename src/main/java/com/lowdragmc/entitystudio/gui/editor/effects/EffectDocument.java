@@ -30,23 +30,14 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * <b>An {@code es_effect} while an author is editing it</b> — the mutable half of {@link EffectDef},
- * which is immutable because the runtime shares one copy of it between every body it is applied to.
+ * An {@code es_effect} while an author is editing it — the mutable half of {@link EffectDef}, which is
+ * immutable because the runtime shares one copy between every body it is applied to.
  *
- * <p>Laid out the way an author thinks about an effect: <b>how long</b>, <b>what it does</b>
- * (modifiers, each with its own magnitude form and tag filters), <b>what else it does</b>
- * (components), and <b>what a second one does</b> (stacking).
- *
- * <p>⚠️⚠️⚠️ <b>What it reads it writes back.</b> An author who opens an effect and presses Save must get the same
- * effect back — {@code EffectDocumentTest} compares what the codec writes before and after. It did not: a duration or a
- * period came back as a constant, a level curve not at all, the overflow effects were dropped because this had no
- * field for them. Every magnitude here is held whole, as a {@link MagnitudeRow}, for that reason. What it does not
- * keep is what means nothing: a blank reference, a conditional effect that names none — the same rows an author adds
- * and leaves empty, which are dropped on the way out.
- *
- * <p>⚠️ A row with no attribute is <b>kept</b> here and dropped on the way out
- * ({@link EffectDef}'s constructor). An editor that deleted the row an author had just added, the
- * moment they added it and before they had chosen an attribute, would be unusable.
+ * <p>⚠️ What it reads it writes back: opening an effect and pressing Save must give the same effect
+ * ({@code EffectDocumentTest}), so every field is carried and every magnitude is held whole, as a
+ * {@link MagnitudeRow}. Only empty rows (a blank reference, a modifier with no attribute) are dropped,
+ * on the way out ({@link EffectDef}'s constructor) — kept here so a row just added is not deleted
+ * before the author fills it in.
  */
 public class EffectDocument implements IConfigurable {
 
@@ -56,13 +47,7 @@ public class EffectDocument implements IConfigurable {
         public ModOp op = ModOp.ADD_BASE;
         /** How much — the whole magnitude, see {@link MagnitudeRow}. */
         public MagnitudeRow magnitude = new MagnitudeRow();
-        /**
-         * The two tag filters — <b>containers</b>, edited in place by their rows.
-         *
-         * <p>⚠️ They were the packed text form, "because that is what the tag container configurator
-         * edits" — which had it backwards: the row speaks containers now, and text is a wire format
-         * for the things that genuinely store text.
-         */
+        /** The two tag filters, edited in place by their rows. */
         public final GameplayTagContainer sourceTags = new GameplayTagContainer();
         public final GameplayTagContainer targetTags = new GameplayTagContainer();
 
@@ -78,9 +63,7 @@ public class EffectDocument implements IConfigurable {
         }
 
         public EffectModifier toModifier() {
-            // ⚠️ Copied, then made immutable: the modifier is shared with the runtime and this row
-            // goes on being edited, so handing it these very containers would let a built effect
-            // change under it.
+            // copied and immutable: the modifier is shared with the runtime and this row goes on being edited
             return new EffectModifier(attribute, op, magnitude.toMagnitude(),
                     GameplayTagContainer.of(sourceTags.explicit()).immutable(),
                     GameplayTagContainer.of(targetTags.explicit()).immutable());
@@ -118,31 +101,26 @@ public class EffectDocument implements IConfigurable {
     private MagnitudeRow maxDurationMagnitude = new MagnitudeRow();
     /** Seconds between executions; nothing for an effect that does not tick. */
     private MagnitudeRow period = new MagnitudeRow();
-    /** ⚠️ True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is. */
+    /** True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is. */
     private boolean executeOnApplication = true;
     private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
     private final List<Row> rows = new ArrayList<>();
     private final List<EffectComponentRow> componentRows = new ArrayList<>();
-    /**
-     * ⚠️⚠️⚠️ <b>These were missing entirely</b>, in both directions — see
-     * {@link EffectExecutionRow}. An effect with an execution lost it on the first Save anybody did,
-     * silently, which for the damage pipeline means the hit quietly stops doing anything.
-     */
     private final List<EffectExecutionRow> executionRows = new ArrayList<>();
     private Stacking.Type stacking = Stacking.Type.NONE;
     private int stackLimit;
     private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
-    /** ⚠️ Reset, as Unreal's is — see {@link EffectDef#stackPeriod()}. */
+    /** Reset, as Unreal's is — see {@link EffectDef#stackPeriod()}. */
     private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION;
     private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
     /** What an application that would take the stack past its limit applies — Unreal's {@code OverflowEffects}. */
     private final List<String> overflowEffects = new ArrayList<>();
     private boolean denyOverflowApplication;
     private boolean clearStackOnOverflow;
-    /** ⚠️ True, as Unreal's is — see {@link EffectDef#factorInStackCount()}. */
+    /** True, as Unreal's is — see {@link EffectDef#factorInStackCount()}. */
     private boolean factorInStackCount = true;
     private final List<CueRow> cueRows = new ArrayList<>();
-    /** ⚠️ True, as Unreal's is — see {@link EffectDef#requireModifierSuccessToTriggerCues()}. */
+    /** True, as Unreal's is — see {@link EffectDef#requireModifierSuccessToTriggerCues()}. */
     private boolean requireModifierSuccessToTriggerCues = true;
     private boolean suppressStackingCues;
 
@@ -156,16 +134,14 @@ public class EffectDocument implements IConfigurable {
     public static EffectDocument of(EffectDef def) {
         EffectDocument document = new EffectDocument();
         document.duration = def.duration();
-        // ⚠️ Only an effect that has a duration says how long — the file keeps it for Has Duration alone — so one that
-        // has none keeps the document's own default rather than a zero: an author who makes it last next would
-        // otherwise save an effect that ends the tick it lands
+        // the file keeps a duration for Has Duration alone; otherwise keep the document's default, not a zero that
+        // would end the effect the tick it lands once an author makes it last
         if (def.duration() == EffectDuration.HAS_DURATION) {
             document.durationMagnitude = MagnitudeRow.of(def.durationMagnitude());
         }
         document.maxDurationMagnitude = MagnitudeRow.of(def.maxDurationMagnitude());
         document.period = MagnitudeRow.of(def.period());
-        // ⚠️ Only an effect with a period says anything here — the file keeps the flag beside the period alone — so one
-        // without keeps Unreal's default, which is what an author who gives it a period next expects to find ticked
+        // the file keeps the flag beside a period alone; without one, keep Unreal's default (on)
         document.executeOnApplication = def.period().isNothing() || def.executeOnApplication();
         document.periodInhibitionPolicy = def.periodInhibitionPolicy();
         for (EffectModifier modifier : def.modifiers()) {
@@ -264,8 +240,8 @@ public class EffectDocument implements IConfigurable {
             builder.lasting(durationMagnitude.toMagnitude()).maxDuration(maxDurationMagnitude.toMagnitude());
         }
         builder.duration(duration);
-        // ⚠️ Whatever the duration is, so a period an author hid by making the effect instant is still there when they
-        // make it last again — it reads as nothing to an instant effect (EffectDef.isPeriodic)
+        // whatever the duration, so a period hidden by making the effect instant survives; an instant effect ignores
+        // it (EffectDef.isPeriodic)
         EffectMagnitude every = period.toMagnitude();
         if (!every.isNothing()) {
             builder.every(every, executeOnApplication).periodInhibitionPolicy(periodInhibitionPolicy);
@@ -277,8 +253,7 @@ public class EffectDocument implements IConfigurable {
             }
         }
         for (EffectExecutionRow row : executionRows) {
-            // ⚠️ An empty row (no calculation and no conditional effect that names one) is dropped by EffectDef's
-            // constructor, which is what a row an author added and changed their mind about comes to.
+            // an empty row (no calculation, no conditional effect) is dropped by EffectDef's constructor
             builder.execution(row.toDef());
         }
         for (CueRow row : cueRows) {
@@ -292,18 +267,10 @@ public class EffectDocument implements IConfigurable {
     // ---- the inspector ----------------------------------------------------------------------
 
     /**
-     * ⚠️⚠️⚠️ <b>Every row here carries a tip, and none of them did until somebody asked.</b>
+     * Every row here carries a tip.
      *
-     * <p>This project sets tips in 596 places — colliders, anim dynamics, notifies, the ABP — and on
-     * the <b>entire gameplay editor surface</b>, sixty-five rows across four documents, there were
-     * none. "Stacking Expiration Policy" and "Execute On Application" are not self-explanatory.
-     *
-     * <p>⚠️⚠️ <b>The whole key is spelled out at the call site, not composed from the row's name.</b>
-     * It was composed for one commit — {@code tipped("es.effect.timing", row)} doing
-     * {@code setTips(key + ".tips")} — which reads better and is <b>invisible to
-     * {@code LangCoverageTest}</b>: that test scans string literals, so a key nothing spells cannot
-     * be checked to exist, and a deleted translation would show the raw key with nothing failing.
-     * Trading "wired up" for "unverifiable" is not an improvement.
+     * <p>⚠️ The whole key is spelled out at the call site, not composed from the row's name:
+     * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist.
      */
     private static <T extends Configurator> T tipped(String tipKey, T row) {
         row.setTips(tipKey);
@@ -392,7 +359,7 @@ public class EffectDocument implements IConfigurable {
         parts.removeButton.setId("es_effect_component_remove");
         father.addConfigurators(parts);
 
-        // ⚠️⚠️ Last, because it is the heaviest row and an effect that has one usually has one.
+        // last: the heaviest row
         ArrayConfiguratorGroup<EffectExecutionRow> executions = tipped("es.effect.executions.tips",
                 new ArrayConfiguratorGroup<>(
                         "es.effect.executions", true, () -> executionRows,
@@ -413,8 +380,8 @@ public class EffectDocument implements IConfigurable {
     /**
      * The rows under the duration policy: how long, for Has Duration; the period, for anything that lasts — a scalable
      * float, as Unreal's {@code Period} is ({@code GameplayEffect.h:2267-2268}); a form Java gave it is kept, not offered —
-     * and what only a period reads, while its number is above zero, as Unreal shows them
-     * ({@code GameplayEffectDetails.cpp:54-60}), or it is a form Java gave.
+     * and what only a period reads, while its number is above zero (or it is a form Java gave), as Unreal shows them
+     * ({@code GameplayEffectDetails.cpp:54-60}).
      */
     private void timingRows(EffectDuration chosen, ConfiguratorGroup under) {
         if (chosen == EffectDuration.HAS_DURATION) {
@@ -528,10 +495,7 @@ public class EffectDocument implements IConfigurable {
      */
     private Configurator modifierRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        // ⚠️⚠️ A picker, not a dropdown. How many attributes a project has is up to the project —
-        // the built-ins are already nine and an es_attribute_set adds as many as it likes — so the
-        // field that names one is a search box, like the tag field beside it. It also lists both
-        // routes: an attribute an author declared in an es_attribute_set is as real as es:health.
+        // a search picker, not a dropdown: es_attribute_sets add any number of attributes, listed beside the built-ins
         row.addConfigurators(new AttributeConfigurator("es.effect.attribute",
                 () -> get.get().attribute.id(),
                 id -> {
@@ -549,8 +513,6 @@ public class EffectDocument implements IConfigurable {
         row.addConfigurators(MagnitudeRow.configurator("es.effect.magnitude_type", "es.effect.magnitude_type.tips",
                 () -> get.get().magnitude, () -> set.accept(get.get()), "es_effect_modifier"));
 
-        // ⚠️ Containers, through the row's container form — a modifier's filters are two sets of
-        // tags, and an editor row holding them as packed text was the adapter pointing the wrong way.
         ConfiguratorGroup filters = tipped("es.effect.filters.tips",
                 new ConfiguratorGroup("es.effect.filters", true));
         filters.addConfigurators(com.lowdragmc.entitystudio.gui.editor.configurator

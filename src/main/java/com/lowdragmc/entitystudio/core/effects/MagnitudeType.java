@@ -1,14 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 
-/**
- * <b>Where a modifier's number comes from</b> — Unreal's
- * {@code EGameplayEffectMagnitudeCalculation} ({@code GameplayEffect.h:67}).
- *
- * <p>Four, and the reason there are four rather than one is that a designer wants to say four
- * different kinds of thing: a flat number that scales with level, a number read off somebody's
- * stats, a number the caller worked out, and a number only code can compute.
- */
+/** Where a modifier's number comes from — Unreal's {@code EGameplayEffectMagnitudeCalculation} ({@code GameplayEffect.h:67}). */
 public enum MagnitudeType {
 
     /**

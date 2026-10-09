@@ -5,18 +5,11 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.List;
 
 /**
- * <b>A calculation's class defaults</b> — Unreal's {@code UGameplayEffectCalculation} and
- * {@code UGameplayEffectExecutionCalculation} properties, as data (doc 33 §24).
+ * A calculation's class defaults — Unreal's {@code UGameplayEffectCalculation} and
+ * {@code UGameplayEffectExecutionCalculation} {@code EditDefaultsOnly} properties, shown in a Details panel beside the
+ * graph, as data (doc 33 §24). One of them decides what the graph is allowed to read.
  *
- * <h2>⚠️⚠️⚠️ Why these exist, and why the first cut did not have them</h2>
- *
- * <p>{@code es_calculation} shipped as a bare {@code GraphResource} — double-click, get a graph,
- * nothing else. That is <b>the same mistake M4's first ability was</b>, made again in the same
- * milestone and caught by the same person: Unreal's calculation classes have {@code EditDefaultsOnly}
- * properties shown in a Details panel beside the Blueprint, and a graph-only editor has nowhere to
- * put them. They are not decoration — one of them decides what the graph is allowed to read.
- *
- * <p>Verified against {@code UE_5.8} rather than remembered:
+ * <p>Verified against {@code UE_5.8}:
  *
  * <table border="1">
  *   <caption>Unreal's fields and where each one landed</caption>
@@ -30,19 +23,16 @@ import java.util.List;
  *   <tr><td>{@code ValidTransientAggregatorIdentifiers}</td><td>" (editor only)</td>
  *       <td>{@link #transientNames}</td></tr>
  *   <tr><td>{@code bAllowNonNetAuthorityDependencyRegistration}</td>
- *       <td>{@code UGameplayModMagnitudeCalculation}</td><td><b>not here, on purpose</b> — see below</td></tr>
+ *       <td>{@code UGameplayModMagnitudeCalculation}</td><td>not here, on purpose — see below</td></tr>
  * </table>
  *
- * <p>⚠️ <b>The one that is deliberately missing.</b> Unreal's flag gates <i>external modifier
- * dependency registration</i> — a magnitude calculation subscribing to an attribute-changed
- * multicast so it can re-evaluate itself off the authority. We have no such mechanism at all, so the
- * flag would gate nothing: a checkbox in a Details panel that does not change one line of behaviour
- * is worse than its absence, because it reads as a feature. It arrives with the dependency
- * machinery or not at all.
+ * <p>Deliberately missing: Unreal's flag gates external modifier dependency registration — a magnitude calculation
+ * subscribing to an attribute-changed multicast so it can re-evaluate itself off the authority. We have no such
+ * mechanism, so the flag would gate nothing; it arrives with that machinery or not at all.
  *
- * @param capture               what the formula may read. ⚠️ See {@link #capture}.
+ * @param capture               what the formula may read — see {@link #allows}
  * @param requiresPassedInTags  whether the effect's passed-in tags reach the formula at all
- * @param invalidScopedModifiers attributes an effect may <b>not</b> scope-modify on this formula
+ * @param invalidScopedModifiers attributes an effect may not scope-modify on this formula
  * @param transientNames        extra names offered as scoped "temporary variables"
  */
 public record CalculationSettings(List<AttributeCapture> capture,
@@ -68,16 +58,10 @@ public record CalculationSettings(List<AttributeCapture> capture,
     /**
      * Whether the formula is allowed to read this attribute.
      *
-     * <p>⚠️⚠️ <b>An empty declaration allows everything, and that is a stated deviation.</b> In
-     * Unreal an undeclared capture simply fails ({@code AttemptCalculateCapturedAttributeMagnitude}
-     * returns false) and an empty list therefore means "this calculation reads nothing". Taking that
-     * literally here would turn every formula written before this field existed into one that deals
-     * zero damage — silently, because "the formula decided nothing" and "the formula was not allowed
-     * to look" are the same reading from outside.
-     *
-     * <p>⇒ Empty means undeclared, and undeclared means unrestricted. Declare one attribute and the
-     * list is enforced exactly as Unreal's is. The cost is that a formula gets the safety by opting
-     * in; the alternative was a migration that breaks assets without saying so.
+     * <p>⚠️ A deviation: an empty declaration allows everything. In Unreal an undeclared capture fails
+     * ({@code AttemptCalculateCapturedAttributeMagnitude} returns false), so an empty list means "reads nothing";
+     * here that would silently zero every formula that declares nothing. Declare one attribute and the list is
+     * enforced exactly as Unreal's is.
      */
     public boolean allows(AttributeCapture wanted) {
         if (capture.isEmpty() || wanted == null || wanted.isEmpty()) {

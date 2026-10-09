@@ -37,17 +37,10 @@ import java.util.function.Supplier;
  * the scalable float alone that Unreal makes them ({@link #scalableConfigurator}), an effect's period, a granted
  * ability's level, a chance to apply and an attribute's base by level.
  *
- * <h2>⚠️⚠️⚠️ Why this is one class and holds all of it</h2>
- *
- * <p>Every place that edited a magnitude kept its own handful of fields and rebuilt the magnitude from them on the way
- * out — and each rebuilt <b>less</b> than it read: a scalable float came back without its level curve, a duration or a
- * period as a constant whatever it had been (a Set By Caller cooldown saved as zero seconds), a scoped modifier as a
- * constant with its capture's calculation and snapshot reset. Opening an effect and pressing Save changed it.
- *
- * <p>So the whole record is held, every field of every form, and handed back whole: what the author did not touch
- * comes back as it went in, which is what {@code EffectDocumentTest} asserts through the codec. Only the fields the
- * chosen form <b>reads</b> are shown — Unreal's magnitude details show the same — so a value left over from a form the
- * author moved away from is kept, not offered as if it did something.
+ * <p>⚠️ Every editor of a magnitude goes through this, and it holds every field of every form and hands the record
+ * back whole, so what the author did not touch round-trips unchanged ({@code EffectDocumentTest}). Only the fields the
+ * chosen form reads are shown, as in Unreal's magnitude details; a value left over from another form is kept, not
+ * offered.
  */
 public final class MagnitudeRow {
 
@@ -67,9 +60,8 @@ public final class MagnitudeRow {
      */
     public float coefficient = 1f;
     /**
-     * The coefficient's level curve — Unreal's coefficient is a scalable float ({@code GameplayEffect.h:152-154}). The
-     * magnitude keeps it in {@link EffectMagnitude#curve()}, as it keeps the coefficient in the number; held apart here
-     * for the same reason.
+     * The coefficient's level curve — Unreal's coefficient is a scalable float ({@code GameplayEffect.h:152-154}). Kept
+     * in {@link EffectMagnitude#curve()} and held apart here, as the coefficient is.
      */
     public final CurveRow coefficientCurve = new CurveRow("level");
     public String captureAttribute = "";
@@ -133,9 +125,8 @@ public final class MagnitudeRow {
         /**
          * The keys as a curve, or null for none.
          *
-         * <p>⚠️ Sorted by level and with a repeated level kept once (the first): a curve's keys have to rise, and an
-         * author adds rows in whatever order they think of them. A row added and not yet moved off the default level
-         * would otherwise make the whole effect unbuildable. None below zero, which a curve cannot have.
+         * <p>⚠️ Sorted by level, a repeated level kept once (the first) and none below zero: a curve's keys must rise,
+         * and an author adds rows in any order, so otherwise a fresh row could make the whole effect unbuildable.
          */
         @Nullable
         ClipCurve toCurve() {
@@ -168,10 +159,9 @@ public final class MagnitudeRow {
         }
 
         /**
-         * Switches how it reads between keys. ⚠️ Going to Cubic when no key has a tangent yet gives them all automatic
-         * ones, as the clip editor does ({@code KeyedDocument.setInterpolation}) — Unreal's {@code RCTM_Auto}: left at
-         * zero, every key is a flat spot and the curve a row of plateaus. A curve with any tangent of an author's is left
-         * as it is; going away from Cubic keeps them, so coming back is not a fresh guess.
+         * Switches how it reads between keys. Going to Cubic when no key has a tangent yet gives them all automatic
+         * ones, as the clip editor does ({@code KeyedDocument.setInterpolation}) — Unreal's {@code RCTM_Auto}; at zero
+         * the curve would be a row of plateaus. Authored tangents are left as they are, and kept when leaving Cubic.
          */
         public void setInterp(@Nullable Interpolation mode) {
             Interpolation to = mode == null ? Interpolation.LINEAR : mode;
@@ -305,9 +295,8 @@ public final class MagnitudeRow {
      * ({@code AbilitiesGameplayEffectComponent.h:23}) and a chance to apply ({@code ChanceToApplyGameplayEffectComponent.h:34})
      * are — and, here, an attribute's base by level.
      *
-     * <p>⚠️ A form a Java author gave it is kept, and said so: the number and curve drawn are a scalable float's, which
-     * that form does not read, so a row above names the form it has — and typing into either makes it a scalable float,
-     * the only form Unreal gives these.
+     * <p>⚠️ Another form given in Java is kept and named in a row above; typing into the number or curve makes it a
+     * scalable float, the only form Unreal gives these.
      */
     public static Configurator scalableConfigurator(String nameKey, String tipKey, Supplier<MagnitudeRow> get,
                                                     Runnable changed, String idPrefix) {
@@ -382,9 +371,8 @@ public final class MagnitudeRow {
                                 changed.run();
                             }
                         }, true).setTips("es.effect.set_by_caller_tag.tips"));
-                // ⚠️ Shown, not editable, as Unreal's DataName is (VisibleDefaultsOnly, GameplayEffect.h:263-264) — and
-                // only when a Java author gave one: without it, a name-keyed number opened with an empty tag row and read
-                // as unset. Not drawn when empty, which Unreal draws: nobody here can fill it in
+                // shown, not editable, as Unreal's DataName is (VisibleDefaultsOnly, GameplayEffect.h:263-264); unlike
+                // Unreal, not drawn when empty, since nobody here can fill it in
                 if (!get.get().dataName.isEmpty()) {
                     rows.addConfigurator(new ReadoutConfigurator("es.effect.set_by_caller_name", () -> get.get().dataName)
                             .setTips("es.effect.set_by_caller_name.tips"));
@@ -435,7 +423,7 @@ public final class MagnitudeRow {
 
     /**
      * What a curve's rows are called, and where its keys may sit — a level curve and an attribute curve share the rows.
-     * ⚠️ Every key spelt out where one is made, tips included, so {@code LangCoverageTest} sees it.
+     * Every key is spelt out where one is made, tips included, so {@code LangCoverageTest} sees it.
      *
      * @param firstKey where the first key added lands
      */
@@ -482,8 +470,7 @@ public final class MagnitudeRow {
 
     /** How a curve reads between keys, and under it the keys. */
     private static Configurator curveRows(CurveRows names, Supplier<MagnitudeRow> get, Runnable changed, String addId) {
-        // ⚠️ The keys hang under the interpolation, not beside it: a cubic key has two tangents the others do not, so
-        // picking Cubic has to rebuild the key rows — which a selector's own rows are, each time it is set
+        // the keys hang under the interpolation, so picking Cubic rebuilds them with their tangent rows
         var interp = new ConfiguratorSelectorConfigurator<Interpolation>(names.interp(),
                 () -> names.which().apply(get.get()).interp,
                 mode -> {
@@ -512,8 +499,7 @@ public final class MagnitudeRow {
         keys.setCanAdd(true);
         keys.setCanRemove(true);
         keys.setCanReorder(true);
-        // ⚠️ The list hands back a list of its own: written back, or the rows an author added vanish (memory:
-        // ArrayConfiguratorGroup must setOnUpdate)
+        // ⚠️ the list hands back a list of its own: written back, or the rows an author added vanish
         keys.setOnUpdate(list -> {
             List<CurveKey> held = names.which().apply(get.get()).keys;
             held.clear();
@@ -528,7 +514,7 @@ public final class MagnitudeRow {
     private static Configurator keyRow(CurveRows names, Supplier<CurveKey> get, Consumer<CurveKey> set,
                                        boolean cubic) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
-        // ⚠️ never below 0: a curve's keys cannot be, and a negative one typed here would be dropped on save, silently
+        // never below 0: a negative key would be dropped silently on save
         row.addConfigurator(keyNumber(names.in(), get, set, k -> k.level, (k, v) -> k.level = v, names.firstKey())
                 .setRange(0f, Float.MAX_VALUE).setTips(names.inTips()));
         row.addConfigurator(keyNumber(names.out(), get, set,

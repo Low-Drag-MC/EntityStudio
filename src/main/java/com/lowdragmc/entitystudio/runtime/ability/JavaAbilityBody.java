@@ -8,11 +8,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Map;
 
 /**
- * <b>An ability written in Java</b> — Unreal's C++ route, which is the one its own engine abilities
- * take.
- *
- * <p>Thin on purpose: the whole of the behaviour is on the {@link GameplayAbility}, and this exists
- * so that {@link AbilityActivation} can hold it without knowing it is not a graph.
+ * An ability written in Java — Unreal's C++ route. Thin on purpose: the behaviour is on the {@link GameplayAbility};
+ * this lets {@link AbilityActivation} hold it without knowing it is not a graph.
  */
 public final class JavaAbilityBody implements AbilityBody {
 
@@ -141,9 +138,8 @@ public final class JavaAbilityBody implements AbilityBody {
     }
 
     /**
-     * ⚠️ Unlike the graph, this cannot answer "no such event" without calling — {@code onCustomScriptEvent}
-     * <i>is</i> the lookup — so an activation that has ended reports "not handled" rather than
-     * asking and discarding the answer. {@link AbilityBody#onCustomScriptEvent} says why that asymmetry stays.
+     * ⚠️ Unlike the graph, this cannot answer "no such event" without calling, so an ended activation reports "not
+     * handled" — see {@link AbilityBody}.
      */
     @Override
     public boolean onCustomScriptEvent(AbilityActivation run, String name, Map<String, Object> args) {

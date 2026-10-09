@@ -95,9 +95,8 @@ public final class BoundEvents {
      * {@code Bind Event} adds a function to a delegate once, however often it runs ({@code AddUnique}).
      * Nothing while {@link #close closed}.
      *
-     * <p>⚠️ The listener asks the check it is handed before it runs anything ({@link Held}): a binding of a graph that
-     * went, or whose unsubscribe or subscribe threw, may still be on its source, and one that went on running the node,
-     * into a graph that is gone or the next run of an instance, is what letting it go is for.
+     * <p>⚠️ The listener must ask the check it is handed before running anything ({@link Held}, {@link Life}): a
+     * binding whose graph went, or whose subscribe or unsubscribe threw, may still be on its source.
      *
      * @param subscribe asked only for a binding that is new, with whether its listener may still run the node
      * @return whether it was new
@@ -114,8 +113,7 @@ public final class BoundEvents {
         try {
             subscription = subscribe.apply(() -> held.on && at.on);
         } catch (Throwable e) {
-            // what it put on the source before it threw — a checked one thrown sneakily too — runs nothing: no binding is
-            // left to let it go
+            // whatever it put on the source before throwing runs nothing: no binding is left to let it go
             held.on = false;
             throw e;
         }
@@ -128,8 +126,7 @@ public final class BoundEvents {
      * was taken off its object. In Unreal the binding lives in the source's delegate and goes with it; here the
      * list would keep pinning it. A source that is neither is never dropped.
      *
-     * <p>⚠️ Each whatever another's unsubscribe throws — a gone source is just where a mod's is likely to — said once:
-     * nobody asked for this, and the binding being made goes ahead. One that threw used to stop that Bind Event there.
+     * <p>An unsubscribe that throws here is said once and the binding being made goes ahead.
      */
     private void pruneGone() {
         for (int i = bindings.size() - 1; i >= 0; i--) {
@@ -145,12 +142,11 @@ public final class BoundEvents {
     }
 
     /**
-     * One binding off — unsubscribed, and if that threw, no longer held: a listener its unsubscribe left on the source
-     * runs nothing. One unsubscribed cleanly stays held, so a broadcast already under way still tells it — as Unreal's
-     * dynamic delegate calls every handle it copied that is still bound to a live object
-     * ({@code ScriptDelegates.h:1436-1447}), and as a {@code MulticastDelegate} tells the broadcast in progress (the
-     * ability system's own lists skip one taken out, as Unreal's native delegates do; which our delegates should do
-     * waits on the user's word).
+     * One binding off — unsubscribed, and if that threw, no longer held, so a listener left on the source runs nothing.
+     * One unsubscribed cleanly stays held, so a broadcast already under way still tells it — as Unreal's dynamic
+     * delegate calls every handle it copied that is still bound to a live object ({@code ScriptDelegates.h:1436-1447}).
+     * (The ability system's own lists skip one taken out, as Unreal's native delegates do; which our delegates should
+     * do waits on the user's word.)
      */
     private static void release(Binding binding) {
         boolean done = false;
@@ -326,23 +322,18 @@ public final class BoundEvents {
     }
 
     /**
-     * Everything off, and nothing more taken until {@link #open}: the graph is going, and what its teardown —
-     * {@code End Play}, {@code On End Ability} — binds would outlive it, firing into a graph that is not there.
+     * Everything off, and nothing more taken until {@link #open}: what the graph's teardown ({@code End Play},
+     * {@code On End Ability}) binds would otherwise fire into a graph that is not there.
      *
-     * <p>⚠️ Every one, whatever another's unsubscribe throws — that is its event's code, another mod's too. Said once,
-     * for this side and with where it threw: one that threw used to leave the rest bound, and stop whatever was letting
-     * the graph go half-way (an ability's end: its grant counted active for good). Nothing the graph ever bound runs
-     * after ({@link Life}) — still listed or let go of cleanly before, whatever its unsubscribe did — so a listener
-     * still on its source, or one a broadcast under way still has, runs nothing from then on. (A firing a script's
-     * graph queued behind its own run before that still runs, as its queue does with everything in it; an ability's
-     * ended run drops it.)
+     * <p>⚠️ Every binding is released whatever another's unsubscribe throws (said once, with where it threw), so a
+     * throw cannot stop the graph's teardown half-way. Nothing the graph ever bound runs after ({@link Life}), including
+     * a listener a broadcast under way still has. (A firing a script's graph queued behind its own run before this still
+     * runs; an ability's ended run drops it.)
      */
     public void close() {
         open = false;
-        // ⚠️ the graph going is not an Unbind Event: nothing it ever bound runs again, a broadcast under way included —
-        // a run's end, then the instance's next run, inside one broadcast — whether still listed or let go of cleanly
-        // before; as Unreal's ended task is garbage (GameplayTask.cpp:220). (Unreal's own Bind Event goes with the
-        // object, which for a Per Actor ability outlives its run — see the class)
+        // unlike Unbind Event, nothing it ever bound runs again, a broadcast under way included — as Unreal's ended
+        // task is garbage (GameplayTask.cpp:220); for a Per Actor ability this is stricter than Unreal, see the class
         life.on = false;
         life = new Life();
         // the list emptied first: whatever gets past the catch below (an Error) leaves none of them listed

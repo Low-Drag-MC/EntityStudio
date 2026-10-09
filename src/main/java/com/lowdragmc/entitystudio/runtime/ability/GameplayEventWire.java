@@ -19,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>A gameplay event as it crosses the wire</b> — what Unreal's
+ * A gameplay event as it crosses the wire — what Unreal's
  * {@code ServerTryActivateAbilityWithEventData} and {@code ClientActivateAbilitySucceedWithEventData}
  * carry ({@code FGameplayEventData}'s replicated properties): the tag, the two bodies, the magnitude,
  * both tag sets, the context and the target data.

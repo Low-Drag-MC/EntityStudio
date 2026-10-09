@@ -2,20 +2,14 @@ package com.lowdragmc.entitystudio.core.attributes;
 
 
 /**
- * <b>Which attribute a field means</b> — Unreal's {@code FGameplayAttribute}, as a field type so
- * that a field declared as one is drawn as an attribute picker rather than a text box. Same move as
- * {@link com.lowdragmc.entitystudio.core.skeleton.BoneName} and {@code ChannelName}: LDLib2 chooses
- * inspector widgets by field <i>type</i>.
+ * Which attribute a field means — Unreal's {@code FGameplayAttribute}, as a field type so it is drawn as an attribute
+ * picker (LDLib2 chooses inspector widgets by field type, as with
+ * {@link com.lowdragmc.entitystudio.core.skeleton.BoneName} and {@code ChannelName}).
  *
- * <p>⚠️ <b>A string id, not a reflected field.</b> Unreal addresses an attribute by {@code FProperty*}
- * — a pointer to the C++ member inside a {@code UAttributeSet} subclass — which is why its editor
- * <i>must</i> ship a picker (an author typing a name has nothing to type into) and why an attribute
- * cannot be declared by data at all. Ours is a name, so a set can come from an asset as easily as
- * from Java, which is the whole point of {@code doc 33 §4.2}'s answer to the commonest complaint
- * about GAS.
+ * <p>Differs: a string id, where Unreal holds an {@code FProperty*} to a C++ member, so a set can come from an asset
+ * (doc 33 §4.2).
  *
- * <p>Persists as the bare string. Empty means "no attribute chosen", which is a modifier that does
- * nothing rather than an error — an effect asset half-filled in is a normal state in an editor.
+ * <p>Persists as the bare string. Empty means "no attribute chosen" — a modifier that does nothing, not an error.
  *
  * @param id the attribute's registered id, {@code es:health} style; empty for none
  */

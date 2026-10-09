@@ -193,7 +193,7 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
      * Unreal's {@code OnMontageBlendingOut} ({@code :13-49}): while this play is still the ability's montage, the ability
      * is let go as the one animating; then {@code On Interrupted} or {@code On Blend Out} — the task waits on for the end.
      *
-     * <p>⚠️ <b>This play</b>, where Unreal compares the montage ({@code :15}) — for the reason Play Montage And Wait gives
+     * <p>⚠️ This play, where Unreal compares the montage ({@code :15}) — for the reason Play Montage And Wait gives
      * (doc 33 §35.33): ours hear a cut late, after a newer play of the same clip has been recorded.
      */
     private void onMontageBlendingOut(boolean interrupted) {

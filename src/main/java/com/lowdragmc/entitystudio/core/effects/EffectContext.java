@@ -11,28 +11,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Where an effect came from</b> — Unreal's {@code FGameplayEffectContext}
- * ({@code GameplayEffectTypes.h:247–474}).
+ * Where an effect came from — Unreal's {@code FGameplayEffectContext} ({@code GameplayEffectTypes.h:247–474}): who
+ * caused it, for aggro, "slain by", thorns, a cue at the point of impact.
  *
- * <p>Not decoration. Half of what a game does with an effect needs to know who caused it: aggro,
- * "slain by", a thorns effect that hits back, a cue that plays at the point of impact, a damage
- * number that has to be shown in the attacker's colour. Unreal learned this the hard way — its
- * context grew from nothing to a dozen fields — and the reason it is a record here rather than
- * three arguments is that it gets passed through every layer unchanged.
+ * <p>{@code instigator} and {@code causer} differ on purpose: the instigator is who is responsible — the player who
+ * fired; the causer is what did it — the arrow. Aggro belongs to the first, the impact effect to the second.
  *
- * <p>⚠️ <b>{@code instigator} and {@code causer} are different on purpose.</b> The instigator is who
- * is responsible — the player who fired; the causer is what actually did it — the arrow. Aggro
- * belongs to the first, the impact effect to the second, and a game that conflates them credits
- * kills to arrows.
- *
- * <p>⚠️⚠️ <b>Nothing here holds a body.</b> A context is stored on an active effect and outlives the
- * frame it was made in by as long as the effect lasts; Unreal's holds its actors through weak pointers
- * for that reason. Bodies are ids, looked up when asked; the hit is a
+ * <p>⚠️ Nothing here holds a body. A context is stored on an active effect and outlives the frame it was made in;
+ * Unreal's holds its actors through weak pointers for that reason. Bodies are ids, looked up when asked; the hit is a
  * {@link com.lowdragmc.entitystudio.runtime.combat.KeptHit}; the source object is held weakly.
  *
- * <p>⚠️ Immutable, so Unreal's {@code Duplicate} is the record itself: {@code ApplyGameplayEffectSpec}
- * copies the context per target so one target's hit does not accumulate onto the next, and here every
- * {@code with…} already answers a new one.
+ * <p>Immutable, so Unreal's {@code Duplicate} is the record itself: {@code ApplyGameplayEffectSpec} copies the context
+ * per target so one target's hit does not accumulate onto the next, and here every {@code with…} answers a new one.
  *
  * @param instigatorId the network id of whoever is responsible, or {@code 0}
  * @param causerId     the network id of what physically did it, or {@code 0}
@@ -74,7 +64,7 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
     }
 
     /**
-     * An attack's hit, <b>replacing</b> any hit already there — Unreal's {@code AddHitResult(hit, bReset=true)}:
+     * An attack's hit, replacing any hit already there — Unreal's {@code AddHitResult(hit, bReset=true)}:
      * the origin is reset with it and becomes the hit's trace start.
      */
     public EffectContext withHit(@Nullable com.lowdragmc.entitystudio.runtime.combat.Hit newHit) {
@@ -137,11 +127,7 @@ public record EffectContext(int instigatorId, int causerId, String abilityId, in
 
     }
 
-    /**
-     * ⚠️ Looked up rather than held: an entity reference kept on an active effect for a minute is a
-     * reference to something that may have died, unloaded or been replaced, and this layer is not
-     * the right owner of that problem ({@code entitystudio-lifecycle-ownership} says why).
-     */
+    /** Looked up rather than held: the entity may have died, unloaded or been replaced since — see the class note. */
     @Nullable
     public Entity instigator(@Nullable Level level) {
         return level == null || instigatorId == 0 ? null : level.getEntity(instigatorId);

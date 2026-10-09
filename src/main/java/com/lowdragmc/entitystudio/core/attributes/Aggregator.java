@@ -4,17 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Every modifier currently sitting on one attribute, and the single number they come to</b> —
- * Unreal's {@code FAggregator} / {@code FAggregatorModChannel}
- * ({@code GameplayEffectAggregator.cpp:76-98}).
+ * Every modifier currently on one attribute, and the single number they come to — Unreal's {@code FAggregator} /
+ * {@code FAggregatorModChannel} ({@code GameplayEffectAggregator.cpp:76-98}). The "seen through" part of an
+ * attribute's current value (see {@link AttributeContainer}).
  *
- * <p>An attribute has two numbers: a <b>base</b>, which only a permanent change moves, and a
- * <b>current</b>, which is the base seen through every modifier on it right now. This class is the
- * "seen through" part. A buff does not write the attribute; it adds a modifier here and the current
- * value is recomputed. That is what makes a buff removable without remembering what the value was
- * before it — the commonest bug in an ad-hoc stats system.
- *
- * <h2>The formula, verbatim</h2>
+ * <p>The formula, verbatim:
  *
  * <pre>
  *   the first OVERRIDE short-circuits and wins outright
@@ -24,21 +18,13 @@ import java.util.List;
  *   MULTIPLY_COMPOUND:                                           Π magnitude          ← no bias
  * </pre>
  *
- * <p>⚠️ A {@link ModOp#DIVIDE_ADDITIVE} pile that sums to zero is replaced by 1 and warned about
- * rather than producing an infinity, exactly as Unreal does ({@code :92-96}). Dividing an attribute
- * by nothing is an authoring mistake, and a character whose health became {@code NaN} three frames
- * later is a much worse way to find out about it.
+ * <p>A {@link ModOp#DIVIDE_ADDITIVE} pile that sums to zero is replaced by 1 and warned about rather than producing
+ * an infinity, as Unreal does ({@code :92-96}).
  *
- * <h2>What is deliberately not here yet</h2>
- *
- * <p><b>Evaluation channels.</b> Unreal can run the whole formula ten times over, each channel
- * feeding the next ({@code EGameplayModEvaluationChannel}), so that a designer can force "armour is
- * applied after every percentage". It ships <b>switched off</b>
- * ({@code bAllowGameplayModEvaluationChannels = false}) and doc 33 §4.2 keeps it that way — one
- * channel, with the field reserved.
- *
- * <p><b>Tag filters</b> — Unreal's {@code Qualifies()} — are asked as a modifier is installed
- * ({@code EffectModifier.qualifies}): what sits here already qualified.
+ * <p>Not here: evaluation channels ({@code EGameplayModEvaluationChannel}) — Unreal ships them switched off
+ * ({@code bAllowGameplayModEvaluationChannels = false}) and doc 33 §4.2 keeps one channel. Tag filters (Unreal's
+ * {@code Qualifies()}) are asked as a modifier is installed ({@code EffectModifier.qualifies}), so what sits here
+ * already qualified.
  */
 public final class Aggregator {
 
@@ -48,11 +34,9 @@ public final class Aggregator {
     /**
      * One modifier on this attribute.
      *
-     * @param source    what put it here — an effect's handle, so that removing the effect removes
-     *                  exactly its own modifiers and not another effect's identical-looking one
-     * @param op        how it combines with the rest
-     * @param magnitude ⚠️ the <b>multiplier</b> for the multiply ops ({@code 1.5}, not {@code 0.5}),
-     *                  because of the bias in {@link ModOp#bias()}
+     * @param source    what put it here — an effect's handle, so removing the effect removes exactly its own
+     * @param magnitude ⚠️ the multiplier for the multiply ops ({@code 1.5}, not {@code 0.5}) — see
+     *                  {@link ModOp#bias()}
      */
     public record Mod(int source, ModOp op, float magnitude) {
     }
@@ -90,9 +74,8 @@ public final class Aggregator {
     /**
      * The current value of an attribute whose base is {@code base}.
      *
-     * <p>Allocation-free: the sums are four floats and a product, walked once per op. Unreal keeps
-     * a list per op and walks five of them; one walk with a switch costs the same and keeps the
-     * modifiers in the order an author added them, which is what a debug readout wants.
+     * <p>Allocation-free, one walk. Unreal keeps a list per op; one list keeps the modifiers in the order they were
+     * added, which a debug readout wants.
      */
     public float evaluate(float base) {
         float additive = ModOp.ADD_BASE.bias();
@@ -103,8 +86,7 @@ public final class Aggregator {
         for (int i = 0; i < mods.size(); i++) {
             Mod mod = mods.get(i);
             switch (mod.op) {
-                // ⚠️ First override wins outright — not the largest, not the last. The
-                // order modifiers were added in is therefore part of the answer.
+                // ⚠️ First override wins outright — not the largest, not the last.
                 case OVERRIDE -> {
                     return mod.magnitude;
                 }

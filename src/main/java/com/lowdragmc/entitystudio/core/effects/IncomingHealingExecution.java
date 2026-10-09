@@ -4,12 +4,9 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 
 /**
- * <b>The heal is worth what Minecraft said it was worth</b> — {@link IncomingDamageExecution}'s twin,
- * and the default an incoming heal runs through once {@code HEALING} is taken over.
- *
- * <p>⚠️ The two are separate executions rather than one with a sign, because they read and write
- * different scratchpads and an author replacing one should not have to think about the other. A
- * regeneration curve and an armour curve have nothing to say to each other.
+ * The heal is worth what Minecraft said it was worth — {@link IncomingDamageExecution}'s twin, and the default an
+ * incoming heal runs through once {@code HEALING} is taken over. Separate rather than one with a sign: they write
+ * different meta attributes, and an author replacing one need not think about the other.
  */
 public final class IncomingHealingExecution implements Executions.Execution {
 

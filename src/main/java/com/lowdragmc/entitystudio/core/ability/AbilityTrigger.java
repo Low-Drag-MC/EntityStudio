@@ -3,15 +3,8 @@ package com.lowdragmc.entitystudio.core.ability;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 
 /**
- * <b>How an ability starts without anybody calling it</b> — Unreal's {@code FAbilityTriggerData}
- * (doc 33 §27).
- *
- * <p>An ability is normally activated by name: something reaches the ability system and asks. A
- * trigger is the other direction — the ability declares what it answers to, and the system starts
- * it when that happens. That is what makes an ability an <i>asset a designer can add to a body</i>
- * rather than a thing the character's script has to know about: a parry that answers
- * {@code event.blocked} is installed by granting it, and the script that blocks does not have to be
- * edited to know a parry exists.
+ * How an ability starts without anybody calling it — Unreal's {@code FAbilityTriggerData} (doc 33 §27). The ability
+ * declares what it answers to, and the system starts it when that happens.
  *
  * @param tag    the tag this ability answers to
  * @param source what kind of happening — see {@link Source}
@@ -25,16 +18,9 @@ public record AbilityTrigger(GameplayTag tag, Source source) {
          * activation receives the event's payload.
          */
         GAMEPLAY_EVENT,
-        /**
-         * The body gained the tag. ⚠️ <b>Not cancelled when the tag goes away again</b>, which is
-         * the whole difference from {@link #OWNED_TAG_PRESENT}: "when I am set on fire, scream" is
-         * a thing that happens once and finishes on its own.
-         */
+        /** The body gained the tag. ⚠️ Not cancelled when the tag goes away — unlike {@link #OWNED_TAG_PRESENT}. */
         OWNED_TAG_ADDED,
-        /**
-         * The body has the tag, and the ability is <b>cancelled when it stops having it</b>. For an
-         * ability that is a state rather than an act: while stunned, play the stunned loop.
-         */
+        /** The body has the tag, and the ability is cancelled when it stops having it. */
         OWNED_TAG_PRESENT
     }
 

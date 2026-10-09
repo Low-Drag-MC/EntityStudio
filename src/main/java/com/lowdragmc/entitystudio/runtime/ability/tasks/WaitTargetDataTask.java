@@ -300,7 +300,7 @@ public final class WaitTargetDataTask implements AbilityTask {
     }
 
     /**
-     * <b>The player's aim arrived</b> (the server's copy) — Unreal's {@code OnTargetDataReplicatedCallback}: used
+     * The player's aim arrived (the server's copy) — Unreal's {@code OnTargetDataReplicatedCallback}: used
      * up, offered to the actor (which may turn it into a cancel), and handed on.
      */
     private void onTargetDataReplicatedCallback(TargetDataHandle data, GameplayTag applicationTag) {
@@ -327,7 +327,7 @@ public final class WaitTargetDataTask implements AbilityTask {
     }
 
     /**
-     * <b>The actor this copy put up handed back its data</b> — Unreal's {@code OnTargetDataReadyCallback}: a
+     * The actor this copy put up handed back its data — Unreal's {@code OnTargetDataReadyCallback}: a
      * predicting client sends it up under a key of its own (or, for an actor that works on the server, only the
      * confirm), then it is handed on here.
      */

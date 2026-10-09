@@ -9,13 +9,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * <b>A change to somebody's attributes, as an authored thing</b> — Unreal's {@code UGameplayEffect}.
- *
- * <p>This is the noun the whole gameplay layer is built out of. Damage is an effect. A poison is an
- * effect. A cooldown is an effect (one that grants a tag and nothing else). The cost of an ability
- * is an effect. Unreal's best decision here is that last one: rather than three mechanisms for
- * "spend mana", "go on cooldown" and "take damage", there is one, and an ability's cost and cooldown
- * are two more effects it applies to itself.
+ * A change to somebody's attributes, as an authored thing — Unreal's {@code UGameplayEffect}. Damage, a poison, a
+ * cooldown (one that grants a tag and nothing else) and an ability's cost are all effects.
  *
  * <h2>The shape</h2>
  *
@@ -27,44 +22,33 @@ import java.util.Locale;
  *   stacking   — what a second application does to the first
  * </pre>
  *
- * <p>⚠️⚠️ <b>Immutable and shared.</b> One {@code EffectDef} is the asset, used by every body it is
- * ever applied to. One <i>use</i> of it is an {@link EffectSpec} (a level, a context, the caller's
- * numbers); one use <i>living on a body</i> is an {@link ActiveEffect}. Unreal separates the three
- * for the same reasons, and collapsing any two of them is what makes a stats system unable to say
- * "the same poison, but from a stronger archer".
- *
- * <p>⚠️ Component-based since Unreal 5.3 — its own header calls the monolithic version deprecated
- * ({@code GameplayEffect.h:40-44}) — and ours is that shape from the first day rather than a pile of
- * fields that would have to be deprecated later.
+ * <p>Immutable and shared: one {@code EffectDef} is the asset, used by every body it is ever applied to. One use of it
+ * is an {@link EffectSpec} (a level, a context, the caller's numbers); one use living on a body is an
+ * {@link ActiveEffect}. Component-based, as Unreal's is since 5.3 ({@code GameplayEffect.h:40-44}).
  *
  * @param id                the asset's name — the reference that named it
  * @param duration          instant, for a while, or until something removes it
- * @param durationMagnitude how long, when it is {@link EffectDuration#HAS_DURATION}. ⚠️ A magnitude
- *                          rather than a number, so a buff can last longer at a higher level or by
- *                          the caller's say-so
+ * @param durationMagnitude how long, when it is {@link EffectDuration#HAS_DURATION} — a magnitude, so a buff can last
+ *                          longer at a higher level or by the caller's say-so
  * @param maxDurationMagnitude the longest it may last, when it is {@link EffectDuration#HAS_DURATION} — Unreal's
  *                          {@code MaxDurationMagnitude} ({@code GameplayEffect.h:2262-2264}): an application whose duration
  *                          comes out longer, a stack extending it included, lasts this long. Nothing — zero or less —
  *                          for no limit
  * @param period            seconds between executions; {@code 0} for an effect that does not tick
- * @param executeOnApplication ⚠️ whether a periodic effect fires once <b>immediately</b> — and, when a new stack
- *                          starts its period over, once on the next tick. Unreal's
- *                          {@code bExecutePeriodicEffectOnApplication}: a damage-over-time that does
- *                          nothing for its first second feels broken, and one that does feels right
+ * @param executeOnApplication whether a periodic effect fires once immediately — and, when a new stack starts its
+ *                          period over, once on the next tick. Unreal's {@code bExecutePeriodicEffectOnApplication}
  * @param periodInhibitionPolicy what a periodic effect's clock does when it stops being inhibited — Unreal's
  *                          {@code PeriodicInhibitionPolicy}
  * @param modifiers         what it does to attributes
- * @param executions        ⚠️ the calculations it runs <b>after</b> the modifiers — the shape for
- *                          anything that reads several attributes and writes one answer. See
- *                          {@link ExecutionDef}
+ * @param executions        the calculations it runs after the modifiers — see {@link ExecutionDef}
  * @param components        every rule that is not a modifier
  * @param stacking          what a second application does
  * @param stackLimit        how many stacks; {@code 0} for no limit
  * @param stackDuration     what a new stack does to the clock
- * @param stackPeriod       what a new stack does to the tick — ⚠️ reset by default, as Unreal's
+ * @param stackPeriod       what a new stack does to the tick — reset by default, as Unreal's
  *                          {@code StackPeriodResetPolicy} is ({@code GameplayEffect.cpp:193})
  * @param stackExpiration   what happens when the clock runs out
- * @param overflowEffects   ⚠️ applied when an application would take the stack past its limit — the "and the
+ * @param overflowEffects   applied when an application would take the stack past its limit — the "and the
  *                          hit after five stacks detonates" shape — linked to that application
  * @param denyOverflowApplication whether such an application is turned away: at the limit it lands nothing, and
  *                          short of it only the stacks that fit — Unreal 5.8's {@code ApplyRemainingStacksWhenOverflow}
@@ -72,17 +56,15 @@ import java.util.Locale;
  *                          {@code bClearStackOnOverflow}, read only with {@code denyOverflowApplication}
  *                          ({@code GameplayEffect.cpp:3721-3727}): "five stacks and it bursts", the burst being an
  *                          overflow effect
- * @param factorInStackCount ⚠️ whether the stack count scales this effect's modifiers — Unreal's
- *                          {@code bFactorInStackCount}, <b>on by default there and here</b>. Off is
- *                          for an effect whose stacks mean something other than "more of it": five
- *                          stacks of a mark that a finisher consumes is one debuff counted five
- *                          times, not a debuff five times as strong. Executions are unaffected
- *                          either way — a formula that wants the count reads it itself.
+ * @param factorInStackCount whether the stack count scales this effect's modifiers — Unreal's
+ *                          {@code bFactorInStackCount}, on by default there and here. Off for stacks that mean
+ *                          something other than "more of it" (a mark a finisher consumes). Executions are
+ *                          unaffected — a formula that wants the count reads it itself.
  * @param cues              what it looks like — Unreal's {@code GameplayCues}: tags a notify answers, played as it goes
  *                          on, while it is on, each time it executes and as it comes off ({@link GameplayCueEvent})
- * @param requireModifierSuccessToTriggerCues ⚠️ whether an execution plays its cues only when something it does
- *                          landed — Unreal's {@code bRequireModifierSuccessToTriggerCues}, <b>on by default there and
- *                          here</b>: a hit on a body with no health to take plays no blood
+ * @param requireModifierSuccessToTriggerCues whether an execution plays its cues only when something it does
+ *                          landed — Unreal's {@code bRequireModifierSuccessToTriggerCues}, on by default there and
+ *                          here: a hit on a body with no health to take plays no blood
  * @param suppressStackingCues whether a second application onto this one plays its cues again — Unreal's
  *                          {@code bSuppressStackingCues}; off, so a stack lands with a flash
  */
@@ -100,15 +82,10 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
                         boolean requireModifierSuccessToTriggerCues, boolean suppressStackingCues) {
 
     /**
-     * <b>A reference, as an id</b> — case-folded, and the only correct way to compare a reference an
-     * author typed against {@link #id()}.
-     *
-     * <p>⚠️⚠️ The id <i>is</i> the reference that named it, <b>except for case</b>: a library that
-     * treats {@code Poison} and {@code poison} as one file must not hand out two different effects
-     * for them, so the id is folded here. That makes {@code def.id().equals(ref)} a comparison that
-     * is <b>true for a lowercase reference and false for the same reference typed in the editor</b>
-     * — which is a bug that only shows up on an asset somebody named with a capital letter, and it
-     * shipped twice before this method existed. Every comparison goes through here.
+     * A reference, as an id — case-folded, and the only correct way to compare a reference an author typed against
+     * {@link #id()}. ⚠️ The id is the reference that named it except for case (a library that treats {@code Poison}
+     * and {@code poison} as one file must not hand out two effects), so {@code def.id().equals(ref)} is wrong for a
+     * reference with a capital letter. Every comparison goes through here.
      */
     public static String idOf(@Nullable String ref) {
         return ref == null ? "" : ref.toLowerCase(Locale.ROOT);
@@ -129,9 +106,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         stackExpiration = stackExpiration == null
                 ? Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK : stackExpiration;
         stackLimit = Math.max(0, stackLimit);
-        // ⚠️ Empty lines are dropped rather than kept: an editor leaves a blank row behind whenever
-        // an author adds one and changes their mind, and a blank row that survived into the runtime
-        // would be a modifier on the attribute called "".
+        // empty rows are dropped: an editor leaves a blank row behind, which must not become a modifier on the
+        // attribute called ""
         List<EffectModifier> kept = new ArrayList<>();
         if (modifiers != null) {
             for (EffectModifier modifier : modifiers) {
@@ -141,8 +117,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
             }
         }
         modifiers = List.copyOf(kept);
-        // the same rule for execution rows: an author who added one and changed their mind leaves a
-        // row that names no calculation and brings no effects, and that row must not reach the engine
+        // the same for execution rows that name no calculation and bring no effects
         List<ExecutionDef> runs = new ArrayList<>();
         if (executions != null) {
             for (ExecutionDef execution : executions) {
@@ -182,20 +157,14 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         return tags == null ? GameplayTagContainer.EMPTY : tags.tags();
     }
 
-    /**
-     * Whether it ticks while it lasts.
-     *
-     * <p>⚠️ By value — see {@link EffectMagnitude#isNothing()} for what the identity comparison
-     * this used to be cost.
-     */
+    /** Whether it ticks while it lasts — by value, see {@link EffectMagnitude#isNothing()}. */
     public boolean isPeriodic() {
         return duration.lasts() && !period.isNothing();
     }
 
     /**
-     * ⚠️ Whether any part of this effect has to be re-evaluated while it is on a body — a modifier
-     * reading a live (non-snapshotted) attribute. An effect where nothing does is computed once,
-     * which is almost all of them.
+     * Whether any part of this effect has to be re-evaluated while it is on a body — a modifier reading a live
+     * (non-snapshotted) attribute. Otherwise it is computed once.
      */
     public boolean readsLiveAttributes() {
         for (EffectModifier modifier : modifiers) {
@@ -213,7 +182,7 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private EffectMagnitude durationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude maxDurationMagnitude = EffectMagnitude.ZERO;
         private EffectMagnitude period = EffectMagnitude.ZERO;
-        /** ⚠️ True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is ({@code GameplayEffect.cpp:187}). */
+        /** True, as Unreal's {@code bExecutePeriodicEffectOnApplication} is ({@code GameplayEffect.cpp:187}). */
         private boolean executeOnApplication = true;
         private PeriodInhibitionPolicy periodInhibitionPolicy = PeriodInhibitionPolicy.NEVER_RESET;
         private List<EffectModifier> modifiers = new ArrayList<>();
@@ -222,16 +191,16 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         private Stacking.Type stacking = Stacking.Type.NONE;
         private int stackLimit;
         private Stacking.DurationPolicy stackDuration = Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION;
-        /** ⚠️ Reset, as Unreal's is — see the record component. */
+        /** Reset, as Unreal's is — see the record component. */
         private Stacking.PeriodPolicy stackPeriod = Stacking.PeriodPolicy.RESET_ON_SUCCESSFUL_APPLICATION;
         private Stacking.ExpirationPolicy stackExpiration = Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK;
         private final List<String> overflowEffects = new ArrayList<>();
         private boolean denyOverflowApplication;
         private boolean clearStackOnOverflow;
-        /** ⚠️ True, as Unreal's is — see the record component. */
+        /** True, as Unreal's is — see the record component. */
         private boolean factorInStackCount = true;
         private final List<EffectCue> cues = new ArrayList<>();
-        /** ⚠️ True, as Unreal's is ({@code GameplayEffect.cpp:194}). */
+        /** True, as Unreal's is ({@code GameplayEffect.cpp:194}). */
         private boolean requireModifierSuccessToTriggerCues = true;
         private boolean suppressStackingCues;
 
@@ -278,13 +247,8 @@ public record EffectDef(String id, EffectDuration duration, EffectMagnitude dura
         }
 
         /**
-         * The same, for a period the author did not write as a number — one an ability sets under a tag,
-         * or one read off an attribute.
-         *
-         * <p>⚠️ The codec has always round-tripped these; only the builder could not make one, so
-         * nothing in Java could produce the case where the period is known at runtime and comes out
-         * as nothing. That case then behaved as a thousand executions a second — see
-         * {@code ActiveEffects.tick}.
+         * The same, for a period the author did not write as a number — one an ability sets under a tag, or one read
+         * off an attribute. One that comes out as nothing is skipped at runtime — see {@code ActiveEffects.tickPeriod}.
          */
         public Builder every(EffectMagnitude magnitude, boolean now) {
             this.period = magnitude == null ? EffectMagnitude.ZERO : magnitude;

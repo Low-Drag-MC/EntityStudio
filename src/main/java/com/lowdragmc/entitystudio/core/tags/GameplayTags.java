@@ -10,48 +10,26 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.CRC32;
 
 /**
- * <b>The registry of gameplay tags</b> — Unreal's {@code UGameplayTagsManager}, minus the parts
- * that only exist because Unreal loads tags from ini files at editor start.
+ * The registry of gameplay tags — Unreal's {@code UGameplayTagsManager}, minus the ini-loading parts.
  *
- * <h2>Two things live here</h2>
+ * <p>Two things live here: the intern table — every {@link GameplayTag} ever named, registered or not, one object
+ * per name, so tags compare by identity — and the declarations ({@link #define}), with a comment and a source, which
+ * the picker lists and the network table is built from.
  *
- * <ol>
- *   <li><b>The intern table.</b> Every {@link GameplayTag} that was ever named, registered or not,
- *       one object per name. This is what makes tags comparable by identity and containers cheap.</li>
- *   <li><b>The declarations.</b> Which of those names a tag table or a mod declared
- *       ({@link #define}), with a comment and a source. This is what the picker lists, what the
- *       network table is built from, and what "did somebody mean this tag" is answered with.</li>
- * </ol>
+ * <p>Declaring {@code ability.attack.heavy} declares {@code ability.attack} and {@code ability} with it, as Unreal's
+ * {@code AddTagTableRow} walks every segment ({@code GameplayTagsManager.cpp}).
  *
- * <p>Declaring {@code ability.attack.heavy} declares {@code ability.attack} and {@code ability} with
- * it: a parent is a node in the hierarchy whether or not anyone wrote it down, and Unreal's
- * {@code RequestGameplayTag("ability")} likewise succeeds for a parent that only appears as a
- * prefix ({@code GameplayTagsManager.cpp}, {@code AddTagTableRow} walks every segment).
+ * <p>Registration is by name, not order: unlike {@code CollisionChannels} or {@code MoveFlags}, both ends need not
+ * register the same set in the same order. What travels for a tag is decided by {@link #netTable()}.
  *
- * <h2>The shape it copies</h2>
- *
- * <p>{@code NotifyTypes}: a string id, a concurrent map, idempotent registration, a bootstrap on
- * each side. <b>Not</b> {@code CollisionChannels} or {@code MoveFlags}, whose bits are decided by
- * registration order and which therefore require both ends to register the same set in the same
- * order — a rule that holds for four channels and cannot hold for an open, unbounded set of names
- * that resource packs add to. What travels for a tag is decided by {@link #netTable()} instead.
- *
- * <h2>Redirects</h2>
- *
- * <p>{@link #redirect} makes an old name resolve to a new one at {@link GameplayTag#of} time, so an
- * asset written before a rename reads back pointing at the renamed tag — Unreal's
+ * <p>{@link #redirect} makes an old name resolve to a new one at {@link GameplayTag#of} time — Unreal's
  * {@code GameplayTagRedirects}, applied before the node lookup ({@code GameplayTagsManager.cpp:2372-2427}
  * "Redirects take priority, even if the tag itself may exist").
  *
- * <h2>The network table</h2>
- *
- * <p>Tags cross the wire as an index into a table both ends hold, the way Unreal's
- * {@code FGameplayTagNetIndex} does, because a tag count container on every replicated entity
- * would otherwise spell {@code state.stunned} out in full every time it changed. The table is the
- * sorted list of registered names, built by the server ({@link #buildNetTable}) and sent to a client
- * when it joins ({@link #applyNetTable}), so the two ends agree by construction rather than by
- * having loaded the same mods in the same order. A tag not in the table travels by name
- * ({@link TagWire}); that is the client-only case, and it is rare by design.
+ * <p>Tags cross the wire as an index into a table both ends hold, as Unreal's {@code FGameplayTagNetIndex} does: the
+ * sorted registered names, built by the server ({@link #buildNetTable}) and sent to a client when it joins
+ * ({@link #applyNetTable}), so the two ends agree by construction. A tag not in the table travels by name
+ * ({@link TagWire}) — the rare client-only case.
  */
 public final class GameplayTags {
 
@@ -159,9 +137,8 @@ public final class GameplayTags {
     /**
      * Makes {@code oldName} resolve to {@code newName} from now on.
      *
-     * <p>Applies at {@link GameplayTag#of}, so it covers assets read after this call. A tag object
-     * already handed out under the old name is left as it is — the caller of a redirect is a
-     * bootstrap, which runs before any asset is read.
+     * <p>Applies at {@link GameplayTag#of}, so only to assets read after this call — call it from a bootstrap. A tag
+     * object already handed out under the old name is left as it is.
      */
     public static synchronized void redirect(String oldName, String newName) {
         String from = GameplayTag.canonical(oldName);
@@ -286,8 +263,8 @@ public final class GameplayTags {
     // ---- lifecycle ----
 
     /**
-     * Forgets every declaration, redirect and network index — <b>tests only</b>. The intern table
-     * is kept: identity has to survive, since a test that made a tag still holds it.
+     * Forgets every declaration, redirect and network index — tests only. The intern table is kept: a test that made
+     * a tag still holds it.
      */
     public static synchronized void resetForTests() {
         for (GameplayTag tag : INTERNED.values()) {

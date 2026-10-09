@@ -3,21 +3,13 @@ package com.lowdragmc.entitystudio.core.effects;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 
 /**
- * <b>Which body's attribute, read which way, and when</b> — Unreal's
- * {@code FGameplayEffectAttributeCaptureDefinition}.
- *
- * <p>Three questions, and each of them is a real design decision rather than a detail:
+ * Which body's attribute, read which way, and when — Unreal's {@code FGameplayEffectAttributeCaptureDefinition}.
  *
  * <ul>
- *   <li><b>Whose</b> — {@link Side#SOURCE} is whoever applied the effect, {@link Side#TARGET} is
- *       whoever has it. "Damage scales with the attacker's attack power" and "…is reduced by the
- *       victim's armour" are the same mechanism pointed two ways.</li>
- *   <li><b>Which value</b> — see {@link Calculation}.</li>
- *   <li><b>⚠️⚠️ When</b> — {@link #snapshot}. Snapshotted means the number is read once, when the
- *       spec is <b>created</b>, and never again; not snapshotted means it is read every time the
- *       effect is evaluated. An arrow's damage is snapshotted at the bow (buffing the archer after
- *       it has left changes nothing); a poison's damage is not (curing the poisoner's rage should
- *       weaken the poison). Getting this backwards is a bug nobody sees until a buff expires.</li>
+ *   <li>Whose — {@link Side#SOURCE} is whoever applied the effect, {@link Side#TARGET} is whoever has it.</li>
+ *   <li>Which value — see {@link Calculation}.</li>
+ *   <li>When — {@link #snapshot}: read once, when the spec is created, or every time the effect is evaluated. An
+ *       arrow's damage is snapshotted at the bow; a poison's need not be.</li>
  * </ul>
  *
  * @param attribute  which attribute
@@ -43,16 +35,15 @@ public record AttributeCapture(AttributeRef attribute, Side side, Calculation ca
      * Which of an attribute's numbers — Unreal's {@code EAttributeBasedFloatCalculationType}
      * ({@code GameplayEffect.h:81}).
      *
-     * <p>⚠️ Unreal's fourth value, {@code AttributeMagnitudeEvaluatedUpToChannel}, is not here:
-     * evaluation channels ship switched off and doc 33 §4.2 keeps them out. Three is the whole set
-     * that means anything without them.
+     * <p>Unreal's fourth value, {@code AttributeMagnitudeEvaluatedUpToChannel}, is not here: evaluation channels ship
+     * switched off and doc 33 §4.2 keeps them out.
      */
     public enum Calculation {
         /** The current value — base seen through every modifier. The ordinary one. */
         MAGNITUDE,
         /** The base alone, ignoring every buff. */
         BASE_VALUE,
-        /** ⚠️ {@code current − base}: the buffs and nothing else. "Scales with how buffed you are". */
+        /** {@code current − base}: the buffs and nothing else. */
         BONUS_MAGNITUDE;
 
         public static Calculation byName(String name) {

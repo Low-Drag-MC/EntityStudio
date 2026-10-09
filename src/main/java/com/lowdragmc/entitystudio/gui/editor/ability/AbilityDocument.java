@@ -33,38 +33,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>An {@code es_ability}'s class defaults, while an author is editing them</b> — Unreal's Details
- * panel on a Gameplay Ability Blueprint.
+ * An {@code es_ability} while an author is editing it — the graph plus its class defaults, which
+ * belong to the asset, not to a node, as Unreal's Details panel on a Gameplay Ability Blueprint.
  *
- * <p>⚠️⚠️ <b>These belong to the asset, not to a node.</b> They lived on the {@code Activate
- * Ability} node's options for one commit, which was the cheap way and the wrong shape twice over:
- * Unreal's are class defaults on the ability, and an author who deleted the entry node lost the only
- * place they could be edited. An ability is a <b>document</b> — a graph <i>and</i> the rules around
- * it — exactly as an Animation Blueprint is, and it gets the same editor: the graph on the left, a
- * Details pane on the right.
- *
- * <p>The mutable twin of {@link AbilitySettings}, the way {@code EffectDocument} is the mutable twin
- * of an effect: the tag rows edit its containers in place, and {@link #toSettings()} is what the
- * runtime gets.
+ * <p>The mutable twin of {@link AbilitySettings}: the tag rows edit its containers in place, and
+ * {@link #toSettings()} is what the runtime gets.
  */
 public class AbilityDocument implements IConfigurable {
 
     /**
-     * The graph half of the document — the <b>live</b> graph the editor is editing, not a tag.
-     *
-     * <p>⚠️ Live, because the save button has to be able to serialise whatever the canvas looks like
-     * right now. {@code GraphEditorView} keeps its {@code Graph} private, so the document is where
-     * both halves of an ability can be reached from at once — the same arrangement the Animation
-     * Blueprint's document has, for the same reason.
+     * The live graph the editor is editing, not a tag, so Save can serialise whatever the canvas
+     * shows; {@code GraphEditorView} keeps its {@code Graph} private, so the document holds both halves.
      */
     private EsAbilityGraph graph = freshGraph();
 
-    /**
-     * ⚠️ <b>Containers, not packed text.</b> They were text for one commit, because the row that
-     * edits them only spoke text — so an editor document held a domain object as a string and
-     * re-parsed it on every keystroke. The row takes containers now; the text form is a wire format
-     * and belongs to the things that genuinely store text (a graph pin, a node option).
-     */
     private final GameplayTagContainer assetTags = new GameplayTagContainer();
     private final GameplayTagContainer requireTags = new GameplayTagContainer();
     private final GameplayTagContainer ignoreTags = new GameplayTagContainer();
@@ -89,11 +71,6 @@ public class AbilityDocument implements IConfigurable {
     /**
      * What starts this ability without being asked — Unreal's {@code AbilityTriggers}, its own category in
      * the Details pane ({@code GameplayAbility.h:725-727}). See {@link AbilityTrigger}.
-     *
-     * <p>⚠️ It was carried through the document for a while with no row to show it, so that triggers written
-     * in Java survived an open and a save — and the one link that says which event starts which ability was
-     * invisible in the editor: an author reading the guard's {@code Send Gameplay Event(event.ares.blocked)}
-     * could not find what answered it.
      */
     private final List<AbilityTrigger> triggers = new ArrayList<>();
     /** Where it runs and what a client may ask of it — {@code AbilityNetSettings}, Unreal's Advanced category. */
@@ -107,10 +84,8 @@ public class AbilityDocument implements IConfigurable {
     /**
      * Told whenever a Details row is edited, so the document's one Save button lights up.
      *
-     * <p>⚠️ Per setter rather than one event on the pane: LDLib2 has no "something in this inspector
-     * changed" event, and {@code BlendSpaceEditorView} already wraps its setters this way. A row
-     * added later that forgets to call it is a row whose edit is silently lost on close, which is
-     * why every one of them goes through {@link #changed}.
+     * <p>⚠️ Per setter, since LDLib2 has no "something in this inspector changed" event: every row
+     * must go through {@link #changed}, or its edit is silently lost on close.
      */
     private Runnable onChanged = () -> { };
 
@@ -123,18 +98,11 @@ public class AbilityDocument implements IConfigurable {
     }
 
     /**
-     * One tag list in the Details pane.
+     * One tag list in the Details pane. The container is edited in place, so the setter only has to
+     * say "something moved".
      *
-     * <p>⚠️ The container is edited <b>in place</b>, so the setter only has to say "something moved"
-     * — which is what lights the document's Save.
-     *
-     * <p>⚠️ Every row carries its own tip. Six tag containers whose names are "asset", "owned",
-     * "require", "ignore", "cancel" and "block" are six things an author cannot tell apart from the
-     * label — and this whole editor surface had no tips at all until it was asked about.
-     *
-     * <p>⚠️⚠️ The tip key is spelled out by the caller rather than composed from {@code name}:
-     * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist
-     * and a deleted translation would show the raw key with nothing failing.
+     * <p>⚠️ The tip key is spelled out by the caller rather than composed from {@code name}:
+     * {@code LangCoverageTest} scans string literals, so a composed key cannot be checked to exist.
      */
     private com.lowdragmc.lowdraglib2.configurator.ui.Configurator tagRow(String name, String tipKey,
                                                                           GameplayTagContainer container) {
@@ -183,13 +151,11 @@ public class AbilityDocument implements IConfigurable {
     }
 
     /**
-     * A graph with its {@code Activate Ability} entry already in it — Unreal's new ability Blueprint
-     * comes with {@code Event ActivateAbility} for the same reason: an ability with no entry is not
-     * a blank slate, it is an ability that can never run.
+     * A graph with its {@code Activate Ability} entry already in it, as Unreal's new ability Blueprint
+     * comes with {@code Event ActivateAbility}.
      *
-     * <p>⚠️ Here and not in {@code EsAbilityGraph}'s constructor, which is also what LDLib2 reaches
-     * for when it builds a <b>local subgraph</b> — injecting there is how {@code EsEventGraph} ended
-     * up with a stray undeletable Entry node inside every function an author wrote.
+     * <p>⚠️ Here and not in {@code EsAbilityGraph}'s constructor, which LDLib2 also calls to build a
+     * local subgraph — an entry injected there would land inside every function an author writes.
      */
     private static EsAbilityGraph freshGraph() {
         EsAbilityGraph graph = new EsAbilityGraph();
@@ -198,8 +164,7 @@ public class AbilityDocument implements IConfigurable {
     }
 
     public void setSettings(AbilitySettings settings) {
-        // ⚠️ set(), not assignment: the containers are final and the rows hand out references to
-        // them, so replacing the objects would leave every open row editing a container nobody reads
+        // set(), not assignment: open rows hold references to these containers
         assetTags.set(settings.assetTags());
         requireTags.set(settings.activationRequirements().require());
         ignoreTags.set(settings.activationRequirements().ignore());
@@ -228,8 +193,7 @@ public class AbilityDocument implements IConfigurable {
     }
 
     public AbilitySettings toSettings() {
-        // ⚠️ Copies on the way out: the settings record is shared with the runtime, and handing it
-        // the containers this document goes on editing would let a saved ability change under it.
+        // copies: the record is shared with the runtime, and this document goes on editing its containers
         return new AbilitySettings(
                 GameplayTagContainer.of(assetTags.explicit()),
                 new GameplayTagRequirements(GameplayTagContainer.of(requireTags.explicit()),
@@ -262,11 +226,7 @@ public class AbilityDocument implements IConfigurable {
         return of(AbilityCodec.read("", payload));
     }
 
-    /**
-     * The Details pane, grouped the way Unreal groups them — because the grouping <i>is</i> the
-     * explanation: what this ability is, what it needs, what it holds, what it does to others, and
-     * what it costs.
-     */
+    /** The Details pane, grouped the way Unreal groups them. */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup tags = new ConfiguratorGroup("es.ability.group.tags", false);
@@ -322,9 +282,7 @@ public class AbilityDocument implements IConfigurable {
                 AssetPickers.row("es.ability.cooldown", ESAssetKinds.EFFECT,
                         () -> cooldownEffect, changed(value -> cooldownEffect = value))
                         .setTips("es.ability.cooldown.tips"));
-        // ⚠️ A list, because Unreal's ability has exactly one cost effect and every project that
-        // ships one grows a second kind of cost (an item, a charge, a durability). Each is an
-        // effect, so each is checked and spent by the same two loops.
+        // beyond Unreal's single cost effect: each extra cost is an effect, checked and spent by the same loops
         ArrayConfiguratorGroup<String> extra = new ArrayConfiguratorGroup<>(
                 "es.ability.additional_costs", false, () -> additionalCosts,
                 (getter, setter) -> AssetPickers.row("", ESAssetKinds.EFFECT, getter, setter),
@@ -333,8 +291,7 @@ public class AbilityDocument implements IConfigurable {
         extra.setAddDefault(() -> "");
         extra.setCanAdd(true);
         extra.setCanRemove(true);
-        // ⚠️ Written back: the list re-reads its source every frame, so a row it added, or a pick in one, that never
-        // reached this list was taken off again the frame after — Add did nothing
+        // ⚠️ written back: the list re-reads its source every frame, so an add or pick not written here is undone
         extra.setOnUpdate(changed(list -> {
             additionalCosts.clear();
             additionalCosts.addAll(list);

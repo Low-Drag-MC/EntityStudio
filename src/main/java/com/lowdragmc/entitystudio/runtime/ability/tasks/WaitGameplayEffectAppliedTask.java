@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * <b>Waits until an effect is applied</b> — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied}
+ * Waits until an effect is applied — Unreal's {@code UAbilityTask_WaitGameplayEffectApplied}
  * ({@code AbilityTask_WaitGameplayEffectApplied.cpp}), the half its {@code _Self} and {@code _Target} share: who
  * listens, and the filters every application has to pass before the task says anything.
  *

@@ -3,22 +3,13 @@ package com.lowdragmc.entitystudio.core.effects;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 
 /**
- * <b>The hit is worth what Minecraft said it was worth</b> — the identity, and the default an
- * incoming hit runs through once {@code INCOMING_DAMAGE} is taken over.
+ * The hit is worth what Minecraft said it was worth — the identity, and the default an incoming hit runs through once
+ * {@code INCOMING_DAMAGE} is taken over. What it changes is which system the hit belongs to: a zombie's punch becomes a
+ * gameplay effect like any other, with its tags, conditional effects and cues.
  *
- * <p>It looks like it does nothing, and the number it produces is indeed the number it was given.
- * What it changes is <b>which system the hit belongs to</b>: from here on a zombie's punch is a
- * gameplay effect like any other, so the effect's tags are granted, its conditional effects fire,
- * its cues play, and an author who wants to change the arithmetic has one row to edit instead of a
- * mixin to write.
- *
- * <p>⚠️ Deliberately <b>not</b> armour-aware. Taking the number over and taking armour over are two
- * switches, and the common case of ticking only the first is "route my hits through the effect
- * system, leave the balance alone". An identity that quietly subtracted {@code es:armor} would
- * reduce twice for everyone who left Minecraft's armour on.
- *
- * <p>⇒ If you turn {@code ARMOR} on as well, put something in its place: {@link VanillaArmorExecution}
- * is Minecraft's own curve driven by our numbers, and {@link DamageExecution} is the flat one.
+ * <p>⚠️ Deliberately not armour-aware: taking the number over and taking armour over are two switches, and an identity
+ * that subtracted {@code es:armor} would reduce twice for everyone who left Minecraft's armour on. With {@code ARMOR}
+ * taken over too, use {@link VanillaArmorExecution} (Minecraft's curve) or {@link DamageExecution} (the flat one).
  */
 public final class IncomingDamageExecution implements Executions.Execution {
 

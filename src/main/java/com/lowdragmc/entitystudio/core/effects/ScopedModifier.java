@@ -3,28 +3,20 @@ package com.lowdragmc.entitystudio.core.effects;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 
 /**
- * <b>A number folded in for the length of one calculation and then thrown away</b> — Unreal's
- * {@code FGameplayEffectExecutionScopedModifierInfo} ({@code GameplayEffect.h:420}), whose own
- * comment is the definition: modifiers "folded into a calculation only for the extent of the
- * calculation and <b>never permanently added to an aggregator</b>" ({@code :416-417}).
- *
- * <p>Two shapes, as in Unreal:
+ * A number folded in for the length of one calculation and then thrown away — Unreal's
+ * {@code FGameplayEffectExecutionScopedModifierInfo} ({@code GameplayEffect.h:420}): "folded into a calculation only
+ * for the extent of the calculation and never permanently added to an aggregator" ({@code :416-417}).
  *
  * <ul>
- *   <li><b>Over a capture</b> — "for this execution, treat the target's armour as 5 lower". The
- *       execution reads the captured attribute and gets the adjusted number; the target's actual
- *       armour is not touched, before, during or after.</li>
- *   <li><b>A transient</b> — a temporary variable the effect names and the execution reads back by
- *       that name ({@code AttemptCalculateTransientAggregatorMagnitude}). This is how one shared
- *       execution takes per-effect parameters without every parameter having to be an attribute
- *       somebody has.</li>
+ *   <li>Over a capture — "for this execution, treat the target's armour as 5 lower"; the target's actual armour is
+ *       never touched.</li>
+ *   <li>A transient — a temporary variable the effect names and the execution reads back by that name
+ *       ({@code AttemptCalculateTransientAggregatorMagnitude}), so one shared execution takes per-effect
+ *       parameters.</li>
  * </ul>
  *
- * <p>⚠️⚠️ <b>The "never reaches the aggregator" half is the whole point and the easy half to get
- * wrong</b>, because an implementation that just applied the modifier and undid it afterwards
- * <i>looks</i> identical in every test that reads the attribute before and after. What separates
- * them is a listener, a clamp, or a second effect reading the attribute mid-execution. The test for
- * this asserts that nothing on the target ever saw the adjusted value.
+ * <p>⚠️ Never reaching the aggregator is the point: applying and then undoing it would be seen by a listener, a clamp,
+ * or a second effect reading the attribute mid-execution.
  *
  * @param capture       which attribute it adjusts, for the capture-backed shape
  * @param transientName the temporary variable's name, for the transient shape; empty otherwise

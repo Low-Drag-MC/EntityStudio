@@ -8,7 +8,7 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Finds the ability system component a thing belongs to</b> — Unreal's
+ * Finds the ability system component a thing belongs to — Unreal's
  * {@code UAbilitySystemGlobals::GetAbilitySystemComponentFromActor}, which is the one door every
  * caller goes through rather than asking the actor directly ({@code AbilitySystemInterface.h:19-32}).
  *

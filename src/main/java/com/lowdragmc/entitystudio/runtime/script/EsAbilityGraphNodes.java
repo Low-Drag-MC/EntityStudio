@@ -20,13 +20,9 @@ import org.jetbrains.annotations.Nullable;
  * does to the activation itself — commit, end, apply an effect to its targets — is {@link AbilityActivation}'s script
  * functions, Unreal's {@code UGameplayAbility} Blueprint functions (doc 47).
  *
- * <p>Every one of them is declared against {@link EsAbilityGraph} rather than {@link EsScriptGraph},
- * which is the whole reason that type exists: an ability's entry in a character's script has no activation to be run
- * by, and a node that compiles, runs and does nothing is the failure this layer is least able to afford.
- *
- * <p>⚠️ Everything <i>else</i> an ability graph can do — apply an effect, read an attribute, ask about a tag, play a
- * montage, branch, do arithmetic — is the script library, which {@link EsAbilityGraph#getSupportNodes()} includes
- * whole. An ability is not a different language.
+ * <p>Every one is declared against {@link EsAbilityGraph} rather than {@link EsScriptGraph}: in a character's script
+ * there is no activation to run it. Everything else an ability graph can do is the script library, which
+ * {@link EsAbilityGraph#getSupportNodes()} includes whole.
  */
 public final class EsAbilityGraphNodes {
 
@@ -43,10 +39,8 @@ public final class EsAbilityGraphNodes {
      * The activation this run belongs to, or null when the graph is being run by something else —
      * the editor drawing a pin, a test driving the graph directly.
      *
-     * <p>⚠️ Read off the run's <b>latent host</b> rather than its {@code extra}. The extra is taken:
-     * it carries the resume marker for a waiting node and the arguments for a custom event, so an
-     * ability's nodes would stop finding their activation the moment the run came back from a wait
-     * — which is precisely the run in which they most need it.
+     * <p>⚠️ Read off the run's latent host, not its {@code extra}: the extra carries a waiting node's
+     * resume marker and a custom event's arguments, so it no longer holds the activation after a wait.
      */
     @Nullable
     static AbilityActivation activationOf(ExecContext ctx) {
@@ -75,13 +69,9 @@ public final class EsAbilityGraphNodes {
         public int level;
 
         /**
-         * ⚠️ <b>No options.</b> The ability's class defaults — its tags, its cost, its cooldown —
-         * are the <b>asset's</b>, and they live on {@code AbilityDocument} and are edited in the
-         * ability editor's Details pane, exactly as Unreal's are.
-         *
-         * <p>They were options on this node for one commit, which was wrong twice over: an asset's
-         * properties hung off a node an author is free to delete, and nothing about a graph node
-         * says "these apply before the graph runs at all" — which is the one thing a gate is.
+         * No options: the ability's class defaults (tags, cost, cooldown) are the asset's, on
+         * {@code AbilityDocument}, edited in the ability editor's Details pane as Unreal's are — they
+         * apply before the graph runs, so they do not hang off a node an author may delete.
          */
         @Override
         public void execute(ExecContext ctx) {
@@ -211,8 +201,8 @@ public final class EsAbilityGraphNodes {
 
         @Override
         public void execute(ExecContext ctx) {
-            // ⚠️ Read off the run's extra rather than a pin, because an end has no caller inside
-            // the graph: the activation sets it before entering here.
+            // read off the activation rather than a pin: an end has no caller inside the graph, and
+            // the activation sets it before entering here
             AbilityActivation activation = activationOf(ctx);
             ctx.setOutput("wasCancelled", activation != null && activation.wasCancelled());
             ctx.flow("next");

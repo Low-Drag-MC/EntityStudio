@@ -4,13 +4,9 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 /**
- * <b>The effects a project gets without authoring one</b> — the defaults the vanilla takeover uses
- * when the author has not named an asset.
- *
- * <p>⚠️ Real {@link EffectDef}s rather than a special case in the bridge, so that "what happens to
- * an incoming hit" has exactly one shape whether it came from here or from a file. The built-in one
- * shows up in the debugger, carries tags, can bring conditional effects along — everything an
- * authored one can do, because it <i>is</i> one.
+ * The effects a project gets without authoring one — the defaults the vanilla takeover uses when the author has not
+ * named an asset. Real {@link EffectDef}s rather than a special case in the bridge, so an incoming hit has one shape
+ * whether it came from here or from a file.
  */
 public final class BuiltInEffects {
 
@@ -19,7 +15,7 @@ public final class BuiltInEffects {
     public static final String INCOMING_HEALING = "es:incoming_healing";
 
     /**
-     * What the two <b>are</b>, as asset tags: every one of Minecraft's own hits and heals on a body with an ability
+     * What the two are, as asset tags: every one of Minecraft's own hits and heals on a body with an ability
      * system is one of these applied, and everything that hears effects applied hears them — a Wait Gameplay Effect
      * Applied with no filter finishes on a regeneration tick. These are what it filters them out by.
      */
@@ -49,13 +45,9 @@ public final class BuiltInEffects {
     }
 
     /**
-     * Whether {@code def} can write {@code meta} at all — an execution might, and a modifier on it
-     * certainly does.
-     *
-     * <p>⚠️ Deliberately a question about the <b>asset</b> and not about the result of running it.
-     * A hit that computes to zero because the armour stopped it is a correct answer; an effect that
-     * could never have produced a number is a mistake, and the two must not be confused — which
-     * they would be by anything that only watched the output.
+     * Whether {@code def} can write {@code meta} at all — an execution might, and a modifier on it certainly does. A
+     * question about the asset, not the result: a hit the armour stopped computes to zero correctly, while an effect
+     * that could never produce a number is a mistake.
      */
     public static boolean produces(EffectDef def, String meta) {
         if (def == null) {

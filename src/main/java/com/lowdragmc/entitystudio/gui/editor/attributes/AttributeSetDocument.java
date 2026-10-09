@@ -21,20 +21,15 @@ import java.util.function.Supplier;
  * <b>An {@code es_attribute_set} while an author is editing it</b> — a group of numbers a body can
  * be given.
  *
- * <p>⚠️⚠️ <b>Unbounded is written as a blank, not as an infinity.</b> An author who wants "no
- * ceiling" leaves the box empty; the row turns that into {@link Float#POSITIVE_INFINITY} on the way
- * out. Typing an infinity is not a thing a person can do in a number box, and a very large number
- * is not the same thing — a max of 1e9 makes an override to "infinite health" clamp.
+ * <p>⚠️ Unbounded is written as a blank, which the row turns into an infinity on the way out — a
+ * very large number is not the same thing (an override to "infinite health" would clamp).
  */
 public class AttributeSetDocument implements IConfigurable {
 
     /** One editable attribute. Mutable: a configurator row edits the object it was handed. */
     public static class Row {
         public String id = "";
-        /**
-         * What it starts at, and by level — a number and its level curve, Unreal's scalable float, drawn as every one in
-         * the effect editor is ({@link MagnitudeRow}).
-         */
+        /** What it starts at, and by level — Unreal's scalable float, drawn as a {@link MagnitudeRow}. */
         public MagnitudeRow base = MagnitudeRow.of(EffectMagnitude.scalable(0f, null));
         /** Blank means no floor. */
         public String min = "";

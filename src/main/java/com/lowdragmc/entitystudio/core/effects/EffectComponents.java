@@ -12,14 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The rules an effect can be given</b> — Unreal's eleven shipped
- * {@code UGameplayEffectComponent}s, plus the one Minecraft needs.
- *
- * <p>Each is small on purpose. The value is not in any one of them; it is that "what else does this
- * effect do" is a <b>list</b> rather than a growing pile of fields, so a game can add a rule the
- * framework never thought of and every effect asset keeps the same shape.
- *
- * <p>⚠️⚠️ None of them holds runtime state — see {@link EffectComponent}.
+ * The rules an effect can be given — Unreal's eleven shipped {@code UGameplayEffectComponent}s, plus the one
+ * Minecraft needs. None of them holds runtime state — see {@link EffectComponent}.
  */
 public final class EffectComponents {
 
@@ -27,10 +21,8 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Tags this effect has</b> — Unreal's {@code UAssetTagsGameplayEffectComponent}.
-     *
-     * <p>Not granted to anybody: they describe the <i>effect</i>, and are what a query like "remove
-     * every poison" or "am I immune to fire effects" matches against.
+     * Tags this effect has — Unreal's {@code UAssetTagsGameplayEffectComponent}. Not granted to anybody: they describe
+     * the effect, for a query like "remove every poison" to match.
      */
     public record AssetTags(GameplayTagContainer tags) implements EffectComponent {
         public static final String KIND = "asset_tags";
@@ -46,15 +38,11 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Tags held on the target while this is on them</b> — Unreal's
-     * {@code UTargetTagsGameplayEffectComponent}.
+     * Tags held on the target while this is on them — Unreal's {@code UTargetTagsGameplayEffectComponent}: a stun
+     * grants {@code state.stunned}, and every ability blocked by that tag is blocked without knowing the stun exists.
      *
-     * <p>The commonest component there is, and the join between the effect layer and everything that
-     * gates on tags: a stun effect grants {@code state.stunned}, and every ability blocked by that
-     * tag is blocked without knowing the stun exists.
-     *
-     * <p>⚠️ Held while the effect is <b>awake</b> — put on when it is (which is what arriving awake is told as), taken
-     * off when it goes to sleep or comes off: a dormant stun must not keep stunning.
+     * <p>⚠️ Held while the effect is awake — taken off when it goes to sleep or comes off: a dormant stun must not keep
+     * stunning.
      */
     public record GrantTagsToTarget(GameplayTagContainer tags) implements EffectComponent {
         public static final String KIND = "grant_tags";
@@ -88,19 +76,15 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>What the target must and must not have</b> — Unreal's
-     * {@code UTargetTagRequirementsGameplayEffectComponent}, which is <b>three</b> requirements and
-     * the difference between them is the whole design:
+     * What the target must and must not have — Unreal's {@code UTargetTagRequirementsGameplayEffectComponent}, three
+     * requirements:
      *
      * <ul>
-     *   <li><b>application</b> — checked once. Failing means the effect never applies.</li>
-     *   <li><b>ongoing</b> — checked continuously. Failing means the effect is <b>inhibited</b>, not
-     *       removed: it waits, dormant, and comes back when the requirement is met again.</li>
-     *   <li><b>removal</b> — checked continuously. Meeting it <b>removes</b> the effect for good.</li>
+     *   <li>application — checked once. Failing means the effect never applies.</li>
+     *   <li>ongoing — checked continuously. Failing means the effect is inhibited, not removed: it waits, dormant,
+     *       and comes back when the requirement is met again ("suspended while stunned").</li>
+     *   <li>removal — checked continuously. Meeting it removes the effect for good ("cured by a potion").</li>
      * </ul>
-     *
-     * <p>⚠️ "Suspended while stunned" and "cured by a potion" are the middle and the last, and
-     * getting them the wrong way round is a buff that either never comes back or never goes away.
      */
     public record TargetTagRequirements(GameplayTagRequirements application,
                                         GameplayTagRequirements ongoing,
@@ -134,7 +118,7 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Abilities this effect stops from starting</b> — Unreal's
+     * Abilities this effect stops from starting — Unreal's
      * {@code UBlockAbilityTagsGameplayEffectComponent}: while the effect is awake, an ability whose asset tags match
      * one of these is refused, as by another ability's Block Abilities With Tag — the same count, the same gate
      * ({@code BlockAbilitiesWithTags} on wake, {@code GameplayEffect.cpp:4683}; {@code UnBlock…} on sleep or removal,
@@ -169,11 +153,8 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Abilities this effect cancels when it lands</b> — Unreal's {@code cancel} half.
-     *
-     * <p>⚠️ Once, on application — not continuously. "Being stunned stops you casting" is
-     * {@link BlockAbilityTags}; "being stunned interrupts what you are casting" is this, and a game
-     * usually wants both.
+     * Abilities this effect cancels when it lands — Unreal's {@code cancel} half. Once, on application: "being stunned
+     * stops you casting" is {@link BlockAbilityTags}; "being stunned interrupts what you are casting" is this.
      */
     public record CancelAbilityTags(GameplayTagContainer tags) implements EffectComponent {
         public static final String KIND = "cancel_abilities";
@@ -198,12 +179,8 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Effects this one refuses to let land</b> — Unreal's
-     * {@code UImmunityGameplayEffectComponent}.
-     *
-     * <p>⚠️ It guards <i>other</i> applications, not itself: an effect carrying this component sits
-     * on a body and turns away anything whose asset tags match the query. "Immune to poison for ten
-     * seconds" is a ten-second effect with this on it.
+     * Effects this one refuses to let land — Unreal's {@code UImmunityGameplayEffectComponent}. It guards other
+     * applications, not itself: "immune to poison for ten seconds" is a ten-second effect with this on it.
      */
     public record Immunity(List<EffectQuery> queries) implements EffectComponent {
         public static final String KIND = "immunity";
@@ -240,7 +217,7 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Effects this one takes off when it lands</b> — Unreal's
+     * Effects this one takes off when it lands — Unreal's
      * {@code URemoveOtherGameplayEffectComponent}. A cure, a dispel, a stance that replaces another.
      */
     public record RemoveOtherEffects(List<EffectQuery> queries) implements EffectComponent {
@@ -284,10 +261,9 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>A chance of not applying at all</b> — Unreal's
-     * {@code UChanceToApplyGameplayEffectComponent}.
+     * A chance of not applying at all — Unreal's {@code UChanceToApplyGameplayEffectComponent}.
      *
-     * <p>⚠️ Rolled wherever {@code canApply} runs: on the authority, and on a client predicting the
+     * <p>Rolled wherever {@code canApply} runs: on the authority, and on a client predicting the
      * application — which rolls its own, as Unreal's does ({@code ChanceToApplyGameplayEffectComponent.cpp:23-35}),
      * and whose prediction the server's answer replaces either way.
      *
@@ -321,12 +297,10 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>More effects, applied with this one and as it comes off</b> — Unreal 5.8's
-     * {@code UAdditionalEffectsGameplayEffectComponent} ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}).
-     *
-     * <p>How a one-line asset becomes a combo: a fire attack that also applies a burn, and a burn
-     * that is its own asset with its own duration and stacking; and the "when the freeze wears off, they are slowed for a
-     * second, but a freeze broken early shatters" shape, which has no other home.
+     * More effects, applied with this one and as it comes off — Unreal 5.8's
+     * {@code UAdditionalEffectsGameplayEffectComponent} ({@code AdditionalEffectsGameplayEffectComponent.h:47-64}): a
+     * fire attack that also applies a burn; "when the freeze wears off they are slowed, but a freeze broken early
+     * shatters".
      *
      * @param onApplicationCopyDataFromOriginalSpec whether what it applies on landing is made from this application —
      *                                              its level, context, Set By Caller numbers and the rest, Unreal's
@@ -379,7 +353,7 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>Abilities granted while this is on and awake</b> — Unreal's {@code UAbilitiesGameplayEffectComponent}
+     * Abilities granted while this is on and awake — Unreal's {@code UAbilitiesGameplayEffectComponent}
      * ({@code AbilitiesGameplayEffectComponent.cpp}): a weapon buff that lets you do something new, taken away with the
      * buff as each grant's {@link AbilityGrant#removalPolicy} says.
      *
@@ -515,20 +489,15 @@ public final class EffectComponents {
     }
 
     /**
-     * <b>⭐ Ours, which Unreal has no need of: a vanilla potion effect alongside</b>.
-     *
-     * <p>A skin-mode zombie is a real {@code LivingEntity}, and half of what makes Minecraft's world
-     * react to it — the particles, the milk bucket, other mods' checks — goes through vanilla's own
-     * {@code MobEffectInstance}. An effect that slows somebody should be able to say "and to vanilla
-     * this is Slowness", so that the rest of the game agrees.
+     * Ours, which Unreal has no need of: a vanilla potion effect alongside, so that what goes through vanilla's own
+     * {@code MobEffectInstance} — particles, the milk bucket, other mods' checks — agrees with the effect.
      *
      * <p>Held for as long as the effect is on and awake, on the authority — vanilla's own effects reach the client
      * their own way: given when it wakes, lasting as long as the effect has left (or for good, for one that never runs
      * out) and given again when its clock moves, and taken back when it sleeps or comes off. Several effects holding
      * one vanilla effect share it: vanilla holds the strongest level any of them gives, until the last lets go — see
      * the body's {@code VanillaMobEffectHolds}, which also takes one off an entity that loads back with nothing holding
-     * it. On a body with an ability system and on a plain vanilla mob alike. An instant effect gives an instantaneous
-     * one (Instant Health) once, and a lasting one nothing: there is no life to hold it for.
+     * it. An instant effect gives an instantaneous one (Instant Health) once, and a lasting one nothing.
      *
      * @param effectId vanilla's registry id, {@code minecraft:slowness}
      * @param amplifier vanilla's level, 0-based as vanilla counts them
