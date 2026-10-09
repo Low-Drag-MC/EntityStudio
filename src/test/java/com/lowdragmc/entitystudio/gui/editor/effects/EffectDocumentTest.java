@@ -545,4 +545,19 @@ class EffectDocumentTest {
                                 GameplayTagContainer.parse("state.enraged")))))
                 .build();
     }
+
+    /**
+     * An effect the editor made is the same definition as its file read back — not just the same bytes: a second
+     * application stacks only onto the same definition, so one applied from the editor's copy and one from the file
+     * were two effects where a stack limit of one said one.
+     */
+    @Test
+    void anEffectFromTheEditorIsTheSameDefinitionAsItsFile() {
+        EffectDocument document = new EffectDocument();
+        document.setDuration(com.lowdragmc.entitystudio.core.effects.EffectDuration.HAS_DURATION);
+        document.setDurationSeconds(30f);
+        document.setStacking(Stacking.Type.AGGREGATE_BY_TARGET, 1);
+        EffectDef made = document.toDef("estest:trail");
+        assertEquals(made, EffectCodec.read("estest:trail", EffectCodec.write(made)));
+    }
 }

@@ -57,7 +57,9 @@ public record EffectMagnitude(MagnitudeType type, float value, @Nullable ClipCur
 
     public EffectMagnitude {
         type = type == null ? MagnitudeType.SCALABLE_FLOAT : type;
-        capture = capture == null
+        // a capture of no attribute is the default whatever its side and snapshot say: the file does not keep them,
+        // and a magnitude that read back as another would make the same effect two (ActiveEffects.findStack)
+        capture = capture == null || capture.isEmpty()
                 ? new AttributeCapture(com.lowdragmc.entitystudio.core.attributes.AttributeRef.EMPTY,
                         AttributeCapture.Side.TARGET, AttributeCapture.Calculation.MAGNITUDE, true)
                 : capture;
