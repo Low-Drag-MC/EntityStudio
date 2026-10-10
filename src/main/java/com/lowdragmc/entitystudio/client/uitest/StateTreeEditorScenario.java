@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -87,6 +88,7 @@ public class StateTreeEditorScenario implements UIScenario {
     private static final String TASKS = "es.state_tree.tasks";
     private static final String PAUSE = "es.state_tree.pause";
     private static final String SAVE_ON_COMPILE = "es.state_tree.save_on_compile";
+    private static final String CHASE_TRIGGER = "es.state_tree.chase_trigger";
     /** The editor preference the toolbar's Save on Compile writes. */
     private static final String SAVE_ON_COMPILE_KEY = "state_tree.save_on_compile";
 
@@ -883,8 +885,13 @@ public class StateTreeEditorScenario implements UIScenario {
             EsUiTest.clickPoint(g, "its +", ctx -> centerOf(((ArrayConfiguratorGroup<?>) ctx.el(
                     "#es_st_parameter_value_root_NewProperty").element()).addButton));
             g.waitUntil("one element, a float 0", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")))
-                    .settleMs(300)
-                    .check("still there a few frames on", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")));
+                    .ticks(5)
+                    .check("still there a few ticks on", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")));
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the + undone in one step", ctx -> List.of().equals(data(ctx).rootParameters.get("NewProperty")))
+                    .key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
+                    .check("redone: the float 0 back", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")));
         });
         s.group("a parameter renamed: a taken name stays red in the field, a good one is cleaned and taken", g -> {
             clickInDetails(g, "NewProperty's name", ctx -> "#es_st_parameter_root_NewProperty");
@@ -960,6 +967,38 @@ public class StateTreeEditorScenario implements UIScenario {
             clickInDetailsElement(g, "switch Required Event To Enter off", ctx ->
                     toggleRow(ctx, "Required Event To Enter").toggle.toggleButton);
             g.check("off", ctx -> !state(ctx, "Rest").hasRequiredEventToEnter);
+        });
+        s.group("a transition's On Event payload: a float picked is held as a Float", g -> {
+            // set while Chase is not shown: selecting it then builds its rows for the trigger
+            g.step("Chase's first transition on an event", ctx -> {
+                StateTreeEditorTransition transition = state(ctx, "Chase").transitions.getFirst();
+                ctx.put(CHASE_TRIGGER, transition.trigger);
+                view(ctx).edit("es.state_tree.editor.undo.set_property",
+                        () -> StateTreeEditorOps.setTrigger(transition, TransitionTrigger.ON_EVENT));
+            });
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.waitUntil("its Payload Struct row", ctx -> ctx.exists("#es_st_payload_pick_transition_"
+                    + state(ctx, "Chase").transitions.getFirst().id));
+            clickInDetails(g, "pick its payload", ctx -> "#es_st_payload_pick_transition_"
+                    + state(ctx, "Chase").transitions.getFirst().id);
+            g.waitUntil("the type list", ctx -> ctx.exists("#es_st_type_pick_none"))
+                    .typeInto("#es_st_type_search", "float")
+                    .waitUntil("Float found", ctx -> ctx.exists("#es_st_type_found_float"));
+            EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_float"));
+            g.check("the payload the boxed Float: a payload is an object", ctx ->
+                            state(ctx, "Chase").transitions.getFirst().requiredEvent.payloadStruct == Float.class)
+                    // the type list's name for it, as the parameters' type button says
+                    .waitUntil("its row says float", ctx -> ctx.exists("#es_st_payload_pick_transition_"
+                            + state(ctx, "Chase").transitions.getFirst().id) && EsUiTest.textOf(ctx.el(
+                            "#es_st_payload_pick_transition_" + state(ctx, "Chase").transitions.getFirst().id).element())
+                            .contains("float"));
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("undone: no payload", ctx ->
+                            state(ctx, "Chase").transitions.getFirst().requiredEvent.payloadStruct == null)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("and its trigger as it was", ctx ->
+                            Integer.valueOf(state(ctx, "Chase").transitions.getFirst().trigger).equals(ctx.get(CHASE_TRIGGER)));
         });
         s.group("Theme: a colour added is grey and nameless; one deleted takes its states to the default; none left gets it back",
                 g -> {
@@ -1060,7 +1099,8 @@ public class StateTreeEditorScenario implements UIScenario {
                         return binding != null && binding.sourcePath().equals(new PropertyBindingPath(
                                 data(ctx).rootParametersId, List.of(new PropertyBindingPath.Segment("duration", -1))));
                     })
-                    .waitUntil("its button back", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0))));
+                    .waitUntil("its button back", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0))))
+                    .waitUntil("Asset Details shows the new parameter", ctx -> ctx.exists("#es_st_parameter_root_duration"));
             EsUiTest.rightClickPoint(g, "right-click the bound Duration's name", ctx -> centerOf(bindRow(ctx, delay(ctx, 0))
                     .label));
             g.waitUntil("Copy Binding offered", ctx -> menuSays(ctx).contains("Copy Binding"));
@@ -1097,7 +1137,76 @@ public class StateTreeEditorScenario implements UIScenario {
                     .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("the promotion undone in one step: parameter and binding", ctx ->
                             !data(ctx).rootParameters.has("duration")
-                                    && StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) == null);
+                                    && StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) == null)
+                    .waitUntil("and Asset Details without it", ctx -> !ctx.exists("#es_st_parameter_root_duration"));
+        });
+        s.group("a list's elements bind one by one: each its own button, its value's right click its menu; a source list's "
+                + "element picked by its index", g -> {
+            g.step("give the tree a list Waits of 1, 2, 3 and Rest's NewProperty a list of one float", ctx ->
+                    view(ctx).edit("es.state_tree.editor.undo.add_property", () -> {
+                        data(ctx).rootParameters.add("Waits", StateTreePropertyType.listOf(Float.class));
+                        data(ctx).rootParameters.set("Waits", new ArrayList<>(List.of(1f, 2f, 3f)));
+                        StateTreeEditorOps.retypeParameter(state(ctx, "Rest").parameters, "NewProperty",
+                                StateTreePropertyType.listOf(Float.class));
+                        state(ctx, "Rest").parameters.set("NewProperty", new ArrayList<>(List.of(0f)));
+                    }));
+            // shown again for the new type: a change made outside Details shows when the state is selected again
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.waitUntil("Rest's list parameter's row", ctx -> ctx.exists("#es_st_parameter_value_state_NewProperty")
+                            && ctx.el("#es_st_parameter_value_state_NewProperty").element() instanceof ArrayConfiguratorGroup<?>)
+                    .step("open it", ctx -> ((ArrayConfiguratorGroup<?>) ctx.el("#es_st_parameter_value_state_NewProperty")
+                            .element()).setCollapse(false))
+                    .waitUntil("its element has a binding button of its own", ctx -> ctx.exists(elementButton(ctx, 0))
+                            && ctx.el(elementButton(ctx, 0)).element().getSizeWidth() > 0)
+                    .check("as the list has", ctx -> ctx.exists("#es_st_bind_" + key(restList(ctx, -1))));
+            scrollDetailsTo(g, "bring the element into view", ctx -> elementButton(ctx, 0));
+            EsUiTest.rightClickPoint(g, "right-click the element's value", ctx -> centerOf(elementRow(ctx, 0).inner));
+            g.waitUntil("its menu has Copy Binding and Paste Binding: the element's row is one row", ctx ->
+                    menuSays(ctx).contains("Copy Binding") && menuSays(ctx).contains("Paste Binding"));
+            closeMenus(g);
+            clickInDetails(g, "open the element's binding menu", ctx -> elementButton(ctx, 0));
+            g.waitUntil("the menu open", ctx -> ctx.exists("#es_st_bind_search"))
+                    .typeInto("#es_st_bind_search", "waits")
+                    .waitUntil("Waits found, its element row with an index box", ctx -> ctx.exists(
+                            "#es_st_bind_found_index_element_" + data(ctx).rootParametersId + "_Waits"));
+            EsUiTest.clickPoint(g, "into the index box", ctx -> center(ctx, "#es_st_bind_found_index_element_"
+                    + data(ctx).rootParametersId + "_Waits"));
+            g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL).key(GLFW.GLFW_KEY_BACKSPACE).type("2")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .check("the element bound to Waits[2]", ctx -> {
+                        StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(ctx), restList(ctx, 0));
+                        return binding != null && binding.sourcePath().equals(new PropertyBindingPath(
+                                data(ctx).rootParametersId, List.of(new PropertyBindingPath.Segment("Waits", 2))));
+                    })
+                    .waitUntil("its button says so, its value folded away", ctx -> ctx.exists(elementButton(ctx, 0))
+                            && EsUiTest.textOf(ctx.el(elementButton(ctx, 0)).element()).contains("Waits")
+                            && !elementRow(ctx, 0).inlineContainer.isDisplayed())
+                    .step("the list open", ctx -> ((ArrayConfiguratorGroup<?>) ctx.el(
+                            "#es_st_parameter_value_state_NewProperty").element()).setCollapse(false))
+                    .waitUntil("its + shown", ctx -> ((ArrayConfiguratorGroup<?>) ctx.el(
+                            "#es_st_parameter_value_state_NewProperty").element()).addButton.getSizeWidth() > 0);
+            scrollDetailsToElement(g, "bring the + into view", ctx -> ((ArrayConfiguratorGroup<?>) ctx.el(
+                    "#es_st_parameter_value_state_NewProperty").element()).addButton);
+            EsUiTest.clickPoint(g, "the list's +", ctx -> centerOf(((ArrayConfiguratorGroup<?>) ctx.el(
+                    "#es_st_parameter_value_state_NewProperty").element()).addButton));
+            g.waitUntil("a second element", ctx -> List.of(0f, 0f).equals(state(ctx, "Rest").parameters.get("NewProperty")))
+                    .waitUntil("made again: the new element its own button, the first still bound", ctx ->
+                            ctx.exists(elementButton(ctx, 1))
+                                    && EsUiTest.textOf(ctx.el(elementButton(ctx, 0)).element()).contains("Waits")
+                                    && !EsUiTest.textOf(ctx.el(elementButton(ctx, 1)).element()).contains("Waits"));
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the + undone", ctx -> List.of(0f).equals(state(ctx, "Rest").parameters.get("NewProperty")))
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the binding undone", ctx -> StateTreeEditorBindings.at(data(ctx), restList(ctx, 0)) == null)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("Waits gone, NewProperty a Bool again", ctx -> !data(ctx).rootParameters.has("Waits")
+                            && state(ctx, "Rest").parameters.typeOf("NewProperty").equals(StateTreePropertyType.of(
+                            boolean.class)))
+                    // the list's row lives on a tick under a Bool: it must not read it as a list (it crashed the game)
+                    .waitUntil("its row a switch again", ctx -> ctx.exists("#es_st_parameter_value_state_NewProperty")
+                            && ctx.el("#es_st_parameter_value_state_NewProperty").element() instanceof BooleanConfigurator);
         });
 
         // ---- F7, Ctrl+S, Save on Compile ----
@@ -1333,6 +1442,23 @@ public class StateTreeEditorScenario implements UIScenario {
         return (Configurator) ctx.el(bindButton(ctx, delay)).element().getParent().getParent();
     }
 
+    /** Rest's NewProperty, its element {@code index} — the list itself for -1. */
+    private static PropertyBindingPath restList(TestContext ctx, int index) {
+        return new PropertyBindingPath(state(ctx, "Rest").parametersId, List.of(new PropertyBindingPath.Segment(
+                "NewProperty", index)));
+    }
+
+    /** The binding button of Rest's NewProperty's element {@code index}. */
+    private static String elementButton(TestContext ctx, int index) {
+        return "#es_st_bind_" + key(restList(ctx, index));
+    }
+
+    /** The row of Rest's NewProperty's element {@code index}. */
+    private static ArrayConfiguratorGroup<?>.ItemConfigurator elementRow(TestContext ctx, int index) {
+        return (ArrayConfiguratorGroup<?>.ItemConfigurator) ctx.el(elementButton(ctx, index)).element().getParent()
+                .getParent();
+    }
+
     /** {@link #clickMenuEntry} for the open menus' entry {@code index} — one whose words are not known beforehand. */
     private static void clickMenuEntryAt(ScenarioBuilder s, String label, int index) {
         float[] at = new float[2];
@@ -1399,6 +1525,15 @@ public class StateTreeEditorScenario implements UIScenario {
     private static boolean dialogSays(TestContext ctx, String text) {
         return ctx.query().type(Dialog.class).list().stream().anyMatch(dialog -> EsUiTest.textOf(dialog.element())
                 .contains(text));
+    }
+
+    private static void closeMenus(ScenarioBuilder s) {
+        s.step("close the menu", ctx -> {
+            for (var menu : ctx.query().type(Menu.class).list()) {
+                ((Menu<?, ?>) menu.element()).close();
+            }
+        });
+        s.waitUntil("the menu gone", ctx -> menuSays(ctx).isEmpty());
     }
 
     private static void closeDialogs(ScenarioBuilder s) {

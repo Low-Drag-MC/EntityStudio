@@ -183,7 +183,7 @@ final class StateTreeParametersEditor {
         // a state's parameters take bindings (not a Subtree's), the tree's do not: the binding column says which
         UUID bagId = ref.bagId(data());
         if (bagId != null) {
-            bindings.attach(row, new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))));
+            bindings.attachAll(row, new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))));
         }
         if (!host.document().writable) {
             row.inlineContainer.setActive(false);
@@ -226,18 +226,26 @@ final class StateTreeParametersEditor {
             return row;
         }
         Object fallback = type.defaultValue();
+        // the row is for one type: an undo that gives the parameter another lands before the panel is made again, and until
+        // then the row shows its own type's default and writes nothing — LDLib2's list row throws on a value not a list
         Supplier<Object> get = () -> {
             StateTreePropertyBag.Entry entry = entry(ref, id);
-            return entry == null ? fallback : entry.value();
+            return entry == null || !entry.type().equals(type) ? fallback : entry.value();
         };
         Object source = new Object();
-        Consumer<Object> set = value -> host.edit("es.state_tree.editor.undo.set_property", source, () -> {
-            StateTreePropertyBag bag = ref.resolve(data());
-            StateTreePropertyBag.Entry entry = bag == null ? null : bag.entry(id);
-            if (entry != null) {
-                bag.set(entry.name(), value);
+        Consumer<Object> set = value -> {
+            StateTreePropertyBag.Entry now = entry(ref, id);
+            if (now == null || !now.type().equals(type)) {
+                return;
             }
-        });
+            host.edit("es.state_tree.editor.undo.set_property", source, () -> {
+                StateTreePropertyBag bag = ref.resolve(data());
+                StateTreePropertyBag.Entry entry = bag == null ? null : bag.entry(id);
+                if (entry != null) {
+                    bag.set(entry.name(), value);
+                }
+            });
+        };
         return StateTreeParameterRows.valueRow("", type, get, set);
     }
 

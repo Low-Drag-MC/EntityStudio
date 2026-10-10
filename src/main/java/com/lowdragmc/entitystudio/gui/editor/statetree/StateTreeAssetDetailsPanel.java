@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
@@ -45,6 +46,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
     private boolean rebuildRequested = true;
     /** Whether Theme is open — Unreal's starts folded. */
     private boolean themeOpen;
+    /** The tree's parameters the panel was last made for ({@link #rootParameters}). */
+    private List<Object> builtParameters = List.of();
 
     StateTreeAssetDetailsPanel(StateTreeEditorView host) {
         this.host = host;
@@ -60,6 +63,13 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         });
         addChild(inspector);
         host.document().onReloaded(() -> rebuildRequested = true);
+        // the tree's parameters changed from elsewhere — a property in Details promoted to one — make it again, as Unreal's
+        // bag rows regenerate when the bag's struct changes; a value typed in a row does not
+        host.document().onChanged(() -> {
+            if (!rootParameters().equals(builtParameters)) {
+                rebuildRequested = true;
+            }
+        });
         addEventListener(UIEvents.TICK, e -> {
             if (rebuildRequested) {
                 rebuildRequested = false;
@@ -68,7 +78,19 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         });
     }
 
+    /** The tree's parameters as the panel shows them: each one's id, name and type, in order. */
+    private List<Object> rootParameters() {
+        List<Object> out = new ArrayList<>();
+        for (StateTreePropertyBag.Entry entry : host.document().data().rootParameters.entries()) {
+            out.add(entry.id());
+            out.add(entry.name());
+            out.add(entry.type());
+        }
+        return out;
+    }
+
     private void rebuild() {
+        builtParameters = rootParameters();
         // a change to a row built from the schema's own fields is recorded as it happens — the row's run of changes one step
         inspector.inspect(new AssetDetails(),
                 configurator -> host.recordChange("es.state_tree.editor.undo.set_property", configurator), () -> {

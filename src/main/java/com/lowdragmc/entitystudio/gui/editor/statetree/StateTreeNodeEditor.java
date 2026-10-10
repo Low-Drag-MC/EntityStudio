@@ -20,7 +20,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperan
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -510,26 +509,10 @@ final class StateTreeNodeEditor {
                 if (path != null) {
                     for (Configurator row : group.getConfigurators().subList(before, group.getConfigurators().size())) {
                         if (row.getSourceField() == field) {
-                            attachNested(row, path);
+                            bindings.attachAll(row, path);
                         }
                     }
                 }
-            }
-        }
-    }
-
-    /** A row's binding column, and its rows' under it, each its field's path on from {@code path}. */
-    private void attachNested(Configurator row, PropertyBindingPath path) {
-        bindings.attach(row, path);
-        if (!(row instanceof ConfiguratorGroup group) || row instanceof ArrayConfiguratorGroup<?>) {
-            return;
-        }
-        for (Configurator child : group.getConfigurators()) {
-            Field field = child.getSourceField();
-            if (field != null) {
-                List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
-                segments.add(new PropertyBindingPath.Segment(field.getName(), -1));
-                attachNested(child, path.withSegments(segments));
             }
         }
     }

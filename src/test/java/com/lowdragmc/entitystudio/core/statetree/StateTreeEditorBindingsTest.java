@@ -26,6 +26,7 @@ import java.util.function.UnaryOperator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -406,10 +407,17 @@ class StateTreeEditorBindingsTest {
         assertEquals(List.of("Global", "Root", "Root/A", "Root/A/B"),
                 destinations.stream().map(StateTreeEditorBindings.Destination::heading).toList());
         assertTrue(StateTreeEditorBindings.promoteIsSubmenu(t.data(), duration));
+        Probe.Data probe = (Probe.Data) t.probe().instanceData();
+        probe.duration = 4f;
         String name = StateTreeEditorBindings.promote(t.data(), destinations.get(2), duration);
         assertEquals("duration", name);
         assertEquals(StateTreePropertyType.of(float.class), t.a().parameters.typeOf("duration"));
-        assertEquals(2.5f, t.a().parameters.get("duration"));
+        assertEquals(4f, t.a().parameters.get("duration"), "the value as edited, not the class's 2.5");
+        probe.inner.x = 3;
+        assertEquals("inner", StateTreeEditorBindings.promote(t.data(), destinations.get(2), path(t.probe().id, "inner")));
+        Inner promoted = (Inner) t.a().parameters.get("inner");
+        assertNotSame(probe.inner, promoted, "a struct is copied, not shared with the node");
+        assertEquals(3, promoted.x);
         StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(t.data(), duration);
         assertEquals(path(t.a().parametersId, "duration"), binding.sourcePath());
         assertFalse(binding.output());

@@ -107,11 +107,17 @@ class StateTreeParameterOpsTest {
         data.addPropertyBinding(data.rootParametersId, "Speed", a.parametersId, "Target");
         data.addPropertyBinding(a.parametersId, "Speed", node, "other");
         data.addPropertyBinding(node, "list[2].Speed", a.parametersId, "Speed");
+        data.rootParameters.add("Other", float.class);
+        data.addPropertyBinding(data.rootParametersId, "Other", node, "third");
+        // a member of Other that is also called Speed: only a path's first step is the parameter
+        data.addPropertyBinding(data.rootParametersId, "Other.Speed", node, "fourth");
         data.rootParameters.set("Speed", 4.5f);
         UUID id = data.rootParameters.entry("Speed").id();
 
         assertTrue(StateTreeEditorOps.renameParameter(data, data.rootParametersId, data.rootParameters, "Speed", "Top Speed"));
-        assertEquals(List.of("Top_Speed"), names(data.rootParameters));
+        assertEquals(List.of("Top_Speed", "Other"), names(data.rootParameters));
+        assertEquals("Other", data.bindings.get(4).sourcePath().toString(), "the same bag's other parameter is left alone");
+        assertEquals("Other.Speed", data.bindings.get(5).sourcePath().toString(), "and a member that shares the old name");
         assertEquals(id, data.rootParameters.entry("Top_Speed").id(), "its id stays");
         assertEquals(4.5f, data.rootParameters.get("Top_Speed"), "its value too");
         assertEquals("Top_Speed", data.bindings.get(0).sourcePath().toString(), "a binding from it follows it");
@@ -122,6 +128,8 @@ class StateTreeParameterOpsTest {
 
         assertTrue(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "Goal"));
         assertEquals("Goal", data.bindings.get(1).targetPath().toString(), "a binding into it follows it");
+        assertEquals("Speed", data.bindings.get(2).sourcePath().toString(), "its bag's Speed is not it");
+        assertEquals("Speed", data.bindings.get(3).targetPath().toString());
         assertEquals(List.of("Goal", "Speed"), names(a.parameters), "in its place");
     }
 

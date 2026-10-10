@@ -23,6 +23,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -115,7 +117,8 @@ final class StateTreeBindingRows {
             row.setPastable((Predicate<Class<?>>) null, null);
         }
         row.addMenuContributor((clicked, menu) -> {
-            if (clicked != row) {
+            // an element's row is its "=" and its value's own row: Unreal's element row is one row
+            if (clicked != row && !(row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator item && clicked == item.inner)) {
                 return;
             }
             menu.crossLine();
@@ -132,6 +135,83 @@ final class StateTreeBindingRows {
                 menu.disabledLeaf(Icons.PASTE, Component.translatable("es.state_tree.binding.paste"));
             }
         });
+    }
+
+    /**
+     * {@code row} and the rows under it as the property at {@code path} and its members, each named by its field — a list's
+     * elements by index ({@code Arr[i]}, and {@code Arr[i].X} under a struct element): each gets its binding column when it
+     * can be bound, as Unreal's rows do at any depth under a Parameter or an Output.
+     */
+    void attachAll(Configurator row, PropertyBindingPath path) {
+        attach(row, path);
+        if (row instanceof ArrayConfiguratorGroup<?> list) {
+            attachElements(list, path);
+        } else if (row instanceof ConfiguratorGroup group) {
+            attachMembers(group, path);
+        }
+    }
+
+    private void attachMembers(ConfiguratorGroup group, PropertyBindingPath path) {
+        for (Configurator child : group.getConfigurators()) {
+            Field field = child.getSourceField();
+            if (field != null) {
+                List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
+                segments.add(new PropertyBindingPath.Segment(field.getName(), -1));
+                attachAll(child, path.withSegments(segments));
+            }
+        }
+    }
+
+    /**
+     * The binding column of each element of a list's row — Unreal binds {@code Arr[i]} from an element's own row
+     * ({@code PropertyBindingExtension.cpp:166-235}). An element added, removed or moved makes the panel again, as Unreal
+     * makes an array's rows again, so each column names its own index; a row LDLib2 makes again in its place for a new value
+     * takes a column of its own.
+     */
+    private void attachElements(ArrayConfiguratorGroup<?> list, PropertyBindingPath listPath) {
+        List<Configurator> attached = new ArrayList<>(items(list));
+        for (int i = 0; i < attached.size(); i++) {
+            attachElement(attached.get(i), elementPath(listPath, i));
+        }
+        list.addEventListener(UIEvents.TICK, e -> {
+            List<Configurator> now = items(list);
+            if (now.size() != attached.size()) {
+                rebuild.run();
+                return;
+            }
+            for (int i = 0; i < now.size(); i++) {
+                Configurator item = now.get(i);
+                if (item == attached.get(i)) {
+                    continue;
+                }
+                if (attached.contains(item)) {
+                    rebuild.run();
+                    return;
+                }
+                attached.set(i, item);
+                attachElement(item, elementPath(listPath, i));
+            }
+        });
+    }
+
+    private void attachElement(Configurator item, PropertyBindingPath path) {
+        attach(item, path);
+        if (item instanceof ArrayConfiguratorGroup<?>.ItemConfigurator element && element.inner instanceof ConfiguratorGroup group
+                && !(group instanceof ArrayConfiguratorGroup<?>)) {
+            attachMembers(group, path);
+        }
+    }
+
+    private static PropertyBindingPath elementPath(PropertyBindingPath listPath, int index) {
+        List<PropertyBindingPath.Segment> segments = new ArrayList<>(listPath.segments());
+        segments.set(segments.size() - 1, new PropertyBindingPath.Segment(segments.getLast().name(), index));
+        return listPath.withSegments(segments);
+    }
+
+    /** A list row's element rows, in order. */
+    private static List<Configurator> items(ArrayConfiguratorGroup<?> list) {
+        return list.getConfigurators().stream()
+                .filter(row -> row instanceof ArrayConfiguratorGroup<?>.ItemConfigurator).toList();
     }
 
     /** The button's words: the type's mark alone, or the source with the mark before it — red when it does not fit. */

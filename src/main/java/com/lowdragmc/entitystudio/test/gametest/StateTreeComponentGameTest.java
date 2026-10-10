@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
@@ -555,6 +556,17 @@ public final class StateTreeComponentGameTest {
                 .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
                 .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
                         "enter A 7", "exit A", "enter A 7")), "the int 7 as the float 7: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    // laid out as the parameter now is: what the Inspector shows and the file saves is a float
+                    StateTreePropertyBag.Entry override = component.parameterOverrides().getFirst();
+                    helper.assertTrue(override.type().equals(StateTreePropertyType.of(float.class))
+                            && Float.valueOf(7f).equals(override.value()), "the override a float now: " + override.type()
+                            + " " + override.value());
+                    StateTreePropertyBag saved = new StateTreePropertyBag();
+                    StateTreeCodec.readParameters((CompoundTag) component.serializeAdditionalNBT(
+                            helper.getLevel().registryAccess()), saved);
+                    helper.assertTrue(Float.valueOf(7f).equals(saved.get("Amount")), "and saved as one: " + saved.entries());
+                })
                 .thenExecute(() -> {
                     // Amount gone; the recorders' Input bound to another parameter instead, or the tree would not compile
                     StateTreeEditorData removed = StateTreeCodec.read(asset[0]);

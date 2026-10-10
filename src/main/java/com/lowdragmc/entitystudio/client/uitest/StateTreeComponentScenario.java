@@ -112,15 +112,20 @@ public class StateTreeComponentScenario implements UIScenario {
                     .check("the component's Speed 4, a float", ctx -> Float.valueOf(4f).equals(overriddenSpeed(ctx).value()));
             g.step("out of the field", ctx -> speedRow(ctx).textField.blur());
             g.key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
-                    .waitUntil("undone: 1.5 again, still overridden", ctx -> overriddenSpeed(ctx) != null
-                            && Float.valueOf(1.5f).equals(overriddenSpeed(ctx).value()))
+                    .waitUntil("undone: 1.5 again, still overridden, its row saying so", ctx -> overriddenSpeed(ctx) != null
+                            && Float.valueOf(1.5f).equals(overriddenSpeed(ctx).value())
+                            && Float.valueOf(1.5f).equals(speedRow(ctx).getValue()))
                     .key(GLFW.GLFW_KEY_Z, Keys.MOD_CONTROL)
-                    .waitUntil("undone: not overridden", ctx -> overriddenSpeed(ctx) == null)
+                    .waitUntil("undone: not overridden", ctx -> overriddenSpeed(ctx) == null && !toggle(ctx).isOn())
                     .key(GLFW.GLFW_KEY_Y, Keys.MOD_CONTROL)
-                    .waitUntil("redone: overridden", ctx -> overriddenSpeed(ctx) != null);
+                    .waitUntil("redone: overridden", ctx -> overriddenSpeed(ctx) != null)
+                    .key(GLFW.GLFW_KEY_Y, Keys.MOD_CONTROL)
+                    .waitUntil("redone: the 4, its row saying so", ctx -> overriddenSpeed(ctx) != null
+                            && Float.valueOf(4f).equals(overriddenSpeed(ctx).value())
+                            && Float.valueOf(4f).equals(speedRow(ctx).getValue()));
             g.waitUntil("its switch shows it", ctx -> toggle(ctx).isOn());
             EsUiTest.clickPoint(g, "switch the override off", ctx -> center(toggle(ctx).toggleButton));
-            g.waitUntil("the asset's value again", ctx -> overriddenSpeed(ctx) == null
+            g.waitUntil("the asset's value again, not the 4", ctx -> overriddenSpeed(ctx) == null
                     && Float.valueOf(1.5f).equals(speedRow(ctx).getValue()));
         });
 

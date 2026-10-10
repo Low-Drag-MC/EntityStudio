@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.statetree;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
-import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
@@ -88,7 +87,7 @@ public class StateTreeComponent extends ESComponent {
             .docs("es.event.state_tree.run_status_changed")
             .category("es.event.category.ai")
             .providedBy("es.event.provider.state_tree")
-            .side(ESEvent.Side.SERVER)
+            .side(ESEvent.Side.BOTH)
             .delegate(component -> component.runStatusChanged)
             .locator(ESEventLocators.inTree(StateTreeComponent.class))
             .param("runStatus", StateTreeRunStatus.class, "es.event.param.run_status", RunStatusChanged::runStatus)
@@ -295,14 +294,18 @@ public class StateTreeComponent extends ESComponent {
     // Start / Restart / Stop / Pause / Resume — UBrainComponent's, as UStateTreeComponent does them
     // =====================================================================================================================
 
-    /** Unreal's {@code StartLogic}: starts the tree — anew, if it runs already. */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    /**
+     * Unreal's {@code StartLogic}: starts the tree — anew, if it runs already. Callable on every machine, as Unreal's
+     * ({@code BrainComponent.h:142-151}): a copy that does not run here (a client's, unless the tree runs on clients too)
+     * does nothing.
+     */
+    @ScriptCallable
     public void startLogic() {
         startTree();
     }
 
     /** Unreal's {@code RestartLogic}: the same as Start Logic. */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable
     public void restartLogic() {
         startTree();
     }
@@ -312,7 +315,7 @@ public class StateTreeComponent extends ESComponent {
      *
      * @param reason why, for the log
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable
     public void stopLogic(String reason) {
         if (!running) {
             return;
@@ -446,7 +449,7 @@ public class StateTreeComponent extends ESComponent {
      *
      * @param stateTree the state tree asset to run from the next Start Logic
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable
     public void setStateTree(@ScriptPin(kind = "asset:" + ESAssetKinds.STATE_TREE_ID) String stateTree) {
         if (instanceData.executionState().treeRunStatus() == StateTreeRunStatus.RUNNING) {
             log().warning("SetStateTree : Trying to change the state tree on a running instance.");
@@ -472,7 +475,7 @@ public class StateTreeComponent extends ESComponent {
      *
      * @param startLogicAutomatically on, it starts by itself; off, it waits for Start Logic
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable
     public void setStartLogicAutomatically(boolean startLogicAutomatically) {
         this.startLogicAutomatically = startLogicAutomatically;
     }
@@ -582,33 +585,51 @@ public class StateTreeComponent extends ESComponent {
                 if (byName != null && parameterOverrides.entry(byName.id()) == null) {
                     parameterOverrides.add(byName.id(), byName.name(), override.type());
                     parameterOverrides.set(byName.name(), override.value());
+                    parameter = byName;
+                } else {
+                    continue;
                 }
             } else if (!parameter.name().equals(override.name())) {
                 parameterOverrides.rename(override.name(), parameter.name());
+            }
+            // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes the
+            // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that type
+            StateTreePropertyBag.Entry now = parameterOverrides.entry(parameter.id());
+            if (now != null && !now.type().equals(parameter.type())) {
+                parameterOverrides.retype(now.name(), parameter.type(), migrated(now, parameter));
             }
         }
     }
 
     /**
-     * The asset's parameters with this component's overrides — Unreal's {@code MigrateToNewBagInstanceWithOverrides}
-     * ({@code PropertyBag.cpp:1158-1245}): an override's value as the parameter's type now holds it — the same type copied, a
-     * number converted, an object of the class kept — or else the asset's value left.
+     * An override's value as {@code parameter}'s type holds it — Unreal's {@code CopyMatchingValues}
+     * ({@code PropertyBag.cpp:1158-1245}): the same type copied, a number converted, an object of the class kept — else the
+     * asset's value.
+     */
+    @Nullable
+    private static Object migrated(StateTreePropertyBag.Entry override, StateTreePropertyBag.Entry parameter) {
+        if (override.type().equals(parameter.type())) {
+            return StateTreeStructs.copyValue(override.value());
+        }
+        if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
+                && (isNumber(override.type().type()) && isNumber(parameter.type().type())
+                || fits(parameter.type(), override.value()))) {
+            return StateTreeEditorOps.migrateValue(override.value(), override.type(), parameter.type());
+        }
+        return StateTreeStructs.copyValue(parameter.value());
+    }
+
+    /**
+     * The asset's parameters with this component's overrides, each overridden one's value as its parameter's type holds
+     * it ({@link #syncParameters} first) — Unreal's {@code MigrateToNewBagInstanceWithOverrides}.
      */
     private StateTreePropertyBag globalParameters(StateTree tree) {
         syncParameters(tree);
         StateTreePropertyBag parameters = tree.defaultParameters().copy();
         for (StateTreePropertyBag.Entry override : parameterOverrides.entries()) {
             StateTreePropertyBag.Entry parameter = parameters.entry(override.id());
-            if (parameter == null) {
-                continue;
-            }
-            if (override.type().equals(parameter.type())) {
-                parameters.set(parameter.name(), StateTreeStructs.copyValue(override.value()));
-            } else if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
-                    && (isNumber(override.type().type()) && isNumber(parameter.type().type())
-                    || fits(parameter.type(), override.value()))) {
-                parameters.set(parameter.name(), StateTreeEditorOps.migrateValue(override.value(), override.type(),
-                        parameter.type()));
+            if (parameter != null) {
+                parameters.set(parameter.name(), migrated(override, parameter));
             }
         }
         return parameters;
@@ -642,17 +663,21 @@ public class StateTreeComponent extends ESComponent {
 
     private Configurator overrideRow(StateTreePropertyBag.Entry parameter) {
         UUID id = parameter.id();
-        Configurator row = StateTreeParameterRows.valueRow(parameter.name(), parameter.type(), () -> {
+        StateTreePropertyType type = parameter.type();
+        Object fallback = type.defaultValue();
+        // the row is for the type the parameter had when it was made: one the asset has given another type since shows its
+        // type's default and writes nothing — LDLib2's list row throws on a value not a list
+        Configurator row = StateTreeParameterRows.valueRow(parameter.name(), type, () -> {
             StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
             if (override != null) {
-                return override.value();
+                return override.type().equals(type) ? override.value() : fallback;
             }
             StateTree tree = resolveTree();
             StateTreePropertyBag.Entry asset = tree == null ? null : tree.defaultParameters().entry(id);
-            return asset == null ? null : asset.value();
+            return asset == null || !asset.type().equals(type) ? fallback : asset.value();
         }, value -> {
             StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-            if (override != null) {
+            if (override != null && override.type().equals(type)) {
                 parameterOverrides.set(override.name(), value);
             }
         });
@@ -714,14 +739,19 @@ public class StateTreeComponent extends ESComponent {
     // =====================================================================================================================
 
     /**
-     * Unreal's {@code SendStateTreeEvent}: queued for the tree's next transitions, and the tree woken for them.
+     * Unreal's {@code SendStateTreeEvent}: queued for the tree's next transitions, and the tree woken for them. Callable on
+     * every machine; a copy whose tree does not run here (a client's, unless it runs on clients too) lets it go unsaid —
+     * the copy Unreal has there would have no tree to tell.
      *
      * @param tag     what the event is — what an On Event transition waits for
      * @param payload anything handed along with it, which a transition may bind from
      * @param origin  who sent it, for the debugger
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable
     public void sendStateTreeEvent(GameplayTag tag, @Nullable Object payload, String origin) {
+        if (!runsHere()) {
+            return;
+        }
         if (!running) {
             log().warning("SendStateTreeEvent: Trying to send event to a State Tree that is not started yet.");
             return;
