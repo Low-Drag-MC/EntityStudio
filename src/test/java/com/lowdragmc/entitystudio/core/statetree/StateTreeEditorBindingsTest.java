@@ -556,4 +556,47 @@ class StateTreeEditorBindingsTest {
                 "an array as its element");
         assertEquals("Mood", say(StateTreeEditorBindings.typeText(StateTreePropertyType.of(Mood.class))));
     }
+
+    // ---- the Bindings tab ----
+
+    /** Unreal's {@code SBindingView} cells ({@code SPropertyBindingView.cpp:65-198}; {@code StateTreeTypes.cpp:141-155}). */
+    @Test
+    void theBindingsTabNamesEachSideByItsKindAndPlaceAndFlagsWhatIsGone() {
+        Tree t = tree();
+        StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "MaxHealth"), path(t.probe().id, "speed"));
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> compare =
+                t.b().addEnterCondition(new StateTreeCommonConditions.CompareInt());
+        t.data().addPropertyBinding(path(t.data().rootParametersId, "Count"), path(compare.id, "left"));
+        UUID gone = UUID.randomUUID();
+        t.data().addPropertyBinding(path(gone, "value"), path(t.probe().id, "label"));
+        t.data().addPropertyBinding(path(t.data().rootParametersId, "Nowhere"), path(t.probe().id, "duration"));
+        t.data().addPropertyBinding(PropertyBindingPath.empty(t.a().eventId()), path(t.probe().id, "event"));
+
+        List<StateTreeEditorBindings.TableRow> rows = StateTreeEditorBindings.table(t.data());
+        assertEquals(5, rows.size(), "every binding, in the order kept");
+        StateTreeEditorBindings.TableRow speed = rows.get(0);
+        assertEquals("Parameter 'Global/Parameters'", say(speed.sourceStruct().text()));
+        assertEquals("Max Health", say(speed.sourcePath().text()), "the names the properties show");
+        assertEquals("Task 'Root/A/B/" + say(StateTreeEditorDescriptions.nodeName(t.probe())) + "'",
+                say(speed.targetStruct().text()));
+        assertEquals("Speed", say(speed.targetPath().text()));
+        assertNull(speed.sourcePath().error());
+        assertNull(speed.targetPath().error());
+        assertEquals("Condition 'Root/A/B/EnterConditions/" + say(StateTreeEditorDescriptions.nodeName(compare)) + "'",
+                say(rows.get(1).targetStruct().text()), "an enter condition's place ends in /EnterConditions");
+
+        StateTreeEditorBindings.TableRow missing = rows.get(2);
+        assertEquals("???", say(missing.sourceStruct().text()));
+        assertEquals("Struct is missing!", say(missing.sourceStruct().error()));
+        assertEquals("value", say(missing.sourcePath().text()), "as written");
+        assertEquals("Could not find a valid property from the binding path.", say(missing.sourcePath().error()),
+                "its path flagged too");
+        assertEquals("Could not find a valid property from the binding path.", say(rows.get(3).sourcePath().error()),
+                "a path that leads nowhere");
+        assertNull(rows.get(3).sourceStruct().error());
+        StateTreeEditorBindings.TableRow whole = rows.get(4);
+        assertEquals("State Event 'Root/A/EnterConditions/Enter Event'", say(whole.sourceStruct().text()));
+        assertEquals("", say(whole.sourcePath().text()), "a whole struct: no path");
+        assertNull(whole.sourcePath().error(), "and nothing wrong with it");
+    }
 }

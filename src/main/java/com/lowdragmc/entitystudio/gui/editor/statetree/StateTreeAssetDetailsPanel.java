@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
@@ -41,6 +42,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
+    /** A global struct's property to bring into view and light (Unreal's 1 s highlight). */
+    private final StateTreeFocus focus = new StateTreeFocus(inspector);
     private final StateTreeNodeEditor nodes;
     private final StateTreeParametersEditor parameters;
     private boolean rebuildRequested = true;
@@ -77,7 +80,20 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                 rebuildRequested = false;
                 rebuild();
             }
+            focus.tick(rebuildRequested);
         });
+    }
+
+    /**
+     * Unreal's {@code HandleModelBringBindingPathToFocus} for a global struct ({@code StateTreeEditorMode.cpp:544-973}): the
+     * property's row here, else the nearest row above it, else the element {@code fallbackId} names.
+     */
+    void focusPath(PropertyBindingPath path, @Nullable String fallbackId) {
+        focus.request(root -> StateTreeFocus.rowFor(root, path, fallbackId));
+    }
+
+    void clearLight() {
+        focus.clearLight();
     }
 
     /** The tree's parameters as the panel shows them: each one's id, name and type, in order. */
@@ -141,6 +157,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             // Unreal's Parameters (StateTreeEditorDataDetails.cpp:151-213), when the schema has them
             if (schema == null || schema.allowGlobalParameters()) {
                 ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.asset.parameters", false);
+                group.setId("es_st_category_root_parameters");
                 StateTreeDetailsPanel.countTitle(group, "root_parameters", StateTreeEditorSettings.PARAMETER,
                         () -> host.document().data().rootParameters.size());
                 StateTreeParametersEditor.BagRef bag = StateTreeParametersEditor.BagRef.root();

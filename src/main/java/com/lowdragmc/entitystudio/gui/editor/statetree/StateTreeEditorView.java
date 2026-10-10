@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDataHandle;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorStructs;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -118,11 +121,24 @@ public class StateTreeEditorView extends View {
                 .splitNew(YogaEdge.TOP);
         SplittableWindow right = rest.getSecond().setImmortal(true);
 
-        dock(left, pane("es.state_tree.editor.pane.asset_details", Icons.SETTINGS, assetDetails));
+        View assetPane = pane("es.state_tree.editor.pane.asset_details", Icons.SETTINGS, assetDetails);
+        dock(left, assetPane);
+        // Unreal's left stack: Asset Details in front, Outliner (and Statistics) behind it (StateTreeEditor.cpp:184-190);
+        // its Outliner shares the States tab's icon
+        dock(left, pane("es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP, new StateTreeOutlinerPanel(this, states)));
         dock(centre.getFirst().setImmortal(true), pane("es.state_tree.editor.pane.states", Icons.WIDGET_GROUP, states));
         resultsPane = pane("es.state_tree.editor.pane.compiler_results", Icons.INFORMATION, results);
         dock(centre.getSecond().setImmortal(true), resultsPane);
+        // Unreal's bottom stack: Compiler Results, Find, Debugger, Bindings (:204-210)
+        dock(centre.getSecond(), pane("es.state_tree.editor.pane.bindings", Icons.LINK, new StateTreeBindingsPanel(this)));
         dock(right, pane("es.state_tree.editor.pane.details", Icons.SETTINGS, details));
+        // the tabs Unreal keeps closed until its Window menu opens them are here behind the ones it shows (doc 52 §3.9)
+        if (assetPane.getViewContainer() != null) {
+            assetPane.getViewContainer().selectView(assetPane);
+        }
+        if (resultsPane.getViewContainer() != null) {
+            resultsPane.getViewContainer().selectView(resultsPane);
+        }
         addChild(root);
 
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
@@ -266,6 +282,36 @@ public class StateTreeEditorView extends View {
     void focusItem(UUID stateId, UUID itemId) {
         document.select(List.of(stateId));
         details.focus(itemId);
+    }
+
+    /**
+     * Unreal's {@code BringBindingPathToFocus} ({@code StateTreeViewModel.cpp:1544-1556}; the handler
+     * {@code StateTreeEditorMode.cpp:544-973}): a struct of a state selects that state and brings the property into view in
+     * Details; a global one leaves the selection as it is and brings it into view in Asset Details; a context's gets nothing.
+     * A new request puts out the last one's light in both panels first.
+     */
+    void focusBindingPath(PropertyBindingPath path) {
+        details.clearLight();
+        assetDetails.clearLight();
+        StateTreeEditorStructs.Struct struct = path.structId() == null ? null
+                : StateTreeEditorStructs.find(document.data(), path.structId());
+        if (struct == null || struct.kind() == StateTreeDataHandle.Source.CONTEXT) {
+            return;
+        }
+        String first = path.isEmpty() ? null : path.segments().getFirst().name();
+        String fallback = switch (struct.kind()) {
+            case STATE_PARAMETER -> first == null ? "es_st_category_state_parameters" : "es_st_parameter_value_state_" + first;
+            case GLOBAL_PARAMETER -> first == null ? "es_st_category_root_parameters" : "es_st_parameter_value_root_" + first;
+            case STATE_EVENT -> "es_st_payload_state";
+            case TRANSITION_EVENT, NONE -> struct.transition() == null ? null : "es_st_transition_" + struct.transition().id;
+            default -> struct.node() == null ? null : "es_st_node_" + struct.node().id;
+        };
+        if (struct.state() != null) {
+            document.select(List.of(struct.state().id));
+            details.focusPath(path, fallback);
+        } else {
+            assetDetails.focusPath(path, fallback);
+        }
     }
 
     StateTreeAssetDetailsPanel assetDetailsPanel() {

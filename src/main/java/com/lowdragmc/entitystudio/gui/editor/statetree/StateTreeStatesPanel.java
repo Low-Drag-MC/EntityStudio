@@ -47,7 +47,8 @@ final class StateTreeStatesPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final ScrollerView scroller = new ScrollerView();
-    private final TreeList<StateTreeStateNode> tree = new TreeList<>();
+    /** Takes the Outliner's rows dragged onto it too (Unreal's views share the drag of states). */
+    private final TreeList<StateTreeStateNode> tree = new StateTreeStatesTree();
     private final StateTreeStateNode root;
     /** The rows on screen, by state — for renaming in place — and the tree node each is for. */
     private final Map<UUID, StateTreeStateRow> rows = new HashMap<>();
@@ -312,7 +313,7 @@ final class StateTreeStatesPanel extends UIElement {
         }
     }
 
-    private void addSibling(StateTreeEditorState state) {
+    void addSibling(StateTreeEditorState state) {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
         host.edit("es.state_tree.editor.undo.add_state",
                 () -> added[0] = StateTreeEditorOps.addSiblingState(host.document().data(), state));
@@ -321,7 +322,7 @@ final class StateTreeStatesPanel extends UIElement {
         }
     }
 
-    private void addChild(StateTreeEditorState state) {
+    void addChild(StateTreeEditorState state) {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
         host.edit("es.state_tree.editor.undo.add_child_state", () -> added[0] = StateTreeEditorOps.addChildState(state));
         if (added[0] != null) {
@@ -346,7 +347,7 @@ final class StateTreeStatesPanel extends UIElement {
         }
     }
 
-    private void delete() {
+    void delete() {
         List<StateTreeEditorState> selected = host.document().selectedStates();
         if (selected.isEmpty()) {
             return;
@@ -356,7 +357,7 @@ final class StateTreeStatesPanel extends UIElement {
         host.document().select(List.of());
     }
 
-    private void setEnabled(boolean enabled) {
+    void setEnabled(boolean enabled) {
         List<StateTreeEditorState> selected = host.document().selectedStates();
         host.edit("es.state_tree.editor.undo.set_state_enabled", () -> StateTreeEditorOps.setEnabled(selected, enabled));
     }
@@ -365,7 +366,7 @@ final class StateTreeStatesPanel extends UIElement {
      * Copy ({@code StateTreeViewModel.cpp:1790-1805}): the top-most selected states, in the order they were selected, with what
      * is under them and the bindings into them, onto the clipboard.
      */
-    private boolean copySelection() {
+    boolean copySelection() {
         StateTreeEditorData data = host.document().data();
         List<StateTreeEditorState> top = StateTreeEditorOps.topMost(host.document().selectedStates());
         if (top.isEmpty()) {
@@ -376,7 +377,7 @@ final class StateTreeStatesPanel extends UIElement {
         return true;
     }
 
-    private void cut() {
+    void cut() {
         if (copySelection()) {
             delete();
         }
@@ -384,7 +385,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     /** What the clipboard holds as states, or null. */
     @Nullable
-    private static StateTreeCodec.StatesFragment clipboardStates() {
+    static StateTreeCodec.StatesFragment clipboardStates() {
         return StateTreeCodec.readStatesText(Minecraft.getInstance().keyboardHandler.getClipboard());
     }
 
@@ -551,7 +552,7 @@ final class StateTreeStatesPanel extends UIElement {
      * Paste As Siblings / As Children ({@code StateTreeViewModel.cpp:1816-1851}): new ids for the copies, their links and
      * bindings among themselves moved with them, then after or under the first selected state.
      */
-    private void paste(boolean asChildren) {
+    void paste(boolean asChildren) {
         StateTreeEditorState anchor = host.document().firstSelected();
         StateTreeCodec.StatesFragment fragment = clipboardStates();
         if (anchor == null || fragment == null || fragment.states().isEmpty()) {
@@ -565,7 +566,7 @@ final class StateTreeStatesPanel extends UIElement {
      * Duplicate ({@code StateTreeViewModel.cpp:1929-1957}): copies of the top-most selected states, in the order they were
      * selected, right after the first of them.
      */
-    private void duplicate() {
+    void duplicate() {
         StateTreeEditorData data = host.document().data();
         List<StateTreeEditorState> top = StateTreeEditorOps.topMost(host.document().selectedStates());
         if (top.isEmpty()) {
@@ -605,7 +606,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     // ------------------------------------------------------------------ dragging
 
-    private boolean canMove(TreeList.ReorderRequest<StateTreeStateNode> request) {
+    boolean canMove(TreeList.ReorderRequest<StateTreeStateNode> request) {
         StateTreeEditorState target = request.target().getContent();
         if (target == null || !host.document().writable) {
             return false;
@@ -620,7 +621,7 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /** Unreal's drag ({@code StateTreeViewModel.cpp:2437-2570}): before, onto — the first children — or after. */
-    private void move(TreeList.ReorderRequest<StateTreeStateNode> request) {
+    void move(TreeList.ReorderRequest<StateTreeStateNode> request) {
         StateTreeEditorState target = request.target().getContent();
         if (target == null) {
             return;

@@ -242,18 +242,8 @@ final class StateTreeStateRow extends UIElement {
     /** Unreal's selection icons ({@code StateTreeEditorStyle.cpp:125-163}), with its "converted" tooltip for a childless state. */
     private static Label selectionGlyph(StateTreeEditorState state) {
         SelectionBehavior behavior = state.selectionBehavior;
-        boolean selectsChildren = behavior != SelectionBehavior.NONE && behavior != SelectionBehavior.TRY_ENTER_STATE
-                && behavior != SelectionBehavior.TRY_FOLLOW_TRANSITIONS;
-        boolean converted = selectsChildren && (state.children.isEmpty() || state.type == StateType.LINKED
-                || state.type == StateType.LINKED_ASSET);
-        String glyph = switch (behavior) {
-            case NONE -> "∅";
-            case TRY_ENTER_STATE -> "→";
-            case TRY_FOLLOW_TRANSITIONS -> "⇢";
-            case TRY_SELECT_CHILDREN_AT_RANDOM -> "⚄";
-            default -> converted ? "→" : "⇣";
-        };
-        Label label = glyph(glyph, 0xFFFFFFFF, null);
+        boolean converted = convertsToEnter(state);
+        Label label = glyph(selectionGlyphText(state), 0xFFFFFFFF, null);
         Component tips = Component.translatable(StateTreeTexts.enumKey(behavior) + ".tips");
         if (converted) {
             tips = Component.translatable("es.state_tree.editor.row.selection.converted",
@@ -262,6 +252,26 @@ final class StateTreeStateRow extends UIElement {
         Component finalTips = tips;
         label.style(style -> style.tooltips(finalTips));
         return label;
+    }
+
+    /** The selection behaviour's icon (the Outliner shows the same, {@code SCompactTreeEditorView.cpp:96-121}). */
+    static String selectionGlyphText(StateTreeEditorState state) {
+        return switch (state.selectionBehavior) {
+            case NONE -> "∅";
+            case TRY_ENTER_STATE -> "→";
+            case TRY_FOLLOW_TRANSITIONS -> "⇢";
+            case TRY_SELECT_CHILDREN_AT_RANDOM -> "⚄";
+            default -> convertsToEnter(state) ? "→" : "⇣";
+        };
+    }
+
+    /** A behaviour that selects children, on a state that has none to select (or is linked): it enters the state itself. */
+    private static boolean convertsToEnter(StateTreeEditorState state) {
+        SelectionBehavior behavior = state.selectionBehavior;
+        boolean selectsChildren = behavior != SelectionBehavior.NONE && behavior != SelectionBehavior.TRY_ENTER_STATE
+                && behavior != SelectionBehavior.TRY_FOLLOW_TRANSITIONS;
+        return selectsChildren && (state.children.isEmpty() || state.type == StateType.LINKED
+                || state.type == StateType.LINKED_ASSET);
     }
 
     /**

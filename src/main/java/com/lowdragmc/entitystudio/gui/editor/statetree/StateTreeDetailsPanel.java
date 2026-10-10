@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
@@ -23,8 +24,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
-import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -59,12 +58,10 @@ import java.util.function.IntSupplier;
  */
 final class StateTreeDetailsPanel extends UIElement {
 
-    /** How long a node brought to focus stays lit — Unreal's highlight timer ({@code StateTreeEditorMode.cpp}, 1 s). */
-    private static final long HIGHLIGHT_MS = 1000;
-    private static final int HIGHLIGHT = 0x60FFC800;
-
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
+    /** A node, a transition or a property to bring into view and light (Unreal's 1 s highlight). */
+    private final StateTreeFocus focus = new StateTreeFocus(inspector);
     private final StateTreeNodeEditor nodes;
     private final StateTreeTransitionActions transitions;
     private final StateTreeParametersEditor parameters;
@@ -73,16 +70,6 @@ final class StateTreeDetailsPanel extends UIElement {
     private List<Object> builtItems = List.of();
     /** Display Nodes IDs as the panel was made. */
     private boolean builtIds;
-    /**
-     * A node or transition to bring into view once it is laid out — tried again for a few ticks, as a layout still settling
-     * can move it — and the header lit and until when.
-     */
-    @Nullable
-    private UUID pendingFocus;
-    private int focusTries;
-    @Nullable
-    private UIElement lit;
-    private long litUntil;
 
     StateTreeDetailsPanel(StateTreeEditorView host) {
         this.host = host;
@@ -116,7 +103,7 @@ final class StateTreeDetailsPanel extends UIElement {
                 rebuildRequested = false;
                 rebuild();
             }
-            showFocus();
+            focus.tick(rebuildRequested);
         });
     }
 
@@ -129,65 +116,22 @@ final class StateTreeDetailsPanel extends UIElement {
      * selected state scrolled into view, opened, and lit for a second.
      */
     void focus(UUID id) {
-        pendingFocus = id;
-        focusTries = 0;
+        focus.request(root -> {
+            UIElement group = StateTreeFocus.find(root, "es_st_node_" + id);
+            return group != null ? group : StateTreeFocus.find(root, "es_st_transition_" + id);
+        });
     }
 
-    private void showFocus() {
-        if (lit != null && System.currentTimeMillis() >= litUntil) {
-            lit.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
-            lit = null;
-        }
-        if (pendingFocus == null || rebuildRequested) {
-            return;
-        }
-        UIElement group = find(inspector, "es_st_node_" + pendingFocus);
-        if (group == null) {
-            group = find(inspector, "es_st_transition_" + pendingFocus);
-        }
-        if (group == null) {
-            pendingFocus = null;
-            return;
-        }
-        // opened first — the categories it is in and itself — then scrolled to once laid out again
-        boolean opened = false;
-        for (UIElement at = group; at != null && at != inspector; at = at.getParent()) {
-            if (at instanceof ConfiguratorGroup folder && folder.isCollapse() && folder.isCanCollapse()) {
-                folder.setCollapse(false);
-                opened = true;
-            }
-        }
-        if (opened || group.getSizeHeight() <= 0) {
-            return;
-        }
-        UIElement header = group instanceof ConfiguratorGroup folder ? folder.lineContainer : group;
-        if (lit != header) {
-            if (lit != null) {
-                lit.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
-            }
-            lit = header;
-            litUntil = System.currentTimeMillis() + HIGHLIGHT_MS;
-            header.style(style -> style.overlayTexture(new ColorRectTexture(HIGHLIGHT)));
-        }
-        if (StateTreeScrolling.inView(inspector.scrollerView, header) || ++focusTries > 20) {
-            pendingFocus = null;
-            return;
-        }
-        StateTreeScrolling.intoView(inspector.scrollerView, header);
+    /**
+     * Unreal's {@code HandleModelBringBindingPathToFocus} ({@code StateTreeEditorMode.cpp:544-973}) in a selected state's
+     * Details: the property's row, else the nearest row above it, else the element {@code fallbackId} names.
+     */
+    void focusPath(PropertyBindingPath path, @Nullable String fallbackId) {
+        focus.request(root -> StateTreeFocus.rowFor(root, path, fallbackId));
     }
 
-    @Nullable
-    private static UIElement find(UIElement root, String id) {
-        if (id.equals(root.getId())) {
-            return root;
-        }
-        for (UIElement child : root.getChildren()) {
-            UIElement found = find(child, id);
-            if (found != null) {
-                return found;
-            }
-        }
-        return null;
+    void clearLight() {
+        focus.clearLight();
     }
 
     /**
@@ -412,6 +356,7 @@ final class StateTreeDetailsPanel extends UIElement {
          */
         private ConfiguratorGroup parametersCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.parameters", false);
+            group.setId("es_st_category_state_parameters");
             countTitle(group, "state_parameters", StateTreeEditorSettings.PARAMETER, () -> {
                 StateTreeEditorState s = data().findState(stateId);
                 return s == null ? 0 : s.parameters.size();

@@ -526,19 +526,101 @@ public final class StateTreeEditorBindings {
 
     /**
      * A struct's place — Unreal's {@code StatePath} ({@code StateTreeEditorData.cpp:1290-1800}): {@code Global}, a state's
-     * path, {@code {path}/EnterConditions} for its enter event, {@code {path}/Transition[i]} for a transition's.
+     * path, {@code {path}/EnterConditions} for its enter event and enter conditions, {@code {path}/Considerations},
+     * {@code {path}/Transition[i]} for a transition's event and conditions.
      */
     public static String heading(StateTreeEditorData data, StateTreeEditorStructs.Struct struct) {
         StateTreeEditorState state = struct.state();
         if (state == null) {
             return GLOBAL;
         }
+        String transition = struct.transition() == null ? null
+                : state.path() + "/Transition[" + state.transitions.indexOf(struct.transition()) + "]";
         return switch (struct.kind()) {
             case STATE_EVENT -> state.path() + "/EnterConditions";
-            case TRANSITION_EVENT, NONE -> struct.transition() == null ? state.path()
-                    : state.path() + "/Transition[" + state.transitions.indexOf(struct.transition()) + "]";
+            case CONDITION -> transition != null ? transition : state.path() + "/EnterConditions";
+            case CONSIDERATION -> state.path() + "/Considerations";
+            case TRANSITION_EVENT, NONE -> transition != null ? transition : state.path();
             default -> state.path();
         };
+    }
+
+    // =====================================================================================================================
+    // the Bindings tab
+    // =====================================================================================================================
+
+    /** A cell of Unreal's Bindings tab: its words, and the error icon's tooltip when something is wrong. */
+    public record Cell(StateTreeText text, @Nullable StateTreeText error) {
+    }
+
+    /** A line of Unreal's Bindings tab ({@code SPropertyBindingView.cpp:65-198}): Source | Path | Target | Path. */
+    public record TableRow(StateTreeEditorPropertyBinding binding, Cell sourceStruct, Cell sourcePath, Cell targetStruct,
+                           Cell targetPath) {
+    }
+
+    /** Every binding, in the order the tree keeps them ({@code ForEachBinding}), as the tab's lines. */
+    public static List<TableRow> table(StateTreeEditorData data) {
+        List<TableRow> out = new ArrayList<>();
+        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+            out.add(new TableRow(binding, structCell(data, binding.sourcePath().structId()),
+                    pathCell(data, binding.sourcePath()), structCell(data, binding.targetPath().structId()),
+                    pathCell(data, binding.targetPath())));
+        }
+        return out;
+    }
+
+    /**
+     * A struct's cell — {@code FStateTreeBindableStructDesc::ToString()} ({@code StateTreeTypes.cpp:141-155}): its kind and
+     * {@code 'StatePath/Name'}, e.g. {@code Task 'Root/Combat/Move To'}; "???" with "Struct is missing!" when the tree has no
+     * struct by that id ({@code SPropertyBindingView.cpp:45-48, 129-139}).
+     */
+    public static Cell structCell(StateTreeEditorData data, @Nullable UUID structId) {
+        StateTreeEditorStructs.Struct struct = structId == null ? null : StateTreeEditorStructs.find(data, structId);
+        if (struct == null) {
+            return new Cell(StateTreeText.literal("???"), StateTreeText.translatable("es.state_tree.bindings.struct_missing"));
+        }
+        return new Cell(StateTreeText.join(kindName(struct.kind()), StateTreeText.literal(" '" + heading(data, struct) + "/"),
+                StateTreeEditorDescriptions.structName(data, struct), StateTreeText.literal("'")), null);
+    }
+
+    /**
+     * A path's cell — {@code FPropertyBindingPath::ToString()} ({@code PropertyBindingPath.cpp:184-229}): its steps by the
+     * names they show, {@code [i]} after an element; empty for a whole struct. The error icon with "Could not find a valid
+     * property from the binding path." when the struct is gone or the path leads nowhere — an empty path never
+     * ({@code SPropertyBindingView.cpp:142-156}).
+     */
+    public static Cell pathCell(StateTreeEditorData data, PropertyBindingPath path) {
+        StateTreeEditorStructs.Struct struct = path.structId() == null ? null
+                : StateTreeEditorStructs.find(data, path.structId());
+        if (path.isEmpty()) {
+            return new Cell(StateTreeText.EMPTY, struct == null
+                    ? StateTreeText.translatable("es.state_tree.bindings.path_invalid") : null);
+        }
+        if (struct == null) {
+            return new Cell(StateTreeText.literal(path.toString()),
+                    StateTreeText.translatable("es.state_tree.bindings.path_invalid"));
+        }
+        boolean resolves = resolve(data, struct, path) != null;
+        return new Cell(displayPath(data, struct, path),
+                resolves ? null : StateTreeText.translatable("es.state_tree.bindings.path_invalid"));
+    }
+
+    /** Unreal's {@code EStateTreeBindableStructSource} display names ({@code StateTreePropertyBindings.h:26-52}). */
+    public static StateTreeText kindName(StateTreeDataHandle.Source kind) {
+        return StateTreeText.translatable(switch (kind) {
+            case CONTEXT -> "es.state_tree.bindings.kind.context";
+            case GLOBAL_PARAMETER -> "es.state_tree.bindings.kind.parameter";
+            case EVALUATOR -> "es.state_tree.bindings.kind.evaluator";
+            case GLOBAL_TASK -> "es.state_tree.bindings.kind.global_task";
+            case STATE_PARAMETER -> "es.state_tree.bindings.kind.state_parameter";
+            case TASK -> "es.state_tree.bindings.kind.task";
+            case CONDITION -> "es.state_tree.bindings.kind.condition";
+            case CONSIDERATION -> "es.state_tree.bindings.kind.consideration";
+            case TRANSITION_EVENT -> "es.state_tree.bindings.kind.transition_event";
+            case STATE_EVENT -> "es.state_tree.bindings.kind.state_event";
+            case PROPERTY_FUNCTION -> "es.state_tree.bindings.kind.property_function";
+            case NONE, EXTERNAL -> "es.state_tree.bindings.kind.transition";
+        });
     }
 
     /** What the global structs' section is called (Unreal's {@code GlobalStatePath}). */

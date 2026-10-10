@@ -9,6 +9,7 @@ import javax.annotation.Nonnull;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -27,16 +28,30 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
     private final int dimension;
     private final UUID key;
     private final Supplier<StateTreeEditorData> data;
+    /** The states shown — a search's — or a null set for all (the Outliner's filter; the States view has none). */
+    private final Supplier<Set<UUID>> shown;
 
     StateTreeStateNode(Supplier<StateTreeEditorData> data) {
-        this(null, ROOT, data);
+        this(null, ROOT, data, () -> null);
     }
 
-    private StateTreeStateNode(@Nullable StateTreeStateNode parent, UUID key, Supplier<StateTreeEditorData> data) {
+    /** A root whose rows are only the states {@code shown} names, all of them while it gives null. */
+    StateTreeStateNode(Supplier<StateTreeEditorData> data, Supplier<@Nullable Set<UUID>> shown) {
+        this(null, ROOT, data, shown);
+    }
+
+    private StateTreeStateNode(@Nullable StateTreeStateNode parent, UUID key, Supplier<StateTreeEditorData> data,
+                               Supplier<Set<UUID>> shown) {
         this.parent = parent;
         this.dimension = parent == null ? 0 : parent.dimension + 1;
         this.key = key;
         this.data = data;
+        this.shown = shown;
+    }
+
+    private boolean isShown(UUID id) {
+        Set<UUID> only = shown.get();
+        return only == null || only.contains(id);
     }
 
     @Override
@@ -69,8 +84,8 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
         List<StateTreeStateNode> out = new ArrayList<>();
         if (key.equals(ROOT)) {
             for (StateTreeEditorState state : data.get().subTrees) {
-                if (state != null) {
-                    out.add(new StateTreeStateNode(this, state.id, data));
+                if (state != null && isShown(state.id)) {
+                    out.add(new StateTreeStateNode(this, state.id, data, shown));
                 }
             }
             return out;
@@ -78,8 +93,8 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
         StateTreeEditorState state = getContent();
         if (state != null) {
             for (StateTreeEditorState child : state.children) {
-                if (child != null) {
-                    out.add(new StateTreeStateNode(this, child.id, data));
+                if (child != null && isShown(child.id)) {
+                    out.add(new StateTreeStateNode(this, child.id, data, shown));
                 }
             }
         }
@@ -94,7 +109,7 @@ final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> 
         }
         StateTreeStateNode node = root;
         for (StateTreeEditorState s : chain) {
-            node = new StateTreeStateNode(node, s.id, root.data);
+            node = new StateTreeStateNode(node, s.id, root.data, root.shown);
         }
         return node;
     }
