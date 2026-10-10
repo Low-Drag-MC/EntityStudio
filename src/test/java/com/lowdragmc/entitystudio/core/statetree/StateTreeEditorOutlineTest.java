@@ -79,6 +79,9 @@ class StateTreeEditorOutlineTest {
         StateTreeEditorOutline.Links nap = StateTreeEditorOutline.links(t.data(), List.of(t.nap().id));
         assertEquals(ids(t.second(), t.chase()), nap.out(), "a linked state goes to its subtree and its targets");
 
+        StateTreeEditorOutline.Links idle = StateTreeEditorOutline.links(t.data(), List.of(t.idle().id));
+        assertEquals(ids(t.chase()), idle.out(), "a switched-off transition goes out too");
+
         StateTreeEditorOutline.Links both = StateTreeEditorOutline.links(t.data(), List.of(t.chase().id, t.idle().id));
         assertEquals(ids(t.idle(), t.patrol(), t.nap(), t.chase()), both.in(), "joined over the selection");
     }

@@ -97,7 +97,58 @@ class StateTreeEditorStatisticsTest extends StateTreeTestBase {
     }
 
     @Test
-    void nothingBeforeATreeCompiles() {
+    void aTopStateTakesItsHeaviestLinkWithWhatThatSubtreeLinksToInTurn() {
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState toA = root.addChildState("ToA");
+        StateTreeEditorState toB = root.addChildState("ToB");
+        StateTreeEditorState subA = data.addSubTree("SubA", StateType.SUBTREE);
+        tasks(subA, 2);
+        StateTreeEditorState toC = subA.addChildState("ToC");
+        StateTreeEditorState subB = data.addSubTree("SubB", StateType.SUBTREE);
+        tasks(subB, 4);
+        StateTreeEditorState subC = data.addSubTree("SubC", StateType.SUBTREE);
+        tasks(subC, 5);
+        link(toA, subA);
+        link(toB, subB);
+        link(toC, subC);
+
+        List<Line> lines = StateTreeEditorStatistics.lines(compile(data));
+        // the last link first (StateTree.cpp:1471-1482): SubA takes SubC (6); Root takes the heavier of SubB (5) and SubA
+        // with what it links to (4 + 6) — not their sum — so the max is 1 + Root's 2 + 10
+        assertEquals(List.of(new Line(Kind.TREE_MAX, "", 1 + 2 + 10), new Line(Kind.EVALUATORS, "", 0),
+                new Line(Kind.GLOBAL_TASKS, "", 0), new Line(Kind.SHARED_DATA, "", 0), state("Root", 2), state("SubA", 4),
+                state("SubB", 5), state("SubC", 6)), lines);
+    }
+
+    /** A task whose link can be made to fail: a tree that compiled, then cannot run (Unreal: not Executable). */
+    private static final class Unlinkable extends StateTreeTaskBase {
+        boolean fail;
+
+        @Override
+        public boolean link(StateTreeLinker linker) {
+            return !fail && super.link(linker);
+        }
+    }
+
+    @Test
+    void nothingBeforeATreeCompilesOrForOneThatCannotRun() {
         assertTrue(StateTreeEditorStatistics.lines(null).isEmpty());
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorNode<Unlinkable> task = data.addSubTree("Root").addTask(new Unlinkable());
+        StateTree tree = compile(data);
+        assertTrue(!StateTreeEditorStatistics.lines(tree).isEmpty(), "compiled and ready: lines");
+        ((Unlinkable) tree.node(tree.nodeIndexOf(task.id))).fail = true;
+        tree.link(new StateTreeLog() {
+            @Override
+            public void warning(String message) {
+            }
+
+            @Override
+            public void error(String message) {
+            }
+        });
+        assertTrue(!tree.isReadyToRun());
+        assertTrue(StateTreeEditorStatistics.lines(tree).isEmpty(), "not ready to run: nothing");
     }
 }

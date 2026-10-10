@@ -27,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +49,7 @@ final class StateTreeStatesPanel extends UIElement {
     private final StateTreeEditorView host;
     private final ScrollerView scroller = new ScrollerView();
     /** Takes the Outliner's rows dragged onto it too (Unreal's views share the drag of states). */
-    private final TreeList<StateTreeStateNode> tree = new StateTreeStatesTree();
+    private final StateTreeStatesTree tree;
     private final StateTreeStateNode root;
     /** The rows on screen, by state — for renaming in place — and the tree node each is for. */
     private final Map<UUID, StateTreeStateRow> rows = new HashMap<>();
@@ -77,6 +78,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     StateTreeStatesPanel(StateTreeEditorView host) {
         this.host = host;
+        this.tree = new StateTreeStatesTree(host);
         this.nodeActions = new StateTreeNodeEditor(host, this, () -> {
         });
         this.transitionActions = new StateTreeTransitionActions(host, () -> {
@@ -218,7 +220,7 @@ final class StateTreeStatesPanel extends UIElement {
         } finally {
             syncingSelection = false;
         }
-        showSelection();
+        showSelection(false);
     }
 
     /** The tree's shape: every state's id in order, each followed by its children's and a mark where they end. */
@@ -267,17 +269,24 @@ final class StateTreeStatesPanel extends UIElement {
      * The document's selection on the rows — Unreal's {@code HandleModelSelectionChanged}: selected, their ancestors opened
      * (which opens their flags too, as Unreal's expansion handler does).
      */
-    private void showSelection() {
+    /**
+     * The document's selection on the rows. {@code reveal}: the states above a newly selected one opened so its row shows —
+     * ours (doc 52 §3.9); Unreal's leaves it in a folded parent. Not on a rebuild: the selection is not new then, and a row
+     * folded over a selected state stays folded (Unreal's {@code UpdateTree} puts the selection back as it is).
+     */
+    private void showSelection(boolean reveal) {
         List<StateTreeStateNode> nodes = new ArrayList<>();
         for (StateTreeEditorState state : host.document().selectedStates()) {
             nodes.add(StateTreeStateNode.of(root, state));
         }
         syncingSelection = true;
         try {
-            for (StateTreeStateNode node : nodes) {
-                if (node.getParent() instanceof StateTreeStateNode parent) {
-                    tree.expandNodeAlongPath(parent);
-                    tree.expandNode(parent);
+            if (reveal) {
+                for (StateTreeStateNode node : nodes) {
+                    if (node.getParent() instanceof StateTreeStateNode parent) {
+                        tree.expandNodeAlongPath(parent);
+                        tree.expandNode(parent);
+                    }
                 }
             }
             tree.setSelected(nodes, false);
@@ -288,7 +297,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     /** A new selection of one state: its row brought into view (SStateTreeView.cpp:541-559). */
     private void onSelectionChanged() {
-        showSelection();
+        showSelection(true);
         List<StateTreeEditorState> selected = host.document().selectedStates();
         if (selected.size() == 1) {
             pendingScroll = selected.getFirst().id;
@@ -633,6 +642,10 @@ final class StateTreeStatesPanel extends UIElement {
                 moving.add(state);
             }
         }
+        // in the order they were selected, as Unreal moves its selection (StateTreeViewModel.cpp:2445) — the drag hands its
+        // rows over as an unordered set
+        List<StateTreeEditorState> selection = host.document().selectedStates();
+        moving.sort(Comparator.comparingInt(state -> selection.contains(state) ? selection.indexOf(state) : Integer.MAX_VALUE));
         StateTreeEditorOps.Drop drop = switch (request.mode()) {
             case BEFORE -> StateTreeEditorOps.Drop.BEFORE;
             case INTO -> StateTreeEditorOps.Drop.INTO;
@@ -735,6 +748,9 @@ final class StateTreeStatesPanel extends UIElement {
 
     @Nullable
     private Runnable commandFor(UIEvent event) {
+        if (CommandEvents.SELECT_ALL.equals(event.command)) {
+            return this::selectAll;
+        }
         if (host.document().firstSelected() == null) {
             return null;
         }
@@ -752,6 +768,11 @@ final class StateTreeStatesPanel extends UIElement {
             return this::duplicate;
         }
         return null;
+    }
+
+    /** Unreal's Ctrl+A on its tree: every row shown selected, top to bottom ({@code SListView.h:704-716}). */
+    void selectAll() {
+        host.document().select(tree.shownRows().stream().map(StateTreeStateNode::getKey).toList());
     }
 
     private void onValidateCommand(UIEvent event) {

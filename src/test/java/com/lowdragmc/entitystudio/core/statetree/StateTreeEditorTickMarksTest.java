@@ -73,6 +73,61 @@ class StateTreeEditorTickMarksTest extends StateTreeTestBase {
         assertEquals(StateMark.EVENT_TRANSITION, StateTreeEditorTickMarks.stateMark(compile(event), onEvent.id));
     }
 
+    /** Two reasons at once: the one Unreal checks first wins ({@code SStateTreeViewRow.cpp:1166-1268}). */
+    @Test
+    void withTwoReasonsTheEarlierInUnrealsOrderWins() {
+        StateTreeEditorData both = newEditorData();
+        StateTreeEditorState ticksAndOnEvents = a(both, new Stand("Ticks"));
+        ticksAndOnEvents.addTask(onlyOnEvents());
+        assertEquals(StateMark.TICKING_TASK, StateTreeEditorTickMarks.stateMark(compile(both), ticksAndOnEvents.id),
+                "a ticking task before one ticking on events");
+
+        StateTreeEditorData onEventsAndTransitionTask = newEditorData();
+        StateTreeEditorState withBoth = a(onEventsAndTransitionTask, onlyOnEvents());
+        PrintValueTNT unscheduled = new PrintValueTNT("Task");
+        unscheduled.consideredForScheduling = false;
+        withBoth.addTask(unscheduled);
+        assertEquals(StateMark.TASK_TICKING_ON_EVENTS, StateTreeEditorTickMarks.stateMark(compile(onEventsAndTransitionTask),
+                withBoth.id), "a task ticking on events before a transition task");
+
+        StateTreeEditorData transitions = newEditorData();
+        StateTreeEditorState tickAndEvent = a(transitions, new StandNoTick("Task"));
+        tickAndEvent.addTransition(TransitionTrigger.ON_EVENT, TAG1, TransitionType.GOTO_STATE, tickAndEvent);
+        tickAndEvent.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, tickAndEvent);
+        assertEquals(StateMark.TICKING_TRANSITION, StateTreeEditorTickMarks.stateMark(compile(transitions), tickAndEvent.id),
+                "a ticking transition before an event one");
+        assertEquals(false, StateMark.TICKING_TRANSITION.onEvent);
+        assertEquals(true, StateMark.EVENT_TRANSITION.onEvent, "an event transition's icon is the tick-on-event one");
+
+        // a delegate transition opens the gate too (no transition can be bound to a delegate yet, so its flag is set here)
+        StateTreeEditorData delegate = newEditorData();
+        PrintValueTNT transitionTask = new PrintValueTNT("Task");
+        transitionTask.consideredForScheduling = false;
+        StateTreeEditorState onDelegate = a(delegate, transitionTask);
+        StateTree tree = compile(delegate);
+        assertEquals(StateMark.NONE, StateTreeEditorTickMarks.stateMark(tree, onDelegate.id), "the gate shut: nothing ticks");
+        tree.state(tree.stateHandleOf(onDelegate.id)).hasDelegateTriggerTransitions = true;
+        assertEquals(StateMark.TRANSITION_TASK, StateTreeEditorTickMarks.stateMark(tree, onDelegate.id),
+                "a delegate transition opens it; the transition task is the reason");
+    }
+
+    @Test
+    void aTaskThatTicksAndTicksOnEventsTicksAndItsOwnSwitchIsTheOneThatCounts() {
+        Stand both = new Stand("Task");
+        both.shouldCallTickOnlyOnEvents = true;
+        assertEquals(TaskMark.TICKS, StateTreeEditorTickMarks.taskMark(null, new StateTreeEditorNode<>(both)),
+                "ticking before ticking on events");
+
+        StateTreeEditorData data = newEditorData();
+        StateTreeEditorState a = a(data, new Stand("Task"));
+        StateTree tree = compile(data);
+        Stand switchedOff = new Stand("Task");
+        switchedOff.taskEnabled = false;
+        assertEquals(TaskMark.NONE, StateTreeEditorTickMarks.taskMark(tree,
+                new StateTreeEditorNode<>(a.tasks.getFirst().id, switchedOff)),
+                "switched off since the compile: its own switch, not its compiled copy's");
+    }
+
     @Test
     void aStateThatDoesNotTickOrWasNotCompiledHasNoMark() {
         StateTreeEditorData data = newEditorData();

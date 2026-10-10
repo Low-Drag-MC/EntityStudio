@@ -599,4 +599,53 @@ class StateTreeEditorBindingsTest {
         assertEquals("", say(whole.sourcePath().text()), "a whole struct: no path");
         assertNull(whole.sourcePath().error(), "and nothing wrong with it");
     }
+
+    /** Unreal's StatePath for a transition's condition and a consideration; its source kinds' display names. */
+    @Test
+    void theBindingsTabPlacesATransitionsConditionByItsIndexAConsiderationUnderItsStateAndNamesEveryKind() {
+        Tree t = tree();
+        t.b().addTransition(StateTreeTypes.TransitionTrigger.ON_STATE_COMPLETED, StateTreeTypes.TransitionType.GOTO_STATE,
+                t.a());
+        StateTreeEditorTransition second = t.b().addTransition(StateTreeTypes.TransitionTrigger.ON_STATE_COMPLETED,
+                StateTreeTypes.TransitionType.GOTO_STATE, t.a());
+        StateTreeEditorNode<StateTreeCommonConditions.CompareInt> gate = new StateTreeEditorNode<>(
+                new StateTreeCommonConditions.CompareInt());
+        second.conditions.add(gate);
+        StateTreeEditorNode<StateTreeCommonConsiderations.Constant> utility =
+                t.b().addConsideration(new StateTreeCommonConsiderations.Constant());
+        t.data().addPropertyBinding(path(t.data().rootParametersId, "Count"), path(gate.id, "left"));
+        t.data().addPropertyBinding(path(t.data().rootParametersId, "MaxHealth"), path(utility.id, "constant"));
+        t.data().addPropertyBinding(PropertyBindingPath.empty(UUID.randomUUID()), path(t.probe().id, "event"));
+
+        List<StateTreeEditorBindings.TableRow> rows = StateTreeEditorBindings.table(t.data());
+        assertEquals("Condition 'Root/A/B/Transition[1]/" + say(StateTreeEditorDescriptions.nodeName(gate)) + "'",
+                say(rows.get(0).targetStruct().text()), "a transition's condition: under that transition, by its index");
+        assertEquals("Consideration 'Root/A/B/Considerations/" + say(StateTreeEditorDescriptions.nodeName(utility)) + "'",
+                say(rows.get(1).targetStruct().text()));
+        assertEquals("Could not find a valid property from the binding path.", say(rows.get(2).sourcePath().error()),
+                "a whole struct the tree does not have: its empty path flagged");
+
+        List<String> names = new ArrayList<>();
+        for (Source kind : Source.values()) {
+            names.add(say(StateTreeEditorBindings.kindName(kind)));
+        }
+        List<String> expected = new ArrayList<>();
+        for (Source kind : Source.values()) {
+            expected.add(switch (kind) {
+                case CONTEXT -> "Context";
+                case GLOBAL_PARAMETER -> "Parameter";
+                case EVALUATOR -> "Evaluator";
+                case GLOBAL_TASK -> "Global Task";
+                case STATE_PARAMETER -> "State Parameter";
+                case TASK -> "Task";
+                case CONDITION -> "Condition";
+                case CONSIDERATION -> "Consideration";
+                case TRANSITION_EVENT -> "Transition Event";
+                case STATE_EVENT -> "State Event";
+                case PROPERTY_FUNCTION -> "Property Function";
+                case NONE, EXTERNAL -> "Transition";
+            });
+        }
+        assertEquals(expected, names, "Unreal's EStateTreeBindableStructSource display names");
+    }
 }

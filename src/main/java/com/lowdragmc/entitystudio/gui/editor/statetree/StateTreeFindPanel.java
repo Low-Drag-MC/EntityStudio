@@ -76,6 +76,11 @@ final class StateTreeFindPanel extends UIElement {
         setFocusable(true);
         scroller.addEventListener(UIEvents.MOUSE_DOWN, e -> {
             if (e.button == 1) {
+                // a right click picks the row under it first, unless it is picked already (STableRow.h:610-636)
+                StateTreeFindSearch.Row hovered = tree.getHoveredNode();
+                if (hovered != null && !tree.getSelected().contains(hovered)) {
+                    tree.setSelected(List.of(hovered), true);
+                }
                 openMenu(e);
                 e.stopPropagation();
             }
@@ -146,9 +151,17 @@ final class StateTreeFindPanel extends UIElement {
             return;
         }
         var menu = TreeBuilder.Menu.start();
-        menu.leaf(Icons.CHECK, "es.state_tree.find.select_all", this::selectAll);
-        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", this::copySelection);
+        menu.leaf(Icons.CHECK, "es.state_tree.find.select_all", keepKeys(this::selectAll));
+        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", keepKeys(this::copySelection));
         editor.openMenu(event.x, event.y, menu);
+    }
+
+    /** A menu entry done, the keys come back here — the menu had them while it was open (as States does). */
+    private Runnable keepKeys(Runnable action) {
+        return () -> {
+            action.run();
+            focus();
+        };
     }
 
     @Nullable
@@ -184,7 +197,7 @@ final class StateTreeFindPanel extends UIElement {
         for (StateTreeFindSearch.Row row : tree.getSelected()) {
             out.append("\t".repeat(Math.max(0, row.getDimension() - 1)));
             out.append(row.kind == StateTreeFindSearch.Kind.ASSET && host.assetPath() != null
-                    ? host.assetPath().toString() : row.text);
+                    ? host.assetPath().getPathWithType() : row.text);
             out.append(System.lineSeparator());
         }
         if (!out.isEmpty()) {

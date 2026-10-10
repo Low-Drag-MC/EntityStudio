@@ -32,8 +32,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -53,17 +53,25 @@ final class StateTreeOutlinerPanel extends UIElement {
     /** Unreal's {@code Colors.StateLinkingIn} (yellow) and {@code Colors.StateLinkedOut} (green). */
     private static final IGuiTexture LINKING_IN = new ColorBorderTexture(1, 0xFFFFFF00);
     private static final IGuiTexture LINKED_OUT = new ColorBorderTexture(1, 0xFF00FF00);
-    /** The folded states, per asset, for as long as the game runs (Unreal's static set of collapsed ids per asset). */
-    private static final Map<Object, Set<UUID>> FOLDED = new HashMap<>();
+    /**
+     * The folded states, per asset path, for as long as the game runs — Unreal's static collapsed ids per asset
+     * ({@code SCompactTreeView.cpp:246-266, 408-431}).
+     */
+    private static final Map<String, Set<UUID>> FOLDED = new HashMap<>();
 
     private final StateTreeEditorView host;
     private final StateTreeStatesPanel states;
     private final TextField search = new TextField();
     private final ScrollerView scroller = new ScrollerView();
     /** Takes the States view's rows dragged onto it too (Unreal's views share the drag of states). */
-    private final TreeList<StateTreeStateNode> tree = new StateTreeStatesTree();
+    private final StateTreeStatesTree tree;
     private final StateTreeStateNode root;
-    private final Map<UUID, StateTreeStateNode> rowNodes = new HashMap<>();
+    /** The folded states in use: those remembered for the asset's path once it is known (it is given after the panel is made). */
+    private Set<UUID> folded = new HashSet<>();
+    @Nullable
+    private String foldedFor;
+    /** The rows shown last tick: one shown since — its parent just opened — opens as remembered (LDLib2's tree forgets). */
+    private Set<UUID> shownBefore = new HashSet<>();
     /** The states the search keeps, null while it keeps all. */
     @Nullable
     private Set<UUID> shown;
@@ -83,6 +91,7 @@ final class StateTreeOutlinerPanel extends UIElement {
     StateTreeOutlinerPanel(StateTreeEditorView host, StateTreeStatesPanel states) {
         this.host = host;
         this.states = states;
+        this.tree = new StateTreeStatesTree(host);
         this.root = new StateTreeStateNode(() -> host.document().data(), () -> shown);
         setId("es_st_outliner");
         layout(l -> {
@@ -126,10 +135,7 @@ final class StateTreeOutlinerPanel extends UIElement {
                 .setReorderValidator(states::canMove)
                 .setOnReorder(states::move)
                 .setNodeUISupplier(node -> new Row(node.getKey()))
-                .setOnNodeUICreated((node, ui) -> {
-                    rowNodes.put(node.getKey(), node);
-                    shiftClickFolds(node, ui);
-                })
+                .setOnNodeUICreated(this::shiftClickFolds)
                 .setOnSelectedChanged(selected -> {
                     if (syncingSelection) {
                         return;
@@ -161,10 +167,13 @@ final class StateTreeOutlinerPanel extends UIElement {
         });
         addEventListener(UIEvents.KEY_DOWN, this::onKeyDown);
         addEventListener(UIEvents.TICK, e -> tick());
-        host.document().onSelectionChanged(this::showSelection);
+        host.document().onSelectionChanged(() -> showSelection(true));
         host.document().onReloaded(this::rebuild);
+        // Unreal refreshes on every change of the states — the search run again on what they are now
+        // (SStateTreeOutliner.cpp:185-243, SCompactTreeView.cpp:66-79)
         host.document().onChanged(() -> {
-            if (!shape().equals(builtShape)) {
+            if (!shape().equals(builtShape)
+                    || !Objects.equals(StateTreeEditorOutline.search(host.document().data(), applied), shown)) {
                 rebuild();
             } else {
                 refreshLinks();
@@ -175,22 +184,30 @@ final class StateTreeOutlinerPanel extends UIElement {
     // ------------------------------------------------------------------ rows
 
     /**
-     * The tree made again — Unreal's {@code Refresh}: every state open but those folded for this asset (while searching, all
-     * open, and folding is not remembered), the selection put back.
+     * The tree made again — Unreal's {@code Refresh}: the search run again on the states as they are, every state open but
+     * those folded for this asset (while searching, all open, and folding is not remembered), the selection put back.
      */
     private void rebuild() {
         builtShape = shape();
-        Set<UUID> folded = folded();
+        shown = StateTreeEditorOutline.search(host.document().data(), applied);
         syncingSelection = true;
         try {
-            rowNodes.clear();
             tree.reloadList();
             tree.expandAllNodesIf(root, node -> node.getKey().equals(StateTreeStateNode.ROOT) || shown != null
                     || !folded.contains(node.getKey()));
         } finally {
             syncingSelection = false;
         }
-        showSelection();
+        shownBefore = shownIds();
+        showSelection(false);
+    }
+
+    private Set<UUID> shownIds() {
+        Set<UUID> out = new HashSet<>();
+        for (StateTreeStateNode row : tree.shownRows()) {
+            out.add(row.getKey());
+        }
+        return out;
     }
 
     private List<UUID> shape() {
@@ -202,12 +219,15 @@ final class StateTreeOutlinerPanel extends UIElement {
         return out;
     }
 
-    private Set<UUID> folded() {
-        Object key = host.assetPath() != null ? host.assetPath().toString() : host.document();
-        return FOLDED.computeIfAbsent(key, k -> new HashSet<>());
-    }
-
     private void tick() {
+        // the path as it reads (a path object is new each time the asset is opened)
+        String path = host.assetPath() == null ? null : host.assetPath().getPathWithType();
+        if (path != null && !path.equals(foldedFor)) {
+            // the asset's path is known now: what was folded in it before comes back (Unreal's RestoreExpansionState)
+            foldedFor = path;
+            folded = FOLDED.computeIfAbsent(path, k -> new HashSet<>());
+            rebuild();
+        }
         if (subtreeFold != null) {
             for (StateTreeStateNode child : subtreeFold.getChildren()) {
                 if (child.isBranch()) {
@@ -221,24 +241,28 @@ final class StateTreeOutlinerPanel extends UIElement {
             String text = search.getValue();
             if (!text.equals(applied)) {
                 applied = text;
-                shown = StateTreeEditorOutline.search(host.document().data(), text);
                 rebuild();
             }
         }
-        if (shown == null) {
-            // what is folded now is remembered (Unreal's ignores folding while a search is on)
-            Set<UUID> folded = folded();
-            for (Map.Entry<UUID, StateTreeStateNode> row : rowNodes.entrySet()) {
-                StateTreeEditorState state = row.getValue().getContent();
-                if (state != null && !state.children.isEmpty()) {
-                    if (tree.isNodeExpanded(row.getValue())) {
-                        folded.remove(row.getKey());
-                    } else {
-                        folded.add(row.getKey());
-                    }
+        Set<UUID> shownNow = new HashSet<>();
+        for (StateTreeStateNode row : tree.shownRows()) {
+            shownNow.add(row.getKey());
+            if (shown != null || !row.isBranch()) {
+                continue;
+            }
+            if (!shownBefore.contains(row.getKey())) {
+                // shown since its parent opened: open as it was left, not as LDLib2's tree forgot it
+                if (!folded.contains(row.getKey())) {
+                    tree.expandNode(row);
                 }
+            } else if (tree.isNodeExpanded(row)) {
+                // a row turned by hand, remembered (Unreal's OnExpansionChanged; not while a search is on)
+                folded.remove(row.getKey());
+            } else {
+                folded.add(row.getKey());
             }
         }
+        shownBefore = shownNow;
         if (pendingScroll != null) {
             UIElement ui = rowUi(pendingScroll);
             if (++scrollTries > 20 || (ui != null && StateTreeScrolling.inView(scroller, ui))) {
@@ -271,16 +295,21 @@ final class StateTreeOutlinerPanel extends UIElement {
                 subtreeOpening = !tree.isNodeExpanded(node);
             }
         }, true);
-        // two quick presses on the arrow turn the row twice already: the row's double-click must not turn it a third time
-        // (LDLib2's TreeList turns a row on its double-click as well as on its arrow's press)
-        arrow.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
     }
 
+    /** A subtree turned whole — every row in it remembered so, shown or not (Unreal's recursive expansion reports each). */
     private void setOpen(StateTreeStateNode node, boolean open) {
         if (open) {
             tree.expandNode(node);
         } else {
             tree.collapseNode(node);
+        }
+        if (shown == null) {
+            if (open) {
+                folded.remove(node.getKey());
+            } else {
+                folded.add(node.getKey());
+            }
         }
         for (StateTreeStateNode child : node.getChildren()) {
             if (child.isBranch()) {
@@ -293,10 +322,10 @@ final class StateTreeOutlinerPanel extends UIElement {
 
     /**
      * The document's selection on the rows a search shows — Unreal's {@code SetSelection} ({@code SCompactTreeView.cpp:81-109}):
-     * scrolled to when it is one state; the states above it opened, as States does (Unreal's leaves a folded one unshown —
-     * doc 52 §3.9).
+     * scrolled to when it is one state. {@code reveal}: the states above a newly selected one opened, as States does (Unreal's
+     * leaves a folded one unshown — doc 52 §3.9); not on a rebuild, where the selection is not new and a fold over it stays.
      */
-    private void showSelection() {
+    private void showSelection(boolean reveal) {
         List<StateTreeStateNode> nodes = new ArrayList<>();
         for (StateTreeEditorState state : host.document().selectedStates()) {
             if (shown == null || shown.contains(state.id)) {
@@ -305,10 +334,13 @@ final class StateTreeOutlinerPanel extends UIElement {
         }
         syncingSelection = true;
         try {
-            for (StateTreeStateNode node : nodes) {
-                if (node.getParent() instanceof StateTreeStateNode parent && !parent.getKey().equals(StateTreeStateNode.ROOT)) {
-                    tree.expandNodeAlongPath(parent);
-                    tree.expandNode(parent);
+            if (reveal) {
+                for (StateTreeStateNode node : nodes) {
+                    if (node.getParent() instanceof StateTreeStateNode parent
+                            && !parent.getKey().equals(StateTreeStateNode.ROOT)) {
+                        tree.expandNodeAlongPath(parent);
+                        tree.expandNode(parent);
+                    }
                 }
             }
             tree.setSelected(nodes, false);
@@ -354,15 +386,15 @@ final class StateTreeOutlinerPanel extends UIElement {
         var menu = TreeBuilder.Menu.start();
         if (writable) {
             menu.branch(Icons.ADD, "es.state_tree.editor.menu.add_state", sub -> {
-                sub.leaf(Icons.ADD, "es.state_tree.editor.menu.add_sibling_state", () -> {
+                sub.leaf(Icons.ADD, "es.state_tree.editor.menu.add_sibling_state", keepKeys(() -> {
                     if (first != null) {
                         states.addSibling(first);
                     } else {
                         states.addState();
                     }
-                });
+                }));
                 if (any) {
-                    sub.leaf(Icons.ADD, "es.state_tree.editor.menu.add_child_state", () -> states.addChild(first));
+                    sub.leaf(Icons.ADD, "es.state_tree.editor.menu.add_child_state", keepKeys(() -> states.addChild(first)));
                 } else {
                     sub.disabledLeaf(Icons.ADD, Component.translatable("es.state_tree.editor.menu.add_child_state"));
                 }
@@ -384,22 +416,36 @@ final class StateTreeOutlinerPanel extends UIElement {
             boolean allEnabled = host.document().selectedStates().stream().allMatch(s -> s.enabled);
             menu.crossLine();
             menu.leaf(allEnabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, "es.state_tree.editor.menu.state_enabled",
-                    () -> states.setEnabled(!allEnabled));
+                    keepKeys(() -> states.setEnabled(!allEnabled)));
         }
         editor.openMenu(event.x, event.y, menu);
     }
 
-    private static void leaf(TreeBuilder.Menu menu, IGuiTexture icon, String key, boolean enabled, Runnable action) {
+    private void leaf(TreeBuilder.Menu menu, IGuiTexture icon, String key, boolean enabled, Runnable action) {
         if (enabled) {
-            menu.leaf(icon, key, action);
+            menu.leaf(icon, key, keepKeys(action));
         } else {
             menu.disabledLeaf(icon, Component.translatable(key));
         }
     }
 
-    /** Copy, Cut, Paste (as siblings) and Duplicate through the editor's commands — as States takes them, while focused here. */
+    /** A menu entry done, the keys come back here — the menu had them while it was open (as States does). */
+    private Runnable keepKeys(Runnable action) {
+        return () -> {
+            action.run();
+            focus();
+        };
+    }
+
+    /**
+     * Select All — every row shown ({@code SListView.h:704-716}) — and Copy, Cut, Paste (as siblings) and Duplicate through the
+     * editor's commands, as States takes them, while focused here.
+     */
     @Nullable
     private Runnable commandFor(UIEvent event) {
+        if (CommandEvents.SELECT_ALL.equals(event.command)) {
+            return () -> host.document().select(tree.shownRows().stream().map(StateTreeStateNode::getKey).toList());
+        }
         if (host.document().firstSelected() == null) {
             return null;
         }
@@ -519,20 +565,26 @@ final class StateTreeOutlinerPanel extends UIElement {
         }
     }
 
-    /** The name with the search box's text lit wherever it is (Unreal's highlight is the raw text, not its words). */
+    /**
+     * The name with the search box's text lit wherever it is (Unreal's highlight is the raw text, not its words) — matched on the
+     * name itself, a character at a time, case not minded: a lower-cased copy can be longer than the name ('İ' is two).
+     */
     static MutableComponent lit(String name, String text) {
         if (text.isEmpty()) {
             return Component.literal(name);
         }
-        String lower = name.toLowerCase(Locale.ROOT);
-        String needle = text.toLowerCase(Locale.ROOT);
         MutableComponent out = Component.empty();
         int at = 0;
-        for (int found = lower.indexOf(needle); found >= 0; found = lower.indexOf(needle, at)) {
-            out.append(Component.literal(name.substring(at, found)));
-            out.append(Component.literal(name.substring(found, found + needle.length()))
-                    .withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE));
-            at = found + needle.length();
+        for (int i = 0; i + text.length() <= name.length(); ) {
+            if (name.regionMatches(true, i, text, 0, text.length())) {
+                out.append(Component.literal(name.substring(at, i)));
+                out.append(Component.literal(name.substring(i, i + text.length()))
+                        .withStyle(ChatFormatting.YELLOW, ChatFormatting.UNDERLINE));
+                i += text.length();
+                at = i;
+            } else {
+                i++;
+            }
         }
         out.append(Component.literal(name.substring(at)));
         return out;
