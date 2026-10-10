@@ -26,12 +26,30 @@ public final class StateTreePropertyBag {
         private final StateTreePropertyType type;
         @Nullable
         private Object value;
+        /** What a file said of it when this build could not read it (its class is not here) — written back as it was. */
+        @Nullable
+        private final Object unread;
 
         Entry(UUID id, String name, StateTreePropertyType type, @Nullable Object value) {
+            this(id, name, type, value, null);
+        }
+
+        Entry(UUID id, String name, StateTreePropertyType type, @Nullable Object value, @Nullable Object unread) {
             this.id = id;
             this.name = name;
             this.type = type;
             this.value = value;
+            this.unread = unread;
+        }
+
+        /**
+         * What a file said of this property when this build could not read it — its class is not here (a mod missing) — or
+         * null: the reader's own form, which its writer puts back as it was. Such a property is an {@code Object} with no
+         * value meanwhile.
+         */
+        @Nullable
+        public Object unread() {
+            return unread;
         }
 
         public UUID id() {
@@ -65,6 +83,15 @@ public final class StateTreePropertyBag {
     /** {@link #add(String, StateTreePropertyType)} with the id it is to have — one read from a file. */
     public StateTreePropertyBag add(UUID id, String name, StateTreePropertyType type) {
         properties.put(name, new Entry(id, name, type, type.defaultValue()));
+        return this;
+    }
+
+    /**
+     * A property a file has that this build cannot read — its class is not here — kept as an {@code Object} with no value,
+     * and {@code unread} (the reader's own form of it) for the writer to put back ({@link Entry#unread}).
+     */
+    public StateTreePropertyBag addUnread(UUID id, String name, Object unread) {
+        properties.put(name, new Entry(id, name, StateTreePropertyType.of(Object.class), null, unread));
         return this;
     }
 
@@ -127,7 +154,7 @@ public final class StateTreePropertyBag {
         if (entry == null || (!name.equals(newName) && properties.containsKey(newName))) {
             return false;
         }
-        replace(name, new Entry(entry.id, newName, entry.type, entry.value));
+        replace(name, new Entry(entry.id, newName, entry.type, entry.value, entry.unread));
         return true;
     }
 
@@ -205,7 +232,7 @@ public final class StateTreePropertyBag {
     public StateTreePropertyBag copy() {
         StateTreePropertyBag copy = new StateTreePropertyBag();
         for (Entry e : properties.values()) {
-            copy.properties.put(e.name, new Entry(e.id, e.name, e.type, StateTreeStructs.copyValue(e.value)));
+            copy.properties.put(e.name, new Entry(e.id, e.name, e.type, StateTreeStructs.copyValue(e.value), e.unread));
         }
         return copy;
     }

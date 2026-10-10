@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
@@ -320,6 +321,33 @@ class StateTreeCodecEditorTest {
         StateTreePropertyBag back = new StateTreePropertyBag();
         StateTreeCodec.readParameters(StateTreeCodec.writeParameters(overrides), back);
         assertEquals(overrides.entry("Value").id(), back.entry("Value").id(), "a component's overrides keep theirs too");
+    }
+
+    @Test
+    void aParameterOfAClassThisBuildDoesNotHaveIsWrittenBackAsTheFileHadIt() {
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("Value", int.class);
+        CompoundTag written = StateTreeCodec.writeParameters(bag);
+        CompoundTag entry = written.getList("entries", Tag.TAG_COMPOUND).getCompound(0);
+        // as a mod this build does not have wrote it: its class, a value of it
+        entry.putString("type", "othermod.Missing");
+        CompoundTag value = new CompoundTag();
+        value.putString("anything", "kept");
+        entry.put("value", value);
+        StateTreePropertyBag read = new StateTreePropertyBag();
+        StateTreeCodec.readParameters(written, read);
+        StateTreePropertyBag.Entry unread = read.entry("Value");
+        assertEquals(StateTreePropertyType.of(Object.class), unread.type(), "an Object meanwhile");
+        assertNull(unread.value());
+        assertEquals(written, StateTreeCodec.writeParameters(read), "written back as the file had it");
+        read.rename("Value", "Renamed");
+        CompoundTag renamed = StateTreeCodec.writeParameters(read).getList("entries", Tag.TAG_COMPOUND).getCompound(0);
+        assertEquals("Renamed", renamed.getString("name"), "renamed meanwhile: under its new name");
+        assertEquals("othermod.Missing", renamed.getString("type"));
+        assertEquals(value, renamed.getCompound("value"));
+        assertEquals(entry.getUUID("id"), renamed.getUUID("id"));
+        StateTreeEditorOps.retypeParameter(read, "Renamed", StateTreePropertyType.of(float.class));
+        assertEquals(float.class.getName(), StateTreeCodec.writeParameters(read).getList("entries", Tag.TAG_COMPOUND)
+                .getCompound(0).getString("type"), "given a type here: that type");
     }
 
     @Test

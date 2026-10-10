@@ -1,0 +1,125 @@
+package com.lowdragmc.entitystudio.runtime.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
+import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * <b>A parameter's value as a Details row</b> — the editor LDLib2 has for its type, told the type (an enum's choices come from
+ * its class), shared by the State Tree editor's parameters and the component's overrides. A list is edited in a copy and
+ * handed back whole, a number handed back as the parameter's own number class; a type nothing edits (an entity: no file can
+ * point at one) shows its name.
+ */
+public final class StateTreeParameterRows {
+
+    private StateTreeParameterRows() {
+    }
+
+    /**
+     * The row for a value of {@code type}: {@code get} reads it, {@code set} is handed each change — a copy, in the parameter's
+     * own classes.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static Configurator valueRow(String name, StateTreePropertyType type, Supplier<Object> get, Consumer<Object> set) {
+        IConfiguratorAccessor<?> accessor = ConfiguratorAccessors.findByType(javaType(type));
+        if (accessor == IConfiguratorAccessor.DEFAULT) {
+            Configurator row = new Configurator(name);
+            Label typeName = new Label();
+            Class<?> value = type.isContainer() && type.elementType() != null ? type.elementType() : type.type();
+            typeName.setText(Component.literal(value.getSimpleName()));
+            typeName.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
+                    .textAlignVertical(Vertical.CENTER));
+            row.addInlineChild(typeName);
+            return row;
+        }
+        Object fallback = type.defaultValue();
+        Supplier<Object> copy = () -> {
+            Object value = get.get();
+            // a row that edits its value in place (a list, a vector) edits a copy: what is held changes when it is handed back
+            return value instanceof List<?> || value != null && StateTreeStructs.isStruct(value.getClass())
+                    ? StateTreeStructs.copyValue(value) : value;
+        };
+        Configurator row = ((IConfiguratorAccessor<Object>) accessor).create(name, rawClass(type), copy,
+                value -> set.accept(coerce(type, value)), true, null, null);
+        if (row instanceof ArrayConfiguratorGroup array && type.elementType() != null) {
+            // what "+" adds: the element type's own default — LDLib2's would be an int 0 for any number
+            Class<?> element = StateTreeStructs.box(type.elementType());
+            array.setAddDefault(() -> StateTreeStructs.defaultValue(element));
+        } else if (row instanceof ValueConfigurator value && fallback != null) {
+            value.setDefaultValue(fallback);
+        }
+        return row;
+    }
+
+    /** Whether LDLib2 has an editor for a value of {@code type}. */
+    public static boolean hasEditor(StateTreePropertyType type) {
+        return ConfiguratorAccessors.findByType(javaType(type)) != IConfiguratorAccessor.DEFAULT;
+    }
+
+    /** The Java type of a property, its list's element named (LDLib2 finds a list's editor by its element type). */
+    private static Type javaType(StateTreePropertyType type) {
+        if ((type.container() == StateTreePropertyType.Container.LIST
+                || type.container() == StateTreePropertyType.Container.FIXED_LIST) && type.elementType() != null) {
+            return new ListOf(StateTreeStructs.box(type.elementType()));
+        }
+        return type.type();
+    }
+
+    private static Class<?> rawClass(StateTreePropertyType type) {
+        return type.container() == StateTreePropertyType.Container.LIST
+                || type.container() == StateTreePropertyType.Container.FIXED_LIST ? List.class : type.type();
+    }
+
+    /** {@code List<element>}: what a list property is to LDLib2. */
+    private record ListOf(Type element) implements ParameterizedType {
+        @Override
+        public Type[] getActualTypeArguments() {
+            return new Type[]{element};
+        }
+
+        @Override
+        public Type getRawType() {
+            return List.class;
+        }
+
+        @Override
+        public Type getOwnerType() {
+            return null;
+        }
+    }
+
+    /** A number an editor handed over as another number class, as the property's — a list's element by element. */
+    @Nullable
+    static Object coerce(StateTreePropertyType type, @Nullable Object value) {
+        if (value instanceof Number && !type.isContainer()) {
+            return StateTreeEditorOps.migrateValue(value, StateTreePropertyType.of(value.getClass()), type);
+        }
+        if (value instanceof List<?> list && type.isContainer() && type.elementType() != null) {
+            StateTreePropertyType element = StateTreePropertyType.of(type.elementType());
+            List<Object> out = new ArrayList<>(list.size());
+            for (Object item : list) {
+                out.add(item instanceof Number ? StateTreeEditorOps.migrateValue(item,
+                        StateTreePropertyType.of(item.getClass()), element) : item);
+            }
+            return out;
+        }
+        return value;
+    }
+}

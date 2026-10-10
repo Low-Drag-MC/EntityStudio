@@ -5,11 +5,13 @@ import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
@@ -125,7 +127,7 @@ public final class StateTreeComponentGameTest {
         }
     }
 
-    /** Needs its body's AI controller, and says whether it got it. */
+    /** Needs its body's AI controller, and says whether it got it — its own body's. */
     public static class NeedsController extends StateTreeTaskBase {
         private transient StateTreeLinker.Handle<AIControllerComponent> controller;
 
@@ -141,7 +143,8 @@ public final class StateTreeComponentGameTest {
 
         @Override
         public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-            heard(context, "controller " + (context.getExternalData(controller) != null));
+            AIControllerComponent handed = context.getExternalData(controller);
+            heard(context, "controller " + (handed != null && handed.hostEntity() == context.getOwner()));
             return StateTreeRunStatus.RUNNING;
         }
     }
@@ -512,6 +515,92 @@ public final class StateTreeComponentGameTest {
                                     && Integer.valueOf(7).equals(copy.parameterOverrides().get(0).value()),
                             "saved with the component: " + copy.parameterOverrides());
                     helper.assertTrue(REF.equals(copy.getStateTree()), "and the tree it runs: " + copy.getStateTree());
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Unreal's {@code SyncParameters}: an override keeps to its parameter by the parameter's id — renamed in the asset, it is
+     * still the override (and takes the new name); given another number type, its value is converted; removed from the
+     * asset, the override goes. Each save over the asset restarts the tree, which takes the override as it starts.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 150)
+    @PrefixGameTestTemplate(false)
+    public static void anOverrideKeepsToItsParameterThroughARenameAndATypeAndGoesWithIt(GameTestHelper helper) {
+        registerNodes();
+        CompoundTag[] asset = {StateTreeCodec.write(twoStates())};
+        StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1")),
+                        "started on the asset's 1: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    helper.assertTrue(component.setParameterOverride("Value", 7), "overridden in the world");
+                    StateTreeEditorData renamed = StateTreeCodec.read(asset[0]);
+                    helper.assertTrue(StateTreeEditorOps.renameParameter(renamed, renamed.rootParametersId,
+                            renamed.rootParameters, "Value", "Amount"), "renamed in the asset");
+                    asset[0] = StateTreeCodec.write(renamed);
+                })
+                .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
+                        "enter A 7")), "the renamed parameter still overridden: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    helper.assertTrue(component.parameterOverrides().size() == 1
+                                    && component.parameterOverrides().getFirst().name().equals("Amount"),
+                            "the override took the new name: " + component.parameterOverrides());
+                    StateTreeEditorData retyped = StateTreeCodec.read(asset[0]);
+                    helper.assertTrue(StateTreeEditorOps.retypeParameter(retyped.rootParameters, "Amount",
+                            StateTreePropertyType.of(float.class)), "a float now");
+                    asset[0] = StateTreeCodec.write(retyped);
+                })
+                .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
+                        "enter A 7", "exit A", "enter A 7")), "the int 7 as the float 7: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    // Amount gone; the recorders' Input bound to another parameter instead, or the tree would not compile
+                    StateTreeEditorData removed = StateTreeCodec.read(asset[0]);
+                    removed.rootParameters.remove("Amount");
+                    removed.rootParameters.add("Fallback", int.class);
+                    removed.rootParameters.set("Fallback", 3);
+                    List<PropertyBindingPath> targets = removed.bindings.stream()
+                            .map(binding -> binding.targetPath()).toList();
+                    removed.bindings.clear();
+                    for (PropertyBindingPath target : targets) {
+                        removed.addPropertyBinding(PropertyBindingPath.parse(removed.rootParametersId, "Fallback"),
+                                target);
+                    }
+                    asset[0] = StateTreeCodec.write(removed);
+                })
+                .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
+                        "enter A 7", "exit A", "enter A 7", "exit A", "enter A 3")),
+                        "restarted on the asset's own value: " + heard(owner(component))))
+                .thenExecute(() -> helper.assertTrue(component.parameterOverrides().isEmpty(),
+                        "the override went with its parameter: " + component.parameterOverrides()))
+                .thenSucceed();
+    }
+
+    /**
+     * What a parameter may be set to: a list's elements each of its element's class; nothing only where the parameter can
+     * hold nothing — an object, not a number.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anOverrideIsCheckedElementByElementAndNothingOnlyForAnObject(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData data = twoStates();
+        data.rootParameters.add("Names", StateTreePropertyType.listOf(String.class));
+        data.rootParameters.add("Target", StateTreePropertyType.of(Entity.class));
+        CompoundTag asset = StateTreeCodec.write(data);
+        StateTreeComponent component = body(helper, 2, library(() -> asset));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
+                .thenExecute(() -> {
+                    helper.assertFalse(component.setParameterOverride("Names", List.of(1, 2)), "numbers are no names");
+                    helper.assertTrue(component.setParameterOverride("Names", List.of("a", "b")), "strings are");
+                    helper.assertFalse(component.setParameterOverride("Value", null), "an int cannot be nothing");
+                    helper.assertTrue(component.setParameterOverride("Target", null), "an entity can");
+                    helper.assertTrue(component.parameterOverrides().size() == 2, "two overridden: "
+                            + component.parameterOverrides());
                 })
                 .thenSucceed();
     }

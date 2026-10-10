@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
@@ -29,6 +30,9 @@ import java.util.List;
  */
 public final class DebugDrawRenderer {
 
+    /** What the strings are drawn into before they are flushed — theirs alone. */
+    private static final ByteBufferBuilder TEXT_BYTES = new ByteBufferBuilder(1536);
+
     private DebugDrawRenderer() {
     }
 
@@ -52,7 +56,7 @@ public final class DebugDrawRenderer {
         double pixelAtOne = 2.0 * Math.tan(Math.toRadians(minecraft.options.fov().get()) / 2.0)
                 / Math.max(1, minecraft.getWindow().getHeight());
         if (!texts.isEmpty()) {
-            renderTexts(poseStack, bufferSource, camera, texts, pixelAtOne);
+            renderTexts(poseStack, camera, texts, pixelAtOne);
         }
         if (marks.isEmpty()) {
             return;
@@ -95,8 +99,10 @@ public final class DebugDrawRenderer {
      * Unreal's HUD debug text ({@code HUD.cpp:683-773}): each string facing the camera, its top left at its place, the
      * font's pixels the GUI's at {@code scale}, over the world rather than in it; one behind the camera is not drawn.
      */
-    private static void renderTexts(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Camera camera,
-                                    List<DebugDraw.Text> texts, double pixelAtOne) {
+    private static void renderTexts(PoseStack poseStack, Camera camera, List<DebugDraw.Text> texts, double pixelAtOne) {
+        // the strings' own buffers: flushing them flushes the strings alone, not the level's other batches still pending
+        // (a translucent one drawn early would be drawn out of order)
+        MultiBufferSource.BufferSource bufferSource = MultiBufferSource.immediate(TEXT_BYTES);
         Minecraft minecraft = Minecraft.getInstance();
         Font font = minecraft.font;
         double guiScale = minecraft.getWindow().getGuiScale();

@@ -7,12 +7,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
-import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
-import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
-import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeParameterRows;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -30,9 +27,6 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -221,10 +215,8 @@ final class StateTreeParametersEditor {
      * The value's editor — the one LDLib2 has for its type, told the type — or, for a type nothing edits (an entity: no file
      * can point at one), the type's name. A list is edited in a copy and handed back whole, so its change is one step.
      */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     private Configurator valueRow(BagRef ref, UUID id, StateTreePropertyType type) {
-        IConfiguratorAccessor<?> accessor = ConfiguratorAccessors.findByType(javaType(type));
-        if (accessor == IConfiguratorAccessor.DEFAULT) {
+        if (!StateTreeParameterRows.hasEditor(type)) {
             Configurator row = new Configurator();
             Label typeName = new Label();
             typeName.setText(StateTreeTypeCatalog.nameOf(type));
@@ -236,81 +228,17 @@ final class StateTreeParametersEditor {
         Object fallback = type.defaultValue();
         Supplier<Object> get = () -> {
             StateTreePropertyBag.Entry entry = entry(ref, id);
-            if (entry == null) {
-                return fallback;
-            }
-            Object value = entry.value();
-            // a row that edits its value in place (a list, a vector) edits a copy: what the document holds changes in the step
-            return value instanceof List<?> || value != null && StateTreeStructs.isStruct(value.getClass())
-                    ? StateTreeStructs.copyValue(value) : value;
+            return entry == null ? fallback : entry.value();
         };
         Object source = new Object();
         Consumer<Object> set = value -> host.edit("es.state_tree.editor.undo.set_property", source, () -> {
             StateTreePropertyBag bag = ref.resolve(data());
             StateTreePropertyBag.Entry entry = bag == null ? null : bag.entry(id);
             if (entry != null) {
-                bag.set(entry.name(), coerce(entry.type(), value));
+                bag.set(entry.name(), value);
             }
         });
-        Configurator row = ((IConfiguratorAccessor<Object>) accessor).create("", rawClass(type), get, set, true, null, null);
-        if (row instanceof ArrayConfiguratorGroup array && type.elementType() != null) {
-            // what "+" adds: the element type's own default — LDLib2's would be an int 0 for any number
-            Class<?> element = StateTreeStructs.box(type.elementType());
-            array.setAddDefault(() -> StateTreeStructs.defaultValue(element));
-        } else if (row instanceof ValueConfigurator value && fallback != null) {
-            value.setDefaultValue(fallback);
-        }
-        return row;
-    }
-
-    /** The Java type of a property, its list's element named (LDLib2 finds a list's editor by its element type). */
-    private static Type javaType(StateTreePropertyType type) {
-        if ((type.container() == StateTreePropertyType.Container.LIST
-                || type.container() == StateTreePropertyType.Container.FIXED_LIST) && type.elementType() != null) {
-            return new ListOf(StateTreeStructs.box(type.elementType()));
-        }
-        return type.type();
-    }
-
-    private static Class<?> rawClass(StateTreePropertyType type) {
-        return type.container() == StateTreePropertyType.Container.LIST
-                || type.container() == StateTreePropertyType.Container.FIXED_LIST ? List.class : type.type();
-    }
-
-    /** {@code List<element>}: what a list property is to LDLib2. */
-    private record ListOf(Type element) implements ParameterizedType {
-        @Override
-        public Type[] getActualTypeArguments() {
-            return new Type[]{element};
-        }
-
-        @Override
-        public Type getRawType() {
-            return List.class;
-        }
-
-        @Override
-        public Type getOwnerType() {
-            return null;
-        }
-    }
-
-    /** A number an editor handed over as another number class, as the property's — a list's element by element. */
-    @Nullable
-    private static Object coerce(StateTreePropertyType type, @Nullable Object value) {
-        if (value instanceof Number && !type.isContainer()) {
-            return StateTreeEditorOps.migrateValue(value, StateTreePropertyType.of(value.getClass()), type);
-        }
-        if (value instanceof List<?> list && type.isContainer() && type.elementType() != null) {
-            StateTreePropertyType element = StateTreePropertyType.of(type.elementType());
-            List<Object> out = new ArrayList<>(list.size());
-            for (Object item : list) {
-                out.add(item instanceof Number ? StateTreeEditorOps.migrateValue(item,
-                        StateTreePropertyType.of(item.getClass()), element) : item);
-            }
-            return out;
-        }
-        return value;
+        return StateTreeParameterRows.valueRow("", type, get, set);
     }
 
     // =====================================================================================================================

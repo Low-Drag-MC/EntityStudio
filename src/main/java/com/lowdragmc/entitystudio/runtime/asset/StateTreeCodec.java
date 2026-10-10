@@ -552,6 +552,14 @@ public final class StateTreeCodec {
     private static CompoundTag writeBagEntries(StateTreePropertyBag bag) {
         ListTag entries = new ListTag();
         for (StateTreePropertyBag.Entry entry : bag.entries()) {
+            if (entry.unread() instanceof CompoundTag unread) {
+                // a class this build does not have: written back as the file had it, under its id and name now
+                CompoundTag e = unread.copy();
+                e.putUUID("id", entry.id());
+                e.putString("name", entry.name());
+                entries.add(e);
+                continue;
+            }
             CompoundTag e = new CompoundTag();
             e.putUUID("id", entry.id());
             e.putString("name", entry.name());
@@ -803,12 +811,16 @@ public final class StateTreeCodec {
         for (Tag e : tag.getList("entries", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) e;
             String name = entry.getString("name");
+            UUID id = entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID();
             Class<?> valueClass = classNamed(entry.getString("type"));
             if (valueClass == null) {
                 WarnOnce.warn("state-tree-unknown-class-" + entry.getString("type"),
                         "the state tree parameter '{}' is of a class this build does not have: {}", name,
                         entry.getString("type"));
-                valueClass = Object.class;
+                // kept as the file has it — its class and value — and written back so: a save in a build without the mod
+                // that has the class does not lose it
+                into.addUnread(id, name, entry.copy());
+                continue;
             }
             StateTreePropertyType.Container container = readEnum(entry, "container", StateTreePropertyType.Container.class,
                     StateTreePropertyType.Container.NONE);
@@ -817,7 +829,7 @@ public final class StateTreeCodec {
                 case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
                 case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
             };
-            into.add(entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID(), name, type);
+            into.add(id, name, type);
             if (entry.contains("value")) {
                 Object value = readValue(type, entry.get("value"));
                 if (value != null) {
