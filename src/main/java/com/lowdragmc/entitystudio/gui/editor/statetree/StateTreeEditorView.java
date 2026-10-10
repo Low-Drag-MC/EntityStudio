@@ -325,6 +325,15 @@ public class StateTreeEditorView extends View {
 
     /** Ends the edit begun by {@link #beginEdit()}: the tree validated, one history entry for all of it. */
     public void commitEdit(String nameKey) {
+        commitEdit(nameKey, null);
+    }
+
+    /**
+     * Ends the edit begun by {@link #beginEdit()} as one made through {@code source}: right after another of the same
+     * source's under the same name, the two are one history entry — a row edited again and again (a number typed digit by
+     * digit, a wheel turned notch by notch) is one step, as Unreal's drag of a number is one transaction.
+     */
+    public void commitEdit(String nameKey, @Nullable Object source) {
         CompoundTag before = pendingBefore;
         pendingBefore = null;
         if (before == null) {
@@ -333,24 +342,32 @@ public class StateTreeEditorView extends View {
         document.changed();
         CompoundTag after = document.snapshot();
         lastSnapshot = after;
-        if (before.equals(after)) {
-            return;
-        }
-        Editor editor = getEditor();
-        if (editor != null) {
-            editor.historyView.pushHistory(Component.translatable(nameKey),
-                    EditAction.of(() -> document.restore(after), () -> document.restore(before)), null, false);
+        if (!before.equals(after)) {
+            record(nameKey, before, after, source);
         }
     }
 
     /** One self-contained edit: snapshot, change, record. Nothing when the tree cannot be written. */
     public void edit(String nameKey, Runnable mutation) {
+        edit(nameKey, null, mutation);
+    }
+
+    /** {@link #edit(String, Runnable)} made through {@code source} — see {@link #commitEdit(String, Object)}. */
+    public void edit(String nameKey, @Nullable Object source, Runnable mutation) {
         if (!document.writable) {
             return;
         }
         beginEdit();
         mutation.run();
-        commitEdit(nameKey);
+        commitEdit(nameKey, source);
+    }
+
+    private void record(String nameKey, CompoundTag before, CompoundTag after, @Nullable Object source) {
+        Editor editor = getEditor();
+        if (editor != null) {
+            editor.historyView.pushHistory(Component.translatable(nameKey),
+                    EditAction.of(() -> document.restore(after), () -> document.restore(before)), source, false);
+        }
     }
 
     /**
@@ -363,9 +380,10 @@ public class StateTreeEditorView extends View {
 
     /**
      * An edit that already happened — a row LDLib2 built from an object's fields writes the field itself — recorded as one
-     * step from the tree as it was after the last step.
+     * step from the tree as it was after the last step; made through {@code source} (the row), it merges as
+     * {@link #commitEdit(String, Object)} says.
      */
-    public void recordChange(String nameKey) {
+    public void recordChange(String nameKey, @Nullable Object source) {
         if (!document.writable) {
             return;
         }
@@ -373,13 +391,8 @@ public class StateTreeEditorView extends View {
         document.changed();
         CompoundTag after = document.snapshot();
         lastSnapshot = after;
-        if (before == null || before.equals(after)) {
-            return;
-        }
-        Editor editor = getEditor();
-        if (editor != null) {
-            editor.historyView.pushHistory(Component.translatable(nameKey),
-                    EditAction.of(() -> document.restore(after), () -> document.restore(before)), null, false);
+        if (before != null && !before.equals(after)) {
+            record(nameKey, before, after, source);
         }
     }
 

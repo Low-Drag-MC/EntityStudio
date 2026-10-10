@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -356,6 +357,20 @@ public class StateTreeEditorScenario implements UIScenario {
                     .check("undone: a state with its task", ctx -> state(ctx, "Rest").type == StateType.STATE
                             && state(ctx, "Rest").tasks.size() == 1);
         });
+        s.group("a run of changes to one row is one undo step", g -> {
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.settleMs(400).waitUntil("the Custom Tick Rate row came up", ctx -> tickRateRow(ctx) != null)
+                    .step("type 2, then 25", ctx -> {
+                        NumberConfigurator row = tickRateRow(ctx);
+                        row.textField.setText("2", true);
+                        row.textField.setText("25", true);
+                    })
+                    .settleMs(200)
+                    .check("the rate is 25", ctx -> state(ctx, "Rest").customTickRate == 25f)
+                    .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .settleMs(300)
+                    .check("back to 0 — 2 and 25 were one step", ctx -> state(ctx, "Rest").customTickRate == 0f);
+        });
         s.group("the transition menu duplicates, copies, pastes and deletes", g -> {
             EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
             g.settleMs(400);
@@ -490,12 +505,25 @@ public class StateTreeEditorScenario implements UIScenario {
                 arrow.getPositionY() + arrow.getSizeHeight() / 2f};
     }
 
+    /** Details' Custom Tick Rate row. */
+    @Nullable
+    private static NumberConfigurator tickRateRow(TestContext ctx) {
+        List<NumberConfigurator> rows = new ArrayList<>();
+        collect(view(ctx), NumberConfigurator.class, rows);
+        for (NumberConfigurator row : rows) {
+            if ("Custom Tick Rate".equals(row.getLabel().getString()) && row.getSizeWidth() > 0) {
+                return row;
+            }
+        }
+        return null;
+    }
+
     /** Details' Type row: the dropdown offering Group. */
     @Nullable
     @SuppressWarnings("unchecked")
     private static SelectorConfigurator<StateType> typeRow(TestContext ctx) {
         List<SelectorConfigurator<?>> rows = new ArrayList<>();
-        collect(view(ctx), rows);
+        collect(view(ctx), SelectorConfigurator.class, rows);
         for (SelectorConfigurator<?> row : rows) {
             if (row.selector.getCandidates().contains(StateType.GROUP) && row.getSizeWidth() > 0) {
                 return (SelectorConfigurator<StateType>) row;
@@ -504,15 +532,16 @@ public class StateTreeEditorScenario implements UIScenario {
         return null;
     }
 
-    private static void collect(@Nullable UIElement root, List<SelectorConfigurator<?>> into) {
+    @SuppressWarnings("unchecked")
+    private static <T> void collect(@Nullable UIElement root, Class<?> type, List<T> into) {
         if (root == null) {
             return;
         }
         for (UIElement child : root.getChildren()) {
-            if (child instanceof SelectorConfigurator<?> selector) {
-                into.add(selector);
+            if (type.isInstance(child)) {
+                into.add((T) child);
             }
-            collect(child, into);
+            collect(child, type, into);
         }
     }
 

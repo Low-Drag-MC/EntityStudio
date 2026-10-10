@@ -129,8 +129,10 @@ final class StateTreeDetailsPanel extends UIElement {
             return out;
         }
 
+        /** A row's setter: each change one undo step — a run of them on this row one step (its own source). */
         private <T> java.util.function.Consumer<T> setAll(String undoKey, BiConsumer<StateTreeEditorState, T> setter) {
-            return value -> host.edit(undoKey, () -> {
+            Object row = new Object();
+            return value -> host.edit(undoKey, row, () -> {
                 for (StateTreeEditorState state : all()) {
                     setter.accept(state, value);
                 }
@@ -357,7 +359,8 @@ final class StateTreeDetailsPanel extends UIElement {
 
         private <T> java.util.function.Consumer<T> setTransition(UUID stateId, UUID id,
                                                                 BiConsumer<StateTreeEditorTransition, T> setter) {
-            return value -> host.edit("es.state_tree.editor.undo.set_property", () -> {
+            Object row = new Object();
+            return value -> host.edit("es.state_tree.editor.undo.set_property", row, () -> {
                 StateTreeEditorTransition transition = transition(stateId, id);
                 if (transition != null) {
                     setter.accept(transition, value);
