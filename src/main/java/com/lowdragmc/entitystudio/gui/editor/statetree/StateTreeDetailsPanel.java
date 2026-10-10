@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
@@ -65,6 +66,8 @@ final class StateTreeDetailsPanel extends UIElement {
     private final StateTreeNodeEditor nodes;
     private final StateTreeTransitionActions transitions;
     private boolean rebuildRequested = true;
+    /** What it was last made for ({@link #items}). */
+    private List<Object> builtItems = List.of();
     /**
      * A node or transition to bring into view once it is laid out — tried again for a few ticks, as a layout still settling
      * can move it — and the header lit and until when.
@@ -91,6 +94,13 @@ final class StateTreeDetailsPanel extends UIElement {
         addChild(inspector);
         host.document().onSelectionChanged(this::requestRebuild);
         host.document().onReloaded(this::requestRebuild);
+        // nodes or transitions of the shown states added, removed or moved from elsewhere — a chip's menu, a drag — make it
+        // again, as Unreal's HandleOnStateNodesChanged does (StateTreeEditorMode.h:73-79); a value typed in a row does not
+        host.document().onChanged(() -> {
+            if (!items().equals(builtItems)) {
+                requestRebuild();
+            }
+        });
         addEventListener(UIEvents.TICK, e -> {
             if (rebuildRequested) {
                 rebuildRequested = false;
@@ -170,7 +180,39 @@ final class StateTreeDetailsPanel extends UIElement {
         return null;
     }
 
+    /**
+     * What the panel was built for, to tell when it must be made again: the schema, and each shown state's type and the ids of
+     * its nodes and transitions, list by list.
+     */
+    private List<Object> items() {
+        List<Object> out = new ArrayList<>();
+        StateTreeSchema schema = data().schema;
+        out.add(schema == null ? null : schema.getClass());
+        for (StateTreeEditorState state : host.document().selectedStates()) {
+            out.add(state.id);
+            out.add(state.type);
+            for (List<StateTreeEditorNode<?>> list : List.of(state.enterConditions, state.considerations, state.tasks)) {
+                addIds(out, list);
+            }
+            out.add(state.singleTask == null ? null : state.singleTask.id);
+            for (StateTreeEditorTransition transition : state.transitions) {
+                out.add(transition.id);
+                addIds(out, transition.conditions);
+            }
+            out.add(StateTreeStateNode.ROOT);
+        }
+        return out;
+    }
+
+    private static void addIds(List<Object> out, List<StateTreeEditorNode<?>> nodes) {
+        for (StateTreeEditorNode<?> node : nodes) {
+            out.add(node == null ? null : node.id);
+        }
+        out.add(StateTreeStateNode.ROOT);
+    }
+
     private void rebuild() {
+        builtItems = items();
         List<StateTreeEditorState> states = host.document().selectedStates();
         if (states.isEmpty()) {
             inspector.clear();

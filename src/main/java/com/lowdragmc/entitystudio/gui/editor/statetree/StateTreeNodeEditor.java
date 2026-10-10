@@ -480,6 +480,10 @@ final class StateTreeNodeEditor {
         if (data != null) {
             addFields(group, data, true);
         }
+        // these rows write their fields themselves: in a tree that cannot be written they only show them
+        if (!host.document().writable) {
+            group.configuratorContainer.setActive(false);
+        }
     }
 
     private void addFields(ConfiguratorGroup group, Object holder, boolean instanceData) {

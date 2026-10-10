@@ -59,6 +59,10 @@ class StateTreeNodeOpsTest {
         }
     }
 
+    /** Another condition — what a Check is replaced with. */
+    public static class Gate extends StateTreeConditionBase {
+    }
+
     public static class Score extends StateTreeConsiderationBase {
     }
 
@@ -87,6 +91,7 @@ class StateTreeNodeOpsTest {
 
     private static StateTreeNodeTypes.Type probe;
     private static StateTreeNodeTypes.Type check;
+    private static StateTreeNodeTypes.Type gate;
     private static StateTreeNodeTypes.Type score;
     private static StateTreeNodeTypes.Type eval;
     private static StateTreeNodeTypes.Type hidden;
@@ -96,6 +101,7 @@ class StateTreeNodeOpsTest {
     static void register() {
         probe = StateTreeNodeTypes.register("estest:node_ops_probe", Probe.class, Probe::new, "Test|Probes");
         check = StateTreeNodeTypes.register("estest:node_ops_check", Check.class, Check::new);
+        gate = StateTreeNodeTypes.register("estest:node_ops_gate", Gate.class, Gate::new);
         score = StateTreeNodeTypes.register("estest:node_ops_score", Score.class, Score::new);
         eval = StateTreeNodeTypes.register("estest:node_ops_eval", Eval.class, Eval::new);
         hidden = StateTreeNodeTypes.register("estest:node_ops_hidden", HiddenTask.class, HiddenTask::new, "", true);
@@ -123,19 +129,6 @@ class StateTreeNodeOpsTest {
     }
 
     // ---- which kind, which types ----
-
-    @Test
-    void aListHoldsTheKindOfNodeItIsFor() {
-        StateTreeEditorData data = tree();
-        StateTreeEditorState a = state(data, "A");
-        StateTreeEditorTransition transition = a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED);
-        assertEquals(StateTreeNodeTypes.Kind.EVALUATOR, StateTreeEditorOps.kindOf(data, data.evaluators));
-        assertEquals(StateTreeNodeTypes.Kind.TASK, StateTreeEditorOps.kindOf(data, data.globalTasks));
-        assertEquals(StateTreeNodeTypes.Kind.TASK, StateTreeEditorOps.kindOf(data, a.tasks));
-        assertEquals(StateTreeNodeTypes.Kind.CONSIDERATION, StateTreeEditorOps.kindOf(data, a.considerations));
-        assertEquals(StateTreeNodeTypes.Kind.CONDITION, StateTreeEditorOps.kindOf(data, a.enterConditions));
-        assertEquals(StateTreeNodeTypes.Kind.CONDITION, StateTreeEditorOps.kindOf(data, transition.conditions));
-    }
 
     @Test
     void thePickerOffersTheListsKindThatIsNotHiddenAndThatTheSchemaAllows() {
@@ -201,13 +194,17 @@ class StateTreeNodeOpsTest {
         old.expressionOperand = ExpressionOperand.OR;
         old.<Check.Data>getInstanceData().threshold = 5;
         old.getNode().name = "Mine";
-        StateTreeEditorNode<?> replaced = StateTreeEditorOps.replaceNode(a.enterConditions, 1, check);
+        before.<Check.Data>getInstanceData().threshold = 6;
+        StateTreeEditorNode<?> replaced = StateTreeEditorOps.replaceNode(a.enterConditions, 1, gate);
         assertEquals(List.of(before, replaced, after), a.enterConditions);
+        assertInstanceOf(Gate.class, replaced.getNode(), "the new type");
         assertNotEquals(old.id, replaced.id, "a new id: what was bound into the old one is not carried over");
         assertEquals(2, replaced.expressionIndent);
         assertEquals(ExpressionOperand.OR, replaced.expressionOperand);
-        assertEquals(0, replaced.<Check.Data>getInstanceData().threshold, "its data the type's defaults");
         assertEquals("", replaced.getNode().name);
+        StateTreeEditorNode<?> same = StateTreeEditorOps.replaceNode(a.enterConditions, 0, check);
+        assertNotEquals(before.id, same.id, "the same type: still a new node");
+        assertEquals(0, same.<Check.Data>getInstanceData().threshold, "its data the type's defaults");
     }
 
     // ---- the expression ----
@@ -316,6 +313,9 @@ class StateTreeNodeOpsTest {
         data.addPropertyBinding(data.rootParametersId, "Value", reader.id, "value");
         data.addPropertyBinding(source.id, "value", reader.id, "other");
         data.addPropertyBinding(transition.eventId(), "tag", guard.id, "threshold");
+        // into the node itself (its own struct, not its data) — a separate id the copy must map too
+        data.addPropertyBinding(source.nodeId(), "value", reader.nodeId(), "name");
+        data.addPropertyBinding(data.rootParametersId, "Value", guard.nodeId(), "name");
         List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>(StateTreeEditorOps.bindingsIntoNodes(data,
                 List.of(source, reader)));
         bindings.addAll(StateTreeEditorOps.bindingsIntoTransitions(data, List.of(transition)));
@@ -338,7 +338,7 @@ class StateTreeNodeOpsTest {
         assertNotEquals(guard.id, guardCopy);
         assertNotEquals(transition.id, transitionCopy.id);
         assertEquals(b.id, transitionCopy.state.id, "the state it goes to is left as it was");
-        assertEquals(3, moved.size());
+        assertEquals(5, moved.size());
         assertTrue(moved.contains(new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(data.rootParametersId, "Value"), PropertyBindingPath.parse(readerCopy, "value"),
                 false)), "a source outside the copies is left as it was: " + moved);
@@ -348,6 +348,13 @@ class StateTreeNodeOpsTest {
         assertTrue(moved.contains(new StateTreeEditorPropertyBinding(
                 PropertyBindingPath.parse(transitionCopy.eventId(), "tag"), PropertyBindingPath.parse(guardCopy, "threshold"),
                 false)), "the transition's event moves with the transition");
+        assertTrue(moved.contains(new StateTreeEditorPropertyBinding(
+                PropertyBindingPath.parse(nodes.get(0).nodeId(), "value"), PropertyBindingPath.parse(nodes.get(1).nodeId(),
+                "name"), false)), "a node's own struct moves with it, as a source and as a target");
+        assertTrue(moved.contains(new StateTreeEditorPropertyBinding(
+                PropertyBindingPath.parse(data.rootParametersId, "Value"),
+                PropertyBindingPath.parse(transitionCopy.conditions.getFirst().nodeId(), "name"), false)),
+                "a transition condition's own struct too");
     }
 
     // ---- paste ----
@@ -496,6 +503,40 @@ class StateTreeNodeOpsTest {
         StateTreeEditorNode<?> evaluator = data.addEvaluator(new Eval());
         assertFalse(StateTreeEditorOps.moveNode(data, evaluator, b), "not in a state");
         assertNull(StateTreeEditorOps.stateOf(data, evaluator));
+    }
+
+    @Test
+    void aConditionMovedOntoAnotherStateGoesToItsEnterConditionsAndLeavesItsOwn() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = state(data, "A");
+        StateTreeEditorState b = state(data, "B");
+        StateTreeEditorNode<?> moving = a.addEnterCondition(new Check());
+        StateTreeEditorNode<?> staying = a.addEnterCondition(new Check());
+        moving.expressionIndent = 1;
+        moving.expressionOperand = ExpressionOperand.OR;
+        StateTreeEditorNode<?> there = b.addTask(new Probe());
+        assertTrue(StateTreeEditorOps.moveNode(data, moving, b));
+        assertEquals(List.of(staying), a.enterConditions, "gone from where it was");
+        assertEquals(List.of(moving), b.enterConditions);
+        assertEquals(List.of(there), b.tasks, "not among the tasks");
+        assertEquals(1, moving.expressionIndent, "its place in the expression kept, as Unreal moves the node whole");
+        assertEquals(ExpressionOperand.OR, moving.expressionOperand);
+    }
+
+    @Test
+    void aNodeOfATypeThisBuildDoesNotHaveIsNeitherMovedNorPasted() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = state(data, "A");
+        StateTreeEditorState b = state(data, "B");
+        StateTreeEditorNode<?> unknown = new StateTreeEditorNode<>(new StateTreeUnknownNode("othermod:task", null));
+        a.tasks.add(unknown);
+        assertFalse(StateTreeEditorOps.moveNode(data, unknown, b), "no kind, no list to go in");
+        assertEquals(List.of(unknown), a.tasks);
+        StateTreeEditorNode<?> task = new StateTreeEditorNode<>(new Probe());
+        StateTreeEditorOps.pasteNodesAndTransitions(data, List.of(b), () -> new StateTreeEditorOps.CopiedNodes(
+                List.of(StateTreeEditorOps.copyNode(unknown), StateTreeEditorOps.copyNode(task)), List.of(), List.of()));
+        assertEquals(1, b.tasks.size(), "the unknown one left out, the rest pasted");
+        assertInstanceOf(Probe.class, b.tasks.getFirst().getNode());
     }
 
     @Test

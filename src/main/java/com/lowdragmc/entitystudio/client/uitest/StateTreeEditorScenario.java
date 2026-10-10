@@ -18,6 +18,8 @@ import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -26,6 +28,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -66,6 +70,7 @@ public class StateTreeEditorScenario implements UIScenario {
     private static final String REST = "es.state_tree.rest";
     private static final String VERSION = "es.state_tree.version";
     private static final String TASKS = "es.state_tree.tasks";
+    private static final String PAUSE = "es.state_tree.pause";
     private static final String SAVE_ON_COMPILE = "es.state_tree.save_on_compile";
     /** The editor preference the toolbar's Save on Compile writes. */
     private static final String SAVE_ON_COMPILE_KEY = "state_tree.save_on_compile";
@@ -428,232 +433,365 @@ public class StateTreeEditorScenario implements UIScenario {
         });
 
         // ---- Details: nodes (S1c-2) ----
+        // ⚠️ settleMs(N) is the wait after the NEXT step, and none after a check here: what the UI shows is waited for
         s.group("+ on Tasks opens the node picker: tasks by category, and a search that keeps the tree", g -> {
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
-            g.settleMs(400).waitUntil("Rest's Tasks came up", ctx -> ctx.exists("#es_st_add_node_tasks"));
+            g.waitUntil("Rest's Tasks came up", ctx -> ctx.exists("#es_st_add_node_tasks"));
             clickInDetails(g, "open the node picker", ctx -> "#es_st_add_node_tasks");
-            g.settleMs(400)
-                    .check("tasks offered, Move To filed under AI › Action", ctx -> ctx.exists("#es_st_node_pick_es_debug_text")
-                            && ctx.exists("#es_st_node_pick_es_move_to")
-                            && ctx.exists("#es_st_node_pick_category_es_state_tree_category_ai")
-                            && ctx.exists("#es_st_node_pick_category_es_state_tree_category_action"))
-                    .check("no conditions in a task list", ctx -> !ctx.exists("#es_st_node_pick_es_compare_int"))
-                    .typeInto("#es_st_node_search", "text debug").settleMs(300)
-                    .check("every word found in Debug Text Task alone", ctx -> ctx.exists("#es_st_node_found_es_debug_text")
-                            && !ctx.exists("#es_st_node_found_es_delay"));
+            g.waitUntil("the picker open", ctx -> ctx.exists("#es_st_node_pick_es_debug_text"))
+                    .check("tasks offered, no conditions", ctx -> ctx.exists("#es_st_node_pick_es_move_to")
+                            && ctx.exists("#es_st_node_pick_es_delay") && !ctx.exists("#es_st_node_pick_es_compare_int"))
+                    // waited for, not checked once: the picker's rows sit at its corner until it is laid out
+                    .waitUntil("categories first, then the types, each by name; Move To under AI › Action", ctx -> {
+                        // a row's depth is its arrow's margin — the arrow TreeList puts in front of it
+                        UIElement ai = rowArrow(ctx, "#es_st_node_pick_category_es_state_tree_category_ai");
+                        UIElement action = rowArrow(ctx, "#es_st_node_pick_category_es_state_tree_category_action");
+                        UIElement moveTo = rowArrow(ctx, "#es_st_node_pick_es_move_to");
+                        UIElement debug = rowArrow(ctx, "#es_st_node_pick_es_debug_text");
+                        UIElement delay = rowArrow(ctx, "#es_st_node_pick_es_delay");
+                        return ai.getPositionY() < action.getPositionY() && action.getPositionY() < moveTo.getPositionY()
+                                && moveTo.getPositionY() < debug.getPositionY() && debug.getPositionY() < delay.getPositionY()
+                                && ai.getPositionX() < action.getPositionX() && action.getPositionX() < moveTo.getPositionX()
+                                && Math.abs(debug.getPositionX() - ai.getPositionX()) < 0.5f;
+                    })
+                    .typeInto("#es_st_node_search", "text debug")
+                    .waitUntil("every word found in Debug Text Task alone", ctx ->
+                            ctx.exists("#es_st_node_found_es_debug_text") && !ctx.exists("#es_st_node_found_es_delay"));
             EsUiTest.doubleClick(g, "pick Debug Text", EsUiTest.at("#es_st_node_found_es_debug_text"));
-            g.settleMs(400)
-                    .check("a Debug Text task after Rest's Delay", ctx -> {
+            g.check("a Debug Text task after Rest's Delay", ctx -> {
                         List<StateTreeEditorNode<?>> tasks = state(ctx, "Rest").tasks;
                         return tasks.size() == 2 && tasks.get(1).getNode() instanceof StateTreeDebugTextTask;
                     })
+                    .waitUntil("its header came up", ctx -> ctx.exists("#es_st_node_title_" + task(ctx, 1).id))
                     .check("its header says what it does", ctx -> "Debug Text \"\"".equals(titleOf(ctx, task(ctx, 1))))
                     .check("its completion switch cannot be changed, the Delay's can", ctx ->
                             !completion(ctx, task(ctx, 1)).isActive() && completion(ctx, task(ctx, 0)).isActive())
                     .screenshot("st_04_nodes");
             clickInDetails(g, "the Delay's completion switch", ctx -> "#es_st_node_completion_" + task(ctx, 0).id);
-            g.settleMs(300)
-                    .check("the Delay no longer counts for completion", ctx ->
-                            !((StateTreeTaskBase) task(ctx, 0).getNode()).consideredForCompletion);
+            g.check("the Delay no longer counts for completion", ctx ->
+                    !((StateTreeTaskBase) task(ctx, 0).getNode()).consideredForCompletion);
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
-            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("undone: it counts again", ctx -> ((StateTreeTaskBase) task(ctx, 0).getNode()).consideredForCompletion);
-            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("undone: the Debug Text gone", ctx -> state(ctx, "Rest").tasks.size() == 1);
-            g.key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+            g.key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
                     .check("redone: back", ctx -> state(ctx, "Rest").tasks.size() == 2);
         });
-        s.group("the node menu duplicates, copies and pastes, switches a task off and deletes all", g -> {
-            clickInDetails(g, "open the Delay's menu", ctx -> "#es_st_node_menu_" + task(ctx, 0).id);
-            g.settleMs(300);
-            EsUiTest.clickMenuLeaf(g, "Duplicate", "Duplicate");
-            g.settleMs(400)
-                    .check("a copy above the Delay, its own id", ctx -> {
-                        List<StateTreeEditorNode<?>> tasks = state(ctx, "Rest").tasks;
-                        return tasks.size() == 3 && tasks.get(0).getNode() instanceof StateTreeDelayTask
-                                && tasks.get(1).getNode() instanceof StateTreeDelayTask
-                                && !tasks.get(0).id.equals(tasks.get(1).id);
-                    });
-            g.step("remember the tasks", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").tasks)));
-            clickInDetails(g, "open the first Delay's menu", ctx -> "#es_st_node_menu_" + task(ctx, 0).id);
-            g.settleMs(300);
-            EsUiTest.clickMenuLeaf(g, "Copy All", "Copy All");
-            g.settleMs(200);
-            clickInDetails(g, "open the Debug Text's menu", ctx -> "#es_st_node_menu_" + task(ctx, 2).id);
-            g.settleMs(300);
-            EsUiTest.clickMenuLeaf(g, "Paste", "Paste");
-            g.settleMs(400)
-                    .check("the Debug Text overwritten by the three copied, each with a new id", ctx -> {
-                        List<StateTreeEditorNode<?>> tasks = state(ctx, "Rest").tasks;
-                        List<UUID> before = ctx.get(TASKS);
-                        return tasks.size() == 5 && ids(tasks).subList(0, 2).equals(before.subList(0, 2))
-                                && tasks.subList(2, 5).stream().noneMatch(t -> before.contains(t.id))
-                                && tasks.get(4).getNode() instanceof StateTreeDebugTextTask;
-                    });
-            clickInDetails(g, "open the last task's menu", ctx -> "#es_st_node_menu_" + task(ctx, 4).id);
-            g.settleMs(300);
-            EsUiTest.clickMenuLeaf(g, "Task Enabled", "Task Enabled");
-            g.settleMs(400)
-                    .check("switched off, its header saying so", ctx ->
-                            !((StateTreeTaskBase) task(ctx, 4).getNode()).taskEnabled
-                                    && EsUiTest.textOf(ctx.el("#es_st_node_" + task(ctx, 4).id).element()).contains("DISABLED"));
-            clickInDetails(g, "open its menu again", ctx -> "#es_st_node_menu_" + task(ctx, 4).id);
-            g.settleMs(300);
-            EsUiTest.clickMenuLeaf(g, "Delete All", "Delete All");
-            g.settleMs(400).check("Rest has no tasks", ctx -> state(ctx, "Rest").tasks.isEmpty());
+        s.group("a node's rows: its own settings and its data's; a value typed is one step and the header follows it", g -> {
+            g.waitUntil("the Delay's Duration row came up", ctx -> numberRow(ctx, task(ctx, 0), "Duration") != null)
+                    .step("type 2 into Duration", ctx -> numberRow(ctx, task(ctx, 0), "Duration").textField.setText("2", true))
+                    .check("the Delay waits 2 s", ctx ->
+                            task(ctx, 0).<StateTreeDelayTask.Data>getInstanceData().duration == 2f)
+                    .waitUntil("its header reads Delay 2.0", ctx -> "Delay 2.0".equals(titleOf(ctx, task(ctx, 0))));
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
-            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("one undo: 1 s again", ctx ->
+                            task(ctx, 0).<StateTreeDelayTask.Data>getInstanceData().duration == 1f)
+                    .waitUntil("its header reads Delay 1.0 again", ctx -> "Delay 1.0".equals(titleOf(ctx, task(ctx, 0))));
+        });
+        s.group("the node menu duplicates, copies and pastes, switches a task off and deletes all", g -> {
+            nodeMenu(g, "open the Delay's menu", ctx -> task(ctx, 0));
+            EsUiTest.clickMenuLeaf(g, "Duplicate", "Duplicate");
+            g.check("a copy above the Delay, its own id", ctx -> {
+                List<StateTreeEditorNode<?>> tasks = state(ctx, "Rest").tasks;
+                return tasks.size() == 3 && tasks.get(0).getNode() instanceof StateTreeDelayTask
+                        && tasks.get(1).getNode() instanceof StateTreeDelayTask && !tasks.get(0).id.equals(tasks.get(1).id);
+            });
+            g.step("remember the tasks", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").tasks)));
+            nodeMenu(g, "open the first Delay's menu", ctx -> task(ctx, 0));
+            EsUiTest.clickMenuLeaf(g, "Copy All", "Copy All");
+            nodeMenu(g, "open the Debug Text's menu", ctx -> task(ctx, 2));
+            EsUiTest.clickMenuLeaf(g, "Paste", "Paste");
+            g.check("the Debug Text overwritten by the three copied, each with a new id", ctx -> {
+                List<StateTreeEditorNode<?>> tasks = state(ctx, "Rest").tasks;
+                List<UUID> before = ctx.get(TASKS);
+                return tasks.size() == 5 && ids(tasks).subList(0, 2).equals(before.subList(0, 2))
+                        && tasks.subList(2, 5).stream().noneMatch(t -> before.contains(t.id))
+                        && tasks.get(4).getNode() instanceof StateTreeDebugTextTask;
+            });
+            nodeMenu(g, "open the last task's menu", ctx -> task(ctx, 4));
+            EsUiTest.clickMenuLeaf(g, "Task Enabled", "Task Enabled");
+            g.check("switched off", ctx -> !((StateTreeTaskBase) task(ctx, 4).getNode()).taskEnabled)
+                    .waitUntil("its header saying so", ctx -> ctx.exists("#es_st_node_" + task(ctx, 4).id)
+                            && EsUiTest.textOf(header(ctx, task(ctx, 4))).contains("DISABLED"));
+            nodeMenu(g, "open its menu again", ctx -> task(ctx, 4));
+            EsUiTest.clickMenuLeaf(g, "Delete All", "Delete All");
+            g.check("Rest has no tasks", ctx -> state(ctx, "Rest").tasks.isEmpty());
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("undone: all five back", ctx -> state(ctx, "Rest").tasks.size() == 5);
         });
+        s.group("the node menu replaces, renames and deletes one; a right click on the header opens it too", g -> {
+            g.step("remember the tasks", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").tasks)));
+            nodeMenu(g, "open the first task's menu", ctx -> task(ctx, 0));
+            EsUiTest.clickMenuLeaf(g, "Replace With", "Replace With");
+            g.waitUntil("the picker open", ctx -> ctx.exists("#es_st_node_pick_es_debug_text"))
+                    .typeInto("#es_st_node_search", "debug")
+                    .waitUntil("Debug Text found", ctx -> ctx.exists("#es_st_node_found_es_debug_text"));
+            EsUiTest.doubleClick(g, "pick Debug Text", EsUiTest.at("#es_st_node_found_es_debug_text"));
+            g.check("the first task a Debug Text now, a new node in its place", ctx -> {
+                List<UUID> before = ctx.get(TASKS);
+                return task(ctx, 0).getNode() instanceof StateTreeDebugTextTask && !before.contains(task(ctx, 0).id)
+                        && ids(state(ctx, "Rest").tasks).subList(1, 5).equals(before.subList(1, 5));
+            });
+            nodeMenu(g, "open the second task's menu", ctx -> task(ctx, 1));
+            EsUiTest.clickMenuLeaf(g, "Rename", "Rename");
+            g.waitUntil("its name open for typing", ctx -> ctx.exists("#es_st_node_rename"))
+                    .typeInto("#es_st_node_rename", "Pause").key(GLFW.GLFW_KEY_ENTER)
+                    .check("named Pause", ctx -> "Pause".equals(task(ctx, 1).getNode().name))
+                    .waitUntil("its header says Pause", ctx -> "Pause".equals(titleOf(ctx, task(ctx, 1))));
+            g.step("remember Pause", ctx -> ctx.put(PAUSE, task(ctx, 1).id));
+            nodeMenu(g, "open Pause's menu", ctx -> task(ctx, 1));
+            clickMenuEntry(g, "Delete", "Delete");
+            g.check("Pause alone gone", ctx -> state(ctx, "Rest").tasks.size() == 4
+                    && !ids(state(ctx, "Rest").tasks).contains(ctx.<UUID>get(PAUSE)));
+            scrollDetailsTo(g, "bring the first task's header into view", ctx -> "#es_st_node_title_" + task(ctx, 0).id);
+            EsUiTest.rightClickPoint(g, "right-click the first task's header", ctx -> center(ctx,
+                    "#es_st_node_title_" + task(ctx, 0).id));
+            g.waitUntil("the node menu open", ctx -> menuSays(ctx).contains("Replace With…"));
+            // its Copy leaves the Debug Text on the clipboard — a task, for the refusals below
+            clickMenuEntry(g, "Copy", "Copy");
+        });
         s.group("enter conditions: IF, the operand, an indent's brackets, Force True; tasks do not paste into them", g -> {
-            for (int i = 0; i < 2; i++) {
-                clickInDetails(g, "open the node picker on Enter Conditions", ctx -> "#es_st_add_node_enter_conditions");
-                g.settleMs(400)
-                        .check("conditions offered, no tasks", ctx -> ctx.exists("#es_st_node_pick_es_compare_int")
-                                && !ctx.exists("#es_st_node_pick_es_delay"))
-                        .typeInto("#es_st_node_search", "integer").settleMs(300);
-                EsUiTest.doubleClick(g, "pick Integer Compare", EsUiTest.at("#es_st_node_found_es_compare_int"));
-                g.settleMs(400);
-            }
+            clickInDetails(g, "open the node picker on Enter Conditions", ctx -> "#es_st_add_node_enter_conditions");
+            g.waitUntil("conditions offered, no tasks", ctx -> ctx.exists("#es_st_node_pick_es_compare_int")
+                            && !ctx.exists("#es_st_node_pick_es_delay"))
+                    .typeInto("#es_st_node_search", "gameplay")
+                    .waitUntil("a category's name found shows all it holds", ctx ->
+                            ctx.exists("#es_st_node_found_es_matches_tag") && ctx.exists("#es_st_node_found_es_has_tag")
+                                    && ctx.exists("#es_st_node_found_es_has_tags")
+                                    && ctx.exists("#es_st_node_found_es_matches_tag_query")
+                                    && !ctx.exists("#es_st_node_found_es_compare_int"))
+                    .typeInto("#es_st_node_search", "integer")
+                    .waitUntil("Integer Compare found", ctx -> ctx.exists("#es_st_node_found_es_compare_int"));
+            EsUiTest.doubleClick(g, "pick Integer Compare", EsUiTest.at("#es_st_node_found_es_compare_int"));
+            clickInDetails(g, "open the node picker again", ctx -> "#es_st_add_node_enter_conditions");
+            g.waitUntil("the picker open", ctx -> ctx.exists("#es_st_node_pick_es_compare_int"))
+                    .typeInto("#es_st_node_search", "integer")
+                    .waitUntil("Integer Compare found", ctx -> ctx.exists("#es_st_node_found_es_compare_int"));
+            EsUiTest.doubleClick(g, "pick Integer Compare", EsUiTest.at("#es_st_node_found_es_compare_int"));
             g.check("two conditions", ctx -> state(ctx, "Rest").enterConditions.size() == 2)
-                    .check("the first reads IF, the second has its operand and indent", ctx ->
-                            !ctx.exists("#es_st_node_operand_" + condition(ctx, 0).id)
+                    .waitUntil("the first reads IF, the second has its operand and indent", ctx ->
+                            ctx.exists("#es_st_node_" + condition(ctx, 1).id)
+                                    && !ctx.exists("#es_st_node_operand_" + condition(ctx, 0).id)
                                     && ctx.exists("#es_st_node_operand_" + condition(ctx, 1).id)
-                                    && ctx.exists("#es_st_node_indent_" + condition(ctx, 1).id));
+                                    && ctx.exists("#es_st_node_indent_" + condition(ctx, 1).id))
+                    .check("Left, an input, is marked IN and has no value to type; Right has one", ctx ->
+                            hasText(ctx.el("#es_st_node_" + condition(ctx, 0).id).element(), "IN")
+                                    && numberRow(ctx, condition(ctx, 0), "Left") == null
+                                    && numberRow(ctx, condition(ctx, 0), "Right") != null);
             clickInDetails(g, "indent the second", ctx -> "#es_st_node_indent_" + condition(ctx, 1).id);
-            g.settleMs(400).check("indented once", ctx -> condition(ctx, 1).expressionIndent == 1);
+            g.check("indented once", ctx -> condition(ctx, 1).expressionIndent == 1)
+                    .waitUntil("its outdent button live", ctx -> ctx.exists("#es_st_node_outdent_" + condition(ctx, 1).id)
+                            && ctx.el("#es_st_node_outdent_" + condition(ctx, 1).id).element().isActive());
+            clickInDetails(g, "outdent it", ctx -> "#es_st_node_outdent_" + condition(ctx, 1).id);
+            g.check("back to none", ctx -> condition(ctx, 1).expressionIndent == 0)
+                    .waitUntil("its indent button back", ctx -> ctx.exists("#es_st_node_indent_" + condition(ctx, 1).id));
+            clickInDetails(g, "indent it again", ctx -> "#es_st_node_indent_" + condition(ctx, 1).id);
+            g.check("indented once more", ctx -> condition(ctx, 1).expressionIndent == 1)
+                    .waitUntil("its operand button back", ctx -> ctx.exists("#es_st_node_operand_" + condition(ctx, 1).id));
             clickInDetails(g, "open the second's operand", ctx -> "#es_st_node_operand_" + condition(ctx, 1).id);
-            g.settleMs(300);
+            g.waitUntil("the operand menu open", ctx -> menuSays(ctx).contains("OR"));
             EsUiTest.clickMenuLeaf(g, "OR", "OR");
-            g.settleMs(400)
-                    .check("joined by OR", ctx -> condition(ctx, 1).expressionOperand == ExpressionOperand.OR)
-                    .check("Rest's row reads IF ((0 == 0 OR 0 == 0))", ctx -> {
+            g.check("joined by OR", ctx -> condition(ctx, 1).expressionOperand == ExpressionOperand.OR)
+                    .waitUntil("Rest's row reads IF ((0 == 0 OR 0 == 0))", ctx -> {
                         String row = EsUiTest.textOf(ctx.el("#es_st_row_" + state(ctx, "Rest").id).element());
                         return row.contains("IF ((0 == 0") && row.contains("OR 0 == 0))");
-                    });
-            clickInDetails(g, "open the first's menu", ctx -> "#es_st_node_menu_" + condition(ctx, 0).id);
-            g.settleMs(300);
+                    })
+                    .waitUntil("and the headers in Details too: (( on the first, )) on the second", ctx ->
+                            ctx.exists("#es_st_node_" + condition(ctx, 1).id)
+                                    && EsUiTest.textOf(header(ctx, condition(ctx, 0))).contains("((")
+                                    && EsUiTest.textOf(header(ctx, condition(ctx, 1))).contains("))"));
+            nodeMenu(g, "open the first's menu", ctx -> condition(ctx, 0));
             EsUiTest.clickMenuLeaf(g, "Force True", "Force True");
-            g.settleMs(400)
-                    .check("forced true, its header saying so", ctx ->
-                            ((StateTreeConditionBase) condition(ctx, 0).getNode()).evaluationMode
-                                    == ConditionEvaluationMode.FORCED_TRUE
-                                    && EsUiTest.textOf(ctx.el("#es_st_node_" + condition(ctx, 0).id).element())
-                                    .contains("TRUE"));
+            g.check("forced true", ctx -> ((StateTreeConditionBase) condition(ctx, 0).getNode()).evaluationMode
+                            == ConditionEvaluationMode.FORCED_TRUE)
+                    .waitUntil("its header saying so", ctx -> ctx.exists("#es_st_node_" + condition(ctx, 0).id)
+                            && EsUiTest.textOf(header(ctx, condition(ctx, 0))).contains("TRUE"));
             g.step("remember the conditions", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").enterConditions)));
-            clickInDetails(g, "open the first's menu again", ctx -> "#es_st_node_menu_" + condition(ctx, 0).id);
-            g.settleMs(300);
-            // the clipboard still holds the tasks copied above
+            nodeMenu(g, "open the first's menu again", ctx -> condition(ctx, 0));
+            // the clipboard holds a task, copied above
             EsUiTest.clickMenuLeaf(g, "Paste", "Paste");
-            g.waitUntil("the author is told why", ctx -> ctx.query().type(Dialog.class).list().stream()
-                            .anyMatch(dialog -> EsUiTest.textOf(dialog.element())
-                                    .contains("only accepts nodes of type Condition")))
+            g.waitUntil("the author is told why", ctx -> dialogSays(ctx, "only accepts nodes of type Condition"))
                     .check("and the conditions are as they were", ctx ->
                             ids(state(ctx, "Rest").enterConditions).equals(ctx.get(TASKS)));
-            g.step("close the notice", ctx -> {
-                for (var dialog : ctx.query().type(Dialog.class).list()) {
-                    ((Dialog) dialog.element()).close();
-                }
-            });
-            g.settleMs(300);
+            closeDialogs(g);
             // an Integer Compare's Left is an input nothing binds yet: the tree does not compile with them
             clickInDetails(g, "empty Enter Conditions", ctx -> "#es_st_empty_enter_conditions");
-            g.settleMs(400).check("Rest's enter conditions all gone", ctx -> state(ctx, "Rest").enterConditions.isEmpty());
+            g.check("Rest's enter conditions all gone", ctx -> state(ctx, "Rest").enterConditions.isEmpty());
+        });
+        s.group("a transition's Conditions and Asset Details' Global Tasks take their own kinds", g -> {
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.waitUntil("Chase's transition came up", ctx -> ctx.exists("#es_st_add_node_transition_conditions_"
+                    + state(ctx, "Chase").transitions.getFirst().id));
+            clickInDetails(g, "open the picker on its Conditions", ctx -> "#es_st_add_node_transition_conditions_"
+                    + state(ctx, "Chase").transitions.getFirst().id);
+            g.waitUntil("conditions offered, no tasks", ctx -> ctx.exists("#es_st_node_pick_es_compare_int")
+                            && !ctx.exists("#es_st_node_pick_es_delay"))
+                    .typeInto("#es_st_node_search", "integer")
+                    .waitUntil("Integer Compare found", ctx -> ctx.exists("#es_st_node_found_es_compare_int"));
+            EsUiTest.doubleClick(g, "pick Integer Compare", EsUiTest.at("#es_st_node_found_es_compare_int"));
+            g.check("the transition has its condition", ctx -> state(ctx, "Chase").transitions.getFirst().conditions.size() == 1);
+            clickInDetails(g, "open the transition's menu", ctx -> "#es_st_transition_menu_"
+                    + state(ctx, "Chase").transitions.getFirst().id);
+            g.waitUntil("the transition menu open", ctx -> menuSays(ctx).contains("Paste"));
+            // still the task copied above
+            EsUiTest.clickMenuLeaf(g, "Paste", "Paste");
+            g.waitUntil("a task is not a transition", ctx -> dialogSays(ctx, "only accepts nodes of type Transition"))
+                    .check("the transition as it was", ctx -> state(ctx, "Chase").transitions.getFirst().conditions.size() == 1);
+            closeDialogs(g);
+            nodeMenu(g, "open the condition's menu", ctx -> state(ctx, "Chase").transitions.getFirst().conditions.getFirst());
+            EsUiTest.clickMenuLeaf(g, "Delete All", "Delete All");
+            g.check("its conditions gone again", ctx -> state(ctx, "Chase").transitions.getFirst().conditions.isEmpty());
+            clickInDetails(g, "open the picker on Global Tasks", ctx -> "#es_st_add_node_global_tasks");
+            g.waitUntil("tasks offered, no conditions", ctx -> ctx.exists("#es_st_node_pick_es_delay")
+                            && !ctx.exists("#es_st_node_pick_es_compare_int"))
+                    .typeInto("#es_st_node_search", "delay")
+                    .waitUntil("Delay found", ctx -> ctx.exists("#es_st_node_found_es_delay"));
+            EsUiTest.doubleClick(g, "pick Delay", EsUiTest.at("#es_st_node_found_es_delay"));
+            g.check("a global Delay", ctx -> data(ctx).globalTasks.size() == 1
+                            && data(ctx).globalTasks.getFirst().getNode() instanceof StateTreeDelayTask)
+                    .waitUntil("shown in Asset Details", ctx -> ctx.exists("#es_st_node_" + data(ctx).globalTasks.getFirst().id));
+            clickInDetails(g, "empty Global Tasks", ctx -> "#es_st_empty_global_tasks");
+            g.check("no global tasks again", ctx -> data(ctx).globalTasks.isEmpty());
         });
 
         // ---- States: the chips (S1c-2b) ----
         s.group("a chip brings its item into view in Details; Alt+click on a transition's, or Navigate, goes where it goes",
                 g -> {
-            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
-            g.settleMs(400);
-            EsUiTest.clickPoint(g, "click Rest's last task's chip", ctx -> center(ctx, "#es_st_chip_" + task(ctx, 4).id));
-            g.waitUntil("the task brought into view in Details", ctx -> inDetailsView(ctx, "#es_st_node_" + task(ctx, 4).id))
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.waitUntil("Rest's tasks in Details", ctx -> ctx.exists("#es_st_node_" + lastTask(ctx).id))
+                    .step("Details scrolled to the top", ctx -> detailsScroller(ctx).verticalScroller.setNormalizedValue(0))
+                    .waitUntil("its last task below the fold", ctx -> !inDetailsView(ctx, "#es_st_node_" + lastTask(ctx).id));
+            EsUiTest.clickPoint(g, "click Rest's last task's chip", ctx -> center(ctx, "#es_st_chip_" + lastTask(ctx).id));
+            g.waitUntil("the task brought into view in Details", ctx -> inDetailsView(ctx, "#es_st_node_" + lastTask(ctx).id))
                     .check("Rest alone selected", ctx -> document(ctx).selectedStates().equals(List.of(state(ctx, "Rest"))))
-                    .check("the task in view", ctx -> inDetailsView(ctx, "#es_st_node_" + task(ctx, 4).id))
                     .screenshot("st_05_chip_focus");
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.waitUntil("Chase's Transitions in Details", ctx -> detailsGroup(ctx, "Transitions") != null)
+                    .step("fold Chase's Transitions", ctx -> detailsGroup(ctx, "Transitions").setCollapse(true))
+                    .waitUntil("its transition out of view, folded", ctx -> !inDetailsView(ctx,
+                            "#es_st_transition_" + state(ctx, "Chase").transitions.getFirst().id));
             EsUiTest.clickPoint(g, "click Chase's transition's chip", ctx -> center(ctx,
                     "#es_st_chip_" + state(ctx, "Chase").transitions.getFirst().id));
-            g.waitUntil("the transition brought into view", ctx -> inDetailsView(ctx,
+            g.waitUntil("the transition opened and brought into view", ctx -> inDetailsView(ctx,
                             "#es_st_transition_" + state(ctx, "Chase").transitions.getFirst().id))
-                    .check("Chase selected, the transition in view", ctx -> selected(ctx) == state(ctx, "Chase")
-                            && inDetailsView(ctx, "#es_st_transition_" + state(ctx, "Chase").transitions.getFirst().id));
+                    .check("Chase selected", ctx -> selected(ctx) == state(ctx, "Chase"));
             g.keyDown(GLFW.GLFW_KEY_LEFT_ALT);
             EsUiTest.clickPoint(g, "Alt+click it", ctx -> center(ctx,
                     "#es_st_chip_" + state(ctx, "Chase").transitions.getFirst().id));
             g.keyUp(GLFW.GLFW_KEY_LEFT_ALT);
-            g.settleMs(400).check("where it goes, Rest, selected", ctx -> selected(ctx) == state(ctx, "Rest"));
+            g.check("where it goes, Rest, selected", ctx -> selected(ctx) == state(ctx, "Rest"));
             EsUiTest.rightClickPoint(g, "open Deep's transition's chip menu", ctx -> center(ctx,
                     "#es_st_chip_" + state(ctx, "Deep").transitions.getFirst().id));
-            g.settleMs(300);
+            g.waitUntil("the chip menu open", ctx -> menuSays(ctx).contains("Navigate"))
+                    .check("a right click on a chip selects nothing", ctx -> selected(ctx) == state(ctx, "Rest"));
             EsUiTest.clickMenuLeaf(g, "Navigate", "Navigate");
-            g.settleMs(400).check("Navigate went to Chase", ctx -> selected(ctx) == state(ctx, "Chase"));
+            g.check("Navigate went to Chase", ctx -> selected(ctx) == state(ctx, "Chase"));
+            g.step("give Rest a transition that ends the tree", ctx -> {
+                StateTreeEditorState rest = state(ctx, "Rest");
+                view(ctx).edit("es.state_tree.editor.undo.add_transition",
+                        () -> rest.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.SUCCEEDED));
+            });
+            g.waitUntil("its chip came up", ctx -> ctx.exists("#es_st_chip_" + state(ctx, "Rest").transitions.getFirst().id));
+            EsUiTest.rightClickPoint(g, "open its chip menu", ctx -> center(ctx,
+                    "#es_st_chip_" + state(ctx, "Rest").transitions.getFirst().id));
+            g.waitUntil("Navigate there, but it goes nowhere", ctx -> menuSays(ctx).contains("Navigate"));
+            EsUiTest.clickMenuLeaf(g, "Navigate", "Navigate");
+            g.check("so clicking it does nothing", ctx -> selected(ctx) == state(ctx, "Chase"))
+                    .check("and the menu stays", ctx -> menuSays(ctx).contains("Navigate"));
+            clickMenuEntry(g, "close the menu through its Copy", "Copy");
+            g.keyDown(GLFW.GLFW_KEY_LEFT_ALT);
+            EsUiTest.clickPoint(g, "Alt+click it", ctx -> center(ctx,
+                    "#es_st_chip_" + state(ctx, "Rest").transitions.getFirst().id));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_ALT);
+            g.check("Alt+click on it selects nothing at all, as Unreal's", ctx -> document(ctx).selectedStates().isEmpty());
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the transition undone", ctx -> state(ctx, "Rest").transitions.isEmpty());
         });
         s.group("a chip's menu duplicates; a task's chip dragged onto another state moves it, with Ctrl copies it", g -> {
             g.step("remember Rest's tasks", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").tasks)));
             EsUiTest.rightClickPoint(g, "open the first task's chip menu", ctx -> center(ctx,
                     "#es_st_chip_" + task(ctx, 0).id));
-            g.settleMs(300);
+            g.waitUntil("the chip menu open", ctx -> menuSays(ctx).contains("Duplicate"));
             EsUiTest.clickMenuLeaf(g, "Duplicate", "Duplicate");
-            g.settleMs(400)
-                    .check("a copy above it, its own id", ctx -> {
+            g.check("a copy above it, its own id", ctx -> {
                         List<UUID> before = ctx.get(TASKS);
-                        return state(ctx, "Rest").tasks.size() == 6 && task(ctx, 1).id.equals(before.getFirst())
-                                && !before.contains(task(ctx, 0).id);
-                    });
+                        return state(ctx, "Rest").tasks.size() == before.size() + 1
+                                && task(ctx, 1).id.equals(before.getFirst()) && !before.contains(task(ctx, 0).id);
+                    })
+                    .waitUntil("Details, showing Rest, shows the copy too", ctx -> ctx.exists("#es_st_node_" + task(ctx, 0).id));
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
-            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("undone", ctx -> ids(state(ctx, "Rest").tasks).equals(ctx.get(TASKS)));
             EsUiTest.drag(g, "drag Rest's first task onto Chase", ctx -> center(ctx, "#es_st_chip_" + task(ctx, 0).id),
                     ctx -> center(ctx, state(ctx, "Chase")));
-            g.settleMs(400)
-                    .check("moved: the same node on Chase, gone from Rest", ctx -> {
+            g.check("moved: the same node on Chase, gone from Rest", ctx -> {
                         UUID moved = ctx.<List<UUID>>get(TASKS).getFirst();
                         return ids(state(ctx, "Chase").tasks).equals(List.of(moved))
                                 && !ids(state(ctx, "Rest").tasks).contains(moved);
-                    });
+                    })
+                    .waitUntil("Details, showing Rest, lets it go", ctx ->
+                            !ctx.exists("#es_st_node_" + ctx.<List<UUID>>get(TASKS).getFirst()));
             g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
             EsUiTest.drag(g, "Ctrl-drag it from Chase onto Deep", ctx -> center(ctx,
                     "#es_st_chip_" + state(ctx, "Chase").tasks.getFirst().id), ctx -> center(ctx, state(ctx, "Deep")));
             g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
-            g.settleMs(400)
-                    .check("copied: Chase keeps it, Deep has a copy of its own", ctx -> {
-                        UUID moved = ctx.<List<UUID>>get(TASKS).getFirst();
-                        List<StateTreeEditorNode<?>> deep = state(ctx, "Deep").tasks;
-                        return ids(state(ctx, "Chase").tasks).equals(List.of(moved)) && deep.size() == 1
-                                && !deep.getFirst().id.equals(moved) && deep.getFirst().getNode() instanceof StateTreeDelayTask;
-                    });
+            g.check("copied: Chase keeps it, Deep has a copy of its own", ctx -> {
+                UUID moved = ctx.<List<UUID>>get(TASKS).getFirst();
+                List<StateTreeEditorNode<?>> deep = state(ctx, "Deep").tasks;
+                return ids(state(ctx, "Chase").tasks).equals(List.of(moved)) && deep.size() == 1
+                        && !deep.getFirst().id.equals(moved)
+                        && deep.getFirst().getNode().getClass() == state(ctx, "Chase").tasks.getFirst().getNode().getClass();
+            });
+            g.step("give Rest a task of a type this build does not have", ctx -> {
+                StateTreeEditorState rest = state(ctx, "Rest");
+                view(ctx).edit("es.state_tree.editor.undo.add_node", () -> rest.tasks.add(new StateTreeEditorNode<>(
+                        new StateTreeUnknownNode("othermod:task", new CompoundTag()))));
+            });
+            g.waitUntil("its chip came up", ctx -> ctx.exists("#es_st_chip_" + lastTask(ctx).id));
+            g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
+            EsUiTest.drag(g, "Ctrl-drag it onto Chase", ctx -> center(ctx, "#es_st_chip_" + lastTask(ctx).id),
+                    ctx -> center(ctx, state(ctx, "Chase")));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.waitUntil("refused, as Unreal's", ctx -> dialogSays(ctx, "Clipboard text contains invalid data"))
+                    .check("Chase as it was", ctx -> state(ctx, "Chase").tasks.size() == 1);
+            closeDialogs(g);
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
-            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
-                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
-                    .check("both undone: Rest's tasks as they were", ctx -> ids(state(ctx, "Rest").tasks).equals(ctx.get(TASKS))
-                            && state(ctx, "Chase").tasks.isEmpty() && state(ctx, "Deep").tasks.isEmpty());
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("all three undone: Rest's tasks as they were", ctx ->
+                            ids(state(ctx, "Rest").tasks).equals(ctx.get(TASKS))
+                                    && state(ctx, "Chase").tasks.isEmpty() && state(ctx, "Deep").tasks.isEmpty());
         });
         s.group("Paste As Nodes and Transitions gives every selected state copies of its own", g -> {
             EsUiTest.rightClickPoint(g, "open Rest's first task's chip menu", ctx -> center(ctx,
                     "#es_st_chip_" + task(ctx, 0).id));
-            g.settleMs(300);
+            g.waitUntil("the chip menu open", ctx -> menuSays(ctx).contains("Copy All"));
             EsUiTest.clickMenuLeaf(g, "Copy All", "Copy All");
-            g.settleMs(200);
             EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
             g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
-            EsUiTest.clickPoint(g, "Ctrl+click Deep", ctx -> center(ctx, state(ctx, "Deep")));
+            // its box, not the middle of the row — a chip there is a click of its own
+            EsUiTest.clickPoint(g, "Ctrl+click Deep's box", ctx -> boxOf(ctx, state(ctx, "Deep")));
             g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
-            g.settleMs(300).check("Chase and Deep selected", ctx -> document(ctx).selectedStates()
+            g.check("Chase and Deep selected", ctx -> document(ctx).selectedStates()
                     .equals(List.of(state(ctx, "Chase"), state(ctx, "Deep"))));
             EsUiTest.rightClickPoint(g, "open the menu on Deep", ctx -> center(ctx, state(ctx, "Deep")));
-            g.settleMs(300);
+            g.waitUntil("the states menu open", ctx -> !menuSays(ctx).isEmpty());
             EsUiTest.hoverMenuBranch(g, "Paste", "Paste");
-            g.settleMs(300);
+            g.waitUntil("its Paste open", ctx -> menuSays(ctx).contains("Paste As Nodes and Transitions"));
             EsUiTest.clickMenuLeaf(g, "Paste As Nodes and Transitions", "Paste As Nodes and Transitions");
-            g.settleMs(400)
-                    .check("both have copies of Rest's five tasks, each its own", ctx -> {
-                        List<UUID> chase = ids(state(ctx, "Chase").tasks);
-                        List<UUID> deep = ids(state(ctx, "Deep").tasks);
-                        List<UUID> rest = ids(state(ctx, "Rest").tasks);
-                        return chase.size() == 5 && deep.size() == 5 && chase.stream().noneMatch(deep::contains)
-                                && chase.stream().noneMatch(rest::contains) && deep.stream().noneMatch(rest::contains);
-                    });
-            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+            g.check("both have copies of Rest's tasks, each its own", ctx -> {
+                List<UUID> chase = ids(state(ctx, "Chase").tasks);
+                List<UUID> deep = ids(state(ctx, "Deep").tasks);
+                List<UUID> rest = ids(state(ctx, "Rest").tasks);
+                return chase.size() == rest.size() && deep.size() == rest.size() && chase.stream().noneMatch(deep::contains)
+                        && chase.stream().noneMatch(rest::contains) && deep.stream().noneMatch(rest::contains);
+            });
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("one undo takes both back", ctx -> state(ctx, "Chase").tasks.isEmpty()
                             && state(ctx, "Deep").tasks.isEmpty());
         });
@@ -759,7 +897,13 @@ public class StateTreeEditorScenario implements UIScenario {
      * lands on whatever is drawn there. Through the scroll bar: a wheel over Details could turn a number row instead.
      */
     private static void clickInDetails(ScenarioBuilder s, String label, Function<TestContext, String> selector) {
-        s.step(label + " :scroll into view", ctx -> {
+        scrollDetailsTo(s, label + " :scroll into view", selector);
+        EsUiTest.clickPoint(s, label, ctx -> center(ctx, selector.apply(ctx)));
+    }
+
+    /** The scroll half of {@link #clickInDetails}. */
+    private static void scrollDetailsTo(ScenarioBuilder s, String label, Function<TestContext, String> selector) {
+        s.step(label, ctx -> {
             UIElement target = ctx.el(selector.apply(ctx)).element();
             ScrollerView scroller = null;
             for (UIElement at = target.getParent(); at != null && scroller == null; at = at.getParent()) {
@@ -779,7 +923,6 @@ public class StateTreeEditorScenario implements UIScenario {
             scroller.verticalScroller.setNormalizedValue(range <= 0 ? 0f : Math.max(0f, Math.min(1f, wanted / range)));
             ctx.repeat("the layout to follow the scroll");
         });
-        EsUiTest.clickPoint(s, label, ctx -> center(ctx, selector.apply(ctx)));
     }
 
     /** Whether the top of what {@code selector} names — a node's or a transition's header — is in Details' view. */
@@ -803,6 +946,132 @@ public class StateTreeEditorScenario implements UIScenario {
         ctx.log(selector + " at " + element.getPositionY() + " in view " + top + ".." + bottom);
         return element.getSizeHeight() > 0 && element.getPositionY() >= top - 0.5f
                 && element.getPositionY() + header <= bottom + 0.5f;
+    }
+
+    /** A node's "⋯" in Details clicked, waited for its menu. */
+    private static void nodeMenu(ScenarioBuilder s, String label, Function<TestContext, StateTreeEditorNode<?>> node) {
+        clickInDetails(s, label, ctx -> "#es_st_node_menu_" + node.apply(ctx).id);
+        s.waitUntil(label + " :open", ctx -> !menuSays(ctx).isEmpty());
+    }
+
+    /** What the open menus' entries say. */
+    private static List<String> menuSays(TestContext ctx) {
+        List<String> said = new ArrayList<>();
+        for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+            said.add(EsUiTest.textOf(ref.element()));
+        }
+        return said;
+    }
+
+    /** {@link EsUiTest#clickMenuLeaf} for the entry saying exactly {@code text} — "Delete" beside "Delete All". */
+    private static void clickMenuEntry(ScenarioBuilder s, String label, String text) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            List<UIElement> hit = new ArrayList<>();
+            for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+                if (EsUiTest.textOf(ref.element()).equals(text)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.require("exactly one entry says '" + text + "' (menu: " + menuSays(ctx) + ")", hit.size() == 1);
+            UIElement element = hit.getFirst();
+            at[0] = element.getPositionX() + element.getSizeWidth() / 2f;
+            at[1] = element.getPositionY() + element.getSizeHeight() / 2f;
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label, ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    private static boolean dialogSays(TestContext ctx, String text) {
+        return ctx.query().type(Dialog.class).list().stream().anyMatch(dialog -> EsUiTest.textOf(dialog.element())
+                .contains(text));
+    }
+
+    private static void closeDialogs(ScenarioBuilder s) {
+        s.step("close the notice", ctx -> {
+            for (var dialog : ctx.query().type(Dialog.class).list()) {
+                ((Dialog) dialog.element()).close();
+            }
+        });
+        s.waitUntil("the notice gone", ctx -> ctx.query().type(Dialog.class).list().isEmpty());
+    }
+
+    /** A node's header in Details — what it says beside its rows. */
+    private static UIElement header(TestContext ctx, StateTreeEditorNode<?> node) {
+        return ((ConfiguratorGroup) ctx.el("#es_st_node_" + node.id).element()).lineContainer;
+    }
+
+    /** A node's number row labelled {@code label} in Details, or null. */
+    @Nullable
+    private static NumberConfigurator numberRow(TestContext ctx, StateTreeEditorNode<?> node, String label) {
+        if (!ctx.exists("#es_st_node_" + node.id)) {
+            return null;
+        }
+        List<NumberConfigurator> rows = new ArrayList<>();
+        collect(ctx.el("#es_st_node_" + node.id).element(), NumberConfigurator.class, rows);
+        for (NumberConfigurator row : rows) {
+            if (label.equals(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** Whether some text under {@code root} says exactly {@code text}. */
+    private static boolean hasText(UIElement root, String text) {
+        if (root instanceof TextElement element && text.equals(element.getText().getString())) {
+            return true;
+        }
+        for (UIElement child : root.getChildren()) {
+            if (hasText(child, text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The scroller Details shows the selected state in. */
+    private static ScrollerView detailsScroller(TestContext ctx) {
+        for (UIElement at = ctx.el("#es_st_add_transition").element(); at != null; at = at.getParent()) {
+            if (at instanceof ScrollerView scroller) {
+                return scroller;
+            }
+        }
+        throw new IllegalStateException("Details has no scroller");
+    }
+
+    /** Details' category labelled {@code label} — for a state, its State, Enter Conditions, Tasks, Transitions. */
+    @Nullable
+    private static ConfiguratorGroup detailsGroup(TestContext ctx, String label) {
+        if (!ctx.exists("#es_st_add_transition")) {
+            return null;
+        }
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(detailsScroller(ctx), ConfiguratorGroup.class, groups);
+        for (ConfiguratorGroup group : groups) {
+            if (label.equals(group.getLabel().getString())) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    /** The arrow TreeList puts first in a picker row (the row the id names) — its margin is the row's depth. */
+    private static UIElement rowArrow(TestContext ctx, String selector) {
+        return ctx.el(selector).element().getChildren().getFirst();
+    }
+
+    /** The middle of a state's box in its row — its name, not the chips beside it. */
+    private static float[] boxOf(TestContext ctx, StateTreeEditorState state) {
+        UIElement box = ctx.el("#es_st_row_" + state.id).element().getChildren().getFirst().getChildren().getFirst();
+        return new float[]{box.getPositionX() + box.getSizeWidth() / 2f, box.getPositionY() + box.getSizeHeight() / 2f};
+    }
+
+    private static StateTreeEditorNode<?> lastTask(TestContext ctx) {
+        return task(ctx, state(ctx, "Rest").tasks.size() - 1);
     }
 
     /** Rest's task {@code index}. */

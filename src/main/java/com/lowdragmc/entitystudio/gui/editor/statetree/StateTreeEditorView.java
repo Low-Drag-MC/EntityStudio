@@ -369,8 +369,12 @@ public class StateTreeEditorView extends View {
             return;
         }
         beginEdit();
-        mutation.run();
-        commitEdit(nameKey, source);
+        try {
+            mutation.run();
+        } finally {
+            // a mutation that throws still ends its edit: what it did is one step, and the next edit starts afresh
+            commitEdit(nameKey, source);
+        }
     }
 
     private void record(String nameKey, CompoundTag before, CompoundTag after, @Nullable Object source) {

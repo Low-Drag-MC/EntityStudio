@@ -393,8 +393,8 @@ final class StateTreeStatesPanel extends UIElement {
     /**
      * Paste As Nodes and Transitions ({@code StateTreeViewModel.cpp:1250-1294, 2601-2703}): into every selected state, in the
      * order they were selected, its own copies of what the clipboard holds — conditions as enter conditions, considerations,
-     * tasks, transitions; evaluators and global tasks left out. Refused, with Unreal's message, for a copy the tree's schema
-     * cannot take.
+     * tasks (a copied global task too, as Unreal's), transitions; evaluators left out. Refused, with Unreal's message, for a
+     * copy the tree's schema cannot take.
      */
     private void pasteNodesAndTransitions() {
         String text = Minecraft.getInstance().keyboardHandler.getClipboard();
@@ -440,10 +440,13 @@ final class StateTreeStatesPanel extends UIElement {
         }
         var menu = TreeBuilder.Menu.start();
         if (item.isTransition()) {
+            // there and greyed when the transition goes to no state (SStateTreeContextMenuButton.cpp:139-157)
             if (StateTreeEditorOps.navigationTarget(data, state, item.transition()) != null) {
                 menu.leaf(Icons.RIGHT, "es.state_tree.editor.chip.navigate", keepKeys(() -> navigate(stateId, itemId)));
-                menu.crossLine();
+            } else {
+                menu.disabledLeaf(Icons.RIGHT, Component.translatable("es.state_tree.editor.chip.navigate"));
             }
+            menu.crossLine();
             transitionActions.addEditLeaves(menu, stateId, itemId);
         } else {
             StateTreeNodeEditor.ListRef list = StateTreeNodeEditor.ListRef.forItem(item);
@@ -455,7 +458,10 @@ final class StateTreeStatesPanel extends UIElement {
         editor.openMenu(event.x, event.y, menu);
     }
 
-    /** Alt+click on a transition's chip, or its Navigate: where it goes selected (StateTreeViewModel.cpp:915-942). */
+    /**
+     * Alt+click on a transition's chip, or its Navigate: where it goes selected (StateTreeViewModel.cpp:915-942) — and, as
+     * Unreal's Alt+click, nothing selected when it goes to no state (SStateTreeContextMenuButton.cpp:111-116).
+     */
     void navigate(UUID stateId, UUID transitionId) {
         StateTreeEditorData data = host.document().data();
         StateTreeEditorState state = data.findState(stateId);
@@ -464,9 +470,7 @@ final class StateTreeStatesPanel extends UIElement {
             return;
         }
         StateTreeEditorState target = StateTreeEditorOps.navigationTarget(data, state, item.transition());
-        if (target != null) {
-            host.document().select(List.of(target.id));
-        }
+        host.document().select(target == null ? List.of() : List.of(target.id));
     }
 
     /** The drag of a node's chip begun — Unreal's decorator says Move or Copy and the node ({@code StateTreeDragDrop.cpp:34-48}). */
@@ -522,9 +526,17 @@ final class StateTreeStatesPanel extends UIElement {
             return;
         }
         if (drag.copy()) {
-            // Unreal copies through the clipboard (CopyNode, then PasteNodesToStates); the clipboard is left alone here
+            // Unreal copies through the clipboard (CopyNode, then PasteNodesToStates, which checks the copy first); the
+            // clipboard is left alone here
             String text = StateTreeCodec.writeEditorData(List.of(node), List.of(),
                     StateTreeEditorOps.bindingsIntoNodes(data, List.of(node))).toString();
+            StateTreeEditorOps.CopiedNodes copy = copied(text);
+            StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteIntoStates(data.schema, copy.nodes(),
+                    copy.transitions());
+            if (refusal != null) {
+                StateTreeNodeEditor.refuse(host, refusal, StateTreeNodeEditor.kindName(StateTreeNodeTypes.Kind.CONDITION));
+                return;
+            }
             host.edit("es.state_tree.editor.undo.paste_nodes_to_states",
                     () -> StateTreeEditorOps.pasteNodesAndTransitions(data, List.of(target), () -> copied(text)));
         } else {

@@ -376,25 +376,6 @@ public final class StateTreeEditorOps {
     // nodes
     // =====================================================================================================================
 
-    /** Which kind of node a list holds — Unreal's {@code BaseStruct} metadata on each array ({@code ue-editor.md} §7.2). */
-    public static StateTreeNodeTypes.Kind kindOf(StateTreeEditorData data, List<StateTreeEditorNode<?>> list) {
-        if (list == data.evaluators) {
-            return StateTreeNodeTypes.Kind.EVALUATOR;
-        }
-        if (list == data.globalTasks) {
-            return StateTreeNodeTypes.Kind.TASK;
-        }
-        StateTreeNodeTypes.Kind[] found = {StateTreeNodeTypes.Kind.CONDITION};
-        data.forEachState(state -> {
-            if (list == state.tasks) {
-                found[0] = StateTreeNodeTypes.Kind.TASK;
-            } else if (list == state.considerations) {
-                found[0] = StateTreeNodeTypes.Kind.CONSIDERATION;
-            }
-        });
-        return found[0];
-    }
-
     /**
      * The types the node picker offers for a list of {@code kind} — Unreal's {@code SStateTreeNodeTypePicker} candidates
      * ({@code ue-editor.md} §7.2): that kind, not hidden, allowed by the schema (every type when there is no schema).
@@ -788,8 +769,10 @@ public final class StateTreeEditorOps {
             CopiedNodes copy = copies.get();
             List<StateTreeEditorNode<?>> nodes = new ArrayList<>();
             for (StateTreeEditorNode<?> node : copy.nodes()) {
-                if (node != null && node.getNode() != null
-                        && stateListFor(state, StateTreeNodeTypes.Kind.of(node.getNode().getClass())) != null) {
+                StateTreeNodeTypes.Kind kind = node == null || node.getNode() == null ? null
+                        : StateTreeNodeTypes.Kind.of(node.getNode().getClass());
+                // a node of no kind — a type this build does not have — has no list to go in
+                if (kind != null && stateListFor(state, kind) != null) {
                     nodes.add(node);
                 }
             }
