@@ -336,29 +336,6 @@ public final class StateTreeEditorOps {
         return out;
     }
 
-    /**
-     * New ids for copies of transitions — Unreal's {@code FScopedEditorDataFixer}
-     * ({@code StateTreeEditorDataClipboardHelpers.cpp:99-181}): each transition, its event and its conditions; of
-     * {@code bindings}, those into them come back moved, a source inside them moved too and one outside left as it was.
-     */
-    public static List<StateTreeEditorPropertyBinding> reidentifyTransitions(List<StateTreeEditorTransition> copies,
-                                                                             List<StateTreeEditorPropertyBinding> bindings) {
-        Map<UUID, UUID> map = new HashMap<>();
-        for (StateTreeEditorTransition transition : copies) {
-            UUID oldEvent = transition.eventId();
-            transition.id = remap(map, transition.id);
-            map.put(oldEvent, transition.eventId());
-            for (StateTreeEditorNode<?> node : transition.conditions) {
-                if (node != null) {
-                    UUID oldStruct = node.nodeId();
-                    node.id = remap(map, node.id);
-                    map.put(oldStruct, node.nodeId());
-                }
-            }
-        }
-        return remapBindings(map, bindings);
-    }
-
     private static List<StateTreeEditorPropertyBinding> remapBindings(Map<UUID, UUID> map,
                                                                       List<StateTreeEditorPropertyBinding> bindings) {
         List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
@@ -566,39 +543,86 @@ public final class StateTreeEditorOps {
         return remapBindings(map, bindings);
     }
 
-    /** Why a paste of nodes is refused — Unreal's toasts ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}). */
-    public enum PasteRefusal {
-        /** "Clipboard text contains invalid data." */
-        NOTHING_TO_PASTE,
-        /** "This property only accepts nodes of type {0}." */
-        WRONG_KIND,
-        /** "Node {0} is not supported by {1} schema." */
-        NOT_ALLOWED_BY_SCHEMA
+    /**
+     * Why a paste is refused — Unreal's toasts ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}) — and the node it is
+     * refused for, when it is one node's fault.
+     */
+    public record PasteRefusal(Reason reason, @Nullable StateTreeNodeBase node) {
+        public enum Reason {
+            /** "Clipboard text contains invalid data." — a node that is not whole, or of a type this build does not have. */
+            INVALID_DATA,
+            /** "This property only accepts nodes of type {0}." */
+            WRONG_KIND,
+            /** "Node {0} is not supported by {1} schema." */
+            NOT_ALLOWED_BY_SCHEMA
+        }
     }
 
     /**
-     * Whether copies can go into a list of {@code kind} — every one a node of that kind the schema allows; null when they
-     * can.
+     * Whether what the clipboard holds can be pasted on a node of a list of {@code kind} — Unreal's
+     * {@code FClipboardEditorData::ProcessBuffer} with that list's base: every node whole, of that kind and allowed by the
+     * schema, and no transitions. Null when nothing is against it — an empty clipboard too, which pastes nothing.
      */
     @Nullable
     public static PasteRefusal canPasteNodes(@Nullable StateTreeSchema schema, StateTreeNodeTypes.Kind kind,
-                                             List<StateTreeEditorNode<?>> copies) {
-        if (copies.isEmpty()) {
-            return PasteRefusal.NOTHING_TO_PASTE;
+                                             List<StateTreeEditorNode<?>> nodes,
+                                             List<StateTreeEditorTransition> transitions) {
+        PasteRefusal refusal = checkNodes(schema, kind, false, nodes);
+        if (refusal == null && !transitions.isEmpty()) {
+            return new PasteRefusal(PasteRefusal.Reason.WRONG_KIND, null);
         }
-        for (StateTreeEditorNode<?> copy : copies) {
+        return refusal;
+    }
+
+    /**
+     * {@link #canPasteNodes} for a paste on a transition — the base Unreal's {@code FStateTreeTransition}: no nodes, and the
+     * transitions' conditions whole conditions the schema allows.
+     */
+    @Nullable
+    public static PasteRefusal canPasteTransitions(@Nullable StateTreeSchema schema, List<StateTreeEditorNode<?>> nodes,
+                                                   List<StateTreeEditorTransition> transitions) {
+        PasteRefusal refusal = checkNodes(schema, null, true, nodes);
+        return refusal != null ? refusal : checkConditions(schema, transitions);
+    }
+
+    /**
+     * {@link #canPasteNodes} for Paste As Nodes and Transitions — no base ({@code StateTreeViewModel.cpp:1257-1294}): any whole
+     * node the schema allows, the transitions' conditions whole conditions it allows.
+     */
+    @Nullable
+    public static PasteRefusal canPasteIntoStates(@Nullable StateTreeSchema schema, List<StateTreeEditorNode<?>> nodes,
+                                                  List<StateTreeEditorTransition> transitions) {
+        PasteRefusal refusal = checkNodes(schema, null, false, nodes);
+        return refusal != null ? refusal : checkConditions(schema, transitions);
+    }
+
+    /** Unreal's {@code ValidateEditorNodes}: each node whole, then of the base wanted ({@code none}: no node is), then allowed. */
+    @Nullable
+    private static PasteRefusal checkNodes(@Nullable StateTreeSchema schema, @Nullable StateTreeNodeTypes.Kind kind,
+                                           boolean none, List<StateTreeEditorNode<?>> nodes) {
+        for (StateTreeEditorNode<?> copy : nodes) {
             StateTreeNodeBase node = copy == null ? null : copy.getNode();
-            if (node == null) {
-                return PasteRefusal.NOTHING_TO_PASTE;
+            if (node == null || node instanceof StateTreeUnknownNode) {
+                return new PasteRefusal(PasteRefusal.Reason.INVALID_DATA, node);
             }
-            if (node instanceof StateTreeUnknownNode) {
-                continue;
-            }
-            if (StateTreeNodeTypes.Kind.of(node.getClass()) != kind) {
-                return PasteRefusal.WRONG_KIND;
+            if (none || (kind != null && StateTreeNodeTypes.Kind.of(node.getClass()) != kind)) {
+                return new PasteRefusal(PasteRefusal.Reason.WRONG_KIND, node);
             }
             if (schema != null && !schema.isNodeAllowed(node.getClass())) {
-                return PasteRefusal.NOT_ALLOWED_BY_SCHEMA;
+                return new PasteRefusal(PasteRefusal.Reason.NOT_ALLOWED_BY_SCHEMA, node);
+            }
+        }
+        return null;
+    }
+
+    /** Unreal's {@code ValidateTransitions}: every transition's conditions conditions. */
+    @Nullable
+    private static PasteRefusal checkConditions(@Nullable StateTreeSchema schema,
+                                                List<StateTreeEditorTransition> transitions) {
+        for (StateTreeEditorTransition transition : transitions) {
+            PasteRefusal refusal = checkNodes(schema, StateTreeNodeTypes.Kind.CONDITION, false, transition.conditions);
+            if (refusal != null) {
+                return refusal;
             }
         }
         return null;
@@ -611,6 +635,98 @@ public final class StateTreeEditorOps {
     public static void pasteNodes(List<StateTreeEditorNode<?>> list, int index, List<StateTreeEditorNode<?>> copies) {
         list.set(index, copies.getFirst());
         list.addAll(index + 1, copies.subList(1, copies.size()));
+    }
+
+    /**
+     * Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): {@link #pasteNodes} for transitions. The copies
+     * must have their new ids already ({@link #reidentifyNodes}).
+     */
+    public static void pasteTransitions(List<StateTreeEditorTransition> list, int index,
+                                        List<StateTreeEditorTransition> copies) {
+        list.set(index, copies.getFirst());
+        list.addAll(index + 1, copies.subList(1, copies.size()));
+    }
+
+    /**
+     * Where a chip's item sits in its state — Unreal's {@code FStateTreeStateNodeEditorHandle}
+     * ({@code StateTreeViewModel.cpp:265-336}): the list it is in and its place, or for the single task neither list.
+     */
+    public record ItemHandle(StateTreeEditorState state, @Nullable List<StateTreeEditorNode<?>> nodes,
+                             @Nullable List<StateTreeEditorTransition> transitions, int index) {
+
+        public boolean isTransition() {
+            return transitions != null;
+        }
+
+        @Nullable
+        public StateTreeEditorNode<?> node() {
+            if (transitions != null) {
+                return null;
+            }
+            return nodes == null ? state.singleTask : nodes.get(index);
+        }
+
+        @Nullable
+        public StateTreeEditorTransition transition() {
+            return transitions == null ? null : transitions.get(index);
+        }
+    }
+
+    /**
+     * The item {@code id} of {@code state}, looked for where Unreal's handle looks and in its order: enter conditions, tasks,
+     * the single task, considerations, transitions — not a transition's conditions; null when it is in none.
+     */
+    @Nullable
+    public static ItemHandle findItem(StateTreeEditorState state, UUID id) {
+        int at = indexOf(state.enterConditions, id);
+        if (at >= 0) {
+            return new ItemHandle(state, state.enterConditions, null, at);
+        }
+        at = indexOf(state.tasks, id);
+        if (at >= 0) {
+            return new ItemHandle(state, state.tasks, null, at);
+        }
+        if (state.singleTask != null && id.equals(state.singleTask.id)) {
+            return new ItemHandle(state, null, null, -1);
+        }
+        at = indexOf(state.considerations, id);
+        if (at >= 0) {
+            return new ItemHandle(state, state.considerations, null, at);
+        }
+        for (int i = 0; i < state.transitions.size(); i++) {
+            if (id.equals(state.transitions.get(i).id)) {
+                return new ItemHandle(state, null, state.transitions, i);
+            }
+        }
+        return null;
+    }
+
+    private static int indexOf(List<StateTreeEditorNode<?>> nodes, UUID id) {
+        for (int i = 0; i < nodes.size(); i++) {
+            StateTreeEditorNode<?> node = nodes.get(i);
+            if (node != null && id.equals(node.id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Where Alt+click on a transition's chip, or its Navigate, goes — Unreal's {@code GetTransitionToState}
+     * ({@code StateTreeViewModel.cpp:915-942}): the state a Goto names, the parent, the next selectable sibling, the parent's
+     * next selectable sibling; nothing for None, Succeeded, Failed or a state that is gone.
+     */
+    @Nullable
+    public static StateTreeEditorState navigationTarget(StateTreeEditorData data, StateTreeEditorState owner,
+                                                        StateTreeEditorTransition transition) {
+        StateTreeEditorState parent = owner.parent();
+        return switch (transition.state.linkType) {
+            case GOTO_STATE -> transition.state.id == null ? null : data.findState(transition.state.id);
+            case PARENT -> parent;
+            case NEXT_STATE, NEXT_SELECTABLE_STATE -> owner.nextSelectableSiblingState();
+            case NEXT_PARENT, NEXT_SELECTABLE_PARENT -> parent == null ? null : parent.nextSelectableSiblingState();
+            case NONE, SUCCEEDED, FAILED -> null;
+        };
     }
 
     /**

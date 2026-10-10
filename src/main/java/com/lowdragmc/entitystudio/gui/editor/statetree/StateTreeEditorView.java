@@ -33,7 +33,9 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 
 /**
@@ -249,6 +251,15 @@ public class StateTreeEditorView extends View {
 
     StateTreeDetailsPanel detailsPanel() {
         return details;
+    }
+
+    /**
+     * Unreal's {@code BringNodeToFocus} ({@code StateTreeViewModel.cpp:1538-1542}): {@code stateId} the one state selected, its
+     * node or transition {@code itemId} brought into view in Details and lit.
+     */
+    void focusItem(UUID stateId, UUID itemId) {
+        document.select(List.of(stateId));
+        details.focus(itemId);
     }
 
     StateTreeAssetDetailsPanel assetDetailsPanel() {

@@ -12,6 +12,8 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -35,12 +37,16 @@ import java.util.UUID;
  * its theme colour (darker for a top state; a marker on top states) holding the enter-conditions mark, the selection
  * behaviour, a warning, the name and a description mark; to its right the transitions in Unreal's four groups; under it the
  * enter conditions as an IF / AND / OR expression and the tasks. Rebuilt when the tree changes; the name can be edited in
- * place (F2, a new state).
+ * place (F2, a new state). Its tasks, enter conditions and transitions are chips ({@link Chip}); the row takes a task's or a
+ * condition's chip dragged from another state.
  */
 final class StateTreeStateRow extends UIElement {
 
     private static final int CHIP = 0xFF2B2B2B;
     private static final int CHIP_DISABLED = 0xFF1E1E1E;
+    private static final int TRANSITION = 0xFFCE85C7;
+    /** A row a dragged chip would go onto. */
+    private static final IGuiTexture DROP = new ColorRectTexture(0x404FA8FF);
 
     private final StateTreeStatesPanel panel;
     private final UUID id;
@@ -63,6 +69,25 @@ final class StateTreeStateRow extends UIElement {
             if (!renaming && builtVersion != panel.document().version()) {
                 rebuild();
             }
+        });
+        // a node's chip dragged onto another state's row — onto it only (SStateTreeViewRow.cpp:2280-2352)
+        style(style -> style.overlayTexture(DynamicTexture.of(() -> panel.isNodeDropTarget(id) ? DROP : IGuiTexture.EMPTY)));
+        addEventListener(UIEvents.DRAG_ENTER, e -> {
+            if (panel.acceptsNodeDrop(e, id)) {
+                panel.setNodeDropTarget(id);
+            }
+        }, true);
+        addEventListener(UIEvents.DRAG_LEAVE, e -> {
+            if (e.relatedTarget != this && !isAncestorOf(e.relatedTarget)) {
+                panel.clearNodeDropTarget(id);
+            }
+        }, true);
+        addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            if (panel.acceptsNodeDrop(e, id)) {
+                panel.dropNode(e, id);
+                e.stopPropagation();
+            }
+            panel.clearNodeDropTarget(id);
         });
         rebuild();
     }
@@ -222,7 +247,7 @@ final class StateTreeStateRow extends UIElement {
         for (int g = 0; g < groups.length; g++) {
             int group = groups[g];
             boolean completion = g < 3;
-            List<Component> targets = new ArrayList<>();
+            List<UIElement> chips = new ArrayList<>();
             for (StateTreeEditorTransition transition : state.transitions) {
                 if (!transition.transitionEnabled) {
                     continue;
@@ -235,31 +260,44 @@ final class StateTreeStateRow extends UIElement {
                         target.append(Component.translatable("es.state_tree.editor.transition.reactivate")
                                 .withStyle(ChatFormatting.GRAY));
                     }
-                    targets.add(target);
+                    // Unreal's chip tooltip: the transition as a sentence, the state's path in front (VR:1844-1851)
+                    Component tooltip = Component.literal(state.path() + ": ").append(StateTreeTexts.transition(data,
+                            transition));
+                    chips.add(new Chip(id, transition.id, true, false, target, 0, tooltip));
                 }
             }
-            if (targets.isEmpty() && completion && leaf
+            if (chips.isEmpty() && completion && leaf
                     && ((enabledTriggers ^ TransitionTrigger.ON_STATE_COMPLETED) == group)) {
-                targets.add(Component.translatable(StateTreeEditorOps.parentHandles(state, group)
+                Label implicit = new Label();
+                implicit.setText(Component.translatable(StateTreeEditorOps.parentHandles(state, group)
                         ? "es.state_tree.editor.target.parent" : "es.state_tree.editor.target.root")
                         .withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY));
+                implicit.textStyle(style -> style.adaptiveWidth(true));
+                chips.add(implicit);
             }
-            if (targets.isEmpty()) {
+            if (chips.isEmpty()) {
                 continue;
             }
-            MutableComponent text = Component.literal(prefixes[g].isEmpty() ? "→ " : prefixes[g] + "→ ");
-            for (int i = 0; i < targets.size(); i++) {
-                if (i > 0) {
-                    text.append(", ");
-                }
-                text.append(targets.get(i));
-            }
-            Label label = new Label();
-            label.setText(text);
-            label.textStyle(style -> style.textColor(0xFFCE85C7).adaptiveWidth(true));
-            label.style(style -> style.tooltips(Component.translatable(StateTreeTexts.triggerKey(
+            UIElement groupRow = new UIElement().layout(l -> {
+                l.flexDirection(FlexDirection.ROW);
+                l.alignItems(AlignItems.CENTER);
+            });
+            Label prefix = new Label();
+            prefix.setText(Component.literal(prefixes[g].isEmpty() ? "→ " : prefixes[g] + "→ "));
+            prefix.textStyle(style -> style.textColor(TRANSITION).adaptiveWidth(true));
+            prefix.style(style -> style.tooltips(Component.translatable(StateTreeTexts.triggerKey(
                     completion ? group : TransitionTrigger.ON_TICK))));
-            row.addChild(label);
+            groupRow.addChild(prefix);
+            for (int i = 0; i < chips.size(); i++) {
+                if (i > 0) {
+                    Label comma = new Label();
+                    comma.setText(Component.literal(", "));
+                    comma.textStyle(style -> style.textColor(TRANSITION).adaptiveWidth(true));
+                    groupRow.addChild(comma);
+                }
+                groupRow.addChild(chips.get(i));
+            }
+            row.addChild(groupRow);
         }
         return row;
     }
@@ -277,7 +315,12 @@ final class StateTreeStateRow extends UIElement {
             String tag = state.requiredEventToEnter.tag.isValid() ? state.requiredEventToEnter.tag.name() : "";
             String payload = state.requiredEventToEnter.payloadStruct == null ? ""
                     : state.requiredEventToEnter.payloadStruct.getSimpleName();
-            line.addChild(chip(Component.translatable("es.state_tree.editor.row.required_event", tag, payload), CHIP));
+            Label event = new Label();
+            event.setText(Component.translatable("es.state_tree.editor.row.required_event", tag, payload));
+            event.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0));
+            event.layout(l -> l.paddingHorizontal(3));
+            event.style(style -> style.backgroundTexture(new ColorRectTexture(CHIP)));
+            line.addChild(event);
         }
         List<StateTreeEditorNode<?>> conditions = state.enterConditions;
         StateTreeEditorData data = panel.document().data();
@@ -286,20 +329,28 @@ final class StateTreeStateRow extends UIElement {
             if (node == null) {
                 continue;
             }
+            // the operand and the brackets around the chip, the chip the icon and the description (VR:1636-1722)
             int[] parens = StateTreeEditorOps.parentheses(conditions, i);
+            UIElement item = new UIElement().layout(l -> {
+                l.flexDirection(FlexDirection.ROW);
+                l.alignItems(AlignItems.CENTER);
+            });
+            item.addChild(plain(Component.translatable(i == 0 ? "es.state_tree.editor.operand.if"
+                    : StateTreeTexts.enumKey(node.expressionOperand)).withStyle(ChatFormatting.GRAY).append(" ")
+                    .append(Component.literal("(".repeat(parens[0])).withStyle(ChatFormatting.WHITE))));
             MutableComponent text = Component.empty();
-            text.append(Component.translatable(i == 0 ? "es.state_tree.editor.operand.if"
-                    : StateTreeTexts.enumKey(node.expressionOperand)).withStyle(ChatFormatting.GRAY)).append(" ");
-            text.append("(".repeat(parens[0]));
             appendIcon(text, node);
             text.append(StateTreeTexts.nodeTitle(data, node));
-            text.append(")".repeat(parens[1]));
             if (node.getNode() instanceof StateTreeConditionBase condition
                     && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
                 text.append(Component.literal(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
                         ? " [TRUE]" : " [FALSE]").withStyle(ChatFormatting.GOLD));
             }
-            line.addChild(chip(text, CHIP));
+            item.addChild(new Chip(id, node.id, false, true, text, CHIP, plainTooltip(text)));
+            if (parens[1] > 0) {
+                item.addChild(plain(Component.literal(")".repeat(parens[1]))));
+            }
+            line.addChild(item);
         }
         return line;
     }
@@ -324,13 +375,80 @@ final class StateTreeStateRow extends UIElement {
             MutableComponent text = Component.empty();
             appendIcon(text, node);
             text.append(StateTreeTexts.nodeTitle(data, node));
+            Component tooltip = plainTooltip(text);
             if (!enabled) {
                 // the colours the description's parts carry would show through a grey set on the whole
                 text = Component.literal(text.getString()).withStyle(ChatFormatting.DARK_GRAY);
             }
-            line.addChild(chip(text, enabled ? CHIP : CHIP_DISABLED));
+            line.addChild(new Chip(id, node.id, false, true, text, enabled ? CHIP : CHIP_DISABLED, tooltip));
         }
         return line;
+    }
+
+    /** Unreal's chip tooltip: the description as plain text (VR:470-546). */
+    private static Component plainTooltip(Component text) {
+        return Component.literal(text.getString());
+    }
+
+    private static Label plain(Component text) {
+        Label label = new Label();
+        label.setText(text);
+        label.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0));
+        return label;
+    }
+
+    /**
+     * A task's, an enter condition's or a transition's chip — Unreal's {@code SStateTreeContextMenuButton}: a click brings its
+     * item to focus in Details, Alt+click on a transition goes to where it goes, a right click opens its menu (the panel's),
+     * and a task's or a condition's can be dragged onto another state — Ctrl as the drag starts copies it.
+     */
+    final class Chip extends Label {
+        final UUID stateId;
+        final UUID itemId;
+        final boolean transition;
+        private boolean pressed;
+
+        Chip(UUID stateId, UUID itemId, boolean transition, boolean draggable, Component text, int background,
+             Component tooltip) {
+            this.stateId = stateId;
+            this.itemId = itemId;
+            this.transition = transition;
+            setId("es_st_chip_" + itemId);
+            setText(text);
+            textStyle(style -> style.adaptiveWidth(true).textColor(transition ? TRANSITION : 0xFFE0E0E0));
+            if (background != 0) {
+                layout(l -> l.paddingHorizontal(3));
+                style(style -> style.backgroundTexture(new ColorRectTexture(background)));
+            }
+            style(style -> style.tooltips(tooltip));
+            addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                if (e.button == 0) {
+                    // the press is the chip's: not the start of a drag of its state's row
+                    pressed = draggable;
+                    e.stopPropagation();
+                }
+            });
+            addEventListener(UIEvents.MOUSE_UP, e -> pressed = false);
+            addEventListener(UIEvents.MOUSE_LEAVE, e -> {
+                // leaving the pressed chip with the button held begins the drag (as TreeList's rows do)
+                if (pressed && isMouseDown(0)) {
+                    panel.startNodeDrag(this, e.isCtrlDown());
+                }
+                pressed = false;
+            }, true);
+            addEventListener(UIEvents.DRAG_END, e -> panel.clearNodeDropTarget(null), true);
+            addEventListener(UIEvents.CLICK, e -> {
+                if (e.button != 0) {
+                    return;
+                }
+                e.stopPropagation();
+                if (this.transition && e.isAltDown()) {
+                    panel.navigate(stateId, itemId);
+                } else {
+                    panel.host().focusItem(stateId, itemId);
+                }
+            });
+        }
     }
 
     /** A node's icon in front of its chip's words — Unreal's chip (icon + rich description, {@code SStateTreeViewRow.cpp:470-546}). */
@@ -396,15 +514,6 @@ final class StateTreeStateRow extends UIElement {
             l.gapAll(2);
             l.paddingLeft(6);
         });
-    }
-
-    private static Label chip(Component text, int background) {
-        Label chip = new Label();
-        chip.setText(text);
-        chip.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0));
-        chip.layout(l -> l.paddingHorizontal(3));
-        chip.style(style -> style.backgroundTexture(new ColorRectTexture(background)));
-        return chip;
     }
 
     private static Label glyph(String text, int color, @Nullable String tooltipKey) {

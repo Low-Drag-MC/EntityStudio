@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
@@ -25,6 +26,7 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -88,6 +90,22 @@ final class StateTreeNodeEditor {
 
         static ListRef global(Where where) {
             return new ListRef(where, null, null);
+        }
+
+        /** The list a chip's node is in — none for a single task, which is in no list. */
+        @Nullable
+        static ListRef forItem(StateTreeEditorOps.ItemHandle item) {
+            StateTreeEditorState state = item.state();
+            if (item.nodes() == state.enterConditions) {
+                return of(Where.ENTER_CONDITIONS, state.id);
+            }
+            if (item.nodes() == state.tasks) {
+                return of(Where.TASKS, state.id);
+            }
+            if (item.nodes() == state.considerations) {
+                return of(Where.CONSIDERATIONS, state.id);
+            }
+            return null;
         }
 
         @Nullable
@@ -593,36 +611,8 @@ final class StateTreeNodeEditor {
             menu.leaf(Icons.EDIT_FILE, "es.state_tree.editor.node.menu.replace_with", () -> pick(event, ref, id));
             menu.crossLine();
         }
-        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", () -> copy(List.of(found.node)));
-        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy_all", () -> {
-            List<StateTreeEditorNode<?>> list = ref.resolve(data());
-            if (list != null) {
-                copy(list);
-            }
-        });
+        addEditLeaves(menu, ref, id);
         if (writable) {
-            menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> paste(ref, id));
-            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> edit(
-                    "es.state_tree.editor.undo.duplicate_node", () -> {
-                        Found at = find(ref, id);
-                        if (at != null) {
-                            StateTreeEditorOps.duplicateNode(data(), at.list, at.index);
-                        }
-                    }));
-            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> edit("es.state_tree.editor.undo.delete_node",
-                    () -> {
-                        Found at = find(ref, id);
-                        if (at != null) {
-                            at.list.remove(at.index);
-                        }
-                    }));
-            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> edit(
-                    "es.state_tree.editor.undo.delete_all_nodes", () -> {
-                        List<StateTreeEditorNode<?>> list = ref.resolve(data());
-                        if (list != null) {
-                            list.clear();
-                        }
-                    }));
             menu.leaf(Icons.EDIT_FILE, "es.state_tree.editor.menu.rename", () -> rename(ref, id, title));
             StateTreeNodeBase base = found.node.getNode();
             if (base instanceof StateTreeTaskBase task) {
@@ -653,6 +643,50 @@ final class StateTreeNodeEditor {
         editor.openMenu(event.x, event.y, menu);
     }
 
+    /**
+     * A node's Copy, Copy All, Paste, Duplicate, Delete and Delete All — the same in its Details menu and on its chip in a
+     * States row (Unreal's {@code StateTreeEditorNodeDetails.cpp:2165-2257}, {@code SStateTreeContextMenuButton.cpp:162-262}).
+     */
+    void addEditLeaves(TreeBuilder.Menu menu, ListRef ref, UUID id) {
+        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", () -> {
+            Found at = find(ref, id);
+            if (at != null) {
+                copy(List.of(at.node));
+            }
+        });
+        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy_all", () -> {
+            List<StateTreeEditorNode<?>> list = ref.resolve(data());
+            if (list != null) {
+                copy(list);
+            }
+        });
+        if (!host.document().writable) {
+            return;
+        }
+        menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> paste(ref, id));
+        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> edit(
+                "es.state_tree.editor.undo.duplicate_node", () -> {
+                    Found at = find(ref, id);
+                    if (at != null) {
+                        StateTreeEditorOps.duplicateNode(data(), at.list, at.index);
+                    }
+                }));
+        menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> edit("es.state_tree.editor.undo.delete_node",
+                () -> {
+                    Found at = find(ref, id);
+                    if (at != null) {
+                        at.list.remove(at.index);
+                    }
+                }));
+        menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> edit(
+                "es.state_tree.editor.undo.delete_all_nodes", () -> {
+                    List<StateTreeEditorNode<?>> list = ref.resolve(data());
+                    if (list != null) {
+                        list.clear();
+                    }
+                }));
+    }
+
     /** Copy / Copy All: the nodes and the bindings into them, onto the clipboard (Unreal's {@code FClipboardEditorData}). */
     private void copy(List<StateTreeEditorNode<?>> nodes) {
         List<StateTreeEditorNode<?>> copied = new ArrayList<>();
@@ -669,20 +703,22 @@ final class StateTreeNodeEditor {
 
     /**
      * Paste on a node ({@code StateTreeEditorNodeDetails.cpp:907-1068}): this one overwritten by the first copied, the rest
-     * after it, each with new ids and the bindings into them; refused with Unreal's message when the clipboard holds no
-     * nodes, or ones of another kind or the schema does not allow.
+     * after it, each with new ids and the bindings into them. Refused with Unreal's message for a copy it cannot take; a
+     * clipboard with no nodes pastes nothing, as Unreal's.
      */
     private void paste(ListRef ref, UUID id) {
         StateTreeCodec.EditorDataFragment copies = StateTreeCodec.readEditorDataText(
                 Minecraft.getInstance().keyboardHandler.getClipboard());
-        List<StateTreeEditorNode<?>> nodes = copies == null ? List.of() : copies.nodes();
-        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteNodes(schema(), ref.kind(), nodes);
+        if (copies == null) {
+            return;
+        }
+        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteNodes(schema(), ref.kind(), copies.nodes(),
+                copies.transitions());
         if (refusal != null) {
-            Editor editor = host.getEditor();
-            if (editor != null) {
-                Dialog.showNotification("es.state_tree.editor.paste.refused",
-                        "es.state_tree.editor.paste." + refusal.name().toLowerCase(java.util.Locale.ROOT), null).show(editor);
-            }
+            refuse(host, refusal, kindName(ref.kind()));
+            return;
+        }
+        if (copies.nodes().isEmpty()) {
             return;
         }
         edit("es.state_tree.editor.undo.paste_node", () -> {
@@ -690,11 +726,60 @@ final class StateTreeNodeEditor {
             if (at == null) {
                 return;
             }
-            List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(nodes, List.of(),
+            List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(copies.nodes(), List.of(),
                     copies.bindings());
-            StateTreeEditorOps.pasteNodes(at.list, at.index, nodes);
+            StateTreeEditorOps.pasteNodes(at.list, at.index, copies.nodes());
             moved.forEach(data()::addPropertyBinding);
         });
+    }
+
+    /**
+     * Unreal's toast for a paste it refuses ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}); {@code wanted} names
+     * what the target takes.
+     */
+    static void refuse(StateTreeEditorView host, StateTreeEditorOps.PasteRefusal refusal, Component wanted) {
+        Editor editor = host.getEditor();
+        if (editor == null) {
+            return;
+        }
+        StateTreeSchema schema = host.document().data().schema;
+        Component message = switch (refusal.reason()) {
+            case INVALID_DATA -> Component.translatable("es.state_tree.editor.paste.invalid_data");
+            case WRONG_KIND -> Component.translatable("es.state_tree.editor.paste.wrong_kind", wanted);
+            case NOT_ALLOWED_BY_SCHEMA -> Component.translatable("es.state_tree.editor.paste.not_allowed_by_schema",
+                    nodeTypeName(refusal.node()), schemaName(schema));
+        };
+        Dialog dialog = new Dialog();
+        dialog.setTitle("es.state_tree.editor.paste.refused");
+        dialog.addContent(new Label().textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
+                .setText(message).layout(l -> l.widthPercent(100)));
+        dialog.addButton(new Button().setOnClick(e -> dialog.close()).setText("ldlib.gui.tips.confirm")
+                .addClass("__confirm-button__"));
+        dialog.show(editor);
+    }
+
+    /** The name of what a list of {@code kind} takes. */
+    static Component kindName(StateTreeNodeTypes.Kind kind) {
+        return Component.translatable("es.state_tree.editor.kind." + switch (kind) {
+            case TASK -> "task";
+            case CONDITION -> "condition";
+            case EVALUATOR -> "evaluator";
+            case CONSIDERATION -> "consideration";
+        });
+    }
+
+    private static Component nodeTypeName(@Nullable StateTreeNodeBase node) {
+        StateTreeNodeTypes.Type type = node == null ? null : StateTreeNodeTypes.byClass(node.getClass());
+        if (type != null) {
+            return StateTreeTexts.typeName(type);
+        }
+        return Component.literal(node == null ? "?" : node.getClass().getSimpleName());
+    }
+
+    private static Component schemaName(@Nullable StateTreeSchema schema) {
+        StateTreeSchemas.Type type = schema == null ? null : StateTreeSchemas.byClass(schema.getClass());
+        return type == null ? Component.literal(schema == null ? "?" : schema.getClass().getSimpleName())
+                : Component.translatable(type.nameKey());
     }
 
     /** Rename ({@code StateTreeEditorNodeDetails.cpp:2366-2380, 1839-1896}): the title edited in place. */

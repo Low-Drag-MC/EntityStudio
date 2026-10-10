@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps.PasteRefusal
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
+import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -71,11 +73,15 @@ class StateTreeNodeOpsTest {
     public static class ForbiddenTask extends StateTreeTaskBase {
     }
 
-    /** A schema that allows every node but {@link ForbiddenTask}. */
+    /** A condition {@link Picky} does not allow. */
+    public static class ForbiddenCheck extends StateTreeConditionBase {
+    }
+
+    /** A schema that allows every node but {@link ForbiddenTask} and {@link ForbiddenCheck}. */
     public static class Picky extends StateTreeSchema {
         @Override
         public boolean isNodeAllowed(Class<? extends StateTreeNodeBase> nodeClass) {
-            return nodeClass != ForbiddenTask.class;
+            return nodeClass != ForbiddenTask.class && nodeClass != ForbiddenCheck.class;
         }
     }
 
@@ -346,23 +352,83 @@ class StateTreeNodeOpsTest {
 
     // ---- paste ----
 
+    private static void assertRefused(PasteRefusal.Reason reason, @Nullable StateTreeNodeBase node,
+                                      @Nullable PasteRefusal refusal) {
+        assertRefused(reason, node, refusal, "refused: " + reason);
+    }
+
+    private static void assertRefused(PasteRefusal.Reason reason, @Nullable StateTreeNodeBase node,
+                                      @Nullable PasteRefusal refusal, String message) {
+        assertNotNull(refusal, message);
+        assertEquals(reason, refusal.reason(), message);
+        assertSame(node, refusal.node(), message);
+    }
+
+    private static StateTreeEditorTransition transitionWith(StateTreeEditorNode<?>... conditions) {
+        StateTreeEditorTransition transition = new StateTreeEditorTransition();
+        transition.conditions.addAll(List.of(conditions));
+        return transition;
+    }
+
     @Test
-    void aPasteIsRefusedForNothingTheWrongKindOrATypeTheSchemaDoesNotAllow() {
+    void aPasteOnANodeTakesWholeNodesOfItsKindTheSchemaAllowsAndNoTransitions() {
         StateTreeEditorNode<?> task = new StateTreeEditorNode<>(new Probe());
         StateTreeEditorNode<?> condition = new StateTreeEditorNode<>(new Check());
         StateTreeEditorNode<?> banned = new StateTreeEditorNode<>(new ForbiddenTask());
         StateTreeEditorNode<?> unknown = new StateTreeEditorNode<>(new StateTreeUnknownNode("othermod:task", null));
-        assertEquals(PasteRefusal.NOTHING_TO_PASTE, StateTreeEditorOps.canPasteNodes(null, StateTreeNodeTypes.Kind.TASK,
-                List.of()));
-        assertEquals(PasteRefusal.WRONG_KIND, StateTreeEditorOps.canPasteNodes(null, StateTreeNodeTypes.Kind.TASK,
-                List.of(task, condition)), "every copy must be of the list's kind");
-        assertEquals(PasteRefusal.NOT_ALLOWED_BY_SCHEMA, StateTreeEditorOps.canPasteNodes(new Picky(),
-                StateTreeNodeTypes.Kind.TASK, List.of(task, banned)));
-        assertNull(StateTreeEditorOps.canPasteNodes(null, StateTreeNodeTypes.Kind.TASK, List.of(task, banned)),
+        StateTreeNodeTypes.Kind tasks = StateTreeNodeTypes.Kind.TASK;
+        assertNull(StateTreeEditorOps.canPasteNodes(null, tasks, List.of(), List.of()),
+                "an empty clipboard: nothing against it, and nothing pasted");
+        assertNull(StateTreeEditorOps.canPasteNodes(new Picky(), tasks, List.of(task), List.of()));
+        assertRefused(PasteRefusal.Reason.WRONG_KIND, condition.getNode(),
+                StateTreeEditorOps.canPasteNodes(null, tasks, List.of(task, condition), List.of()));
+        assertRefused(PasteRefusal.Reason.NOT_ALLOWED_BY_SCHEMA, banned.getNode(),
+                StateTreeEditorOps.canPasteNodes(new Picky(), tasks, List.of(task, banned), List.of()));
+        assertNull(StateTreeEditorOps.canPasteNodes(null, tasks, List.of(task, banned), List.of()),
                 "no schema: any of the kind");
-        assertNull(StateTreeEditorOps.canPasteNodes(new Picky(), StateTreeNodeTypes.Kind.CONDITION, List.of(condition)));
-        assertNull(StateTreeEditorOps.canPasteNodes(new Picky(), StateTreeNodeTypes.Kind.CONDITION, List.of(unknown)),
-                "a node of a type this build does not have goes anywhere, as it was read");
+        assertRefused(PasteRefusal.Reason.INVALID_DATA, unknown.getNode(),
+                StateTreeEditorOps.canPasteNodes(null, tasks, List.of(unknown), List.of()));
+        assertRefused(PasteRefusal.Reason.WRONG_KIND, null,
+                StateTreeEditorOps.canPasteNodes(null, tasks, List.of(task), List.of(new StateTreeEditorTransition())));
+        assertRefused(PasteRefusal.Reason.WRONG_KIND, null,
+                StateTreeEditorOps.canPasteNodes(null, tasks, List.of(), List.of(new StateTreeEditorTransition())),
+                "transitions alone into a node list: the wrong kind, not nothing");
+        assertRefused(PasteRefusal.Reason.INVALID_DATA, unknown.getNode(),
+                StateTreeEditorOps.canPasteNodes(null, tasks, List.of(unknown), List.of(new StateTreeEditorTransition())),
+                "Unreal checks the nodes before the transitions");
+    }
+
+    @Test
+    void aPasteOnATransitionTakesNoNodesAndTransitionsWhoseConditionsAreConditions() {
+        StateTreeEditorNode<?> task = new StateTreeEditorNode<>(new Probe());
+        StateTreeEditorNode<?> condition = new StateTreeEditorNode<>(new Check());
+        StateTreeEditorNode<?> banned = new StateTreeEditorNode<>(new ForbiddenCheck());
+        assertNull(StateTreeEditorOps.canPasteTransitions(new Picky(), List.of(), List.of()));
+        assertNull(StateTreeEditorOps.canPasteTransitions(new Picky(), List.of(), List.of(transitionWith(condition))));
+        assertRefused(PasteRefusal.Reason.WRONG_KIND, condition.getNode(),
+                StateTreeEditorOps.canPasteTransitions(null, List.of(condition), List.of(transitionWith())),
+                "a node is not a transition, whatever it is");
+        assertRefused(PasteRefusal.Reason.WRONG_KIND, task.getNode(),
+                StateTreeEditorOps.canPasteTransitions(null, List.of(), List.of(transitionWith(condition, task))));
+        assertRefused(PasteRefusal.Reason.NOT_ALLOWED_BY_SCHEMA, banned.getNode(),
+                StateTreeEditorOps.canPasteTransitions(new Picky(), List.of(), List.of(transitionWith(banned))));
+    }
+
+    @Test
+    void nodesAndTransitionsPastedIntoStatesTakeAnyKindTheSchemaAllows() {
+        StateTreeEditorNode<?> task = new StateTreeEditorNode<>(new Probe());
+        StateTreeEditorNode<?> condition = new StateTreeEditorNode<>(new Check());
+        StateTreeEditorNode<?> evaluator = new StateTreeEditorNode<>(new Eval());
+        StateTreeEditorNode<?> banned = new StateTreeEditorNode<>(new ForbiddenTask());
+        StateTreeEditorNode<?> unknown = new StateTreeEditorNode<>(new StateTreeUnknownNode("othermod:task", null));
+        assertNull(StateTreeEditorOps.canPasteIntoStates(new Picky(), List.of(task, condition, evaluator),
+                List.of(transitionWith(condition))), "every kind: each goes where its kind goes, an evaluator nowhere");
+        assertRefused(PasteRefusal.Reason.NOT_ALLOWED_BY_SCHEMA, banned.getNode(),
+                StateTreeEditorOps.canPasteIntoStates(new Picky(), List.of(task, banned), List.of()));
+        assertRefused(PasteRefusal.Reason.INVALID_DATA, unknown.getNode(),
+                StateTreeEditorOps.canPasteIntoStates(null, List.of(unknown), List.of()));
+        assertRefused(PasteRefusal.Reason.WRONG_KIND, task.getNode(),
+                StateTreeEditorOps.canPasteIntoStates(null, List.of(), List.of(transitionWith(task))));
     }
 
     @Test
@@ -472,6 +538,91 @@ class StateTreeNodeOpsTest {
             targets.add(binding.targetPath().structId());
         }
         assertEquals(Set.of(a.tasks.getFirst().id, b.tasks.getFirst().id), targets);
+    }
+
+    @Test
+    void aPasteOnATransitionPutsTheFirstCopyInItsPlaceAndTheRestAfterIt() {
+        List<StateTreeEditorTransition> list = new ArrayList<>();
+        StateTreeEditorTransition one = new StateTreeEditorTransition();
+        StateTreeEditorTransition two = new StateTreeEditorTransition();
+        StateTreeEditorTransition three = new StateTreeEditorTransition();
+        list.addAll(List.of(one, two, three));
+        StateTreeEditorTransition x = new StateTreeEditorTransition();
+        StateTreeEditorTransition y = new StateTreeEditorTransition();
+        StateTreeEditorOps.pasteTransitions(list, 1, List.of(x, y));
+        assertEquals(List.of(one, x, y, three), list);
+    }
+
+    // ---- a chip's item, where a transition's chip goes ----
+
+    @Test
+    void aChipsItemIsLookedForWhereUnrealsHandleLooksAndInItsOrder() {
+        StateTreeEditorState state = new StateTreeEditorState("S");
+        StateTreeEditorNode<?> condition = state.addEnterCondition(new Check());
+        StateTreeEditorNode<?> task = state.addTask(new Probe());
+        StateTreeEditorNode<?> consideration = state.addConsideration(new Score());
+        StateTreeEditorNode<?> single = new StateTreeEditorNode<>(new Probe());
+        state.singleTask = single;
+        StateTreeEditorTransition transition = state.addTransition(TransitionTrigger.ON_STATE_COMPLETED,
+                TransitionType.SUCCEEDED);
+        StateTreeEditorNode<?> guard = transition.addCondition(new Check());
+
+        StateTreeEditorOps.ItemHandle at = StateTreeEditorOps.findItem(state, condition.id);
+        assertSame(state.enterConditions, at.nodes());
+        assertSame(condition, at.node());
+        assertFalse(at.isTransition());
+        assertSame(state.tasks, StateTreeEditorOps.findItem(state, task.id).nodes());
+        assertSame(state.considerations, StateTreeEditorOps.findItem(state, consideration.id).nodes());
+        StateTreeEditorOps.ItemHandle singleAt = StateTreeEditorOps.findItem(state, single.id);
+        assertNull(singleAt.nodes(), "the single task is in no list");
+        assertSame(single, singleAt.node());
+        StateTreeEditorOps.ItemHandle transitionAt = StateTreeEditorOps.findItem(state, transition.id);
+        assertTrue(transitionAt.isTransition());
+        assertSame(transition, transitionAt.transition());
+        assertNull(transitionAt.node());
+        assertNull(StateTreeEditorOps.findItem(state, guard.id), "a transition's conditions are not looked in");
+        assertNull(StateTreeEditorOps.findItem(state, UUID.randomUUID()));
+
+        // the same id twice — a file edited by hand — is found where Unreal looks first
+        StateTreeEditorNode<?> twin = new StateTreeEditorNode<>(task.id, new Probe());
+        state.enterConditions.add(twin);
+        assertSame(twin, StateTreeEditorOps.findItem(state, task.id).node(), "enter conditions before tasks");
+    }
+
+    @Test
+    void aTransitionsChipGoesWhereUnrealsGetTransitionToStateSays() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState a = root.addChildState("A");
+        StateTreeEditorState a1 = a.addChildState("A1");
+        StateTreeEditorState a2 = a.addChildState("A2");
+        StateTreeEditorState a3 = a.addChildState("A3");
+        StateTreeEditorState b = root.addChildState("B");
+        StateTreeEditorState c = root.addChildState("C");
+        a2.enabled = false;
+        b.selectionBehavior = StateTreeTypes.SelectionBehavior.NONE;
+        assertSame(b, target(data, a1, TransitionType.GOTO_STATE, b));
+        assertNull(target(data, a1, TransitionType.GOTO_STATE, new StateTreeEditorState("Gone")), "a state that is gone");
+        assertSame(a, target(data, a1, TransitionType.PARENT, null));
+        assertSame(a3, target(data, a1, TransitionType.NEXT_STATE, null), "the next selectable sibling: A2 is off");
+        assertSame(a3, target(data, a1, TransitionType.NEXT_SELECTABLE_STATE, null));
+        assertSame(c, target(data, a1, TransitionType.NEXT_PARENT, null), "the parent's: B selects nothing");
+        assertSame(c, target(data, a1, TransitionType.NEXT_SELECTABLE_PARENT, null));
+        assertNull(target(data, a3, TransitionType.NEXT_STATE, null), "the last has no next");
+        assertNull(target(data, root, TransitionType.PARENT, null), "a top state has no parent");
+        assertNull(target(data, root, TransitionType.NEXT_PARENT, null));
+        for (TransitionType nowhere : List.of(TransitionType.NONE, TransitionType.SUCCEEDED, TransitionType.FAILED)) {
+            assertNull(target(data, a1, nowhere, b), nowhere.name());
+        }
+    }
+
+    @Nullable
+    private static StateTreeEditorState target(StateTreeEditorData data, StateTreeEditorState owner, TransitionType type,
+                                               @Nullable StateTreeEditorState to) {
+        StateTreeEditorTransition transition = new StateTreeEditorTransition();
+        transition.state = to == null ? new StateTreeStateLink(type) : StateTreeStateLink.to(to);
+        transition.state.linkType = type;
+        return StateTreeEditorOps.navigationTarget(data, owner, transition);
     }
 
     private static StateTreeEditorTransition copyOf(StateTreeEditorTransition transition) {

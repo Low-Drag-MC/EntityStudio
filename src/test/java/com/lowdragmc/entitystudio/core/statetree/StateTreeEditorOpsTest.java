@@ -512,7 +512,7 @@ class StateTreeEditorOpsTest {
         assertEquals(List.of(fromEvent, fromParameter), carried, "into its conditions; not into another transition's");
 
         UUID[] before = {copied.id, copied.eventId(), guard.id, guard.nodeId()};
-        List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyTransitions(List.of(copied),
+        List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(List.of(), List.of(copied),
                 data.bindings);
         UUID[] after = {copied.id, copied.eventId(), guard.id, guard.nodeId()};
         for (int i = 0; i < before.length; i++) {

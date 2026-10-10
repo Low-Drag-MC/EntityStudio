@@ -52,7 +52,9 @@ import java.util.function.Function;
  * Step two (§3.7, S1c-2): the node picker on a list's "+" (the list's kind, by category, searched by every word), a node's
  * header (its description, the completion switch Debug Text cannot change, indent, the operand, the brackets the state row
  * reads) and its menu (Duplicate, Copy All and Paste, Task Enabled, Force True, Delete All, a paste of the wrong kind
- * refused).
+ * refused). Then the chips in the States rows: a click brings the item into view in Details, Alt+click or Navigate on a
+ * transition's goes to its target, the chip menu's Duplicate, a task's chip dragged onto another state (moved; with Ctrl
+ * copied), and Paste As Nodes and Transitions into two selected states.
  */
 @LDLRegisterClient(name = "es_state_tree_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -544,7 +546,8 @@ public class StateTreeEditorScenario implements UIScenario {
             // the clipboard still holds the tasks copied above
             EsUiTest.clickMenuLeaf(g, "Paste", "Paste");
             g.waitUntil("the author is told why", ctx -> ctx.query().type(Dialog.class).list().stream()
-                            .anyMatch(dialog -> EsUiTest.textOf(dialog.element()).contains("only takes nodes of its own kind")))
+                            .anyMatch(dialog -> EsUiTest.textOf(dialog.element())
+                                    .contains("only accepts nodes of type Condition")))
                     .check("and the conditions are as they were", ctx ->
                             ids(state(ctx, "Rest").enterConditions).equals(ctx.get(TASKS)));
             g.step("close the notice", ctx -> {
@@ -556,6 +559,103 @@ public class StateTreeEditorScenario implements UIScenario {
             // an Integer Compare's Left is an input nothing binds yet: the tree does not compile with them
             clickInDetails(g, "empty Enter Conditions", ctx -> "#es_st_empty_enter_conditions");
             g.settleMs(400).check("Rest's enter conditions all gone", ctx -> state(ctx, "Rest").enterConditions.isEmpty());
+        });
+
+        // ---- States: the chips (S1c-2b) ----
+        s.group("a chip brings its item into view in Details; Alt+click on a transition's, or Navigate, goes where it goes",
+                g -> {
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.settleMs(400);
+            EsUiTest.clickPoint(g, "click Rest's last task's chip", ctx -> center(ctx, "#es_st_chip_" + task(ctx, 4).id));
+            g.waitUntil("the task brought into view in Details", ctx -> inDetailsView(ctx, "#es_st_node_" + task(ctx, 4).id))
+                    .check("Rest alone selected", ctx -> document(ctx).selectedStates().equals(List.of(state(ctx, "Rest"))))
+                    .check("the task in view", ctx -> inDetailsView(ctx, "#es_st_node_" + task(ctx, 4).id))
+                    .screenshot("st_05_chip_focus");
+            EsUiTest.clickPoint(g, "click Chase's transition's chip", ctx -> center(ctx,
+                    "#es_st_chip_" + state(ctx, "Chase").transitions.getFirst().id));
+            g.waitUntil("the transition brought into view", ctx -> inDetailsView(ctx,
+                            "#es_st_transition_" + state(ctx, "Chase").transitions.getFirst().id))
+                    .check("Chase selected, the transition in view", ctx -> selected(ctx) == state(ctx, "Chase")
+                            && inDetailsView(ctx, "#es_st_transition_" + state(ctx, "Chase").transitions.getFirst().id));
+            g.keyDown(GLFW.GLFW_KEY_LEFT_ALT);
+            EsUiTest.clickPoint(g, "Alt+click it", ctx -> center(ctx,
+                    "#es_st_chip_" + state(ctx, "Chase").transitions.getFirst().id));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_ALT);
+            g.settleMs(400).check("where it goes, Rest, selected", ctx -> selected(ctx) == state(ctx, "Rest"));
+            EsUiTest.rightClickPoint(g, "open Deep's transition's chip menu", ctx -> center(ctx,
+                    "#es_st_chip_" + state(ctx, "Deep").transitions.getFirst().id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Navigate", "Navigate");
+            g.settleMs(400).check("Navigate went to Chase", ctx -> selected(ctx) == state(ctx, "Chase"));
+        });
+        s.group("a chip's menu duplicates; a task's chip dragged onto another state moves it, with Ctrl copies it", g -> {
+            g.step("remember Rest's tasks", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").tasks)));
+            EsUiTest.rightClickPoint(g, "open the first task's chip menu", ctx -> center(ctx,
+                    "#es_st_chip_" + task(ctx, 0).id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Duplicate", "Duplicate");
+            g.settleMs(400)
+                    .check("a copy above it, its own id", ctx -> {
+                        List<UUID> before = ctx.get(TASKS);
+                        return state(ctx, "Rest").tasks.size() == 6 && task(ctx, 1).id.equals(before.getFirst())
+                                && !before.contains(task(ctx, 0).id);
+                    });
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("undone", ctx -> ids(state(ctx, "Rest").tasks).equals(ctx.get(TASKS)));
+            EsUiTest.drag(g, "drag Rest's first task onto Chase", ctx -> center(ctx, "#es_st_chip_" + task(ctx, 0).id),
+                    ctx -> center(ctx, state(ctx, "Chase")));
+            g.settleMs(400)
+                    .check("moved: the same node on Chase, gone from Rest", ctx -> {
+                        UUID moved = ctx.<List<UUID>>get(TASKS).getFirst();
+                        return ids(state(ctx, "Chase").tasks).equals(List.of(moved))
+                                && !ids(state(ctx, "Rest").tasks).contains(moved);
+                    });
+            g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
+            EsUiTest.drag(g, "Ctrl-drag it from Chase onto Deep", ctx -> center(ctx,
+                    "#es_st_chip_" + state(ctx, "Chase").tasks.getFirst().id), ctx -> center(ctx, state(ctx, "Deep")));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.settleMs(400)
+                    .check("copied: Chase keeps it, Deep has a copy of its own", ctx -> {
+                        UUID moved = ctx.<List<UUID>>get(TASKS).getFirst();
+                        List<StateTreeEditorNode<?>> deep = state(ctx, "Deep").tasks;
+                        return ids(state(ctx, "Chase").tasks).equals(List.of(moved)) && deep.size() == 1
+                                && !deep.getFirst().id.equals(moved) && deep.getFirst().getNode() instanceof StateTreeDelayTask;
+                    });
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("both undone: Rest's tasks as they were", ctx -> ids(state(ctx, "Rest").tasks).equals(ctx.get(TASKS))
+                            && state(ctx, "Chase").tasks.isEmpty() && state(ctx, "Deep").tasks.isEmpty());
+        });
+        s.group("Paste As Nodes and Transitions gives every selected state copies of its own", g -> {
+            EsUiTest.rightClickPoint(g, "open Rest's first task's chip menu", ctx -> center(ctx,
+                    "#es_st_chip_" + task(ctx, 0).id));
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Copy All", "Copy All");
+            g.settleMs(200);
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
+            EsUiTest.clickPoint(g, "Ctrl+click Deep", ctx -> center(ctx, state(ctx, "Deep")));
+            g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.settleMs(300).check("Chase and Deep selected", ctx -> document(ctx).selectedStates()
+                    .equals(List.of(state(ctx, "Chase"), state(ctx, "Deep"))));
+            EsUiTest.rightClickPoint(g, "open the menu on Deep", ctx -> center(ctx, state(ctx, "Deep")));
+            g.settleMs(300);
+            EsUiTest.hoverMenuBranch(g, "Paste", "Paste");
+            g.settleMs(300);
+            EsUiTest.clickMenuLeaf(g, "Paste As Nodes and Transitions", "Paste As Nodes and Transitions");
+            g.settleMs(400)
+                    .check("both have copies of Rest's five tasks, each its own", ctx -> {
+                        List<UUID> chase = ids(state(ctx, "Chase").tasks);
+                        List<UUID> deep = ids(state(ctx, "Deep").tasks);
+                        List<UUID> rest = ids(state(ctx, "Rest").tasks);
+                        return chase.size() == 5 && deep.size() == 5 && chase.stream().noneMatch(deep::contains)
+                                && chase.stream().noneMatch(rest::contains) && deep.stream().noneMatch(rest::contains);
+                    });
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL).settleMs(400)
+                    .check("one undo takes both back", ctx -> state(ctx, "Chase").tasks.isEmpty()
+                            && state(ctx, "Deep").tasks.isEmpty());
         });
 
         // ---- F7, Ctrl+S, Save on Compile ----
@@ -680,6 +780,29 @@ public class StateTreeEditorScenario implements UIScenario {
             ctx.repeat("the layout to follow the scroll");
         });
         EsUiTest.clickPoint(s, label, ctx -> center(ctx, selector.apply(ctx)));
+    }
+
+    /** Whether the top of what {@code selector} names — a node's or a transition's header — is in Details' view. */
+    private static boolean inDetailsView(TestContext ctx, String selector) {
+        if (!ctx.exists(selector)) {
+            return false;
+        }
+        UIElement element = ctx.el(selector).element();
+        ScrollerView scroller = null;
+        for (UIElement at = element.getParent(); at != null && scroller == null; at = at.getParent()) {
+            if (at instanceof ScrollerView view) {
+                scroller = view;
+            }
+        }
+        if (scroller == null) {
+            return false;
+        }
+        float top = scroller.viewPort.getPositionY();
+        float bottom = top + scroller.viewPort.getSizeHeight();
+        float header = Math.min(element.getSizeHeight(), 14);
+        ctx.log(selector + " at " + element.getPositionY() + " in view " + top + ".." + bottom);
+        return element.getSizeHeight() > 0 && element.getPositionY() >= top - 0.5f
+                && element.getPositionY() + header <= bottom + 0.5f;
     }
 
     /** Rest's task {@code index}. */

@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
@@ -15,7 +14,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriori
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
-import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -23,6 +21,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -33,7 +33,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -57,14 +56,30 @@ import java.util.function.Function;
  */
 final class StateTreeDetailsPanel extends UIElement {
 
+    /** How long a node brought to focus stays lit — Unreal's highlight timer ({@code StateTreeEditorMode.cpp}, 1 s). */
+    private static final long HIGHLIGHT_MS = 1000;
+    private static final int HIGHLIGHT = 0x60FFC800;
+
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
     private final StateTreeNodeEditor nodes;
+    private final StateTreeTransitionActions transitions;
     private boolean rebuildRequested = true;
+    /**
+     * A node or transition to bring into view once it is laid out — tried again for a few ticks, as a layout still settling
+     * can move it — and the header lit and until when.
+     */
+    @Nullable
+    private UUID pendingFocus;
+    private int focusTries;
+    @Nullable
+    private UIElement lit;
+    private long litUntil;
 
     StateTreeDetailsPanel(StateTreeEditorView host) {
         this.host = host;
         this.nodes = new StateTreeNodeEditor(host, this, this::requestRebuild);
+        this.transitions = new StateTreeTransitionActions(host, this::requestRebuild);
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -81,11 +96,78 @@ final class StateTreeDetailsPanel extends UIElement {
                 rebuildRequested = false;
                 rebuild();
             }
+            showFocus();
         });
     }
 
     void requestRebuild() {
         rebuildRequested = true;
+    }
+
+    /**
+     * Unreal's {@code HandleModelBringNodeToFocus} ({@code StateTreeEditorMode.cpp}): the node or transition {@code id} of the
+     * selected state scrolled into view, opened, and lit for a second.
+     */
+    void focus(UUID id) {
+        pendingFocus = id;
+        focusTries = 0;
+    }
+
+    private void showFocus() {
+        if (lit != null && System.currentTimeMillis() >= litUntil) {
+            lit.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
+            lit = null;
+        }
+        if (pendingFocus == null || rebuildRequested) {
+            return;
+        }
+        UIElement group = find(inspector, "es_st_node_" + pendingFocus);
+        if (group == null) {
+            group = find(inspector, "es_st_transition_" + pendingFocus);
+        }
+        if (group == null) {
+            pendingFocus = null;
+            return;
+        }
+        // opened first — the categories it is in and itself — then scrolled to once laid out again
+        boolean opened = false;
+        for (UIElement at = group; at != null && at != inspector; at = at.getParent()) {
+            if (at instanceof ConfiguratorGroup folder && folder.isCollapse() && folder.isCanCollapse()) {
+                folder.setCollapse(false);
+                opened = true;
+            }
+        }
+        if (opened || group.getSizeHeight() <= 0) {
+            return;
+        }
+        UIElement header = group instanceof ConfiguratorGroup folder ? folder.lineContainer : group;
+        if (lit != header) {
+            if (lit != null) {
+                lit.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
+            }
+            lit = header;
+            litUntil = System.currentTimeMillis() + HIGHLIGHT_MS;
+            header.style(style -> style.overlayTexture(new ColorRectTexture(HIGHLIGHT)));
+        }
+        if (StateTreeScrolling.inView(inspector.scrollerView, header) || ++focusTries > 20) {
+            pendingFocus = null;
+            return;
+        }
+        StateTreeScrolling.intoView(inspector.scrollerView, header);
+    }
+
+    @Nullable
+    private static UIElement find(UIElement root, String id) {
+        if (id.equals(root.getId())) {
+            return root;
+        }
+        for (UIElement child : root.getChildren()) {
+            UIElement found = find(child, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     private void rebuild() {
@@ -402,6 +484,7 @@ final class StateTreeDetailsPanel extends UIElement {
         private ConfiguratorGroup transitionGroup(UUID stateId, UUID id) {
             StateTreeEditorTransition current = transition(stateId, id);
             ConfiguratorGroup group = new ConfiguratorGroup("", false);
+            group.setId("es_st_transition_" + id);
             Label summary = new Label();
             summary.setText(current == null ? Component.empty() : StateTreeTexts.transition(data(), current));
             // the sentence takes what the header has left and rolls on hover, so the menu stays on the header
@@ -505,53 +588,7 @@ final class StateTreeDetailsPanel extends UIElement {
             }
             StateTreeEditorTransition current = transition(stateId, id);
             var menu = TreeBuilder.Menu.start();
-            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", () -> copyTransitions(stateId, List.of(id)));
-            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy_all", () -> {
-                StateTreeEditorState s = data().findState(stateId);
-                if (s != null) {
-                    copyTransitions(stateId, s.transitions.stream().map(t -> t.id).toList());
-                }
-            });
-            menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> pasteTransitions(stateId, id));
-            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> {
-                host.edit("es.state_tree.editor.undo.duplicate_transition", () -> {
-                    StateTreeEditorState s = data().findState(stateId);
-                    StateTreeEditorTransition t = transition(stateId, id);
-                    if (s == null || t == null) {
-                        return;
-                    }
-                    StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorData(
-                            StateTreeCodec.writeEditorData(List.of(), List.of(t),
-                                    StateTreeEditorOps.bindingsIntoTransitions(data(), List.of(t))));
-                    if (copy == null) {
-                        return;
-                    }
-                    List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyTransitions(
-                            copy.transitions(), copy.bindings());
-                    // Unreal puts the copy at the original's index — above it
-                    s.transitions.addAll(s.transitions.indexOf(t), copy.transitions());
-                    moved.forEach(data()::addPropertyBinding);
-                });
-                requestRebuild();
-            });
-            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> {
-                host.edit("es.state_tree.editor.undo.delete_transition", () -> {
-                    StateTreeEditorState s = data().findState(stateId);
-                    if (s != null) {
-                        s.transitions.removeIf(t -> t.id.equals(id));
-                    }
-                });
-                requestRebuild();
-            });
-            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> {
-                host.edit("es.state_tree.editor.undo.delete_all_transitions", () -> {
-                    StateTreeEditorState s = data().findState(stateId);
-                    if (s != null) {
-                        s.transitions.clear();
-                    }
-                });
-                requestRebuild();
-            });
+            transitions.addEditLeaves(menu, stateId, id);
             menu.crossLine();
             boolean enabled = current == null || current.transitionEnabled;
             menu.leaf(enabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK,
@@ -565,46 +602,6 @@ final class StateTreeDetailsPanel extends UIElement {
                         requestRebuild();
                     });
             editor.openMenu(event.x, event.y, menu);
-        }
-
-        private void copyTransitions(UUID stateId, List<UUID> ids) {
-            List<StateTreeEditorTransition> transitions = new ArrayList<>();
-            for (UUID id : ids) {
-                StateTreeEditorTransition t = transition(stateId, id);
-                if (t != null) {
-                    transitions.add(t);
-                }
-            }
-            if (!transitions.isEmpty()) {
-                Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeEditorData(List.of(), transitions,
-                        StateTreeEditorOps.bindingsIntoTransitions(data(), transitions)).toString());
-            }
-        }
-
-        /**
-         * Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): the clicked one overwritten by the first
-         * copied, the rest put after it — each with new ids, the bindings into them with it.
-         */
-        private void pasteTransitions(UUID stateId, UUID id) {
-            StateTreeCodec.EditorDataFragment copies = StateTreeCodec.readEditorDataText(
-                    Minecraft.getInstance().keyboardHandler.getClipboard());
-            if (copies == null || copies.transitions().isEmpty()) {
-                return;
-            }
-            host.edit("es.state_tree.editor.undo.paste_transition", () -> {
-                StateTreeEditorState s = data().findState(stateId);
-                StateTreeEditorTransition t = transition(stateId, id);
-                if (s == null || t == null) {
-                    return;
-                }
-                List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyTransitions(
-                        copies.transitions(), copies.bindings());
-                int index = s.transitions.indexOf(t);
-                s.transitions.set(index, copies.transitions().getFirst());
-                s.transitions.addAll(index + 1, copies.transitions().subList(1, copies.transitions().size()));
-                moved.forEach(data()::addPropertyBinding);
-            });
-            requestRebuild();
         }
 
         // ---- rows ----
