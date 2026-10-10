@@ -181,6 +181,55 @@ public final class StateTreeStructs {
         return copyValue(value, false);
     }
 
+    /**
+     * Whether two values are the same value — Unreal's {@code Identical} for a property: lists and arrays element by element,
+     * a struct field by field, anything else by its {@code equals}.
+     */
+    public static boolean valueEquals(@Nullable Object a, @Nullable Object b) {
+        if (a == b) {
+            return true;
+        }
+        if (a == null || b == null) {
+            return false;
+        }
+        if (a instanceof List<?> listA && b instanceof List<?> listB) {
+            if (listA.size() != listB.size()) {
+                return false;
+            }
+            for (int i = 0; i < listA.size(); i++) {
+                if (!valueEquals(listA.get(i), listB.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (a.getClass().isArray() && b.getClass().isArray()) {
+            int length = Array.getLength(a);
+            if (length != Array.getLength(b)) {
+                return false;
+            }
+            for (int i = 0; i < length; i++) {
+                if (!valueEquals(Array.get(a, i), Array.get(b, i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (a.getClass() == b.getClass() && a.getClass().isAnnotationPresent(StateTreeStruct.class)) {
+            for (Field field : fields(a.getClass())) {
+                try {
+                    if (!valueEquals(field.get(a), field.get(b))) {
+                        return false;
+                    }
+                } catch (IllegalAccessException e) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return a.equals(b);
+    }
+
     @Nullable
     private static Object copyValue(@Nullable Object value, boolean forceStruct) {
         if (value == null) {

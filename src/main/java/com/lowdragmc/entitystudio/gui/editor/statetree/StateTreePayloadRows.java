@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -17,7 +18,6 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -78,7 +78,8 @@ final class StateTreePayloadRows {
         FieldsGroup(String name, @Nullable Class<?> type, List<Class<?>> visited) {
             super(name, true);
             this.visited = new ArrayList<>(visited);
-            this.type = type != null && !this.visited.contains(type) && !fieldsOf(type).isEmpty() ? type : null;
+            this.type = type != null && !this.visited.contains(type)
+                    && !StateTreeEditorBindings.payloadFields(type, this.visited).isEmpty() ? type : null;
             if (this.type != null) {
                 this.visited.add(this.type);
             } else {
@@ -93,7 +94,7 @@ final class StateTreePayloadRows {
             if (!collapse && type != null) {
                 Class<?> filling = type;
                 type = null;
-                for (Field field : fieldsOf(filling)) {
+                for (StateTreeEditorBindings.PayloadField field : StateTreeEditorBindings.payloadFields(filling, visited)) {
                     addConfigurators(fieldRow(field, visited));
                 }
             }
@@ -101,24 +102,11 @@ final class StateTreePayloadRows {
         }
     }
 
-    /** What a binding can read of a class: its fields — none for a value Java holds whole (a number, a string, an enum). */
-    private static List<Field> fieldsOf(Class<?> type) {
-        if (type.isPrimitive() || type.isEnum() || type.isArray() || type.getName().startsWith("java.")) {
-            return List.of();
-        }
-        return StateTreeStructs.fields(type);
-    }
-
-    /**
-     * A field: its name and OUT, its type; one whose class has fields — and is not open above it — opens onto them, the rest
-     * are plain rows.
-     */
-    private static Configurator fieldRow(Field field, List<Class<?>> visited) {
-        StateTreePropertyType type = StateTreePropertyType.ofField(field);
-        Class<?> opens = type.isContainer() || visited.contains(field.getType()) || fieldsOf(field.getType()).isEmpty()
-                ? null : field.getType();
-        Configurator row = opens == null ? new Configurator() : new FieldsGroup("", opens, visited);
-        row.setLabel(Component.literal(StateTreeNodeEditor.humanize(field.getName())));
+    /** A field: its name and OUT, its type; one that opens onto its class's fields a group, the rest plain rows. */
+    private static Configurator fieldRow(StateTreeEditorBindings.PayloadField field, List<Class<?>> visited) {
+        StateTreePropertyType type = field.type();
+        Configurator row = field.opens() == null ? new Configurator() : new FieldsGroup("", field.opens(), visited);
+        row.setLabel(Component.literal(StateTreeNodeEditor.humanize(field.field().getName())));
         Label out = new Label();
         out.setText(Component.translatable("es.state_tree.editor.pill.out"));
         out.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF));

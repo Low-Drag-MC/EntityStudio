@@ -201,10 +201,39 @@ public final class StateTreeCommonConditions {
 
         public static class Data {
             @Configurable(name = "es.state_tree.property.left")
-            @StateTreeProperty(StateTreeProperty.Usage.INPUT)
+            @StateTreeProperty(value = StateTreeProperty.Usage.INPUT, allowAnyBinding = true)
             public StateTreeAnyEnum left = new StateTreeAnyEnum();
             @Configurable(name = "es.state_tree.property.right")
             public StateTreeAnyEnum right = new StateTreeAnyEnum();
+        }
+
+        /**
+         * Unreal's ({@code StateTreeCommonConditions.cpp:263-302}): Left bound — or unbound — takes the first constant of the
+         * enum it is bound to (none when it is not bound to one), and Right follows Left's enum.
+         */
+        @Override
+        public void onBindingChanged(java.util.UUID id, @Nullable Object instanceData, PropertyBindingPath source,
+                                     PropertyBindingPath target, BindingLookup lookup) {
+            if (target.structId() == null || target.isEmpty() || !(instanceData instanceof Data data)
+                    || !target.segments().getLast().name().equals("left")) {
+                return;
+            }
+            StateTreePropertyType leaf = source.structId() == null ? null : lookup.leafType(source);
+            Class<?> bound = leaf == null || leaf.isContainer() ? null : leaf.type();
+            @SuppressWarnings("unchecked")
+            Class<? extends Enum<?>> newEnum = bound != null && bound.isEnum() ? (Class<? extends Enum<?>>) bound : null;
+            if (data.left.enumType() != newEnum || newEnum == null) {
+                data.left.initialize(newEnum);
+            }
+            if (data.right.enumType() != data.left.enumType()) {
+                data.right.initialize(enumOf(data.left));
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        @Nullable
+        private static Class<? extends Enum<?>> enumOf(StateTreeAnyEnum value) {
+            return (Class<? extends Enum<?>>) value.enumType();
         }
 
         public CompareEnum() {

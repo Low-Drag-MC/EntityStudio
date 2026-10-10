@@ -134,6 +134,22 @@ public abstract class StateTreeNodeBase {
         StateTreeText boundTo(String path);
     }
 
+    /**
+     * Unreal's {@code OnBindingChanged} ({@code StateTreeNodeBase.h}, editor only): a binding to one of this node's properties
+     * was made ({@code source} its source) or removed ({@code source} the empty path) — what lets a node follow what it is
+     * bound to, as Enum Compare takes on the bound enum. {@code instanceData} is the node's data as edited.
+     */
+    public void onBindingChanged(java.util.UUID id, @Nullable Object instanceData, PropertyBindingPath source,
+                                 PropertyBindingPath target, BindingLookup lookup) {
+    }
+
+    /** Unreal's {@code IStateTreeBindingLookup}: what an edited tree says of a binding's source. */
+    public interface BindingLookup {
+        /** The type at the end of {@code path}, or null when it does not lead anywhere — Unreal's leaf property. */
+        @Nullable
+        StateTreePropertyType leafType(PropertyBindingPath path);
+    }
+
     public int nodeIndex() {
         return nodeIndex;
     }

@@ -70,7 +70,8 @@ public final class StateTreeEditorDescriptions {
 
     /**
      * Unreal's {@code GetBindingSourceDisplayName}: where the property at {@code path} of struct {@code target} is bound from
-     * — the source's name, and its path after a dot when it is not the whole struct — or null when nothing binds it.
+     * — the source's name, and its path after a dot by the names its properties show (Unreal's segment display names) when
+     * it is not the whole struct — or null when nothing binds it.
      */
     @Nullable
     public static StateTreeText boundTo(StateTreeEditorData data, UUID target, String path) {
@@ -81,8 +82,12 @@ public final class StateTreeEditorDescriptions {
             UUID sourceId = binding.sourcePath().structId();
             StateTreeEditorStructs.Struct source = sourceId == null ? null : StateTreeEditorStructs.find(data, sourceId);
             StateTreeText name = structName(data, source);
-            String sourcePath = binding.sourcePath().toString();
-            return sourcePath.isEmpty() ? name : StateTreeText.join(name, StateTreeText.literal("." + sourcePath));
+            if (binding.sourcePath().isEmpty()) {
+                return name;
+            }
+            StateTreeText sourcePath = source == null ? StateTreeText.literal(binding.sourcePath().toString())
+                    : StateTreeEditorBindings.displayPath(data, source, binding.sourcePath());
+            return StateTreeText.join(name, StateTreeText.literal("."), sourcePath);
         }
         return null;
     }

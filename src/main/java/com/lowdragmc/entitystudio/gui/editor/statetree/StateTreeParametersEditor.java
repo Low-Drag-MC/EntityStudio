@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
@@ -52,11 +53,13 @@ final class StateTreeParametersEditor {
     private final StateTreeEditorView host;
     private final UIElement owner;
     private final Runnable rebuild;
+    private final StateTreeBindingRows bindings;
 
     StateTreeParametersEditor(StateTreeEditorView host, UIElement owner, Runnable rebuild) {
         this.host = host;
         this.owner = owner;
         this.rebuild = rebuild;
+        this.bindings = new StateTreeBindingRows(host, owner, rebuild);
     }
 
     /** Which bag: the tree's ({@code stateId} null) or a state's — found again in the document for every edit and frame. */
@@ -183,6 +186,11 @@ final class StateTreeParametersEditor {
         name.addEventListener(UIEvents.MOUSE_UP, UIEvent::stopPropagation);
         name.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
         row.lineContainer.addChildAt(name, at);
+        // a state's parameters take bindings (not a Subtree's), the tree's do not: the binding column says which
+        UUID bagId = ref.bagId(data());
+        if (bagId != null) {
+            bindings.attach(row, new PropertyBindingPath(bagId, List.of(new PropertyBindingPath.Segment(entry.name(), -1))));
+        }
         if (!host.document().writable) {
             row.inlineContainer.setActive(false);
             if (row instanceof ConfiguratorGroup list) {

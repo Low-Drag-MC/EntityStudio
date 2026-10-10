@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
@@ -11,7 +14,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
@@ -26,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -45,6 +48,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -932,23 +936,21 @@ public class StateTreeEditorScenario implements UIScenario {
             g.waitUntil("its Payload Struct row", ctx -> ctx.exists("#es_st_payload_pick_state"));
             clickInDetails(g, "pick its payload", ctx -> "#es_st_payload_pick_state");
             g.waitUntil("the type list, None first", ctx -> ctx.exists("#es_st_type_pick_none"))
-                    .typeInto("#es_st_type_search", "GameplayTag")
-                    .waitUntil("Gameplay Tag found", ctx ->
-                            ctx.exists("#es_st_type_found_com_lowdragmc_entitystudio_core_tags_gameplaytag"));
-            EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_com_lowdragmc_entitystudio_core_tags_gameplaytag"));
-            g.check("the payload a Gameplay Tag", ctx -> state(ctx, "Rest").requiredEventToEnter.payloadStruct
-                            == GameplayTag.class)
+                    .typeInto("#es_st_type_search", "vec3")
+                    .waitUntil("Vec3 found", ctx -> ctx.exists("#es_st_type_found_net_minecraft_world_phys_vec3"));
+            EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_net_minecraft_world_phys_vec3"));
+            g.check("the payload a Vec3", ctx -> state(ctx, "Rest").requiredEventToEnter.payloadStruct == Vec3.class)
                     .waitUntil("its row made again for it", ctx -> ctx.exists("#es_st_payload_state")
                             && !EsUiTest.textOf(ctx.el("#es_st_payload_pick_state").element()).contains("None"));
             clickInDetailsElement(g, "open the payload's fields", ctx ->
                     ((ConfiguratorGroup) ctx.el("#es_st_payload_state").element()).label);
-            g.waitUntil("its fields, each OUT", ctx -> {
+            g.waitUntil("its public fields, each OUT", ctx -> {
                         UIElement payload = ctx.el("#es_st_payload_state").element();
-                        return hasText(payload, "Name") && hasText(payload, "Parent") && hasText(payload, "Depth")
+                        return hasText(payload, "X") && hasText(payload, "Y") && hasText(payload, "Z")
                                 && hasText(payload, "OUT");
                     })
-                    .check("Parent, a Gameplay Tag again, does not open again: a plain row", ctx ->
-                            childGroup(ctx.el("#es_st_payload_state").element(), "Parent") == null)
+                    .check("a number has nothing under it: a plain row", ctx ->
+                            childGroup(ctx.el("#es_st_payload_state").element(), "X") == null)
                     .screenshot("st_07_payload");
             clickInDetails(g, "pick the payload again", ctx -> "#es_st_payload_pick_state");
             g.waitUntil("the type list", ctx -> ctx.exists("#es_st_type_pick_none"));
@@ -994,6 +996,108 @@ public class StateTreeEditorScenario implements UIScenario {
             g.check("the default alone, back; Rest in it", ctx ->
                     data(ctx).colors.equals(List.of(StateTreeEditorColor.defaultColor()))
                             && state(ctx, "Rest").colorRef.equals(StateTreeEditorColor.DEFAULT_ID));
+        });
+
+        // ---- bindings (S1c-3b) ----
+        s.group("a binding: the button's menu lists the sources by section, a pick binds and folds the value, Remove takes it away",
+                g -> {
+            g.step("give the tree a Wait parameter", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_property",
+                    () -> data(ctx).rootParameters.add("Wait", float.class)));
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.waitUntil("the first Delay's Duration has its binding button", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0))))
+                    .check("an Input of the Debug Text has one too", ctx -> ctx.exists("#es_st_bind_"
+                            + key(new PropertyBindingPath(task(ctx, 0).id, List.of(new PropertyBindingPath.Segment(
+                            "referenceActor", -1))))))
+                    .check("a node's own setting has none", ctx -> !ctx.exists("#es_st_bind_"
+                            + key(new PropertyBindingPath(task(ctx, 0).nodeId(), List.of(new PropertyBindingPath.Segment(
+                            "text", -1))))))
+                    .check("a state's parameter has one", ctx -> ctx.exists("#es_st_bind_" + key(new PropertyBindingPath(
+                            state(ctx, "Rest").parametersId, List.of(new PropertyBindingPath.Segment("NewProperty", -1))))));
+            clickInDetails(g, "open the Duration's binding menu", ctx -> bindButton(ctx, delay(ctx, 0)));
+            g.waitUntil("the menu: Global first, the tree's parameters in it", ctx ->
+                            ctx.exists("#es_st_bind_pick_heading_section_0")
+                                    && ctx.exists("#es_st_bind_pick_struct_" + data(ctx).rootParametersId))
+                    .check("nothing bound: no Remove Binding", ctx -> !ctx.exists("#es_st_bind_pick_remove"))
+                    .typeInto("#es_st_bind_search", "wait")
+                    .waitUntil("Wait found", ctx -> ctx.exists("#es_st_bind_found_member_" + data(ctx).rootParametersId
+                            + "_Wait"));
+            EsUiTest.doubleClick(g, "pick it", ctx -> center(ctx, "#es_st_bind_found_member_" + data(ctx).rootParametersId
+                    + "_Wait"));
+            g.check("the Duration bound to Parameters.Wait", ctx -> {
+                        StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(ctx), duration(ctx, 0));
+                        return binding != null && binding.sourcePath().equals(new PropertyBindingPath(
+                                data(ctx).rootParametersId, List.of(new PropertyBindingPath.Segment("Wait", -1))));
+                    })
+                    .waitUntil("the button says so and the value is folded away", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0)))
+                            && EsUiTest.textOf(ctx.el(bindButton(ctx, delay(ctx, 0))).element()).contains("Parameters.Wait")
+                            && !bindRow(ctx, delay(ctx, 0)).inlineContainer.isDisplayed())
+                    .screenshot("st_08_binding");
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("undone: unbound", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) == null)
+                    .key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
+                    .check("redone: bound", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) != null)
+                    .waitUntil("its button back", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0))));
+            clickInDetails(g, "open the menu again", ctx -> bindButton(ctx, delay(ctx, 0)));
+            g.waitUntil("Remove Binding there now", ctx -> ctx.exists("#es_st_bind_pick_remove"));
+            EsUiTest.doubleClick(g, "Remove Binding", EsUiTest.at("#es_st_bind_pick_remove"));
+            g.check("unbound", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) == null)
+                    .waitUntil("the value shown again", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0)))
+                            && bindRow(ctx, delay(ctx, 0)).inlineContainer.isDisplayed());
+        });
+        s.group("Promote to Parameter makes a parameter of the property's type and value; a binding copies, pastes and resets",
+                g -> {
+            clickInDetails(g, "open the Duration's binding menu", ctx -> bindButton(ctx, delay(ctx, 0)));
+            g.waitUntil("Promote to Parameter, a destination per section", ctx ->
+                    ctx.exists("#es_st_bind_pick_destination_" + data(ctx).rootParametersId));
+            EsUiTest.doubleClick(g, "promote into the tree's parameters", ctx -> center(ctx,
+                    "#es_st_bind_pick_destination_" + data(ctx).rootParametersId));
+            g.check("a float parameter named after the field, holding its 1.0", ctx ->
+                            StateTreePropertyType.of(float.class).equals(data(ctx).rootParameters.typeOf("duration"))
+                                    && Float.valueOf(1f).equals(data(ctx).rootParameters.get("duration")))
+                    .check("and the Duration bound to it", ctx -> {
+                        StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(ctx), duration(ctx, 0));
+                        return binding != null && binding.sourcePath().equals(new PropertyBindingPath(
+                                data(ctx).rootParametersId, List.of(new PropertyBindingPath.Segment("duration", -1))));
+                    })
+                    .waitUntil("its button back", ctx -> ctx.exists(bindButton(ctx, delay(ctx, 0))));
+            EsUiTest.rightClickPoint(g, "right-click the bound Duration's name", ctx -> centerOf(bindRow(ctx, delay(ctx, 0))
+                    .label));
+            g.waitUntil("Copy Binding offered", ctx -> menuSays(ctx).contains("Copy Binding"));
+            clickMenuEntry(g, "Copy Binding", "Copy Binding");
+            scrollDetailsTo(g, "bring the second Delay into view", ctx -> bindButton(ctx, delay(ctx, 1)));
+            EsUiTest.rightClickPoint(g, "right-click the second Delay's Duration", ctx -> centerOf(bindRow(ctx, delay(ctx, 1))
+                    .label));
+            g.waitUntil("Paste Binding offered", ctx -> menuSays(ctx).contains("Paste Binding"));
+            clickMenuEntry(g, "Paste Binding", "Paste Binding");
+            g.check("the second Delay bound to the same parameter", ctx -> {
+                StateTreeEditorPropertyBinding binding = StateTreeEditorBindings.at(data(ctx), duration(ctx, 1));
+                return binding != null && binding.sourcePath().segments().getFirst().name().equals("duration");
+            });
+            g.waitUntil("the Debug Text's Bindable Text has its button", ctx -> ctx.exists("#es_st_bind_"
+                    + key(bindableText(ctx))));
+            scrollDetailsTo(g, "bring it into view", ctx -> "#es_st_bind_" + key(bindableText(ctx)));
+            EsUiTest.rightClickPoint(g, "right-click the Debug Text's Bindable Text", ctx -> centerOf(
+                    ((Configurator) ctx.el("#es_st_bind_" + key(bindableText(ctx))).element().getParent().getParent()).label));
+            g.waitUntil("Paste Binding offered", ctx -> menuSays(ctx).contains("Paste Binding"));
+            clickMenuEntry(g, "Paste Binding", "Paste Binding");
+            g.waitUntil("a float into a string: refused, as Unreal's", ctx -> dialogSays(ctx,
+                            "is not compatible with Target Property"))
+                    .check("not bound", ctx -> StateTreeEditorBindings.at(data(ctx), bindableText(ctx)) == null);
+            closeDialogs(g);
+            clickInDetails(g, "the second Delay's reset arrow", ctx -> "#es_st_bind_reset_"
+                    + key(duration(ctx, 1)));
+            g.check("its binding gone, the first's kept", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 1)) == null
+                    && StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) != null);
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("undone: bound again", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 1)) != null)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the paste undone", ctx -> StateTreeEditorBindings.at(data(ctx), duration(ctx, 1)) == null)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the promotion undone in one step: parameter and binding", ctx ->
+                            !data(ctx).rootParameters.has("duration")
+                                    && StateTreeEditorBindings.at(data(ctx), duration(ctx, 0)) == null);
         });
 
         // ---- F7, Ctrl+S, Save on Compile ----
@@ -1193,6 +1297,40 @@ public class StateTreeEditorScenario implements UIScenario {
             ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
             ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
         });
+    }
+
+    /** Rest's Delay {@code n}. */
+    private static StateTreeEditorNode<?> delay(TestContext ctx, int n) {
+        List<StateTreeEditorNode<?>> delays = state(ctx, "Rest").tasks.stream()
+                .filter(task -> task.getNode() instanceof StateTreeDelayTask).toList();
+        ctx.require("Rest has a Delay " + n, n < delays.size());
+        return delays.get(n);
+    }
+
+    /** The Duration of Rest's Delay {@code n}, as a binding names it. */
+    private static PropertyBindingPath duration(TestContext ctx, int n) {
+        return new PropertyBindingPath(delay(ctx, n).id, List.of(new PropertyBindingPath.Segment("duration", -1)));
+    }
+
+    /** The Bindable Text of Rest's first task, a Debug Text. */
+    private static PropertyBindingPath bindableText(TestContext ctx) {
+        return new PropertyBindingPath(task(ctx, 0).id, List.of(new PropertyBindingPath.Segment("bindableText", -1)));
+    }
+
+    /** A path as the binding column's ids carry it. */
+    private static String key(PropertyBindingPath path) {
+        return path.structId() + "_" + path.toString().replace('.', '_').replace('[', '_').replace(']', '_');
+    }
+
+    /** The binding button of a Delay's Duration. */
+    private static String bindButton(TestContext ctx, StateTreeEditorNode<?> delay) {
+        return "#es_st_bind_" + key(new PropertyBindingPath(delay.id, List.of(new PropertyBindingPath.Segment("duration",
+                -1))));
+    }
+
+    /** The row a Delay's Duration's binding button is on. */
+    private static Configurator bindRow(TestContext ctx, StateTreeEditorNode<?> delay) {
+        return (Configurator) ctx.el(bindButton(ctx, delay)).element().getParent().getParent();
     }
 
     /** {@link #clickMenuEntry} for the open menus' entry {@code index} — one whose words are not known beforehand. */

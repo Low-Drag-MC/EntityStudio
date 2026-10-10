@@ -21,6 +21,12 @@ public @interface StateTreeProperty {
     /** A list the editor keeps the length of — Unreal's {@code EditFixedSize}: a copy fills it, never resizes it. */
     boolean fixedSize() default false;
 
+    /**
+     * Unreal's {@code AllowAnyBinding} meta on an {@link StateTreeAnyEnum}: any enum may be bound to it — without it only the
+     * enum it holds ({@code StateTreeBindingExtension.cpp:545-649}).
+     */
+    boolean allowAnyBinding() default false;
+
     /** Unreal's {@code EStateTreePropertyUsage}. */
     enum Usage {
         /** A value set in the editor, which a binding may replace. */

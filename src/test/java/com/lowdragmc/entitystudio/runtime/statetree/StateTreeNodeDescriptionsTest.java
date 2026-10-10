@@ -380,20 +380,21 @@ class StateTreeNodeDescriptionsTest {
 
         a.hasRequiredEventToEnter = true;
         data.addPropertyBinding(a.eventId(), "payload", target, "duration");
-        assertEquals("Enter Event.payload", boundTo(data, target, "duration"));
+        assertEquals("Enter Event.Payload", boundTo(data, target, "duration"),
+                "a path it can follow by the names its properties show (Unreal's segment display names)");
 
         StateTreeEditorTransition transition = a.addTransition(TransitionTrigger.ON_EVENT,
                 GameplayTag.of("Test.StateTree.Desc.Event"), TransitionType.SUCCEEDED, null);
         data.addPropertyBinding(transition.eventId(), "payload", target, "duration");
-        assertEquals("Transition Event.payload", boundTo(data, target, "duration"));
+        assertEquals("Transition Event.Payload", boundTo(data, target, "duration"));
         data.addPropertyBinding(transition.id, "x", target, "duration");
         assertEquals("Transition.x", boundTo(data, target, "duration"));
 
         StateTreeEditorNode<StateTreeDelayTask> other = a.addTask(new StateTreeDelayTask());
         data.addPropertyBinding(other.id, "duration", target, "duration");
-        assertEquals("Delay Task.duration", boundTo(data, target, "duration"), "another node: its type's name");
+        assertEquals("Delay Task.Duration", boundTo(data, target, "duration"), "another node: its type's name");
         other.getNode().name = "Pause";
-        assertEquals("Pause.duration", boundTo(data, target, "duration"), "its own name when it has one");
+        assertEquals("Pause.Duration", boundTo(data, target, "duration"), "its own name when it has one");
 
         data.addPropertyBinding(UUID.randomUUID(), "gone", target, "duration");
         assertEquals("???.gone", boundTo(data, target, "duration"), "a source that is gone");

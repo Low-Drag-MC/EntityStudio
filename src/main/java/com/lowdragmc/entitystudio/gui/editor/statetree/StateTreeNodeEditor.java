@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperan
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -170,11 +172,13 @@ final class StateTreeNodeEditor {
     private final StateTreeEditorView host;
     private final UIElement owner;
     private final Runnable requestRebuild;
+    private final StateTreeBindingRows bindings;
 
     StateTreeNodeEditor(StateTreeEditorView host, UIElement owner, Runnable requestRebuild) {
         this.host = host;
         this.owner = owner;
         this.requestRebuild = requestRebuild;
+        this.bindings = new StateTreeBindingRows(host, owner, requestRebuild);
     }
 
     private StateTreeEditorData data() {
@@ -474,11 +478,11 @@ final class StateTreeNodeEditor {
      */
     private void addRows(ConfiguratorGroup group, StateTreeEditorNode<?> node) {
         if (node.getNode() != null) {
-            addFields(group, node.getNode(), false);
+            addFields(group, node.getNode(), null);
         }
         Object data = node.instanceData();
         if (data != null) {
-            addFields(group, data, true);
+            addFields(group, data, node.id);
         }
         // these rows write their fields themselves: in a tree that cannot be written they only show them
         if (!host.document().writable) {
@@ -486,14 +490,46 @@ final class StateTreeNodeEditor {
         }
     }
 
-    private void addFields(ConfiguratorGroup group, Object holder, boolean instanceData) {
+    /**
+     * A holder's rows: the node's own settings ({@code dataId} null), or its data's — each with its binding column
+     * ({@link StateTreeBindingRows}), a Parameter's or an Output's rows under it too (Unreal binds those at any depth).
+     */
+    private void addFields(ConfiguratorGroup group, Object holder, @Nullable UUID dataId) {
         for (Field field : StateTreeStructs.fields(holder.getClass())) {
             StateTreeProperty property = field.getAnnotation(StateTreeProperty.class);
             StateTreeProperty.Usage usage = property == null ? StateTreeProperty.Usage.PARAMETER : property.value();
-            if (instanceData && usage != StateTreeProperty.Usage.PARAMETER) {
-                group.addConfigurators(pillRow(field, usage));
+            PropertyBindingPath path = dataId == null ? null
+                    : new PropertyBindingPath(dataId, List.of(new PropertyBindingPath.Segment(field.getName(), -1)));
+            if (dataId != null && usage != StateTreeProperty.Usage.PARAMETER) {
+                Configurator row = pillRow(field, usage);
+                group.addConfigurators(row);
+                bindings.attach(row, path);
             } else if (field.isAnnotationPresent(Configurable.class)) {
+                int before = group.getConfigurators().size();
                 ConfiguratorParser.createFieldConfigurator(field, group, field.getDeclaringClass(), new HashMap<>(), holder);
+                if (path != null) {
+                    for (Configurator row : group.getConfigurators().subList(before, group.getConfigurators().size())) {
+                        if (row.getSourceField() == field) {
+                            attachNested(row, path);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A row's binding column, and its rows' under it, each its field's path on from {@code path}. */
+    private void attachNested(Configurator row, PropertyBindingPath path) {
+        bindings.attach(row, path);
+        if (!(row instanceof ConfiguratorGroup group) || row instanceof ArrayConfiguratorGroup<?>) {
+            return;
+        }
+        for (Configurator child : group.getConfigurators()) {
+            Field field = child.getSourceField();
+            if (field != null) {
+                List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
+                segments.add(new PropertyBindingPath.Segment(field.getName(), -1));
+                attachNested(child, path.withSegments(segments));
             }
         }
     }
@@ -519,17 +555,23 @@ final class StateTreeNodeEditor {
             case OUTPUT -> "out";
             default -> "context";
         };
+        String tips = switch (usage) {
+            case INPUT -> "es.state_tree.editor.pill.in.tips";
+            case OUTPUT -> "es.state_tree.editor.pill.out.tips";
+            default -> "es.state_tree.editor.pill.context_property.tips";
+        };
         Label mark = new Label();
         mark.setText(Component.translatable("es.state_tree.editor.pill." + pill));
         mark.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF));
         mark.layout(l -> l.paddingHorizontal(2));
         mark.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
-                ? 0xFF8A5A2B : 0xFF4A6E9A)).tooltips(Component.translatable("es.state_tree.editor.pill." + pill + ".tips")));
+                ? 0xFF8A5A2B : 0xFF4A6E9A)).tooltips(Component.translatable(tips)));
         Label type = new Label();
         type.setText(Component.literal(typeName(field.getType())));
         type.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
                 .textAlignVertical(Vertical.CENTER));
-        row.addInlineChild(mark);
+        // the mark beside the name (Unreal's name cell), the type the value — which a binding folds away
+        row.lineContainer.addChildAt(mark, row.lineContainer.getChildren().indexOf(row.label) + 1);
         row.addInlineChild(type);
         if (usage == StateTreeProperty.Usage.CONTEXT) {
             String context = contextFor(field.getType());
