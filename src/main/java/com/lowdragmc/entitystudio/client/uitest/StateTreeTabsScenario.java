@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
@@ -20,6 +21,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextArea;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -27,6 +31,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
@@ -40,9 +45,13 @@ import java.util.UUID;
  * <ul>
  *     <li>S1c-4a: a state's tick mark from the compile, a task header's; the view options (Display Node hides lines and
  *     the marks, Display Count the "(N)", the heights size the rows); Display Nodes IDs from the toolbar's Developer menu.</li>
+ *     <li>S1c-4b: the Bindings tab and a click bringing a binding into view; the Outliner — search, selection both ways,
+ *     links, its menu and keys, folding, drags within it and to and from States.</li>
+ *     <li>S1c-4c: Find — Enter, the results nested and lit, a double-click going there (a state's node in Details, a global
+ *     one in Asset Details), Select All and Copy; Statistics — the last compile's lines, none after a failed one, read only.</li>
  * </ul>
  * The tree: Root ▸ Rated ⟨a custom tick rate; Debug Text⟩, Ticking ⟨Delay⟩, Quiet ⟨Debug Text⟩, Polling ⟨Debug Text; On Tick →
- * Quiet⟩. The editor's preferences are put back afterwards.
+ * Quiet⟩ ▸ Inner ▸ Deep; a global Debug Text named Announcer. The editor's preferences are put back afterwards.
  */
 @LDLRegisterClient(name = "es_state_tree_tabs", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -52,6 +61,7 @@ public class StateTreeTabsScenario implements UIScenario {
     private static final String PATH = "es.st_tabs.path";
     private static final String PREFS = "es.st_tabs.prefs";
     private static final String TICKER = "es.st_tabs.ticker";
+    private static final String GLOBAL = "es.st_tabs.global";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -79,6 +89,9 @@ public class StateTreeTabsScenario implements UIScenario {
             polling.addChildState("Inner").addChildState("Deep");
             data.rootParameters.add("Wait", float.class);
             data.rootParameters.set("Wait", 2f);
+            StateTreeDebugTextTask announcer = new StateTreeDebugTextTask();
+            announcer.name = "Announcer";
+            ctx.put(GLOBAL, data.addGlobalTask(announcer).id);
             data.addPropertyBinding(new PropertyBindingPath(data.rootParametersId, List.of(
                     new PropertyBindingPath.Segment("Wait", -1))), new PropertyBindingPath(delay.id, List.of(
                     new PropertyBindingPath.Segment("duration", -1))));
@@ -140,8 +153,8 @@ public class StateTreeTabsScenario implements UIScenario {
                     .check("kept in the preferences", ctx -> StateTreeEditorSettings.displayNode() == 127);
         });
         s.group("view options: Display Count takes the (N) off and puts it back; the heights size the rows", g -> {
-            g.waitUntil("Quiet's Tasks (2), Transitions (0); Global Tasks (0)", ctx -> countSays(ctx, "tasks", "(2)")
-                    && countSays(ctx, "transitions", "(0)") && countSays(ctx, "global_tasks", "(0)"));
+            g.waitUntil("Quiet's Tasks (2), Transitions (0); Global Tasks (1)", ctx -> countSays(ctx, "tasks", "(2)")
+                    && countSays(ctx, "transitions", "(0)") && countSays(ctx, "global_tasks", "(1)"));
             EsUiTest.clickPoint(g, "open Display Count", EsUiTest.at("#es_st_view_display_count"));
             g.waitUntil("its menu: six, no Flag", ctx -> menuSays(ctx).contains("Evaluator") && !menuSays(ctx).contains("Flag"));
             EsUiTest.clickMenuLeaf(g, "Task off", "Task");
@@ -282,6 +295,103 @@ public class StateTreeTabsScenario implements UIScenario {
             EsUiTest.drag(g, "drag Rated from States onto Ticking in the Outliner", ctx -> boxOf(ctx, "Rated"),
                     ctx -> centerOf(outlineRow(ctx, "Ticking")));
             g.waitUntil("Rated Ticking's child", ctx -> state(ctx, "Rated").parent() == state(ctx, "Ticking"));
+        });
+
+        // ---- S1c-4c ----
+        s.group("Find: Enter looks for the whole query, case not minded, in values and names; states nested, the query lit; "
+                + "a double-click goes there", g -> {
+            g.step("show the Find tab", ctx -> showTab(ctx, "#es_st_find"));
+            g.typeInto("#es_st_find_search", "quiet");
+            g.waitUntil("nothing before Enter", ctx -> findRows(ctx).isEmpty());
+            g.key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("the asset, Root, Quiet with its Name, Polling with its transition's target", ctx -> foundIs(ctx,
+                            "asset:" + NAME, "state:Root", "state:Quiet", "value:Name = Quiet", "state:Polling",
+                            "value:Transition To = Quiet"))
+                    .check("nested: each a step further in, Polling beside Quiet", ctx -> {
+                        List<UIElement> rows = findRows(ctx);
+                        float[] x = new float[rows.size()];
+                        for (int i = 0; i < x.length; i++) {
+                            x[i] = rows.get(i).getPositionX();
+                        }
+                        return x[0] < x[1] && x[1] < x[2] && x[2] < x[3] && x[4] == x[2] && x[5] == x[3];
+                    })
+                    .check("the query lit as it is written there", ctx -> litPart(findRows(ctx).get(2)).equals("Quiet")
+                            && litPart(findRows(ctx).get(3)).equals("Quiet") && litPart(findRows(ctx).get(1)).isEmpty())
+                    .screenshot("st_tabs_06_find");
+            EsUiTest.clickPoint(g, "select Quiet", ctx -> boxOf(ctx, "Quiet"));
+            EsUiTest.doubleClick(g, "double-click Polling's transition target", ctx -> centerOf(findRows(ctx).get(5)));
+            g.waitUntil("Polling selected", ctx -> selected(ctx, "Polling"));
+            g.typeInto("#es_st_find_search", "DURATION");
+            g.key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("by a name: the Delay's Duration under its node, under Ticking", ctx -> foundIs(ctx, "asset:" + NAME,
+                    "state:Root", "state:Ticking", "node:Delay Task", "value:Duration = 1.0"));
+            EsUiTest.doubleClick(g, "double-click it", ctx -> centerOf(findRows(ctx).get(4)));
+            g.waitUntil("Ticking selected, its Delay lit in Details", ctx -> selected(ctx, "Ticking")
+                    && litIs(ctx, lineOf(ctx, "#es_st_node_" + state(ctx, "Ticking").tasks.getFirst().id)));
+        });
+        s.group("Find: a global node's value clears the selection and lights it in Asset Details; Select All and Copy, a tab a "
+                + "level; Enter on nothing clears", g -> {
+            g.step("Asset Details in front", ctx -> showTab(ctx, "#es_st_category_root_parameters"));
+            g.typeInto("#es_st_find_search", "announcer");
+            g.key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("under the asset: the node, its Name", ctx -> foundIs(ctx, "asset:" + NAME, "node:Announcer",
+                    "value:Name = Announcer"));
+            EsUiTest.doubleClick(g, "double-click its Name", ctx -> centerOf(findRows(ctx).get(2)));
+            g.waitUntil("nothing selected, the task lit in Asset Details", ctx -> document(ctx).selectedStates().isEmpty()
+                    && litIs(ctx, lineOf(ctx, "#es_st_node_" + ctx.get(GLOBAL))));
+            EsUiTest.clickPoint(g, "pick its Name", ctx -> centerOf(findRows(ctx).get(2)));
+            EsUiTest.rightClickPoint(g, "the menu", ctx -> centerOf(findRows(ctx).get(2)));
+            g.waitUntil("Select All, Copy", ctx -> menuSays(ctx).equals(List.of("Select All", "Copy")));
+            EsUiTest.clickMenuLeaf(g, "Copy", "Copy");
+            g.waitUntil("the picked line, two tabs in", ctx -> clipboardLines(ctx).equals(List.of("\t\tName = Announcer")));
+            // a closed menu gives the keys to no one (LDLib2's Menu) — a click back into the list first
+            EsUiTest.clickPoint(g, "pick the node", ctx -> centerOf(findRows(ctx).get(1)));
+            g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL);
+            g.waitUntil("Ctrl+A: all three", ctx -> findTree(ctx).getSelected().size() == 3);
+            g.key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL);
+            g.waitUntil("Ctrl+C: the asset by its path, then each a tab further in", ctx -> clipboardLines(ctx).equals(
+                    List.of(ctx.get(PATH).toString(), "\tAnnouncer", "\t\tName = Announcer")));
+            g.typeInto("#es_st_find_search", "display name");
+            g.key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("Asset Details' theme colour by its name's label", ctx -> foundIs(ctx, "asset:" + NAME,
+                    "value:Display Name = Default Color"));
+            g.typeInto("#es_st_find_search", "");
+            g.key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("Enter on nothing: the results gone", ctx -> findRows(ctx).isEmpty());
+        });
+        s.group("Statistics: the last compile's lines, a count each; a new compile, new lines; none after a failed one; "
+                + "selected and copied, never changed", g -> {
+            g.step("show the Statistics tab", ctx -> showTab(ctx, "#es_st_statistics"));
+            g.waitUntil("the opening compile's: Root its parameters and Polling's 4", ctx -> statisticsSay(ctx,
+                            "State Tree Max: 7 nodes", "Evaluators: 0 nodes", "GlobalTask: 1 nodes", "Shared Data: 0 nodes",
+                            "State Root: 5 nodes"))
+                    .screenshot("st_tabs_07_statistics");
+            g.step("a task for Deep", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_node",
+                    () -> state(ctx, "Deep").addTask(new StateTreeDebugTextTask())));
+            g.waitUntil("still the last compile's", ctx -> statisticsSay(ctx, "State Tree Max: 7 nodes", "Evaluators: 0 nodes",
+                    "GlobalTask: 1 nodes", "Shared Data: 0 nodes", "State Root: 5 nodes"));
+            EsUiTest.clickPoint(g, "Compile", EsUiTest.at("#es_state_tree_compile"));
+            g.waitUntil("compiled: Polling 1 + 1 + Inner's 3", ctx -> statisticsSay(ctx, "State Tree Max: 8 nodes",
+                    "Evaluators: 0 nodes", "GlobalTask: 1 nodes", "Shared Data: 0 nodes", "State Root: 6 nodes"));
+            EsUiTest.clickPoint(g, "into the text", EsUiTest.at("#es_st_statistics_text"));
+            g.type("x").key(GLFW.GLFW_KEY_BACKSPACE).key(GLFW.GLFW_KEY_ENTER).key(GLFW.GLFW_KEY_DELETE)
+                    .key(GLFW.GLFW_KEY_X, GLFW.GLFW_MOD_CONTROL).key(GLFW.GLFW_KEY_V, GLFW.GLFW_MOD_CONTROL);
+            g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL).key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL);
+            g.waitUntil("Ctrl+A, Ctrl+C: all of it copied", ctx -> clipboardLines(ctx).equals(List.of(
+                            "State Tree Max: 8 nodes", "Evaluators: 0 nodes", "GlobalTask: 1 nodes", "Shared Data: 0 nodes",
+                            "State Root: 6 nodes")))
+                    .check("typing, Enter, Backspace, Delete, Cut and Paste changed nothing", ctx -> statisticsShown(ctx).equals(
+                            List.of("State Tree Max: 8 nodes", "Evaluators: 0 nodes", "GlobalTask: 1 nodes",
+                                    "Shared Data: 0 nodes", "State Root: 6 nodes")));
+            g.step("Extra a Linked state linking nowhere", ctx -> view(ctx).edit("es.state_tree.editor.undo.set_property",
+                    () -> state(ctx, "Extra").type = StateType.LINKED));
+            EsUiTest.clickPoint(g, "Compile", EsUiTest.at("#es_state_tree_compile"));
+            g.waitUntil("a failed compile: nothing", ctx -> document(ctx).compiled() == null && statisticsSay(ctx));
+            g.step("Extra a state again", ctx -> view(ctx).edit("es.state_tree.editor.undo.set_property",
+                    () -> state(ctx, "Extra").type = StateType.STATE));
+            EsUiTest.clickPoint(g, "Compile", EsUiTest.at("#es_state_tree_compile"));
+            g.waitUntil("the lines back", ctx -> statisticsSay(ctx, "State Tree Max: 8 nodes", "Evaluators: 0 nodes",
+                    "GlobalTask: 1 nodes", "Shared Data: 0 nodes", "State Root: 6 nodes"));
         });
 
         s.teardown("put the preferences back", ctx -> {
@@ -444,5 +554,97 @@ public class StateTreeTabsScenario implements UIScenario {
     private static float[] centerOf(UIElement element) {
         return new float[]{element.getPositionX() + element.getSizeWidth() / 2f,
                 element.getPositionY() + element.getSizeHeight() / 2f};
+    }
+
+    /** The highlight line of a Details row: a configurator's line, else the element. */
+    @Nullable
+    private static UIElement lineOf(TestContext ctx, String selector) {
+        if (!ctx.exists(selector)) {
+            return null;
+        }
+        UIElement element = ctx.el(selector).element();
+        return element instanceof Configurator row ? row.lineContainer : element;
+    }
+
+    /** Find's result lines, top to bottom. */
+    private static List<UIElement> findRows(TestContext ctx) {
+        List<UIElement> rows = new ArrayList<>();
+        for (UIElement row : EsUiTest.descendantsWithIdPrefix(ctx.el("#es_st_find").element(), "es_st_find_")) {
+            if (row.hasClass("es-st-find-row")) {
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Whether Find shows exactly {@code expected}, each {@code kind:text} — the asset's line holding its name, a state's or a
+     * node's ending in its name (after its icon), a value's saying it.
+     */
+    private static boolean foundIs(TestContext ctx, String... expected) {
+        List<UIElement> rows = findRows(ctx);
+        if (rows.size() != expected.length) {
+            return false;
+        }
+        for (int i = 0; i < expected.length; i++) {
+            String kind = expected[i].substring(0, expected[i].indexOf(':'));
+            String text = expected[i].substring(kind.length() + 1);
+            String says = EsUiTest.textOf(rows.get(i));
+            boolean ok = switch (kind) {
+                case "asset" -> says.contains(text);
+                case "value" -> says.equals(text);
+                default -> says.equals(text) || says.endsWith(" " + text);
+            };
+            if (!rows.get(i).getId().startsWith("es_st_find_" + kind + "_") || !ok) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The part of a line written lit (yellow, underlined). */
+    private static String litPart(UIElement line) {
+        StringBuilder out = new StringBuilder();
+        if (line instanceof TextElement text) {
+            for (Component part : text.getText().toFlatList()) {
+                if (part.getStyle().isUnderlined()) {
+                    out.append(part.getString());
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    private static TreeList<?> findTree(TestContext ctx) {
+        TreeList<?> found = treeIn(ctx.el("#es_st_find").element());
+        ctx.require("Find has its tree", found != null);
+        return found;
+    }
+
+    @Nullable
+    private static TreeList<?> treeIn(UIElement element) {
+        if (element instanceof TreeList<?> tree) {
+            return tree;
+        }
+        for (UIElement child : element.getChildren()) {
+            TreeList<?> found = treeIn(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> clipboardLines(TestContext ctx) {
+        return List.of(ctx.mc().keyboardHandler.getClipboard().split("\\R"));
+    }
+
+    private static List<String> statisticsShown(TestContext ctx) {
+        return List.of(((TextArea) ctx.el("#es_st_statistics_text").element()).getValue());
+    }
+
+    /** Whether the Statistics text is {@code lines} — none: empty. */
+    private static boolean statisticsSay(TestContext ctx, String... lines) {
+        return statisticsShown(ctx).equals(lines.length == 0 ? List.of("") : List.of(lines));
     }
 }

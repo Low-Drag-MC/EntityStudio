@@ -123,13 +123,15 @@ public class StateTreeEditorView extends View {
 
         View assetPane = pane("es.state_tree.editor.pane.asset_details", Icons.SETTINGS, assetDetails);
         dock(left, assetPane);
-        // Unreal's left stack: Asset Details in front, Outliner (and Statistics) behind it (StateTreeEditor.cpp:184-190);
+        // Unreal's left stack: Asset Details in front, Outliner and Statistics behind it (StateTreeEditor.cpp:184-190);
         // its Outliner shares the States tab's icon
         dock(left, pane("es.state_tree.editor.pane.outliner", Icons.WIDGET_GROUP, new StateTreeOutlinerPanel(this, states)));
+        dock(left, pane("es.state_tree.editor.pane.statistics", Icons.SORT, new StateTreeStatisticsPanel(this)));
         dock(centre.getFirst().setImmortal(true), pane("es.state_tree.editor.pane.states", Icons.WIDGET_GROUP, states));
         resultsPane = pane("es.state_tree.editor.pane.compiler_results", Icons.INFORMATION, results);
         dock(centre.getSecond().setImmortal(true), resultsPane);
         // Unreal's bottom stack: Compiler Results, Find, Debugger, Bindings (:204-210)
+        dock(centre.getSecond(), pane("es.state_tree.editor.pane.find", Icons.FILTER, new StateTreeFindPanel(this)));
         dock(centre.getSecond(), pane("es.state_tree.editor.pane.bindings", Icons.LINK, new StateTreeBindingsPanel(this)));
         dock(right, pane("es.state_tree.editor.pane.details", Icons.SETTINGS, details));
         // the tabs Unreal keeps closed until its Window menu opens them are here behind the ones it shows (doc 52 §3.9)
@@ -282,6 +284,25 @@ public class StateTreeEditorView extends View {
     void focusItem(UUID stateId, UUID itemId) {
         document.select(List.of(stateId));
         details.focus(itemId);
+    }
+
+    /**
+     * Find's double-click — Unreal's {@code BringNodeToFocus} ({@code FindInStateTree.cpp:570-599}): the state selected — none
+     * for what is global, which clears the selection — and the node, if there is one, lit in Details (a global one in Asset
+     * Details).
+     */
+    void focusFound(@Nullable UUID stateId, @Nullable UUID nodeId) {
+        details.clearLight();
+        assetDetails.clearLight();
+        document.select(stateId == null ? List.of() : List.of(stateId));
+        if (nodeId == null) {
+            return;
+        }
+        if (stateId != null) {
+            details.focus(nodeId);
+        } else {
+            assetDetails.focusPath(PropertyBindingPath.empty(nodeId), "es_st_node_" + nodeId);
+        }
     }
 
     /**
