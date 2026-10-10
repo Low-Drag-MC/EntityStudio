@@ -337,20 +337,13 @@ class StateTreeEditorBindingsTest {
     // ---- binding ----
 
     @Test
-    void aPickReplacesTheRowsBindingAnOutputsIsAnOutputBindingAndRemovingIsExactOrEverythingUnder() {
+    void aPickReplacesTheRowsBindingAndRemovingIsExactOrEverythingUnder() {
         Tree t = tree();
         PropertyBindingPath speed = path(t.probe().id, "speed");
         StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "MaxHealth"), speed);
         StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "Count"), speed);
         assertEquals(1, t.data().bindings.size(), "the second replaces the first");
         assertEquals(path(t.data().rootParametersId, "Count"), StateTreeEditorBindings.at(t.data(), speed).sourcePath());
-        PropertyBindingPath result = path(t.probe().id, "result");
-        StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "Count"), result);
-        StateTreeEditorBindings.bind(t.data(), path(t.a().parametersId, "Range"), result);
-        StateTreeEditorPropertyBinding output = StateTreeEditorBindings.at(t.data(), result);
-        assertTrue(output.output());
-        assertEquals(2, t.data().bindings.size(), "an Output's second pick replaces its first too (Unreal appends: a bug)");
-        assertEquals(path(t.a().parametersId, "Range"), output.sourcePath());
         PropertyBindingPath innerX = path(t.probe().id, "inner.x");
         PropertyBindingPath count1 = path(t.probe().id, "counts[1]");
         StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "Count"), innerX);
@@ -361,7 +354,38 @@ class StateTreeEditorBindingsTest {
         assertTrue(StateTreeEditorBindings.unbindUnder(t.data(), path(t.probe().id, "inner")));
         assertNull(StateTreeEditorBindings.at(t.data(), innerX));
         assertTrue(StateTreeEditorBindings.unbind(t.data(), count1));
-        assertEquals(2, t.data().bindings.size());
+        assertEquals(1, t.data().bindings.size());
+    }
+
+    /** Unreal's {@code AddOutputBinding}: an Output's pick adds one parameter more it is copied out to; paste and Remove take all. */
+    @Test
+    void anOutputsPickAddsAParameterItIsCopiedOutToItsButtonShowsEachAndPasteOrRemoveTakesThemAll() {
+        Tree t = tree();
+        PropertyBindingPath result = path(t.probe().id, "result");
+        StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "Count"), result);
+        StateTreeEditorBindings.bind(t.data(), path(t.a().parametersId, "Range"), result);
+        List<StateTreeEditorPropertyBinding> outputs = StateTreeEditorBindings.allAt(t.data(), result);
+        assertEquals(List.of(path(t.data().rootParametersId, "Count"), path(t.a().parametersId, "Range")),
+                outputs.stream().map(StateTreeEditorPropertyBinding::sourcePath).toList(), "beside the first, in pick order");
+        assertTrue(outputs.stream().allMatch(StateTreeEditorPropertyBinding::output));
+        StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "Count"), result);
+        assertEquals(2, t.data().bindings.size(), "the same parameter again is not a second copy");
+        StateTreeEditorBindings.Shown both = StateTreeEditorBindings.shown(t.data(), result);
+        assertEquals(StateTreeEditorBindings.Look.BOUND, both.look());
+        assertEquals("Parameters.Count, Parameters.Range", say(both.text()), "each, not the first alone as Unreal's");
+        assertEquals(2, say(both.tooltip()).split("\n").length, "each one's tooltip on its own line");
+        t.a().parameters.retype("Range", StateTreePropertyType.of(String.class), "");
+        assertEquals(StateTreeEditorBindings.Look.MISMATCH, StateTreeEditorBindings.shown(t.data(), result).look(),
+                "one wrong: the error icon");
+        StateTreeEditorBindings.paste(t.data(), new StateTreeEditorPropertyBinding(path(t.data().rootParametersId,
+                "MaxHealth"), path(t.probe().id, "speed"), false), result);
+        outputs = StateTreeEditorBindings.allAt(t.data(), result);
+        assertEquals(List.of(path(t.data().rootParametersId, "MaxHealth")),
+                outputs.stream().map(StateTreeEditorPropertyBinding::sourcePath).toList(), "a paste replaces them all");
+        assertTrue(outputs.getFirst().output(), "as an output binding: the row is an Output");
+        StateTreeEditorBindings.bind(t.data(), path(t.data().rootParametersId, "Count"), result);
+        assertTrue(StateTreeEditorBindings.unbind(t.data(), result));
+        assertTrue(StateTreeEditorBindings.allAt(t.data(), result).isEmpty(), "Remove Binding takes every one");
     }
 
     @Test

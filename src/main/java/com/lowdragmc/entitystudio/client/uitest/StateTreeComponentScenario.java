@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
@@ -129,6 +131,30 @@ public class StateTreeComponentScenario implements UIScenario {
                     && Float.valueOf(1.5f).equals(speedRow(ctx).getValue()));
         });
 
+        // Unreal's details sync and refresh on OnPostCompile: ours on the asset saved over — what the component runs
+        s.group("the tree saved over: the rows follow without selecting again, an override synced to its parameter", g -> {
+            g.step("override Speed with 4", ctx -> ctx.require("overridden",
+                    component(ctx).setParameterOverride("Speed", 4f)));
+            g.step("save the tree with Speed an int and a Range of 3.5", ctx -> saveTree(ctx, data -> {
+                StateTreeEditorOps.retypeParameter(data.rootParameters, "Speed", StateTreePropertyType.of(int.class));
+                data.rootParameters.add("Range", float.class);
+                data.rootParameters.set("Range", 3.5f);
+            }));
+            g.waitUntil("Range's row came up", ctx -> ctx.exists("#es_st_override_switch_Range"))
+                    .check("Speed's override follows its parameter: the int 4", ctx -> overriddenSpeed(ctx) != null
+                            && overriddenSpeed(ctx).type().equals(StateTreePropertyType.of(int.class))
+                            && Integer.valueOf(4).equals(overriddenSpeed(ctx).value()))
+                    .waitUntil("its row says 4", ctx -> ctx.exists("#es_st_override_Speed")
+                            && Integer.valueOf(4).equals(speedRow(ctx).getValue()));
+            g.step("save the tree with no parameters", ctx -> saveTree(ctx, data -> data.rootParameters.clear()));
+            g.waitUntil("no rows, no Parameters group", ctx -> !ctx.exists("#es_st_override_switch_Range")
+                    && !ctx.el("#es_st_component_parameters").element().isDisplayed());
+            g.step("save the tree with a Range again", ctx -> saveTree(ctx, data -> data.rootParameters.add("Range",
+                    float.class)));
+            g.waitUntil("the group back with its row", ctx -> ctx.exists("#es_st_override_switch_Range")
+                    && ctx.el("#es_st_component_parameters").element().isDisplayed());
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("delete the prefab and the tree this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
@@ -143,6 +169,16 @@ public class StateTreeComponentScenario implements UIScenario {
                 provider.removeResource(ctx.get(TREE_PATH));
             }
         });
+    }
+
+    /** The tree changed and saved over, as the State Tree editor's Save does. */
+    private static void saveTree(TestContext ctx, java.util.function.Consumer<StateTreeEditorData> change) {
+        var provider = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
+        IResourcePath path = ctx.get(TREE_PATH);
+        ctx.require("the tree there", provider != null && path != null && provider.getResource(path) != null);
+        StateTreeEditorData data = StateTreeCodec.read(provider.getResource(path));
+        change.accept(data);
+        ctx.require("saved", provider.addResource(path, StateTreeCodec.write(data)));
     }
 
     @Nullable

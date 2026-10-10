@@ -644,21 +644,38 @@ public class StateTreeComponent extends ESComponent {
 
     /**
      * The asset's parameters below the fields — Unreal's {@code FStateTreeReference} details: each with its override switch
-     * and its value, the asset's (and not to be edited) until the switch is on.
+     * and its value, the asset's (and not to be edited) until the switch is on. A tree compiled anew — the asset saved over,
+     * or another asset picked — syncs the overrides and makes the rows again, as Unreal's details do on
+     * {@code OnPostCompile} and on a new asset ({@code StateTreeReferenceDetails.cpp:139-200}).
      */
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father);
-        StateTree tree = resolveTree();
-        if (tree == null || tree.defaultParameters().size() == 0) {
-            return;
-        }
-        syncParameters(tree);
         ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.component.parameters", false);
-        for (StateTreePropertyBag.Entry parameter : tree.defaultParameters().entries()) {
-            group.addConfigurators(overrideRow(parameter));
-        }
+        group.setId("es_st_component_parameters");
+        StateTree[] shown = {resolveTree()};
+        parameterRows(group, shown[0]);
+        // on the component's own rows: a hidden group (no parameters yet) is not ticked
+        father.addEventListener(UIEvents.TICK, e -> {
+            StateTree now = resolveTree();
+            if (now != shown[0]) {
+                shown[0] = now;
+                parameterRows(group, now);
+            }
+        });
         father.addConfigurators(group);
+    }
+
+    /** The group's rows for {@code tree}'s parameters, the overrides synced to them first; no group without any. */
+    private void parameterRows(ConfiguratorGroup group, @Nullable StateTree tree) {
+        group.removeAllConfigurators();
+        if (tree != null) {
+            syncParameters(tree);
+            for (StateTreePropertyBag.Entry parameter : tree.defaultParameters().entries()) {
+                group.addConfigurators(overrideRow(parameter));
+            }
+        }
+        group.setDisplay(tree != null && tree.defaultParameters().size() > 0);
     }
 
     private Configurator overrideRow(StateTreePropertyBag.Entry parameter) {

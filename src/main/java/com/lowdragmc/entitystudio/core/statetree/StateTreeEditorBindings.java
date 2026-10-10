@@ -128,7 +128,7 @@ public final class StateTreeEditorBindings {
     // the binding at a row
     // =====================================================================================================================
 
-    /** The binding to exactly {@code target} (Unreal's {@code FindBinding}, exact), or null. */
+    /** The binding to exactly {@code target} (Unreal's {@code FindBinding}, exact) — an Output's first — or null. */
     @Nullable
     public static StateTreeEditorPropertyBinding at(StateTreeEditorData data, PropertyBindingPath target) {
         for (StateTreeEditorPropertyBinding binding : data.bindings) {
@@ -137,6 +137,17 @@ public final class StateTreeEditorBindings {
             }
         }
         return null;
+    }
+
+    /** Every binding to exactly {@code target}: one at most, but an Output's one per parameter it is copied out to. */
+    public static List<StateTreeEditorPropertyBinding> allAt(StateTreeEditorData data, PropertyBindingPath target) {
+        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
+        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+            if (samePath(binding.targetPath(), target)) {
+                out.add(binding);
+            }
+        }
+        return out;
     }
 
     /** Whether {@code target} or anything under it is bound — Unreal's {@code HasBinding(Includes)}: the reset arrow's. */
@@ -205,16 +216,42 @@ public final class StateTreeEditorBindings {
     /**
      * Unreal's {@code FCachedBindingData::UpdateData} ({@code PropertyBindingExtension.cpp:530-744}): nothing but "Bind …" for
      * a row with no binding; {@code Source.Path} (by the names the properties show) for one bound; the same with the error
-     * icon when the source does not fit; {@code ???.path} when its struct is gone.
+     * icon when the source does not fit; {@code ???.path} when its struct is gone. An Output bound to several parameters
+     * shows each, the error icon when any is wrong, each one's tooltip on its own line (Unreal shows the first alone,
+     * {@code FindBinding} — doc 52 §3.8.5).
      */
     public static Shown shown(StateTreeEditorData data, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
         StateTreeText targetType = target == null || target.type() == null ? StateTreeText.EMPTY : typeText(target.type());
-        StateTreeEditorPropertyBinding binding = at(data, targetPath);
-        if (binding == null) {
+        List<StateTreeEditorPropertyBinding> bindings = allAt(data, targetPath);
+        if (bindings.isEmpty()) {
             return new Shown(Look.UNBOUND, StateTreeText.EMPTY,
                     StateTreeText.translatable("es.state_tree.binding.tips.bind", targetType));
         }
+        if (bindings.size() == 1) {
+            return shownOne(data, target, targetType, bindings.getFirst());
+        }
+        Look look = Look.BOUND;
+        List<StateTreeText> texts = new ArrayList<>();
+        List<StateTreeText> tooltips = new ArrayList<>();
+        for (StateTreeEditorPropertyBinding binding : bindings) {
+            Shown one = shownOne(data, target, targetType, binding);
+            if (one.look() != Look.BOUND && look == Look.BOUND) {
+                look = one.look();
+            }
+            if (!texts.isEmpty()) {
+                texts.add(StateTreeText.literal(", "));
+                tooltips.add(StateTreeText.literal("\n"));
+            }
+            texts.add(one.text());
+            tooltips.add(one.tooltip());
+        }
+        return new Shown(look, StateTreeText.join(texts), StateTreeText.join(tooltips));
+    }
+
+    /** {@link #shown} for one of the row's bindings. */
+    private static Shown shownOne(StateTreeEditorData data, @Nullable Target target, StateTreeText targetType,
+                                  StateTreeEditorPropertyBinding binding) {
         PropertyBindingPath source = binding.sourcePath();
         StateTreeEditorStructs.Struct sourceStruct = source.structId() == null ? null
                 : StateTreeEditorStructs.find(data, source.structId());
@@ -644,19 +681,25 @@ public final class StateTreeEditorBindings {
     // =====================================================================================================================
 
     /**
-     * A pick in the menu — Unreal's "Set Binding" ({@code PropertyBindingExtension.cpp:400-455}): {@code source} bound to the
-     * row, an output binding when the row is an Output's; the binding there before replaced. The paths learn the classes they
-     * go through from the values (Unreal's {@code UpdateSegmentsForNewlyAddedBinding}); the node bound to hears of it.
-     *
-     * <p>⚠️ Unreal appends an output binding beside the one already there and the button keeps showing the old one
-     * ({@code StateTreeEditorPropertyBindings.cpp:48-61} against {@code :169-172}) — a bug; replaced here (doc 52 §3.8.2).
+     * A pick in the menu — Unreal's "Set Binding" ({@code SPropertyBinding.cpp:1208}, around the extension's
+     * {@code AddBinding}, {@code PropertyBindingExtension.cpp:400-455}): {@code source} bound to the row, the binding there
+     * before replaced; on an Output's row an output binding beside those there — Unreal's
+     * {@code AddOutputBinding} ({@code StateTreeEditorPropertyBindings.cpp:48-61}): one Output copied out to each parameter it
+     * is bound to. The same parameter twice is not added again (Unreal adds it again: the same copy made twice). The paths
+     * learn the classes they go through from the values (Unreal's {@code UpdateSegmentsForNewlyAddedBinding}); the node bound
+     * to hears of it.
      */
     public static void bind(StateTreeEditorData data, PropertyBindingPath source, PropertyBindingPath targetPath) {
         Target target = target(data, targetPath);
         boolean output = target != null && target.output();
         PropertyBindingPath sourceWithTypes = withValueTypes(data, source);
         PropertyBindingPath targetWithTypes = withValueTypes(data, targetPath);
-        data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
+        if (!output) {
+            data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
+        } else if (data.bindings.stream().anyMatch(existing -> samePath(existing.targetPath(), targetPath)
+                && samePath(existing.sourcePath(), source))) {
+            return;
+        }
         data.bindings.add(new StateTreeEditorPropertyBinding(sourceWithTypes, targetWithTypes, output));
         bindingChanged(data, sourceWithTypes, targetWithTypes);
     }
@@ -878,8 +921,12 @@ public final class StateTreeEditorBindings {
         return new PasteCheck(PasteRefusal.NOT_COMPATIBLE, sourceName, leafName(data, target.struct(), targetPath));
     }
 
-    /** Paste Binding ({@code StateTreeBindingExtension.cpp:1036-1262}): the copied source bound to the row, as an Output's when it is one. */
+    /**
+     * Paste Binding ({@code StateTreeBindingExtension.cpp:1036-1262}): what is bound to the row taken away (an Output's every
+     * binding too, {@code :1238}), then the copied source bound to it, as an Output's when it is one.
+     */
     public static void paste(StateTreeEditorData data, StateTreeEditorPropertyBinding copied, PropertyBindingPath targetPath) {
+        data.bindings.removeIf(existing -> samePath(existing.targetPath(), targetPath));
         bind(data, copied.sourcePath(), targetPath);
     }
 
