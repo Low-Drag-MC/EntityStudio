@@ -81,6 +81,59 @@ public abstract class StateTreeNodeBase {
         boolean hasBindingForProperty(String propertyName);
     }
 
+    // =====================================================================================================================
+    // what the editor shows of it
+    // =====================================================================================================================
+
+    /** Unreal's {@code UE::StateTree::Colors::Grey} (#949494) — a task's icon. */
+    public static final int GREY = 0xFF949494;
+    /** Unreal's {@code DarkGrey}, Grey darkened to 60% (#585858) — every other node's icon. */
+    public static final int DARK_GREY = 0xFF585858;
+
+    /** Icon names the editor draws; a mod may register its own with the editor. */
+    public static final String ICON_TASK = "es:task";
+    public static final String ICON_TIME = "es:time";
+    public static final String ICON_TEXT = "es:text";
+    public static final String ICON_MOVEMENT = "es:movement";
+    public static final String ICON_TAG = "es:tag";
+
+    /**
+     * Unreal's {@code GetDescription} ({@code StateTreeNodeBase.h:144-158}): what the node says it does, its settings and
+     * bindings filled in — the title the editor shows when the node has no name of its own. Null (or empty) for none: the
+     * editor shows the type's name.
+     */
+    @Nullable
+    public StateTreeText getDescription(DescriptionContext context) {
+        return null;
+    }
+
+    /** Unreal's {@code GetIconName}: the name of the icon the editor draws for it, blank for none. */
+    public String getIconName() {
+        return "";
+    }
+
+    /** Unreal's {@code GetIconColor} (ARGB). */
+    public int getIconColor() {
+        return DARK_GREY;
+    }
+
+    /** What a description may read — Unreal's {@code GetDescription} arguments. */
+    public interface DescriptionContext {
+        /** The node's id. */
+        java.util.UUID id();
+
+        /** Its instance data as edited, or null for none. */
+        @Nullable
+        Object instanceData();
+
+        /**
+         * Unreal's {@code GetBindingSourceDisplayName}: where the instance data's property at {@code path} is bound from
+         * ({@code Source.path}), or null when it is not bound.
+         */
+        @Nullable
+        StateTreeText boundTo(String path);
+    }
+
     public int nodeIndex() {
         return nodeIndex;
     }

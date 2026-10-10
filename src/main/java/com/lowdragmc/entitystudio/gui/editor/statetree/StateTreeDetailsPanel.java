@@ -59,10 +59,12 @@ final class StateTreeDetailsPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
+    private final StateTreeNodeEditor nodes;
     private boolean rebuildRequested = true;
 
     StateTreeDetailsPanel(StateTreeEditorView host) {
         this.host = host;
+        this.nodes = new StateTreeNodeEditor(host, this, this::requestRebuild);
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -93,8 +95,10 @@ final class StateTreeDetailsPanel extends UIElement {
             return;
         }
         List<UUID> ids = states.stream().map(s -> s.id).toList();
-        inspector.inspect(new Details(ids), null, () -> {
-        });
+        // a row LDLib2 built from a node's fields writes the field itself: recorded as it happens, a run of it one step
+        inspector.inspect(new Details(ids),
+                configurator -> host.recordChange("es.state_tree.editor.undo.set_property", configurator), () -> {
+                });
     }
 
     private StateTreeDocument document() {
@@ -162,16 +166,16 @@ final class StateTreeDetailsPanel extends UIElement {
                 return;
             }
             if (schema.allowEnterConditions()) {
-                father.addConfigurators(enterConditionsCategory());
+                father.addConfigurators(enterConditionsCategory(state.id));
             }
             if (schema.allowUtilityConsiderations() && state.parent() != null
                     && (state.parent().selectionBehavior == SelectionBehavior.TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY
                     || state.parent().selectionBehavior
                     == SelectionBehavior.TRY_SELECT_CHILDREN_AT_RANDOM_WEIGHTED_BY_UTILITY)) {
-                father.addConfigurators(utilityCategory());
+                father.addConfigurators(utilityCategory(state.id));
             }
             if (state.type == StateType.STATE || state.type == StateType.SUBTREE) {
-                father.addConfigurators(tasksCategory(schema));
+                father.addConfigurators(tasksCategory(schema, state.id));
             }
             father.addConfigurators(transitionsCategory(state));
         }
@@ -257,8 +261,13 @@ final class StateTreeDetailsPanel extends UIElement {
 
         // ---- Enter Conditions, Selection Utility, Tasks ----
 
-        private ConfiguratorGroup enterConditionsCategory() {
+        /** Unreal's Enter Conditions ({@code StateTreeStateDetails.cpp:371-401}): the conditions, then the event and the check. */
+        private ConfiguratorGroup enterConditionsCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.enter_conditions", false);
+            StateTreeNodeEditor.ListRef conditions = StateTreeNodeEditor.ListRef.of(
+                    StateTreeNodeEditor.ListRef.Where.ENTER_CONDITIONS, stateId);
+            nodes.addListButtons(group, conditions, true);
+            nodes.addNodes(group, conditions);
             group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.required_event",
                     get(s -> s.hasRequiredEventToEnter, false), value -> {
                         setAll("es.state_tree.editor.undo.set_property",
@@ -287,8 +296,13 @@ final class StateTreeDetailsPanel extends UIElement {
             return group;
         }
 
-        private ConfiguratorGroup utilityCategory() {
+        /** Unreal's Selection Utility ({@code StateTreeStateDetails.cpp:403-433}): the considerations, then Weight. */
+        private ConfiguratorGroup utilityCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.selection_utility", false);
+            StateTreeNodeEditor.ListRef considerations = StateTreeNodeEditor.ListRef.of(
+                    StateTreeNodeEditor.ListRef.Where.CONSIDERATIONS, stateId);
+            nodes.addListButtons(group, considerations, true);
+            nodes.addNodes(group, considerations);
             NumberConfigurator weight = new NumberConfigurator("es.state_tree.editor.details.weight",
                     get(s -> s.weight, 1f), setAll("es.state_tree.editor.undo.set_property",
                     (StateTreeEditorState s, Number v) -> s.weight = Math.max(0f, v.floatValue())), 1f, true);
@@ -297,8 +311,11 @@ final class StateTreeDetailsPanel extends UIElement {
             return group;
         }
 
-        private ConfiguratorGroup tasksCategory(StateTreeSchema schema) {
+        /** Unreal's Tasks ({@code StateTreeStateDetails.cpp:435-475}): how they complete the state, then the tasks. */
+        private ConfiguratorGroup tasksCategory(StateTreeSchema schema, UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.tasks", false);
+            StateTreeNodeEditor.ListRef tasks = StateTreeNodeEditor.ListRef.of(StateTreeNodeEditor.ListRef.Where.TASKS, stateId);
+            nodes.addListButtons(group, tasks, true);
             if (schema.allowTasksCompletion()) {
                 group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.tasks_completion",
                         get(s -> s.tasksCompletion, TasksCompletion.ANY),
@@ -306,6 +323,7 @@ final class StateTreeDetailsPanel extends UIElement {
                                 (StateTreeEditorState s, TasksCompletion v) -> s.tasksCompletion = v),
                         TasksCompletion.ANY, true, List.of(TasksCompletion.values()), StateTreeTexts::enumKey));
             }
+            nodes.addNodes(group, tasks);
             return group;
         }
 
@@ -469,6 +487,13 @@ final class StateTreeDetailsPanel extends UIElement {
                     group.addConfigurators(duration, variance);
                 }
             }
+            // Unreal's Conditions row: always open, its "+" the node picker (StateTreeTransitionDetails.cpp:378-415)
+            ConfiguratorGroup conditions = new ConfiguratorGroup("es.state_tree.editor.details.conditions", false);
+            conditions.setCanCollapse(false);
+            StateTreeNodeEditor.ListRef conditionList = StateTreeNodeEditor.ListRef.transitionConditions(stateId, id);
+            nodes.addListButtons(conditions, conditionList, false);
+            nodes.addNodes(conditions, conditionList);
+            group.addConfigurators(conditions);
             return group;
         }
 
@@ -495,8 +520,8 @@ final class StateTreeDetailsPanel extends UIElement {
                     if (s == null || t == null) {
                         return;
                     }
-                    StateTreeCodec.TransitionsFragment copy = StateTreeCodec.readTransitions(
-                            StateTreeCodec.writeTransitions(List.of(t),
+                    StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorData(
+                            StateTreeCodec.writeEditorData(List.of(), List.of(t),
                                     StateTreeEditorOps.bindingsIntoTransitions(data(), List.of(t))));
                     if (copy == null) {
                         return;
@@ -551,7 +576,7 @@ final class StateTreeDetailsPanel extends UIElement {
                 }
             }
             if (!transitions.isEmpty()) {
-                Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeTransitions(transitions,
+                Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeEditorData(List.of(), transitions,
                         StateTreeEditorOps.bindingsIntoTransitions(data(), transitions)).toString());
             }
         }
@@ -561,7 +586,7 @@ final class StateTreeDetailsPanel extends UIElement {
          * copied, the rest put after it — each with new ids, the bindings into them with it.
          */
         private void pasteTransitions(UUID stateId, UUID id) {
-            StateTreeCodec.TransitionsFragment copies = StateTreeCodec.readTransitionsText(
+            StateTreeCodec.EditorDataFragment copies = StateTreeCodec.readEditorDataText(
                     Minecraft.getInstance().keyboardHandler.getClipboard());
             if (copies == null || copies.transitions().isEmpty()) {
                 return;

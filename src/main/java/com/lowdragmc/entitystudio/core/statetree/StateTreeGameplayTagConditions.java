@@ -48,6 +48,27 @@ public final class StateTreeGameplayTagConditions {
             boolean matches = exactMatch ? data.left.matchesExact(data.right) : data.left.matches(data.right);
             return matches ^ invert;
         }
+
+        /** Unreal's ({@code StateTreeGameplayTagConditions.cpp:38-67}): {@code [Not] Left matches [exactly] Right}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return sentence(invert, StateTreeDescriptions.boundOr(context, "left", () -> StateTreeDescriptions.tag(data.left)),
+                    StateTreeText.translatable("es.state_tree.desc.matches"), exactMatch,
+                    StateTreeDescriptions.boundOr(context, "right", () -> StateTreeDescriptions.tag(data.right)));
+        }
+
+        @Override
+        public String getIconName() {
+            return ICON_TAG;
+        }
+    }
+
+    /** {@code [Not] left verb [exactly] right}, the verb subdued — every tag condition's description. */
+    static StateTreeText sentence(boolean invert, StateTreeText left, StateTreeText verb, boolean exact,
+                                  StateTreeText right) {
+        return StateTreeText.join(StateTreeDescriptions.invert(invert), left, StateTreeText.literal(" "), verb.subdued(),
+                StateTreeText.literal(" "), StateTreeDescriptions.exactly(exact), right);
     }
 
     /**
@@ -77,6 +98,21 @@ public final class StateTreeGameplayTagConditions {
             Data data = context.getInstanceData(this, Data.class);
             boolean has = exactMatch ? data.tagContainer.hasTagExact(data.tag) : data.tagContainer.hasTag(data.tag);
             return has ^ invert;
+        }
+
+        /** Unreal's ({@code StateTreeGameplayTagConditions.cpp:89-118}): {@code [Not] Container contains [exactly] Tag}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return sentence(invert, StateTreeDescriptions.boundOr(context, "tagContainer",
+                            () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
+                    StateTreeText.translatable("es.state_tree.desc.contains"), exactMatch,
+                    StateTreeDescriptions.boundOr(context, "tag", () -> StateTreeDescriptions.tag(data.tag)));
+        }
+
+        @Override
+        public String getIconName() {
+            return ICON_TAG;
         }
     }
 
@@ -116,6 +152,27 @@ public final class StateTreeGameplayTagConditions {
             };
             return result ^ invert;
         }
+
+        /**
+         * Unreal's ({@code StateTreeGameplayTagConditions.cpp:153-184}): {@code [Not] Container contains Any|All [exactly]
+         * Other}.
+         */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            StateTreeText anyOrAll = StateTreeText.translatable(matchType == ContainerMatchType.ANY
+                    ? "es.state_tree.desc.any" : "es.state_tree.desc.all");
+            return sentence(invert, StateTreeDescriptions.boundOr(context, "tagContainer",
+                            () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
+                    StateTreeText.translatable("es.state_tree.desc.contains_match", anyOrAll), exactMatch,
+                    StateTreeDescriptions.boundOr(context, "otherContainer",
+                            () -> StateTreeDescriptions.tagContainer(data.otherContainer, 60)));
+        }
+
+        @Override
+        public String getIconName() {
+            return ICON_TAG;
+        }
     }
 
     /**
@@ -143,6 +200,21 @@ public final class StateTreeGameplayTagConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             return tagQuery.matches(data.tagContainer) ^ invert;
+        }
+
+        /** Unreal's ({@code StateTreeGameplayTagConditions.cpp:204-228}): {@code [Not] Container matches Query}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return sentence(invert, StateTreeDescriptions.boundOr(context, "tagContainer",
+                            () -> StateTreeDescriptions.tagContainer(data.tagContainer, 60)),
+                    StateTreeText.translatable("es.state_tree.desc.matches"), false,
+                    StateTreeDescriptions.tagQuery(tagQuery));
+        }
+
+        @Override
+        public String getIconName() {
+            return ICON_TAG;
         }
     }
 }

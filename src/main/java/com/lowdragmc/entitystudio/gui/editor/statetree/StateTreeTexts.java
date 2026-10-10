@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
@@ -114,8 +116,52 @@ public final class StateTreeTexts {
     }
 
     /**
-     * A node's title — Unreal's ({@code StateTreeEditorData.cpp:878-907}): the name given to it, else its type's name; a type
-     * this build does not have, its id.
+     * What a node says, as drawn — Unreal's rich text: its bold parts in a highlight (the game's bold font smears at this
+     * size), its subdued ones grey.
+     */
+    public static MutableComponent text(StateTreeText text) {
+        MutableComponent out;
+        if (text.literal() != null) {
+            out = Component.literal(text.literal());
+        } else if (text.key() != null) {
+            Object[] args = text.args();
+            Object[] drawn = new Object[args.length];
+            for (int i = 0; i < args.length; i++) {
+                drawn[i] = args[i] instanceof StateTreeText part ? text(part) : String.valueOf(args[i]);
+            }
+            out = Component.translatable(text.key(), drawn);
+        } else {
+            out = Component.empty();
+            for (StateTreeText part : text.parts()) {
+                out.append(text(part));
+            }
+        }
+        return switch (text.style()) {
+            case BOLD -> out.withStyle(ChatFormatting.YELLOW);
+            case SUBDUED -> out.withStyle(ChatFormatting.GRAY);
+            case PLAIN -> out;
+        };
+    }
+
+    /**
+     * A node's title — Unreal's ({@code StateTreeEditorData.cpp:878-907}): its name, else what it says it does, else its type's
+     * name; "None" for no node.
+     */
+    public static Component nodeTitle(StateTreeEditorData data, @Nullable StateTreeEditorNode<?> node) {
+        if (node == null || node.getNode() == null) {
+            return Component.translatable("es.state_tree.editor.node.none");
+        }
+        StateTreeText title = StateTreeEditorDescriptions.title(data, node);
+        return title != null ? text(title) : nodeName(node);
+    }
+
+    /** A node type's name, for the picker and tooltips. */
+    public static Component typeName(StateTreeNodeTypes.Type type) {
+        return Component.translatable(type.nameKey());
+    }
+
+    /**
+     * A node's name — the name given to it, else its type's name; a type this build does not have, its id.
      */
     public static Component nodeName(@Nullable StateTreeEditorNode<?> node) {
         if (node == null || node.getNode() == null) {

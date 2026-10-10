@@ -1,0 +1,764 @@
+package com.lowdragmc.entitystudio.gui.editor.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * <b>Nodes in Details</b> — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeNodeUtils}
+ * ({@code ue-editor.md} §2.6, §4.2–§4.3): a node list's "+" (the node picker) and empty buttons on its category's header, and
+ * each node as a group — its header the node's place in an expression (indent, operand, brackets), its completion switch,
+ * icon and title, what it is switched to, and its menu; its rows its own settings and its data's, the ones a binding must
+ * fill (IN), fills (OUT) or that the context fills (CONTEXT) marked and given their type rather than a value.
+ */
+final class StateTreeNodeEditor {
+
+    /** Unreal's operand colours ({@code StateTreeEditorStyle}): AND pink, OR blue, MULTIPLY green. */
+    private static final int AND_COLOR = 0xFFE55BB5;
+    private static final int OR_COLOR = 0xFF4FA8FF;
+    private static final int MULTIPLY_COLOR = 0xFF5BD173;
+    /** Unreal's task completion icon colour (Tasks cyan, #56C3BD). */
+    private static final int COMPLETION_COLOR = 0xFF56C3BD;
+
+    /**
+     * Where a node list lives — found again in the document's data for every edit and every frame, as an undo makes every
+     * object anew.
+     */
+    record ListRef(Where where, @Nullable UUID stateId, @Nullable UUID transitionId) {
+
+        enum Where {
+            ENTER_CONDITIONS,
+            CONSIDERATIONS,
+            TASKS,
+            TRANSITION_CONDITIONS,
+            EVALUATORS,
+            GLOBAL_TASKS
+        }
+
+        static ListRef of(Where where, UUID stateId) {
+            return new ListRef(where, stateId, null);
+        }
+
+        static ListRef transitionConditions(UUID stateId, UUID transitionId) {
+            return new ListRef(Where.TRANSITION_CONDITIONS, stateId, transitionId);
+        }
+
+        static ListRef global(Where where) {
+            return new ListRef(where, null, null);
+        }
+
+        @Nullable
+        List<StateTreeEditorNode<?>> resolve(StateTreeEditorData data) {
+            if (where == Where.EVALUATORS) {
+                return data.evaluators;
+            }
+            if (where == Where.GLOBAL_TASKS) {
+                return data.globalTasks;
+            }
+            StateTreeEditorState state = stateId == null ? null : data.findState(stateId);
+            if (state == null) {
+                return null;
+            }
+            return switch (where) {
+                case ENTER_CONDITIONS -> state.enterConditions;
+                case CONSIDERATIONS -> state.considerations;
+                case TASKS -> state.tasks;
+                default -> {
+                    for (StateTreeEditorTransition transition : state.transitions) {
+                        if (transition.id.equals(transitionId)) {
+                            yield transition.conditions;
+                        }
+                    }
+                    yield null;
+                }
+            };
+        }
+
+        StateTreeNodeTypes.Kind kind() {
+            return switch (where) {
+                case ENTER_CONDITIONS, TRANSITION_CONDITIONS -> StateTreeNodeTypes.Kind.CONDITION;
+                case CONSIDERATIONS -> StateTreeNodeTypes.Kind.CONSIDERATION;
+                case TASKS, GLOBAL_TASKS -> StateTreeNodeTypes.Kind.TASK;
+                case EVALUATORS -> StateTreeNodeTypes.Kind.EVALUATOR;
+            };
+        }
+
+        /** Whether its nodes join in an expression — conditions and considerations ({@code ue-editor.md} §4.2 1–3). */
+        boolean expression() {
+            StateTreeNodeTypes.Kind kind = kind();
+            return kind == StateTreeNodeTypes.Kind.CONDITION || kind == StateTreeNodeTypes.Kind.CONSIDERATION;
+        }
+
+        /** The "+" tooltip — Unreal's "Add new Enter Condition" and the like. */
+        String addTipsKey() {
+            return switch (where) {
+                case ENTER_CONDITIONS -> "es.state_tree.editor.details.add_enter_conditions";
+                case CONSIDERATIONS -> "es.state_tree.editor.details.add_considerations";
+                case TASKS -> "es.state_tree.editor.details.add_tasks";
+                case TRANSITION_CONDITIONS -> "es.state_tree.editor.details.add_transition_conditions";
+                case EVALUATORS -> "es.state_tree.editor.details.add_evaluators";
+                case GLOBAL_TASKS -> "es.state_tree.editor.details.add_global_tasks";
+            };
+        }
+
+        String idPart() {
+            return where.name().toLowerCase(java.util.Locale.ROOT) + (transitionId == null ? "" : "_" + transitionId);
+        }
+    }
+
+    private final StateTreeEditorView host;
+    private final UIElement owner;
+    private final Runnable requestRebuild;
+
+    StateTreeNodeEditor(StateTreeEditorView host, UIElement owner, Runnable requestRebuild) {
+        this.host = host;
+        this.owner = owner;
+        this.requestRebuild = requestRebuild;
+    }
+
+    private StateTreeEditorData data() {
+        return host.document().data();
+    }
+
+    @Nullable
+    private StateTreeSchema schema() {
+        return data().schema;
+    }
+
+    /** The node with {@code id} in the list, and where it is. */
+    private record Found(List<StateTreeEditorNode<?>> list, int index, StateTreeEditorNode<?> node) {
+    }
+
+    @Nullable
+    private Found find(ListRef ref, UUID id) {
+        List<StateTreeEditorNode<?>> list = ref.resolve(data());
+        if (list == null) {
+            return null;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            StateTreeEditorNode<?> node = list.get(i);
+            if (node != null && node.id.equals(id)) {
+                return new Found(list, i, node);
+            }
+        }
+        return null;
+    }
+
+    /** One step of the history over a node list, then the panel made again. */
+    private void edit(String undoKey, Runnable mutation) {
+        host.edit(undoKey, mutation);
+        requestRebuild.run();
+    }
+
+    // =====================================================================================================================
+    // a list's header buttons
+    // =====================================================================================================================
+
+    /** "+" (the node picker) and empty on a category's header — Unreal's ({@code StateTreeNodeUtils.cpp:816-928}). */
+    void addListButtons(ConfiguratorGroup group, ListRef ref, boolean withEmpty) {
+        if (!host.document().writable) {
+            return;
+        }
+        Button add = StateTreeDetailsPanel.headerButton("+", ref.addTipsKey(), e -> pick(e, ref, null));
+        add.setId("es_st_add_node_" + ref.idPart());
+        StateTreeDetailsPanel.addToHeader(group, add);
+        if (withEmpty) {
+            Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.details.delete_all_nodes",
+                    e -> edit("es.state_tree.editor.undo.delete_all_nodes", () -> {
+                        List<StateTreeEditorNode<?>> list = ref.resolve(data());
+                        if (list != null) {
+                            list.clear();
+                        }
+                    }));
+            empty.setId("es_st_empty_" + ref.idPart());
+            StateTreeDetailsPanel.addToHeader(group, empty);
+        }
+    }
+
+    /**
+     * The node picker ({@code ue-editor.md} §7): with no {@code replaced}, the type picked is added at the end — Unreal's "Add
+     * Node"; else it takes that node's place — "Select Node".
+     */
+    private void pick(UIEvent event, ListRef ref, @Nullable UUID replaced) {
+        if (!host.document().writable) {
+            return;
+        }
+        Found found = replaced == null ? null : find(ref, replaced);
+        StateTreeNodeTypes.Type current = found == null || found.node.getNode() == null ? null
+                : StateTreeNodeTypes.byClass(found.node.getNode().getClass());
+        StateTreeNodePicker.show(owner, event.x, event.y, StateTreeEditorOps.pickable(schema(), ref.kind()), current,
+                type -> {
+                    if (replaced == null) {
+                        edit("es.state_tree.editor.undo.add_node", () -> {
+                            List<StateTreeEditorNode<?>> list = ref.resolve(data());
+                            if (list != null) {
+                                StateTreeEditorOps.addNode(list, type);
+                            }
+                        });
+                    } else {
+                        edit("es.state_tree.editor.undo.select_node", () -> {
+                            Found at = find(ref, replaced);
+                            if (at != null) {
+                                StateTreeEditorOps.replaceNode(at.list, at.index, type);
+                            }
+                        });
+                    }
+                });
+    }
+
+    // =====================================================================================================================
+    // the nodes
+    // =====================================================================================================================
+
+    /** Every node of the list, a group each, into {@code into}. */
+    void addNodes(ConfiguratorGroup into, ListRef ref) {
+        List<StateTreeEditorNode<?>> list = ref.resolve(data());
+        if (list == null) {
+            return;
+        }
+        for (StateTreeEditorNode<?> node : List.copyOf(list)) {
+            if (node != null) {
+                into.addConfigurators(nodeGroup(ref, node.id));
+            }
+        }
+    }
+
+    /** One node: its header (Unreal's {@code StateTreeEditorNodeDetails.cpp:363-750}) and its rows. */
+    private ConfiguratorGroup nodeGroup(ListRef ref, UUID id) {
+        Found found = find(ref, id);
+        ConfiguratorGroup group = new ConfiguratorGroup("", false);
+        group.setId("es_st_node_" + id);
+        if (found == null) {
+            return group;
+        }
+        StateTreeEditorNode<?> node = found.node;
+        StateTreeNodeBase base = node.getNode();
+        UIElement line = group.inlineContainer;
+        line.layout(l -> {
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+            l.gapAll(2);
+        });
+        boolean writable = host.document().writable;
+        int[] parens = ref.expression() ? StateTreeEditorOps.parentheses(found.list, found.index) : new int[2];
+
+        // 1–2: indent ± and the operand — conditions and considerations, the first item only its IF / IS
+        if (ref.expression()) {
+            if (found.index > 0 && writable) {
+                Button outdent = smallButton("‹", "es.state_tree.editor.node.outdent",
+                        e -> setIndent(ref, id, node.expressionIndent - 1));
+                outdent.setId("es_st_node_outdent_" + id);
+                outdent.setActive(node.expressionIndent > 0);
+                Button indent = smallButton("›", "es.state_tree.editor.node.indent",
+                        e -> setIndent(ref, id, node.expressionIndent + 1));
+                indent.setId("es_st_node_indent_" + id);
+                line.addChildren(outdent, indent);
+            }
+            line.addChild(operand(ref, found, writable));
+        }
+        // 3: the brackets that open here
+        if (parens[0] > 0) {
+            line.addChild(plain("(".repeat(parens[0]), 0xFFFFFFFF));
+        }
+        // 4: the completion switch — tasks, when the schema says how tasks complete
+        if (base instanceof StateTreeTaskBase task && schema() != null && schema().allowTasksCompletion()) {
+            line.addChild(completion(ref, id, task, writable));
+        }
+        // 5–6: the icon and the title
+        String glyph = base == null ? "" : StateTreeNodeIcons.glyph(base);
+        if (!glyph.isEmpty()) {
+            line.addChild(plain(glyph, base.getIconColor()));
+        }
+        Label title = new Label();
+        title.setId("es_st_node_title_" + id);
+        title.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        int[] shownVersion = {Integer.MIN_VALUE};
+        Runnable showTitle = () -> {
+            if (shownVersion[0] == host.document().version()) {
+                return;
+            }
+            shownVersion[0] = host.document().version();
+            Found now = find(ref, id);
+            if (now != null) {
+                title.setText(StateTreeTexts.nodeTitle(data(), now.node));
+            }
+        };
+        showTitle.run();
+        title.addEventListener(UIEvents.TICK, e -> showTitle.run());
+        title.style(style -> style.tooltips(tooltip(base)));
+        line.addChild(title);
+        // 8: the brackets that close here
+        if (parens[1] > 0) {
+            line.addChild(plain(")".repeat(parens[1]), 0xFFFFFFFF));
+        }
+        // 9: what it is switched to, then its menu
+        if (base instanceof StateTreeTaskBase task && !task.taskEnabled) {
+            StateTreeDetailsPanel.addToHeader(group, badge("es.state_tree.editor.node.disabled", ChatFormatting.GRAY));
+        }
+        if (base instanceof StateTreeConditionBase condition
+                && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
+            StateTreeDetailsPanel.addToHeader(group, badge(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
+                    ? "es.state_tree.editor.node.true" : "es.state_tree.editor.node.false", ChatFormatting.GOLD));
+        }
+        Button menu = StateTreeDetailsPanel.headerButton("⋯", "es.state_tree.editor.details.item_actions",
+                e -> openMenu(e, ref, id, title));
+        menu.setId("es_st_node_menu_" + id);
+        StateTreeDetailsPanel.addToHeader(group, menu);
+        // a right click anywhere on the header opens the same menu (StateTreeEditorNodeDetails.cpp:839-864)
+        group.lineContainer.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+            if (e.button == 1) {
+                openMenu(e, ref, id, title);
+                e.stopPropagation();
+            }
+        });
+
+        addRows(group, node);
+        return group;
+    }
+
+    private void setIndent(ListRef ref, UUID id, int indent) {
+        edit("es.state_tree.editor.undo.set_property", () -> {
+            Found at = find(ref, id);
+            if (at != null) {
+                StateTreeEditorOps.setIndent(at.node, indent);
+            }
+        });
+    }
+
+    /** Unreal's operand combo ({@code StateTreeEditorNodeDetails.cpp:485-511, 1446-1618}). */
+    private UIElement operand(ListRef ref, Found found, boolean writable) {
+        boolean conditions = ref.kind() == StateTreeNodeTypes.Kind.CONDITION;
+        if (found.index == 0) {
+            return plain(Component.translatable(conditions ? "es.state_tree.editor.operand.if"
+                    : "es.state_tree.editor.operand.is").getString(), 0xFFB0B0B0);
+        }
+        ExpressionOperand operand = found.node.expressionOperand;
+        Button button = smallButton(Component.translatable(StateTreeTexts.enumKey(operand)).getString(),
+                "es.state_tree.editor.node.operand", e -> {
+                    Editor editor = host.getEditor();
+                    if (editor == null || !writable) {
+                        return;
+                    }
+                    var menu = TreeBuilder.Menu.start();
+                    List<ExpressionOperand> choices = conditions ? List.of(ExpressionOperand.AND, ExpressionOperand.OR)
+                            : List.of(ExpressionOperand.AND, ExpressionOperand.OR, ExpressionOperand.MULTIPLY);
+                    UUID id = found.node.id;
+                    for (ExpressionOperand choice : choices) {
+                        menu.leaf(choice == operand ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
+                                StateTreeTexts.enumKey(choice), () -> edit("es.state_tree.editor.undo.set_property", () -> {
+                                    Found at = find(ref, id);
+                                    if (at != null) {
+                                        at.node.expressionOperand = choice;
+                                    }
+                                }));
+                    }
+                    editor.openMenu(e.x, e.y, menu);
+                });
+        button.setId("es_st_node_operand_" + found.node.id);
+        int color = switch (operand) {
+            case OR -> OR_COLOR;
+            case MULTIPLY -> MULTIPLY_COLOR;
+            default -> AND_COLOR;
+        };
+        button.textStyle(style -> style.textColor(color));
+        button.layout(l -> l.width(34));
+        return button;
+    }
+
+    /**
+     * Unreal's completion switch ({@code StateTreeEditorNodeDetails.cpp:715-747, 1898-1972}): whether the task counts for its
+     * state's completion — only to be changed where the task lets an author change it, and not shown (its room kept) while
+     * the task is switched off.
+     */
+    private UIElement completion(ListRef ref, UUID id, StateTreeTaskBase task, boolean writable) {
+        boolean considered = task.consideredForCompletion;
+        Button button = smallButton(considered ? "◉" : "○", considered ? "es.state_tree.editor.node.completion.on"
+                : "es.state_tree.editor.node.completion.off", e -> edit("es.state_tree.editor.undo.toggle_completion_task",
+                () -> {
+                    Found at = find(ref, id);
+                    if (at != null && at.node.getNode() instanceof StateTreeTaskBase t
+                            && t.canEditConsideredForCompletion) {
+                        t.consideredForCompletion = !t.consideredForCompletion;
+                    }
+                }));
+        button.setId("es_st_node_completion_" + id);
+        button.textStyle(style -> style.textColor(considered ? COMPLETION_COLOR : 0xFF808080));
+        button.setActive(writable && task.canEditConsideredForCompletion);
+        if (!task.taskEnabled) {
+            button.style(style -> style.opacity(0f));
+            button.setActive(false);
+        }
+        return button;
+    }
+
+    private Component tooltip(@Nullable StateTreeNodeBase base) {
+        if (base == null) {
+            return Component.translatable("es.state_tree.editor.node.none");
+        }
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(base.getClass());
+        if (type == null) {
+            return Component.literal(base.getClass().getSimpleName());
+        }
+        return StateTreeTexts.typeName(type).copy().append("\n")
+                .append(Component.translatable(type.tipsKey()).withStyle(ChatFormatting.GRAY));
+    }
+
+    // =====================================================================================================================
+    // the rows
+    // =====================================================================================================================
+
+    /**
+     * Unreal's node body ({@code StateTreeEditorNodeDetails.cpp:1118-1202}): the node's own settings, then its data's — a
+     * row a binding fills (IN, OUT, CONTEXT) marked and showing its type instead of a value.
+     */
+    private void addRows(ConfiguratorGroup group, StateTreeEditorNode<?> node) {
+        if (node.getNode() != null) {
+            addFields(group, node.getNode(), false);
+        }
+        Object data = node.instanceData();
+        if (data != null) {
+            addFields(group, data, true);
+        }
+    }
+
+    private void addFields(ConfiguratorGroup group, Object holder, boolean instanceData) {
+        for (Field field : StateTreeStructs.fields(holder.getClass())) {
+            StateTreeProperty property = field.getAnnotation(StateTreeProperty.class);
+            StateTreeProperty.Usage usage = property == null ? StateTreeProperty.Usage.PARAMETER : property.value();
+            if (instanceData && usage != StateTreeProperty.Usage.PARAMETER) {
+                group.addConfigurators(pillRow(field, usage));
+            } else if (field.isAnnotationPresent(Configurable.class)) {
+                ConfiguratorParser.createFieldConfigurator(field, group, field.getDeclaringClass(), new HashMap<>(), holder);
+            }
+        }
+    }
+
+    /**
+     * Unreal's IN / OUT / CONTEXT row ({@code StateTreeEditorNodeDetails.cpp:129-322}): the name, the mark, the type; a
+     * context row says which context it is joined to.
+     */
+    private Configurator pillRow(Field field, StateTreeProperty.Usage usage) {
+        Configurable configurable = field.getAnnotation(Configurable.class);
+        Configurator row = configurable != null && !configurable.name().isEmpty() ? new Configurator(configurable.name())
+                : new Configurator();
+        if (configurable == null || configurable.name().isEmpty()) {
+            row.setLabel(Component.literal(humanize(field.getName())));
+        }
+        row.inlineContainer.layout(l -> {
+            l.flexDirection(FlexDirection.ROW);
+            l.alignItems(AlignItems.CENTER);
+            l.gapAll(3);
+        });
+        String pill = switch (usage) {
+            case INPUT -> "in";
+            case OUTPUT -> "out";
+            default -> "context";
+        };
+        Label mark = new Label();
+        mark.setText(Component.translatable("es.state_tree.editor.pill." + pill));
+        mark.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFFFFFFF));
+        mark.layout(l -> l.paddingHorizontal(2));
+        mark.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
+                ? 0xFF8A5A2B : 0xFF4A6E9A)).tooltips(Component.translatable("es.state_tree.editor.pill." + pill + ".tips")));
+        Label type = new Label();
+        type.setText(Component.literal(typeName(field.getType())));
+        type.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
+                .textAlignVertical(Vertical.CENTER));
+        row.addInlineChild(mark);
+        row.addInlineChild(type);
+        if (usage == StateTreeProperty.Usage.CONTEXT) {
+            String context = contextFor(field.getType());
+            Label joined = new Label();
+            joined.setText(context == null
+                    ? Component.translatable("es.state_tree.editor.node.context.not_found").withStyle(ChatFormatting.GOLD)
+                    : Component.literal("↪ " + context));
+            joined.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+            if (context != null) {
+                joined.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.node.context.connected",
+                        context)));
+            }
+            row.addInlineChild(joined);
+        }
+        return row;
+    }
+
+    /** The schema's context a context property of {@code type} is joined to — the one of its class or under it. */
+    @Nullable
+    private String contextFor(Class<?> type) {
+        if (schema() == null) {
+            return null;
+        }
+        for (StateTreeSchema.ContextDataDesc desc : schema().contextData()) {
+            if (type.isAssignableFrom(desc.type())) {
+                return desc.name();
+            }
+        }
+        return null;
+    }
+
+    /** A property's type as its row says it — a word for the plain ones, the class's own name else. */
+    static String typeName(Class<?> type) {
+        if (type == int.class || type == Integer.class || type == long.class || type == Long.class) {
+            return "Integer";
+        }
+        if (type == float.class || type == Float.class || type == double.class || type == Double.class) {
+            return "Float";
+        }
+        if (type == boolean.class || type == Boolean.class) {
+            return "Boolean";
+        }
+        if (type == String.class) {
+            return "String";
+        }
+        if (type == Object.class) {
+            return "Object";
+        }
+        return type.getSimpleName();
+    }
+
+    /** {@code targetActor} as {@code Target Actor} — Unreal's display name for a property without one. */
+    static String humanize(String name) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (i == 0) {
+                out.append(Character.toUpperCase(c));
+            } else {
+                if (Character.isUpperCase(c) && !Character.isUpperCase(name.charAt(i - 1))) {
+                    out.append(' ');
+                }
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    // =====================================================================================================================
+    // the menu
+    // =====================================================================================================================
+
+    /** Unreal's node menu ({@code StateTreeEditorNodeDetails.cpp:2165-2257}; {@code ue-editor.md} §4.2). */
+    private void openMenu(UIEvent event, ListRef ref, UUID id, Label title) {
+        Editor editor = host.getEditor();
+        Found found = find(ref, id);
+        if (editor == null || found == null) {
+            return;
+        }
+        boolean writable = host.document().writable;
+        var menu = TreeBuilder.Menu.start();
+        if (writable) {
+            menu.leaf(Icons.EDIT_FILE, "es.state_tree.editor.node.menu.replace_with", () -> pick(event, ref, id));
+            menu.crossLine();
+        }
+        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy", () -> copy(List.of(found.node)));
+        menu.leaf(Icons.COPY, "es.state_tree.editor.menu.copy_all", () -> {
+            List<StateTreeEditorNode<?>> list = ref.resolve(data());
+            if (list != null) {
+                copy(list);
+            }
+        });
+        if (writable) {
+            menu.leaf(Icons.PASTE, "es.state_tree.editor.menu.paste", () -> paste(ref, id));
+            menu.leaf(Icons.COPY, "es.state_tree.editor.menu.duplicate", () -> edit(
+                    "es.state_tree.editor.undo.duplicate_node", () -> {
+                        Found at = find(ref, id);
+                        if (at != null) {
+                            StateTreeEditorOps.duplicateNode(data(), at.list, at.index);
+                        }
+                    }));
+            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete", () -> edit("es.state_tree.editor.undo.delete_node",
+                    () -> {
+                        Found at = find(ref, id);
+                        if (at != null) {
+                            at.list.remove(at.index);
+                        }
+                    }));
+            menu.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete_all", () -> edit(
+                    "es.state_tree.editor.undo.delete_all_nodes", () -> {
+                        List<StateTreeEditorNode<?>> list = ref.resolve(data());
+                        if (list != null) {
+                            list.clear();
+                        }
+                    }));
+            menu.leaf(Icons.EDIT_FILE, "es.state_tree.editor.menu.rename", () -> rename(ref, id, title));
+            StateTreeNodeBase base = found.node.getNode();
+            if (base instanceof StateTreeTaskBase task) {
+                menu.crossLine();
+                boolean enabled = task.taskEnabled;
+                menu.leaf(enabled ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, "es.state_tree.editor.node.menu.task_enabled",
+                        () -> edit("es.state_tree.editor.undo.toggle_task_enabled", () -> {
+                            Found at = find(ref, id);
+                            if (at != null && at.node.getNode() instanceof StateTreeTaskBase t) {
+                                t.taskEnabled = !enabled;
+                            }
+                        }));
+            }
+            if (base instanceof StateTreeConditionBase condition) {
+                menu.crossLine();
+                for (ConditionEvaluationMode mode : ConditionEvaluationMode.values()) {
+                    menu.leaf(condition.evaluationMode == mode ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK,
+                            "es.state_tree.editor.node.menu." + mode.name().toLowerCase(java.util.Locale.ROOT),
+                            () -> edit("es.state_tree.editor.undo.condition_evaluation_mode", () -> {
+                                Found at = find(ref, id);
+                                if (at != null && at.node.getNode() instanceof StateTreeConditionBase c) {
+                                    c.evaluationMode = mode;
+                                }
+                            }));
+                }
+            }
+        }
+        editor.openMenu(event.x, event.y, menu);
+    }
+
+    /** Copy / Copy All: the nodes and the bindings into them, onto the clipboard (Unreal's {@code FClipboardEditorData}). */
+    private void copy(List<StateTreeEditorNode<?>> nodes) {
+        List<StateTreeEditorNode<?>> copied = new ArrayList<>();
+        for (StateTreeEditorNode<?> node : nodes) {
+            if (node != null) {
+                copied.add(node);
+            }
+        }
+        if (!copied.isEmpty()) {
+            Minecraft.getInstance().keyboardHandler.setClipboard(StateTreeCodec.writeEditorData(copied, List.of(),
+                    StateTreeEditorOps.bindingsIntoNodes(data(), copied)).toString());
+        }
+    }
+
+    /**
+     * Paste on a node ({@code StateTreeEditorNodeDetails.cpp:907-1068}): this one overwritten by the first copied, the rest
+     * after it, each with new ids and the bindings into them; refused with Unreal's message when the clipboard holds no
+     * nodes, or ones of another kind or the schema does not allow.
+     */
+    private void paste(ListRef ref, UUID id) {
+        StateTreeCodec.EditorDataFragment copies = StateTreeCodec.readEditorDataText(
+                Minecraft.getInstance().keyboardHandler.getClipboard());
+        List<StateTreeEditorNode<?>> nodes = copies == null ? List.of() : copies.nodes();
+        StateTreeEditorOps.PasteRefusal refusal = StateTreeEditorOps.canPasteNodes(schema(), ref.kind(), nodes);
+        if (refusal != null) {
+            Editor editor = host.getEditor();
+            if (editor != null) {
+                Dialog.showNotification("es.state_tree.editor.paste.refused",
+                        "es.state_tree.editor.paste." + refusal.name().toLowerCase(java.util.Locale.ROOT), null).show(editor);
+            }
+            return;
+        }
+        edit("es.state_tree.editor.undo.paste_node", () -> {
+            Found at = find(ref, id);
+            if (at == null) {
+                return;
+            }
+            List<StateTreeEditorPropertyBinding> moved = StateTreeEditorOps.reidentifyNodes(nodes, List.of(),
+                    copies.bindings());
+            StateTreeEditorOps.pasteNodes(at.list, at.index, nodes);
+            moved.forEach(data()::addPropertyBinding);
+        });
+    }
+
+    /** Rename ({@code StateTreeEditorNodeDetails.cpp:2366-2380, 1839-1896}): the title edited in place. */
+    private void rename(ListRef ref, UUID id, Label title) {
+        Found found = find(ref, id);
+        UIElement parent = title.getParent();
+        if (found == null || found.node.getNode() == null || parent == null) {
+            return;
+        }
+        TextField field = new TextField().setText(found.node.getNode().name, false);
+        field.setId("es_st_node_rename");
+        field.layout(l -> {
+            l.width(90);
+            l.height(12);
+        });
+        boolean[] cancelled = new boolean[1];
+        field.addEventListener(UIEvents.BLUR, e -> {
+            String typed = field.getText();
+            if (!cancelled[0]) {
+                edit("es.state_tree.editor.undo.set_name", () -> {
+                    Found at = find(ref, id);
+                    if (at != null) {
+                        StateTreeEditorOps.renameNode(at.node, typed);
+                    }
+                });
+            } else {
+                requestRebuild.run();
+            }
+        });
+        field.addEventListener(UIEvents.KEY_DOWN, e -> {
+            if (e.keyCode == GLFW.GLFW_KEY_ENTER || e.keyCode == GLFW.GLFW_KEY_ESCAPE) {
+                cancelled[0] = e.keyCode == GLFW.GLFW_KEY_ESCAPE;
+                field.blur();
+                e.stopPropagation();
+            }
+        });
+        int at = parent.getChildren().indexOf(title);
+        parent.removeChild(title);
+        parent.addChildAt(field, Math.max(0, at));
+        field.focus();
+    }
+
+    // =====================================================================================================================
+    // bits
+    // =====================================================================================================================
+
+    private static Label plain(String text, int color) {
+        Label label = new Label();
+        label.setText(Component.literal(text));
+        label.textStyle(style -> style.adaptiveWidth(true).textColor(color).textAlignVertical(Vertical.CENTER));
+        return label;
+    }
+
+    private static Label badge(String key, ChatFormatting color) {
+        Label label = new Label();
+        label.setText(Component.translatable(key).withStyle(color));
+        label.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        return label;
+    }
+
+    /** A small button on a node's header: does not fold the node it sits on. */
+    private static Button smallButton(String text, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
+        Button button = StateTreeDetailsPanel.headerButton(text, tooltipKey, onClick);
+        button.layout(l -> l.height(12));
+        return button;
+    }
+}

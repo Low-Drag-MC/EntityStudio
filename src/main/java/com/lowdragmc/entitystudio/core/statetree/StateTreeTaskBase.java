@@ -28,6 +28,11 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
     public boolean taskEnabled = true;
     /** Whether its completion counts for its state's All / Any (editor-only in Unreal; compiled into the mask). */
     public boolean consideredForCompletion = true;
+    /**
+     * Whether the editor lets an author change {@link #consideredForCompletion} — Unreal's
+     * {@code bCanEditConsideredForCompletion}; a task that sets it off keeps its own value, whatever a file says.
+     */
+    public boolean canEditConsideredForCompletion = true;
     /** ⏳ delegates. */
     public boolean hasTaskCompletionDelegateDispatcher = false;
     /** Where its {@link #triggerTransitions} sorts among the transition handlers. */
@@ -49,5 +54,16 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
     }
 
     public void triggerTransitions(StateTreeExecutionContext context) {
+    }
+
+    /** Unreal's task base icon {@code Node.Task} ({@code StateTreeTaskBase.h:93-100}). */
+    @Override
+    public String getIconName() {
+        return ICON_TASK;
+    }
+
+    @Override
+    public int getIconColor() {
+        return GREY;
     }
 }

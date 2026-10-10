@@ -84,6 +84,17 @@ public final class StateTreeCommonConditions {
             Data data = context.getInstanceData(this, Data.class);
             return operator.compare(data.left, data.right) ^ invert;
         }
+
+        /** Unreal's ({@code StateTreeCommonConditions.cpp:68-93}): {@code [Not] Left op Right}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return StateTreeText.join(StateTreeDescriptions.invert(invert),
+                    StateTreeDescriptions.boundOr(context, "left", () -> StateTreeText.literal(StateTreeText.number(data.left))),
+                    StateTreeText.literal(" "), StateTreeDescriptions.operator(operator), StateTreeText.literal(" "),
+                    StateTreeDescriptions.boundOr(context, "right",
+                            () -> StateTreeText.literal(StateTreeText.number(data.right))));
+        }
     }
 
     /** Unreal's {@code FStateTreeCompareFloatCondition}: doubles. */
@@ -119,6 +130,18 @@ public final class StateTreeCommonConditions {
             Data data = context.getInstanceData(this, Data.class);
             return operator.compare(data.left, data.right) ^ invert;
         }
+
+        /** Unreal's ({@code StateTreeCommonConditions.cpp:124-153}): {@code [Not] Left op Right}, one to three decimals. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return StateTreeText.join(StateTreeDescriptions.invert(invert),
+                    StateTreeDescriptions.boundOr(context, "left",
+                            () -> StateTreeText.literal(StateTreeText.number(data.left, 1, 3))),
+                    StateTreeText.literal(" "), StateTreeDescriptions.operator(operator), StateTreeText.literal(" "),
+                    StateTreeDescriptions.boundOr(context, "right",
+                            () -> StateTreeText.literal(StateTreeText.number(data.right, 1, 3))));
+        }
     }
 
     /** Unreal's {@code FStateTreeCompareBoolCondition}. */
@@ -151,6 +174,20 @@ public final class StateTreeCommonConditions {
             Data data = context.getInstanceData(this, Data.class);
             return (data.left == data.right) ^ invert;
         }
+
+        /** Unreal's ({@code StateTreeCommonConditions.cpp:173-200}): {@code [Not] Left is Right}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return isText(invert, StateTreeDescriptions.boundOr(context, "left", () -> StateTreeDescriptions.bool(data.left)),
+                    StateTreeDescriptions.boundOr(context, "right", () -> StateTreeDescriptions.bool(data.right)));
+        }
+    }
+
+    /** {@code [Not] left is right}, "is" subdued — the bool, enum and name comparisons' description. */
+    static StateTreeText isText(boolean invert, StateTreeText left, StateTreeText right) {
+        return StateTreeText.join(StateTreeDescriptions.invert(invert), left, StateTreeText.literal(" "),
+                StateTreeText.translatable("es.state_tree.desc.is").subdued(), StateTreeText.literal(" "), right);
     }
 
     /**
@@ -186,6 +223,22 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             return data.left.equals(data.right) ^ invert;
+        }
+
+        /**
+         * Unreal's ({@code StateTreeCommonConditions.cpp:220-261}): {@code [Not] Left is Right}, each the constant's name or
+         * "None".
+         */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return isText(invert, StateTreeDescriptions.boundOr(context, "left", () -> enumText(data.left)),
+                    StateTreeDescriptions.boundOr(context, "right", () -> enumText(data.right)));
+        }
+
+        private static StateTreeText enumText(@Nullable StateTreeAnyEnum value) {
+            return value == null || value.value == null ? StateTreeText.translatable("es.state_tree.desc.none")
+                    : StateTreeText.literal(value.value.name());
         }
     }
 
@@ -229,6 +282,30 @@ public final class StateTreeCommonConditions {
             double right = data.distance * data.distance;
             return operator.compare(left, right) ^ invert;
         }
+
+        /**
+         * Unreal's ({@code StateTreeCommonConditions.cpp:341-381}): {@code [Not] Distance from Source to Target op Distance}, a
+         * place as {@code X= Y= Z=}.
+         */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return StateTreeText.join(StateTreeDescriptions.invert(invert),
+                    StateTreeText.translatable("es.state_tree.desc.distance_from").subdued(), StateTreeText.literal(" "),
+                    StateTreeDescriptions.boundOr(context, "source", () -> vector(data.source)), StateTreeText.literal(" "),
+                    StateTreeText.translatable("es.state_tree.desc.to").subdued(), StateTreeText.literal(" "),
+                    StateTreeDescriptions.boundOr(context, "target", () -> vector(data.target)), StateTreeText.literal(" "),
+                    StateTreeDescriptions.operator(operator), StateTreeText.literal(" "),
+                    StateTreeDescriptions.boundOr(context, "distance",
+                            () -> StateTreeText.literal(StateTreeText.number(data.distance, 1, 3))));
+        }
+
+        /** Unreal's {@code FVector::ToText}: {@code X=… Y=… Z=…}. */
+        private static StateTreeText vector(@Nullable Vec3 v) {
+            Vec3 at = v == null ? Vec3.ZERO : v;
+            return StateTreeText.literal("X=" + StateTreeText.number(at.x) + " Y=" + StateTreeText.number(at.y)
+                    + " Z=" + StateTreeText.number(at.z));
+        }
     }
 
     /**
@@ -265,6 +342,14 @@ public final class StateTreeCommonConditions {
             return namesEqual(data.left, data.right) ^ invert;
         }
 
+        /** Unreal's ({@code StateTreeCommonConditions.cpp:401-428}): {@code [Not] Left is Right}, no name being "None". */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return isText(invert, StateTreeDescriptions.boundOr(context, "left", () -> StateTreeText.literal(asName(data.left))),
+                    StateTreeDescriptions.boundOr(context, "right", () -> StateTreeText.literal(asName(data.right))));
+        }
+
         /** Unreal's {@code FName::IsEqual} as far as a string goes: case not minded; empty and "None" are the same name. */
         static boolean namesEqual(@Nullable String left, @Nullable String right) {
             return asName(left).equalsIgnoreCase(asName(right));
@@ -295,6 +380,18 @@ public final class StateTreeCommonConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             return fRand() < data.threshold;
+        }
+
+        /**
+         * Unreal's ({@code StateTreeCommonConditions.cpp:463-465}): {@code Random [0..1] < Threshold}. ⚠️ Unreal's plain text
+         * says {@code &lt;}, not {@code <} (an escape meant for its rich text); here both say {@code <}.
+         */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.random").subdued(),
+                    StateTreeText.literal(" "), StateTreeDescriptions.boundOr(context, "threshold",
+                            () -> StateTreeText.literal(StateTreeText.number(data.threshold, 1, 3))));
         }
 
         /**

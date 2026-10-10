@@ -1,0 +1,135 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
+
+/**
+ * <b>What the editor says about a node in a tree</b> — Unreal's {@code UStateTreeEditorData::GetNodeDescription}
+ * ({@code StateTreeEditorData.cpp:878-907}) and the binding lookup a description reads: a node's title (its name, else what
+ * it says it does, else its type's name), and where a property is bound from ({@code Source.path}, the source by the name
+ * Unreal gives its bindable struct, {@code :1296-1796}).
+ */
+public final class StateTreeEditorDescriptions {
+
+    private StateTreeEditorDescriptions() {
+    }
+
+    /**
+     * A node's title: its own name, else its description — null when it has neither, for the editor to show its type's
+     * name. A description that throws is none.
+     */
+    @Nullable
+    public static StateTreeText title(StateTreeEditorData data, StateTreeEditorNode<?> node) {
+        StateTreeNodeBase base = node.getNode();
+        if (base == null) {
+            return null;
+        }
+        if (base.name != null && !base.name.isEmpty()) {
+            return StateTreeText.literal(base.name);
+        }
+        return description(data, node);
+    }
+
+    /** What the node says it does, or null for nothing (a description that throws says nothing). */
+    @Nullable
+    public static StateTreeText description(StateTreeEditorData data, StateTreeEditorNode<?> node) {
+        StateTreeNodeBase base = node.getNode();
+        if (base == null) {
+            return null;
+        }
+        try {
+            StateTreeText description = base.getDescription(context(data, node));
+            return description == null || description.isEmpty() ? null : description;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** What a node's description reads in {@code data}: its instance data, and where its properties are bound from. */
+    public static StateTreeNodeBase.DescriptionContext context(StateTreeEditorData data, StateTreeEditorNode<?> node) {
+        return new StateTreeNodeBase.DescriptionContext() {
+            @Override
+            public UUID id() {
+                return node.id;
+            }
+
+            @Nullable
+            @Override
+            public Object instanceData() {
+                return node.instanceData();
+            }
+
+            @Nullable
+            @Override
+            public StateTreeText boundTo(String path) {
+                return StateTreeEditorDescriptions.boundTo(data, node.id, path);
+            }
+        };
+    }
+
+    /**
+     * Unreal's {@code GetBindingSourceDisplayName}: where the property at {@code path} of struct {@code target} is bound from
+     * — the source's name, and its path after a dot when it is not the whole struct — or null when nothing binds it.
+     */
+    @Nullable
+    public static StateTreeText boundTo(StateTreeEditorData data, UUID target, String path) {
+        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+            if (!target.equals(binding.targetPath().structId()) || !path.equals(binding.targetPath().toString())) {
+                continue;
+            }
+            UUID sourceId = binding.sourcePath().structId();
+            StateTreeEditorStructs.Struct source = sourceId == null ? null : StateTreeEditorStructs.find(data, sourceId);
+            StateTreeText name = structName(data, source);
+            String sourcePath = binding.sourcePath().toString();
+            return sourcePath.isEmpty() ? name : StateTreeText.join(name, StateTreeText.literal("." + sourcePath));
+        }
+        return null;
+    }
+
+    /**
+     * The name a bindable struct goes by — Unreal's {@code FStateTreeBindableStructDesc::Name}: "Parameters" (the tree's and
+     * a state's), the context's own name, "Enter Event", "Transition", "Transition Event", a node's title; "???" for one that
+     * is gone.
+     */
+    public static StateTreeText structName(StateTreeEditorData data, @Nullable StateTreeEditorStructs.Struct struct) {
+        if (struct == null) {
+            return StateTreeText.literal("???");
+        }
+        return switch (struct.kind()) {
+            case GLOBAL_PARAMETER, STATE_PARAMETER -> StateTreeText.translatable("es.state_tree.struct.parameters");
+            case STATE_EVENT -> StateTreeText.translatable("es.state_tree.struct.enter_event");
+            case TRANSITION_EVENT -> StateTreeText.translatable("es.state_tree.struct.transition_event");
+            case CONTEXT -> {
+                if (data.schema != null) {
+                    for (StateTreeSchema.ContextDataDesc desc : data.schema.contextData()) {
+                        if (desc.id().equals(struct.id())) {
+                            yield StateTreeText.literal(desc.name());
+                        }
+                    }
+                }
+                yield StateTreeText.literal("???");
+            }
+            case NONE -> struct.transition() != null ? StateTreeText.translatable("es.state_tree.struct.transition")
+                    : StateTreeText.literal("???");
+            default -> struct.node() == null ? StateTreeText.literal("???") : nodeName(struct.node());
+        };
+    }
+
+    /** A node's own name, else its type's — Unreal's {@code FStateTreeEditorNode::GetName}. */
+    public static StateTreeText nodeName(StateTreeEditorNode<?> node) {
+        StateTreeNodeBase base = node.getNode();
+        if (base == null) {
+            return StateTreeText.translatable("es.state_tree.editor.node.none");
+        }
+        if (base.name != null && !base.name.isEmpty()) {
+            return StateTreeText.literal(base.name);
+        }
+        if (base instanceof StateTreeUnknownNode unknown) {
+            return StateTreeText.literal(unknown.typeId());
+        }
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(base.getClass());
+        return type == null ? StateTreeText.literal(base.getClass().getSimpleName())
+                : StateTreeText.translatable(type.nameKey());
+    }
+}

@@ -280,16 +280,20 @@ final class StateTreeStateRow extends UIElement {
             line.addChild(chip(Component.translatable("es.state_tree.editor.row.required_event", tag, payload), CHIP));
         }
         List<StateTreeEditorNode<?>> conditions = state.enterConditions;
+        StateTreeEditorData data = panel.document().data();
         for (int i = 0; i < conditions.size(); i++) {
             StateTreeEditorNode<?> node = conditions.get(i);
-            int indent = i == 0 ? 0 : node.expressionIndent;
-            int nextIndent = i + 1 < conditions.size() ? conditions.get(i + 1).expressionIndent : 0;
+            if (node == null) {
+                continue;
+            }
+            int[] parens = StateTreeEditorOps.parentheses(conditions, i);
             MutableComponent text = Component.empty();
             text.append(Component.translatable(i == 0 ? "es.state_tree.editor.operand.if"
                     : StateTreeTexts.enumKey(node.expressionOperand)).withStyle(ChatFormatting.GRAY)).append(" ");
-            text.append("(".repeat(Math.max(0, nextIndent - indent)));
-            text.append(StateTreeTexts.nodeName(node));
-            text.append(")".repeat(Math.max(0, indent - nextIndent)));
+            text.append("(".repeat(parens[0]));
+            appendIcon(text, node);
+            text.append(StateTreeTexts.nodeTitle(data, node));
+            text.append(")".repeat(parens[1]));
             if (node.getNode() instanceof StateTreeConditionBase condition
                     && condition.evaluationMode != ConditionEvaluationMode.EVALUATED) {
                 text.append(Component.literal(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
@@ -311,15 +315,33 @@ final class StateTreeStateRow extends UIElement {
             return null;
         }
         UIElement line = wrapLine();
+        StateTreeEditorData data = panel.document().data();
         for (StateTreeEditorNode<?> node : tasks) {
+            if (node == null) {
+                continue;
+            }
             boolean enabled = state.enabled && (!(node.getNode() instanceof StateTreeTaskBase task) || task.taskEnabled);
-            MutableComponent text = StateTreeTexts.nodeName(node).copy();
+            MutableComponent text = Component.empty();
+            appendIcon(text, node);
+            text.append(StateTreeTexts.nodeTitle(data, node));
             if (!enabled) {
-                text.withStyle(ChatFormatting.DARK_GRAY);
+                // the colours the description's parts carry would show through a grey set on the whole
+                text = Component.literal(text.getString()).withStyle(ChatFormatting.DARK_GRAY);
             }
             line.addChild(chip(text, enabled ? CHIP : CHIP_DISABLED));
         }
         return line;
+    }
+
+    /** A node's icon in front of its chip's words — Unreal's chip (icon + rich description, {@code SStateTreeViewRow.cpp:470-546}). */
+    private static void appendIcon(MutableComponent text, StateTreeEditorNode<?> node) {
+        if (node.getNode() == null) {
+            return;
+        }
+        String glyph = StateTreeNodeIcons.glyph(node.getNode());
+        if (!glyph.isEmpty()) {
+            text.append(Component.literal(glyph + " ").withColor(node.getNode().getIconColor() & 0xFFFFFF));
+        }
     }
 
     // ---- renaming ----

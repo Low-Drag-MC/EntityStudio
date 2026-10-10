@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeAnyEnum;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
@@ -11,12 +12,14 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -140,9 +143,10 @@ class StateTreeCodecEditorTest {
         transition.priority = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority.HIGH;
         List<StateTreeEditorPropertyBinding> bindings = StateTreeEditorOps.bindingsIntoTransitions(data,
                 List.of(transition));
-        String text = StateTreeCodec.writeTransitions(List.of(transition), bindings).toString();
-        StateTreeCodec.TransitionsFragment copy = StateTreeCodec.readTransitionsText(text);
+        String text = StateTreeCodec.writeEditorData(List.of(), List.of(transition), bindings).toString();
+        StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorDataText(text);
         assertNotNull(copy);
+        assertTrue(copy.nodes().isEmpty());
         StateTreeEditorTransition read = copy.transitions().getFirst();
         assertEquals(transition.id, read.id);
         assertEquals(transition.state.id, read.state.id);
@@ -153,19 +157,47 @@ class StateTreeCodecEditorTest {
     }
 
     @Test
+    void copiedNodesComeBackWithTheirDataTheirPlaceInTheExpressionAndTheBindingsIntoThem() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a1 = data.subTrees.getFirst().children.getFirst().children.getFirst();
+        StateTreeEditorNode<?> guard = a1.transitions.getFirst().conditions.getFirst();
+        guard.expressionIndent = 2;
+        guard.expressionOperand = com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand.OR;
+        guard.<StateTreeCommonConditions.CompareInt.Data>getInstanceData().right = 7;
+        guard.getNode().name = "Guard";
+        List<StateTreeEditorPropertyBinding> bindings = StateTreeEditorOps.bindingsIntoNodes(data, List.of(guard));
+        assertEquals(1, bindings.size(), "Value → left");
+        StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorDataText(
+                StateTreeCodec.writeEditorData(List.of(guard), List.of(), bindings).toString());
+        assertNotNull(copy);
+        assertTrue(copy.transitions().isEmpty());
+        StateTreeEditorNode<?> read = copy.nodes().getFirst();
+        assertEquals(guard.id, read.id, "the same id — the editor gives a new one as it pastes");
+        assertInstanceOf(StateTreeCommonConditions.CompareInt.class, read.getNode());
+        assertEquals("Guard", read.getNode().name);
+        assertEquals(7, read.<StateTreeCommonConditions.CompareInt.Data>getInstanceData().right);
+        assertEquals(2, read.expressionIndent);
+        assertEquals(guard.expressionOperand, read.expressionOperand);
+        assertEquals(bindings, copy.bindings());
+    }
+
+    @Test
     void aCopyIsReadOnlyAsWhatItIs() {
         StateTreeEditorData data = tree();
         StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
         String states = StateTreeCodec.writeStates(List.of(a), List.of()).toString();
-        String transitions = StateTreeCodec.writeTransitions(a.children.getFirst().transitions, List.of()).toString();
-        assertNull(StateTreeCodec.readTransitionsText(states), "states are not transitions");
+        String transitions = StateTreeCodec.writeEditorData(List.of(), a.children.getFirst().transitions, List.of())
+                .toString();
+        assertNull(StateTreeCodec.readEditorDataText(states), "states are not nodes or transitions");
         assertNull(StateTreeCodec.readStatesText(transitions), "transitions are not states");
         assertNull(StateTreeCodec.readStatesText(StateTreeCodec.write(data).toString()), "a whole tree is not a copy");
+        assertNull(StateTreeCodec.readEditorDataText(StateTreeCodec.write(data).toString()));
         assertNull(StateTreeCodec.readStatesText("{kind: \"states\", states: [{"), "text that does not read");
         assertNull(StateTreeCodec.readStatesText("some words someone copied"));
         assertNull(StateTreeCodec.readStatesText(""));
         assertNull(StateTreeCodec.readStatesText(null));
-        assertNull(StateTreeCodec.readTransitionsText("[1, 2, 3]"), "not even a compound");
+        assertNull(StateTreeCodec.readEditorDataText(null));
+        assertNull(StateTreeCodec.readEditorDataText("[1, 2, 3]"), "not even a compound");
     }
 
     // ---- a tree with nothing to fix ----
@@ -274,13 +306,26 @@ class StateTreeCodecEditorTest {
     }
 
     @Test
+    void aTaskWhoseCompletionCannotBeChangedKeepsItsOwnWhateverTheFileSays() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
+        // as a file written before Debug Text's switch was locked says it
+        a.addTask(new StateTreeDebugTextTask()).getNode().consideredForCompletion = true;
+        a.addTask(new StateTreeDelayTask()).getNode().consideredForCompletion = false;
+        StateTreeEditorState readA = StateTreeCodec.read(StateTreeCodec.write(data)).subTrees.getFirst().children.getFirst();
+        assertFalse(((StateTreeTaskBase) readA.tasks.get(0).getNode()).consideredForCompletion,
+                "Debug Text: never, as Unreal's bCanEditConsideredForCompletion = false");
+        assertFalse(((StateTreeTaskBase) readA.tasks.get(1).getNode()).consideredForCompletion, "Delay: as the file says");
+    }
+
+    @Test
     void anEventTagReadsBackOnACopiedTransition() {
         StateTreeEditorData data = tree();
         StateTreeEditorState a1 = data.subTrees.getFirst().children.getFirst().children.getFirst();
         StateTreeEditorTransition onEvent = a1.addTransition(TransitionTrigger.ON_EVENT,
                 GameplayTag.of("Test.StateTree.Clipboard"), TransitionType.SUCCEEDED, null);
-        StateTreeCodec.TransitionsFragment copy = StateTreeCodec.readTransitionsText(
-                StateTreeCodec.writeTransitions(List.of(onEvent), List.of()).toString());
+        StateTreeCodec.EditorDataFragment copy = StateTreeCodec.readEditorDataText(
+                StateTreeCodec.writeEditorData(List.of(), List.of(onEvent), List.of()).toString());
         assertNotNull(copy);
         assertEquals(GameplayTag.of("Test.StateTree.Clipboard"), copy.transitions().getFirst().requiredEvent.tag);
     }

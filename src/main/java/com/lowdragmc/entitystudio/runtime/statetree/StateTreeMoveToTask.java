@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeWeakExecutionContext;
@@ -107,6 +108,25 @@ public class StateTreeMoveToTask extends StateTreeTaskBase {
     @Override
     public Class<?> getInstanceDataType() {
         return Data.class;
+    }
+
+    /**
+     * Unreal's ({@code StateTreeMoveToTask.cpp:188-203}): {@code Move To} and where Target Actor, else Destination, is bound
+     * from — nothing more when neither is bound.
+     */
+    @Override
+    public StateTreeText getDescription(DescriptionContext context) {
+        StateTreeText target = context.boundTo("targetActor");
+        if (target == null) {
+            target = context.boundTo("destination");
+        }
+        return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.move_to").bold(), StateTreeText.literal(" "),
+                target == null ? StateTreeText.EMPTY : target);
+    }
+
+    @Override
+    public String getIconName() {
+        return ICON_MOVEMENT;
     }
 
     /**

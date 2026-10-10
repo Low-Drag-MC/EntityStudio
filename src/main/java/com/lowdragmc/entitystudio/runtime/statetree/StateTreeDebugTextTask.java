@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
@@ -61,11 +62,27 @@ public class StateTreeDebugTextTask extends StateTreeTaskBase {
         // the reference actor and Enabled as they were entered: what Exit State takes away is what was drawn
         shouldCopyBoundPropertiesOnExitState = false;
         consideredForCompletion = false;
+        canEditConsideredForCompletion = false;
     }
 
     @Override
     public Class<?> getInstanceDataType() {
         return Data.class;
+    }
+
+    /**
+     * Unreal's ({@code StateTreeDebugTextTask.cpp:106-116}): {@code Debug Text "Text"} — the node's Text only, Bindable Text
+     * left out as Unreal leaves it.
+     */
+    @Override
+    public StateTreeText getDescription(DescriptionContext context) {
+        return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.debug_text").bold(),
+                StateTreeText.literal(" \"" + text + "\""));
+    }
+
+    @Override
+    public String getIconName() {
+        return ICON_TEXT;
     }
 
     /** {@code StateTreeDebugTextTask.cpp:25-58}. */

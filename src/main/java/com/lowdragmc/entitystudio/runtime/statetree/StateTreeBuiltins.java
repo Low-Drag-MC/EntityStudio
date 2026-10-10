@@ -32,6 +32,11 @@ public final class StateTreeBuiltins {
     /** The schema id of the {@code state_tree} component's trees — Unreal's {@code StateTreeComponentSchema}. */
     public static final String COMPONENT_SCHEMA = "es:component";
 
+    /** Unreal's node categories ({@code Category} metadata): where the node picker files the built-in nodes. */
+    public static final String CATEGORY_AI_ACTION = "es.state_tree.category.ai|es.state_tree.category.action";
+    public static final String CATEGORY_GAMEPLAY_TAGS = "es.state_tree.category.gameplay_tags";
+    public static final String CATEGORY_OBJECT = "es.state_tree.category.object";
+
     private static boolean done;
 
     private StateTreeBuiltins() {
@@ -47,7 +52,7 @@ public final class StateTreeBuiltins {
         // tasks — Unreal's StateTreeModule ones, then GameplayStateTree's
         StateTreeNodeTypes.register("es:delay", StateTreeDelayTask.class, StateTreeDelayTask::new);
         StateTreeNodeTypes.register("es:debug_text", StateTreeDebugTextTask.class, StateTreeDebugTextTask::new);
-        StateTreeNodeTypes.register("es:move_to", StateTreeMoveToTask.class, StateTreeMoveToTask::new);
+        StateTreeNodeTypes.register("es:move_to", StateTreeMoveToTask.class, StateTreeMoveToTask::new, CATEGORY_AI_ACTION);
         // conditions — Unreal's StateTreeCommonConditions, gameplay tag and object conditions, in their order
         StateTreeNodeTypes.register("es:compare_int", StateTreeCommonConditions.CompareInt.class,
                 StateTreeCommonConditions.CompareInt::new);
@@ -64,19 +69,19 @@ public final class StateTreeBuiltins {
         StateTreeNodeTypes.register("es:random", StateTreeCommonConditions.Random.class,
                 StateTreeCommonConditions.Random::new);
         StateTreeNodeTypes.register("es:matches_tag", StateTreeGameplayTagConditions.MatchesTag.class,
-                StateTreeGameplayTagConditions.MatchesTag::new);
+                StateTreeGameplayTagConditions.MatchesTag::new, CATEGORY_GAMEPLAY_TAGS);
         StateTreeNodeTypes.register("es:has_tag", StateTreeGameplayTagConditions.HasTag.class,
-                StateTreeGameplayTagConditions.HasTag::new);
+                StateTreeGameplayTagConditions.HasTag::new, CATEGORY_GAMEPLAY_TAGS);
         StateTreeNodeTypes.register("es:has_tags", StateTreeGameplayTagConditions.HasTags.class,
-                StateTreeGameplayTagConditions.HasTags::new);
+                StateTreeGameplayTagConditions.HasTags::new, CATEGORY_GAMEPLAY_TAGS);
         StateTreeNodeTypes.register("es:matches_tag_query", StateTreeGameplayTagConditions.MatchesQuery.class,
-                StateTreeGameplayTagConditions.MatchesQuery::new);
+                StateTreeGameplayTagConditions.MatchesQuery::new, CATEGORY_GAMEPLAY_TAGS);
         StateTreeNodeTypes.register("es:object_is_valid", StateTreeObjectConditions.IsValid.class,
-                StateTreeObjectConditions.IsValid::new);
+                StateTreeObjectConditions.IsValid::new, CATEGORY_OBJECT);
         StateTreeNodeTypes.register("es:object_equals", StateTreeObjectConditions.Equals.class,
-                StateTreeObjectConditions.Equals::new);
+                StateTreeObjectConditions.Equals::new, CATEGORY_OBJECT);
         StateTreeNodeTypes.register("es:object_class_is", StateTreeObjectConditions.ClassIs.class,
-                StateTreeObjectConditions.ClassIs::new);
+                StateTreeObjectConditions.ClassIs::new, CATEGORY_OBJECT);
         // considerations
         StateTreeNodeTypes.register("es:constant", StateTreeCommonConsiderations.Constant.class,
                 StateTreeCommonConsiderations.Constant::new);

@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeDescriptions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.world.entity.Entity;
@@ -52,6 +54,16 @@ public final class StateTreeObjectConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             return isValid(context.getInstanceData(this, Data.class).object) ^ invert;
         }
+
+        /** Unreal's ({@code .cpp:24-32}): {@code [Not] Is Object Valid} — the operands not shown. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            return description(invert, "es.state_tree.desc.object_is_valid");
+        }
+    }
+
+    private static StateTreeText description(boolean invert, String key) {
+        return StateTreeText.join(StateTreeDescriptions.invert(invert), StateTreeText.translatable(key).subdued());
     }
 
     /**
@@ -79,6 +91,12 @@ public final class StateTreeObjectConditions {
         public boolean testCondition(StateTreeExecutionContext context) {
             Data data = context.getInstanceData(this, Data.class);
             return (data.left == data.right) ^ invert;
+        }
+
+        /** Unreal's ({@code .cpp:47-55}): {@code [Not] Is Object Equals}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            return description(invert, "es.state_tree.desc.object_equals");
         }
     }
 
@@ -110,6 +128,12 @@ public final class StateTreeObjectConditions {
             Data data = context.getInstanceData(this, Data.class);
             boolean result = data.object != null && data.type != null && data.type.isInstance(data.object);
             return result ^ invert;
+        }
+
+        /** Unreal's ({@code .cpp:78-86}): {@code [Not] Is Child Of Class}. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            return description(invert, "es.state_tree.desc.object_class_is");
         }
     }
 }

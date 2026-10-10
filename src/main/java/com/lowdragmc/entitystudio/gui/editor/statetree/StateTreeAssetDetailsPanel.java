@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownSchema;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -28,10 +29,12 @@ final class StateTreeAssetDetailsPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
+    private final StateTreeNodeEditor nodes;
     private boolean rebuildRequested = true;
 
     StateTreeAssetDetailsPanel(StateTreeEditorView host) {
         this.host = host;
+        this.nodes = new StateTreeNodeEditor(host, this, () -> rebuildRequested = true);
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -94,6 +97,28 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                 }
                 father.addConfigurators(context);
             }
+
+            // Unreal's Evaluators and Global Tasks (StateTreeEditorDataDetails.cpp:223-265), what the schema allows
+            if (schema == null || schema.allowEvaluators()) {
+                ConfiguratorGroup evaluators = new ConfiguratorGroup("es.state_tree.editor.asset.evaluators", false);
+                StateTreeNodeEditor.ListRef list = StateTreeNodeEditor.ListRef.global(
+                        StateTreeNodeEditor.ListRef.Where.EVALUATORS);
+                nodes.addListButtons(evaluators, list, true);
+                nodes.addNodes(evaluators, list);
+                father.addConfigurators(evaluators);
+            }
+            ConfiguratorGroup globalTasks = new ConfiguratorGroup("es.state_tree.editor.asset.global_tasks", false);
+            StateTreeNodeEditor.ListRef tasks = StateTreeNodeEditor.ListRef.global(StateTreeNodeEditor.ListRef.Where.GLOBAL_TASKS);
+            nodes.addListButtons(globalTasks, tasks, true);
+            if (schema == null || schema.allowTasksCompletion()) {
+                globalTasks.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.tasks_completion",
+                        () -> host.document().data().globalTasksCompletion, value -> {
+                            host.edit("es.state_tree.editor.undo.set_property",
+                                    () -> host.document().data().globalTasksCompletion = value);
+                        }, TasksCompletion.ANY, true, List.of(TasksCompletion.values()), StateTreeTexts::enumKey));
+            }
+            nodes.addNodes(globalTasks, tasks);
+            father.addConfigurators(globalTasks);
         }
 
         private String schemaId(StateTreeSchema schema) {

@@ -182,38 +182,49 @@ public final class StateTreeCodec {
         return tag;
     }
 
-    /** What a copy of transitions carries: the transitions with their conditions, and the bindings into them. */
-    public record TransitionsFragment(List<StateTreeEditorTransition> transitions,
-                                      List<StateTreeEditorPropertyBinding> bindings) {
+    /**
+     * What a copy of nodes or transitions carries — Unreal's {@code FClipboardEditorData}
+     * ({@code StateTreeEditorDataClipboardHelpers.h:28-90}): the nodes, the transitions with their conditions, and the
+     * bindings into them.
+     */
+    public record EditorDataFragment(List<StateTreeEditorNode<?>> nodes, List<StateTreeEditorTransition> transitions,
+                                     List<StateTreeEditorPropertyBinding> bindings) {
     }
 
-    /** Transitions and the bindings into them — Unreal's transition clipboard ({@code FClipboardEditorData}). */
-    public static CompoundTag writeTransitions(List<StateTreeEditorTransition> transitions,
-                                               List<StateTreeEditorPropertyBinding> bindings) {
+    /** Nodes and transitions and the bindings into them — what Unreal's node and transition menus copy. */
+    public static CompoundTag writeEditorData(List<StateTreeEditorNode<?>> nodes, List<StateTreeEditorTransition> transitions,
+                                              List<StateTreeEditorPropertyBinding> bindings) {
         CompoundTag tag = new CompoundTag();
-        tag.putString("kind", "transitions");
-        ListTag list = new ListTag();
-        for (StateTreeEditorTransition transition : transitions) {
-            list.add(writeTransition(transition));
+        tag.putString("kind", "editor_data");
+        ListTag nodeList = new ListTag();
+        for (StateTreeEditorNode<?> node : nodes) {
+            nodeList.add(writeNode(node));
         }
-        tag.put("transitions", list);
+        tag.put("nodes", nodeList);
+        ListTag transitionList = new ListTag();
+        for (StateTreeEditorTransition transition : transitions) {
+            transitionList.add(writeTransition(transition));
+        }
+        tag.put("transitions", transitionList);
         putBindings(tag, bindings);
         return tag;
     }
 
-    /** {@link #writeTransitions} back, the same ids; null when {@code tag} is not a copy of transitions. */
+    /** {@link #writeEditorData} back, the same ids; null when {@code tag} is not such a copy. */
     @Nullable
-    public static TransitionsFragment readTransitions(CompoundTag tag) {
-        if (!"transitions".equals(tag.getString("kind"))) {
+    public static EditorDataFragment readEditorData(CompoundTag tag) {
+        if (!"editor_data".equals(tag.getString("kind"))) {
             return null;
         }
+        List<StateTreeEditorNode<?>> nodes = new ArrayList<>();
+        readNodes(tag, "nodes", nodes);
         List<StateTreeEditorTransition> transitions = new ArrayList<>();
         for (Tag transition : tag.getList("transitions", Tag.TAG_COMPOUND)) {
             transitions.add(readTransition((CompoundTag) transition));
         }
         List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
         readBindings(tag, bindings);
-        return new TransitionsFragment(transitions, bindings);
+        return new EditorDataFragment(nodes, transitions, bindings);
     }
 
     /** {@link #writeStates} back; null when {@code tag} is not a copy of states. */
@@ -242,12 +253,12 @@ public final class StateTreeCodec {
         }
     }
 
-    /** The clipboard's text as a copy of transitions; null for any other text. */
+    /** The clipboard's text as a copy of nodes and transitions; null for any other text. */
     @Nullable
-    public static TransitionsFragment readTransitionsText(@Nullable String text) {
+    public static EditorDataFragment readEditorDataText(@Nullable String text) {
         CompoundTag tag = parseClipboard(text);
         try {
-            return tag == null ? null : readTransitions(tag);
+            return tag == null ? null : readEditorData(tag);
         } catch (RuntimeException e) {
             return null;
         }
@@ -684,7 +695,8 @@ public final class StateTreeCodec {
             if (tag.contains("enabled", Tag.TAG_BYTE)) {
                 task.taskEnabled = tag.getBoolean("enabled");
             }
-            if (tag.contains("completion", Tag.TAG_BYTE)) {
+            // a task whose class does not let an author change it keeps its own (Unreal's bCanEditConsideredForCompletion)
+            if (tag.contains("completion", Tag.TAG_BYTE) && task.canEditConsideredForCompletion) {
                 task.consideredForCompletion = tag.getBoolean("completion");
             }
         }

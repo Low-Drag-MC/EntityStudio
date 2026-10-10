@@ -396,6 +396,331 @@ public final class StateTreeEditorOps {
     }
 
     // =====================================================================================================================
+    // nodes
+    // =====================================================================================================================
+
+    /** Which kind of node a list holds — Unreal's {@code BaseStruct} metadata on each array ({@code ue-editor.md} §7.2). */
+    public static StateTreeNodeTypes.Kind kindOf(StateTreeEditorData data, List<StateTreeEditorNode<?>> list) {
+        if (list == data.evaluators) {
+            return StateTreeNodeTypes.Kind.EVALUATOR;
+        }
+        if (list == data.globalTasks) {
+            return StateTreeNodeTypes.Kind.TASK;
+        }
+        StateTreeNodeTypes.Kind[] found = {StateTreeNodeTypes.Kind.CONDITION};
+        data.forEachState(state -> {
+            if (list == state.tasks) {
+                found[0] = StateTreeNodeTypes.Kind.TASK;
+            } else if (list == state.considerations) {
+                found[0] = StateTreeNodeTypes.Kind.CONSIDERATION;
+            }
+        });
+        return found[0];
+    }
+
+    /**
+     * The types the node picker offers for a list of {@code kind} — Unreal's {@code SStateTreeNodeTypePicker} candidates
+     * ({@code ue-editor.md} §7.2): that kind, not hidden, allowed by the schema (every type when there is no schema).
+     */
+    public static List<StateTreeNodeTypes.Type> pickable(@Nullable StateTreeSchema schema, StateTreeNodeTypes.Kind kind) {
+        List<StateTreeNodeTypes.Type> out = new ArrayList<>();
+        for (StateTreeNodeTypes.Type type : StateTreeNodeTypes.all(kind)) {
+            if (!type.hidden() && (schema == null || schema.isNodeAllowed(type.nodeClass()))) {
+                out.add(type);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Unreal's node picker search ({@code SStateTreeNodeTypePicker.cpp:409-455}): the text split at white space, every word
+     * in {@code name} — any case; no words matches everything.
+     */
+    public static boolean searchMatches(String search, String name) {
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        for (String word : search.trim().split("\\s+")) {
+            if (!word.isEmpty() && !lower.contains(word.toLowerCase(java.util.Locale.ROOT))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** "Add Node" ({@code StateTreeNodeUtils.cpp:657-686}): a new node of {@code type} at the end, its own id and data. */
+    public static StateTreeEditorNode<?> addNode(List<StateTreeEditorNode<?>> list, StateTreeNodeTypes.Type type) {
+        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
+        list.add(node);
+        return node;
+    }
+
+    /**
+     * "Replace With" ({@code StateTreeNodeDetails.cpp:2383-2402}, {@code StateTreeEditorNode.cpp:13-31}): the node at
+     * {@code index} made anew as {@code type}, with a new id — only its place in the expression (indent, operand) kept. What
+     * was bound into the old one goes at the next validation.
+     */
+    public static StateTreeEditorNode<?> replaceNode(List<StateTreeEditorNode<?>> list, int index,
+                                                     StateTreeNodeTypes.Type type) {
+        StateTreeEditorNode<?> old = list.get(index);
+        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
+        if (old != null) {
+            node.expressionIndent = old.expressionIndent;
+            node.expressionOperand = old.expressionOperand;
+        }
+        list.set(index, node);
+        return node;
+    }
+
+    /**
+     * The brackets around item {@code index} of a condition or consideration list — Unreal's {@code GetOpenParens} /
+     * {@code GetCloseParens} ({@code StateTreeEditorNodeDetails.cpp:1355-1440}, {@code SStateTreeViewRow.cpp:1670-1722}): from
+     * its depth and the next one's, each the indent plus one but 0 for the first item and after the last — so two conditions
+     * read {@code IF (A AND B)}. {@code [open, close]}.
+     */
+    public static int[] parentheses(List<StateTreeEditorNode<?>> list, int index) {
+        int current = index == 0 ? 0 : depth(list, index);
+        int next = index + 1 >= list.size() ? 0 : depth(list, index + 1);
+        return new int[]{Math.max(0, next - current), Math.max(0, current - next)};
+    }
+
+    private static int depth(List<StateTreeEditorNode<?>> list, int index) {
+        StateTreeEditorNode<?> node = list.get(index);
+        return (node == null ? 0 : node.expressionIndent) + 1;
+    }
+
+    /** Indent ± ({@code StateTreeNodeDetails.cpp:1330-1335}): 0 to {@code MaxExpressionIndent − 1}. */
+    public static void setIndent(StateTreeEditorNode<?> node, int indent) {
+        node.expressionIndent = Math.max(0, Math.min(indent, StateTreeCompiler.MAX_EXPRESSION_INDENT - 1));
+    }
+
+    /** Rename ({@code StateTreeNodeDetails.cpp:1839-1896}), the state names' rule: trimmed, and not empty. */
+    public static boolean renameNode(StateTreeEditorNode<?> node, String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty() || node.getNode() == null) {
+            return false;
+        }
+        node.getNode().name = trimmed;
+        return true;
+    }
+
+    /**
+     * A copy of a node in memory — its own and its data's fields copied by value — with the same id, for
+     * {@link #reidentifyNodes} to give it a new one.
+     */
+    public static StateTreeEditorNode<?> copyNode(StateTreeEditorNode<?> node) {
+        StateTreeEditorNode<?> copy = new StateTreeEditorNode<>(node.id, StateTreeStructs.copy(node.getNode()));
+        copy.setInstanceData(StateTreeStructs.copy(node.instanceData()));
+        copy.setExecutionRuntimeData(StateTreeStructs.copy(node.executionRuntimeData()));
+        copy.expressionIndent = node.expressionIndent;
+        copy.expressionOperand = node.expressionOperand;
+        return copy;
+    }
+
+    /** What a copy of nodes takes along: every binding into them (their data or their own struct). */
+    public static List<StateTreeEditorPropertyBinding> bindingsIntoNodes(StateTreeEditorData data,
+                                                                        Collection<StateTreeEditorNode<?>> nodes) {
+        Set<UUID> ids = new java.util.HashSet<>();
+        for (StateTreeEditorNode<?> node : nodes) {
+            if (node != null) {
+                ids.add(node.id);
+                ids.add(node.nodeId());
+            }
+        }
+        List<StateTreeEditorPropertyBinding> out = new ArrayList<>();
+        for (StateTreeEditorPropertyBinding binding : data.bindings) {
+            if (binding.targetPath().structId() != null && ids.contains(binding.targetPath().structId())) {
+                out.add(binding);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * New ids for copies of nodes and transitions — Unreal's {@code FScopedEditorDataFixer}
+     * ({@code StateTreeEditorDataClipboardHelpers.cpp:99-181}): each node (its own struct's id with it), each transition (its
+     * event's with it) and the transitions' conditions; of {@code bindings}, those into them come back moved, a source among
+     * them moved too and one outside left as it was. A state a node or transition links to is left as it was.
+     */
+    public static List<StateTreeEditorPropertyBinding> reidentifyNodes(List<StateTreeEditorNode<?>> nodes,
+                                                                       List<StateTreeEditorTransition> transitions,
+                                                                       List<StateTreeEditorPropertyBinding> bindings) {
+        Map<UUID, UUID> map = new HashMap<>();
+        for (StateTreeEditorNode<?> node : nodes) {
+            if (node != null) {
+                UUID oldStruct = node.nodeId();
+                node.id = remap(map, node.id);
+                map.put(oldStruct, node.nodeId());
+            }
+        }
+        for (StateTreeEditorTransition transition : transitions) {
+            UUID oldEvent = transition.eventId();
+            transition.id = remap(map, transition.id);
+            map.put(oldEvent, transition.eventId());
+            for (StateTreeEditorNode<?> node : transition.conditions) {
+                if (node != null) {
+                    UUID oldStruct = node.nodeId();
+                    node.id = remap(map, node.id);
+                    map.put(oldStruct, node.nodeId());
+                }
+            }
+        }
+        return remapBindings(map, bindings);
+    }
+
+    /** Why a paste of nodes is refused — Unreal's toasts ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}). */
+    public enum PasteRefusal {
+        /** "Clipboard text contains invalid data." */
+        NOTHING_TO_PASTE,
+        /** "This property only accepts nodes of type {0}." */
+        WRONG_KIND,
+        /** "Node {0} is not supported by {1} schema." */
+        NOT_ALLOWED_BY_SCHEMA
+    }
+
+    /**
+     * Whether copies can go into a list of {@code kind} — every one a node of that kind the schema allows; null when they
+     * can.
+     */
+    @Nullable
+    public static PasteRefusal canPasteNodes(@Nullable StateTreeSchema schema, StateTreeNodeTypes.Kind kind,
+                                             List<StateTreeEditorNode<?>> copies) {
+        if (copies.isEmpty()) {
+            return PasteRefusal.NOTHING_TO_PASTE;
+        }
+        for (StateTreeEditorNode<?> copy : copies) {
+            StateTreeNodeBase node = copy == null ? null : copy.getNode();
+            if (node == null) {
+                return PasteRefusal.NOTHING_TO_PASTE;
+            }
+            if (node instanceof StateTreeUnknownNode) {
+                continue;
+            }
+            if (StateTreeNodeTypes.Kind.of(node.getClass()) != kind) {
+                return PasteRefusal.WRONG_KIND;
+            }
+            if (schema != null && !schema.isNodeAllowed(node.getClass())) {
+                return PasteRefusal.NOT_ALLOWED_BY_SCHEMA;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Paste on a node ({@code StateTreeNodeDetails.cpp:907-1068}): the node at {@code index} overwritten by the first copy, the
+     * rest put after it. The copies must have their new ids already ({@link #reidentifyNodes}).
+     */
+    public static void pasteNodes(List<StateTreeEditorNode<?>> list, int index, List<StateTreeEditorNode<?>> copies) {
+        list.set(index, copies.getFirst());
+        list.addAll(index + 1, copies.subList(1, copies.size()));
+    }
+
+    /**
+     * Duplicate ({@code StateTreeNodeDetails.cpp:2297-2364}): a copy with new ids at the node's place — so above it — and the
+     * bindings into the original copied onto it.
+     */
+    public static StateTreeEditorNode<?> duplicateNode(StateTreeEditorData data, List<StateTreeEditorNode<?>> list,
+                                                       int index) {
+        StateTreeEditorNode<?> original = list.get(index);
+        StateTreeEditorNode<?> copy = copyNode(original);
+        List<StateTreeEditorPropertyBinding> moved = reidentifyNodes(List.of(copy), List.of(),
+                bindingsIntoNodes(data, List.of(original)));
+        list.add(index, copy);
+        moved.forEach(data::addPropertyBinding);
+        return copy;
+    }
+
+    /** The list of {@code state} a node of {@code kind} goes in when moved or pasted onto the state, or null for none. */
+    @Nullable
+    public static List<StateTreeEditorNode<?>> stateListFor(StateTreeEditorState state, StateTreeNodeTypes.Kind kind) {
+        return switch (kind) {
+            case CONDITION -> state.enterConditions;
+            case CONSIDERATION -> state.considerations;
+            case TASK -> state.tasks;
+            case EVALUATOR -> null;
+        };
+    }
+
+    /**
+     * A node dragged onto another state's row ({@code StateTreeViewModel.cpp:1296-1372}): taken out of where it is and put at
+     * the end of the target's tasks, enter conditions or considerations by its kind — the same node, its id and bindings
+     * kept. False, nothing moved, onto the state it is in or for a node that has no such list.
+     */
+    public static boolean moveNode(StateTreeEditorData data, StateTreeEditorNode<?> node, StateTreeEditorState target) {
+        StateTreeEditorState from = stateOf(data, node);
+        StateTreeNodeTypes.Kind kind = node.getNode() == null ? null : StateTreeNodeTypes.Kind.of(node.getNode().getClass());
+        List<StateTreeEditorNode<?>> into = kind == null ? null : stateListFor(target, kind);
+        if (from == null || from == target || into == null) {
+            return false;
+        }
+        for (StateTreeEditorNode<?> each : nodesOf(from)) {
+            if (each == node) {
+                removeNode(from, node);
+                into.add(node);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Paste As Nodes and Transitions ({@code StateTreeViewModel.cpp:1257-1294, 2601-2703}): into each state, copies of the
+     * clipboard's conditions as enter conditions, considerations, tasks and transitions, each state its own copies with new
+     * ids; evaluators are left out. {@code copies} makes a fresh copy of what the clipboard holds for each state.
+     */
+    public static void pasteNodesAndTransitions(StateTreeEditorData data, List<StateTreeEditorState> states,
+                                                java.util.function.Supplier<CopiedNodes> copies) {
+        for (StateTreeEditorState state : states) {
+            CopiedNodes copy = copies.get();
+            List<StateTreeEditorNode<?>> nodes = new ArrayList<>();
+            for (StateTreeEditorNode<?> node : copy.nodes()) {
+                if (node != null && node.getNode() != null
+                        && stateListFor(state, StateTreeNodeTypes.Kind.of(node.getNode().getClass())) != null) {
+                    nodes.add(node);
+                }
+            }
+            List<StateTreeEditorPropertyBinding> moved = reidentifyNodes(nodes, copy.transitions(), copy.bindings());
+            for (StateTreeEditorNode<?> node : nodes) {
+                stateListFor(state, StateTreeNodeTypes.Kind.of(node.getNode().getClass())).add(node);
+            }
+            state.transitions.addAll(copy.transitions());
+            moved.forEach(data::addPropertyBinding);
+        }
+    }
+
+    /** A clipboard's nodes and transitions with the bindings into them, as read — ids not yet new. */
+    public record CopiedNodes(List<StateTreeEditorNode<?>> nodes, List<StateTreeEditorTransition> transitions,
+                              List<StateTreeEditorPropertyBinding> bindings) {
+    }
+
+    /** The state holding {@code node} in one of its lists (its transitions' conditions too), or null. */
+    @Nullable
+    public static StateTreeEditorState stateOf(StateTreeEditorData data, StateTreeEditorNode<?> node) {
+        StateTreeEditorState[] found = new StateTreeEditorState[1];
+        data.forEachState(state -> {
+            if (found[0] == null) {
+                for (StateTreeEditorNode<?> each : nodesOf(state)) {
+                    if (each == node) {
+                        found[0] = state;
+                        return;
+                    }
+                }
+            }
+        });
+        return found[0];
+    }
+
+    private static void removeNode(StateTreeEditorState state, StateTreeEditorNode<?> node) {
+        state.enterConditions.removeIf(each -> each == node);
+        state.considerations.removeIf(each -> each == node);
+        state.tasks.removeIf(each -> each == node);
+        if (state.singleTask == node) {
+            state.singleTask = null;
+        }
+        for (StateTreeEditorTransition transition : state.transitions) {
+            transition.conditions.removeIf(each -> each == node);
+        }
+    }
+
+    // =====================================================================================================================
     // helpers
     // =====================================================================================================================
 

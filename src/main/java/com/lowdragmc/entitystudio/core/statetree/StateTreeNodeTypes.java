@@ -24,8 +24,9 @@ public final class StateTreeNodeTypes {
         EVALUATOR,
         CONSIDERATION;
 
+        /** The kind a node class is, or null for none of the four. */
         @Nullable
-        static Kind of(Class<?> nodeClass) {
+        public static Kind of(Class<?> nodeClass) {
             if (StateTreeTaskBase.class.isAssignableFrom(nodeClass)) {
                 return TASK;
             }
@@ -42,9 +43,13 @@ public final class StateTreeNodeTypes {
         }
     }
 
-    /** One kind of node: its id, its class, how to make one. */
+    /**
+     * One kind of node: its id, its class, how to make one; where the node picker files it — Unreal's {@code Category}
+     * metadata, its levels split by {@code |} (each a lang key or words), blank for the top — and whether the picker leaves
+     * it out (Unreal's {@code meta=(Hidden)}).
+     */
     public record Type(String id, Class<? extends StateTreeNodeBase> nodeClass, Kind kind,
-                       Supplier<? extends StateTreeNodeBase> factory) {
+                       Supplier<? extends StateTreeNodeBase> factory, String category, boolean hidden) {
 
         /** A new node of this type, its settings the class's defaults. */
         public StateTreeNodeBase create() {
@@ -54,6 +59,22 @@ public final class StateTreeNodeTypes {
         /** The name's lang key: {@code es.state_tree.node.<namespace>.<path>}. */
         public String nameKey() {
             return "es.state_tree.node." + id.replace(':', '.');
+        }
+
+        /** What the picker says about it — Unreal's {@code Tooltip} metadata: {@code <name key>.tips}. */
+        public String tipsKey() {
+            return nameKey() + ".tips";
+        }
+
+        /** The category's levels, top first; empty for none. */
+        public List<String> categoryPath() {
+            List<String> levels = new ArrayList<>();
+            for (String level : category.split("\\|")) {
+                if (!level.isBlank()) {
+                    levels.add(level.trim());
+                }
+            }
+            return levels;
         }
     }
 
@@ -71,6 +92,22 @@ public final class StateTreeNodeTypes {
      */
     public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
                                                                           Supplier<T> factory) {
+        return register(id, nodeClass, factory, "", false);
+    }
+
+    /** {@link #register(String, Class, Supplier)} filed under {@code category} ({@link Type#category}). */
+    public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
+                                                                          Supplier<T> factory, String category) {
+        return register(id, nodeClass, factory, category, false);
+    }
+
+    /**
+     * {@link #register(String, Class, Supplier)} filed under {@code category}, and left out of the node picker when
+     * {@code hidden} — a file can still name it.
+     */
+    public static synchronized <T extends StateTreeNodeBase> Type register(String id, Class<T> nodeClass,
+                                                                          Supplier<T> factory, String category,
+                                                                          boolean hidden) {
         Kind kind = Kind.of(nodeClass);
         if (kind == null) {
             throw new IllegalArgumentException(nodeClass.getName() + " is not a task, condition, evaluator or consideration");
@@ -87,7 +124,7 @@ public final class StateTreeNodeTypes {
         if (byClass != null) {
             throw new IllegalStateException(nodeClass.getName() + " is registered already, as '" + byClass.id() + "'");
         }
-        Type type = new Type(id, nodeClass, kind, factory);
+        Type type = new Type(id, nodeClass, kind, factory, category, hidden);
         BY_ID.put(id, type);
         BY_CLASS.put(nodeClass, type);
         return type;

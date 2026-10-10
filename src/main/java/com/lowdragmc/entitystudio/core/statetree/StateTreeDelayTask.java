@@ -73,6 +73,38 @@ public class StateTreeDelayTask extends StateTreeTaskBase {
         context.removeScheduledTickRequest(data.scheduledTickHandle);
     }
 
+    /**
+     * Unreal's ({@code StateTreeDelayTask.cpp:58-120}): {@code Delay 1.0}, {@code Delay 2.5 ±0.5} (the deviation only when not
+     * nearly zero), {@code Delay Forever} — a bound value as where it is bound from.
+     */
+    @Override
+    public StateTreeText getDescription(DescriptionContext context) {
+        Data data = context.instanceData() instanceof Data d ? d : new Data();
+        StateTreeText value;
+        StateTreeText foreverBound = context.boundTo("runForever");
+        if (foreverBound != null) {
+            value = StateTreeText.translatable("es.state_tree.desc.delay.forever_bound", foreverBound);
+        } else if (data.runForever) {
+            value = StateTreeText.translatable("es.state_tree.desc.delay.forever");
+        } else {
+            StateTreeText duration = StateTreeDescriptions.boundOr(context, "duration",
+                    () -> StateTreeText.literal(StateTreeText.number(data.duration, 1, 3)));
+            StateTreeText deviation = context.boundTo("randomDeviation");
+            if (deviation == null && Math.abs(data.randomDeviation) > 1.0e-8f) {
+                deviation = StateTreeText.literal(StateTreeText.number(data.randomDeviation, 1, 3));
+            }
+            value = deviation == null ? duration : StateTreeText.join(duration, StateTreeText.literal(" "),
+                    StateTreeText.join(StateTreeText.literal("±"), deviation).subdued());
+        }
+        return StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.delay").bold(), StateTreeText.literal(" "),
+                value);
+    }
+
+    @Override
+    public String getIconName() {
+        return ICON_TIME;
+    }
+
     /** Unreal's {@code MakeCustomTickRate}: the rate, or every frame for none ({@code StateTreeExecutionTypes.cpp:229-237}). */
     private static StateTreeScheduledTick customTickRate(float seconds) {
         return StateTreeScheduledTick.customTickRate(seconds, StateTreeScheduledTick.Reason.SCHEDULED_TICK_REQUEST);

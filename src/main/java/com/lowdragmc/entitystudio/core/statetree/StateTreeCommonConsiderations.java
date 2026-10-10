@@ -29,5 +29,13 @@ public final class StateTreeCommonConsiderations {
         public float getScore(StateTreeExecutionContext context) {
             return context.getInstanceData(this, Data.class).constant;
         }
+
+        /** Unreal's ({@code StateTreeCommonConsiderations.cpp:63-80}): the constant, one or two decimals. */
+        @Override
+        public StateTreeText getDescription(DescriptionContext context) {
+            Data data = context.instanceData() instanceof Data d ? d : new Data();
+            return StateTreeDescriptions.boundOr(context, "constant",
+                    () -> StateTreeText.literal(StateTreeText.number(data.constant, 1, 2)));
+        }
     }
 }
