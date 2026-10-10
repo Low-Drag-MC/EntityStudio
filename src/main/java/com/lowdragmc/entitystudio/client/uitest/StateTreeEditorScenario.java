@@ -1,12 +1,17 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
@@ -19,6 +24,8 @@ import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -29,6 +36,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -58,7 +66,10 @@ import java.util.function.Function;
  * reads) and its menu (Duplicate, Copy All and Paste, Task Enabled, Force True, Delete All, a paste of the wrong kind
  * refused). Then the chips in the States rows: a click brings the item into view in Details, Alt+click or Navigate on a
  * transition's goes to its target, the chip menu's Duplicate, a task's chip dragged onto another state (moved; with Ctrl
- * copied), and Paste As Nodes and Transitions into two selected states.
+ * copied), and Paste As Nodes and Transitions into two selected states. Step three (§3.8, S1c-3a): the tree's parameters
+ * (added as Bools, given a type from the type list, a value, an Array that adds its element's own default, renamed —
+ * a taken name refused in the field — moved, removed, emptied), a state's parameters and Copy Parameter Bindings On Tick, a
+ * required event's Payload Struct and the fields under it, and the theme colours.
  */
 @LDLRegisterClient(name = "es_state_tree_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -660,6 +671,15 @@ public class StateTreeEditorScenario implements UIScenario {
         // ---- States: the chips (S1c-2b) ----
         s.group("a chip brings its item into view in Details; Alt+click on a transition's, or Navigate, goes where it goes",
                 g -> {
+            // a Details longer than any screen: the 4K layout the scenarios are made for fits Rest's whole Details otherwise
+            g.step("give Rest forty parameters", ctx -> {
+                StateTreeEditorState rest = state(ctx, "Rest");
+                view(ctx).edit("es.state_tree.editor.undo.add_property", () -> {
+                    for (int i = 0; i < 40; i++) {
+                        StateTreeEditorOps.addParameter(rest.parameters);
+                    }
+                });
+            });
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
             g.waitUntil("Rest's tasks in Details", ctx -> ctx.exists("#es_st_node_" + lastTask(ctx).id))
                     .step("Details scrolled to the top", ctx -> detailsScroller(ctx).verticalScroller.setNormalizedValue(0))
@@ -709,7 +729,9 @@ public class StateTreeEditorScenario implements UIScenario {
             g.check("Alt+click on it selects nothing at all, as Unreal's", ctx -> document(ctx).selectedStates().isEmpty());
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
             g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
-                    .check("the transition undone", ctx -> state(ctx, "Rest").transitions.isEmpty());
+                    .check("the transition undone", ctx -> state(ctx, "Rest").transitions.isEmpty())
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("the forty parameters undone", ctx -> state(ctx, "Rest").parameters.size() == 0);
         });
         s.group("a chip's menu duplicates; a task's chip dragged onto another state moves it, with Ctrl copies it", g -> {
             g.step("remember Rest's tasks", ctx -> ctx.put(TASKS, ids(state(ctx, "Rest").tasks)));
@@ -794,6 +816,184 @@ public class StateTreeEditorScenario implements UIScenario {
             g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
                     .check("one undo takes both back", ctx -> state(ctx, "Chase").tasks.isEmpty()
                             && state(ctx, "Deep").tasks.isEmpty());
+        });
+
+        // ---- parameters, payloads, theme (S1c-3a) ----
+        s.group("Asset Details' Parameters: + adds a Bool, its name's menu gives it a type and a value", g -> {
+            clickInDetails(g, "+ on the tree's Parameters", ctx -> "#es_st_add_parameter_root");
+            clickInDetails(g, "+ again", ctx -> "#es_st_add_parameter_root");
+            g.check("NewProperty and NewProperty_1, both Bools", ctx ->
+                            paramNames(data(ctx).rootParameters).equals(List.of("NewProperty", "NewProperty_1"))
+                                    && data(ctx).rootParameters.typeOf("NewProperty_1")
+                                    .equals(StateTreePropertyType.of(boolean.class)))
+                    .waitUntil("their rows came up", ctx -> ctx.exists("#es_st_parameter_root_NewProperty_1"));
+            clickInDetails(g, "NewProperty's name", ctx -> "#es_st_parameter_root_NewProperty");
+            g.waitUntil("its menu: the type, Single or Array, Rename, Remove, Move Up, Move Down", ctx -> {
+                // a separator is an entry with nothing to say
+                List<String> said = menuSays(ctx).stream().filter(text -> !text.isEmpty()).toList();
+                ctx.log("menu: " + said);
+                return said.size() == 7 && said.subList(1, 7).equals(List.of("Single", "Array", "Rename", "Remove",
+                        "Move Up", "Move Down"));
+            });
+            clickMenuEntryAt(g, "its type", 0);
+            g.waitUntil("the type list open", ctx -> ctx.exists("#es_st_type_search"))
+                    .check("None is no type a parameter can be", ctx -> !ctx.exists("#es_st_type_pick_none"))
+                    .check("a Gameplay Tag offered: a node holds one", ctx ->
+                            ctx.exists("#es_st_type_pick_com_lowdragmc_entitystudio_core_tags_gameplaytag"))
+                    .typeInto("#es_st_type_search", "float")
+                    .waitUntil("Float found", ctx -> ctx.exists("#es_st_type_found_float"));
+            EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_float"));
+            g.check("a float now, its false a 0", ctx -> data(ctx).rootParameters.typeOf("NewProperty")
+                            .equals(StateTreePropertyType.of(float.class))
+                            && Float.valueOf(0f).equals(data(ctx).rootParameters.get("NewProperty")))
+                    .waitUntil("its value a number row", ctx -> ctx.exists("#es_st_parameter_value_root_NewProperty")
+                            && ctx.el("#es_st_parameter_value_root_NewProperty").element() instanceof NumberConfigurator)
+                    .step("type 2.5 into it", ctx -> ((NumberConfigurator) ctx.el("#es_st_parameter_value_root_NewProperty")
+                            .element()).textField.setText("2.5", true))
+                    .check("2.5, a float", ctx -> Float.valueOf(2.5f).equals(data(ctx).rootParameters.get("NewProperty")))
+                    .screenshot("st_06_parameters");
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("one undo: 0 again", ctx -> Float.valueOf(0f).equals(data(ctx).rootParameters.get("NewProperty")))
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("another: a Bool again", ctx -> data(ctx).rootParameters.typeOf("NewProperty")
+                            .equals(StateTreePropertyType.of(boolean.class)))
+                    .key(GLFW.GLFW_KEY_Y, GLFW.GLFW_MOD_CONTROL)
+                    .check("redone: a float", ctx -> data(ctx).rootParameters.typeOf("NewProperty")
+                            .equals(StateTreePropertyType.of(float.class)));
+        });
+        s.group("an Array parameter: + adds the element type's own default, kept", g -> {
+            g.waitUntil("NewProperty's row came up", ctx -> ctx.exists("#es_st_parameter_root_NewProperty"));
+            clickInDetails(g, "NewProperty's name", ctx -> "#es_st_parameter_root_NewProperty");
+            g.waitUntil("its menu", ctx -> menuSays(ctx).contains("Array"));
+            clickMenuEntry(g, "Array", "Array");
+            g.check("an array of floats, empty", ctx -> data(ctx).rootParameters.typeOf("NewProperty")
+                            .equals(StateTreePropertyType.listOf(Float.class))
+                            && List.of().equals(data(ctx).rootParameters.get("NewProperty")))
+                    .waitUntil("its value a list", ctx -> ctx.exists("#es_st_parameter_value_root_NewProperty")
+                            && ctx.el("#es_st_parameter_value_root_NewProperty").element() instanceof ArrayConfiguratorGroup<?>)
+                    .step("open it", ctx -> ((ArrayConfiguratorGroup<?>) ctx.el("#es_st_parameter_value_root_NewProperty")
+                            .element()).setCollapse(false))
+                    .waitUntil("its + shown", ctx -> ((ArrayConfiguratorGroup<?>) ctx.el(
+                            "#es_st_parameter_value_root_NewProperty").element()).addButton.getSizeWidth() > 0);
+            EsUiTest.clickPoint(g, "its +", ctx -> centerOf(((ArrayConfiguratorGroup<?>) ctx.el(
+                    "#es_st_parameter_value_root_NewProperty").element()).addButton));
+            g.waitUntil("one element, a float 0", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")))
+                    .settleMs(300)
+                    .check("still there a few frames on", ctx -> List.of(0f).equals(data(ctx).rootParameters.get("NewProperty")));
+        });
+        s.group("a parameter renamed: a taken name stays red in the field, a good one is cleaned and taken", g -> {
+            clickInDetails(g, "NewProperty's name", ctx -> "#es_st_parameter_root_NewProperty");
+            g.waitUntil("its menu", ctx -> menuSays(ctx).contains("Rename"));
+            clickMenuEntry(g, "Rename", "Rename");
+            g.waitUntil("its name open for typing", ctx -> ctx.exists("#es_st_parameter_rename"))
+                    .typeInto("#es_st_parameter_rename", "newproperty_1").key(GLFW.GLFW_KEY_ENTER)
+                    .waitUntil("taken, case not minded: red, still open", ctx -> ctx.exists("#es_st_parameter_rename")
+                            && ((TextField) ctx.el("#es_st_parameter_rename").element()).getTextFieldStyle().textColor()
+                            == 0xFFFF5555)
+                    .check("nothing renamed", ctx ->
+                            paramNames(data(ctx).rootParameters).equals(List.of("NewProperty", "NewProperty_1")))
+                    .typeInto("#es_st_parameter_rename", "Top Speed").key(GLFW.GLFW_KEY_ENTER)
+                    .check("named Top_Speed, in its place", ctx ->
+                            paramNames(data(ctx).rootParameters).equals(List.of("Top_Speed", "NewProperty_1")))
+                    .waitUntil("its row under the new name", ctx -> ctx.exists("#es_st_parameter_root_Top_Speed"));
+            clickInDetails(g, "NewProperty_1's name", ctx -> "#es_st_parameter_root_NewProperty_1");
+            g.waitUntil("its menu", ctx -> menuSays(ctx).contains("Move Up"));
+            clickMenuEntry(g, "Move Up", "Move Up");
+            g.check("first now", ctx -> paramNames(data(ctx).rootParameters).equals(List.of("NewProperty_1", "Top_Speed")))
+                    .waitUntil("its row again", ctx -> ctx.exists("#es_st_parameter_root_NewProperty_1"));
+            clickInDetails(g, "NewProperty_1's name again", ctx -> "#es_st_parameter_root_NewProperty_1");
+            g.waitUntil("its menu", ctx -> menuSays(ctx).contains("Remove"));
+            clickMenuEntry(g, "Remove", "Remove");
+            g.check("removed", ctx -> paramNames(data(ctx).rootParameters).equals(List.of("Top_Speed")));
+            clickInDetails(g, "empty the tree's Parameters", ctx -> "#es_st_empty_parameters_root");
+            g.check("none left", ctx -> data(ctx).rootParameters.size() == 0);
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("one undo: Top_Speed back, its id kept", ctx ->
+                            paramNames(data(ctx).rootParameters).equals(List.of("Top_Speed")));
+        });
+        s.group("a state's Parameters: + adds a Bool; Copy Parameter Bindings On Tick", g -> {
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.waitUntil("Rest's Parameters came up", ctx -> ctx.exists("#es_st_add_parameter_state"));
+            clickInDetails(g, "+ on Rest's Parameters", ctx -> "#es_st_add_parameter_state");
+            g.check("Rest has NewProperty", ctx -> paramNames(state(ctx, "Rest").parameters).equals(List.of("NewProperty")))
+                    .waitUntil("its row came up", ctx -> ctx.exists("#es_st_parameter_state_NewProperty"))
+                    .waitUntil("Copy Parameter Bindings On Tick shown", ctx ->
+                            toggleRow(ctx, "Copy Parameter Bindings On Tick") != null);
+            clickInDetailsElement(g, "switch Copy Parameter Bindings On Tick on", ctx ->
+                    toggleRow(ctx, "Copy Parameter Bindings On Tick").toggle.toggleButton);
+            g.check("on", ctx -> state(ctx, "Rest").copyParameterBindingsOnTick);
+        });
+        s.group("a required event's Payload Struct: picked, its fields OUT under it, None takes it away", g -> {
+            g.waitUntil("Required Event To Enter shown", ctx -> toggleRow(ctx, "Required Event To Enter") != null);
+            clickInDetailsElement(g, "switch Required Event To Enter on", ctx ->
+                    toggleRow(ctx, "Required Event To Enter").toggle.toggleButton);
+            g.waitUntil("its Payload Struct row", ctx -> ctx.exists("#es_st_payload_pick_state"));
+            clickInDetails(g, "pick its payload", ctx -> "#es_st_payload_pick_state");
+            g.waitUntil("the type list, None first", ctx -> ctx.exists("#es_st_type_pick_none"))
+                    .typeInto("#es_st_type_search", "GameplayTag")
+                    .waitUntil("Gameplay Tag found", ctx ->
+                            ctx.exists("#es_st_type_found_com_lowdragmc_entitystudio_core_tags_gameplaytag"));
+            EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_com_lowdragmc_entitystudio_core_tags_gameplaytag"));
+            g.check("the payload a Gameplay Tag", ctx -> state(ctx, "Rest").requiredEventToEnter.payloadStruct
+                            == GameplayTag.class)
+                    .waitUntil("its row made again for it", ctx -> ctx.exists("#es_st_payload_state")
+                            && !EsUiTest.textOf(ctx.el("#es_st_payload_pick_state").element()).contains("None"));
+            clickInDetailsElement(g, "open the payload's fields", ctx ->
+                    ((ConfiguratorGroup) ctx.el("#es_st_payload_state").element()).label);
+            g.waitUntil("its fields, each OUT", ctx -> {
+                        UIElement payload = ctx.el("#es_st_payload_state").element();
+                        return hasText(payload, "Name") && hasText(payload, "Parent") && hasText(payload, "Depth")
+                                && hasText(payload, "OUT");
+                    })
+                    .check("Parent, a Gameplay Tag again, does not open again: a plain row", ctx ->
+                            childGroup(ctx.el("#es_st_payload_state").element(), "Parent") == null)
+                    .screenshot("st_07_payload");
+            clickInDetails(g, "pick the payload again", ctx -> "#es_st_payload_pick_state");
+            g.waitUntil("the type list", ctx -> ctx.exists("#es_st_type_pick_none"));
+            EsUiTest.doubleClick(g, "pick None", EsUiTest.at("#es_st_type_pick_none"));
+            g.check("no payload", ctx -> state(ctx, "Rest").requiredEventToEnter.payloadStruct == null)
+                    .waitUntil("Required Event To Enter shown", ctx -> toggleRow(ctx, "Required Event To Enter") != null);
+            clickInDetailsElement(g, "switch Required Event To Enter off", ctx ->
+                    toggleRow(ctx, "Required Event To Enter").toggle.toggleButton);
+            g.check("off", ctx -> !state(ctx, "Rest").hasRequiredEventToEnter);
+        });
+        s.group("Theme: a colour added is grey and nameless; one deleted takes its states to the default; none left gets it back",
+                g -> {
+            clickInDetails(g, "open Theme", ctx -> "#es_st_theme");
+            g.waitUntil("its Colors open", ctx -> ctx.exists("#es_st_add_color")
+                    && ctx.el("#es_st_add_color").element().getSizeWidth() > 0);
+            clickInDetails(g, "+ on Colors", ctx -> "#es_st_add_color");
+            g.check("a second colour: grey, no name", ctx -> data(ctx).colors.size() == 2
+                            && data(ctx).colors.get(1).rgb == 0xAAAAAA && data(ctx).colors.get(1).name.isEmpty())
+                    .waitUntil("Rest's Color row offers it", ctx -> colorRow(ctx) != null
+                            && colorRow(ctx).selector.getCandidates().size() == 2)
+                    .waitUntil("its name field came up", ctx -> ctx.exists("#es_st_color_name_" + data(ctx).colors.get(1).id));
+            clickInDetails(g, "its name field", ctx -> "#es_st_color_name_" + data(ctx).colors.get(1).id);
+            g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL).key(GLFW.GLFW_KEY_BACKSPACE).type("Danger")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .check("named Danger", ctx -> "Danger".equals(data(ctx).colors.get(1).name));
+            g.step("draw Rest in it", ctx -> {
+                StateTreeEditorState rest = state(ctx, "Rest");
+                UUID danger = data(ctx).colors.get(1).id;
+                view(ctx).edit("es.state_tree.editor.undo.set_property", () -> rest.colorRef = danger);
+            });
+            clickInDetails(g, "its menu", ctx -> "#es_st_color_menu_" + data(ctx).colors.get(1).id);
+            g.waitUntil("its menu open", ctx -> menuSays(ctx).contains("Delete"));
+            clickMenuEntry(g, "Delete", "Delete");
+            g.check("deleted; Rest drawn in the default", ctx -> data(ctx).colors.size() == 1
+                    && state(ctx, "Rest").colorRef.equals(StateTreeEditorColor.DEFAULT_ID));
+            EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
+            g.key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("undone: Danger back, Rest in it", ctx -> data(ctx).colors.size() == 2
+                            && state(ctx, "Rest").colorRef.equals(data(ctx).colors.get(1).id));
+            g.waitUntil("Colors shown again", ctx -> ctx.exists("#es_st_empty_colors")
+                    && ctx.el("#es_st_empty_colors").element().getSizeWidth() > 0);
+            clickInDetails(g, "empty Colors", ctx -> "#es_st_empty_colors");
+            g.check("the default alone, back; Rest in it", ctx ->
+                    data(ctx).colors.equals(List.of(StateTreeEditorColor.defaultColor()))
+                            && state(ctx, "Rest").colorRef.equals(StateTreeEditorColor.DEFAULT_ID));
         });
 
         // ---- F7, Ctrl+S, Save on Compile ----
@@ -901,10 +1101,20 @@ public class StateTreeEditorScenario implements UIScenario {
         EsUiTest.clickPoint(s, label, ctx -> center(ctx, selector.apply(ctx)));
     }
 
+    /** {@link #clickInDetails} for an element no selector names — a row's switch. */
+    private static void clickInDetailsElement(ScenarioBuilder s, String label, Function<TestContext, UIElement> element) {
+        scrollDetailsToElement(s, label + " :scroll into view", element);
+        EsUiTest.clickPoint(s, label, ctx -> centerOf(element.apply(ctx)));
+    }
+
     /** The scroll half of {@link #clickInDetails}. */
     private static void scrollDetailsTo(ScenarioBuilder s, String label, Function<TestContext, String> selector) {
+        scrollDetailsToElement(s, label, ctx -> ctx.el(selector.apply(ctx)).element());
+    }
+
+    private static void scrollDetailsToElement(ScenarioBuilder s, String label, Function<TestContext, UIElement> element) {
         s.step(label, ctx -> {
-            UIElement target = ctx.el(selector.apply(ctx)).element();
+            UIElement target = element.apply(ctx);
             ScrollerView scroller = null;
             for (UIElement at = target.getParent(); at != null && scroller == null; at = at.getParent()) {
                 if (at instanceof ScrollerView view) {
@@ -983,6 +1193,69 @@ public class StateTreeEditorScenario implements UIScenario {
             ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
             ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
         });
+    }
+
+    /** {@link #clickMenuEntry} for the open menus' entry {@code index} — one whose words are not known beforehand. */
+    private static void clickMenuEntryAt(ScenarioBuilder s, String label, int index) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            var leaves = ctx.query().select(".__menu_leaf-node__").list();
+            ctx.require("the menu has an entry " + index + " (menu: " + menuSays(ctx) + ")", index < leaves.size());
+            System.arraycopy(centerOf(leaves.get(index).element()), 0, at, 0, 2);
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label, ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
+    }
+
+    private static float[] centerOf(UIElement element) {
+        return new float[]{element.getPositionX() + element.getSizeWidth() / 2f,
+                element.getPositionY() + element.getSizeHeight() / 2f};
+    }
+
+    private static List<String> paramNames(StateTreePropertyBag bag) {
+        return bag.entries().stream().map(StateTreePropertyBag.Entry::name).toList();
+    }
+
+    /** The shown switch row labelled {@code label} in the editor, or null. */
+    @Nullable
+    private static BooleanConfigurator toggleRow(TestContext ctx, String label) {
+        List<BooleanConfigurator> rows = new ArrayList<>();
+        collect(view(ctx), BooleanConfigurator.class, rows);
+        for (BooleanConfigurator row : rows) {
+            if (label.equals(row.getLabel().getString()) && row.getSizeWidth() > 0) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /** The group labelled {@code label} under {@code root}, or null. */
+    @Nullable
+    private static ConfiguratorGroup childGroup(UIElement root, String label) {
+        List<ConfiguratorGroup> groups = new ArrayList<>();
+        collect(root, ConfiguratorGroup.class, groups);
+        for (ConfiguratorGroup group : groups) {
+            if (label.equals(group.getLabel().getString())) {
+                return group;
+            }
+        }
+        return null;
+    }
+
+    /** Details' Color row: the dropdown offering the default colour. */
+    @Nullable
+    private static SelectorConfigurator<?> colorRow(TestContext ctx) {
+        List<SelectorConfigurator<?>> rows = new ArrayList<>();
+        collect(view(ctx), SelectorConfigurator.class, rows);
+        for (SelectorConfigurator<?> row : rows) {
+            if (row.selector.getCandidates().contains(StateTreeEditorColor.DEFAULT_ID) && row.getSizeWidth() > 0) {
+                return row;
+            }
+        }
+        return null;
     }
 
     private static boolean dialogSays(TestContext ctx, String text) {

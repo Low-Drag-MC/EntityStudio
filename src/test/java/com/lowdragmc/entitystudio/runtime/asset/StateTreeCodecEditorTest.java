@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
@@ -303,6 +304,22 @@ class StateTreeCodecEditorTest {
         assertNull(read.subTrees.getFirst().enterConditions.getFirst()
                 .<StateTreeCommonConditions.CompareEnum.Data>getInstanceData().right.value);
         assertEquals(written, StateTreeCodec.write(read), "a condition's value this build does not have: saved back");
+    }
+
+    @Test
+    void aParametersIdIsKeptByTheFile() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
+        a.parameters.add("Speed", float.class);
+        UUID root = data.rootParameters.entry("Value").id();
+        UUID state = a.parameters.entry("Speed").id();
+        StateTreeEditorData read = StateTreeCodec.read(StateTreeCodec.write(data));
+        assertEquals(root, read.rootParameters.entry("Value").id());
+        assertEquals(state, read.subTrees.getFirst().children.getFirst().parameters.entry("Speed").id());
+        StateTreePropertyBag overrides = new StateTreePropertyBag().add("Value", int.class);
+        StateTreePropertyBag back = new StateTreePropertyBag();
+        StateTreeCodec.readParameters(StateTreeCodec.writeParameters(overrides), back);
+        assertEquals(overrides.entry("Value").id(), back.entry("Value").id(), "a component's overrides keep theirs too");
     }
 
     @Test

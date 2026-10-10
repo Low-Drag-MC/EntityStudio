@@ -1,40 +1,55 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorColor;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownSchema;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * <b>Asset Details</b> — Unreal's {@code FStateTreeEditorDataDetails} ({@code ue-editor.md} §2): the schema — the kind of tree,
- * and its own settings inline — and the context it hands every node, each read-only with a CONTEXT mark and its type.
+ * and its own settings inline — the context it hands every node, each read-only with a CONTEXT mark and its type; the tree's
+ * parameters, evaluators and global tasks; the theme colours its states are drawn in.
  */
 final class StateTreeAssetDetailsPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
     private final StateTreeNodeEditor nodes;
+    private final StateTreeParametersEditor parameters;
     private boolean rebuildRequested = true;
+    /** Whether Theme is open — Unreal's starts folded. */
+    private boolean themeOpen;
 
     StateTreeAssetDetailsPanel(StateTreeEditorView host) {
         this.host = host;
         this.nodes = new StateTreeNodeEditor(host, this, () -> rebuildRequested = true);
+        this.parameters = new StateTreeParametersEditor(host, this, () -> rebuildRequested = true);
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -98,6 +113,15 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                 father.addConfigurators(context);
             }
 
+            // Unreal's Parameters (StateTreeEditorDataDetails.cpp:151-213), when the schema has them
+            if (schema == null || schema.allowGlobalParameters()) {
+                ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.asset.parameters", false);
+                StateTreeParametersEditor.BagRef bag = StateTreeParametersEditor.BagRef.root();
+                parameters.addHeaderButtons(group, bag);
+                parameters.addRows(group, bag);
+                father.addConfigurators(group);
+            }
+
             // Unreal's Evaluators and Global Tasks (StateTreeEditorDataDetails.cpp:223-265), what the schema allows
             if (schema == null || schema.allowEvaluators()) {
                 ConfiguratorGroup evaluators = new ConfiguratorGroup("es.state_tree.editor.asset.evaluators", false);
@@ -119,6 +143,124 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             }
             nodes.addNodes(globalTasks, tasks);
             father.addConfigurators(globalTasks);
+
+            father.addConfigurators(themeCategory());
+        }
+
+        /**
+         * Unreal's Theme (folded) and its Colors set ({@code ue-editor.md} §2.7): "+" and the empty button on the set's
+         * header beside how many there are; each colour its swatch — the picker without alpha, a drag of it one step — its
+         * name, and its menu with Delete. After any change the tree keeps a default colour and no state points at one gone.
+         */
+        private ConfiguratorGroup themeCategory() {
+            // folded until opened, and kept as the user left it when the panel is made again — after every colour edit
+            ConfiguratorGroup theme = new ConfiguratorGroup("es.state_tree.editor.asset.theme", !themeOpen) {
+                @Override
+                public ConfiguratorGroup setCollapse(boolean collapse) {
+                    themeOpen = !collapse;
+                    return super.setCollapse(collapse);
+                }
+            };
+            theme.setId("es_st_theme");
+            ConfiguratorGroup colors = new ConfiguratorGroup("es.state_tree.editor.asset.colors", false);
+            colors.setId("es_st_colors");
+            int count = host.document().data().colors.size();
+            Label elements = new Label();
+            elements.setText(Component.translatable(count == 1 ? "es.state_tree.editor.asset.set_element"
+                    : "es.state_tree.editor.asset.set_elements", count));
+            elements.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
+                    .textAlignVertical(Vertical.CENTER));
+            StateTreeDetailsPanel.addToHeader(colors, elements);
+            if (host.document().writable) {
+                Button add = StateTreeDetailsPanel.headerButton("+", "es.state_tree.editor.asset.add_element",
+                        e -> editColors("es.state_tree.editor.undo.add_child",
+                                () -> StateTreeEditorOps.addColor(host.document().data())));
+                add.setId("es_st_add_color");
+                Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.asset.remove_all_elements",
+                        e -> editColors("es.state_tree.editor.undo.clear_children", () -> {
+                            host.document().data().colors.clear();
+                            StateTreeEditorOps.fixColors(host.document().data());
+                        }));
+                empty.setId("es_st_empty_colors");
+                StateTreeDetailsPanel.addToHeader(colors, add);
+                StateTreeDetailsPanel.addToHeader(colors, empty);
+            }
+            for (StateTreeEditorColor color : host.document().data().colors) {
+                colors.addConfigurators(colorRow(color.id));
+            }
+            theme.addConfigurators(colors);
+            return theme;
+        }
+
+        private void editColors(String undoKey, Runnable mutation) {
+            host.edit(undoKey, mutation);
+            rebuildRequested = true;
+        }
+
+        @Nullable
+        private StateTreeEditorColor color(UUID id) {
+            for (StateTreeEditorColor color : host.document().data().colors) {
+                if (color.id.equals(id)) {
+                    return color;
+                }
+            }
+            return null;
+        }
+
+        /** Unreal's colour row ({@code StateTreeEditorColorDetails.cpp:76-118}): swatch, name, the element's menu. */
+        private Configurator colorRow(UUID id) {
+            Configurator row = new Configurator();
+            row.setId("es_st_color_" + id);
+            row.inlineContainer.layout(l -> {
+                l.flexDirection(dev.vfyjxf.taffy.style.FlexDirection.ROW);
+                l.alignItems(dev.vfyjxf.taffy.style.AlignItems.CENTER);
+                l.gapAll(3);
+            });
+            Object source = new Object();
+            ColorConfigurator swatch = new ColorConfigurator("", () -> {
+                StateTreeEditorColor color = color(id);
+                return 0xFF000000 | (color == null ? StateTreeEditorColor.DEFAULT_RGB : color.rgb);
+            }, argb -> host.edit("es.state_tree.editor.undo.set_color_property", source, () -> {
+                StateTreeEditorColor color = color(id);
+                if (color != null) {
+                    color.rgb = argb & 0xFFFFFF;
+                }
+            }), 0xFF000000 | StateTreeEditorOps.NEW_COLOR_RGB, true);
+            // Unreal's picker for a theme colour has no alpha (bUseAlpha = false)
+            swatch.colorSelector.alphaSlider.setDisplay(false);
+            swatch.layout(l -> l.width(24));
+            Object nameSource = new Object();
+            TextField name = StateTreeDetailsPanel.commitTextField(() -> {
+                StateTreeEditorColor color = color(id);
+                return color == null ? "" : color.name;
+            }, typed -> host.edit("es.state_tree.editor.undo.set_property", nameSource, () -> {
+                StateTreeEditorColor color = color(id);
+                if (color != null) {
+                    color.name = typed;
+                }
+            }));
+            name.setId("es_st_color_name_" + id);
+            row.addInlineChild(swatch);
+            row.addInlineChild(name);
+            if (host.document().writable) {
+                Button menu = StateTreeDetailsPanel.headerButton("▾", "es.state_tree.editor.asset.element_actions", e -> {
+                    Editor editor = host.getEditor();
+                    if (editor != null) {
+                        var items = TreeBuilder.Menu.start();
+                        items.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete",
+                                () -> editColors("es.state_tree.editor.undo.delete_child", () -> {
+                                    host.document().data().colors.removeIf(c -> c.id.equals(id));
+                                    StateTreeEditorOps.fixColors(host.document().data());
+                                }));
+                        editor.openMenu(e.x, e.y, items);
+                    }
+                });
+                menu.setId("es_st_color_menu_" + id);
+                row.addInlineChild(menu);
+            } else {
+                row.inlineContainer.setActive(false);
+            }
+            return row;
         }
 
         private String schemaId(StateTreeSchema schema) {

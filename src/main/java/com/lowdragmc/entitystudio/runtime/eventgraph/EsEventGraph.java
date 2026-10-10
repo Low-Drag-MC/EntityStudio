@@ -516,6 +516,14 @@ public class EsEventGraph extends Graph {
     /** KilaGraph's value types plus ES's vector — everything an Event Graph pin may carry. */
     @Override
     public List<TypeHandle> getSupportTypes() {
+        return pinTypes();
+    }
+
+    /**
+     * {@link #getSupportTypes} without an Event Graph to ask — what else is typed the way a graph's values are (a State Tree's
+     * parameters) offers the same types.
+     */
+    public static List<TypeHandle> pinTypes() {
         EsTypeHandles.init();
         // Before any document is read: a blueprint naming a type nothing registered gets a numeric
         // placeholder of the recorded width, and for a reference that width is zero — so the

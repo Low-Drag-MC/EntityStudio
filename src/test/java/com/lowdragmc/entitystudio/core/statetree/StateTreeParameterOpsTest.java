@@ -1,0 +1,257 @@
+package com.lowdragmc.entitystudio.core.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps.NameRefusal;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * <b>The editor's parameter edits</b> ({@link StateTreeEditorOps}, the parameters section, and {@link StateTreePropertyBag}) —
+ * Unreal's property bag details ({@code ue-editor.md} §2.4–§2.5): a new property's name and type, what a name may be and how it
+ * is cleaned, a rename that keeps the property's id and takes the bindings with it, a new type that keeps what value it can,
+ * moving, and the ids a copy keeps.
+ */
+class StateTreeParameterOpsTest {
+
+    private static List<String> names(StateTreePropertyBag bag) {
+        return bag.entries().stream().map(StateTreePropertyBag.Entry::name).toList();
+    }
+
+    // ---- adding ----
+
+    @Test
+    void aNewPropertyIsABoolCalledNewPropertyThenNumbered() {
+        StateTreePropertyBag bag = new StateTreePropertyBag();
+        assertEquals("NewProperty", StateTreeEditorOps.addParameter(bag));
+        assertEquals("NewProperty_1", StateTreeEditorOps.addParameter(bag));
+        assertEquals("NewProperty_2", StateTreeEditorOps.addParameter(bag));
+        assertEquals(List.of("NewProperty", "NewProperty_1", "NewProperty_2"), names(bag));
+        assertEquals(StateTreePropertyType.of(boolean.class), bag.typeOf("NewProperty"));
+        assertEquals(false, bag.get("NewProperty"));
+        assertNotEquals(bag.entry("NewProperty").id(), bag.entry("NewProperty_1").id(), "each its own id");
+    }
+
+    @Test
+    void aNewPropertysNameIsComparedAsUnrealsNamesAreWithoutCase() {
+        StateTreePropertyBag bag = new StateTreePropertyBag();
+        bag.add("newproperty", int.class);
+        assertEquals("NewProperty_1", StateTreeEditorOps.addParameter(bag));
+    }
+
+    @Test
+    void anAddGivesUpAfterNewProperty98AsUnrealsDoes() {
+        StateTreePropertyBag bag = new StateTreePropertyBag();
+        bag.add("NewProperty", int.class);
+        for (int i = 1; i <= 98; i++) {
+            bag.add("NewProperty_" + i, int.class);
+        }
+        assertNull(StateTreeEditorOps.addParameter(bag), "_99 is never tried: Unreal stops when its number reaches 100");
+        assertEquals(99, bag.size());
+        bag.remove("NewProperty_98");
+        assertEquals("NewProperty_98", StateTreeEditorOps.addParameter(bag));
+    }
+
+    // ---- names ----
+
+    @Test
+    void aNameIsRefusedEmptyWithInvalidCharactersOrTakenCaseNotMinded() {
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("Speed", float.class).add("Other", int.class)
+                .add("my_value", int.class);
+        assertEquals(NameRefusal.EMPTY, StateTreeEditorOps.checkParameterName(bag, "Speed", ""));
+        for (String bad : List.of("a.b", "a/b", "it's", "a:b", "x(1)", "a=b", "100%", "tab\there")) {
+            assertEquals(NameRefusal.INVALID_CHARACTERS, StateTreeEditorOps.checkParameterName(bag, "Speed", bad), bad);
+        }
+        assertEquals(NameRefusal.NOT_UNIQUE, StateTreeEditorOps.checkParameterName(bag, "Speed", "Other"));
+        assertEquals(NameRefusal.NOT_UNIQUE, StateTreeEditorOps.checkParameterName(bag, "Speed", "other"));
+        assertEquals(NameRefusal.NOT_UNIQUE, StateTreeEditorOps.checkParameterName(bag, "Speed", "my value"),
+                "checked as it will be named: my_value");
+        assertNull(StateTreeEditorOps.checkParameterName(bag, "Speed", "Speed"), "its own name");
+        assertNull(StateTreeEditorOps.checkParameterName(bag, "Speed", "SPEED"));
+        assertNull(StateTreeEditorOps.checkParameterName(bag, "Speed", "Top Speed"), "a space is allowed while typing");
+    }
+
+    @Test
+    void aNameLosesWhatIsOnlyAllowedForTyping() {
+        assertEquals("Top_Speed", StateTreeEditorOps.sanitizeParameterName("Top Speed"));
+        assertEquals("a_b_c_d_e", StateTreeEditorOps.sanitizeParameterName("a,b|c+d*e"));
+        assertEquals("Property", StateTreeEditorOps.sanitizeParameterName(""));
+        assertEquals("Fine_42", StateTreeEditorOps.sanitizeParameterName("Fine_42"));
+    }
+
+    // ---- rename ----
+
+    /** Root ⟨Speed⟩ → A ⟨state parameter Target⟩ with a task reading Speed; a second bag also with a Speed. */
+    private static StateTreeEditorData tree() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.rootParameters.add("Speed", float.class);
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        a.parameters.add("Target", float.class).add("Speed", float.class);
+        return data;
+    }
+
+    @Test
+    void aRenameKeepsThePropertyAndTakesTheBindingsWithIt() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
+        UUID node = UUID.randomUUID();
+        data.addPropertyBinding(data.rootParametersId, "Speed", node, "value");
+        data.addPropertyBinding(data.rootParametersId, "Speed", a.parametersId, "Target");
+        data.addPropertyBinding(a.parametersId, "Speed", node, "other");
+        data.addPropertyBinding(node, "list[2].Speed", a.parametersId, "Speed");
+        data.rootParameters.set("Speed", 4.5f);
+        UUID id = data.rootParameters.entry("Speed").id();
+
+        assertTrue(StateTreeEditorOps.renameParameter(data, data.rootParametersId, data.rootParameters, "Speed", "Top Speed"));
+        assertEquals(List.of("Top_Speed"), names(data.rootParameters));
+        assertEquals(id, data.rootParameters.entry("Top_Speed").id(), "its id stays");
+        assertEquals(4.5f, data.rootParameters.get("Top_Speed"), "its value too");
+        assertEquals("Top_Speed", data.bindings.get(0).sourcePath().toString(), "a binding from it follows it");
+        assertEquals("Top_Speed", data.bindings.get(1).sourcePath().toString());
+        assertEquals("Target", data.bindings.get(1).targetPath().toString());
+        assertEquals("Speed", data.bindings.get(2).sourcePath().toString(), "another bag's Speed is left alone");
+        assertEquals("list[2].Speed", data.bindings.get(3).sourcePath().toString(), "a Speed deeper in a path too");
+
+        assertTrue(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "Goal"));
+        assertEquals("Goal", data.bindings.get(1).targetPath().toString(), "a binding into it follows it");
+        assertEquals(List.of("Goal", "Speed"), names(a.parameters), "in its place");
+    }
+
+    @Test
+    void aRefusedOrSameNameChangesNothing() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
+        assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "speed"));
+        assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", ""));
+        assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "a.b"));
+        assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Target", "TARGET"),
+                "a change of case alone: the same name, as Unreal's");
+        assertFalse(StateTreeEditorOps.renameParameter(data, a.parametersId, a.parameters, "Gone", "Here"));
+        assertEquals(List.of("Target", "Speed"), names(a.parameters));
+    }
+
+    // ---- a new type ----
+
+    private static Object retyped(Class<?> from, Object value, Class<?> to) {
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("P", from);
+        bag.set("P", value);
+        assertTrue(StateTreeEditorOps.retypeParameter(bag, "P", StateTreePropertyType.of(to)));
+        assertEquals(StateTreePropertyType.of(to), bag.typeOf("P"));
+        return bag.get("P");
+    }
+
+    @Test
+    void aNewTypeKeepsANumberAsANumber() {
+        assertEquals(3.0f, retyped(int.class, 3, float.class));
+        assertEquals(2, retyped(float.class, 2.7f, int.class), "a whole number cut toward zero");
+        assertEquals(-2, retyped(double.class, -2.7, int.class));
+        assertEquals(1, retyped(boolean.class, true, int.class), "a bool counts as a number");
+        assertEquals(true, retyped(int.class, 5, boolean.class));
+        assertEquals(false, retyped(int.class, 0, boolean.class));
+        assertEquals(1.5, retyped(float.class, 1.5f, double.class));
+        assertEquals(7L, retyped(int.class, 7, long.class));
+    }
+
+    @Test
+    void aNewTypeKeepsAnObjectOfItsClassAndOtherwiseStartsFromItsDefault() {
+        assertEquals(0, retyped(String.class, "12", int.class), "text is not a number");
+        assertEquals("", retyped(int.class, 12, String.class));
+        Object kept = retyped(String.class, "kept", CharSequence.class);
+        assertEquals("kept", kept, "an object of the new class stays");
+        assertEquals(false, retyped(String.class, "x", boolean.class));
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("L", StateTreePropertyType.listOf(Integer.class));
+        assertTrue(StateTreeEditorOps.retypeParameter(bag, "L", StateTreePropertyType.of(int.class)));
+        assertEquals(0, bag.get("L"), "a list to a number: the default");
+    }
+
+    @Test
+    void aNewTypeKeepsTheIdAndThePlace() {
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("A", int.class).add("B", int.class).add("C", int.class);
+        UUID id = bag.entry("B").id();
+        assertTrue(StateTreeEditorOps.retypeParameter(bag, "B", StateTreePropertyType.of(float.class)));
+        assertEquals(List.of("A", "B", "C"), names(bag));
+        assertEquals(id, bag.entry("B").id());
+        assertFalse(StateTreeEditorOps.retypeParameter(bag, "Gone", StateTreePropertyType.of(float.class)));
+    }
+
+    // ---- the bag ----
+
+    @Test
+    void aPropertyMovesAPlaceAtATimeWithinTheBag() {
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("A", int.class).add("B", int.class).add("C", int.class);
+        assertTrue(bag.move("C", -1));
+        assertEquals(List.of("A", "C", "B"), names(bag));
+        assertTrue(bag.move("A", 1));
+        assertEquals(List.of("C", "A", "B"), names(bag));
+        assertFalse(bag.move("C", -1), "the first does not move up");
+        assertFalse(bag.move("B", 1), "the last does not move down");
+        assertFalse(bag.move("Gone", 1));
+        assertEquals(List.of("C", "A", "B"), names(bag));
+    }
+
+    @Test
+    void aBagsIdsStayThroughACopyAReplacementAndARename() {
+        StateTreePropertyBag bag = new StateTreePropertyBag().add("A", int.class);
+        UUID id = bag.entry("A").id();
+        StateTreePropertyBag copy = bag.copy();
+        assertEquals(id, copy.entry("A").id());
+        assertNotSame(bag.entry("A"), copy.entry("A"));
+        bag.add("A", float.class);
+        assertEquals(id, bag.entry("A").id(), "added again under its name: the same property");
+        assertTrue(bag.rename("A", "B"));
+        assertSame(bag.entry("B"), bag.entry(id), "found by its id under its new name");
+        bag.add("C", int.class);
+        assertFalse(bag.rename("C", "B"), "a name taken");
+        assertFalse(bag.rename("Gone", "D"));
+        bag.clear();
+        assertEquals(0, bag.size());
+    }
+
+    @Test
+    void aNameFromAFileIsValidOnlyWithoutTheCharactersANameMayNotHave() {
+        assertTrue(StateTreeEditorOps.isParameterNameValid("Top Speed"), "a space is cleaned, not invalid");
+        assertTrue(StateTreeEditorOps.isParameterNameValid("a,b|c+d*e"));
+        assertFalse(StateTreeEditorOps.isParameterNameValid(""));
+        assertFalse(StateTreeEditorOps.isParameterNameValid("a.b"));
+        assertFalse(StateTreeEditorOps.isParameterNameValid("$x"));
+    }
+
+    // ---- theme colours ----
+
+    @Test
+    void aNewColourIsAGreyWithoutANameAndItsOwnId() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        StateTreeEditorColor added = StateTreeEditorOps.addColor(data);
+        assertEquals(List.of(StateTreeEditorColor.DEFAULT_ID, added.id), data.colors.stream().map(c -> c.id).toList());
+        assertEquals("", added.name);
+        assertEquals(0xAAAAAA, added.rgb, "Unreal's FLinearColor(0.4, 0.4, 0.4) as sRGB");
+        assertNotEquals(added.id, StateTreeEditorOps.addColor(data).id);
+    }
+
+    @Test
+    void noColoursLeftGetsTheDefaultBackAndAStateInAColourGoneIsDrawnInTheDefault() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorColor red = StateTreeEditorOps.addColor(data);
+        StateTreeEditorColor blue = StateTreeEditorOps.addColor(data);
+        StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
+        StateTreeEditorState root = data.subTrees.getFirst();
+        a.colorRef = red.id;
+        root.colorRef = blue.id;
+        data.colors.remove(red);
+        StateTreeEditorOps.fixColors(data);
+        assertEquals(StateTreeEditorColor.DEFAULT_ID, a.colorRef, "its colour is gone");
+        assertEquals(blue.id, root.colorRef, "its colour is still there");
+        data.colors.clear();
+        StateTreeEditorOps.fixColors(data);
+        assertEquals(List.of(StateTreeEditorColor.defaultColor()), data.colors);
+        assertEquals(StateTreeEditorColor.DEFAULT_ID, root.colorRef);
+    }
+}

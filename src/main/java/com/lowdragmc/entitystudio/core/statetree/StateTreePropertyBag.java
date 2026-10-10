@@ -7,27 +7,35 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * <b>A bag of named, typed values made in the editor</b> — Unreal's {@code FInstancedPropertyBag}: a tree's global parameters,
- * a state's parameters. Each property has a name, a {@link StateTreePropertyType} and a value; a binding path's first
- * segment is the property's name. Copied by value, as a struct.
+ * a state's parameters. Each property has an id that stays through renames and new types (Unreal's
+ * {@code FPropertyBagPropertyDesc::ID}), a name, a {@link StateTreePropertyType} and a value; a binding path's first segment
+ * is the property's name. Copied by value, as a struct.
  */
 public final class StateTreePropertyBag {
 
-    private final LinkedHashMap<String, Entry> properties = new LinkedHashMap<>();
+    private LinkedHashMap<String, Entry> properties = new LinkedHashMap<>();
 
     /** One property. */
     public static final class Entry {
+        private final UUID id;
         private final String name;
         private final StateTreePropertyType type;
         @Nullable
         private Object value;
 
-        Entry(String name, StateTreePropertyType type, @Nullable Object value) {
+        Entry(UUID id, String name, StateTreePropertyType type, @Nullable Object value) {
+            this.id = id;
             this.name = name;
             this.type = type;
             this.value = value;
+        }
+
+        public UUID id() {
+            return id;
         }
 
         public String name() {
@@ -44,18 +52,40 @@ public final class StateTreePropertyBag {
         }
     }
 
-    /** Adds (or replaces) a property, its value the type's default. */
+    /** Adds (or replaces) a property, its value the type's default: a new property gets a new id, a replaced one keeps its. */
     public StateTreePropertyBag add(String name, StateTreePropertyType type) {
-        properties.put(name, new Entry(name, type, type.defaultValue()));
-        return this;
+        Entry old = properties.get(name);
+        return add(old != null ? old.id : UUID.randomUUID(), name, type);
     }
 
     public StateTreePropertyBag add(String name, Class<?> type) {
         return add(name, StateTreePropertyType.of(type));
     }
 
+    /** {@link #add(String, StateTreePropertyType)} with the id it is to have — one read from a file. */
+    public StateTreePropertyBag add(UUID id, String name, StateTreePropertyType type) {
+        properties.put(name, new Entry(id, name, type, type.defaultValue()));
+        return this;
+    }
+
     public boolean has(String name) {
         return properties.containsKey(name);
+    }
+
+    @Nullable
+    public Entry entry(String name) {
+        return properties.get(name);
+    }
+
+    /** The property with this id, whatever it is called now. */
+    @Nullable
+    public Entry entry(UUID id) {
+        for (Entry entry : properties.values()) {
+            if (entry.id.equals(id)) {
+                return entry;
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -84,6 +114,68 @@ public final class StateTreePropertyBag {
         properties.remove(name);
     }
 
+    public void clear() {
+        properties.clear();
+    }
+
+    /**
+     * A new name for a property — its id, place, type and value kept. False when it has no such property or another has the
+     * new name already.
+     */
+    public boolean rename(String name, String newName) {
+        Entry entry = properties.get(name);
+        if (entry == null || (!name.equals(newName) && properties.containsKey(newName))) {
+            return false;
+        }
+        replace(name, new Entry(entry.id, newName, entry.type, entry.value));
+        return true;
+    }
+
+    /** A new type for a property, its value {@code value} — its id and place kept. False when it has no such property. */
+    public boolean retype(String name, StateTreePropertyType type, @Nullable Object value) {
+        Entry entry = properties.get(name);
+        if (entry == null) {
+            return false;
+        }
+        replace(name, new Entry(entry.id, name, type, value));
+        return true;
+    }
+
+    /**
+     * A property moved {@code delta} places — Unreal's Move Up / Down: swapped with the one at the place it goes to, kept within
+     * the bag. False when it has no such property or it does not move.
+     */
+    public boolean move(String name, int delta) {
+        List<Entry> order = new ArrayList<>(properties.values());
+        int from = order.indexOf(properties.get(name));
+        if (from < 0) {
+            return false;
+        }
+        int to = Math.max(0, Math.min(order.size() - 1, from + delta));
+        if (to == from) {
+            return false;
+        }
+        Collections.swap(order, from, to);
+        LinkedHashMap<String, Entry> moved = new LinkedHashMap<>();
+        for (Entry entry : order) {
+            moved.put(entry.name, entry);
+        }
+        properties = moved;
+        return true;
+    }
+
+    private void replace(String name, Entry with) {
+        LinkedHashMap<String, Entry> replaced = new LinkedHashMap<>();
+        for (Map.Entry<String, Entry> entry : properties.entrySet()) {
+            if (entry.getKey().equals(name)) {
+                replaced.put(with.name, with);
+            } else {
+                replaced.put(entry.getKey(), entry.getValue());
+            }
+        }
+        properties = replaced;
+    }
+
     public List<Entry> entries() {
         return Collections.unmodifiableList(new ArrayList<>(properties.values()));
     }
@@ -109,12 +201,11 @@ public final class StateTreePropertyBag {
         return true;
     }
 
-    /** A deep copy — the values copied by value where their type is a struct. */
+    /** A deep copy — the ids kept, the values copied by value where their type is a struct. */
     public StateTreePropertyBag copy() {
         StateTreePropertyBag copy = new StateTreePropertyBag();
-        for (Map.Entry<String, Entry> entry : properties.entrySet()) {
-            Entry e = entry.getValue();
-            copy.properties.put(e.name, new Entry(e.name, e.type, StateTreeStructs.copyValue(e.value)));
+        for (Entry e : properties.values()) {
+            copy.properties.put(e.name, new Entry(e.id, e.name, e.type, StateTreeStructs.copyValue(e.value)));
         }
         return copy;
     }

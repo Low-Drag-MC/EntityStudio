@@ -65,6 +65,7 @@ final class StateTreeDetailsPanel extends UIElement {
     private final Inspector inspector = new Inspector();
     private final StateTreeNodeEditor nodes;
     private final StateTreeTransitionActions transitions;
+    private final StateTreeParametersEditor parameters;
     private boolean rebuildRequested = true;
     /** What it was last made for ({@link #items}). */
     private List<Object> builtItems = List.of();
@@ -83,6 +84,7 @@ final class StateTreeDetailsPanel extends UIElement {
         this.host = host;
         this.nodes = new StateTreeNodeEditor(host, this, this::requestRebuild);
         this.transitions = new StateTreeTransitionActions(host, this::requestRebuild);
+        this.parameters = new StateTreeParametersEditor(host, this, this::requestRebuild);
         layout(l -> {
             l.widthPercent(100);
             l.heightPercent(100);
@@ -181,13 +183,18 @@ final class StateTreeDetailsPanel extends UIElement {
     }
 
     /**
-     * What the panel was built for, to tell when it must be made again: the schema, and each shown state's type and the ids of
-     * its nodes and transitions, list by list.
+     * What the panel was built for, to tell when it must be made again: the schema, the theme colours (the Color row lists
+     * them — Unreal's {@code OnVisualThemeChanged}), and each shown state's type and the ids of its nodes and transitions,
+     * list by list.
      */
     private List<Object> items() {
         List<Object> out = new ArrayList<>();
         StateTreeSchema schema = data().schema;
         out.add(schema == null ? null : schema.getClass());
+        for (StateTreeEditorColor color : data().colors) {
+            out.add(color.id);
+            out.add(color.name);
+        }
         for (StateTreeEditorState state : host.document().selectedStates()) {
             out.add(state.id);
             out.add(state.type);
@@ -289,6 +296,7 @@ final class StateTreeDetailsPanel extends UIElement {
                 father.addConfigurators(many);
                 return;
             }
+            father.addConfigurators(parametersCategory(state.id));
             if (schema.allowEnterConditions()) {
                 father.addConfigurators(enterConditionsCategory(state.id));
             }
@@ -383,6 +391,27 @@ final class StateTreeDetailsPanel extends UIElement {
             return StateTreeEditorColor.DEFAULT_NAME;
         }
 
+        // ---- Parameters ----
+
+        /**
+         * Unreal's Parameters ({@code StateTreeStateDetails.cpp:287-369}): "+" and the empty button on the header, a row per
+         * parameter, then Copy Parameter Bindings On Tick.
+         */
+        private ConfiguratorGroup parametersCategory(UUID stateId) {
+            ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.parameters", false);
+            StateTreeParametersEditor.BagRef bag = StateTreeParametersEditor.BagRef.of(stateId);
+            parameters.addHeaderButtons(group, bag);
+            parameters.addRows(group, bag);
+            BooleanConfigurator copyOnTick = new BooleanConfigurator(
+                    "es.state_tree.editor.details.copy_parameter_bindings_on_tick",
+                    get(s -> s.copyParameterBindingsOnTick, false),
+                    setAll("es.state_tree.editor.undo.set_property",
+                            (StateTreeEditorState s, Boolean v) -> s.copyParameterBindingsOnTick = v), false, true);
+            copyOnTick.setTips("es.state_tree.editor.details.copy_parameter_bindings_on_tick.tips");
+            group.addConfigurators(copyOnTick);
+            return group;
+        }
+
         // ---- Enter Conditions, Selection Utility, Tasks ----
 
         /** Unreal's Enter Conditions ({@code StateTreeStateDetails.cpp:371-401}): the conditions, then the event and the check. */
@@ -406,6 +435,14 @@ final class StateTreeDetailsPanel extends UIElement {
                             GameplayTag tag = v == null || v.isEmpty() ? null : GameplayTag.tryOf(v);
                             s.requiredEventToEnter.tag = tag == null ? GameplayTag.NONE : tag;
                         }), true));
+                // a new payload makes the panel again (StateTreeEventDescDetails.cpp:234-237): its fields are rows
+                group.addConfigurators(StateTreePayloadRows.payloadRow(ownerElement(), document().writable,
+                        get(s -> s.requiredEventToEnter.payloadStruct, null), payload -> {
+                            setAll("es.state_tree.editor.undo.set_property",
+                                    (StateTreeEditorState s, Class<?> v) -> s.requiredEventToEnter.payloadStruct = v)
+                                    .accept(payload);
+                            requestRebuild();
+                        }, "state"));
                 group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.consume_event",
                         get(s -> s.requiredEventToEnter.consumeEventOnSelect, true),
                         setAll("es.state_tree.editor.undo.set_property",
@@ -568,6 +605,12 @@ final class StateTreeDetailsPanel extends UIElement {
                             GameplayTag tag = v == null || v.isEmpty() ? null : GameplayTag.tryOf(v);
                             t.requiredEvent.tag = tag == null ? GameplayTag.NONE : tag;
                         }), true));
+                group.addConfigurators(StateTreePayloadRows.payloadRow(ownerElement(), document().writable,
+                        getTransition(stateId, id, t -> t.requiredEvent.payloadStruct, null), payload -> {
+                            setTransition(stateId, id, (StateTreeEditorTransition t, Class<?> v) ->
+                                    t.requiredEvent.payloadStruct = v).accept(payload);
+                            requestRebuild();
+                        }, "transition_" + id));
                 group.addConfigurators(new BooleanConfigurator("es.state_tree.editor.details.consume_event",
                         getTransition(stateId, id, t -> t.requiredEvent.consumeEventOnSelect, true),
                         setTransition(stateId, id, (StateTreeEditorTransition t, Boolean v) ->
@@ -693,6 +736,13 @@ final class StateTreeDetailsPanel extends UIElement {
     static Configurator commitTextRow(String nameKey, java.util.function.Supplier<String> getter,
                                       java.util.function.Consumer<String> committer) {
         Configurator row = new Configurator(nameKey);
+        row.addInlineChild(commitTextField(getter, committer));
+        return row;
+    }
+
+    /** The field of {@link #commitTextRow}, for a row that has more on its line. */
+    static TextField commitTextField(java.util.function.Supplier<String> getter,
+                                     java.util.function.Consumer<String> committer) {
         TextField field = new TextField();
         field.setText(getter.get(), false);
         field.layout(l -> l.flex(1));
@@ -723,8 +773,7 @@ final class StateTreeDetailsPanel extends UIElement {
                 field.setText(getter.get(), false);
             }
         });
-        row.addInlineChild(field);
-        return row;
+        return field;
     }
 
     static Button headerButton(String glyph, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {

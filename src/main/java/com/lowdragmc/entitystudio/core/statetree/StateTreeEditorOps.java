@@ -820,6 +820,233 @@ public final class StateTreeEditorOps {
     }
 
     // =====================================================================================================================
+    // parameters
+    // =====================================================================================================================
+
+    /** What Unreal's "+" calls a new property ({@code PropertyBagDetails.cpp:3255-3277}). */
+    public static final String NEW_PARAMETER = "NewProperty";
+
+    /** Characters a name may not have — Unreal's {@code MinimalInvalidNameCharacters} ({@code PropertyBag.cpp:1378}). */
+    private static final String INVALID_NAME_CHARACTERS = "\"'/.:&!?~\\\n\r\t@#(){}[]<>=;^%$`";
+    /** Characters a name loses for {@code _} as it is committed — Unreal's {@code InvalidNameCharacters} (:1379). */
+    private static final String SANITIZED_NAME_CHARACTERS = " \"',/.:|&!?~\\\n\r\t@#(){}[]<>=;^%$`+*";
+
+    /**
+     * Unreal's "+" on a property bag: a Bool called {@code NewProperty}, else {@code NewProperty_1}, {@code NewProperty_2}… — the
+     * names compared as Unreal's {@code FName}s, case not minded — giving up, as Unreal's, after {@code NewProperty_98}. The name
+     * added, or null when none was free.
+     */
+    @Nullable
+    public static String addParameter(StateTreePropertyBag bag) {
+        String name = NEW_PARAMETER;
+        // Unreal's FName number: 2 reads _1; the loop stops when the number reaches 100, without trying that one
+        int number = 1;
+        while (nameTaken(bag, name, null) && number < 100) {
+            number++;
+            name = NEW_PARAMETER + "_" + (number - 1);
+        }
+        if (number == 100) {
+            return null;
+        }
+        bag.add(name, StateTreePropertyType.of(boolean.class));
+        return name;
+    }
+
+    /** Why a name is refused — Unreal's {@code OnVerifyTextChanged} ({@code PropertyBagDetails.cpp:1662-1702}). */
+    public enum NameRefusal {
+        /** "Name is empty". */
+        EMPTY,
+        /** "Invalid character(s)". */
+        INVALID_CHARACTERS,
+        /** "Property must have unique name". */
+        NOT_UNIQUE
+    }
+
+    /** Whether {@code typed} can be the new name of {@code oldName}: null when it can — its own name too. */
+    @Nullable
+    public static NameRefusal checkParameterName(StateTreePropertyBag bag, String oldName, String typed) {
+        if (typed.isEmpty()) {
+            return NameRefusal.EMPTY;
+        }
+        if (!isParameterNameValid(typed)) {
+            return NameRefusal.INVALID_CHARACTERS;
+        }
+        String name = sanitizeParameterName(typed);
+        // the same name — Unreal's FName equality, so a change of case alone is no change either
+        if (typed.equalsIgnoreCase(oldName) || name.equalsIgnoreCase(oldName)) {
+            return null;
+        }
+        return nameTaken(bag, name, oldName) ? NameRefusal.NOT_UNIQUE : null;
+    }
+
+    /**
+     * Unreal's {@code IsPropertyNameValid} ({@code PropertyBag.cpp:3505-3513}): not empty, none of the characters a name may
+     * not have — what a name read from a file is warned about.
+     */
+    public static boolean isParameterNameValid(String name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if (INVALID_NAME_CHARACTERS.indexOf(name.charAt(i)) >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Unreal's {@code SanitizePropertyName} ({@code PropertyBag.cpp:3515-3534}): the characters it allows only for typing as {@code _}. */
+    public static String sanitizeParameterName(String typed) {
+        if (typed.isEmpty()) {
+            return "Property";
+        }
+        StringBuilder out = new StringBuilder(typed.length());
+        for (int i = 0; i < typed.length(); i++) {
+            char c = typed.charAt(i);
+            out.append(SANITIZED_NAME_CHARACTERS.indexOf(c) >= 0 ? '_' : c);
+        }
+        return out.toString();
+    }
+
+    /** Whether another property than {@code except} has {@code name} — Unreal's {@code FName} equality, case not minded. */
+    private static boolean nameTaken(StateTreePropertyBag bag, String name, @Nullable String except) {
+        for (StateTreePropertyBag.Entry entry : bag.entries()) {
+            if (!entry.name().equals(except) && entry.name().equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * A property renamed — Unreal's commit of the name ({@code PropertyBagDetails.cpp:1704-1731}): sanitized, and refused as
+     * {@link #checkParameterName} says. Its id stays, so do the bindings: every binding path that starts at it — as a source or
+     * a target — is renamed with it (Unreal finds them again by the segment's id in {@code UpdateBindings},
+     * {@code StateTreeEditorData.cpp:1179-1228}). {@code bagId} is the bag's struct id. False when nothing changed.
+     */
+    public static boolean renameParameter(StateTreeEditorData data, UUID bagId, StateTreePropertyBag bag, String oldName,
+                                          String typed) {
+        if (checkParameterName(bag, oldName, typed) != null) {
+            return false;
+        }
+        String name = sanitizeParameterName(typed);
+        if (name.equalsIgnoreCase(oldName) || !bag.rename(oldName, name)) {
+            return false;
+        }
+        for (int i = 0; i < data.bindings.size(); i++) {
+            StateTreeEditorPropertyBinding binding = data.bindings.get(i);
+            PropertyBindingPath source = renamedHead(binding.sourcePath(), bagId, oldName, name);
+            PropertyBindingPath target = renamedHead(binding.targetPath(), bagId, oldName, name);
+            if (source != binding.sourcePath() || target != binding.targetPath()) {
+                data.bindings.set(i, new StateTreeEditorPropertyBinding(source, target, binding.output()));
+            }
+        }
+        return true;
+    }
+
+    private static PropertyBindingPath renamedHead(PropertyBindingPath path, UUID bagId, String oldName, String name) {
+        if (!bagId.equals(path.structId()) || path.isEmpty() || !path.segments().getFirst().name().equals(oldName)) {
+            return path;
+        }
+        List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
+        PropertyBindingPath.Segment head = segments.getFirst();
+        segments.set(0, new PropertyBindingPath.Segment(name, head.arrayIndex(), head.instanceType()));
+        return new PropertyBindingPath(path.structId(), segments);
+    }
+
+    /**
+     * A property's new type — Unreal's "Changed property type" ({@code PropertyBag.cpp:1191-1241}): its value kept for the same
+     * type, converted between numbers (a bool counts as one; to a float as a double, else as a whole number) and kept for an
+     * object of the new class; anything else the type's default. Its id stays; bindings from it are left for the compiler to
+     * refuse, as Unreal's. False when there is no such property.
+     */
+    public static boolean retypeParameter(StateTreePropertyBag bag, String name, StateTreePropertyType type) {
+        StateTreePropertyBag.Entry entry = bag.entry(name);
+        if (entry == null) {
+            return false;
+        }
+        return bag.retype(name, type, migrateValue(entry.value(), entry.type(), type));
+    }
+
+    /** A value of type {@code from} as type {@code to} would hold it — the migration {@link #retypeParameter} does. */
+    @Nullable
+    public static Object migrateValue(@Nullable Object value, StateTreePropertyType from, StateTreePropertyType to) {
+        if (to.equals(from)) {
+            return StateTreeStructs.copyValue(value);
+        }
+        if (value != null && !from.isContainer() && !to.isContainer()) {
+            Class<?> target = StateTreeStructs.box(to.type());
+            if (isNumber(from.type()) && isNumber(to.type())) {
+                if (target == Double.class || target == Float.class) {
+                    double number = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).doubleValue();
+                    return target == Float.class ? (Object) (float) number : (Object) number;
+                }
+                long whole = value instanceof Boolean b ? (b ? 1 : 0) : ((Number) value).longValue();
+                if (target == Boolean.class) {
+                    return whole != 0;
+                }
+                if (target == Integer.class) {
+                    return (int) whole;
+                }
+                if (target == Short.class) {
+                    return (short) whole;
+                }
+                if (target == Byte.class) {
+                    return (byte) whole;
+                }
+                return whole;
+            }
+            if (!to.type().isPrimitive() && !isNumber(to.type()) && target.isInstance(value)) {
+                return value;
+            }
+        }
+        return to.defaultValue();
+    }
+
+    private static boolean isNumber(Class<?> type) {
+        Class<?> boxed = StateTreeStructs.box(type);
+        return boxed == Boolean.class || boxed == Byte.class || boxed == Short.class || boxed == Integer.class
+                || boxed == Long.class || boxed == Float.class || boxed == Double.class;
+    }
+
+    // =====================================================================================================================
+    // theme colours
+    // =====================================================================================================================
+
+    /**
+     * What a new theme colour is — Unreal's {@code FStateTreeEditorColor()} ({@code StateTreeEditorTypes.h:49-53, 86}): a new
+     * id, no name, grey {@code (0.4, 0.4, 0.4)} linear, which is {@code #AAAAAA}.
+     */
+    public static final int NEW_COLOR_RGB = 0xAAAAAA;
+
+    /** Unreal's set "+" on the colours: a new colour at the end. */
+    public static StateTreeEditorColor addColor(StateTreeEditorData data) {
+        StateTreeEditorColor color = new StateTreeEditorColor(UUID.randomUUID(), "", NEW_COLOR_RGB);
+        data.colors.add(color);
+        fixColors(data);
+        return color;
+    }
+
+    /**
+     * Unreal's fix after any change to the colours ({@code StateTreeEditorData.cpp:262-280}): none left gets the default one
+     * back, and a state drawn in a colour that is gone is drawn in the default.
+     */
+    public static void fixColors(StateTreeEditorData data) {
+        if (data.colors.isEmpty()) {
+            data.colors.add(StateTreeEditorColor.defaultColor());
+        }
+        Set<UUID> ids = new java.util.HashSet<>();
+        for (StateTreeEditorColor color : data.colors) {
+            ids.add(color.id);
+        }
+        data.forEachState(state -> {
+            if (!ids.contains(state.colorRef)) {
+                state.colorRef = StateTreeEditorColor.DEFAULT_ID;
+            }
+        });
+    }
+
+    // =====================================================================================================================
     // helpers
     // =====================================================================================================================
 

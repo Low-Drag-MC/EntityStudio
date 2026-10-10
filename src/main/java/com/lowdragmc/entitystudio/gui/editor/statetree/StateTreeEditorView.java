@@ -345,6 +345,11 @@ public class StateTreeEditorView extends View {
      * digit, a wheel turned notch by notch) is one step, as Unreal's drag of a number is one transaction.
      */
     public void commitEdit(String nameKey, @Nullable Object source) {
+        commitEdit(Component.translatable(nameKey), source);
+    }
+
+    /** {@link #commitEdit(String, Object)} under a name that says more than a key — the property an edit was to, say. */
+    public void commitEdit(Component name, @Nullable Object source) {
         CompoundTag before = pendingBefore;
         pendingBefore = null;
         if (before == null) {
@@ -354,7 +359,7 @@ public class StateTreeEditorView extends View {
         CompoundTag after = document.snapshot();
         lastSnapshot = after;
         if (!before.equals(after)) {
-            record(nameKey, before, after, source);
+            record(name, before, after, source);
         }
     }
 
@@ -365,6 +370,13 @@ public class StateTreeEditorView extends View {
 
     /** {@link #edit(String, Runnable)} made through {@code source} — see {@link #commitEdit(String, Object)}. */
     public void edit(String nameKey, @Nullable Object source, Runnable mutation) {
+        edit(Component.translatable(nameKey), source, mutation);
+    }
+
+    /**
+     * {@link #edit(String, Object, Runnable)} under a name that says more than a key — Unreal's "Deleted property: Speed".
+     */
+    public void edit(Component name, @Nullable Object source, Runnable mutation) {
         if (!document.writable) {
             return;
         }
@@ -373,14 +385,14 @@ public class StateTreeEditorView extends View {
             mutation.run();
         } finally {
             // a mutation that throws still ends its edit: what it did is one step, and the next edit starts afresh
-            commitEdit(nameKey, source);
+            commitEdit(name, source);
         }
     }
 
-    private void record(String nameKey, CompoundTag before, CompoundTag after, @Nullable Object source) {
+    private void record(Component name, CompoundTag before, CompoundTag after, @Nullable Object source) {
         Editor editor = getEditor();
         if (editor != null) {
-            editor.historyView.pushHistory(Component.translatable(nameKey),
+            editor.historyView.pushHistory(name,
                     EditAction.of(() -> document.restore(after), () -> document.restore(before)), source, false);
         }
     }
@@ -407,7 +419,7 @@ public class StateTreeEditorView extends View {
         CompoundTag after = document.snapshot();
         lastSnapshot = after;
         if (before != null && !before.equals(after)) {
-            record(nameKey, before, after, source);
+            record(Component.translatable(nameKey), before, after, source);
         }
     }
 

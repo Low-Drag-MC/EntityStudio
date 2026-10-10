@@ -56,7 +56,7 @@ import java.util.UUID;
  *
  * <pre>
  *   schema:      {type: "es:component", [data: {…its saved fields}]}
- *   parameters:  {id: uuid, [entries: [entry]]}           entry: {name, type: class, [container], [value]}
+ *   parameters:  {id: uuid, [entries: [entry]]}           entry: {id: uuid, name, type: class, [container], [value]}
  *   [evaluators: [node]]  [globalTasks: [node]]  [globalTasksCompletion: "ALL"]
  *   [states: [state]]                                     (the top states — Unreal's SubTrees)
  *   [bindings: [{source: path, target: path, [output: 1b]}]]          path: {[struct: uuid], [path: "a.b[1]"]}
@@ -553,6 +553,7 @@ public final class StateTreeCodec {
         ListTag entries = new ListTag();
         for (StateTreePropertyBag.Entry entry : bag.entries()) {
             CompoundTag e = new CompoundTag();
+            e.putUUID("id", entry.id());
             e.putString("name", entry.name());
             StateTreePropertyType type = entry.type();
             Class<?> valueClass = type.isContainer() ? type.elementType() : type.type();
@@ -816,7 +817,7 @@ public final class StateTreeCodec {
                 case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
                 case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
             };
-            into.add(name, type);
+            into.add(entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID(), name, type);
             if (entry.contains("value")) {
                 Object value = readValue(type, entry.get("value"));
                 if (value != null) {
