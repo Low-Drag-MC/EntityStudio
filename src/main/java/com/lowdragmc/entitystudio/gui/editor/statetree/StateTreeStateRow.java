@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
+import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTickMarks;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
@@ -51,6 +53,10 @@ final class StateTreeStateRow extends UIElement {
     private final StateTreeStatesPanel panel;
     private final UUID id;
     private int builtVersion = Integer.MIN_VALUE;
+    /** The view settings and the compile the row was made for: either changing makes it again (Unreal's RebuildList). */
+    private int builtSettings = Integer.MIN_VALUE;
+    @Nullable
+    private StateTree builtCompiled;
     @Nullable
     private Label name;
     private boolean renaming;
@@ -66,7 +72,9 @@ final class StateTreeStateRow extends UIElement {
             l.gapAll(1);
         });
         addEventListener(UIEvents.TICK, e -> {
-            if (!renaming && builtVersion != panel.document().version()) {
+            if (!renaming && (builtVersion != panel.document().version()
+                    || builtSettings != StateTreeEditorSettings.version()
+                    || builtCompiled != panel.document().compiled())) {
                 rebuild();
             }
         });
@@ -101,8 +109,14 @@ final class StateTreeStateRow extends UIElement {
         return panel.document().data().findState(id);
     }
 
+    /**
+     * The row made again. The view options choose the lines (Unreal's Display Node, {@code SStateTreeViewRow.cpp:340-369}):
+     * the transitions beside the box, the conditions line under it, the tasks line — the box always.
+     */
     private void rebuild() {
         builtVersion = panel.document().version();
+        builtSettings = StateTreeEditorSettings.version();
+        builtCompiled = panel.document().compiled();
         clearAllChildren();
         StateTreeEditorState state = state();
         if (state == null) {
@@ -114,16 +128,34 @@ final class StateTreeStateRow extends UIElement {
             l.alignItems(AlignItems.CENTER);
             l.gapAll(4);
         });
-        first.addChildren(box(data, state), transitions(data, state));
+        first.addChild(box(data, state));
+        if (StateTreeEditorSettings.displayIds()) {
+            // Unreal's id text after the state's box (VR:295-307)
+            Label shownId = glyph(idText(state.id), 0xBFE6E6E6, null);
+            shownId.setId("es_st_row_id_" + state.id);
+            first.addChild(shownId);
+        }
+        if (StateTreeEditorSettings.showsNode(StateTreeEditorSettings.TRANSITION)) {
+            first.addChild(transitions(data, state));
+        }
         addChild(first);
-        UIElement conditions = conditionsLine(state);
-        if (conditions != null) {
-            addChild(conditions);
+        if (StateTreeEditorSettings.showsNode(StateTreeEditorSettings.CONDITION)) {
+            UIElement conditions = conditionsLine(state);
+            if (conditions != null) {
+                addChild(conditions);
+            }
         }
-        UIElement tasks = tasksLine(state);
-        if (tasks != null) {
-            addChild(tasks);
+        if (StateTreeEditorSettings.showsNode(StateTreeEditorSettings.TASK)) {
+            UIElement tasks = tasksLine(state);
+            if (tasks != null) {
+                addChild(tasks);
+            }
         }
+    }
+
+    /** An id as Unreal writes it there: {@code LexToString(FGuid)}, 32 upper-case hex digits. */
+    static String idText(UUID id) {
+        return id.toString().replace("-", "").toUpperCase(java.util.Locale.ROOT);
     }
 
     // ---- the box ----
@@ -132,10 +164,11 @@ final class StateTreeStateRow extends UIElement {
         boolean top = state.parent() == null || state.type == StateType.SUBTREE;
         int rgb = data.colorOf(state);
         int fill = 0xFF000000 | (top ? darken(rgb) : rgb);
+        float height = StateTreeEditorSettings.stateHeight();
         UIElement box = new UIElement().layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
-            l.height(12);
+            l.height(height);
             l.paddingHorizontal(3);
             l.gapAll(2);
         }).style(style -> style.backgroundTexture(new ColorRectTexture(state.enabled ? fill : 0xFF404040)));
@@ -168,11 +201,43 @@ final class StateTreeStateRow extends UIElement {
             described.style(style -> style.tooltips(Component.literal(state.description)));
             box.addChild(described);
         }
+        if (StateTreeEditorSettings.showsNode(StateTreeEditorSettings.FLAG)) {
+            Label mark = tickMark(StateTreeEditorTickMarks.stateMark(panel.document().compiled(), state.id));
+            if (mark != null) {
+                mark.setId("es_st_row_tick_" + state.id);
+                box.addChild(mark);
+            }
+        }
         if (state.type == StateType.LINKED) {
             box.addChild(glyph("↪ " + state.linkedSubtree.name, 0xFFE0E0E0, null));
         }
         return box;
     }
+
+    /**
+     * Unreal's flag icon ({@code SStateTreeViewRow::MakeFlagsWidget}, {@code SStateTreeViewRow.cpp:1166-1276}): one, white at
+     * half alpha, the tick or the tick-on-event one, its reason as the tooltip; none when the state does not tick.
+     */
+    @Nullable
+    private static Label tickMark(StateTreeEditorTickMarks.StateMark mark) {
+        String tips = switch (mark) {
+            case NONE -> null;
+            case CUSTOM_TICK_RATE -> "es.state_tree.editor.row.tick.custom_tick_rate";
+            case TICKING_TASK -> "es.state_tree.editor.row.tick.ticking_task";
+            case TASK_TICKING_ON_EVENTS -> "es.state_tree.editor.row.tick.task_ticking_on_events";
+            case TRANSITION_TASK -> "es.state_tree.editor.row.tick.transition_task";
+            case TICKING_TRANSITION -> "es.state_tree.editor.row.tick.ticking_transition";
+            case EVENT_TRANSITION -> "es.state_tree.editor.row.tick.event_transition";
+        };
+        if (tips == null) {
+            return null;
+        }
+        return glyph(mark.onEvent ? TICK_ON_EVENT : TICK, 0x80FFFFFF, tips);
+    }
+
+    /** Unreal's {@code StateTreeEditor.Flags.Tick} and {@code .TickOnEvent} icons. */
+    static final String TICK = "⟳";
+    static final String TICK_ON_EVENT = "⟳⚡";
 
     /** Unreal's selection icons ({@code StateTreeEditorStyle.cpp:125-163}), with its "converted" tooltip for a childless state. */
     private static Label selectionGlyph(StateTreeEditorState state) {
@@ -278,9 +343,11 @@ final class StateTreeStateRow extends UIElement {
             if (chips.isEmpty()) {
                 continue;
             }
+            float height = StateTreeEditorSettings.stateHeight();
             UIElement groupRow = new UIElement().layout(l -> {
                 l.flexDirection(FlexDirection.ROW);
                 l.alignItems(AlignItems.CENTER);
+                l.height(height);
             });
             Label prefix = new Label();
             prefix.setText(Component.literal(prefixes[g].isEmpty() ? "→ " : prefixes[g] + "→ "));
@@ -311,14 +378,18 @@ final class StateTreeStateRow extends UIElement {
             return null;
         }
         UIElement line = wrapLine();
+        float height = StateTreeEditorSettings.nodeHeight();
         if (state.hasRequiredEventToEnter) {
             String tag = state.requiredEventToEnter.tag.isValid() ? state.requiredEventToEnter.tag.name() : "";
             String payload = state.requiredEventToEnter.payloadStruct == null ? ""
                     : state.requiredEventToEnter.payloadStruct.getSimpleName();
             Label event = new Label();
             event.setText(Component.translatable("es.state_tree.editor.row.required_event", tag, payload));
-            event.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0));
-            event.layout(l -> l.paddingHorizontal(3));
+            event.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFE0E0E0).textAlignVertical(Vertical.CENTER));
+            event.layout(l -> {
+                l.paddingHorizontal(3);
+                l.height(height);
+            });
             event.style(style -> style.backgroundTexture(new ColorRectTexture(CHIP)));
             line.addChild(event);
         }
@@ -334,6 +405,7 @@ final class StateTreeStateRow extends UIElement {
             UIElement item = new UIElement().layout(l -> {
                 l.flexDirection(FlexDirection.ROW);
                 l.alignItems(AlignItems.CENTER);
+                l.height(height);
             });
             item.addChild(plain(Component.translatable(i == 0 ? "es.state_tree.editor.operand.if"
                     : StateTreeTexts.enumKey(node.expressionOperand)).withStyle(ChatFormatting.GRAY).append(" ")
@@ -346,7 +418,10 @@ final class StateTreeStateRow extends UIElement {
                 text.append(Component.literal(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
                         ? " [TRUE]" : " [FALSE]").withStyle(ChatFormatting.GOLD));
             }
-            item.addChild(new Chip(id, node.id, false, true, text, CHIP, plainTooltip(text)));
+            withId(text, node.id);
+            Chip chip = new Chip(id, node.id, false, true, text, CHIP, plainTooltip(text));
+            chip.layout(l -> l.height(height));
+            item.addChild(chip);
             if (parens[1] > 0) {
                 item.addChild(plain(Component.literal(")".repeat(parens[1]))));
             }
@@ -367,6 +442,7 @@ final class StateTreeStateRow extends UIElement {
         }
         UIElement line = wrapLine();
         StateTreeEditorData data = panel.document().data();
+        float height = StateTreeEditorSettings.nodeHeight();
         for (StateTreeEditorNode<?> node : tasks) {
             if (node == null) {
                 continue;
@@ -375,14 +451,24 @@ final class StateTreeStateRow extends UIElement {
             MutableComponent text = Component.empty();
             appendIcon(text, node);
             text.append(StateTreeTexts.nodeTitle(data, node));
+            withId(text, node.id);
             Component tooltip = plainTooltip(text);
             if (!enabled) {
                 // the colours the description's parts carry would show through a grey set on the whole
                 text = Component.literal(text.getString()).withStyle(ChatFormatting.DARK_GRAY);
             }
-            line.addChild(new Chip(id, node.id, false, true, text, enabled ? CHIP : CHIP_DISABLED, tooltip));
+            Chip chip = new Chip(id, node.id, false, true, text, enabled ? CHIP : CHIP_DISABLED, tooltip);
+            chip.layout(l -> l.height(height));
+            line.addChild(chip);
         }
         return line;
+    }
+
+    /** Unreal's {@code "{desc} ({ID})"} on a task's or an enter condition's chip while ids are shown (VR:1544-1560, 1616-1632). */
+    private static void withId(MutableComponent text, UUID nodeId) {
+        if (StateTreeEditorSettings.displayIds()) {
+            text.append(Component.literal(" (" + idText(nodeId) + ")"));
+        }
     }
 
     /** Unreal's chip tooltip: the description as plain text (VR:470-546). */
@@ -415,7 +501,8 @@ final class StateTreeStateRow extends UIElement {
             this.transition = transition;
             setId("es_st_chip_" + itemId);
             setText(text);
-            textStyle(style -> style.adaptiveWidth(true).textColor(transition ? TRANSITION : 0xFFE0E0E0));
+            textStyle(style -> style.adaptiveWidth(true).textColor(transition ? TRANSITION : 0xFFE0E0E0)
+                    .textAlignVertical(Vertical.CENTER));
             if (background != 0) {
                 layout(l -> l.paddingHorizontal(3));
                 style(style -> style.backgroundTexture(new ColorRectTexture(background)));

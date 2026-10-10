@@ -223,6 +223,12 @@ public class StateTreeEditorView extends View {
             menu.leaf(choice == current ? Icons.RADIOBOX_MARKED : Icons.RADIOBOX_BLANK, keys[i],
                     () -> EditorPrefs.setNumber(SAVE_ON_COMPILE, choice));
         }
+        menu.crossLine();
+        // Unreal's File ▸ Developer ▸ Settings ▸ Display Nodes IDs (StateTreeEditor.cpp:401-462): the asset editor's own menu,
+        // here its compile menu; always there (Unreal's only with an IDE installed)
+        menu.branch("es.state_tree.editor.developer", sub -> sub.leaf(StateTreeEditorSettings.displayIds()
+                        ? Icons.CHECKBOX_MARKED : Icons.CHECKBOX_BLANK, "es.state_tree.editor.display_ids",
+                () -> StateTreeEditorSettings.setDisplayIds(!StateTreeEditorSettings.displayIds())));
         editor.openMenu(event.x, event.y, menu);
     }
 

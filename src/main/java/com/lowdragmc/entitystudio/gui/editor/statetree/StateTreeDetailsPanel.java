@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurato
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 
 /**
  * <b>Details of the selected states</b> — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State
@@ -69,6 +71,8 @@ final class StateTreeDetailsPanel extends UIElement {
     private boolean rebuildRequested = true;
     /** What it was last made for ({@link #items}). */
     private List<Object> builtItems = List.of();
+    /** Display Nodes IDs as the panel was made. */
+    private boolean builtIds;
     /**
      * A node or transition to bring into view once it is laid out — tried again for a few ticks, as a layout still settling
      * can move it — and the header lit and until when.
@@ -104,6 +108,10 @@ final class StateTreeDetailsPanel extends UIElement {
             }
         });
         addEventListener(UIEvents.TICK, e -> {
+            // Display Nodes IDs adds rows: made again when it is switched (Unreal's need the next re-customize)
+            if (builtIds != StateTreeEditorSettings.displayIds()) {
+                rebuildRequested = true;
+            }
             if (rebuildRequested) {
                 rebuildRequested = false;
                 rebuild();
@@ -220,6 +228,7 @@ final class StateTreeDetailsPanel extends UIElement {
 
     private void rebuild() {
         builtItems = items();
+        builtIds = StateTreeEditorSettings.displayIds();
         List<StateTreeEditorState> states = host.document().selectedStates();
         if (states.isEmpty()) {
             inspector.clear();
@@ -379,6 +388,10 @@ final class StateTreeDetailsPanel extends UIElement {
                         }, link -> setAll("es.state_tree.editor.undo.set_transition_to",
                                 (StateTreeEditorState s, StateTreeStateLink v) -> s.linkedSubtree = v).accept(link)));
             }
+            if (single && StateTreeEditorSettings.displayIds()) {
+                // Display Nodes IDs: the state's id, last in State (StateTreeStateDetails.cpp:117-121)
+                group.addConfigurators(idRow(state.id));
+            }
             return group;
         }
 
@@ -399,6 +412,10 @@ final class StateTreeDetailsPanel extends UIElement {
          */
         private ConfiguratorGroup parametersCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.parameters", false);
+            countTitle(group, "state_parameters", StateTreeEditorSettings.PARAMETER, () -> {
+                StateTreeEditorState s = data().findState(stateId);
+                return s == null ? 0 : s.parameters.size();
+            });
             StateTreeParametersEditor.BagRef bag = StateTreeParametersEditor.BagRef.of(stateId);
             parameters.addHeaderButtons(group, bag);
             parameters.addRows(group, bag);
@@ -417,6 +434,10 @@ final class StateTreeDetailsPanel extends UIElement {
         /** Unreal's Enter Conditions ({@code StateTreeStateDetails.cpp:371-401}): the conditions, then the event and the check. */
         private ConfiguratorGroup enterConditionsCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.enter_conditions", false);
+            countTitle(group, "enter_conditions", StateTreeEditorSettings.CONDITION, () -> {
+                StateTreeEditorState s = data().findState(stateId);
+                return s == null ? 0 : s.enterConditions.size();
+            });
             StateTreeNodeEditor.ListRef conditions = StateTreeNodeEditor.ListRef.of(
                     StateTreeNodeEditor.ListRef.Where.ENTER_CONDITIONS, stateId);
             nodes.addListButtons(group, conditions, true);
@@ -460,6 +481,10 @@ final class StateTreeDetailsPanel extends UIElement {
         /** Unreal's Selection Utility ({@code StateTreeStateDetails.cpp:403-433}): the considerations, then Weight. */
         private ConfiguratorGroup utilityCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.selection_utility", false);
+            countTitle(group, "selection_utility", StateTreeEditorSettings.UTILITY, () -> {
+                StateTreeEditorState s = data().findState(stateId);
+                return s == null ? 0 : s.considerations.size();
+            });
             StateTreeNodeEditor.ListRef considerations = StateTreeNodeEditor.ListRef.of(
                     StateTreeNodeEditor.ListRef.Where.CONSIDERATIONS, stateId);
             nodes.addListButtons(group, considerations, true);
@@ -475,6 +500,13 @@ final class StateTreeDetailsPanel extends UIElement {
         /** Unreal's Tasks ({@code StateTreeStateDetails.cpp:435-475}): how they complete the state, then the tasks. */
         private ConfiguratorGroup tasksCategory(StateTreeSchema schema, UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.tasks", false);
+            if (schema.allowMultipleTasks()) {
+                // Unreal's single-task "Task" category has no count (StateTreeStateDetails.cpp:436-449)
+                countTitle(group, "tasks", StateTreeEditorSettings.TASK, () -> {
+                    StateTreeEditorState s = data().findState(stateId);
+                    return s == null ? 0 : s.tasks.size();
+                });
+            }
             StateTreeNodeEditor.ListRef tasks = StateTreeNodeEditor.ListRef.of(StateTreeNodeEditor.ListRef.Where.TASKS, stateId);
             nodes.addListButtons(group, tasks, true);
             if (schema.allowTasksCompletion()) {
@@ -493,6 +525,10 @@ final class StateTreeDetailsPanel extends UIElement {
         private ConfiguratorGroup transitionsCategory(StateTreeEditorState state) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.transitions", false);
             UUID stateId = state.id;
+            countTitle(group, "transitions", StateTreeEditorSettings.TRANSITION, () -> {
+                StateTreeEditorState s = data().findState(stateId);
+                return s == null ? 0 : s.transitions.size();
+            });
             if (document().writable) {
                 Button add = headerButton("+", "es.state_tree.editor.details.add_transition", e -> {
                     host.edit("es.state_tree.editor.undo.add_transition", () -> {
@@ -588,6 +624,10 @@ final class StateTreeDetailsPanel extends UIElement {
             menu.setId("es_st_transition_menu_" + id);
             addToHeader(group, menu);
 
+            if (StateTreeEditorSettings.displayIds()) {
+                // Display Nodes IDs: the transition's id, its first row (StateTreeTransitionDetails.cpp:314-317)
+                group.addConfigurators(idRow(id));
+            }
             group.addConfigurators(new SelectorConfigurator<>("es.state_tree.editor.details.trigger",
                     getTransition(stateId, id, t -> t.trigger, TransitionTrigger.ON_STATE_COMPLETED),
                     value -> {
@@ -793,6 +833,48 @@ final class StateTreeDetailsPanel extends UIElement {
     }
 
     /** Puts {@code element} on a group's header line, before its help mark. */
+    /**
+     * Unreal's "(N)" after a category's title while Display Count has the category's bit ({@code StateTreeStateDetails.cpp:287-485},
+     * {@code StateTreeEditorDataDetails.cpp:151-258}): every item counted, a switched-off one too. A label of its own beside the
+     * title — the Inspector keeps a category open or folded by its title's words — kept up to date as items come and go and
+     * as the option changes (Unreal's is set when the panel is made, and stays — doc 52 §3.9).
+     */
+    static void countTitle(ConfiguratorGroup group, String idPart, int bit, IntSupplier count) {
+        Label counted = new Label();
+        counted.setId("es_st_count_" + idPart);
+        counted.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        counted.layout(l -> l.height(14));
+        int at = group.lineContainer.getChildren().indexOf(group.label);
+        group.lineContainer.addChildAt(counted, at < 0 ? 0 : at + 1);
+        String[] shown = {null};
+        Runnable show = () -> {
+            String text = StateTreeEditorSettings.counts(bit) ? "(" + count.getAsInt() + ")" : "";
+            if (!text.equals(shown[0])) {
+                shown[0] = text;
+                counted.setText(Component.literal(text));
+                counted.setDisplay(!text.isEmpty());
+            }
+        };
+        show.run();
+        group.addEventListener(UIEvents.TICK, e -> show.run());
+    }
+
+    /**
+     * Display Nodes IDs' row: the id as Unreal writes it (32 hex digits), only read — Unreal's row is the id property, which
+     * no one should change by hand.
+     */
+    static Configurator idRow(UUID id) {
+        Configurator row = new Configurator("es.state_tree.editor.details.id");
+        row.setId("es_st_id_" + id);
+        Label text = new Label();
+        text.setText(Component.literal(StateTreeStateRow.idText(id)));
+        text.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER)
+                .textColor(ColorPattern.LIGHT_GRAY.color));
+        text.layout(l -> l.height(14));
+        row.addInlineChild(text);
+        return row;
+    }
+
     static void addToHeader(ConfiguratorGroup group, UIElement element) {
         int before = group.lineContainer.getChildren().indexOf(group.tip);
         if (before < 0) {

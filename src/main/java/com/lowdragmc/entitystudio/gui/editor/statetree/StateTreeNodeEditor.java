@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTickMarks;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
@@ -287,6 +288,36 @@ final class StateTreeNodeEditor {
         }
     }
 
+    /**
+     * A task header's tick mark — the tick or the tick-on-event icon in the subdued colour, with Unreal's sentence — following
+     * the compile, the task's settings and the option; looked at on the title's tick, as a hidden mark is not ticked.
+     */
+    private Label tickMark(ListRef ref, UUID id, Label title) {
+        Label mark = plain("", 0xFF9A9A9A);
+        mark.setId("es_st_node_tick_" + id);
+        StateTreeEditorTickMarks.TaskMark[] shown = {null};
+        Runnable show = () -> {
+            Found now = find(ref, id);
+            StateTreeEditorTickMarks.TaskMark kind = now == null
+                    || !StateTreeEditorSettings.showsNode(StateTreeEditorSettings.FLAG) ? StateTreeEditorTickMarks.TaskMark.NONE
+                    : StateTreeEditorTickMarks.taskMark(host.document().compiled(), now.node);
+            if (kind == shown[0]) {
+                return;
+            }
+            shown[0] = kind;
+            mark.setDisplay(kind != StateTreeEditorTickMarks.TaskMark.NONE);
+            if (kind != StateTreeEditorTickMarks.TaskMark.NONE) {
+                boolean onEvents = kind == StateTreeEditorTickMarks.TaskMark.TICKS_ON_EVENTS;
+                mark.setText(Component.literal(onEvents ? StateTreeStateRow.TICK_ON_EVENT : StateTreeStateRow.TICK));
+                mark.style(style -> style.tooltips(Component.translatable(onEvents
+                        ? "es.state_tree.editor.node.tick.ticks_on_events" : "es.state_tree.editor.node.tick.ticks")));
+            }
+        };
+        show.run();
+        title.addEventListener(UIEvents.TICK, e -> show.run());
+        return mark;
+    }
+
     /** One node: its header (Unreal's {@code StateTreeEditorNodeDetails.cpp:363-750}) and its rows. */
     private ConfiguratorGroup nodeGroup(ListRef ref, UUID id) {
         Found found = find(ref, id);
@@ -351,6 +382,10 @@ final class StateTreeNodeEditor {
         title.addEventListener(UIEvents.TICK, e -> showTitle.run());
         title.style(style -> style.tooltips(tooltip(base)));
         line.addChild(title);
+        // 7: a task's tick mark, while Display Node shows flags (StateTreeEditorNodeDetails.cpp:752-837, 1668-1672)
+        if (base instanceof StateTreeTaskBase) {
+            line.addChild(tickMark(ref, id, title));
+        }
         // 8: the brackets that close here
         if (parens[1] > 0) {
             line.addChild(plain(")".repeat(parens[1]), 0xFFFFFFFF));
@@ -476,6 +511,10 @@ final class StateTreeNodeEditor {
      * row a binding fills (IN, OUT, CONTEXT) marked and showing its type instead of a value.
      */
     private void addRows(ConfiguratorGroup group, StateTreeEditorNode<?> node) {
+        if (StateTreeEditorSettings.displayIds()) {
+            // Display Nodes IDs: the node's id, the first row (StateTreeEditorNodeDetails.cpp:1127-1132)
+            group.addConfigurators(StateTreeDetailsPanel.idRow(node.id));
+        }
         if (node.getNode() != null) {
             addFields(group, node.getNode(), null);
         }

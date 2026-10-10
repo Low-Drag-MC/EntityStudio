@@ -41,6 +41,9 @@ public final class StateTreeDocument {
     private int version;
     private int compiledVersion = Integer.MIN_VALUE;
     private boolean compiledOk;
+    /** What the last compile made, null when it failed — Unreal's asset holds its last compiled data the same way. */
+    @Nullable
+    private StateTree compiled;
     private List<StateTreeCompilerLog.Message> messages = List.of();
     private final LinkedHashSet<UUID> selection = new LinkedHashSet<>();
     private final List<Runnable> changeListeners = new ArrayList<>();
@@ -148,6 +151,7 @@ public final class StateTreeDocument {
             tree = null;
         }
         compiledOk = tree != null;
+        compiled = tree;
         compiledVersion = version;
         messages = List.copyOf(log.messages());
         compileListeners.forEach(Runnable::run);
@@ -163,6 +167,15 @@ public final class StateTreeDocument {
 
     public List<StateTreeCompilerLog.Message> messages() {
         return messages;
+    }
+
+    /**
+     * The tree the last compile made — what the tick marks and Statistics read (Unreal reads the asset's compiled data, behind
+     * any edit since) — or null when there is none or it failed.
+     */
+    @Nullable
+    public StateTree compiled() {
+        return compiled;
     }
 
     public void onCompiled(Runnable listener) {

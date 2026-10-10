@@ -48,6 +48,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
     private boolean themeOpen;
     /** The tree's parameters the panel was last made for ({@link #rootParameters}). */
     private List<Object> builtParameters = List.of();
+    /** Display Nodes IDs as the panel was made: the global nodes' id rows. */
+    private boolean builtIds;
 
     StateTreeAssetDetailsPanel(StateTreeEditorView host) {
         this.host = host;
@@ -71,7 +73,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             }
         });
         addEventListener(UIEvents.TICK, e -> {
-            if (rebuildRequested) {
+            if (rebuildRequested || builtIds != StateTreeEditorSettings.displayIds()) {
                 rebuildRequested = false;
                 rebuild();
             }
@@ -91,6 +93,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
 
     private void rebuild() {
         builtParameters = rootParameters();
+        builtIds = StateTreeEditorSettings.displayIds();
         // a change to a row built from the schema's own fields is recorded as it happens — the row's run of changes one step
         inspector.inspect(new AssetDetails(),
                 configurator -> host.recordChange("es.state_tree.editor.undo.set_property", configurator), () -> {
@@ -138,6 +141,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             // Unreal's Parameters (StateTreeEditorDataDetails.cpp:151-213), when the schema has them
             if (schema == null || schema.allowGlobalParameters()) {
                 ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.asset.parameters", false);
+                StateTreeDetailsPanel.countTitle(group, "root_parameters", StateTreeEditorSettings.PARAMETER,
+                        () -> host.document().data().rootParameters.size());
                 StateTreeParametersEditor.BagRef bag = StateTreeParametersEditor.BagRef.root();
                 parameters.addHeaderButtons(group, bag);
                 parameters.addRows(group, bag);
@@ -147,6 +152,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             // Unreal's Evaluators and Global Tasks (StateTreeEditorDataDetails.cpp:223-265), what the schema allows
             if (schema == null || schema.allowEvaluators()) {
                 ConfiguratorGroup evaluators = new ConfiguratorGroup("es.state_tree.editor.asset.evaluators", false);
+                StateTreeDetailsPanel.countTitle(evaluators, "evaluators", StateTreeEditorSettings.EVALUATOR,
+                        () -> host.document().data().evaluators.size());
                 StateTreeNodeEditor.ListRef list = StateTreeNodeEditor.ListRef.global(
                         StateTreeNodeEditor.ListRef.Where.EVALUATORS);
                 nodes.addListButtons(evaluators, list, true);
@@ -154,6 +161,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                 father.addConfigurators(evaluators);
             }
             ConfiguratorGroup globalTasks = new ConfiguratorGroup("es.state_tree.editor.asset.global_tasks", false);
+            StateTreeDetailsPanel.countTitle(globalTasks, "global_tasks", StateTreeEditorSettings.TASK,
+                    () -> host.document().data().globalTasks.size());
             StateTreeNodeEditor.ListRef tasks = StateTreeNodeEditor.ListRef.global(StateTreeNodeEditor.ListRef.Where.GLOBAL_TASKS);
             nodes.addListButtons(globalTasks, tasks, true);
             if (schema == null || schema.allowTasksCompletion()) {

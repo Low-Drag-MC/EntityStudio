@@ -190,6 +190,9 @@ final class StateTreeStatesPanel extends UIElement {
         add.setText("es.state_tree.editor.add_state").setOnClick(e -> addState()).setId("es_st_add_state");
         add.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.add_state.tips")));
         bar.addChild(add);
+        // Unreal's view options, right-aligned after "+ Add State" (SStateTreeView.cpp:125-143)
+        bar.addChild(new UIElement().layout(l -> l.flex(1)));
+        bar.addChild(StateTreeViewOptions.button());
         return bar;
     }
 
