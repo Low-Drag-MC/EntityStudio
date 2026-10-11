@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingStatus;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
@@ -31,13 +33,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
+import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.BreakNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityCastNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -65,21 +71,21 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *            heard                      ─► event watcher.heard (the stimulus)
  *            no longer sensed           ─► event watcher.lost (the stimulus: where it was last)
  *            seen / hit / told by team  ─► event watcher.seen (the player) ─► seen with its own eyes: tells its team
+ *          On Move Completed ─► a little later, standing idle: a player still in sight ─► event watcher.seen (the player)
  * Tree     Root ▸ Watch    waits; seen → Hunt, heard or lost → Look
- *               ▸ Hunt     [needs watcher.seen]   seen → Hunt again (another player), lost → Look
- *                   ▸ Close In  Move To the player   reached → Pause, failed → Retry
- *                   ▸ Pause     0.5 s                → Close In
- *                   ▸ Retry     2 s                  → Close In
- *               ▸ Look     [needs a stimulus]     Move To where it was → Watch; seen → Hunt, heard or lost → Look again
+ *               ▸ Hunt     [needs watcher.seen]   Move To the player → Watch; seen → Hunt (another player), lost → Look
+ *               ▸ Look     [needs a stimulus]     Move To where it was → Watch; seen → Hunt, heard or lost → Look
  * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller on team 1, path
  *          following, a nav mover, the perception, the script and the state tree
  * </pre>
  *
- * <p>Its sight detects neutral bodies — a player is on no team, and so neutral to everybody (doc 50 §6.3). Pigs and
- * skeletons are neutral too, and perceived; the script lets them be (doc 50 §6.13 #4). Hunting, it hears the player's steps
- * and lets them be: Hunt has no way out on a noise. Sight {@link #SIGHT_RADIUS} blocks, kept to {@link #LOSE_SIGHT_RADIUS},
- * 60° either side; hearing 16; a hit from anyone; its team's news. One that sees somebody brings its team within
- * {@link #TEAM_RANGE} blocks.
+ * <p>A hunt is one move: whether to go after them again is the script's to say, as sight tells of a player only when it
+ * starts or stops seeing them ({@link #lookAgain}) — so a player gone from the world, or never seen (a hit from behind a
+ * wall, a teammate's news), is gone after once. Its sight detects neutral bodies — a player is on no team, and so neutral
+ * to everybody (doc 50 §6.3). Pigs and skeletons are neutral too, and perceived; the script lets them be (doc 50 §6.13
+ * #4). Hunting, it hears the player's steps and lets them be: Hunt has no way out on a noise. Sight {@link #SIGHT_RADIUS}
+ * blocks, kept to {@link #LOSE_SIGHT_RADIUS}, 60° either side; hearing 16; a hit from anyone; its team's news. One that
+ * sees somebody brings its team within {@link #TEAM_RANGE} blocks.
  */
 public final class PerceptionExample {
 
@@ -226,7 +232,77 @@ public final class PerceptionExample {
         wire(model, updated, "actor", tell, "enemy");
         wire(model, stimulus, "stimulusLocation", tell, "lastKnownLocation");
         setInputConstant(tell, "eventRange", TEAM_RANGE);
+        lookAgain(model);
         return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <b>A move over, a player still in sight is told of again</b> — sight tells of a player only when it starts or stops
+     * seeing them, so a hunt that got there (or could not), or a look that found nobody, would leave it Watching a player in
+     * plain view. Half a second on after a move that got there, two after one that did not — a player it cannot get to is
+     * searched for every two seconds; only a body standing idle (a move begun meanwhile is that one's); the first player in
+     * sight.
+     *
+     * <pre>
+     * On Move Completed(result) ─► Branch(result is "ABORTED") ─false─► Branch(result is "SUCCESS")
+     *   ─true─► Delay(0.5) ┐
+     *   ─false─► Delay(2) ─┴► Branch(Get Move Status is "IDLE") ─► For Each(Get Currently Perceived Actors(sight))
+     *        ─► Branch(Entity As Player(item).ok) ─► event watcher.seen (item) ─► Break
+     * </pre>
+     */
+    private static void lookAgain(CustomGraphModelImpl model) {
+        NodeModel completed = GraphAuthoring.addEvent(model, AIControllerComponent.ON_MOVE_COMPLETED,
+                new Vector2f(0, 900));
+        // by name: a pin the result is wired to takes no enum constant of its own
+        NodeModel resultName = addNode(model, ToStringNode.class, new Vector2f(300, 1100));
+        wire(model, completed, "result", resultName, "in");
+        NodeModel takenOver = addNode(model, MatchesNode.class, new Vector2f(300, 1250));
+        wire(model, resultName, "out", takenOver, "in");
+        setInputConstant(takenOver, "pattern", PathFollowingResult.Code.ABORTED.name());
+        NodeModel ifOver = addNode(model, BranchNode.class, new Vector2f(300, 900));
+        wire(model, completed, "next", ifOver, "in");
+        wire(model, takenOver, "out", ifOver, "cond");
+        NodeModel reached = addNode(model, MatchesNode.class, new Vector2f(600, 1250));
+        wire(model, resultName, "out", reached, "in");
+        setInputConstant(reached, "pattern", PathFollowingResult.Code.SUCCESS.name());
+        NodeModel ifReached = addNode(model, BranchNode.class, new Vector2f(600, 900));
+        wire(model, ifOver, "falseExec", ifReached, "in");
+        wire(model, reached, "out", ifReached, "cond");
+        NodeModel shortWait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
+                new Vector2f(900, 800));
+        setInputConstant(shortWait, "duration", 0.5f);
+        wire(model, ifReached, "trueExec", shortWait, "trigger");
+        NodeModel longWait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay",
+                new Vector2f(900, 1000));
+        setInputConstant(longWait, "duration", 2f);
+        wire(model, ifReached, "falseExec", longWait, "trigger");
+        NodeModel status = GraphAuthoring.addFunction(model, AIControllerComponent.class, "getMoveStatus",
+                new Vector2f(1200, 1100));
+        NodeModel statusName = addNode(model, ToStringNode.class, new Vector2f(1200, 1250));
+        wire(model, status, MemberNodes.RESULT, statusName, "in");
+        NodeModel idle = addNode(model, MatchesNode.class, new Vector2f(1200, 1400));
+        wire(model, statusName, "out", idle, "in");
+        setInputConstant(idle, "pattern", PathFollowingStatus.IDLE.name());
+        NodeModel ifIdle = addNode(model, BranchNode.class, new Vector2f(1200, 900));
+        wire(model, shortWait, "completed", ifIdle, "in");
+        wire(model, longWait, "completed", ifIdle, "in");
+        wire(model, idle, "out", ifIdle, "cond");
+        NodeModel seen = GraphAuthoring.addFunction(model, AIPerceptionComponent.class, "getCurrentlyPerceivedActors",
+                new Vector2f(1500, 1100));
+        setInputConstant(seen, "sense", AISenses.SIGHT);
+        NodeModel each = addNode(model, ForEachNode.class, new Vector2f(1500, 900));
+        wire(model, ifIdle, "trueExec", each, "in");
+        wire(model, seen, MemberNodes.RESULT, each, "list");
+        NodeModel asPlayer = addNode(model, EntityCastNodes.AsPlayer.class, new Vector2f(1500, 1250));
+        wire(model, each, "item", asPlayer, "entity");
+        NodeModel ifPlayer = addNode(model, BranchNode.class, new Vector2f(1800, 900));
+        wire(model, each, "body", ifPlayer, "in");
+        wire(model, asPlayer, "ok", ifPlayer, "cond");
+        NodeModel tellTree = send(model, SEEN, new Vector2f(2100, 900));
+        wire(model, ifPlayer, "trueExec", tellTree, "trigger");
+        wire(model, each, "item", tellTree, "payload");
+        NodeModel done = addNode(model, BreakNode.class, new Vector2f(2400, 900));
+        wire(model, tellTree, "next", done, "in");
     }
 
     private static NodeModel send(CustomGraphModelImpl model, String tag, Vector2f at) {
@@ -243,17 +319,13 @@ public final class PerceptionExample {
         StateTreeEditorState watch = root.addChildState("Watch");
         delay(watch, 0f).runForever = true;
 
+        // one move after the player: whether to go after them again is the script's to say (lookAgain)
         StateTreeEditorState hunt = root.addChildState("Hunt");
         hunt.hasRequiredEventToEnter = true;
         hunt.requiredEventToEnter.tag = GameplayTag.of(SEEN);
         hunt.requiredEventToEnter.payloadStruct = Entity.class;
-        StateTreeEditorState closeIn = hunt.addChildState("Close In");
-        StateTreeEditorNode<StateTreeMoveToTask> chase = closeIn.addTask(new StateTreeMoveToTask());
+        StateTreeEditorNode<StateTreeMoveToTask> chase = hunt.addTask(new StateTreeMoveToTask());
         bind(data, hunt.eventId(), "payload", chase.id, "targetActor");
-        StateTreeEditorState pause = hunt.addChildState("Pause");
-        delay(pause, 0.5f);
-        StateTreeEditorState retry = hunt.addChildState("Retry");
-        delay(retry, 2f);
 
         // any event with a stimulus: heard and lost alike (a transition's tag must be its target's own)
         StateTreeEditorState look = root.addChildState("Look");
@@ -265,14 +337,11 @@ public final class PerceptionExample {
         onEvent(watch, SEEN, hunt);
         onEvent(watch, HEARD, look);
         onEvent(watch, LOST, look);
-        // a new event to a state that is on already: its stored event is the new one, and a Move To reads its bound
-        // values every tick and follows a goal that moved — so it goes after the new player, to the new place
+        hunt.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, watch);
+        // a new event to a state that is on already: the state is selected again with it, and its Move To — exited and
+        // entered again, as a task's state changes on reselection by default — takes the new player, the new place
         onEvent(hunt, SEEN, hunt);
         onEvent(hunt, LOST, look);
-        closeIn.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.GOTO_STATE, pause);
-        closeIn.addTransition(TransitionTrigger.ON_STATE_FAILED, TransitionType.GOTO_STATE, retry);
-        pause.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, closeIn);
-        retry.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, closeIn);
         look.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, watch);
         onEvent(look, SEEN, hunt);
         onEvent(look, HEARD, look);
