@@ -67,6 +67,17 @@ public final class StateTreeEditorState {
         this.name = name;
     }
 
+    /** This state's transition with {@code id}, or null. */
+    @Nullable
+    public StateTreeEditorTransition findTransition(UUID id) {
+        for (StateTreeEditorTransition transition : transitions) {
+            if (transition.id.equals(id)) {
+                return transition;
+            }
+        }
+        return null;
+    }
+
     @Nullable
     public StateTreeEditorState parent() {
         return parent;

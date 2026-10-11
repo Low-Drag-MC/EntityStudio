@@ -465,7 +465,7 @@ class StateTreeEditorBindingsTest {
         assertEquals(PasteRefusal.NOT_ACCESSIBLE, notAccessible.refusal());
         assertEquals("Source Struct Root/Other/Probe is not accessible from Target Struct Root/A/B/Probe.",
                 say(StateTreeText.translatable("es.state_tree.binding.paste.not_accessible", notAccessible.source(),
-                        notAccessible.target())).replace("es.state_tree.node.es_test_probe", "Probe"));
+                        notAccessible.target())));
         StateTreeEditorBindings.PasteCheck notCompatible = StateTreeEditorBindings.checkPaste(t.data(),
                 StateTreeEditorPropertyBinding.of(path(t.data().rootParametersId, "Name"), path(UUID.randomUUID(), "x")),
                 speed);

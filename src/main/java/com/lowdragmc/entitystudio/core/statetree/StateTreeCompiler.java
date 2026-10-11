@@ -132,7 +132,6 @@ public final class StateTreeCompiler {
                 || !createStateTransitions() || !createStateConsiderations()) {
             return null;
         }
-        bindingsCompiler.finish();
 
         int[] roots = new int[frameRoots.size()];
         int[] masks = new int[frameMasks.size()];

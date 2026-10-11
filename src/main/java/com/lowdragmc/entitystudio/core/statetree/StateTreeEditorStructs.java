@@ -6,9 +6,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigge
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -162,20 +160,6 @@ public final class StateTreeEditorStructs {
                 yield instanceType == null ? null : new StateTreePropertyAccess.ClassLayout(instanceType);
             }
         };
-    }
-
-    /** Every struct's id — the global ones and every state's. */
-    public static Set<UUID> allIds(StateTreeEditorData data) {
-        Set<UUID> out = new HashSet<>();
-        for (Struct struct : global(data)) {
-            out.add(struct.id());
-        }
-        data.forEachState(state -> {
-            for (Struct struct : ofState(state)) {
-                out.add(struct.id());
-            }
-        });
-        return out;
     }
 
     /**

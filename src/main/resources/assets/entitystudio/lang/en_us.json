@@ -3872,7 +3872,6 @@
   "es.state_tree.binding.menu.remove.tips": "Removes the current binding",
   "es.state_tree.binding.menu.promote": "Promote to Parameter",
   "es.state_tree.binding.menu.promote.tips": "Create a new parameter of the same type as the property, copy value over, and bind the property to the new parameter.",
-  "es.state_tree.binding.menu.properties": "Properties",
   "es.state_tree.binding.menu.array_index": "Array Index",
   "es.state_tree.binding.copy": "Copy Binding",
   "es.state_tree.binding.copy.tips": "Copy the binding of this property",

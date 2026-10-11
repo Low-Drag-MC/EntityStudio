@@ -269,14 +269,6 @@ public class StateTreeEditorView extends View {
         return document;
     }
 
-    StateTreeStatesPanel statesPanel() {
-        return states;
-    }
-
-    StateTreeDetailsPanel detailsPanel() {
-        return details;
-    }
-
     /**
      * Unreal's {@code BringNodeToFocus} ({@code StateTreeViewModel.cpp:1538-1542}): {@code stateId} the one state selected, its
      * node or transition {@code itemId} brought into view in Details and lit.
@@ -333,14 +325,6 @@ public class StateTreeEditorView extends View {
         } else {
             assetDetails.focusPath(path, fallback);
         }
-    }
-
-    StateTreeAssetDetailsPanel assetDetailsPanel() {
-        return assetDetails;
-    }
-
-    StateTreeCompilerResultsPanel resultsPanel() {
-        return results;
     }
 
     public boolean isDirty() {
@@ -400,29 +384,19 @@ public class StateTreeEditorView extends View {
 
     // ------------------------------------------------------------------ undo-aware editing
 
-    /** Starts an undoable edit; re-entrant — the first snapshot is the one that counts. */
-    public void beginEdit() {
+    private void beginEdit() {
         if (pendingBefore == null) {
             pendingBefore = document.snapshot();
         }
     }
 
-    /** Ends the edit begun by {@link #beginEdit()}: the tree validated, one history entry for all of it. */
-    public void commitEdit(String nameKey) {
-        commitEdit(nameKey, null);
-    }
-
     /**
-     * Ends the edit begun by {@link #beginEdit()} as one made through {@code source}: right after another of the same
-     * source's under the same name, the two are one history entry — a row edited again and again (a number typed digit by
-     * digit, a wheel turned notch by notch) is one step, as Unreal's drag of a number is one transaction.
+     * Ends the edit begun by {@link #beginEdit()}: the tree validated, one history entry for all of it — made through
+     * {@code source} right after another of the same source's under the same name, the two are one entry: a row edited again
+     * and again (a number typed digit by digit, a wheel turned notch by notch) is one step, as Unreal's drag of a number is
+     * one transaction.
      */
-    public void commitEdit(String nameKey, @Nullable Object source) {
-        commitEdit(Component.translatable(nameKey), source);
-    }
-
-    /** {@link #commitEdit(String, Object)} under a name that says more than a key — the property an edit was to, say. */
-    public void commitEdit(Component name, @Nullable Object source) {
+    private void commitEdit(Component name, @Nullable Object source) {
         CompoundTag before = pendingBefore;
         pendingBefore = null;
         if (before == null) {
@@ -441,7 +415,7 @@ public class StateTreeEditorView extends View {
         edit(nameKey, null, mutation);
     }
 
-    /** {@link #edit(String, Runnable)} made through {@code source} — see {@link #commitEdit(String, Object)}. */
+    /** {@link #edit(String, Runnable)} made through {@code source} — see {@link #commitEdit(Component, Object)}. */
     public void edit(String nameKey, @Nullable Object source, Runnable mutation) {
         edit(Component.translatable(nameKey), source, mutation);
     }
@@ -481,7 +455,7 @@ public class StateTreeEditorView extends View {
     /**
      * An edit that already happened — a row LDLib2 built from an object's fields writes the field itself — recorded as one
      * step from the tree as it was after the last step; made through {@code source} (the row), it merges as
-     * {@link #commitEdit(String, Object)} says.
+     * {@link #commitEdit(Component, Object)} says.
      */
     public void recordChange(String nameKey, @Nullable Object source) {
         if (!document.writable) {

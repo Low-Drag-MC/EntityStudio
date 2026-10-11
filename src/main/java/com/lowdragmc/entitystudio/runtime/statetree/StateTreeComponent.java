@@ -150,9 +150,9 @@ public class StateTreeComponent extends ESComponent {
     /**
      * What the running tree's nodes were last handed ({@link #collectExternalData}). A component switched off is not found
      * again — the body's lookup takes running ones only — where Unreal's {@code FindComponentByClass} still finds it; and a
-     * body going away switches its components off before this one stops its tree, whose nodes then have to be told
-     * (Unreal's {@code EndPlay} stops the tree before anything is gone). So a component not found is the one handed
-     * before, while it is not destroyed.
+     * body going away is out of its level's table ({@code ESLevelRuntime.forget}) before this one stops its tree, whose nodes
+     * then have to be told (Unreal's {@code EndPlay} stops the tree before anything is gone). So a component not found is
+     * the one handed before, while it is not destroyed.
      */
     @Nullable
     private transient Object[] lastExternalData;
@@ -587,7 +587,7 @@ public class StateTreeComponent extends ESComponent {
      * Whether a value may be a parameter of {@code type}: of its class (a number boxed), a list's elements each of its
      * element's class; nothing only where the type can hold nothing (an object).
      */
-    static boolean fits(StateTreePropertyType type, @Nullable Object value) {
+    private static boolean fits(StateTreePropertyType type, @Nullable Object value) {
         if (value == null) {
             return !type.isContainer() && !type.type().isPrimitive();
         }
@@ -882,7 +882,7 @@ public class StateTreeComponent extends ESComponent {
     }
 
     /** A rate in seconds as whole ticks: the first tick at or past it, as Unreal's interval cool-down fires. */
-    static int ticksFor(float seconds) {
+    private static int ticksFor(float seconds) {
         return Math.max(1, (int) Math.ceil(seconds * 20.0f - 1.0e-4f));
     }
 

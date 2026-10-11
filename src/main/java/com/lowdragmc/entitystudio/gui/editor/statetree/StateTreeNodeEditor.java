@@ -827,6 +827,11 @@ final class StateTreeNodeEditor {
             case NOT_ALLOWED_BY_SCHEMA -> Component.translatable("es.state_tree.editor.paste.not_allowed_by_schema",
                     nodeTypeName(refusal.node()), schemaName(schema));
         };
+        showRefusal(editor, message);
+    }
+
+    /** A paste refused, saying why — the box both refusals, a node's and a binding's, open. */
+    static void showRefusal(Editor editor, Component message) {
         Dialog dialog = new Dialog();
         dialog.setTitle("es.state_tree.editor.paste.refused");
         dialog.addContent(new Label().textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))

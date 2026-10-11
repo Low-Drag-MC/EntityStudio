@@ -53,10 +53,6 @@ public final class StateTreeInstanceData {
         return globalParameters;
     }
 
-    public int numTransitionRequests() {
-        return transitionRequests.size();
-    }
-
     /** Unreal's {@code GenerateUniqueId} ({@code StateTreeInstanceData.cpp:746-761}): never 0. */
     int generateUniqueId() {
         uniqueIdCounter++;

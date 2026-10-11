@@ -47,8 +47,6 @@ final class StateTreeAssetDetailsPanel extends UIElement {
     private final StateTreeNodeEditor nodes;
     private final StateTreeParametersEditor parameters;
     private boolean rebuildRequested = true;
-    /** Whether Theme is open — Unreal's starts folded. */
-    private boolean themeOpen;
     /** The tree's parameters the panel was last made for ({@link #rootParameters}). */
     private List<Object> builtParameters = List.of();
     private List<Object> builtSchema = List.of();
@@ -226,14 +224,9 @@ final class StateTreeAssetDetailsPanel extends UIElement {
          * name, and its menu with Delete. After any change the tree keeps a default colour and no state points at one gone.
          */
         private ConfiguratorGroup themeCategory() {
-            // folded until opened, and kept as the user left it when the panel is made again — after every colour edit
-            ConfiguratorGroup theme = new ConfiguratorGroup("es.state_tree.editor.asset.theme", !themeOpen) {
-                @Override
-                public ConfiguratorGroup setCollapse(boolean collapse) {
-                    themeOpen = !collapse;
-                    return super.setCollapse(collapse);
-                }
-            };
+            // folded until opened (Unreal's starts folded); the Inspector keeps it as the user left it when the panel is made
+            // again — after every colour edit
+            ConfiguratorGroup theme = new ConfiguratorGroup("es.state_tree.editor.asset.theme", true);
             theme.setId("es_st_theme");
             ConfiguratorGroup colors = new ConfiguratorGroup("es.state_tree.editor.asset.colors", false);
             colors.setId("es_st_colors");
@@ -250,10 +243,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                                 () -> StateTreeEditorOps.addColor(host.document().data())));
                 add.setId("es_st_add_color");
                 Button empty = StateTreeDetailsPanel.headerButton("✕", "es.state_tree.editor.asset.remove_all_elements",
-                        e -> editColors("es.state_tree.editor.undo.clear_children", () -> {
-                            host.document().data().colors.clear();
-                            StateTreeEditorOps.fixColors(host.document().data());
-                        }));
+                        e -> editColors("es.state_tree.editor.undo.clear_children",
+                                () -> host.document().data().colors.clear()));
                 empty.setId("es_st_empty_colors");
                 StateTreeDetailsPanel.addToHeader(colors, add);
                 StateTreeDetailsPanel.addToHeader(colors, empty);
@@ -321,10 +312,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                     if (editor != null) {
                         var items = TreeBuilder.Menu.start();
                         items.leaf(Icons.DELETE, "es.state_tree.editor.menu.delete",
-                                () -> editColors("es.state_tree.editor.undo.delete_child", () -> {
-                                    host.document().data().colors.removeIf(c -> c.id.equals(id));
-                                    StateTreeEditorOps.fixColors(host.document().data());
-                                }));
+                                () -> editColors("es.state_tree.editor.undo.delete_child",
+                                        () -> host.document().data().colors.removeIf(c -> c.id.equals(id))));
                         editor.openMenu(e.x, e.y, items);
                     }
                 });

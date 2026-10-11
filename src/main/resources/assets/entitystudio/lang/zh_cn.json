@@ -3856,7 +3856,6 @@
   "es.state_tree.binding.menu.remove.tips": "移除当前的绑定",
   "es.state_tree.binding.menu.promote": "提升为参数",
   "es.state_tree.binding.menu.promote.tips": "新建一个和这个属性同类型的参数，把值复制过去，再把属性绑定到新参数。",
-  "es.state_tree.binding.menu.properties": "属性",
   "es.state_tree.binding.menu.array_index": "数组下标",
   "es.state_tree.binding.copy": "复制绑定",
   "es.state_tree.binding.copy.tips": "复制这个属性的绑定",

@@ -581,8 +581,8 @@ final class StateTreeStatesPanel extends UIElement {
         if (anchor == null || fragment == null || fragment.states().isEmpty()) {
             return;
         }
-        insertCopies(anchor, fragment.states(), fragment.bindings(), asChildren,
-                asChildren ? "es.state_tree.editor.undo.paste_states" : "es.state_tree.editor.undo.paste_states");
+        // Unreal names both "Paste State(s)"
+        insertCopies(anchor, fragment.states(), fragment.bindings(), asChildren, "es.state_tree.editor.undo.paste_states");
     }
 
     /**

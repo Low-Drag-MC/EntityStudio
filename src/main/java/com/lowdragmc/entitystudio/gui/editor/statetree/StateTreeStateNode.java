@@ -14,8 +14,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * One row of the States tree: a state, by id. Value-equal over (parent chain, id), so the tree's per-tick re-diff, its
- * selection and its open rows all survive an undo — which rebuilds every state object from a snapshot but keeps their ids.
+ * One row of the States tree: a state, by id. Value-equal over (parent chain, id), so the tree's selection and its open rows
+ * survive an undo — which rebuilds every state object from a snapshot but keeps their ids.
  * The root is the tree itself ({@link #ROOT}), its children the top states.
  */
 final class StateTreeStateNode implements ITreeNode<UUID, StateTreeEditorState> {

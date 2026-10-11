@@ -13,15 +13,6 @@ public final class StateTreeActiveStates {
     private final int[] stateIds = new int[MAX_STATES];
     private int num;
 
-    public StateTreeActiveStates() {
-    }
-
-    public StateTreeActiveStates(StateTreeActiveStates other) {
-        System.arraycopy(other.states, 0, states, 0, other.num);
-        System.arraycopy(other.stateIds, 0, stateIds, 0, other.num);
-        num = other.num;
-    }
-
     /** False when full. */
     public boolean push(int handle, int stateId) {
         if (num >= MAX_STATES) {
@@ -62,10 +53,6 @@ public final class StateTreeActiveStates {
     /** The last handle, or {@link StateTreeStateHandle#INVALID}. */
     public int last() {
         return num > 0 ? states[num - 1] : StateTreeStateHandle.INVALID;
-    }
-
-    public int lastStateId() {
-        return num > 0 ? stateIds[num - 1] : 0;
     }
 
     public int indexOfReverse(int handle) {

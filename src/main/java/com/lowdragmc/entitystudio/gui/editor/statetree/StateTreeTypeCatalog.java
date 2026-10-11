@@ -27,7 +27,7 @@ import java.util.Map;
  * <b>The types a parameter can be</b> — where Unreal's type selector lists every Blueprint type ({@code ue-editor.md} §2.4),
  * the types the editor knows: what an Event Graph pin can carry ({@link EsEventGraph#pinTypes}, the table an ABP's variables
  * pick from), and what the properties of the State Tree nodes are — so a type a mod adds for its graphs or its nodes is
- * offered without telling us. Each with its name, icon and colour; a number or a bool as its primitive class, the way node
+ * offered without telling us. Each with its name and icon; a number or a bool as its primitive class, the way node
  * fields are declared.
  *
  * <p>A pin type that only stands on another class — a Gameplay Tag pin carries a {@code String} — is that class here; the
@@ -36,7 +36,7 @@ import java.util.Map;
 final class StateTreeTypeCatalog {
 
     /** One type offered. */
-    record Choice(Class<?> type, Component name, IGuiTexture icon, int color) {
+    record Choice(Class<?> type, Component name, IGuiTexture icon) {
     }
 
     private StateTreeTypeCatalog() {
@@ -96,7 +96,7 @@ final class StateTreeTypeCatalog {
                 || Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type) || out.containsKey(type)) {
             return;
         }
-        out.put(type, new Choice(type, Component.literal(handle.getFriendlyName()), handle.getIcon(), handle.getTypeColor()));
+        out.put(type, new Choice(type, Component.literal(handle.getFriendlyName()), handle.getIcon()));
     }
 
     /** The choice for {@code type}, or null when it is not offered — a class only a file names. */

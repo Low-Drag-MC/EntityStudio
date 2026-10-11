@@ -50,8 +50,8 @@ import java.util.function.IntSupplier;
  * <b>Details of the selected states</b> — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State
  * category (name, tag, colour, custom tick rate, description, type, then selection behaviour or the linked subtree), Enter
  * Conditions (the required event, the prerequisites switch), Selection Utility (weight, when the parent chooses by utility),
- * Tasks (completion), and Transitions — each with its trigger, event, target, priority and delay. What the schema forbids is
- * not offered; a row that depends on another appears and goes with it.
+ * Parameters, Tasks (completion), and Transitions — each with its trigger, event, target, priority and delay. What the schema
+ * forbids is not offered; a row that depends on another appears and goes with it.
  *
  * <p>Several states selected: their State rows, set on all of them (Unreal's Details edits several objects at once; here only
  * the simple rows do).
@@ -504,15 +504,7 @@ final class StateTreeDetailsPanel extends UIElement {
         @Nullable
         private StateTreeEditorTransition transition(UUID stateId, UUID transitionId) {
             StateTreeEditorState state = data().findState(stateId);
-            if (state == null) {
-                return null;
-            }
-            for (StateTreeEditorTransition transition : state.transitions) {
-                if (transition.id.equals(transitionId)) {
-                    return transition;
-                }
-            }
-            return null;
+            return state == null ? null : state.findTransition(transitionId);
         }
 
         private <T> java.util.function.Consumer<T> setTransition(UUID stateId, UUID id,

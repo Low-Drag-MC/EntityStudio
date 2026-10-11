@@ -102,7 +102,6 @@ class StateTreeBindingTest extends StateTreeTestBase {
         int copyBatchIndex2 = compiler.compileBatch(targetDesc, propertyBindings, false);
         assertTrue(copyBatchIndex2 >= 0, "CompileBatch 2 should succeed: " + log);
 
-        compiler.finish();
         assertTrue(bindings.resolvePaths(), "ResolvePaths should succeed");
 
         PropertyCopy sourceA = new PropertyCopy();
@@ -204,7 +203,6 @@ class StateTreeBindingTest extends StateTreeTestBase {
         int batch9 = compiler.compileBatch(targetDesc, List.of(
                 binding(sourceADesc, "arrayA", targetDesc, "arrayA")), false);
         assertTrue(batch1 >= 0 && batch2 >= 0 && batch9 >= 0, "CompileBatch should succeed: " + log);
-        compiler.finish();
         assertTrue(bindings.resolvePaths(), "ResolvePaths should succeed");
 
         PropertyObject v = new PropertyObject("V");
@@ -272,7 +270,6 @@ class StateTreeBindingTest extends StateTreeTestBase {
         assertTrue(batchB >= 0, "CompileBatchResultB should succeed");
         assertEquals(2, bindings.batchCopies(batchA).size(), "each batch keeps its own target's bindings");
         assertEquals(2, bindings.batchCopies(batchB).size(), "each batch keeps its own target's bindings");
-        compiler.finish();
         assertTrue(bindings.resolvePaths());
 
         PropertyObjectRefs source = new PropertyObjectRefs();

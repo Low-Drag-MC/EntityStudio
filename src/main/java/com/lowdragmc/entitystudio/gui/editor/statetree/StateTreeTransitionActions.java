@@ -40,15 +40,7 @@ final class StateTreeTransitionActions {
     @Nullable
     private StateTreeEditorTransition transition(UUID stateId, UUID id) {
         StateTreeEditorState state = data().findState(stateId);
-        if (state == null) {
-            return null;
-        }
-        for (StateTreeEditorTransition transition : state.transitions) {
-            if (transition.id.equals(id)) {
-                return transition;
-            }
-        }
-        return null;
+        return state == null ? null : state.findTransition(id);
     }
 
     private void edit(String undoKey, Runnable mutation) {

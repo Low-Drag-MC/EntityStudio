@@ -27,7 +27,7 @@ public final class StateTreeTypes {
         LINKED,
         /** ⏳ Runs another asset. */
         LINKED_ASSET,
-        /** ⏳ The root of a subtree, entered only through a linked state. */
+        /** The root of a subtree, meant to be entered through a linked state (⏳); a transition to it is only warned about. */
         SUBTREE
     }
 

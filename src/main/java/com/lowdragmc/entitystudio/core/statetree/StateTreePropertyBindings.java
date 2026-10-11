@@ -103,14 +103,6 @@ public final class StateTreePropertyBindings {
         return sourceStructs.get(index);
     }
 
-    public int numBatches() {
-        return batches.size();
-    }
-
-    public Batch batch(int index) {
-        return batches.get(index);
-    }
-
     public List<Copy> batchCopies(int batchIndex) {
         if (batchIndex < 0 || batchIndex >= batches.size()) {
             return Collections.emptyList();

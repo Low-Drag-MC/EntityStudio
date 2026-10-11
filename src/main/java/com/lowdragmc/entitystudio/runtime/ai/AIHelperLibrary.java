@@ -29,7 +29,8 @@ import java.util.List;
  * {@link AIMoveToTask}.
  *
  * <p>Not here, for the reason of each (§5.11): Send AI Message, Get Blackboard, Spawn AI From Class and the AI resource
- * locks are a behaviour's — a brain and its tasks, N4 with StateTree.
+ * locks are a behaviour's — a brain and its tasks: Unreal's Run State Tree and its kin come with the state tree's script
+ * surface (doc 52).
  */
 @ScriptClass(category = "es_ai")
 public final class AIHelperLibrary {

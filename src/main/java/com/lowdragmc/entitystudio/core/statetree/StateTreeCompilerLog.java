@@ -61,15 +61,6 @@ public final class StateTreeCompilerLog {
         return Collections.unmodifiableList(messages);
     }
 
-    public boolean hasErrors() {
-        for (Message message : messages) {
-            if (message.severity() == Severity.ERROR) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public int count(Severity severity) {
         int n = 0;
         for (Message message : messages) {

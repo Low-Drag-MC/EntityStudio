@@ -98,10 +98,6 @@ public final class StateTreePropertyBindingCompiler {
         return bindings.addBatch(target, copies, output);
     }
 
-    /** Unreal's {@code Finalize} — nothing left to do here; the tree's link resolves the paths. */
-    public void finish() {
-    }
-
     /** Unreal's {@code GetDescAndPathAsString}. */
     static String describe(StateTreeBindableStructDesc desc, PropertyBindingPath path) {
         return "'" + desc.name() + (path.isEmpty() ? "" : ":" + path) + "'";

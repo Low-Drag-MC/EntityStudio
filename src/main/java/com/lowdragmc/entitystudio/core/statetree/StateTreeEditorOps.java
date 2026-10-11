@@ -1023,27 +1023,8 @@ public final class StateTreeEditorOps {
     public static StateTreeEditorColor addColor(StateTreeEditorData data) {
         StateTreeEditorColor color = new StateTreeEditorColor(UUID.randomUUID(), "", NEW_COLOR_RGB);
         data.colors.add(color);
-        fixColors(data);
+        StateTreeEditorValidation.fixColors(data);
         return color;
-    }
-
-    /**
-     * Unreal's fix after any change to the colours ({@code StateTreeEditorData.cpp:262-280}): none left gets the default one
-     * back, and a state drawn in a colour that is gone is drawn in the default.
-     */
-    public static void fixColors(StateTreeEditorData data) {
-        if (data.colors.isEmpty()) {
-            data.colors.add(StateTreeEditorColor.defaultColor());
-        }
-        Set<UUID> ids = new java.util.HashSet<>();
-        for (StateTreeEditorColor color : data.colors) {
-            ids.add(color.id);
-        }
-        data.forEachState(state -> {
-            if (!ids.contains(state.colorRef)) {
-                state.colorRef = StateTreeEditorColor.DEFAULT_ID;
-            }
-        });
     }
 
     // =====================================================================================================================

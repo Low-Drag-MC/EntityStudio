@@ -12,9 +12,6 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.ChatFormatting;
@@ -325,15 +322,8 @@ final class StateTreeBindingRows {
             case SILENT -> null;
         };
         Editor editor = host.getEditor();
-        if (message == null || editor == null) {
-            return;
+        if (message != null && editor != null) {
+            StateTreeNodeEditor.showRefusal(editor, message);
         }
-        Dialog dialog = new Dialog();
-        dialog.setTitle("es.state_tree.editor.paste.refused");
-        dialog.addContent(new Label().textStyle(style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true))
-                .setText(message).layout(l -> l.widthPercent(100)));
-        dialog.addButton(new Button().setOnClick(e -> dialog.close()).setText("ldlib.gui.tips.confirm")
-                .addClass("__confirm-button__"));
-        dialog.show(editor);
     }
 }

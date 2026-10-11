@@ -10,8 +10,12 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG1;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG2;
+import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.TAG3;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
@@ -64,7 +68,6 @@ class StateTreeEventTest extends StateTreeTestBase {
         assertEquals("Y", afterTag1(false));
     }
 
-    /** Logs, when entered, how many events of each test tag are still in the queue. */
     /**
      * Root ⟨T: OnEvent Tag1 → Y, High⟩ → A ⟨T: OnTick → B⟩, B (requires Tag1), Y. Selecting B uses the queued Tag1; Root's
      * later, higher transition sees it only if B left it there. (Inside an entered state's tasks the queue is already
@@ -153,6 +156,32 @@ class StateTreeEventTest extends StateTreeTestBase {
                 assertActive(exec, "Root", "X");
             }
         }
+    }
+
+    /** Unreal's {@code ForEachEvent}: in order — one consumed as it is visited, the walk going on, and a break stopping it. */
+    @Test
+    void forEachEventConsumesAsItGoesAndBreaks() {
+        StateTreeEditorData data = newEditorData();
+        data.addSubTree("Root").addChildState("A").addTask(new StandNoTick("TaskA"));
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        exec.start();
+        exec.sendEvent(TAG1, null, "first");
+        exec.sendEvent(TAG2, null, "second");
+        exec.sendEvent(TAG1, null, "third");
+        exec.sendEvent(TAG3, null, "fourth");
+        List<String> visited = new ArrayList<>();
+        exec.forEachEvent(event -> {
+            visited.add(event.get().origin());
+            if (event.get().tag().equals(TAG3)) {
+                return StateTreeEventQueue.Visit.BREAK;
+            }
+            return event.get().tag().equals(TAG1) ? StateTreeEventQueue.Visit.CONSUME : StateTreeEventQueue.Visit.CONTINUE;
+        });
+        assertEquals(List.of("first", "second", "third", "fourth"), visited, "each once, in order, through the consumed");
+        assertEquals(List.of("second", "fourth"), exec.getEventsToProcess().stream().map(event -> event.get().origin())
+                .toList(), "the Tag1s taken away, the rest in order");
+        exec.forEachEvent(event -> StateTreeEventQueue.Visit.BREAK);
+        assertEquals(2, exec.getEventsToProcess().size(), "a break at once takes nothing");
     }
 
     @Test

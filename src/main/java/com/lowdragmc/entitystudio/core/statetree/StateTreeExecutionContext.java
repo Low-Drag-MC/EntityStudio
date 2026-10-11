@@ -26,8 +26,7 @@ import java.util.List;
  * <p>Made per call, as Unreal's is: {@code new StateTreeExecutionContext(owner, tree, instanceData)} then {@link #start},
  * {@link #tick} or {@link #stop}. Everything that lasts lives in the {@link StateTreeInstanceData}.
  *
- * <p>⏳ Linked / linked-asset / subtree states and several root states are recognised and fail with a message — the second
- * cut adds them (doc 52 §2.2 point 7).
+ * <p>⏳ Linked and linked-asset states are recognised and fail with a message — the second cut adds them (doc 52 §2.2 point 7).
  */
 public class StateTreeExecutionContext {
 
@@ -1967,7 +1966,7 @@ public class StateTreeExecutionContext {
                 followArgs.selectionRules = transition.selectionRules(tree.stateSelectionRules);
                 result.selectedStates.clear();
                 result.selectedFrames.clear();
-                if (selectStateWithKnownSource(followArgs, result)) {
+                if (selectState(followArgs, result)) {
                     current = transition.priority;
                     success = true;
                     if (event != null && transition.consumeEventOnSelect) {
@@ -1979,11 +1978,6 @@ public class StateTreeExecutionContext {
             }
         }
         return success;
-    }
-
-    /** {@link #selectState} from a source in the selection being made — the active path given is that selection. */
-    private boolean selectStateWithKnownSource(SelectArgs args, SelectStateResult result) {
-        return selectState(args, result);
     }
 
     /** EC:5278-5392 (spec B.9): a state's utility, 0 without considerations. */
@@ -2577,9 +2571,17 @@ public class StateTreeExecutionContext {
         return storage.eventQueue.consumeEvent(event);
     }
 
-    /** The events waiting — Unreal's {@code GetEventsToProcess}. */
+    /** The events waiting — Unreal's {@code GetEventsToProcess}; to consume some while going through, {@link #forEachEvent}. */
     public List<StateTreeEvent.Shared> getEventsToProcess() {
         return storage.eventQueue.events();
+    }
+
+    /**
+     * Unreal's {@code ForEachEvent}: the events waiting, in order; {@link StateTreeEventQueue.Visit#CONSUME} takes the one
+     * visited away and goes on, {@link StateTreeEventQueue.Visit#BREAK} stops.
+     */
+    public void forEachEvent(java.util.function.Function<StateTreeEvent.Shared, StateTreeEventQueue.Visit> visitor) {
+        storage.eventQueue.forEachEvent(visitor);
     }
 
     // =====================================================================================================================

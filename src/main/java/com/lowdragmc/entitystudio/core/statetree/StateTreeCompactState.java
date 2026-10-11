@@ -90,11 +90,6 @@ public final class StateTreeCompactState {
         return childrenEnd > childrenBegin;
     }
 
-    /** The next sibling's handle — this state's {@code childrenEnd}. */
-    public int nextSibling() {
-        return childrenEnd;
-    }
-
     public int tasksBegin() {
         return tasksBegin;
     }

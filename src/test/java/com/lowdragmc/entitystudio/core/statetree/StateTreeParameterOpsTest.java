@@ -254,11 +254,11 @@ class StateTreeParameterOpsTest {
         a.colorRef = red.id;
         root.colorRef = blue.id;
         data.colors.remove(red);
-        StateTreeEditorOps.fixColors(data);
+        StateTreeEditorValidation.fixColors(data);
         assertEquals(StateTreeEditorColor.DEFAULT_ID, a.colorRef, "its colour is gone");
         assertEquals(blue.id, root.colorRef, "its colour is still there");
         data.colors.clear();
-        StateTreeEditorOps.fixColors(data);
+        StateTreeEditorValidation.fixColors(data);
         assertEquals(List.of(StateTreeEditorColor.defaultColor()), data.colors);
         assertEquals(StateTreeEditorColor.DEFAULT_ID, root.colorRef);
     }

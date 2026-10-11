@@ -25,7 +25,7 @@ public final class StateTreeEditorData {
     public final StateTreePropertyBag rootParameters = new StateTreePropertyBag();
     /** What bindings to the root parameters name. */
     public UUID rootParametersId = UUID.randomUUID();
-    /** The bindings, in the order added; a new one on a target replaces the old. */
+    /** The bindings, in the order added; a new one on a target replaces the old, but onto an Output it is added to them. */
     public final List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
     /**
      * The theme colours states are drawn in — Unreal's {@code Colors} ({@code StateTreeEditorData.h:431-433}); the default

@@ -49,14 +49,4 @@ public final class StateTreeStateHandle {
             default -> INVALID;
         };
     }
-
-    public static String describe(int handle) {
-        return switch (handle) {
-            case INVALID -> "Invalid";
-            case SUCCEEDED -> "Succeeded";
-            case FAILED -> "Failed";
-            case STOPPED -> "Stopped";
-            default -> Integer.toString(handle);
-        };
-    }
 }
