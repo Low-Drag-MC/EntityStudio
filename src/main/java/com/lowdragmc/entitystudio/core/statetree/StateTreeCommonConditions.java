@@ -8,10 +8,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * <b>The comparisons every tree has</b> — Unreal's {@code StateTreeCommonConditions} ({@code Conditions/StateTreeCommonConditions.h},
- * {@code .cpp}) and {@code StateTreeConditionHelpers.h}: compare two ints, two numbers, two bools, two enum values, a distance,
- * two names, and a random roll. Left (Source) is an Input — it must be bound — Right (Target) a value set in the editor; the
- * result {@code ^ invert}.
+ * <b>The comparisons every tree has</b> — Unreal's {@code StateTreeCommonConditions}
+ * ({@code Conditions/StateTreeCommonConditions.h}, {@code .cpp}) and {@code StateTreeConditionHelpers.h}: compare two ints,
+ * two numbers, two bools, two enum values, a distance, two names, and a random roll. Left (Source) is an Input — it must be
+ * bound — Right (Target) a value set in the editor; the result {@code ^ invert}.
  */
 public final class StateTreeCommonConditions {
 
@@ -191,9 +191,8 @@ public final class StateTreeCommonConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeCompareEnumCondition} ({@code StateTreeCommonConditions.cpp:207-217}): the same constant of the
-     * same enum on both sides ({@link StateTreeAnyEnum}), {@code ^ invert}. Left takes any enum; Right is set to one of
-     * Left's (the editor follows Left's type, Unreal's {@code OnBindingChanged}).
+     * Unreal's {@code FStateTreeCompareEnumCondition} ({@code StateTreeCommonConditions.cpp:207-217}): the same constant on
+     * both sides ({@link StateTreeAnyEnum}). Left takes any enum; Right follows Left's enum ({@link #onBindingChanged}).
      */
     public static class CompareEnum extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
@@ -208,8 +207,8 @@ public final class StateTreeCommonConditions {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConditions.cpp:263-302}): Left bound — or unbound — takes the first constant of the
-         * enum it is bound to (none when it is not bound to one), and Right follows Left's enum.
+         * Unreal's ({@code StateTreeCommonConditions.cpp:263-302}): Left bound to another enum is reset to that enum's first
+         * constant, Left unbound (or bound to no enum) to none; Right is reset whenever its enum is no longer Left's.
          */
         @Override
         public void onBindingChanged(java.util.UUID id, @Nullable Object instanceData, PropertyBindingPath source,
@@ -338,8 +337,8 @@ public final class StateTreeCommonConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeCompareNameCondition} ({@code StateTreeCommonConditions.cpp:388-398}): two names, Unreal's way —
-     * case not minded, and nothing the same as "None".
+     * Unreal's {@code FStateTreeCompareNameCondition} ({@code StateTreeCommonConditions.cpp:388-398}): two names, Unreal's way
+     * ({@link #namesEqual}).
      */
     public static class CompareName extends StateTreeConditionBase {
         @Configurable(name = "es.state_tree.property.invert")
@@ -390,7 +389,7 @@ public final class StateTreeCommonConditions {
     }
 
     /**
-     * Unreal's {@code FStateTreeRandomCondition}: a roll in [0, 1] under the threshold. ⚠️ As Unreal's, the global random — not
+     * Unreal's {@code FStateTreeRandomCondition}: a roll in [0, 1] under the threshold. As Unreal's, the global random — not
      * the tree's seeded stream ({@code StateTreeCommonConditions.cpp:435-445}).
      */
     public static class Random extends StateTreeConditionBase {
@@ -412,8 +411,8 @@ public final class StateTreeCommonConditions {
         }
 
         /**
-         * Unreal's ({@code StateTreeCommonConditions.cpp:463-465}): {@code Random [0..1] < Threshold}. ⚠️ Unreal's plain text
-         * says {@code &lt;}, not {@code <} (an escape meant for its rich text); here both say {@code <}.
+         * Unreal's ({@code StateTreeCommonConditions.cpp:463-465}): {@code Random [0..1] < Threshold}. Unreal's plain text
+         * says {@code &lt;} (an escape meant for its rich text); ours says {@code <} in both.
          */
         @Override
         public StateTreeText getDescription(DescriptionContext context) {

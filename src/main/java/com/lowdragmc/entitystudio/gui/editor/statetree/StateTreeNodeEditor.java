@@ -52,7 +52,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>Nodes in Details</b> — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeNodeUtils}
+ * <b>Nodes in Details</b> — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeEditorNodeUtils}
  * ({@code ue-editor.md} §2.6, §4.2–§4.3): a node list's "+" (the node picker) and empty buttons on its category's header, and
  * each node as a group — its header the node's place in an expression (indent, operand, brackets), its completion switch,
  * icon and title, what it is switched to, and its menu; its rows its own settings and its data's, the ones a binding must
@@ -219,7 +219,7 @@ final class StateTreeNodeEditor {
     // a list's header buttons
     // =====================================================================================================================
 
-    /** "+" (the node picker) and empty on a category's header — Unreal's ({@code StateTreeNodeUtils.cpp:816-928}). */
+    /** "+" (the node picker) and empty on a category's header — Unreal's ({@code StateTreeEditorNodeUtils.cpp:816-928}). */
     void addListButtons(ConfiguratorGroup group, ListRef ref, boolean withEmpty) {
         if (!host.document().writable) {
             return;
@@ -275,7 +275,6 @@ final class StateTreeNodeEditor {
     // the nodes
     // =====================================================================================================================
 
-    /** Every node of the list, a group each, into {@code into}. */
     void addNodes(ConfiguratorGroup into, ListRef ref) {
         List<StateTreeEditorNode<?>> list = ref.resolve(data());
         if (list == null) {
@@ -540,7 +539,7 @@ final class StateTreeNodeEditor {
 
     /**
      * A holder's rows: the node's own settings ({@code dataId} null), or its data's — each with its binding column
-     * ({@link StateTreeBindingRows}), a Parameter's or an Output's rows under it too (Unreal binds those at any depth).
+     * ({@link StateTreeBindingRows}), a Parameter's rows under it too (Unreal binds those at any depth).
      */
     private void addFields(ConfiguratorGroup group, Object holder, @Nullable UUID dataId) {
         for (Field field : StateTreeStructs.fields(holder.getClass())) {

@@ -14,9 +14,9 @@ import java.util.function.Consumer;
 
 /**
  * <b>Unreal's test nodes, ported one for one</b> ({@code StateTreeTestSuite/Private/StateTreeTestTypes.h}, catalogued in
- * {@code docs/design/52-research/ue-test-suite.md} §1): the same names, settings, defaults and log lines, so a ported test
- * asserts what Unreal's asserts. Field names are Java's ({@code ticksToCompletion} for {@code TicksToCompletion}); binding
- * paths in the ported tests follow.
+ * {@code docs/design/52-research/ue-test-suite.md} §1): the same settings, defaults and log lines, so a ported test asserts
+ * what Unreal's asserts. Class and field names are Java's ({@code Stand} for {@code FTestTask_Stand},
+ * {@code ticksToCompletion} for {@code TicksToCompletion}); binding paths in the ported tests follow.
  */
 final class StateTreeTestFixtures {
 

@@ -17,9 +17,9 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.new
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * <b>The editor's tick marks</b> ({@link StateTreeEditorTickMarks}) — Unreal's state-row flag ({@code SStateTreeViewRow.cpp:1166-1276})
- * and task-header mark ({@code StateTreeEditorNodeDetails.cpp:752-837}): the first reason a compiled state ticks, in Unreal's
- * order; a task's from its compiled copy, else as edited.
+ * <b>The editor's tick marks</b> ({@link StateTreeEditorTickMarks}) — Unreal's state-row flag
+ * ({@code SStateTreeViewRow.cpp:1166-1276}) and task-header mark ({@code StateTreeEditorNodeDetails.cpp:752-837}): the first
+ * reason a compiled state ticks, in Unreal's order; a task's from its compiled copy, else as edited.
  */
 class StateTreeEditorTickMarksTest extends StateTreeTestBase {
 

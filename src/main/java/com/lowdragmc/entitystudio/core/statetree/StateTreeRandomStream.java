@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>Unreal's {@code FRandomStream}, draw for draw</b> ({@code Engine/Source/Runtime/Core/Public/Math/RandomStream.h}) — a tree
- * seeded the same picks the same random children and waits the same delays as Unreal's would (doc 52 §3.1). One per
+ * <b>Unreal's {@code FRandomStream}, draw for draw</b> ({@code Engine/Source/Runtime/Core/Public/Math/RandomStream.h}): a
+ * tree seeded the same picks the same random children and waits the same delays as Unreal's would (doc 52 §3.1). One per
  * running tree, seeded at Start; its three consumers are a transition delay, Try Select Children At Random and At Random
  * Weighted By Utility.
  */
@@ -47,7 +47,7 @@ public final class StateTreeRandomStream {
         return a > 0 ? (int) (frac() * (float) a) : 0;
     }
 
-    /** {@code RandRange} ({@code RandomStream.h:209-214}): inclusive at both ends; always one draw. */
+    /** {@code RandRange} ({@code RandomStream.h:209-214}): inclusive at both ends; one draw, none when {@code max < min}. */
     public int randRange(int min, int max) {
         int range = (max - min) + 1;
         return min + randHelper(range);

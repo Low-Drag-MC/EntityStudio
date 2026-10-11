@@ -1,11 +1,9 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 /**
- * <b>How a tree, a state or a task is doing</b> — Unreal's {@code EStateTreeRunStatus} ({@code StateTreeExecutionTypes.h:53-69}).
- *
- * <p>The order is Unreal's: a task status is the first four, stored in two bits ({@link StateTreeTasksStatus}).
- * {@link #priority} is Unreal's {@code GetPriorityRunStatus}: when two statuses meet, Failed wins over Succeeded over
- * Stopped over Running over Unset.
+ * <b>How a tree, a state or a task is doing</b> — Unreal's {@code EStateTreeRunStatus}
+ * ({@code StateTreeExecutionTypes.h:53-69}). The order is Unreal's: a task status is the first four, stored in two bits
+ * ({@link StateTreeTasksStatus}); {@link #priority} ranks Failed over Succeeded over Stopped over Running over Unset.
  */
 public enum StateTreeRunStatus {
     RUNNING,
@@ -16,7 +14,7 @@ public enum StateTreeRunStatus {
 
     private static final StateTreeRunStatus[] VALUES = values();
 
-    /** Unreal's {@code GetPriorityRunStatus} ({@code StateTreeExecutionContext.cpp:332-343}): the higher-ranked; a tie gives {@code b}. */
+    /** Unreal's {@code GetPriorityRunStatus} ({@code StateTreeExecutionContext.cpp:332-343}); a tie gives {@code b}. */
     public static StateTreeRunStatus priority(StateTreeRunStatus a, StateTreeRunStatus b) {
         return rank(a) > rank(b) ? a : b;
     }

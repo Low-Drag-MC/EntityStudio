@@ -15,7 +15,7 @@ public record StateTreeDataHandle(Source source, int index, int stateHandle) {
 
     public enum Source {
         NONE,
-        /** An item of the tree's context (its owner). */
+        /** An item of the tree's context; item 0 is the owner. */
         CONTEXT,
         /** An item of external data a node linked. */
         EXTERNAL,

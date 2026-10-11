@@ -10,12 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The type of a bindable property</b> — what Unreal reads off an {@code FProperty}: a class, and for a container the class
- * of its elements and what kind of container it is ({@link Container}).
- *
- * @param type        the value class (a primitive class for primitive fields); for a container, the container class
- * @param elementType for a container, the element class; else null
- * @param container   none, a dynamic list, a fixed-size list (Unreal's {@code EditFixedSize}), or a Java array (a C array)
+ * <b>The type of a bindable property</b> — what Unreal reads off an {@code FProperty}: its class (a primitive class for a
+ * primitive field, the container's own class for a container), and for a container its element class and kind.
  */
 public record StateTreePropertyType(Class<?> type, @Nullable Class<?> elementType, Container container) {
 
@@ -23,12 +19,9 @@ public record StateTreePropertyType(Class<?> type, @Nullable Class<?> elementTyp
         NONE,
         /** Unreal's {@code TArray}: a copy resizes the target. */
         LIST,
-        /** Unreal's {@code EditFixedSize} {@code TArray}: a copy fills the target's length, never resizes it. */
+        /** Unreal's {@code EditFixedSize} {@code TArray}: a copy fills the shorter length, never resizes the target. */
         FIXED_LIST,
-        /**
-         * A Java array, where Unreal has a C array: a copy fills the shorter length (Unreal's C array of structs copies only
-         * its first element — not reproduced, doc 52 §3.2).
-         */
+        /** A Java array, where Unreal has a C array: a copy fills the shorter length. */
         ARRAY
     }
 

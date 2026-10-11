@@ -43,11 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>What the editor adds to an {@code es_state_tree} file</b> ({@link StateTreeCodec}): the theme colours (only when they are
- * more than the default), a state's colour and whether its row is open, the copies the clipboard holds — states or
- * transitions with the bindings into them, read back only as what they are — and a tree that validation has nothing to fix
- * written back the same, a node of a type this build does not have with what is bound into it included. Also what is kept
- * of a file that cannot all be read: an unknown node's name as the editor renamed it, an enum value this build does not have.
+ * <b>What the editor adds to an {@code es_state_tree} file</b> ({@link StateTreeCodec}): the theme colours, a state's colour
+ * and open row, the clipboard's copies with the bindings into them, a tree with nothing to fix written back the same, and
+ * what is kept of a file this build cannot all read.
  */
 class StateTreeCodecEditorTest {
 
@@ -372,7 +370,7 @@ class StateTreeCodecEditorTest {
     void aTaskWhoseCompletionCannotBeChangedKeepsItsOwnWhateverTheFileSays() {
         StateTreeEditorData data = tree();
         StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
-        // as a file written before Debug Text's switch was locked says it
+        // the file says the opposite of each default: Debug Text's switch cannot be changed, Delay's can
         a.addTask(new StateTreeDebugTextTask()).getNode().consideredForCompletion = true;
         a.addTask(new StateTreeDelayTask()).getNode().consideredForCompletion = false;
         StateTreeEditorState readA = StateTreeCodec.read(StateTreeCodec.write(data)).subTrees.getFirst().children.getFirst();

@@ -20,8 +20,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * <b>The Resources panel's page of state trees</b>: Add makes Unreal's new asset (a component schema and a top state named
- * Root), and a double-click opens the tree in {@link StateTreeEditorView} — a read-only one to be looked at.
+ * <b>The Resources panel's page of state trees</b>: Add makes a new tree ({@link StateTreeDocument#newPayload}), and a
+ * double-click opens it in {@link StateTreeEditorView} — a read-only one to be looked at.
  */
 public class StateTreeResourceProviderContainer extends ResourceProviderContainer<CompoundTag> {
 

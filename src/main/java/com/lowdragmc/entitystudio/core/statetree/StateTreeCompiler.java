@@ -26,8 +26,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>Editor data in, a runnable tree out</b> — Unreal's {@code FStateTreeCompiler} ({@code StateTreeCompiler.cpp}), ported in its
- * order and with its messages, so a tree that compiles there compiles here and lays out the same:
+ * <b>Editor data in, a runnable tree out</b> — Unreal's {@code FStateTreeCompiler} ({@code StateTreeCompiler.cpp}), ported
+ * in its order and with its messages, so a tree that compiles there compiles here and lays out the same:
  *
  * <ol>
  *   <li>context data and root parameters become binding sources;</li>
@@ -107,7 +107,7 @@ public final class StateTreeCompiler {
         schema = data.schema;
         bindingsCompiler = new StateTreePropertyBindingCompiler(bindings, log);
 
-        // ---- public: parameters (StateTreeCompiler.cpp:752-810) ----
+        // ---- Unreal's CompilePublic: the parameters (StateTreeCompiler.cpp:752-810) ----
         // the tree's own copy: what its bindings resolve against must not change when the editor's bag does
         StateTreePropertyBag rootParameters;
         try {
@@ -121,7 +121,7 @@ public final class StateTreeCompiler {
                 data.rootParametersId));
         structValues.put(data.rootParametersId, rootParameters);
 
-        // ---- internal (StateTreeCompiler.cpp:526-678) ----
+        // ---- Unreal's CompileInternalImpl: the context data, then the rest (StateTreeCompiler.cpp:526-678) ----
         List<StateTreeSchema.ContextDataDesc> context = schema.contextData();
         for (int i = 0; i < context.size(); i++) {
             StateTreeSchema.ContextDataDesc desc = context.get(i);
@@ -795,7 +795,7 @@ public final class StateTreeCompiler {
     }
 
     /**
-     * {@code StateTreeCompiler.cpp:2100-2277}, {@code :2553-2620}: the node and its data copied, the data's class checked,
+     * {@code StateTreeCompiler.cpp:2100-2277}, {@code :2553-2620}: the data's classes checked, the node and its data copied,
      * state links resolved, the node's own {@code compile} run, and its instance data registered as a binding source.
      */
     @Nullable

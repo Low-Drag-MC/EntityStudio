@@ -29,10 +29,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Selection and transition rules no Unreal test reaches</b> ({@code ue-test-suite.md} §4.4) — ours, written against Unreal's
- * source: the eight-state depth ({@code StateTreeCompiler.cpp:1235-1240}), {@code bCheckPrerequisitesWhenActivatingChildDirectly}
- * (EC:7088-7090), the Medium priority (EC:5990-5999), and enter conditions' state-change callbacks
- * ({@code RunAllConditionsInternal}, EC:5183-5269, called at EC:3811, 4058, 4150).
+ * <b>Selection and transition rules no Unreal test reaches</b> ({@code ue-test-suite.md} §4.4) — ours, written against
+ * Unreal's source: the eight-state depth ({@code StateTreeCompiler.cpp:1235-1240}),
+ * {@code bCheckPrerequisitesWhenActivatingChildDirectly} (EC:7088-7090), the Medium priority (EC:5990-5999), and enter
+ * conditions' state-change callbacks ({@code RunAllConditionsInternal}, EC:5183-5269, called at EC:3811, 4058, 4150).
  */
 class StateTreeSelectionTest extends StateTreeTestBase {
 

@@ -28,9 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Unreal's {@code StateTreeTestAsyncExecution.cpp}, ported</b> ({@code ue-test-suite.md} §3.11): weak handles made in a
- * node, used between ticks. ⏳ AE-08 needs delegates and AE-21 property functions — they come with those features. AE-12's
- * garbage collection is Java's: the tree is collected once nothing holds it, which a live execution context does. Ours are
- * marked; they cover what only WC-02 (linked assets, ⏳) reaches in Unreal, and the wake-ups no Unreal test looks at.
+ * node, used between ticks. ⏳ AE-08 needs delegates and AE-21 property functions — they come with those features. Tests
+ * and checks that are ours, not Unreal's, say so.
  */
 class StateTreeAsyncExecutionTest extends StateTreeTestBase {
 
@@ -333,9 +332,9 @@ class StateTreeAsyncExecutionTest extends StateTreeTestBase {
     }
 
     /**
-     * AE-12 {@code System.StateTree.AsyncExecution.StrongContextInvalidAfterGC}, as Java collects: once nothing holds the tree,
-     * the owner and the instance data, they are collected — the weak handle must not keep them — and the handle is no longer
-     * valid. Asserted as Unreal asserts it (a weak handle that held its tree strongly would fail here, not be skipped).
+     * AE-12 {@code System.StateTree.AsyncExecution.StrongContextInvalidAfterGC}, as Java collects: Unreal collects with its
+     * context alive; ours drops the context first, since a Java context holds the tree. The weak handle must not keep the
+     * tree (also the owner) or the instance data, and once they are collected it is no longer valid.
      */
     @Test
     void ae12_strongContextInvalidAfterGc() throws InterruptedException {

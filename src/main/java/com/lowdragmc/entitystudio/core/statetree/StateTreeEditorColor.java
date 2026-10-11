@@ -5,8 +5,7 @@ import java.util.UUID;
 
 /**
  * <b>A theme colour</b> — Unreal's {@code FStateTreeEditorColor} ({@code StateTreeEditorTypes.h:13-88}): an id the states
- * drawn in it point at ({@link StateTreeEditorState#colorRef}), a name, and a colour without alpha. A tree always has the
- * default one, {@link #DEFAULT_ID}.
+ * drawn in it point at ({@link StateTreeEditorState#colorRef}), a name, and a colour without alpha.
  */
 public final class StateTreeEditorColor {
 
@@ -14,7 +13,6 @@ public final class StateTreeEditorColor {
     public static final UUID DEFAULT_ID = new UUID(0L, 0L);
     /** Unreal's default state colour, (31, 151, 167) ({@code StateTreeEditorData.cpp:81-96}). */
     public static final int DEFAULT_RGB = 0x1F97A7;
-    /** What the default colour is called. */
     public static final String DEFAULT_NAME = "Default Color";
 
     public UUID id;
@@ -28,7 +26,7 @@ public final class StateTreeEditorColor {
         this.rgb = rgb & 0xFFFFFF;
     }
 
-    /** The colour every tree starts with and keeps. */
+    /** The colour every tree starts with. */
     public static StateTreeEditorColor defaultColor() {
         return new StateTreeEditorColor(DEFAULT_ID, DEFAULT_NAME, DEFAULT_RGB);
     }

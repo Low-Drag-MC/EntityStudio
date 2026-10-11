@@ -17,7 +17,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * <b>Unreal's {@code FStateTreeTestBase}, with the automation framework's log rules</b> ({@code AutomationTest.cpp:180, 221-247,
+ * <b>Unreal's {@code FStateTreeTestBase}, with the automation log rules</b> ({@code AutomationTest.cpp:180, 221-247,
  * 1376, 1820-1850, 2692-2710}): an Error logged during a test that the test did not declare fails it, and a declared message
  * must have turned up exactly as often as declared by the end of the test (after its last Stop) — a count of 0 meaning at
  * least once. As Unreal's, a declared message — {@link #expectError} or {@link #expectWarning} alike — matches a warning or an

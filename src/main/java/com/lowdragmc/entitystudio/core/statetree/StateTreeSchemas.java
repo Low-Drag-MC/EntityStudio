@@ -10,9 +10,9 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * <b>Every kind of tree a file can be</b> — Unreal's schema classes, picked when an asset is made (doc 52 §2.2: one is built in,
- * Java adds others): an id, the class, how to make one. A file naming a schema nobody registered loads with a
- * {@link StateTreeUnknownSchema}, which keeps what the file said and does not compile.
+ * <b>Every kind of tree a file can be</b> — Unreal's schema classes, picked when an asset is made (doc 52 §2.2: one is
+ * built in, Java adds others): an id, the class, how to make one. A schema id nobody registered loads as a
+ * {@link StateTreeUnknownSchema}.
  */
 public final class StateTreeSchemas {
 

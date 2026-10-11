@@ -26,7 +26,6 @@ public final class StateTreePropertyBag {
         private final StateTreePropertyType type;
         @Nullable
         private Object value;
-        /** What a file said of it when this build could not read it (its class is not here) — written back as it was. */
         @Nullable
         private final Object unread;
 
@@ -86,10 +85,7 @@ public final class StateTreePropertyBag {
         return this;
     }
 
-    /**
-     * A property a file has that this build cannot read — its class is not here — kept as an {@code Object} with no value,
-     * and {@code unread} (the reader's own form of it) for the writer to put back ({@link Entry#unread}).
-     */
+    /** A property a file has that this build cannot read: an {@code Object} with no value and its {@link Entry#unread}. */
     public StateTreePropertyBag addUnread(UUID id, String name, Object unread) {
         properties.put(name, new Entry(id, name, StateTreePropertyType.of(Object.class), null, unread));
         return this;
@@ -169,8 +165,8 @@ public final class StateTreePropertyBag {
     }
 
     /**
-     * A property moved {@code delta} places — Unreal's Move Up / Down: swapped with the one at the place it goes to, kept within
-     * the bag. False when it has no such property or it does not move.
+     * A property moved {@code delta} places — Unreal's Move Up / Down: swapped with the one at the place it goes to, kept
+     * within the bag. False when it has no such property or it does not move.
      */
     public boolean move(String name, int delta) {
         List<Entry> order = new ArrayList<>(properties.values());
@@ -228,7 +224,7 @@ public final class StateTreePropertyBag {
         return true;
     }
 
-    /** A deep copy — the ids kept, the values copied by value where their type is a struct. */
+    /** A deep copy — the ids kept, each value copied by {@link StateTreeStructs#copyValue}. */
     public StateTreePropertyBag copy() {
         StateTreePropertyBag copy = new StateTreePropertyBag();
         for (Entry e : properties.values()) {

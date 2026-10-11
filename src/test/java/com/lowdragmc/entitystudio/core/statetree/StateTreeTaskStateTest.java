@@ -17,9 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Unreal's {@code StateTreeTaskStateTest.cpp}, ported</b> (TS-01..TS-17, {@code ue-test-suite.md} §3.3): how a state's tasks
- * complete it — All / Any, tasks that do not count, disabled tasks, failures, the empty state, and a state whose bits do not fit
- * in the word its parent ends in.
+ * <b>Unreal's {@code StateTreeTaskStateTest.cpp}, ported</b> (TS-01..TS-17, {@code ue-test-suite.md} §3.3): how a state's
+ * tasks complete it — All / Any, tasks that do not count, disabled tasks, failures, the empty state, and a state whose
+ * bits do not fit in the word its parent ends in.
  */
 class StateTreeTaskStateTest extends StateTreeTestBase {
 

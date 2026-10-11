@@ -6,10 +6,10 @@ import java.util.Objects;
 
 /**
  * <b>A value of whatever enum</b> — Unreal's {@code FStateTreeAnyEnum} ({@code StateTreeAnyEnum.h}): what an Enum Compare
- * condition holds on each side, so one condition compares any enum. Unreal keeps the enum type and the number apart (its
- * enums are numbers); a Java enum constant carries its type, so this is the constant — two are equal when they are the
- * same constant, which is Unreal's "same value of the same enum". A binding to or from one copies the constant itself:
- * the compiler binds to {@link #value} (Unreal binds to {@code .Value}, {@code StateTreeCompiler.cpp:3042-3057}).
+ * condition holds on each side. Unreal keeps the enum type and the number apart (its enums are numbers); a Java enum
+ * constant carries its type, so this is the constant — two are equal when they are the same constant, Unreal's "same value
+ * of the same enum". A binding to or from one copies the constant itself: the compiler binds to {@link #value} (Unreal
+ * binds to {@code .Value}, {@code StateTreeCompiler.cpp:3042-3057}).
  */
 @StateTreeStruct
 public final class StateTreeAnyEnum {
@@ -18,8 +18,8 @@ public final class StateTreeAnyEnum {
     @Nullable
     public Enum<?> value;
     /**
-     * What a file said that this build cannot read — an enum, or a constant of one, it does not have: nothing here, and
-     * written back as it was, so a save in a build without the mod that has it does not lose the value.
+     * What a file said that this build cannot read (an enum or constant it does not have; {@link #value} is null), written
+     * back as it was so a save without the mod that has it keeps the value.
      */
     @Nullable
     private String unresolved;

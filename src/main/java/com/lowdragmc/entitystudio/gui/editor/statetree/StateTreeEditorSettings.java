@@ -35,7 +35,7 @@ public final class StateTreeEditorSettings {
     public static final String DISPLAY_COUNT = "state_tree.display_count";
     public static final String STATE_HEIGHT = "state_tree.state_height";
     public static final String NODE_HEIGHT = "state_tree.node_height";
-    /** The rows as they were drawn before there was a setting (Unreal's are 32 and 16 of its pixels). */
+    /** The default heights (Unreal's are 32 and 16 of its pixels). */
     public static final float DEFAULT_STATE_HEIGHT = 12f;
     public static final float DEFAULT_NODE_HEIGHT = 9f;
     /** Unreal's {@code ClampMin}. */
@@ -47,7 +47,7 @@ public final class StateTreeEditorSettings {
     private StateTreeEditorSettings() {
     }
 
-    /** Bumped on every change: the States rows and the Details titles are made again when it moves. */
+    /** Bumped on every change: the States rows are made again when it moves. */
     static int version() {
         return version;
     }

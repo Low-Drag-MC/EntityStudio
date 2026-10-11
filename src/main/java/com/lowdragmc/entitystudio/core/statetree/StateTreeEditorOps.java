@@ -15,10 +15,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>What the editor does to a tree's states</b> — Unreal's {@code UStateTreeViewModel} state edits
- * ({@code StateTreeViewModel.cpp}), as operations on the edited data alone: the editor wraps each in one undo step and runs
- * {@link StateTreeEditorValidation} after it. Unreal's rules for where a state goes are kept, and so is what is not done: a
- * delete rewrites nothing that pointed at the deleted states (a transition to one keeps its id and says it cannot be found).
+ * <b>What the editor does to a tree</b> — the edits of Unreal's {@code FStateTreeViewModel} ({@code StateTreeViewModel.cpp})
+ * and Details panels, as operations on the edited data alone: the editor wraps each in one undo step and runs
+ * {@link StateTreeEditorValidation} after it.
  */
 public final class StateTreeEditorOps {
 
@@ -38,7 +37,7 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * Unreal's "+ Add State" ({@code StateTreeView.cpp:752-783}, {@code StateTreeViewModel.cpp:1622-1687}): with a top state
+     * Unreal's "+ Add State" ({@code SStateTreeView.cpp:752-783}, {@code StateTreeViewModel.cpp:1622-1687}): with a top state
      * selected, a child of it (opened); with another state, a sibling right after it; with none, the last child of the first
      * top state — or the first top state itself when the tree has none.
      */
@@ -81,7 +80,7 @@ public final class StateTreeEditorOps {
 
     /**
      * A new state: no name — Unreal's {@code None}, which the editor opens for renaming — and Unreal's defaults
-     * ({@code StateTreeState.h:419-428}): a state that tries its children in order, completed by any task.
+     * ({@code StateTreeState.h:419-428}).
      */
     private static StateTreeEditorState newState() {
         return new StateTreeEditorState("");
@@ -122,9 +121,9 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * Delete ({@code StateTreeViewModel.cpp:1734-1788}): the top-most of {@code states}, with everything under them. Nothing that
-     * pointed at them is touched — {@link StateTreeEditorValidation} drops the bindings into what went, and a transition to a
-     * state that went keeps its id, shown as one that cannot be found.
+     * Delete ({@code StateTreeViewModel.cpp:1734-1788}): the top-most of {@code states}, with everything under them. Nothing
+     * that pointed at them is touched — {@link StateTreeEditorValidation} drops the bindings into what went, and a
+     * transition to a state that went keeps its id, shown as one that cannot be found.
      */
     public static void deleteStates(StateTreeEditorData data, Collection<StateTreeEditorState> states) {
         for (StateTreeEditorState state : topMost(states)) {
@@ -134,9 +133,9 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Move ({@code StateTreeViewModel.cpp:2437-2570}): the top-most of {@code states}, in their order, before, into (as the first
-     * children) or after {@code target}; before or after a top state, they become top-level subtrees. Their ids stay, so
-     * transitions and bindings stay valid. Refused — nothing moved — when {@code target} is one of them or under one.
+     * Move ({@code StateTreeViewModel.cpp:2437-2570}): the top-most of {@code states}, in their order, before, into (as the
+     * first children) or after {@code target}; before or after a top state, they become top-level subtrees. Their ids stay,
+     * so transitions and bindings stay valid. Refused — nothing moved — when {@code target} is one of them or under one.
      */
     public static boolean moveStates(StateTreeEditorData data, Collection<StateTreeEditorState> states,
                                      StateTreeEditorState target, Drop drop) {
@@ -274,7 +273,7 @@ public final class StateTreeEditorOps {
      * are left as they were. Of {@code bindings}, those whose target is in the copies come back with both ends moved to the
      * new ids where they were in the copies.
      *
-     * <p>⚠️ Unlike Unreal's, transitions and node structs are mapped too: Unreal leaves a binding from a copied transition's
+     * <p>Unlike Unreal's, transitions and node structs are mapped too: Unreal leaves a binding from a copied transition's
      * event, or to a copied node's own properties, pointing at the original ({@code StateTreeViewModel.cpp:192-199}).
      */
     public static List<StateTreeEditorPropertyBinding> reidentify(List<StateTreeEditorState> copies,
@@ -404,7 +403,7 @@ public final class StateTreeEditorOps {
         return true;
     }
 
-    /** "Add Node" ({@code StateTreeNodeUtils.cpp:657-686}): a new node of {@code type} at the end, its own id and data. */
+    /** "Add Node" ({@code StateTreeEditorNodeUtils.cpp:657-686}): a new node of {@code type} at the end. */
     public static StateTreeEditorNode<?> addNode(List<StateTreeEditorNode<?>> list, StateTreeNodeTypes.Type type) {
         StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
         list.add(node);
@@ -412,7 +411,7 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * "Replace With" ({@code StateTreeNodeDetails.cpp:2383-2402}, {@code StateTreeEditorNode.cpp:13-31}): the node at
+     * "Replace With" ({@code StateTreeEditorNodeDetails.cpp:2383-2402}, {@code StateTreeEditorNode.cpp:13-31}): the node at
      * {@code index} made anew as {@code type}, with a new id — only its place in the expression (indent, operand) kept. What
      * was bound into the old one goes at the next validation.
      */
@@ -445,12 +444,12 @@ public final class StateTreeEditorOps {
         return (node == null ? 0 : node.expressionIndent) + 1;
     }
 
-    /** Indent ± ({@code StateTreeNodeDetails.cpp:1330-1335}): 0 to {@code MaxExpressionIndent − 1}. */
+    /** Indent ± ({@code StateTreeEditorNodeDetails.cpp:1330-1335}): 0 to {@code MaxExpressionIndent − 1}. */
     public static void setIndent(StateTreeEditorNode<?> node, int indent) {
         node.expressionIndent = Math.max(0, Math.min(indent, StateTreeCompiler.MAX_EXPRESSION_INDENT - 1));
     }
 
-    /** Rename ({@code StateTreeNodeDetails.cpp:1839-1896}), the state names' rule: trimmed, and not empty. */
+    /** Rename ({@code StateTreeEditorNodeDetails.cpp:1839-1896}), the state names' rule: trimmed, and not empty. */
     public static boolean renameNode(StateTreeEditorNode<?> node, String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty() || node.getNode() == null) {
@@ -525,8 +524,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Why a paste is refused — Unreal's toasts ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}) — and the node it is
-     * refused for, when it is one node's fault.
+     * Why a paste is refused — Unreal's toasts ({@code StateTreeEditorDataClipboardHelpers.cpp:293-378}) — and the node it
+     * is refused for, when it is one node's fault.
      */
     public record PasteRefusal(Reason reason, @Nullable StateTreeNodeBase node) {
         public enum Reason {
@@ -567,8 +566,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * {@link #canPasteNodes} for Paste As Nodes and Transitions — no base ({@code StateTreeViewModel.cpp:1257-1294}): any whole
-     * node the schema allows, the transitions' conditions whole conditions it allows.
+     * {@link #canPasteNodes} for Paste As Nodes and Transitions — no base ({@code StateTreeViewModel.cpp:1257-1294}): any
+     * whole node the schema allows, the transitions' conditions whole conditions it allows.
      */
     @Nullable
     public static PasteRefusal canPasteIntoStates(@Nullable StateTreeSchema schema, List<StateTreeEditorNode<?>> nodes,
@@ -577,7 +576,7 @@ public final class StateTreeEditorOps {
         return refusal != null ? refusal : checkConditions(schema, transitions);
     }
 
-    /** Unreal's {@code ValidateEditorNodes}: each node whole, then of the base wanted ({@code none}: no node is), then allowed. */
+    /** Unreal's {@code ValidateEditorNodes}: each node whole, then of the base ({@code none}: none is), then allowed. */
     @Nullable
     private static PasteRefusal checkNodes(@Nullable StateTreeSchema schema, @Nullable StateTreeNodeTypes.Kind kind,
                                            boolean none, List<StateTreeEditorNode<?>> nodes) {
@@ -596,7 +595,7 @@ public final class StateTreeEditorOps {
         return null;
     }
 
-    /** Unreal's {@code ValidateTransitions}: every transition's conditions conditions. */
+    /** Unreal's {@code ValidateTransitions}: each transition's conditions checked as conditions. */
     @Nullable
     private static PasteRefusal checkConditions(@Nullable StateTreeSchema schema,
                                                 List<StateTreeEditorTransition> transitions) {
@@ -610,18 +609,15 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Paste on a node ({@code StateTreeNodeDetails.cpp:907-1068}): the node at {@code index} overwritten by the first copy, the
-     * rest put after it. The copies must have their new ids already ({@link #reidentifyNodes}).
+     * Paste on a node ({@code StateTreeEditorNodeDetails.cpp:907-1068}): the node at {@code index} overwritten by the first
+     * copy, the rest put after it. The copies must have their new ids already ({@link #reidentifyNodes}).
      */
     public static void pasteNodes(List<StateTreeEditorNode<?>> list, int index, List<StateTreeEditorNode<?>> copies) {
         list.set(index, copies.getFirst());
         list.addAll(index + 1, copies.subList(1, copies.size()));
     }
 
-    /**
-     * Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): {@link #pasteNodes} for transitions. The copies
-     * must have their new ids already ({@link #reidentifyNodes}).
-     */
+    /** Paste on a transition ({@code StateTreeTransitionDetails.cpp:756-919}): {@link #pasteNodes} for transitions. */
     public static void pasteTransitions(List<StateTreeEditorTransition> list, int index,
                                         List<StateTreeEditorTransition> copies) {
         list.set(index, copies.getFirst());
@@ -711,8 +707,8 @@ public final class StateTreeEditorOps {
     }
 
     /**
-     * Duplicate ({@code StateTreeNodeDetails.cpp:2297-2364}): a copy with new ids at the node's place — so above it — and the
-     * bindings into the original copied onto it.
+     * Duplicate ({@code StateTreeEditorNodeDetails.cpp:2297-2364}): a copy with new ids at the node's place — so above it —
+     * and the bindings into the original copied onto it.
      */
     public static StateTreeEditorNode<?> duplicateNode(StateTreeEditorData data, List<StateTreeEditorNode<?>> list,
                                                        int index) {
@@ -760,8 +756,8 @@ public final class StateTreeEditorOps {
 
     /**
      * Paste As Nodes and Transitions ({@code StateTreeViewModel.cpp:1257-1294, 2601-2703}): into each state, copies of the
-     * clipboard's conditions as enter conditions, considerations, tasks and transitions, each state its own copies with new
-     * ids; evaluators are left out. {@code copies} makes a fresh copy of what the clipboard holds for each state.
+     * clipboard's conditions (as enter conditions), considerations, tasks and transitions, each state its own copies with
+     * new ids; evaluators are left out. {@code copies} makes a fresh copy of what the clipboard holds for each state.
      */
     public static void pasteNodesAndTransitions(StateTreeEditorData data, List<StateTreeEditorState> states,
                                                 java.util.function.Supplier<CopiedNodes> copies) {
@@ -832,14 +828,14 @@ public final class StateTreeEditorOps {
     private static final String SANITIZED_NAME_CHARACTERS = " \"',/.:|&!?~\\\n\r\t@#(){}[]<>=;^%$`+*";
 
     /**
-     * Unreal's "+" on a property bag: a Bool called {@code NewProperty}, else {@code NewProperty_1}, {@code NewProperty_2}… — the
-     * names compared as Unreal's {@code FName}s, case not minded — giving up, as Unreal's, after {@code NewProperty_98}. The name
-     * added, or null when none was free.
+     * Unreal's "+" on a property bag: a Bool called {@code NewProperty}, else {@code NewProperty_1}, {@code NewProperty_2}…
+     * — the names compared as Unreal's {@code FName}s, case not minded — giving up, as Unreal's, after
+     * {@code NewProperty_98}. The name added, or null when none was free.
      */
     @Nullable
     public static String addParameter(StateTreePropertyBag bag) {
         String name = NEW_PARAMETER;
-        // Unreal's FName number: 2 reads _1; the loop stops when the number reaches 100, without trying that one
+        // Unreal's FName number: 2 reads _1; the loop ends at 100 (_99) without trying it
         int number = 1;
         while (nameTaken(bag, name, null) && number < 100) {
             number++;
@@ -895,7 +891,10 @@ public final class StateTreeEditorOps {
         return true;
     }
 
-    /** Unreal's {@code SanitizePropertyName} ({@code PropertyBag.cpp:3515-3534}): the characters it allows only for typing as {@code _}. */
+    /**
+     * Unreal's {@code SanitizePropertyName} ({@code PropertyBag.cpp:3515-3534}): each of {@code SANITIZED_NAME_CHARACTERS}
+     * becomes {@code _}; an empty name becomes {@code Property}.
+     */
     public static String sanitizeParameterName(String typed) {
         if (typed.isEmpty()) {
             return "Property";

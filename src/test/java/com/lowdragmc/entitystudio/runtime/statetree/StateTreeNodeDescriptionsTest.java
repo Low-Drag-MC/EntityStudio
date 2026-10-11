@@ -46,10 +46,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>What the built-in nodes say about themselves</b> — each node's {@code GetDescription} as Unreal writes it
- * ({@code ue-builtin-nodes.md} §0.3 and per node), read through the English the game carries: the values, "Not" and
- * "exactly", the operators, numbers with their fraction digits, tags and containers, and — where a property is bound — where
- * it is bound from by the name Unreal gives the source. Also a node's title (its name before its description, nothing when
- * it says nothing or throws), the icons and colours, and that every built-in has a name and a tooltip in both languages.
+ * ({@code ue-builtin-nodes.md} §0.3 and per node), read through the English the game carries; a bound property is said by
+ * the name Unreal gives its source. Also a node's title, the icons and colours, and that every built-in has a name and a
+ * tooltip in both languages.
  */
 class StateTreeNodeDescriptionsTest {
 

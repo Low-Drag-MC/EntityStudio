@@ -16,10 +16,10 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * <b>The Bindings tab</b> — Unreal's {@code SBindingView} ({@code SPropertyBindingView.cpp:22-259}): every binding of the tree in
- * the order it keeps them, four columns Source | Path | Target | Path; a cell with something wrong carries the error icon and
- * its reason, a cell without keeps the icon's room. Nothing is selected; a click on a cell brings it into view — a struct's
- * cell the struct, a path's the property ({@code StateTreeEditorModeToolkit.cpp:131-147}). Made again when the tree changes.
+ * <b>The Bindings tab</b> — Unreal's {@code SBindingView} ({@code SPropertyBindingView.cpp:22-259}): every binding of the tree,
+ * in its order, as Source | Path | Target | Path; a cell with something wrong carries the error icon and its reason, a cell
+ * without keeps the icon's room. Nothing is selected; a click on a cell brings it into view — a struct's cell the struct, a
+ * path's the property ({@code StateTreeEditorModeToolkit.cpp:131-147}). Made again when the tree changes.
  */
 final class StateTreeBindingsPanel extends UIElement {
 
@@ -94,7 +94,6 @@ final class StateTreeBindingsPanel extends UIElement {
         });
     }
 
-    /** A cell: the error icon's room (the icon when something is wrong, with why), then the words; a click focuses it. */
     private UIElement cell(StateTreeEditorBindings.Cell content, String id, PropertyBindingPath focus) {
         UIElement cell = new UIElement().layout(l -> {
             l.flex(1);

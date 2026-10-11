@@ -5,8 +5,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionFallbac
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 
 /**
- * <b>A compiled transition</b> — Unreal's {@code FCompactStateTransition} ({@code StateTreeTypes.h:668-747}): when (its trigger
- * bits and, for an event trigger, which event), how urgent, under what conditions, after how long, and to which state —
+ * <b>A compiled transition</b> — Unreal's {@code FCompactStateTransition} ({@code StateTreeTypes.h:668-747}), its target state
  * resolved at compile from the editor's "next state", "parent"…
  */
 public final class StateTreeCompactTransition {

@@ -52,7 +52,7 @@ import java.util.function.Consumer;
  * fourteen blocks off to its side has it Look; turned that way, it sees the player and Hunts them — and tells its team, so a
  * second watcher that neither heard nor saw the player comes too. The player walking on in sight, it goes after them
  * again; a step of theirs heard off to the side does not take it there. A second player, out of sight behind it,
- * hitting it from fifteen blocks off has it go to that one. Losing sight of a player, it goes to where it saw them last.
+ * hitting it from fifteen blocks off has it go to that one.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PerceptionExampleGameTest {
@@ -133,10 +133,10 @@ public final class PerceptionExampleGameTest {
                 .thenExecute(() -> seen.moveTo(helper.absoluteVec(new Vec3(28.5, DECK + 1, 16.5))))
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < 7.0,
                         "gone after the player again as they walked on: " + watcher.distanceTo(seen)))
-                // on its way after them, a step of theirs heard eight blocks off to the side: it is after them already,
-                // not after where the step was — the move under way is the same one, still to them. ⚠️ Asked of the
-                // move, not of where it goes: turned to the step, it loses sight of them and goes back to them all the
-                // same; and on its way, not stood beside them, where it goes after them again every half second
+                // on its way after them, a step of theirs heard eight blocks off to the side: the move under way stays the
+                // same one, still to them. Asked of the move, not of where it goes — turned to the step, it would lose
+                // sight of them and go back to them all the same; and on its way, not stood beside them, where it goes
+                // after them again every half second
                 .thenExecute(() -> {
                     chase[0] = following.currentRequestId();
                     PerceptionLibrary.reportNoiseEvent(helper.getLevel(), helper.absoluteVec(
@@ -145,7 +145,7 @@ public final class PerceptionExampleGameTest {
                 // heard the next tick
                 .thenIdle(3)
                 .thenExecute(() -> {
-                    // heard, or the move being the same says nothing (review before the merge)
+                    // heard, or the move being the same says nothing
                     helper.assertTrue(told.stream().anyMatch(stimulus -> AISenses.HEARING.equals(stimulus.sense())
                             && "side step".equals(stimulus.tag())), "the step heard: " + told);
                     helper.assertTrue(following.currentRequestId() == chase[0] && following.goalActor() == seen,
@@ -186,9 +186,8 @@ public final class PerceptionExampleGameTest {
     }
 
     /**
-     * A player in sight it cannot get to — in the air above the deck, eight blocks ahead — is gone after again two
-     * seconds on, not half a second: a search every two seconds, not two a second (review before the merge M1). Asked
-     * after again by the script's look round — sight tells of a player only when it starts or stops seeing them.
+     * A player in sight it cannot get to — in the air above the deck, eight blocks ahead — is asked after again by the
+     * script's look round two seconds on, not half a second: a search every two seconds, not two a second.
      */
     @GameTest(template = "nav_area", batch = OUT_OF_REACH_BATCH, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -485,7 +484,7 @@ public final class PerceptionExampleGameTest {
         helper.succeed();
     }
 
-    /** ⚠️ Its mock player out of the level, passed or failed — see {@link #removeMockPlayers}. */
+    /** Its mock player out of the level, passed or failed — see {@link #removeMockPlayers}. */
     @AfterBatch(batch = OUT_OF_REACH_BATCH)
     public static void removeOutOfReachPlayers(ServerLevel level) {
         removeMockPlayers(level);
@@ -585,7 +584,7 @@ public final class PerceptionExampleGameTest {
 
     /**
      * ⚠️ The mock players out of the level, passed or failed: a structure's clearing leaves players be, and one would
-     * stand in the next batch's first test, a body to perceive (perception review M2).
+     * stand in the next batch's first test, a body to perceive.
      */
     @AfterBatch(batch = BATCH)
     public static void removeMockPlayers(ServerLevel level) {

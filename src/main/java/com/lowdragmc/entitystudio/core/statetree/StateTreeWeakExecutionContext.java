@@ -12,10 +12,9 @@ import java.lang.ref.WeakReference;
  * <b>A handle a node keeps to reach its tree later</b> — Unreal's {@code FStateTreeWeakExecutionContext}
  * ({@code StateTreeAsyncExecutionContext.h:260-369}, {@code .cpp:499-567}): made inside a node's callback with
  * {@link StateTreeExecutionContext#makeWeakExecutionContext}, it remembers the owner, the tree and the run's instance data
- * weakly, and the frame, state and node being called. Between ticks — from a timer, a network reply, another entity — it can
- * finish the task, send an event or ask for a transition, as long as that frame, state and node are still the active ones.
- *
- * <p>A call made between ticks is only recorded; the next tick acts on it. A default one ({@link #EMPTY}) is never valid.
+ * weakly, and the frame, state and node being called. Between ticks — from a timer, a network reply, another entity — it
+ * can finish the task, send an event or ask for a transition, as long as that frame, state and node are still the active
+ * ones. Such a call is only recorded; the next tick acts on it.
  */
 public final class StateTreeWeakExecutionContext {
 

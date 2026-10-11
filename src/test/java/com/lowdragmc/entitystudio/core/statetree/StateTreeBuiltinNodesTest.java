@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * <b>Unreal's built-in nodes that need no world</b>, run in a tree — ours, against doc 52 research {@code ue-builtin-nodes.md}
  * (Unreal ships no test of any of them): the Delay task's wait and its scheduled tick; Enum, Distance and Name Compare; the
- * four gameplay tag conditions — each inverted too.
+ * four gameplay tag conditions, Matches Tag and Matches Query inverted too.
  */
 class StateTreeBuiltinNodesTest extends StateTreeTestBase {
 
@@ -49,7 +49,7 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
 
     // ---- Delay ----
 
-    /** Root → A ⟨Delay⟩ —succeeded→ B. */
+    /** Root → A ⟨Delay⟩, B; A goes to B when it succeeds or on Tag1. */
     private static TestContext delayTree(Consumer<StateTreeDelayTask.Data> setUp) {
         StateTreeEditorData data = newEditorData();
         StateTreeEditorState root = data.addSubTree("Root");
@@ -131,7 +131,7 @@ class StateTreeBuiltinNodesTest extends StateTreeTestBase {
     // ---- conditions, in a tree ----
 
     /**
-     * Root ⟨param Left⟩ → A ⟨enter: the condition, its Left bound to the parameter when {@code leftPath} is given⟩, B.
+     * Root ⟨param Left⟩ → A ⟨enter: the condition, its {@code leftPath} bound to the parameter when given⟩, B.
      * Whether A was selected, i.e. the condition held.
      */
     private static <D> boolean holds(StateTreeConditionBase condition, @Nullable Class<?> leftType, @Nullable Object left,

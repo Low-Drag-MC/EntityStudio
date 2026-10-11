@@ -15,8 +15,8 @@ import java.util.List;
 
 /**
  * <b>The Statistics tab</b> — Unreal's text ({@code StateTreeEditorModeToolkit.cpp:166-179, 589-619}): a line a block,
- * {@code "Name: N nodes"} — counts, not the memory Unreal estimates (doc 52 §3.6) — of the last compile; empty while there is no
- * tree that can run. The text can be selected and copied, not changed.
+ * {@code "Name: N nodes"} — counts, not the memory Unreal estimates (doc 52 §3.6) — of the last compile; empty while there is
+ * no tree that can run.
  */
 final class StateTreeStatisticsPanel extends UIElement {
 

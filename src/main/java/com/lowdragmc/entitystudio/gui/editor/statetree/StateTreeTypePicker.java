@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * <b>Which type</b> — Unreal's {@code STypeSelector} ({@code ue-editor.md} §2.4) over the types an Event Graph pin carries
+ * <b>Which type</b> — Unreal's {@code STypeSelector} ({@code ue-editor.md} §2.4) over the types a parameter can be
  * ({@link StateTreeTypeCatalog}): by name, with each type's icon; searched by every word typed; the current type selected; a
  * pick is a double click or Enter, as the node and state pickers. With {@code withNone} the first entry is None — a payload
  * that is no class.

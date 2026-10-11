@@ -33,9 +33,10 @@ import java.util.function.Consumer;
  * {@code ue-builtin-nodes.md} §1.3.
  *
  * <p>Unreal's task drives a {@code UAITask_MoveTo}; what of it the task reaches is {@link Move}. It does not tick, but for one
- * case: Destination bound, Track Moving Goal on, no Target Actor possible — then it is ticked, its bindings copied first,
- * and moves again once Destination is more than Destination Move Tolerance from where it was asked to go (Unreal decides this
- * as the tree compiles, {@code Compile} / {@code Link}). A body following an actor is kept after it by navigation, not here.
+ * case: Destination bound, Track Moving Goal on or bound, no Target Actor possible — then it is ticked, its bindings copied
+ * first, and moves again once Destination is more than Destination Move Tolerance from where it was asked to go (Unreal
+ * decides this as the tree compiles, {@code Compile} / {@code Link}). A body following an actor is kept after it by
+ * navigation, not here.
  *
  * <p>Not as Unreal's:
  * <ul>

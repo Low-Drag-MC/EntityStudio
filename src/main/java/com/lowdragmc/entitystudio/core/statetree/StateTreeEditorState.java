@@ -12,9 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>A state as edited</b> — Unreal's {@code UStateTreeState} ({@code StateTreeState.h:262-517}), fields and defaults kept: a plain
- * state that tries its children in order, completed by any task, enabled, prerequisites checked when a child is entered
- * directly, weight 1.
+ * <b>A state as edited</b> — Unreal's {@code UStateTreeState} ({@code StateTreeState.h:262-517}), fields and defaults kept.
  */
 public final class StateTreeEditorState {
 
@@ -24,9 +22,9 @@ public final class StateTreeEditorState {
     public StateType type = StateType.STATE;
     public SelectionBehavior selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_IN_ORDER;
     public TasksCompletion tasksCompletion = TasksCompletion.ANY;
-    /** A Linked state's subtree (a {@link StateType#SUBTREE} state of the same tree). ⏳ at run time. */
+    /** A Linked state's subtree (a {@link StateType#SUBTREE} state of the same tree); ⏳ not entered at run time yet. */
     public StateTreeStateLink linkedSubtree = new StateTreeStateLink();
-    /** A Linked Asset state's tree. ⏳ at run time. */
+    /** A Linked Asset state's tree; ⏳ not entered at run time yet. */
     @Nullable
     public StateTree linkedAsset;
     public float customTickRate;

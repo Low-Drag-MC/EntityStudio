@@ -46,8 +46,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1). ⏳ ST-07..ST-10, ST-33 and ST-34 need Linked
- * / Linked Asset / Subtree frames — the second cut (doc 52 §2.2 point 7) ports them with that runtime.
+ * <b>Unreal's {@code StateTreeTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.1). ⏳ ST-07..ST-10, ST-33 and ST-34 need
+ * Linked / Linked Asset / Subtree frames — they come with that runtime (doc 52 §2.2 point 7).
  */
 class StateTreeTest extends StateTreeTestBase {
 

@@ -9,11 +9,11 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * <b>The States view's and the Outliner's tree</b>: a drag of the other one's rows is taken as its own — Unreal's two views share
- * one drag of the selected states ({@code SCompactTreeEditorView.cpp:269-334}, {@code StateTreeDragDrop.cpp:13-65}): above,
- * onto or below a row, the same checks and the same move. (LDLib2's tree takes only drags it started; the rows are the same
- * states in both, a row being its state's chain of ids.) Only the views of one document share: Unreal moves its own view
- * model's selection ({@code StateTreeViewModel.cpp:2437-2446}), never another asset's states.
+ * <b>The States view's and the Outliner's tree</b>: a drag of the other one's rows is taken as its own — Unreal's two views
+ * share one drag of the selected states ({@code SCompactTreeEditorView.cpp:269-334}, {@code StateTreeDragDrop.cpp:13-65}):
+ * above, onto or below a row, the same checks and the same move. (LDLib2's tree takes only drags it started; the rows are the
+ * same states in both, a row being its state's chain of ids.) Only the views of one document share: Unreal moves its own
+ * view model's selection ({@code StateTreeViewModel.cpp:2437-2446}), never another asset's states.
  */
 final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
 
@@ -57,7 +57,7 @@ final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
         }
     }
 
-    /** The rows shown, top to bottom — what Ctrl+A selects (Unreal's list selects every item it shows, {@code SListView.h:704-716}). */
+    /** The rows shown, top to bottom — what Ctrl+A selects, as Unreal's list does ({@code SListView.h:704-716}). */
     List<StateTreeStateNode> shownRows() {
         List<StateTreeStateNode> out = new ArrayList<>();
         if (getRoot() != null) {

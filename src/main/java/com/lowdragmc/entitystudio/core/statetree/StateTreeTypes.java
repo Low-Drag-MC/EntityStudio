@@ -46,7 +46,7 @@ public final class StateTreeTypes {
         TRY_FOLLOW_TRANSITIONS
     }
 
-    /** Unreal's {@code EStateTreeTaskCompletionType} ({@code StateTreeTasksStatus.h:16-22}): how a state's tasks complete it. */
+    /** Unreal's {@code EStateTreeTaskCompletionType} ({@code StateTreeTasksStatus.h:16-22}): how tasks complete a state. */
     public enum TasksCompletion {
         /** Every considered task done. */
         ALL,
@@ -63,7 +63,7 @@ public final class StateTreeTypes {
         MULTIPLY
     }
 
-    /** Unreal's {@code EStateTreeConditionEvaluationMode} ({@code StateTreeExecutionTypes.h:99-111}) — the debugger's forcing. */
+    /** Unreal's {@code EStateTreeConditionEvaluationMode} ({@code StateTreeExecutionTypes.h:99-111}): debugger forcing. */
     public enum ConditionEvaluationMode {
         EVALUATED,
         FORCED_TRUE,
@@ -133,10 +133,7 @@ public final class StateTreeTypes {
         FAILED
     }
 
-    /**
-     * Unreal's {@code EStateTreeTransitionTrigger} bit flags ({@code StateTreeTypes.h:216-242}). {@link #ON_STATE_COMPLETED}
-     * is both completion bits, so a test for "any completion trigger" is {@code (trigger & ON_STATE_COMPLETED) != 0}.
-     */
+    /** Unreal's {@code EStateTreeTransitionTrigger} bit flags ({@code StateTreeTypes.h:216-242}). */
     public static final class TransitionTrigger {
         public static final int NONE = 0;
         public static final int ON_STATE_SUCCEEDED = 0x1;

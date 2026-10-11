@@ -11,13 +11,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>Finding, reading and copying a property along a path</b> — the Java side of Unreal's {@code FPropertyBindingBindingCollection}
- * property access ({@code PropertyBindingBindingCollection.cpp}): resolve a {@link PropertyBindingPath} against a struct's
- * layout once (fields by reflection, or the names of a property bag), then read and write it on live objects; and the copy
- * rules of a binding (doc 52 §3.1): same type by value, Unreal's numeric promotions, lists resized, fixed-size lists filled
- * to the shorter length. A Java array copies every element up to the shorter length — Unreal's C array of numbers does that
- * too, but its C array of structs copies only the first element ({@code CopyScriptStruct}'s {@code ArrayDim} of 1), which we
- * do not copy (doc 52 §3.2).
+ * <b>Finding, reading and copying a property along a path</b> — the Java side of Unreal's
+ * {@code FPropertyBindingBindingCollection} property access ({@code PropertyBindingBindingCollection.cpp}): a
+ * {@link PropertyBindingPath} resolved once against a struct's layout (fields by reflection, or a property bag's names), then
+ * read and written on live objects; and a binding's copy rules ({@link CopyType}, doc 52 §3.1). A Java array copies up to the
+ * shorter length, as Unreal's C array of numbers does; Unreal's C array of structs copies only its first element
+ * ({@code CopyScriptStruct}'s {@code ArrayDim} of 1), which we do not reproduce (doc 52 §3.2).
  */
 public final class StateTreePropertyAccess {
 
@@ -145,9 +144,9 @@ public final class StateTreePropertyAccess {
     }
 
     /**
-     * Unreal's {@code UpdateSegmentsFromValue} ({@code PropertyBindingPath.cpp:95-140}): the path resolved against a value, each
-     * segment given the class of the object it went through by reference, or none where it went through a struct held by
-     * value or ends. Null when it does not resolve.
+     * Unreal's {@code UpdateSegmentsFromValue} ({@code PropertyBindingPath.cpp:95-140}): the path resolved against a value,
+     * each segment given the class of the object it went through by reference, or none where it went through a struct held
+     * by value or ends. Null when it does not resolve.
      */
     @Nullable
     public static PropertyBindingPath updateSegmentsFromValue(Layout layout, Object value, PropertyBindingPath path,
@@ -506,10 +505,10 @@ public final class StateTreePropertyAccess {
 
     /**
      * <b>Copies one bound value</b> — Unreal's {@code CopyProperty}: {@code sourceValue} (read at the source's path) into the
-     * target's path, by value ({@link StateTreeStructs#copyValue}: a struct or container is not shared). False when the target
-     * path is missing, the source path is missing (a null object or an index past the end on the way) and the value is not
-     * an object reference, or a fixed-size target does not fit a promoted list. A missing source of an object reference writes
-     * null and succeeds, as Unreal's {@code CopyObject} does ({@code PropertyBindingBindingCollection.cpp:1062-1068, 1096-1101}).
+     * target's path, by value ({@link StateTreeStructs#copyValue}: a struct or container is not shared). A missing source
+     * (a null object or an index past the end on its path) writes null into an object reference and succeeds, as Unreal's
+     * {@code CopyObject} does ({@code PropertyBindingBindingCollection.cpp:1062-1068, 1096-1101}); otherwise it fails. False
+     * too when the target path is missing or a fixed-size target does not fit a promoted list.
      */
     @SuppressWarnings("unchecked")
     public static boolean copy(@Nullable Object sourceValue, Object targetRoot, ResolvedPath target, CopyType type) {
@@ -658,10 +657,10 @@ public final class StateTreePropertyAccess {
      * <b>Clears a bound value</b> — Unreal's {@code ResetObjects} / {@code PerformResetObjects}
      * ({@code PropertyBindingBindingCollection.cpp:1288-1381}), by how the binding copies: an object reference to null
      * ({@code CopyObject}); a struct back to its defaults ({@code CopyStruct}); a list, map, set or string emptied
-     * ({@code CopyComplex}); a fixed-size list's elements cleared, its length kept ({@code CopyFixedArray}); an array's elements
-     * cleared unless they are plain numbers (Unreal's C array of structs or objects only gets its first element cleared — we
-     * clear them all); numbers, bools, enums and promoted copies untouched. False only when the target path no longer
-     * resolves (which is not an error — the copy is skipped).
+     * ({@code CopyComplex}); a fixed-size list's elements cleared, its length kept ({@code CopyFixedArray}); an array's
+     * elements cleared unless they are plain values ({@link #isPlain}) — Unreal's C array of structs or objects only gets
+     * its first element cleared, we clear them all; numbers, bools, enums and promoted copies untouched. False only when the
+     * target path no longer resolves, which the caller skips.
      */
     @SuppressWarnings("unchecked")
     public static boolean reset(Object targetRoot, ResolvedPath target, CopyType type) {

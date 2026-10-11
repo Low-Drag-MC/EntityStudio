@@ -8,8 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>What compiling a tree had to say</b> — Unreal's {@code FStateTreeCompilerLog}: errors and warnings, each naming the state
- * or node it is about, for the editor to show where they belong.
+ * <b>What compiling a tree had to say</b> — Unreal's {@code FStateTreeCompilerLog}: infos, warnings and errors, for the editor
+ * to show where they belong.
  */
 public final class StateTreeCompilerLog {
 
@@ -20,8 +20,8 @@ public final class StateTreeCompilerLog {
     }
 
     /**
-     * One message; {@code where} is the state's or node's name, or blank for the tree; {@code stateId} / {@code stateName}
-     * the state being compiled when it was said — what the editor selects when the message is clicked — or none.
+     * One message; {@code where} names the state, node or struct it is about, blank for the tree; {@code stateId} /
+     * {@code stateName} the state being compiled when it was said — what the editor selects when it is clicked — or none.
      */
     public record Message(Severity severity, String where, String text, @Nullable UUID stateId, String stateName) {
         @Override

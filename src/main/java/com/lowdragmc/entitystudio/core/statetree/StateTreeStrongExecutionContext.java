@@ -7,11 +7,11 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A weak handle, pinned for a while</b> — Unreal's {@code TStateTreeStrongExecutionContext} ({@code StateTreeAsyncExecutionContext.h:56-232},
- * {@code .cpp:18-494}): what a {@link StateTreeWeakExecutionContext} refers to, held for as long as this object is, with the
- * calls a node makes between ticks. Each call checks that the remembered frame, state and node are still active
- * ({@link #getActivePathInfo}) — a state that left, a frame that ended or a node not entered yet make it do nothing and say
- * so. A read-only one only reads.
+ * <b>A weak handle, pinned for a while</b> — Unreal's {@code TStateTreeStrongExecutionContext}
+ * ({@code StateTreeAsyncExecutionContext.h:56-232}, {@code .cpp:18-494}): what a {@link StateTreeWeakExecutionContext}
+ * refers to, held for as long as this object is, with the calls a node makes between ticks. Each call checks that the
+ * remembered frame, state and node are still active ({@link #getActivePathInfo}) — a state that left, a frame that ended or
+ * a node not entered yet make it do nothing and say so. A read-only one throws on any write (Unreal's has no write calls).
  */
 public final class StateTreeStrongExecutionContext {
 
@@ -37,8 +37,8 @@ public final class StateTreeStrongExecutionContext {
     }
 
     /**
-     * Where the handle points now — Unreal's {@code FActivePathInfo}: the frame (and its parent), the state's handle (invalid
-     * for a global node) and the node. Null fields mean "not active any more".
+     * Where the handle points now — Unreal's {@code FActivePathInfo}: the frame and its parent (if any), the state's handle
+     * (invalid for a global node) and the node. A null frame means "not active any more".
      */
     public record ActivePathInfo(@Nullable StateTreeExecutionFrame frame, @Nullable StateTreeExecutionFrame parentFrame,
                                  int stateHandle, int nodeIndex) {

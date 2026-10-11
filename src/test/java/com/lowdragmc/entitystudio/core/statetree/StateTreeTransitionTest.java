@@ -38,8 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>Unreal's {@code StateTreeTransitionTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.2). ⏳ TR-15 needs transition recording
- * and {@code ForceTransition}; TR-17..TR-19 need Linked Asset frames — they come with those features.
+ * <b>Unreal's {@code StateTreeTransitionTest.cpp}, ported</b> ({@code ue-test-suite.md} §3.2). ⏳ TR-15 needs transition
+ * recording and {@code ForceTransition}; TR-17..TR-19 need Linked Asset frames — they come with those features.
  */
 class StateTreeTransitionTest extends StateTreeTestBase {
 

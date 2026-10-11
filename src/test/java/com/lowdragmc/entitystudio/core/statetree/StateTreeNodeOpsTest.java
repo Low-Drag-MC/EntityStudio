@@ -25,12 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The editor's node edits</b> ({@link StateTreeEditorOps}, the nodes section) — Unreal's node details and node picker
- * ({@code ue-editor.md} §4.2–§4.3, §7, §9): which kind of node a list holds and which types the picker offers for it, the
- * picker's search, adding and replacing (a new id, the place in the expression kept), the brackets an expression reads with,
- * indent and rename, copy and paste (the first copy over the node, the rest after it; refused for the wrong kind or a type
- * the schema does not allow), duplicate (above, with new ids and the bindings into it), what a copy's ids become, a node
- * moved onto another state, and nodes and transitions pasted into states.
+ * <b>The editor's node edits</b> ({@link StateTreeEditorOps}, the nodes section) — Unreal's node details, node picker,
+ * copy and paste ({@code ue-editor.md} §4.2–§4.3, §7, §9) and the chips in a state's row (§3.3).
  */
 class StateTreeNodeOpsTest {
 

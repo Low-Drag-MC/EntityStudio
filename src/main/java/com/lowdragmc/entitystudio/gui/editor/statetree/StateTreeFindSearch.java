@@ -28,11 +28,11 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * <b>Find's search</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): the properties whose value, or whose name,
- * holds the query — all of it, case not minded — among the ones Details and Asset Details show (a state's, its transitions' as
- * its own, a node's settings and its data's values, the parameters, the schema's, the global tasks' completion, the theme
- * colours' names): Asset ▸ its states, nested ▸ their nodes ▸ {@code Name = Value}. A value that says nothing is not looked
- * at. (Unreal looks at every property a struct reflects, ids and folding included — doc 52 §3.9.)
+ * <b>Find's search</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): the properties whose value, or whose
+ * name, holds the query — all of it, case not minded — among the ones Details and Asset Details show (a state's, its
+ * transitions' as its own, a node's settings and its data's values, the parameters, the schema's, the global tasks'
+ * completion, the theme colours' names): Asset ▸ its states, nested ▸ their nodes ▸ {@code Name = Value}. A value that says
+ * nothing is not looked at. (Unreal looks at every property a struct reflects, ids and folding included — doc 52 §3.9.)
  */
 final class StateTreeFindSearch {
 

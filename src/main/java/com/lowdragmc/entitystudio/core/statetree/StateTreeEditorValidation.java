@@ -11,11 +11,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>What every edit of a tree is followed by</b> — Unreal's {@code ValidateStateTree} ({@code StateTreeEditingSubsystem.cpp:121-384},
- * run by every {@code UpdateAsset}): the states' parents set again, duplicated ids made unique, bindings into what is gone
- * dropped, link names caught up with the states they name, what the schema forbids cleared, the theme colours kept whole.
- * It never fixes what an author should see is broken: a binding whose <i>source</i> is gone stays (Unreal's
- * {@code AutoRemoveSourcePathInvalidEditorBindings} is off), a transition to a state that is gone keeps its id.
+ * <b>What every edit of a tree is followed by</b> — Unreal's {@code ValidateStateTree}
+ * ({@code StateTreeEditingSubsystem.cpp:121-384}, run by every {@code UpdateAsset}): the states' parents set again,
+ * duplicated ids made unique, bindings into what is gone dropped, link names caught up with the states they name, what the
+ * schema forbids cleared, the theme colours kept whole. It never fixes what an author should see is broken: a binding whose
+ * <i>source</i> is gone stays (Unreal's {@code AutoRemoveSourcePathInvalidEditorBindings} is off), a transition to a state
+ * that is gone keeps its id.
  */
 public final class StateTreeEditorValidation {
 
@@ -36,7 +37,7 @@ public final class StateTreeEditorValidation {
      * Unreal's {@code FixDuplicateIDs} ({@code StateTreeEditorData.cpp:910-1074}): a node whose id another already has gets a
      * new one, and the bindings into the first are copied onto it ({@code CopyBindings}).
      *
-     * <p>⚠️ States and transitions too, which Unreal leaves: its own copies always get new ones, so only a file written by
+     * <p>States and transitions too, which Unreal leaves: its own copies always get new ones, so only a file written by
      * hand could repeat one — and a repeated state id makes every link to it ambiguous.
      */
     public static void fixDuplicateIds(StateTreeEditorData data) {
@@ -89,12 +90,12 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Unreal's {@code RemoveInvalidBindings} ({@code StateTreeEditorData.cpp:1230-1245}): a binding whose target struct is gone,
-     * or whose target path no longer resolves in it, is dropped — resolved against the struct's value where there is one, so
-     * an element past the end of a list made shorter goes, as does a path onto the struct itself
-     * ({@code PropertyBindingBindingCollection.cpp:235-252}); one whose source is gone is kept, so the author sees it.
+     * Unreal's {@code RemoveInvalidBindings} ({@code StateTreeEditorData.cpp:1230-1245}): a binding whose target struct is
+     * gone, or whose target path no longer resolves in it, is dropped — resolved against the struct's value where there is
+     * one, so an element past the end of a list made shorter goes, as does a path onto the struct itself
+     * ({@code PropertyBindingBindingCollection.cpp:235-252}).
      *
-     * <p>⚠️ A binding into a node of a type this build does not have is kept: the node is kept as it was read
+     * <p>A binding into a node of a type this build does not have is kept: the node is kept as it was read
      * ({@link StateTreeUnknownNode}) to be saved back whole, and so is what is bound into it. Unreal drops both — its node is
      * empty once its struct cannot be loaded.
      */
@@ -145,7 +146,7 @@ public final class StateTreeEditorValidation {
 
     /**
      * Unreal's {@code ValidateLinkedStates} ({@code StateTreeEditingSubsystem.cpp:139-190}): a link to a state takes the
-     * state's name now; a link to a state that is gone is left as it is, for the picker to show it cannot be found.
+     * state's current name; a link to a state that is gone is left as it is, for the picker to show it cannot be found.
      */
     public static void refreshLinkNames(StateTreeEditorData data) {
         Map<UUID, StateTreeEditorState> byId = new HashMap<>();
@@ -169,8 +170,8 @@ public final class StateTreeEditorValidation {
 
     /**
      * Unreal's {@code UStateTreeEditorSchema::Validate} ({@code StateTreeEditorSchema.cpp:13-76}): what the schema does not
-     * allow is cleared — evaluators, enter conditions, considerations, and the task list a state does not use: with one task
-     * a state its tasks (its single task named after it), with many its single task. A tree with no schema is left alone.
+     * allow is cleared — evaluators, enter conditions, considerations, and the task list a state does not use: under a
+     * one-task schema its tasks (its single task named after the state), else its single task. No schema, no change.
      */
     public static void enforceSchema(StateTreeEditorData data) {
         StateTreeSchema schema = data.schema;

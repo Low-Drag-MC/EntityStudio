@@ -19,8 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>The Statistics tab</b> ({@link StateTreeEditorStatistics}) — Unreal's {@code CalculateEstimatedMemoryUsage} lines
- * ({@code StateTree.cpp:1357-1572}) as counts: a state its tasks once, one for its parameters and its heaviest child's; a linked
- * subtree hidden under its top state for State Tree Max only.
+ * ({@code StateTree.cpp:1357-1572}) as counts: a state its tasks once, one for its parameters and its heaviest child's; a
+ * linked subtree hidden under its top state for State Tree Max only.
  */
 class StateTreeEditorStatisticsTest extends StateTreeTestBase {
 

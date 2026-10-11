@@ -54,21 +54,14 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * <b>The State Tree editor's other tabs and its view options</b> (doc 52 §3.9, S1c-4) — Unreal's {@code ue-editor-tabs.md}:
- * <ul>
- *     <li>S1c-4a: a state's tick mark from the compile, a task header's; the view options (Display Node hides lines and
- *     the marks, Display Count the "(N)", the heights size the rows); Display Nodes IDs from the toolbar's Developer menu.</li>
- *     <li>S1c-4b: the Bindings tab and a click bringing a binding into view; the Outliner — search, selection both ways,
- *     links, its menu and keys, folding, drags within it and to and from States.</li>
- *     <li>S1c-4c: Find — Enter, the results nested and lit, a double-click going there (a state's node in Details, a global
- *     one in Asset Details), Select All and Copy; Statistics — the last compile's lines, none after a failed one, read only.</li>
- *     <li>The review's (doc 52 §3.9.4): the Outliner's search following edits, folds keeping the selection and being kept
- *     for the asset, Ctrl+A in both trees, a drag left over from a drop, several states dropped in their picked order, no
- *     drag between two documents side by side.</li>
- * </ul>
+ * <b>The State Tree editor's other tabs and its view options</b> (doc 52 §3.9, §3.11; spec
+ * {@code 52-research/ue-editor-tabs.md}): tick marks, the view options and Display Nodes IDs; the Bindings tab, the
+ * Outliner, Find and Statistics; drags between States and the Outliner and between editors; folds; Add State under a fold;
+ * the target picker; the schema's owner class.
  * The tree: Root ▸ Rated ⟨a custom tick rate; Debug Text⟩, Ticking ⟨Delay⟩, Quiet ⟨Debug Text; parameter Patience⟩,
  * Polling ⟨Debug Text; On Tick → Quiet; enter condition Compare Bool⟩ ▸ Inner ⟨consideration Constant⟩ ▸ Deep; a global Debug
- * Text named Announcer. The editor's preferences are put back afterwards.
+ * Text named Announcer; the tree's parameters Wait and Ready, bound to the Delay's Duration and the condition's Left. The
+ * editor's preferences are put back afterwards.
  */
 @LDLRegisterClient(name = "es_state_tree_tabs", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -138,7 +131,7 @@ public class StateTreeTabsScenario implements UIScenario {
         s.waitUntil("open, compiled", ctx -> view(ctx) != null && document(ctx).compiled() != null
                 && ctx.exists("#es_st_row_" + state(ctx, "Polling").id));
 
-        // ---- S1c-4a ----
+        // ---- tick marks, view options, node ids ----
         s.group("a state's tick mark says why it ticks, from the compile; a task's header has one too", g -> {
             g.waitUntil("Rated marked: its custom tick rate", ctx -> ctx.exists(rowTick(ctx, "Rated"))
                             && EsUiTest.textOf(ctx.el(rowTick(ctx, "Rated")).element()).equals("⟳"))
@@ -262,7 +255,7 @@ public class StateTreeTabsScenario implements UIScenario {
                     && !ctx.exists("#es_st_id_" + state(ctx, "Polling").transitions.getFirst().id));
         });
 
-        // ---- S1c-4b ----
+        // ---- the Bindings tab, the Outliner ----
         s.group("the Bindings tab: each binding as Unreal writes it, a missing struct flagged; a click brings it into view", g -> {
             g.step("a binding from a struct the tree does not have", ctx -> view(ctx).edit(
                     "es.state_tree.editor.undo.set_binding", () -> data(ctx).addPropertyBinding(
@@ -418,7 +411,7 @@ public class StateTreeTabsScenario implements UIScenario {
             g.waitUntil("back", ctx -> ctx.exists("#es_st_row_" + state(ctx, "Deep").id));
         });
 
-        // ---- S1c-4c ----
+        // ---- Find, Statistics ----
         s.group("Find: Enter looks for the whole query, case not minded, in values and names; states nested, the query lit; "
                 + "a double-click goes there", g -> {
             g.step("show the Find tab", ctx -> showTab(ctx, "#es_st_find"));
@@ -530,7 +523,7 @@ public class StateTreeTabsScenario implements UIScenario {
                     "GlobalTask: 1 nodes", "Shared Data: 0 nodes", "State Root: 6 nodes"));
         });
 
-        // ---- after the review (doc 52 §3.9.4) ----
+        // ---- drag order, drags between editors, the Outliner's folds kept (doc 52 §3.9.4) ----
         s.group("several states dragged land in the order they were picked (Unreal moves its selection in order)", g -> {
             EsUiTest.clickPoint(g, "Quiet in States", ctx -> boxOf(ctx, "Quiet"));
             g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
@@ -596,7 +589,7 @@ public class StateTreeTabsScenario implements UIScenario {
                     && !outlined(ctx, "Inner"));
         });
 
-        // ---- the review round (doc 52 §3.11) ----
+        // ---- Details' folds, Add State, the target picker, the owner class, a drag between copies (doc 52 §3.11) ----
         s.group("Details keeps each task's fold: one folded stays so as the panel is made again, the others open", g -> {
             g.step("Ticking given a second task, then picked", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_node",
                     () -> state(ctx, "Ticking").addTask(new StateTreeDebugTextTask())));
@@ -784,7 +777,7 @@ public class StateTreeTabsScenario implements UIScenario {
         return null;
     }
 
-    /** The {@code index}th task's group in Details, for the state shown there. */
+    /** Ticking's task {@code index}: its group in Details. */
     private static ConfiguratorGroup nodeGroup(TestContext ctx, int index) {
         return (ConfiguratorGroup) ctx.el("#es_st_node_" + state(ctx, "Ticking").tasks.get(index).id).element();
     }
@@ -1023,7 +1016,7 @@ public class StateTreeTabsScenario implements UIScenario {
 
     /**
      * Whether Find shows exactly {@code expected}, each {@code kind:text} — the asset's line holding its name, a state's or a
-     * node's ending in its name (after its icon), a value's saying it.
+     * node's ending in its name (after its icon; {@code *} for any), a value's saying it.
      */
     private static boolean foundIs(TestContext ctx, String... expected) {
         List<UIElement> rows = findRows(ctx);

@@ -4,12 +4,12 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Something sent to a running tree</b> — Unreal's {@code FStateTreeEvent} ({@code StateTreeEvents.h:48-95}): a gameplay tag,
- * a payload (any object — its class is its "struct", matched with {@code isInstance} as Unreal's {@code IsChildOf}), and where
- * it came from (for the debugger only).
+ * <b>Something sent to a running tree</b> — Unreal's {@code FStateTreeEvent} ({@code StateTreeEvents.h:48-95}): a gameplay
+ * tag, a payload (any object — its class is its "struct", matched with {@code isInstance} as Unreal's {@code IsChildOf}),
+ * and where it came from.
  *
- * <p>Events are compared by <i>identity</i> in the queue, as Unreal's shared events are ({@code StateTreeEvents.h:154-157}): two
- * events with the same tag and payload are two events.
+ * <p>The queue holds each sent event as a {@link Shared}, compared by <i>identity</i> ({@code StateTreeEvents.h:154-157}):
+ * two events with the same tag and payload are two events.
  *
  * @param tag     the tag, or {@link GameplayTag#NONE}
  * @param payload the payload, or null
@@ -30,7 +30,7 @@ public record StateTreeEvent(GameplayTag tag, @Nullable Object payload, String o
         return tag.isValid() && !tag.isNone();
     }
 
-    /** Unreal's identity-compared {@code FStateTreeSharedEvent}: one object per sent event, the record inside. */
+    /** Unreal's {@code FStateTreeSharedEvent}: one object per sent event, the record inside. */
     public static final class Shared {
         private final StateTreeEvent event;
         /** Unreal's {@code bIsPendingForNextTransitionProcessing}. */

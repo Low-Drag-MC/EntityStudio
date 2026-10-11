@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.fail;
  * <b>Unreal's test harness, ported</b> ({@code ue-test-suite.md} §2): a schema with no context and settable selection rules,
  * an execution context that owns a {@link TestLog} and hands it to the nodes as external data, the log's
  * {@code Expect(…).Then(…)} (searching forward from the last match, inclusive; names and messages compared ignoring case, as
- * Unreal's {@code FName} and {@code FString} compare), the six sibling test tags, and a log that captures the warnings and
- * errors a test expects.
+ * Unreal's {@code FName} and {@code FString} compare), the six sibling test tags, and a log that keeps each context's
+ * warnings and errors.
  */
 final class StateTreeTestSupport {
 

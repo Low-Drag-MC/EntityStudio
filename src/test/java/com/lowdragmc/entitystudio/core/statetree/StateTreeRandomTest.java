@@ -23,9 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * <b>Everything that draws a random number</b> — ours, written against Unreal's {@code FRandomStream} ({@code RandomStream.h}),
  * {@code SelectStateInternal_TrySelectChildrenAtRandom} / {@code …AtRandomWeightedByUtility} (EC:7954-7998, 8076-8148),
- * {@code FStateTreeRandomTimeDuration::GetRandomDuration} ({@code StateTreeTypes.h:574-579}) and {@code FStateTreeRandomCondition}
- * ({@code StateTreeCommonConditions.cpp:435-445}). Unreal's tests never seed a tree nor draw ({@code ue-test-suite.md} §4.4); a
- * tree seeded here must draw what Unreal's would, which an independent rewrite of Unreal's stream below checks.
+ * {@code FStateTreeRandomTimeDuration::GetRandomDuration} ({@code StateTreeTypes.h:574-579}) and
+ * {@code FStateTreeRandomCondition} ({@code StateTreeCommonConditions.cpp:435-445}). No Unreal test seeds a tree or draws
+ * ({@code ue-test-suite.md} §4.4); a seeded tree here must draw what Unreal's would.
  */
 class StateTreeRandomTest extends StateTreeTestBase {
 

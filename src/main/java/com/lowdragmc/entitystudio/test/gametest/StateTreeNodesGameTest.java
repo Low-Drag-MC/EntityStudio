@@ -57,12 +57,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>Unreal's built-in nodes that need a world, run on a body</b> (doc 52 §3.4; research {@code ue-builtin-nodes.md}): Delay
- * waking its tree only when its time is up; Debug Text drawn while its state is active and taken away as it is left — its
- * actor's strings only — and the rules {@code DrawDebugString} keeps its strings by; Move To taking the body there or after
- * a Target Actor, answered at once when it cannot go or is there, stopping the body when its state is left or the tree
- * stopped, going on when its state is taken again, and following a Destination that moves — beyond its tolerance; the
- * object conditions on the tree's owner.
+ * <b>Unreal's built-in nodes that need a world, run on a body</b> (doc 52 §3.4; research {@code ue-builtin-nodes.md}): Delay,
+ * Debug Text and the rules {@code DrawDebugString} keeps its strings by, Move To, and the object conditions on the tree's
+ * owner.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class StateTreeNodesGameTest {
@@ -138,7 +135,7 @@ public final class StateTreeNodesGameTest {
         forever.<StateTreeDelayTask.Data>getInstanceData().runForever = true;
     }
 
-    /** A body running {@code data}, with an AI controller and what it moves with when {@code walker}. */
+    /** A body running {@code data}; a {@code walker} has an AI controller and what it moves with, and waits for Start Logic. */
     private static StateTreeComponent body(GameTestHelper helper, int x, int y, int z, StateTreeEditorData data,
                                            boolean walker) {
         CompoundTag asset = StateTreeCodec.write(data);
@@ -655,7 +652,7 @@ public final class StateTreeNodesGameTest {
     }
 
     /**
-     * ⭐ A state running Move To taken again by its own transition — an event that sends it again, the state Sustained —
+     * A state running Move To taken again by its own transition — an event that sends it again, the state Sustained —
      * leaves Move To and enters it again: the move cancelled on the way out does not fail the state (Unreal's task stops
      * listening before it cancels, {@code AITask_MoveTo.cpp:265-283}), a new move is made, and the body gets there.
      */

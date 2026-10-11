@@ -71,7 +71,7 @@ public class StateTreeComponentSchema extends StateTreeSchema {
     }
 
     /**
-     * ⏳ State and Group only for now: a Linked, Linked Asset or Subtree state does not run yet (doc 52 §3.6 — the cut that
+     * State and Group only for now: a Linked, Linked Asset or Subtree state does not run yet (doc 52 §3.6 — the cut that
      * brings linked trees allows them); Unreal's component schema allows every type.
      */
     @Override

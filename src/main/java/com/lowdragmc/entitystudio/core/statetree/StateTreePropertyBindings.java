@@ -9,11 +9,9 @@ import java.util.function.Function;
 
 /**
  * <b>A compiled tree's bindings</b> — Unreal's {@code FStateTreePropertyBindings} / {@code FPropertyBindingBindingCollection}:
- * the structs bindings read from, and for each bound node a batch of copies, run at the moments Unreal runs them
- * ({@link StateTreeExecutionContext}).
- *
- * <p>An <b>input</b> batch copies into a node's data from elsewhere; an <b>output</b> batch (Unreal 5.7) copies a node's
- * Output properties out to where they are bound.
+ * the structs bindings read from, and batches of copies run when Unreal runs them ({@link StateTreeExecutionContext}). An
+ * <b>input</b> batch copies into a node's data or a state's parameters from elsewhere; an <b>output</b> batch (Unreal 5.7)
+ * copies a node's Output properties out to where they are bound.
  */
 public final class StateTreePropertyBindings {
 
@@ -112,8 +110,8 @@ public final class StateTreePropertyBindings {
     }
 
     /**
-     * Unreal's {@code ResolvePaths}: every copy's two paths against the layouts of what they name; a compiled tree resolves
-     * once. False when a path no longer fits — a struct changed since the bindings were made.
+     * Unreal's {@code ResolvePaths}: every copy's two paths against the layouts of what they name, and its copy type; a
+     * compiled tree resolves once. False when one no longer fits — a struct changed since the bindings were made.
      */
     public boolean resolvePaths() {
         boolean ok = true;
@@ -147,7 +145,8 @@ public final class StateTreePropertyBindings {
 
     /**
      * <b>One copy</b> — Unreal's {@code CopyProperty}: for an input copy from {@code external} into {@code nodeData}; for an
-     * output copy from {@code nodeData} out to {@code external}. False when a path is missing on either side.
+     * output copy from {@code nodeData} out to {@code external}. False when {@code external} is null, the copy did not
+     * resolve, or {@link StateTreePropertyAccess#copy} fails.
      */
     public boolean copyProperty(Copy copy, @Nullable Object external, Object nodeData) {
         if (external == null || copy.type == null) {

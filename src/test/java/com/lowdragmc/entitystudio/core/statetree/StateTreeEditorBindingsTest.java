@@ -33,10 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>Bindings as the editor makes them</b> ({@link StateTreeEditorBindings}) — Unreal's binding extension in Details
- * ({@code 52-research/ue-binding-ui.md}): which rows take a binding, what the button says (read through the English the game
- * carries), the menu's sections and members by type, whole-struct binding, the any-enum rule, binding and unbinding (and what
- * Enum Compare does about it), Promote to Parameter and its names, the paste checks, the reset arrow, and Unreal's display
- * names.
+ * ({@code 52-research/ue-binding-ui.md}) and the Bindings tab. What the editor says is read through the English the game
+ * carries.
  */
 class StateTreeEditorBindingsTest {
 
@@ -358,7 +356,7 @@ class StateTreeEditorBindingsTest {
         assertEquals(1, t.data().bindings.size());
     }
 
-    /** Unreal's {@code AddOutputBinding}: an Output's pick adds one parameter more it is copied out to; paste and Remove take all. */
+    /** Unreal's {@code AddOutputBinding}: each pick on an Output adds a parameter it is copied out to. */
     @Test
     void anOutputsPickAddsAParameterItIsCopiedOutToItsButtonShowsEachAndPasteOrRemoveTakesThemAll() {
         Tree t = tree();

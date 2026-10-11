@@ -17,23 +17,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Runs a tree for one owner</b> — Unreal's {@code FStateTreeExecutionContext} ({@code StateTreeExecutionContext.cpp}), ported
- * function by function from the specs in {@code docs/design/52-research/} (doc 52 §3.1): Start, Stop and Tick; the transition
- * pass with its priorities, delays, events and completion handling; state selection with every selection behavior and the
- * state selection rules; Enter / Exit / StateCompleted in Unreal's order; global evaluators and tasks; bindings copied at
- * Unreal's moments; events and scheduling.
+ * <b>Runs a tree for one owner</b> — Unreal's {@code FStateTreeExecutionContext} ({@code StateTreeExecutionContext.cpp},
+ * "EC" below), ported function by function from the specs in {@code docs/design/52-research/} (doc 52 §3.1).
  *
  * <p>Made per call, as Unreal's is: {@code new StateTreeExecutionContext(owner, tree, instanceData)} then {@link #start},
  * {@link #tick} or {@link #stop}. Everything that lasts lives in the {@link StateTreeInstanceData}.
  *
- * <p>⏳ Linked and linked-asset states are recognised and fail with a message — the second cut adds them (doc 52 §2.2 point 7).
+ * <p>⏳ Linked and linked-asset states are recognised and fail with a message; a later cut adds them (doc 52 §2.2 point 7).
  */
 public class StateTreeExecutionContext {
 
     /**
-     * What {@link #start} may be given — Unreal's {@code FStartParameters} ({@code StateTreeExecutionContext.h:440-471}): global
-     * parameters, a random seed, the extension that wakes the tree, another tree's event queue, and a state to start in by
-     * tag instead of the root ({@code startStateTag}, matched exactly or hierarchically).
+     * What {@link #start} may be given — Unreal's {@code FStartParameters} ({@code StateTreeExecutionContext.h:440-471}):
+     * global parameters, a random seed, the extension that wakes the tree, another tree's event queue, and a state to start
+     * in by tag instead of the root ({@code startStateTag}, matched exactly or hierarchically).
      */
     public record StartParameters(@Nullable StateTreePropertyBag globalParameters, @Nullable Integer randomSeed,
                                   @Nullable StateTreeExecutionExtension extension,
@@ -154,7 +151,7 @@ public class StateTreeExecutionContext {
         return rootTree.isReadyToRun();
     }
 
-    /** Unreal's {@code CollectActiveExternalData}, once per context. */
+    /** Unreal's {@code CollectActiveExternalData}; kept until a Stop or a new collector. */
     private boolean collectExternalData() {
         if (externalCollected) {
             return externalOk;
@@ -313,8 +310,8 @@ public class StateTreeExecutionContext {
     }
 
     /**
-     * A node threw: the phase it was in is over all the same, or every later Start, Tick and Stop is refused as reentrant
-     * (Unreal has no exceptions). The exception goes on out; a Stop then leaves what was entered.
+     * A node threw: the phase ends all the same, or every later Start and Tick would be refused as reentrant and every Stop
+     * deferred (Unreal has no exceptions). The exception goes on out; a Stop then exits what was entered.
      */
     private void abandonPhase() {
         exec().currentPhase = UpdatePhase.UNSET;
@@ -1758,7 +1755,10 @@ public class StateTreeExecutionContext {
         return ok;
     }
 
-    /** EC:7206-7255 (spec B.6): the events a state with a required event could be entered with; a single null for none needed. */
+    /**
+     * EC:7206-7255 (spec B.6): the events a state with a required event could be entered with; a single null when none is
+     * needed, or none matched and prerequisites are not checked.
+     */
     private List<StateTreeEvent.Shared> requiredEventCandidates(SelectArgs args, StateTreeCompactState state, int handle,
                                                                 boolean isTarget, boolean checkPrerequisites) {
         List<StateTreeEvent.Shared> list = new ArrayList<>();
@@ -2039,7 +2039,7 @@ public class StateTreeExecutionContext {
 
     /**
      * EC:5055-5181: indent = parentheses, no short circuit; a condition whose bindings cannot be copied makes the whole
-     * expression false. {@code onActive}: sources only among active instances (transitions); else selection-time data too.
+     * expression false. {@code onActive}: the transition pass; else selection, whose copy stops at the first missing source.
      */
     private boolean testAllConditions(@Nullable StateTreeExecutionFrame parent, @Nullable StateTreeExecutionFrame frame,
                                       int stateHandle, int begin, int num, boolean onActive) {
@@ -2239,7 +2239,7 @@ public class StateTreeExecutionContext {
         exec().delayedTransitions.removeIf(delayed -> delayed.stateId == stateId);
     }
 
-    /** EC:3245-3332 (ExitState policy): inputs of every active node, before any Exit runs. */
+    /** EC:3245-3332 (ExitState copy): inputs of active evaluators, and of active tasks that copy on exit, before any Exit. */
     private void copyAllBindingsOnActiveInstancesForExit() {
         for (StateTreeExecutionFrame frame : exec().activeFrames) {
             StateTree tree = frame.tree;
@@ -2289,7 +2289,7 @@ public class StateTreeExecutionContext {
                 continue;
             }
             if (findActiveFrame(frame.frameId) == null) {
-                // EC:2502-2546: a frame that is not active yet gets its globals' instance data anew
+                // EC:2502-2546
                 frame.resetBorrowedGlobals();
             }
             if (!frame.activeStates.containsId(s.stateId()) || !frame.stateData.containsKey(s.stateId())) {
@@ -2571,7 +2571,7 @@ public class StateTreeExecutionContext {
         return storage.eventQueue.consumeEvent(event);
     }
 
-    /** The events waiting — Unreal's {@code GetEventsToProcess}; to consume some while going through, {@link #forEachEvent}. */
+    /** The events waiting — Unreal's {@code GetEventsToProcessView}; to consume some on the way, {@link #forEachEvent}. */
     public List<StateTreeEvent.Shared> getEventsToProcess() {
         return storage.eventQueue.events();
     }
@@ -2714,9 +2714,7 @@ public class StateTreeExecutionContext {
     // Node data and bindings
     // =====================================================================================================================
 
-    /**
-     * <b>A node's instance data</b>, read in its callback — Unreal's {@code GetInstanceData}. Null for a node with none.
-     */
+    /** <b>A node's instance data</b>, read in its callback — Unreal's {@code GetInstanceData}; null for a node with none. */
     @Nullable
     public Object getInstanceData(StateTreeNodeBase node) {
         if (node == currentNode) {
@@ -2800,7 +2798,7 @@ public class StateTreeExecutionContext {
         });
     }
 
-    /** A node's input bindings into its data; false when a source could not be read. */
+    /** A node's input bindings into its data; false when a copy failed (the rest still copied). */
     private boolean copyInputBindings(StateTreeNodeBase node, @Nullable Object data) {
         if (node.bindingsBatch < 0 || data == null) {
             return true;
@@ -2843,7 +2841,7 @@ public class StateTreeExecutionContext {
      * EC:7162-7204: while a state is selected its parameters exist — the active ones, else a temporary copy of its defaults
      * — and its parameter bindings are copied into them, so its enter conditions and its children can read them. ⚠️ As
      * Unreal: when the state is active and is selected as a new instance, the bindings land in the active instance and the
-     * new one starts from the defaults (doc 52 research E.x).
+     * new one starts from the defaults (doc 52 §3.2).
      */
     private void updateSelectionParameters(@Nullable StateTreeExecutionFrame parent, StateTreeExecutionFrame frame,
                                            StateTreeCompactState state, int handle) {
@@ -2904,7 +2902,7 @@ public class StateTreeExecutionContext {
         return text.toString();
     }
 
-    /** Where a binding's source is now — Unreal's {@code GetDataView}. */
+    /** Where a binding's source is now — Unreal's {@code GetDataViewOrTemporary}: the active data or the selection's. */
     @Nullable
     Object resolveDataHandle(StateTreeDataHandle handle) {
         StateTreeExecutionFrame frame = currentFrame;

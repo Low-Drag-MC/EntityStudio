@@ -27,7 +27,7 @@ public final class StateTreeDescriptions {
 
     /**
      * Unreal's {@code GetInvertText} ({@code StateTreeNodeDescriptionHelpers.cpp:68-83}): nothing, or "Not" subdued and a
-     * space. ⚠️ Unreal puts two spaces after it; one here.
+     * space (Unreal puts two).
      */
     public static StateTreeText invert(boolean invert) {
         return invert ? StateTreeText.join(StateTreeText.translatable("es.state_tree.desc.not").subdued(),

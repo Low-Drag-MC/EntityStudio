@@ -7,9 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>Where a running tree is</b> — Unreal's {@code FStateTreeExecutionState} ({@code StateTreeExecutionTypes.h:1123-1289}): its active
- * frames (the first the root frame), pending delayed transitions, random stream, scheduled tick requests and statuses.
- * Start and Stop wipe it ({@link StateTreeInstanceData#reset}).
+ * <b>Where a running tree is</b> — Unreal's {@code FStateTreeExecutionState} ({@code StateTreeExecutionTypes.h:1123-1289}):
+ * its active frames (the first the root frame), pending delayed transitions, random stream, scheduled tick requests and
+ * statuses. Start and Stop wipe it ({@link StateTreeInstanceData#reset}).
  */
 public final class StateTreeExecutionState {
 
@@ -21,7 +21,7 @@ public final class StateTreeExecutionState {
     /** Unreal's default is Failed until Start sets it Unset. */
     StateTreeRunStatus lastTickStatus = StateTreeRunStatus.FAILED;
     StateTreeRunStatus treeRunStatus = StateTreeRunStatus.UNSET;
-    /** A stop asked for while the tree was busy, applied when it is done. */
+    /** A stop waiting for the phase to end: from Stop, or the tree's end (root global tasks done, root not reselectable). */
     StateTreeRunStatus requestedStop = StateTreeRunStatus.UNSET;
     UpdatePhase currentPhase = UpdatePhase.UNSET;
     int stateChangeCount;
@@ -50,7 +50,7 @@ public final class StateTreeExecutionState {
         }
     }
 
-    /** One scheduled tick request — Unreal's {@code FStateTreeScheduledTickRequest}. */
+    /** One scheduled tick request — Unreal's {@code FStateTreeExecutionState::FScheduledTickRequest}. */
     record ScheduledTickRequest(int handle, StateTreeScheduledTick tick) {
     }
 
@@ -139,7 +139,7 @@ public final class StateTreeExecutionState {
         return false;
     }
 
-    /** {@code StateTreeExecutionTypes.cpp:135-175}: one request as is; else the first every-frame, the first next-frame, the fastest rate. */
+    /** {@code StateTreeExecutionTypes.cpp:135-175}: one as is; else the first every-frame, first next-frame, fastest rate. */
     void recacheScheduledTickRequest() {
         if (scheduledTickRequests.isEmpty()) {
             cachedScheduledTickRequest = StateTreeScheduledTick.sleep();

@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TasksCompletion;
 
 /**
- * <b>How each active task of a frame is doing, two bits a task</b> — Unreal's {@code FStateTreeTasksStatus}
+ * <b>How each active task of a frame is doing, two bits a task</b> — Unreal's {@code FStateTreeTasksCompletionStatus}
  * ({@code StateTreeTasksStatus.h:45-391}, {@code .cpp}), ported bit for bit (doc 52 §3.1).
  *
  * <p>Per mask word {@code w} two ints, {@code first[w]} and {@code second[w]}; a task's status is
@@ -176,8 +176,8 @@ public final class StateTreeTasksStatus {
 
         /**
          * Unreal's {@code ResetStatus} ({@code StateTreeTasksStatus.h:245-265}): clears the tasks' bits — or only the first
-         * bit for a state with no tasks. ⚠️ A state whose tasks all do not count keeps its counted "state bit" past its tasks,
-         * which this does not clear (Unreal's quirk, doc 52 research E.20).
+         * bit for a state with no tasks. ⚠️ A state whose tasks all do not count keeps its counted "state bit" past its
+         * tasks, which this does not clear (Unreal's quirk, doc 52 research E.20).
          */
         public void resetStatus(int numTasks) {
             int w = mask.bufferIndex();

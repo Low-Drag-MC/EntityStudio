@@ -12,9 +12,9 @@ import java.util.function.Supplier;
 
 /**
  * <b>Every kind of node a tree file can name</b> — what Unreal finds by a node struct's path: an id ({@code es:delay}), the
- * class, and how to make one. Registered in code, in order (the editor offers them in that order), and at setup rather than as
- * a class loads: a node registered by its own class loading is one a file may name before anything loaded it. A file naming
- * an id nobody registered loads as a {@link StateTreeUnknownNode}, which keeps what the file said.
+ * class, and how to make one. Registered in code, in the order the editor offers them, and at setup rather than as a class
+ * loads: a file may name a node before anything loaded its class. An id nobody registered loads as a
+ * {@link StateTreeUnknownNode}.
  */
 public final class StateTreeNodeTypes {
 
@@ -81,20 +81,20 @@ public final class StateTreeNodeTypes {
 
     private static final Map<String, Type> BY_ID = new LinkedHashMap<>();
     private static final Map<Class<?>, Type> BY_CLASS = new HashMap<>();
-    /** A lang key's text where no translation is at hand otherwise, or null — put in by the game ({@link #displayName}). */
+    /** A lang key's text, or null ({@link #setNames}). */
     private static volatile Function<String, String> names = key -> null;
 
     private StateTreeNodeTypes() {
     }
 
-    /** Where {@link #displayName} looks a type's name up — the game's language, put in as the built-in types are. */
+    /** Where {@link #displayName} looks a type's name up — the game's language, put in with the built-in types. */
     public static void setNames(Function<String, String> lookup) {
         names = lookup;
     }
 
     /**
-     * The type's name as a plain string — Unreal's {@code GetDisplayNameText().ToString()}, which an unnamed node goes by in the
-     * compiler's messages and at runtime: its lang key's text, else its id.
+     * The type's name as a plain string — Unreal's {@code GetDisplayNameText().ToString()}, which an unnamed node goes by in
+     * the compiler's messages and at runtime: its lang key's text, else its id.
      */
     public static String displayName(Type type) {
         String name = names.apply(type.nameKey());

@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>What every node of a state tree is</b> — Unreal's {@code FStateTreeNodeBase} ({@code StateTreeNodeBase.h}): the node itself,
- * which a compiled tree shares between every entity running it and so must not change while running, plus the classes of
- * the per-run data it keeps.
+ * <b>What every node of a state tree is</b> — Unreal's {@code FStateTreeNodeBase} ({@code StateTreeNodeBase.h}): the node
+ * itself, which a compiled tree shares between every entity running it and so must not change while running, plus the
+ * classes of the per-run data it keeps.
  *
  * <ul>
  *   <li><b>Instance data</b> ({@link #getInstanceDataType}): made from the tree's defaults each time the node's state is
@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  */
 public abstract class StateTreeNodeBase {
 
-    /** Its name — what logs and the debugger say, and what Unreal's tests look for. */
+    /** Its name, which logs and the debugger show; the compiler sets it from the editor node. */
     public String name = "";
 
     /** Its index in the compiled tree's nodes; set by the compiler. */
@@ -136,8 +136,8 @@ public abstract class StateTreeNodeBase {
 
     /**
      * Unreal's {@code OnBindingChanged} ({@code StateTreeNodeBase.h}, editor only): a binding to one of this node's properties
-     * was made ({@code source} its source) or removed ({@code source} the empty path) — what lets a node follow what it is
-     * bound to, as Enum Compare takes on the bound enum. {@code instanceData} is the node's data as edited.
+     * was made ({@code source} its source) or removed ({@code source} the empty path), so a node can follow what it is bound
+     * to, as Enum Compare takes on the bound enum. {@code instanceData} is the node's data as edited.
      */
     public void onBindingChanged(java.util.UUID id, @Nullable Object instanceData, PropertyBindingPath source,
                                  PropertyBindingPath target, BindingLookup lookup) {

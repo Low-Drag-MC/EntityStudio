@@ -36,12 +36,12 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * <b>The watcher, played</b> (doc 50 §6) — {@code /entitystudio_example watcher}'s NPC in the world: standing with its
- * back to the player it has not seen them; the player walks round in front of it and it comes to them, walking on the
- * sword character's blueprint; looked at with {@code F3 + E}, its card says it perceives them, and its cone and
+ * <b>The watcher, played</b> (doc 50 §6, doc 52 §3.10) — {@code /entitystudio_example watcher}'s NPC in the world: standing
+ * with its back to the player it has not seen them; the player walks round in front of it and it comes to them, walking on
+ * the sword character's blueprint; looked at with {@code F3 + E}, its card says it perceives them, and its cone and
  * hearing ring are drawn round it.
  *
- * <p>⚠️⚠️ <b>Why a scenario and not a GameTest.</b> {@code PerceptionExampleGameTest} runs the watcher's script on a
+ * <p><b>Why a scenario and not a GameTest.</b> {@code PerceptionExampleGameTest} runs the watcher's script and tree on a
  * body with no model. What only a running client shows is the example as somebody types it: built on hf_man and the
  * sword blueprint, walking on its own legs, and the debugger's card and drawing of the server's perception.
  */
@@ -88,8 +88,8 @@ public class WatcherScenario implements UIScenario {
             player.setDeltaMovement(0, 0, 0);
         });
         EsUiTest.clearSubjects(s);
-        // ⚠️ nothing living round about but the player: the watcher goes to whatever it sees first, and a cow in its
-        // cone is somebody
+        // ⚠️ nothing living round about but the player: its senses take in neutral bodies, so a cow in its cone is
+        // perceived too and the card would not say "perceives 1 now"
         s.server("send away every animal within fifty blocks", sc -> {
             for (Entity entity : sc.level().getEntities(sc.player(), sc.player().getBoundingBox().inflate(50.0),
                     entity -> entity instanceof LivingEntity)) {

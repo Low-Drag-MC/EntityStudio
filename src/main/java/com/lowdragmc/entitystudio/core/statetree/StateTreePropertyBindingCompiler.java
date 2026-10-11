@@ -11,12 +11,11 @@ import java.util.UUID;
 
 /**
  * <b>Turning the editor's bindings into copy batches</b> — Unreal's {@code FStateTreePropertyBindingCompiler}
- * ({@code StateTreePropertyBindingCompiler.cpp:30-146}): the sources registered as they are made, then one batch per bound struct,
- * each copy's paths resolved and its types checked, the copies sorted by where they land in the target so a whole array is
- * copied before an element of it, and an element before a member of the element.
+ * ({@code StateTreePropertyBindingCompiler.cpp:30-146}): the sources registered as they are made, then one batch per bound
+ * struct, each copy's paths resolved, its types checked, the copies sorted by where they land in the target.
  *
  * <p>Input and output batches are compiled alike; an output copy runs the other way (Unreal's
- * {@code bCopyFromTargetToSource}) — the node's Output property is the binding's target, where it is written the source.
+ * {@code bCopyFromTargetToSource}): the binding's target is the node's Output property, and the copy writes its source.
  */
 public final class StateTreePropertyBindingCompiler {
 
@@ -48,9 +47,9 @@ public final class StateTreePropertyBindingCompiler {
     }
 
     /**
-     * <b>The batch of one target</b> — Unreal's {@code CompileBatch}: the bindings whose target is {@code target}'s struct (others
-     * skipped), resolved, type-checked and sorted. The batch's index, {@code -1} when there is nothing to copy, and {@code -2}
-     * on an error (logged). {@code output} picks the bindings that are output ones.
+     * <b>The batch of one target</b> — Unreal's {@code CompileBatch}: the bindings whose target is {@code target}'s struct
+     * (others skipped), resolved, type-checked and sorted. The batch's index, {@code -1} when there is nothing to copy, and
+     * {@code -2} on an error (logged). {@code output} picks the bindings that are output ones.
      */
     public int compileBatch(StateTreeBindableStructDesc target, List<StateTreeEditorPropertyBinding> all, boolean output) {
         List<StateTreePropertyBindings.Copy> copies = new ArrayList<>();
@@ -104,8 +103,9 @@ public final class StateTreePropertyBindingCompiler {
     }
 
     /**
-     * {@code StateTreePropertyBindingCompiler.cpp:93-126}: by the target's layout — segment by segment, the property declared
-     * first, then the lower index (the whole list before an element), then the shorter path. Stable.
+     * {@code StateTreePropertyBindingCompiler.cpp:93-126}: by the target's layout, segment by segment — the property declared
+     * first (Unreal's lower offset), then the lower index, then the shorter path — so a whole list is copied before an element
+     * of it, and an element before a member of it. Stable.
      */
     private static void sortByTarget(List<StateTreePropertyBindings.Copy> copies,
                                      List<StateTreePropertyAccess.ResolvedPath> targets) {

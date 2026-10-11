@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * <b>The common conditions, run in a tree</b> — ours, against Unreal's {@code StateTreeCommonConditions.cpp} and
  * {@code CompareNumbers} ({@code StateTreeConditionHelpers.h}): every operator, inverted or not, each Left bound to a
- * root parameter. Unreal's tests use only Equal / Less / GreaterOrEqual of the int comparison and never run the float one.
+ * root parameter. Unreal's tests never use LessOrEqual or NotEqual and never run the float comparison.
  */
 class StateTreeConditionTest extends StateTreeTestBase {
 

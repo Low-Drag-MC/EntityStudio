@@ -42,7 +42,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
-    /** A global struct's property to bring into view and light (Unreal's 1 s highlight). */
+    /** A global struct's property brought into view and lit. */
     private final StateTreeFocus focus = new StateTreeFocus(inspector);
     private final StateTreeNodeEditor nodes;
     private final StateTreeParametersEditor parameters;
@@ -86,7 +86,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
 
     /**
      * Unreal's {@code HandleModelBringBindingPathToFocus} for a global struct ({@code StateTreeEditorMode.cpp:544-973}): the
-     * property's row here, else the nearest row above it, else the element {@code fallbackId} names.
+     * row {@link StateTreeFocus#rowFor} finds here.
      */
     void focusPath(PropertyBindingPath path, @Nullable String fallbackId) {
         focus.request(root -> StateTreeFocus.rowFor(root, path, fallbackId));
@@ -221,11 +221,11 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         /**
          * Unreal's Theme (folded) and its Colors set ({@code ue-editor.md} §2.7): "+" and the empty button on the set's
          * header beside how many there are; each colour its swatch — the picker without alpha, a drag of it one step — its
-         * name, and its menu with Delete. After any change the tree keeps a default colour and no state points at one gone.
+         * name, and its menu with Delete. A theme left with no colour gets the default one back, and a state whose colour is
+         * gone goes back to the default ({@code StateTreeEditorValidation.fixColors}).
          */
         private ConfiguratorGroup themeCategory() {
-            // folded until opened (Unreal's starts folded); the Inspector keeps it as the user left it when the panel is made
-            // again — after every colour edit
+            // the Inspector keeps the fold as the user left it when the panel is made again — after every colour edit
             ConfiguratorGroup theme = new ConfiguratorGroup("es.state_tree.editor.asset.theme", true);
             theme.setId("es_st_theme");
             ConfiguratorGroup colors = new ConfiguratorGroup("es.state_tree.editor.asset.colors", false);

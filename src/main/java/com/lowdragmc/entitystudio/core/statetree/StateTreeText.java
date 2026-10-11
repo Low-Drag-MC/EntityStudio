@@ -15,9 +15,8 @@ import java.util.function.UnaryOperator;
 
 /**
  * <b>What a node says about itself in the editor</b> — Unreal's rich {@code FText} of {@code GetDescription}
- * ({@code ue-builtin-nodes.md} §0.3): parts said plainly, in bold (what the node does, Unreal's {@code <b>}) or subdued (its
- * structure, Unreal's {@code <s>}), each a literal or a translation key with arguments that the editor looks up. A node knows
- * nothing of the game's text, so it says this and the editor turns it into what is drawn.
+ * ({@code ue-builtin-nodes.md} §0.3): parts in a {@link Style}, each a literal or a translation key with arguments. A node
+ * knows nothing of the game's text; the editor looks the keys up and draws the parts.
  */
 public final class StateTreeText {
 
@@ -155,7 +154,7 @@ public final class StateTreeText {
         format.setMinimumFractionDigits(minFractionDigits);
         format.setMaximumFractionDigits(maxFractionDigits);
         format.setRoundingMode(RoundingMode.HALF_EVEN);
-        // through the decimal the number is written as, so 0.15f rounds as 0.15 rather than its binary neighbour
+        // through the decimal the double is written as, so 0.15 rounds as 0.15 rather than its binary neighbour
         return format.format(new BigDecimal(Double.toString(value)));
     }
 

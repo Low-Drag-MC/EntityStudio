@@ -4,8 +4,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>The scores every tree has</b> — Unreal's {@code StateTreeCommonConsiderations} ({@code Considerations/StateTreeCommonConsiderations.h},
- * {@code .cpp}).
+ * <b>The scores every tree has</b> — Unreal's {@code StateTreeCommonConsiderations}
+ * ({@code Considerations/StateTreeCommonConsiderations.h}, {@code .cpp}).
  */
 public final class StateTreeCommonConsiderations {
 

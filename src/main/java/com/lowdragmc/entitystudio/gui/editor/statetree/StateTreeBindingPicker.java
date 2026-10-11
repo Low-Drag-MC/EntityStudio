@@ -76,7 +76,7 @@ final class StateTreeBindingPicker extends ItemLibraryPanel<StateTreeBindingPick
         tree.setFlattenRoot(true);
         TreeNode<Entry, Void> root = build(null);
         tree.setRoot(root);
-        // the headings open, the structs closed (Unreal's submenus) — the root first, or nothing under it is reached
+        // headings and Promote open, structs closed (Unreal's submenus) — the root first, or nothing under it is reached
         tree.expandAllNodesIf(root, node -> node.getKey().kind == Kind.ROOT || node.getKey().kind == Kind.HEADING
                 || node.getKey().kind == Kind.PROMOTE);
     }

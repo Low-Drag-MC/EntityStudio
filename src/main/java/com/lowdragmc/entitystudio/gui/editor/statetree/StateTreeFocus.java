@@ -43,7 +43,7 @@ final class StateTreeFocus {
         tries = 0;
     }
 
-    /** Unreal's: a new request clears the light in both panels first. */
+    /** Puts out the lit line. */
     void clearLight() {
         if (lit != null) {
             lit.style(style -> style.overlayTexture(IGuiTexture.EMPTY));

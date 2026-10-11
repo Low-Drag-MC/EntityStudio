@@ -89,7 +89,7 @@ class StateTreeParameterOpsTest {
 
     // ---- rename ----
 
-    /** Root ⟨Speed⟩ → A ⟨state parameter Target⟩ with a task reading Speed; a second bag also with a Speed. */
+    /** The tree's parameter Speed; Root → A with state parameters Target and Speed — two bags with a Speed each. */
     private static StateTreeEditorData tree() {
         StateTreeEditorData data = new StateTreeEditorData();
         data.rootParameters.add("Speed", float.class);

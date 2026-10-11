@@ -59,22 +59,10 @@ import java.util.UUID;
 import java.util.function.Function;
 
 /**
- * <b>The State Tree editor, step one</b> (doc 52 §3.6, S1c-1): a new tree opens in its three panes; "+ Add State" adds a
- * state and opens its name for typing; the context menu adds a child; a transition added in Details goes to the top state
- * and then where the picker says; states copied and pasted get new ids and keep their transition among themselves; Delete,
- * undo and redo; a state switched off; a compile that fails lists the state and a click on it selects it; Save writes the
- * tree. Then what only the editor does: a top state added beside Root is shown, Ctrl+Shift+V pastes under the selection,
- * Duplicate goes after the first top-most selected state, Cut and paste back; a row closed stays closed through an undo
- * and the selection stays; Details' Type takes a group's tasks away; the transition menu; F7, Ctrl+S and Save on Compile.
- * Step two (§3.7, S1c-2): the node picker on a list's "+" (the list's kind, by category, searched by every word), a node's
- * header (its description, the completion switch Debug Text cannot change, indent, the operand, the brackets the state row
- * reads) and its menu (Duplicate, Copy All and Paste, Task Enabled, Force True, Delete All, a paste of the wrong kind
- * refused). Then the chips in the States rows: a click brings the item into view in Details, Alt+click or Navigate on a
- * transition's goes to its target, the chip menu's Duplicate, a task's chip dragged onto another state (moved; with Ctrl
- * copied), and Paste As Nodes and Transitions into two selected states. Step three (§3.8, S1c-3a): the tree's parameters
- * (added as Bools, given a type from the type list, a value, an Array that adds its element's own default, renamed —
- * a taken name refused in the field — moved, removed, emptied), a state's parameters and Copy Parameter Bindings On Tick, a
- * required event's Payload Struct and the fields under it, and the theme colours.
+ * <b>The State Tree editor</b> (doc 52 §3.6–§3.8): states added, named, copied, pasted, duplicated, cut, deleted and
+ * switched off, with undo; transitions and their menu; a failing compile and Save; the node picker, a node's header and
+ * menu; the chips in the States rows; parameters, event payloads and theme colours; bindings; F7, Ctrl+S and Save on
+ * Compile. Each group's name says what it proves.
  */
 @LDLRegisterClient(name = "es_state_tree_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -452,7 +440,7 @@ public class StateTreeEditorScenario implements UIScenario {
             g.settleMs(400).check("all of Rest's gone", ctx -> state(ctx, "Rest").transitions.isEmpty());
         });
 
-        // ---- Details: nodes (S1c-2) ----
+        // ---- Details: nodes ----
         // ⚠️ settleMs(N) is the wait after the NEXT step, and none after a check here: what the UI shows is waited for
         s.group("+ on Tasks opens the node picker: tasks by category, and a search that keeps the tree", g -> {
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
@@ -677,7 +665,7 @@ public class StateTreeEditorScenario implements UIScenario {
             g.check("no global tasks again", ctx -> data(ctx).globalTasks.isEmpty());
         });
 
-        // ---- States: the chips (S1c-2b) ----
+        // ---- States: the chips ----
         s.group("a chip brings its item into view in Details; Alt+click on a transition's, or Navigate, goes where it goes",
                 g -> {
             // a Details longer than any screen: the 4K layout the scenarios are made for fits Rest's whole Details otherwise
@@ -827,7 +815,7 @@ public class StateTreeEditorScenario implements UIScenario {
                             && state(ctx, "Deep").tasks.isEmpty());
         });
 
-        // ---- parameters, payloads, theme (S1c-3a) ----
+        // ---- parameters, payloads, theme ----
         s.group("Asset Details' Parameters: + adds a Bool, its name's menu gives it a type and a value", g -> {
             clickInDetails(g, "+ on the tree's Parameters", ctx -> "#es_st_add_parameter_root");
             clickInDetails(g, "+ again", ctx -> "#es_st_add_parameter_root");
@@ -1040,7 +1028,7 @@ public class StateTreeEditorScenario implements UIScenario {
                             && state(ctx, "Rest").colorRef.equals(StateTreeEditorColor.DEFAULT_ID));
         });
 
-        // ---- bindings (S1c-3b) ----
+        // ---- bindings ----
         s.group("a binding: the button's menu lists the sources by section, a pick binds and folds the value, Remove takes it away",
                 g -> {
             g.step("give the tree a Wait parameter", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_property",
@@ -1207,7 +1195,7 @@ public class StateTreeEditorScenario implements UIScenario {
                     .check("Waits gone, NewProperty a Bool again", ctx -> !data(ctx).rootParameters.has("Waits")
                             && state(ctx, "Rest").parameters.typeOf("NewProperty").equals(StateTreePropertyType.of(
                             boolean.class)))
-                    // the list's row lives on a tick under a Bool: it must not read it as a list (it crashed the game)
+                    // the list's row lives on a tick under a Bool: it must not read it as a list
                     .waitUntil("its row a switch again", ctx -> ctx.exists("#es_st_parameter_value_state_NewProperty")
                             && ctx.el("#es_st_parameter_value_state_NewProperty").element() instanceof BooleanConfigurator);
         });

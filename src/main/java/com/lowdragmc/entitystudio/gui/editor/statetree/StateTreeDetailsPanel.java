@@ -47,11 +47,9 @@ import java.util.function.Function;
 import java.util.function.IntSupplier;
 
 /**
- * <b>Details of the selected states</b> — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State
- * category (name, tag, colour, custom tick rate, description, type, then selection behaviour or the linked subtree), Enter
- * Conditions (the required event, the prerequisites switch), Selection Utility (weight, when the parent chooses by utility),
- * Parameters, Tasks (completion), and Transitions — each with its trigger, event, target, priority and delay. What the schema
- * forbids is not offered; a row that depends on another appears and goes with it.
+ * <b>Details of the selected states</b> — Unreal's {@code FStateTreeStateDetails} ({@code ue-editor.md} §4–§5): the State,
+ * Parameters, Enter Conditions, Selection Utility (when the parent chooses by utility), Tasks and Transitions categories.
+ * What the schema forbids is not offered; a row that depends on another appears and goes with it.
  *
  * <p>Several states selected: their State rows, set on all of them (Unreal's Details edits several objects at once; here only
  * the simple rows do).
@@ -60,7 +58,7 @@ final class StateTreeDetailsPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final Inspector inspector = new Inspector();
-    /** A node, a transition or a property to bring into view and light (Unreal's 1 s highlight). */
+    /** A node, a transition or a property brought into view and lit. */
     private final StateTreeFocus focus = new StateTreeFocus(inspector);
     private final StateTreeNodeEditor nodes;
     private final StateTreeTransitionActions transitions;
@@ -111,10 +109,7 @@ final class StateTreeDetailsPanel extends UIElement {
         rebuildRequested = true;
     }
 
-    /**
-     * Unreal's {@code HandleModelBringNodeToFocus} ({@code StateTreeEditorMode.cpp}): the node or transition {@code id} of the
-     * selected state scrolled into view, opened, and lit for a second.
-     */
+    /** Unreal's {@code HandleModelBringNodeToFocus} ({@code StateTreeEditorMode.cpp}) for a node or transition shown here. */
     void focus(UUID id) {
         focus.request(root -> {
             UIElement group = StateTreeFocus.find(root, "es_st_node_" + id);
@@ -124,7 +119,7 @@ final class StateTreeDetailsPanel extends UIElement {
 
     /**
      * Unreal's {@code HandleModelBringBindingPathToFocus} ({@code StateTreeEditorMode.cpp:544-973}) in a selected state's
-     * Details: the property's row, else the nearest row above it, else the element {@code fallbackId} names.
+     * Details: the row {@link StateTreeFocus#rowFor} finds.
      */
     void focusPath(PropertyBindingPath path, @Nullable String fallbackId) {
         focus.request(root -> StateTreeFocus.rowFor(root, path, fallbackId));
@@ -374,7 +369,7 @@ final class StateTreeDetailsPanel extends UIElement {
 
         // ---- Enter Conditions, Selection Utility, Tasks ----
 
-        /** Unreal's Enter Conditions ({@code StateTreeStateDetails.cpp:371-401}): the conditions, then the event and the check. */
+        /** Unreal's Enter Conditions ({@code StateTreeStateDetails.cpp:371-401}): the conditions, the event, the check. */
         private ConfiguratorGroup enterConditionsCategory(UUID stateId) {
             ConfiguratorGroup group = new ConfiguratorGroup("es.state_tree.editor.details.enter_conditions", false);
             countTitle(group, "enter_conditions", StateTreeEditorSettings.CONDITION, () -> {
@@ -528,8 +523,8 @@ final class StateTreeDetailsPanel extends UIElement {
 
         /**
          * One transition — Unreal's {@code FStateTreeTransitionDetails} ({@code ue-editor.md} §5): its header the sentence it
-         * reads as, its menu (copy, paste, duplicate, delete, enabled), its rows trigger, event, target, then priority and
-         * delay for a trigger that is not a completion.
+         * reads as, its menu ({@link StateTreeTransitionActions}, then Enabled), its rows trigger, event, target, then priority
+         * and delay for a trigger that is not a completion.
          */
         private ConfiguratorGroup transitionGroup(UUID stateId, UUID id) {
             StateTreeEditorTransition current = transition(stateId, id);
@@ -767,12 +762,12 @@ final class StateTreeDetailsPanel extends UIElement {
         return button;
     }
 
-    /** Puts {@code element} on a group's header line, before its help mark. */
     /**
-     * Unreal's "(N)" after a category's title while Display Count has the category's bit ({@code StateTreeStateDetails.cpp:287-485},
-     * {@code StateTreeEditorDataDetails.cpp:151-258}): every item counted, a switched-off one too. A label of its own beside the
-     * title — the Inspector keeps a category open or folded by its title's words — kept up to date as items come and go and
-     * as the option changes (Unreal's is set when the panel is made, and stays — doc 52 §3.9).
+     * Unreal's "(N)" after a category's title while Display Count has the category's bit
+     * ({@code StateTreeStateDetails.cpp:287-485}, {@code StateTreeEditorDataDetails.cpp:151-258}): every item counted, a
+     * switched-off one too. A label of its own beside the title — the Inspector keeps a category open or folded by its
+     * title's words — kept up to date as items come and go and as the option changes (Unreal's is set when the panel is
+     * made, and stays — doc 52 §3.9).
      */
     static void countTitle(ConfiguratorGroup group, String idPart, int bit, IntSupplier count) {
         Label counted = new Label();
@@ -810,6 +805,7 @@ final class StateTreeDetailsPanel extends UIElement {
         return row;
     }
 
+    /** Puts {@code element} on a group's header line, before its help mark. */
     static void addToHeader(ConfiguratorGroup group, UIElement element) {
         int before = group.lineContainer.getChildren().indexOf(group.tip);
         if (before < 0) {

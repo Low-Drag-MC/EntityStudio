@@ -7,9 +7,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
- * <b>A node as the editor keeps it</b> — Unreal's {@code FStateTreeEditorNode} ({@code StateTreeEditorNode.h}): the node object, its
- * instance data (made from the node's {@link StateTreeNodeBase#getInstanceDataType} when added, then edited), its execution
- * runtime data, the id bindings name it by, and — for conditions and considerations — how it joins the one before it.
+ * <b>A node as the editor keeps it</b> — Unreal's {@code FStateTreeEditorNode} ({@code StateTreeEditorNode.h}): the node
+ * object, its instance data (made from the node's {@link StateTreeNodeBase#getInstanceDataType} when added, then edited),
+ * its execution runtime data, the id bindings name it by, and — for conditions and considerations — how it joins the one
+ * before it.
  *
  * <p>The compiler copies the node and the data ({@link StateTreeStructs#copy}), as Unreal's copies the structs: what is
  * changed here after compiling does not reach the compiled tree.
@@ -54,7 +55,6 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
         return instanceData;
     }
 
-    /** {@link #instanceData}, cast. */
     @SuppressWarnings("unchecked")
     public <D> D getInstanceData() {
         return (D) instanceData;
@@ -75,7 +75,8 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
 
     /**
      * The node's name, else its type's — Unreal's {@code GetName} ({@code StateTreeEditorNode.cpp:200-233}): what the
-     * compiler's messages and the running node go by. The editor shows {@link StateTreeEditorDescriptions#nodeName}, translated.
+     * compiler's messages and the running node go by. The editor shows {@link StateTreeEditorDescriptions#nodeName},
+     * translated.
      */
     public String getName() {
         if (node == null) {

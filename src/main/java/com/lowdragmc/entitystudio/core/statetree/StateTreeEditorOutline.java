@@ -49,7 +49,6 @@ public final class StateTreeEditorOutline {
         String name = state.name.toLowerCase(Locale.ROOT);
         for (String word : words) {
             if (name.contains(word)) {
-                // a match keeps all under it — and all above it
                 keepAll(state, kept);
                 for (StateTreeEditorState up = state.parent(); up != null; up = up.parent()) {
                     kept.add(up.id);

@@ -48,7 +48,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     private final StateTreeEditorView host;
     private final ScrollerView scroller = new ScrollerView();
-    /** Takes the Outliner's rows dragged onto it too (Unreal's views share the drag of states). */
+    /** Takes the Outliner's rows dragged onto it too. */
     private final StateTreeStatesTree tree;
     private final StateTreeStateNode root;
     /** The rows on screen, by state — for renaming in place — and the tree node each is for. */
@@ -325,7 +325,7 @@ final class StateTreeStatesPanel extends UIElement {
 
     // ------------------------------------------------------------------ commands
 
-    /** Unreal's "+ Add State" ({@code StateTreeView.cpp:752-783}). */
+    /** Unreal's "+ Add State" ({@code SStateTreeView.cpp:752-783}). */
     void addState() {
         StateTreeEditorState[] added = new StateTreeEditorState[1];
         host.edit("es.state_tree.editor.undo.add_state",
@@ -499,7 +499,7 @@ final class StateTreeStatesPanel extends UIElement {
         host.document().select(target == null ? List.of() : List.of(target.id));
     }
 
-    /** The drag of a node's chip begun — Unreal's decorator says Move or Copy and the node ({@code StateTreeDragDrop.cpp:34-48}). */
+    /** A node's chip dragged — Unreal's decorator says Move or Copy and the node ({@code StateTreeDragDrop.cpp:34-48}). */
     void startNodeDrag(StateTreeStateRow.Chip chip, boolean copy) {
         StateTreeEditorData data = host.document().data();
         StateTreeEditorState state = data.findState(chip.stateId);
@@ -693,7 +693,7 @@ final class StateTreeStatesPanel extends UIElement {
         event.stopPropagation();
     }
 
-    /** Unreal's context menu ({@code StateTreeView.cpp:697-749}). */
+    /** Unreal's context menu ({@code SStateTreeView.cpp:697-749}). */
     private void openMenu(UIEvent event) {
         Editor editor = host.getEditor();
         if (editor == null) {

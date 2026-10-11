@@ -63,7 +63,7 @@ public final class StateTreeCompactState {
     int parameterBindingsBatch = -1;
     boolean copyParameterBindingsOnTick;
 
-    /** ⏳ Linked states. */
+    /** A Linked state's subtree. ⏳ Linked states do not run yet. */
     int linkedState = StateTreeStateHandle.INVALID;
 
     public String name() {

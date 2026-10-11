@@ -140,7 +140,6 @@ final class StateTreeParametersEditor {
     // the rows
     // =====================================================================================================================
 
-    /** Every property of the bag, a row each, into {@code group}. */
     void addRows(ConfiguratorGroup group, BagRef ref) {
         StateTreePropertyBag bag = ref.resolve(data());
         if (bag == null) {
@@ -389,7 +388,6 @@ final class StateTreeParametersEditor {
         });
         field.addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ENTER) {
-                // a name Unreal refuses stays in the field, red, until it is mended or dropped
                 if (refusalOf(ref, oldName, field.getText()) == null) {
                     field.blur();
                 }

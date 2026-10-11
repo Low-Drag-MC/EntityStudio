@@ -17,7 +17,7 @@ public final class StateTreeEditorDescriptions {
 
     /**
      * A node's title: its own name, else its description — null when it has neither, for the editor to show its type's
-     * name. A description that throws is none.
+     * name.
      */
     @Nullable
     public static StateTreeText title(StateTreeEditorData data, StateTreeEditorNode<?> node) {
@@ -94,8 +94,8 @@ public final class StateTreeEditorDescriptions {
 
     /**
      * The name a bindable struct goes by — Unreal's {@code FStateTreeBindableStructDesc::Name}: "Parameters" (the tree's and
-     * a state's), the context's own name, "Enter Event", "Transition", "Transition Event", a node's title; "???" for one that
-     * is gone.
+     * a state's), the context's own name, "Enter Event", "Transition", "Transition Event", a node's {@link #nodeName}; "???"
+     * for one that is gone.
      */
     public static StateTreeText structName(StateTreeEditorData data, @Nullable StateTreeEditorStructs.Struct struct) {
         if (struct == null) {

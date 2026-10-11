@@ -18,10 +18,10 @@ import java.util.UUID;
 
 /**
  * <b>What a transition's menu does</b> — the same in Details and on its chip in a States row (Unreal's
- * {@code StateTreeTransitionDetails.cpp:425-524} and the view model's chip operations, {@code StateTreeViewModel.cpp:996-1248}):
- * Copy and Copy All onto the clipboard with the bindings into them, Paste over it (the rest after it), Duplicate above it,
- * Delete, Delete All. Each one step of the history; the transition is looked for again in it, as an undo makes every object
- * anew.
+ * {@code StateTreeTransitionDetails.cpp:425-524} and the view model's chip operations,
+ * {@code StateTreeViewModel.cpp:996-1248}): Copy and Copy All onto the clipboard with the bindings into them, Paste over it
+ * (the rest after it), Duplicate above it, Delete, Delete All. Each one step of the history; the transition is looked for
+ * again in it, as an undo makes every object anew.
  */
 final class StateTreeTransitionActions {
 

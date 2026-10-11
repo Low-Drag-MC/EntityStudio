@@ -279,7 +279,7 @@ public class StateTreeEditorView extends View {
     }
 
     /**
-     * Find's double-click — Unreal's {@code BringNodeToFocus} ({@code FindInStateTree.cpp:570-599}): the state selected — none
+     * Find's double-click — Unreal's {@code BringNodeToFocus} ({@code SStateTreeFind.cpp:570-599}): the state selected — none
      * for what is global, which clears the selection — and the node, if there is one, lit in Details (a global one in Asset
      * Details).
      */

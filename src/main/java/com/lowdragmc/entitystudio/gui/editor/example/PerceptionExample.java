@@ -79,13 +79,10 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
  *          following, a nav mover, the perception, the script and the state tree
  * </pre>
  *
- * <p>A hunt is one move: whether to go after them again is the script's to say, as sight tells of a player only when it
- * starts or stops seeing them ({@link #lookAgain}) — so a player gone from the world, or never seen (a hit from behind a
- * wall, a teammate's news), is gone after once. Its sight detects neutral bodies — a player is on no team, and so neutral
- * to everybody (doc 50 §6.3). Pigs and skeletons are neutral too, and perceived; the script lets them be (doc 50 §6.13
- * #4). Hunting, it hears the player's steps and lets them be: Hunt has no way out on a noise. Sight {@link #SIGHT_RADIUS}
- * blocks, kept to {@link #LOSE_SIGHT_RADIUS}, 60° either side; hearing 16; a hit from anyone; its team's news. One that
- * sees somebody brings its team within {@link #TEAM_RANGE} blocks.
+ * <p>A hunt is one move: going after them again is the script's ({@link #lookAgain}) — so a player gone from the world, or
+ * never seen (a hit from behind a wall, a teammate's news), is gone after once. Its sight detects neutral bodies — a player
+ * is on no team, and so neutral to everybody (doc 50 §6.3). Pigs and skeletons are neutral too, and perceived; the script
+ * lets them be (doc 50 §6.13 #4). Hunting, it hears the player's steps and lets them be: Hunt has no way out on a noise.
  */
 public final class PerceptionExample {
 
@@ -93,7 +90,7 @@ public final class PerceptionExample {
     public static final int TEAM = 1;
     /** How far round a watcher tells its team what it saw, blocks. */
     public static final float TEAM_RANGE = 20f;
-    /** How far it sees a player it has not seen yet, blocks — the user's 200 (2026-10-08). */
+    /** How far it sees a player it has not seen yet, blocks — the user's 200. */
     public static final float SIGHT_RADIUS = 200f;
     /** How far a player it has seen stays seen, blocks — as far as a sight goes, 256. */
     public static final float LOSE_SIGHT_RADIUS = 256f;
@@ -176,12 +173,7 @@ public final class PerceptionExample {
         return perception;
     }
 
-    /**
-     * <b>The script</b>: what it perceives of a player — anything else perceived is let be — sent to its state tree: heard
-     * as {@link #HEARD}, no longer sensed as {@link #LOST} (both with the stimulus), and otherwise — seen, felt hitting it,
-     * told of by the team — {@link #SEEN} with the player; seen with its own eyes, it tells the team within
-     * {@link #TEAM_RANGE} where.
-     */
+    /** <b>The script</b> — see the class comment; {@link #lookAgain} is its On Move Completed half. */
     public static CompoundTag script() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
@@ -215,8 +207,7 @@ public final class PerceptionExample {
         wire(model, ifSensed, "trueExec", sendSeen, "trigger");
         wire(model, updated, "actor", sendSeen, "payload");
 
-        // seen with its own eyes: tells its team where, 20 blocks round — what they are told is a team stimulus, not
-        // a sight, so nobody tells it on again
+        // seen with its own eyes: tells its team where — a team stimulus, not a sight, so nobody passes it on
         NodeModel saw = addNode(model, MatchesNode.class, new Vector2f(1500, 200));
         wire(model, stimulus, "sense", saw, "in");
         setInputConstant(saw, "pattern", AISenses.SIGHT);
@@ -319,7 +310,7 @@ public final class PerceptionExample {
         StateTreeEditorState watch = root.addChildState("Watch");
         delay(watch, 0f).runForever = true;
 
-        // one move after the player: whether to go after them again is the script's to say (lookAgain)
+        // one move after the player; going after them again is the script's (lookAgain)
         StateTreeEditorState hunt = root.addChildState("Hunt");
         hunt.hasRequiredEventToEnter = true;
         hunt.requiredEventToEnter.tag = GameplayTag.of(SEEN);

@@ -18,8 +18,8 @@ public final class PropertyBindingPath {
     /**
      * One step: a property, an index into it when it is a list or an array ({@code -1} for the whole), and — Unreal's
      * {@code InstanceStruct} — the class of the object it held when the path was made from a value
-     * ({@link StateTreePropertyAccess#updateSegmentsFromValue}), so a later path through a reference to some base class
-     * (or an {@code Object}) can still be resolved from types alone. Equal only with the same class, as Unreal's.
+     * ({@link StateTreePropertyAccess#updateSegmentsFromValue}), so a path through a reference to a base class (or an
+     * {@code Object}) still resolves from types alone. Equal only with the same class, as Unreal's.
      */
     public record Segment(String name, int arrayIndex, @Nullable Class<?> instanceType) {
 
@@ -46,17 +46,16 @@ public final class PropertyBindingPath {
         this.segments = List.copyOf(segments);
     }
 
-    /** No struct, no segments — the whole struct. */
+    /** No segments: the whole struct. */
     public static PropertyBindingPath empty(@Nullable UUID structId) {
         return new PropertyBindingPath(structId, Collections.emptyList());
     }
 
     /**
-     * Unreal's {@code FromString} ({@code PropertyBindingPath.cpp:18-88}): {@code "A.B[1].C"}, every segment non-empty; null when
-     * it does not parse (PP-02). As Unreal's: a segment with both a {@code [} and a {@code ]} is a name (at least one
-     * character) and the index between the first {@code [} and the last {@code ]} (at least one character), read as C's
-     * {@code atoi} reads it — leading digits, {@code 0} when there are none — and refused when negative; what follows the
-     * {@code ]} is ignored; a segment without both brackets is all name.
+     * Unreal's {@code FromString} ({@code PropertyBindingPath.cpp:18-88}): {@code "A.B[1].C"}, every segment non-empty; null
+     * when it does not parse. As Unreal's, a segment with both a {@code [} and a {@code ]} is a name (at least one character)
+     * and the index between the first {@code [} and the last {@code ]} (at least one character), read as C's {@code atoi}
+     * reads it and refused when negative; what follows the {@code ]} is ignored. A segment without both brackets is all name.
      */
     @Nullable
     public static PropertyBindingPath parse(@Nullable UUID structId, String text) {
@@ -114,7 +113,6 @@ public final class PropertyBindingPath {
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
     }
 
-    /** The same path with its segments replaced. */
     public PropertyBindingPath withSegments(List<Segment> newSegments) {
         return new PropertyBindingPath(structId, newSegments);
     }

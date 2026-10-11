@@ -9,7 +9,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperan
  *
  * <p>Conditions are joined left to right with {@link #operand}, and grouped by indent — "parentheses" — as Unreal's
  * expression is ({@link StateTreeExecutionContext}). Its instance data is made fresh from the defaults for every
- * evaluation, as Unreal's evaluation-scope data is: nothing it writes there lasts.
+ * evaluation and callback, as Unreal's evaluation-scope data is: nothing it writes there lasts.
  *
  * <p>Only an <i>enter</i> condition with {@link #hasShouldCallStateChangeEvents} gets {@link #enterState} /
  * {@link #exitState} / {@link #stateCompleted}.

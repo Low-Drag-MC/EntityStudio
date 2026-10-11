@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.core.statetree;
 import java.util.UUID;
 
 /**
- * <b>A struct a binding can read from or write to</b> — Unreal's {@code FStateTreeBindableStructDesc}: its name (for messages),
- * its layout, what kind of source it is ({@link StateTreeDataHandle.Source}), where it lives at run time and its id (what
- * the editor's binding paths name).
+ * <b>A struct a binding can read from or write to</b> — Unreal's {@code FStateTreeBindableStructDesc}: its name (for
+ * messages), layout, where it lives at run time ({@code handle}, which says what kind of source it is) and the id the
+ * editor's binding paths name.
  */
 public record StateTreeBindableStructDesc(String name, StateTreePropertyAccess.Layout layout, StateTreeDataHandle handle,
                                           UUID id) {

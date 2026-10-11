@@ -33,8 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StateTreeEventTest extends StateTreeTestBase {
 
     /**
-     * Root ⟨T: OnEvent Tag1 → Y, High⟩ → A ⟨T: OnEvent Tag1 → X, Normal⟩, X, Y. Transitions are tried leaf first and a later one
-     * only when strictly higher (EC:5990-5999), so Root's sees the event only if A's left it in the queue.
+     * Root ⟨T: OnEvent Tag1 → Y, High⟩ → A ⟨T: OnEvent Tag1 → X, Normal⟩, X, Y. Transitions are tried leaf first and a
+     * later one only when strictly higher (EC:5990-5999), so Root's sees the event only if A's left it in the queue.
      */
     private static String afterTag1(boolean consumeOnSelect) {
         StateTreeEditorData data = newEditorData();
@@ -100,7 +100,7 @@ class StateTreeEventTest extends StateTreeTestBase {
         }
     }
 
-    /** A task that takes every Tag1 event out of the queue when transitions are tried, before its state's own. */
+    /** A task that takes the first Tag1 event out of the queue when transitions are tried, before its state's own. */
     static class Consumer extends StateTreeTaskBase {
         StateTreeLinker.Handle<TestLog> logHandle;
 

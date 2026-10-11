@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * <b>When a tree asks to be ticked</b> — ours, written against Unreal's {@code GetNextScheduledTick} (EC:409-570),
- * {@code CacheScheduledTickRequest} ({@code StateTreeExecutionTypes.cpp:135-175}) and {@code ScheduleNextTick} (EC:945-954); none of
- * Unreal's tests asserts more than one case of it ({@code ue-test-suite.md} §4.4).
+ * {@code CacheScheduledTickRequest} ({@code StateTreeExecutionTypes.cpp:135-175}) and {@code ScheduleNextTick}
+ * (EC:945-954); no Unreal test asserts more than one case of it ({@code ue-test-suite.md} §4.4).
  */
 class StateTreeSchedulingTest extends StateTreeTestBase {
 

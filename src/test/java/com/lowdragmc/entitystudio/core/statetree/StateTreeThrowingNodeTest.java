@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * <b>A node that throws</b> — Java has exceptions, Unreal has none: the exception goes on out of Start, Tick or Stop, and the
- * tree is not left inside the step it was in — else every later Start, Tick and Stop is refused as reentrant. A Stop leaves
- * what was entered; it ticks and starts again.
+ * tree is not left inside the step it was in — else every later Start and Tick is refused as reentrant and every Stop put
+ * off. A Stop leaves what was entered; it ticks and starts again.
  */
 class StateTreeThrowingNodeTest extends StateTreeTestBase {
 

@@ -25,11 +25,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The Find tab</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): a box whose Enter looks through the tree (an
- * empty one clears what was found), what was found as a tree — the asset, its states nested, their nodes, the {@code Name =
- * Value} lines — all open, the query lit in them; a double-click goes there: its state selected and its node lit in Details, a
- * global node in Asset Details with the selection cleared; its menu (and Ctrl+A / Ctrl+C) Select All and Copy — a line a row, a
- * tab a level. What was found stays as it was until the next search, as Unreal's.
+ * <b>The Find tab</b> — Unreal's {@code SFindInAsset} ({@code ue-editor-tabs.md} §3): a box whose Enter looks through the tree
+ * (an empty one clears what was found), what was found as a tree — the asset, its states nested, their nodes, the
+ * {@code Name = Value} lines — all open, the query lit in them; a double-click goes there
+ * ({@link StateTreeEditorView#focusFound}); its menu (and Ctrl+A / Ctrl+C) Select All and Copy — a line a row, a tab a level.
+ * What was found stays as it was until the next search, as Unreal's.
  */
 final class StateTreeFindPanel extends UIElement {
 
@@ -144,7 +144,7 @@ final class StateTreeFindPanel extends UIElement {
 
     // ------------------------------------------------------------------ menu and keys
 
-    /** Unreal's ({@code FindInStateTree.cpp:601-613}): Select All, Copy. */
+    /** Unreal's ({@code SStateTreeFind.cpp:601-613}): Select All, Copy. */
     private void openMenu(UIEvent event) {
         Editor editor = host.getEditor();
         if (editor == null) {
@@ -156,7 +156,7 @@ final class StateTreeFindPanel extends UIElement {
         editor.openMenu(event.x, event.y, menu);
     }
 
-    /** A menu entry done, the keys come back here — the menu had them while it was open (as States does). */
+    /** As in the States view: a menu entry done, the keys come back here. */
     private Runnable keepKeys(Runnable action) {
         return () -> {
             action.run();
@@ -175,7 +175,7 @@ final class StateTreeFindPanel extends UIElement {
         return null;
     }
 
-    /** Every row, folded ones too ({@code FindInStateTree.cpp:242-259}). */
+    /** Every row, folded ones too ({@code SStateTreeFind.cpp:242-259}). */
     void selectAll() {
         StateTreeFindSearch.Row root = tree.getRoot();
         if (root == null) {
@@ -189,7 +189,7 @@ final class StateTreeFindPanel extends UIElement {
     }
 
     /**
-     * Unreal's Copy ({@code FindInStateTree.cpp:261-303}): a line a selected row, a tab for each row above it — the asset by
+     * Unreal's Copy ({@code SStateTreeFind.cpp:261-303}): a line a selected row, a tab for each row above it — the asset by
      * its path, a state or a node by its name, a value as {@code Name = Value}.
      */
     void copySelection() {

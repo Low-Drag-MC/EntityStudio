@@ -94,9 +94,9 @@ public final class StateTree {
     }
 
     /**
-     * <b>Gets it ready to run</b> — Unreal's {@code Link} ({@code StateTree.cpp}): each node links the external data it needs,
-     * the bindings' paths resolve, and the runtime flags are worked out from the enabled tasks and transitions
-     * ({@code UpdateRuntimeFlags}, {@code StateTree.cpp:919-1026}). False when a node or a binding cannot.
+     * <b>Gets it ready to run</b> — Unreal's {@code Link} ({@code StateTree.cpp:783}): each node links the external data it
+     * needs, the bindings' paths resolve, and the enabled tasks' flags are worked out ({@code UpdateRuntimeFlags},
+     * {@code StateTree.cpp:919-1026}; the transitions' come from the compiler). False when a node or a binding cannot.
      */
     public boolean link(StateTreeLog log) {
         externalData.clear();
@@ -208,7 +208,7 @@ public final class StateTree {
         return nodes[index];
     }
 
-    /** The global parameters a run starts with unless given others — Unreal's {@code GetDefaultParameters}. Copy, don't change. */
+    /** Unreal's {@code GetDefaultParameters}: a run's global parameters unless given others. Copy, don't change. */
     public StateTreePropertyBag defaultParameters() {
         return defaultParameters;
     }
@@ -246,7 +246,7 @@ public final class StateTree {
 
     /**
      * The state with this tag, matched exactly or hierarchically — Unreal's {@code GetStateHandleFromGameplayTag}
-     * ({@code StateTree.cpp:100-150}): breadth first, the top states before any child, each level in order.
+     * ({@code StateTree.cpp:100-150}): breadth first, each level in order.
      */
     public int findStateByTag(GameplayTag tag, boolean exact) {
         ArrayDeque<Integer> queue = new ArrayDeque<>();

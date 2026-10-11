@@ -62,7 +62,7 @@ public final class StateTreeTexts {
         return stateName(state);
     }
 
-    /** Whether a link names a state that is gone — Unreal's picker shows it red ({@code StateTreeStateLinkDetails.cpp:81-88}). */
+    /** Whether a link names a missing state — Unreal's picker shows it red ({@code StateTreeStateLinkDetails.cpp:81-88}). */
     public static boolean isMissing(StateTreeEditorData data, StateTreeStateLink link) {
         return link.linkType == TransitionType.GOTO_STATE && (link.id == null || data.findState(link.id) == null);
     }
@@ -102,7 +102,7 @@ public final class StateTreeTexts {
     public static Component transition(StateTreeEditorData data, StateTreeEditorTransition transition) {
         boolean ends = transition.state.linkType == TransitionType.SUCCEEDED
                 || transition.state.linkType == TransitionType.FAILED;
-        // Unreal's trigger is bold; the game's bold font smears at this size, so it stands out by colour instead
+        // Unreal's trigger is bold: coloured instead, as text()'s bold parts are
         MutableComponent text = Component.empty().append(trigger(transition).copy().withStyle(ChatFormatting.YELLOW))
                 .append(" ")
                 .append(Component.translatable(ends ? "es.state_tree.editor.transition.return"

@@ -18,7 +18,7 @@ public @interface StateTreeProperty {
     /** An Input that may stay unbound (Unreal's {@code Optional} meta). */
     boolean optional() default false;
 
-    /** A list the editor keeps the length of — Unreal's {@code EditFixedSize}: a copy fills it, never resizes it. */
+    /** A list the editor keeps the length of — Unreal's {@code EditFixedSize}: a copy never resizes it. */
     boolean fixedSize() default false;
 
     /**

@@ -66,8 +66,7 @@ import java.util.UUID;
  *                 [enabled], [completion] (where they differ from the class's own), [evaluation]}
  *   state:       {id, name, parametersId, [description], [tag], [type], [selection], [completion], [subtree: link],
  *                 [hasTickRate: 1b], [tickRate], [copyParametersOnTick: 1b], [parameters], [prerequisites: 0b],
- *                 [hasRequiredEvent: 1b],
- *                 [requiredEvent: event], [weight], [enabled: 0b], [color: uuid], [expanded: 0b],
+ *                 [hasRequiredEvent: 1b], [requiredEvent: event], [weight], [enabled: 0b], [color: uuid], [expanded: 0b],
  *                 [enterConditions], [tasks], [considerations],
  *                 [singleTask: node], [transitions], [children]}
  *   transition:  {id, [trigger], [event], [to: link], [priority], [delay: 1b], [duration], [variance], [conditions],
@@ -81,9 +80,9 @@ import java.util.UUID;
  * A node or schema type this build does not have loads as a {@link StateTreeUnknownNode} / {@link StateTreeUnknownSchema}
  * and saves back as it was read. A parameter's value is saved by its class's serializer; one holding an object that lives
  * on its own (an entity — {@link StateTreeStructs#isObjectReference}) saves no value, as nothing in a file can point at one
- * (a class is saved). A field that does not read is left at its default and said once; the rest of the tree still loads.
+ * (a class is saved). A field that does not read is said once and does not cost the rest of the tree ({@link #readFields}).
  *
- * <p>⏳ A Linked Asset state's tree is not saved yet: the second cut (doc 52 §2.2 point 7) brings linked assets.
+ * <p>A Linked Asset state's tree is not saved yet: the second cut (doc 52 §2.2 point 7) brings linked assets.
  */
 public final class StateTreeCodec {
 
@@ -316,8 +315,7 @@ public final class StateTreeCodec {
     private static CompoundTag writeNode(StateTreeEditorNode<?> editorNode) {
         StateTreeNodeBase node = editorNode.getNode();
         if (node instanceof StateTreeUnknownNode unknown) {
-            // what the file said, unchanged but for the id and the name the editor may have given it — none left out, as a
-            // known node's is
+            // what the file said, unchanged but for the id and the name the editor may have given it
             CompoundTag tag = unknown.saved() instanceof CompoundTag saved ? saved.copy() : new CompoundTag();
             tag.putUUID("id", editorNode.id);
             tag.putString("type", unknown.typeId());
@@ -627,8 +625,8 @@ public final class StateTreeCodec {
     }
 
     /**
-     * A value by its class's serializer, or null for one nothing serializes: an object living on its own (an entity), which
-     * nothing in a file can point at — or anything else, said once. A class has a serializer, and is saved.
+     * A value by its class's serializer, or null when nothing serializes it: an object living on its own (see the class
+     * comment), or anything else, said once.
      */
     @Nullable
     private static Tag encode(Class<?> type, Object value) {
@@ -902,8 +900,8 @@ public final class StateTreeCodec {
     }
 
     /**
-     * An object's saved fields read into it; one that does not read leaves the rest at their defaults, said once per kind —
-     * one field (a class from a mod no longer here) does not cost the whole tree.
+     * An object's saved fields read into it. Reading stops at a field that does not read — it and the later ones left at
+     * their defaults, said once per kind — so one field (a class from a mod no longer here) costs its object, not the tree.
      */
     private static void readFields(CompoundTag tag, Object into, String what) {
         try {

@@ -24,9 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * <b>The object conditions, run in a tree</b> — Unreal's {@code StateTreeObjectConditions}: Object Is Valid (something, not
- * destroyed — Unreal's garbage), Object Equals (the same object, or both none), Object Class Is (of the class or under it;
- * false with either missing); each inverted too. The objects come in through bindings from the tree's parameters.
+ * <b>The object conditions, run in a tree</b> — Unreal's {@code StateTreeObjectConditions}: Object Is Valid, Object Equals
+ * and Object Class Is, each inverted too; the objects come in through bindings from the tree's parameters.
  */
 class StateTreeObjectConditionsTest {
 
@@ -47,7 +46,7 @@ class StateTreeObjectConditionsTest {
         }
     }
 
-    /** A thing of a class under {@link Thing}'s — for Class Is. */
+    /** A class with one under it, {@link Pig} — for Class Is. */
     static class Animal {
     }
 

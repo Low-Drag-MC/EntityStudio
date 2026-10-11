@@ -53,11 +53,11 @@ import java.util.UUID;
  *
  * <p>One component for every tree, AI or not (doc 52 §2.2): the context is the body it is on ({@link StateTreeComponentSchema});
  * anything else a node needs it asks for as external data — a component of the body, the body itself, its level — found
- * when the tree starts ({@code CollectExternalData}).
+ * as the tree starts, and again as it ticks and stops ({@code CollectExternalData}).
  *
  * <h2>Where it runs</h2>
  *
- * <p>⚠️ <b>On the server only</b> by default, as Unreal's AI trees are (their controller exists nowhere else); with
+ * <p><b>On the server only</b> by default, as Unreal's AI trees are (their controller exists nowhere else); with
  * {@link #runsOnClients} on, on every machine that has the body, each its own copy — Unreal's plain component. A copy that
  * does not run never ticks.
  *
@@ -71,7 +71,8 @@ import java.util.UUID;
  *
  * <p>The tree running is stopped and the new one started, as a script saved over is ({@code ScriptComponent}): the instance
  * data belongs to the tree it was made for. Noticed when the component next ticks — a tree asleep notices when it wakes —
- * or when it is started again. An asset that does not resolve (gone, or caught mid-write) leaves the running tree as it is.
+ * or when it is started again. An asset that does not resolve (gone, or caught mid-write) leaves the running tree as it
+ * is, as Unreal's keeps the tree it holds.
  */
 @ScriptClass(category = "es_ai/es_state_tree")
 public class StateTreeComponent extends ESComponent {
@@ -105,10 +106,7 @@ public class StateTreeComponent extends ESComponent {
             tips = "es.state_tree.component.start_logic_automatically.tips")
     private boolean startLogicAutomatically = true;
 
-    /**
-     * Where it runs: off (the default), on the server only, as Unreal's AI component (its controller exists nowhere else);
-     * on, on every machine that has the body, each its own copy — Unreal's plain {@code UStateTreeComponent}.
-     */
+    /** Where it runs — see the class comment: off, the server only; on, every machine that has the body. */
     @Configurable(name = "es.state_tree.component.run_on_clients", tips = "es.state_tree.component.run_on_clients.tips")
     private boolean runOnClients;
 
@@ -265,11 +263,10 @@ public class StateTreeComponent extends ESComponent {
     }
 
     /**
-     * The asset saved over under a running tree: the old one stopped — its states left — and the new one started, handed the
-     * events sent and not yet taken (the one that woke it among them). An asset that does not resolve now — gone, or caught
-     * mid-write — leaves the running tree running: Unreal's keeps the tree it holds. A finished tree, or one whose asset was
-     * set to another since it started, is not started by a save: that waits for Start Logic. True when it started the new
-     * one.
+     * Follows a save over the asset (see the class comment): the old tree stopped — its states left — and the new one
+     * started, handed the events sent and not yet taken (the one that woke it among them). A finished tree, or one whose
+     * asset was set to another since it started, is not started by a save: that waits for Start Logic. True when it started
+     * the new one.
      */
     private boolean followAsset() {
         if (!running || currentContext != null || getStateTreeRunStatus() != StateTreeRunStatus.RUNNING
@@ -407,8 +404,7 @@ public class StateTreeComponent extends ESComponent {
         }
         StateTree tree = resolveTree();
         if (tree == null && running && runningTree != null && stateTree.ref().equals(runningRef)) {
-            // its asset does not resolve now — gone, or caught mid-write: Unreal's holds the tree it runs, and starts that
-            // one again (as a save-over is followed only to an asset that resolves)
+            // its asset does not resolve now: Unreal's holds the tree it runs, and starts that one again
             tree = runningTree;
         }
         if (referenceError(tree) != null) {
@@ -523,7 +519,8 @@ public class StateTreeComponent extends ESComponent {
      * when the component can see it — null only for a parameter that can hold nothing (an object, not a number); a prefab
      * put together in code before it is anywhere is kept by name and matched when the tree first starts.
      *
-     * @return false when the asset is there and has no such parameter, or not of the value's type
+     * @return false when the asset has no such parameter, or not of the value's type; with no asset to ask yet, for nothing,
+     *         a list or an array, whose type only the asset can say
      */
     public boolean setParameterOverride(String name, @Nullable Object value) {
         StateTree tree = resolveTree();
@@ -937,8 +934,8 @@ public class StateTreeComponent extends ESComponent {
 
     /**
      * {@code StateTreeComponentSchema::CollectExternalData} (:210-275): a component — the body's running one of that class,
-     * the driving mount's first ({@link ESEntityRuntime#find}); an entity — the body, if it is one; a level — the body's. Each
-     * missing item said.
+     * the driving mount's first ({@link ESEntityRuntime#find}), else the one handed before ({@link #lastExternalData}); an
+     * entity — the body, if it is one; a level — the body's. Each missing item said.
      */
     private boolean collectExternalData(StateTreeExecutionContext context, StateTree tree,
                                         List<StateTreeLinker.ExternalDataDesc> descs, Object[] out) {
@@ -1026,10 +1023,7 @@ public class StateTreeComponent extends ESComponent {
         return runOnClients;
     }
 
-    /**
-     * Sets where it runs from the next time it begins: on, every machine that has the body runs its own copy; off, the
-     * server only.
-     */
+    /** Sets {@link #runsOnClients}, from the next time it begins. */
     public void setRunOnClients(boolean runOnClients) {
         this.runOnClients = runOnClients;
     }

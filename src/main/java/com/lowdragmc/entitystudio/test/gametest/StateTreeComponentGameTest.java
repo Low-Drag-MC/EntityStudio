@@ -243,7 +243,7 @@ public final class StateTreeComponentGameTest {
                 PropertyBindingPath.parse(node.id, "value"));
     }
 
-    /** {@code Root → A ⇄ B}: A goes to B on {@link #GO}, each records itself; {@code Value} bound into both. */
+    /** {@code Root → A, B}: A goes to B on {@link #GO}, each records itself; {@code Value} bound into both. */
     private static StateTreeEditorData twoStates() {
         StateTreeEditorData data = newTree();
         StateTreeEditorState root = data.addSubTree("Root");
@@ -323,10 +323,9 @@ public final class StateTreeComponentGameTest {
 
     /**
      * A level going away with a tree running on a body in it is not kept: the level's runtime lets its bodies go, the tree
-     * stops and its node's state is left — and the stop, asking about its body, makes no runtime for the level again
-     * (that kept the whole world, every quit to title with the watcher about). In the nether, which no other test uses,
-     * on a body never put into it — its runtime let go as the server's shutdown does; a batch of its own, as letting go
-     * also drops the side's waiting remote calls.
+     * stops and its node's state is left — and the stop, asking about its body, makes no runtime for the level again. In
+     * the nether, which no other test uses, on a body never put into it — its runtime let go as the server's shutdown does;
+     * a batch of its own, as letting go also drops the side's waiting remote calls.
      */
     @GameTest(template = "empty", batch = "state_tree_unload", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -431,9 +430,8 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
-     * A body going away stops its tree, and its states are left — though by then nothing of the body can be found: it is
-     * out of the level's table ({@code ESLevelRuntime.forget}) before its components are let go, so the component its
-     * node was handed is the one handed before (Unreal's EndPlay stops the tree while everything is still there).
+     * A body going away stops its tree, and its states are left — though by then nothing of the body can be found, so its
+     * node is handed the component it was handed before ({@code StateTreeComponent.lastExternalData}).
      */
     @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)

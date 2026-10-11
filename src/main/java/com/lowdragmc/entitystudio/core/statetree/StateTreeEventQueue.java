@@ -55,7 +55,7 @@ public final class StateTreeEventQueue {
         return true;
     }
 
-    /** Unreal's {@code ConsumeEvent} ({@code StateTreeEvents.cpp:60-67}): removes every entry that is this event — with a swap. */
+    /** Unreal's {@code ConsumeEvent} ({@code StateTreeEvents.cpp:60-67}): every entry that is this event, swap-removed. */
     public boolean consumeEvent(StateTreeEvent.Shared event) {
         boolean removed = false;
         int i = 0;
@@ -88,7 +88,7 @@ public final class StateTreeEventQueue {
 
     /**
      * Unreal's {@code ClearEventsForCurrentTransitionProcessingPhase} ({@code StateTreeEvents.cpp:69-81}): swap-removes every
-     * event not pending for the next phase; the kept ones lose the mark and go at the end of the next.
+     * event not pending for the next phase; the kept ones lose the mark, so the next clear removes them.
      */
     public void clearEventsForCurrentTransitionProcessingPhase() {
         int i = 0;

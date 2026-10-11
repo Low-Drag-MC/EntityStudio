@@ -181,9 +181,9 @@ class StateTreeBindingTest extends StateTreeTestBase {
     }
 
     /**
-     * BD-02 {@code System.StateTree.Binding.BindingsCompilerWithObjectPtr}, for Java's one kind of object reference: a reference
-     * is copied as the same object, into a value and into a list element, out of a list element, and a whole list of them
-     * resizes the target.
+     * BD-02 {@code System.StateTree.Binding.BindingsCompilerWithObjectPtr}, for Java's one kind of object reference:
+     * a reference is copied as the same object, into a value and into a list element, out of a list element, and a whole list
+     * of them resizes the target.
      */
     @Test
     void bd02_bindingsCompilerWithObjectReferences() {
@@ -247,7 +247,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
 
     /**
      * BD-04 {@code System.StateTree.Binding.CopyObjects}, for Java: an object and a class are copied as themselves, and copying
-     * into one target leaves another alone. Unreal's soft references (by path) and the garbage collection step have no Java
+     * into one target leaves another alone. Unreal's soft references (by path) and its garbage collection have no Java
      * counterpart.
      */
     @Test
@@ -439,7 +439,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
     /**
      * BD-12 {@code System.StateTree.Binding.Enum}, its binding half: enum parameters and a struct of enums copied into a
      * child state's parameters on enter. Java has one kind of enum where Unreal has four; an enum whose constants have
-     * bodies (each its own class) stands in for the others. ⏳ The property-reference half comes with property references.
+     * bodies (each its own class) stands in for the others.
      */
     @Test
     void bd12_enum() {
@@ -563,8 +563,7 @@ class StateTreeBindingTest extends StateTreeTestBase {
 
     /**
      * Ours: a task whose Tick fails does not copy its outputs (EC:5010-5014; Enter alike, EC:3860), so a transition testing the
-     * bound parameter in the same tick still reads what Enter copied. Root (Int 0) → A ⟨task: out 5, Tick sets 9 and fails⟩
-     * · T: OnStateFailed → B if Int == 9, B.
+     * bound parameter in the same tick still reads what Enter copied. The tree is {@link #failingOutputTree}'s.
      */
     @Test
     void outputsOfAFailedTickAreNotCopied() {

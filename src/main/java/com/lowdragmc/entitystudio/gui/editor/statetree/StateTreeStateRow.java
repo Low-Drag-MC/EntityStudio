@@ -35,8 +35,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * <b>One state's row in the States view</b> — Unreal's {@code SStateTreeViewRow} ({@code ue-editor.md} §3.2): the state's box in
- * its theme colour (darker for a top state; a marker on top states) holding the enter-conditions mark, the selection
+ * <b>One state's row in the States view</b> — Unreal's {@code SStateTreeViewRow} ({@code ue-editor.md} §3.2): the state's box
+ * in its theme colour (darker for a top state; a marker on top states) holding the enter-conditions mark, the selection
  * behaviour, a warning, the name and a description mark; to its right the transitions in Unreal's four groups; under it the
  * enter conditions as an IF / AND / OR expression and the tasks. Rebuilt when the tree changes; the name can be edited in
  * place (F2, a new state). Its tasks, enter conditions and transitions are chips ({@link Chip}); the row takes a task's or a
@@ -130,7 +130,7 @@ final class StateTreeStateRow extends UIElement {
         });
         first.addChild(box(data, state));
         if (StateTreeEditorSettings.displayIds()) {
-            // Unreal's id text after the state's box (VR:295-307)
+            // Unreal's id text after the state's box (SStateTreeViewRow.cpp:295-307)
             Label shownId = glyph(idText(state.id), 0xBFE6E6E6, null);
             shownId.setId("es_st_row_id_" + state.id);
             first.addChild(shownId);
@@ -239,7 +239,7 @@ final class StateTreeStateRow extends UIElement {
     static final String TICK = "⟳";
     static final String TICK_ON_EVENT = "⟳⚡";
 
-    /** Unreal's selection icons ({@code StateTreeEditorStyle.cpp:125-163}), with its "converted" tooltip for a childless state. */
+    /** Unreal's selection icon ({@code StateTreeEditorStyle.cpp:125-163}), its "converted" tooltip on a childless state. */
     private static Label selectionGlyph(StateTreeEditorState state) {
         SelectionBehavior behavior = state.selectionBehavior;
         boolean converted = convertsToEnter(state);
@@ -335,7 +335,7 @@ final class StateTreeStateRow extends UIElement {
                         target.append(Component.translatable("es.state_tree.editor.transition.reactivate")
                                 .withStyle(ChatFormatting.GRAY));
                     }
-                    // Unreal's chip tooltip: the transition as a sentence, the state's path in front (VR:1844-1851)
+                    // Unreal's tooltip: the state's path, then the sentence (SStateTreeViewRow.cpp:1844-1851)
                     Component tooltip = Component.literal(state.path() + ": ").append(StateTreeTexts.transition(data,
                             transition));
                     chips.add(new Chip(id, transition.id, true, false, target, 0, tooltip));
@@ -410,7 +410,7 @@ final class StateTreeStateRow extends UIElement {
             if (node == null) {
                 continue;
             }
-            // the operand and the brackets around the chip, the chip the icon and the description (VR:1636-1722)
+            // the operand and brackets around the chip, the chip the icon and description (SStateTreeViewRow.cpp:1636-1722)
             int[] parens = StateTreeEditorOps.parentheses(conditions, i);
             UIElement item = new UIElement().layout(l -> {
                 l.flexDirection(FlexDirection.ROW);
@@ -474,14 +474,17 @@ final class StateTreeStateRow extends UIElement {
         return line;
     }
 
-    /** Unreal's {@code "{desc} ({ID})"} on a task's or an enter condition's chip while ids are shown (VR:1544-1560, 1616-1632). */
+    /**
+     * Unreal's {@code "{desc} ({ID})"} on a task's or an enter condition's chip while ids are shown
+     * ({@code SStateTreeViewRow.cpp:1544-1560, 1616-1632}).
+     */
     private static void withId(MutableComponent text, UUID nodeId) {
         if (StateTreeEditorSettings.displayIds()) {
             text.append(Component.literal(" (" + idText(nodeId) + ")"));
         }
     }
 
-    /** Unreal's chip tooltip: the description as plain text (VR:470-546). */
+    /** Unreal's chip tooltip: the description as plain text ({@code SStateTreeViewRow.cpp:470-546}). */
     private static Component plainTooltip(Component text) {
         return Component.literal(text.getString());
     }
@@ -548,7 +551,7 @@ final class StateTreeStateRow extends UIElement {
         }
     }
 
-    /** A node's icon in front of its chip's words — Unreal's chip (icon + rich description, {@code SStateTreeViewRow.cpp:470-546}). */
+    /** A node's icon before its chip's words — Unreal's icon + rich description ({@code SStateTreeViewRow.cpp:470-546}). */
     private static void appendIcon(MutableComponent text, StateTreeEditorNode<?> node) {
         if (node.getNode() == null) {
             return;

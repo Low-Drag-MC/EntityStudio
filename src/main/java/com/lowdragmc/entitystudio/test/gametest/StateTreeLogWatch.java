@@ -20,10 +20,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>A GameTest fails on a state tree error it did not expect</b> — as Unreal's automation tests fail on an Error nobody
- * declared, and as the JUnit ports do ({@code StateTreeTestBase}). A failure the tree recovers from — a task failing, the root
- * selected again — is only ever an ERROR line: the watcher's GameTests stayed green through one every two seconds (doc 52
- * §3.10.1). A body {@link #watch watched} fails its test on the next tick after an ERROR the state tree log writes about it —
- * the component begins each line with its body — unless the test {@link #expect expected} it. One written on the tick the test
+ * declared, and as the JUnit ports do ({@code StateTreeTestBase}): a failure the tree recovers from — a task failing, the
+ * root selected again — is only ever an ERROR line, which a test would otherwise pass straight through (doc 52 §3.10.1). A
+ * body {@link #watch watched} fails its test on the next tick after an ERROR the state tree log writes about it — the
+ * component begins each line with its body — unless the test {@link #expect expected} it. One written on the tick the test
  * succeeds is not seen.
  */
 public final class StateTreeLogWatch {
@@ -46,7 +46,7 @@ public final class StateTreeLogWatch {
         int[] next = {ERRORS.size()};
         String mark = "/" + body.getId() + ", l=";
         helper.onEachTick(() -> {
-            // ⚠️ a watch that hears nothing passes everything: the probe written as it was put in must have come through
+            // a watch that hears nothing passes everything: the probe written as it was put in must have come through
             if (!probed && System.nanoTime() - installedAt > 2_000_000_000L) {
                 throw new GameTestAssertException("the state tree log does not reach StateTreeLogWatch");
             }

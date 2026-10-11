@@ -38,13 +38,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * <b>The Outliner tab</b> — Unreal's {@code SStateTreeOutliner} over {@code SCompactTreeView} ({@code ue-editor-tabs.md} §2): the
- * states as a compact tree — the selection behaviour's icon in the state's colour, the name, a linked state's target, the
+ * <b>The Outliner tab</b> — Unreal's {@code SStateTreeOutliner} over {@code SCompactTreeView} ({@code ue-editor-tabs.md} §2):
+ * the states as a compact tree — the selection behaviour's icon in the state's colour, the name, a linked state's target, the
  * description as the tooltip, a switched-off state greyed — under a search box that keeps the states whose name holds any of
- * its words with their subtrees and the states above them, all open, the typed text lit. The selection is the document's, both
- * ways; the states that link or transition into it are outlined yellow, those it goes to green. Its menu and its keys (while
- * it has the focus) add, cut, copy, paste, duplicate, delete and switch states — no Rename, no Paste As Nodes, as Unreal's;
- * its rows are dragged before, onto or after another. Which states are folded is remembered per asset while the game runs.
+ * its words with their subtrees and the states above them, all open, the typed text lit. The selection is the document's,
+ * both ways; the states that link or transition into it are outlined yellow, those it goes to green. Its menu and its keys
+ * (while it has the focus) add, cut, copy, paste, duplicate, delete and switch states — no Rename, no Paste As Nodes, as
+ * Unreal's; its rows drag as the States view's.
  */
 final class StateTreeOutlinerPanel extends UIElement {
 
@@ -63,10 +63,10 @@ final class StateTreeOutlinerPanel extends UIElement {
     private final StateTreeStatesPanel states;
     private final TextField search = new TextField();
     private final ScrollerView scroller = new ScrollerView();
-    /** Takes the States view's rows dragged onto it too (Unreal's views share the drag of states). */
+    /** Takes the States view's rows dragged onto it too. */
     private final StateTreeStatesTree tree;
     private final StateTreeStateNode root;
-    /** The folded states in use: those remembered for the asset's path once it is known (it is given after the panel is made). */
+    /** The folded states in use: the asset path's, once the path is known (it is given after the panel is made). */
     private Set<UUID> folded = new HashSet<>();
     @Nullable
     private String foldedFor;
@@ -321,9 +321,9 @@ final class StateTreeOutlinerPanel extends UIElement {
     // ------------------------------------------------------------------ selection
 
     /**
-     * The document's selection on the rows a search shows — Unreal's {@code SetSelection} ({@code SCompactTreeView.cpp:81-109}):
-     * scrolled to when it is one state. {@code reveal}: the states above a newly selected one opened, as States does (Unreal's
-     * leaves a folded one unshown — doc 52 §3.9); not on a rebuild, where the selection is not new and a fold over it stays.
+     * The document's selection on the rows a search shows — Unreal's {@code SetSelection}
+     * ({@code SCompactTreeView.cpp:81-109}), scrolled to when it is one state. {@code reveal}: the states above it opened, as
+     * in the States view (ours, doc 52 §3.9).
      */
     private void showSelection(boolean reveal) {
         List<StateTreeStateNode> nodes = new ArrayList<>();
@@ -429,7 +429,7 @@ final class StateTreeOutlinerPanel extends UIElement {
         }
     }
 
-    /** A menu entry done, the keys come back here — the menu had them while it was open (as States does). */
+    /** As in the States view: a menu entry done, the keys come back here. */
     private Runnable keepKeys(Runnable action) {
         return () -> {
             action.run();
@@ -566,8 +566,8 @@ final class StateTreeOutlinerPanel extends UIElement {
     }
 
     /**
-     * The name with the search box's text lit wherever it is (Unreal's highlight is the raw text, not its words) — matched on the
-     * name itself, a character at a time, case not minded: a lower-cased copy can be longer than the name ('İ' is two).
+     * The name with the search box's text lit wherever it is (Unreal's highlight is the raw text, not its words) — matched on
+     * the name itself, a character at a time, case not minded: a lower-cased copy can be longer than the name ('İ' is two).
      */
     static MutableComponent lit(String name, String text) {
         if (text.isEmpty()) {

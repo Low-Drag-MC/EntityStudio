@@ -4,9 +4,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 
 /**
- * <b>Scrolling something deep in a scroller into view</b> — Slate's {@code ScrollPropertyIntoView} / {@code RequestScrollIntoView}
- * for an element anywhere under a {@link ScrollerView}, where LDLib2's {@code scrollToChild} takes only its direct children:
- * as little as it takes, nothing when it is in view already.
+ * <b>Scrolling something deep in a scroller into view</b> — Slate's {@code ScrollPropertyIntoView} /
+ * {@code RequestScrollIntoView} for an element anywhere under a {@link ScrollerView}, where LDLib2's {@code scrollToChild}
+ * takes only its direct children: as little as it takes, nothing when it is in view already.
  */
 final class StateTreeScrolling {
 

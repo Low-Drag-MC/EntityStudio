@@ -20,16 +20,16 @@ public final class StateTreeEditorData {
     public final List<StateTreeEditorState> subTrees = new ArrayList<>();
     public final List<StateTreeEditorNode<?>> evaluators = new ArrayList<>();
     public final List<StateTreeEditorNode<?>> globalTasks = new ArrayList<>();
-    /** Unreal's {@code GlobalTasksCompletion}: Any by default. */
+    /** Unreal's {@code GlobalTasksCompletion}. */
     public TasksCompletion globalTasksCompletion = TasksCompletion.ANY;
     public final StateTreePropertyBag rootParameters = new StateTreePropertyBag();
     /** What bindings to the root parameters name. */
     public UUID rootParametersId = UUID.randomUUID();
-    /** The bindings, in the order added; a new one on a target replaces the old, but onto an Output it is added to them. */
+    /** The bindings, in the order added ({@link #addPropertyBinding(StateTreeEditorPropertyBinding)}). */
     public final List<StateTreeEditorPropertyBinding> bindings = new ArrayList<>();
     /**
-     * The theme colours states are drawn in — Unreal's {@code Colors} ({@code StateTreeEditorData.h:431-433}); the default
-     * one is always there.
+     * The theme colours states are drawn in — Unreal's {@code Colors} ({@code StateTreeEditorData.h:431-433}); an emptied
+     * theme gets the default one back ({@link StateTreeEditorValidation#fixColors}).
      */
     public final List<StateTreeEditorColor> colors = new ArrayList<>(List.of(StateTreeEditorColor.defaultColor()));
 
@@ -111,7 +111,7 @@ public final class StateTreeEditorData {
     }
 
     /**
-     * Unreal's {@code RemovePropertyBindings} with {@code ESearchMode::Includes}: every binding whose target is {@code target}
+     * Unreal's {@code RemovePropertyBinding} with {@code ESearchMode::Includes}: every binding whose target is {@code target}
      * or under it — an element's under its array ({@link PropertyBindingPath#includes}).
      */
     public void removePropertyBinding(PropertyBindingPath target) {

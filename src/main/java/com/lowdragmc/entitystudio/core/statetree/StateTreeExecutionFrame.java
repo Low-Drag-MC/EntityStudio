@@ -6,13 +6,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * <b>One running frame of a tree</b> — Unreal's {@code FStateTreeExecutionFrame} ({@code StateTreeExecutionTypes.h:982-1119}): the
- * tree it runs, the root it started from, its active states and their tasks' status bits, how far into its nodes Enter has
- * gone ({@link #activeNodeIndex}), and — when it owns its tree's evaluators and global tasks ({@link #globalFrame}) — whether
- * those were started.
+ * <b>One running frame of a tree</b> — Unreal's {@code FStateTreeExecutionFrame}
+ * ({@code StateTreeExecutionTypes.h:982-1119}): the tree it runs, the root it started from, its active states and their
+ * tasks' status bits, how far into its nodes Enter has gone ({@link #activeNodeIndex}), and — when it owns its tree's
+ * evaluators and global tasks ({@link #globalFrame}) — whether those were started.
  *
- * <p>The instance data Unreal keeps in one stack lives here, per frame: the global nodes' data, and each active state's data by
- * its id (doc 52 §3.1). A frame made during a selection is "temporary" until the transition enters it.
+ * <p>The instance data Unreal keeps in one stack lives here, per frame: the global nodes' data, and each active state's data
+ * by its id (doc 52 §3.1). A frame made during a selection is "temporary" until the transition enters it.
  */
 public final class StateTreeExecutionFrame {
 
@@ -23,7 +23,7 @@ public final class StateTreeExecutionFrame {
     boolean haveEntered;
     final StateTreeActiveStates activeStates = new StateTreeActiveStates();
     final StateTreeTasksStatus tasksStatus;
-    /** The last node that got Enter (or TreeStart) in this frame; later ones get no Exit, Tick or StateCompleted. */
+    /** The last node Enter (or TreeStart) reached, walked back by Exit; later ones get no Exit, Tick or StateCompleted. */
     int activeNodeIndex = -1;
     /** Evaluators then global tasks, by {@code nodeIndex − evaluatorsBegin}; null for a frame that is not global. */
     @Nullable

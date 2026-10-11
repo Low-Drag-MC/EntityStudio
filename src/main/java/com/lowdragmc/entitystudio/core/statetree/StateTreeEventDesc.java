@@ -36,7 +36,7 @@ public record StateTreeEventDesc(GameplayTag tag, @Nullable Class<?> payloadClas
 
     /**
      * Unreal's {@code IsSubsetOfAnotherDesc} ({@code StateTreeTypes.h:629-646}): a target state's required event against the
-     * transition's — both tags set must match both ways, both payloads set must be this one a subclass of the other's.
+     * transition's — two set tags must match both ways; of two payload classes, this one must be the other's or under it.
      */
     public boolean isSubsetOf(StateTreeEventDesc other) {
         if (tag.isValid() && other.tag.isValid() && !(tag.matches(other.tag) && other.tag.matches(tag))) {

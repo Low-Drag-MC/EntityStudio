@@ -6,10 +6,10 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
- * <b>The tag conditions every tree has</b> — Unreal's {@code StateTreeGameplayTagConditions} ({@code Conditions/StateTreeGameplayTagConditions.h},
- * {@code .cpp}): a tag matching a tag, a container holding a tag, a container holding any or all of another, a container
- * satisfying a query; each {@code ^ invert}, and "exact" leaving a tag's parents out. Matching is the tags' own
- * ({@link GameplayTag#matches}, the container's {@code has*}, the query's {@code matches}) — Unreal's.
+ * <b>The tag conditions every tree has</b> — Unreal's {@code StateTreeGameplayTagConditions}
+ * ({@code Conditions/StateTreeGameplayTagConditions.h}, {@code .cpp}): a tag matching a tag, a container holding a tag, a
+ * container holding any or all of another, a container satisfying a query; each {@code ^ invert}, and "exact" leaving a
+ * tag's parents out. Matching is the tag classes' own ({@link GameplayTag#matches} and the like), as Unreal's.
  */
 public final class StateTreeGameplayTagConditions {
 

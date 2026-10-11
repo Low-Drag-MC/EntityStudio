@@ -29,10 +29,9 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>A state tree component's parameters in the Inspector</b> (doc 52 §3.8, S1c-3c) — Unreal's {@code FStateTreeReference}
- * details: a prefab whose object runs a tree with a Speed parameter shows it under the component, the asset's value and not
- * to be edited until its override switch is on; switched on, it is the component's, edited in its row; each change one undo
- * step; switched off, the asset's again.
+ * <b>A state tree component's parameters in the Inspector</b> (doc 52 §3.8) — Unreal's {@code FStateTreeReference} details:
+ * a tree's Speed parameter shows under the component with the asset's value, not to be edited until its override switch is
+ * on; switched on, it is the component's, edited in its row, each change one undo step; switched off, the asset's again.
  */
 @LDLRegisterClient(name = "es_state_tree_component", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)

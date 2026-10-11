@@ -3,8 +3,8 @@ package com.lowdragmc.entitystudio.core.statetree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 
 /**
- * <b>A task: what a state does while it is active</b> — Unreal's {@code FStateTreeTaskBase} ({@code StateTreeTaskBase.h:20-153}),
- * flags and defaults kept.
+ * <b>A task: what a state does while it is active</b> — Unreal's {@code FStateTreeTaskBase}
+ * ({@code StateTreeTaskBase.h:20-153}), flags and defaults kept.
  *
  * <p>Lifecycle: {@link #enterState} when the state is entered (or re-selected, if {@link #shouldStateChangeOnReselect}),
  * {@link #tick} while it runs, {@link #exitState} when it leaves, {@link #stateCompleted} when the active states complete,
@@ -33,7 +33,7 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
      * {@code bCanEditConsideredForCompletion}; a task that sets it off keeps its own value, whatever a file says.
      */
     public boolean canEditConsideredForCompletion = true;
-    /** ⏳ delegates. */
+    /** Bound to a task completion delegate listener. ⏳ Delegates are not ported: nothing sets or reads it. */
     public boolean hasTaskCompletionDelegateDispatcher = false;
     /** Where its {@link #triggerTransitions} sorts among the transition handlers. */
     public TransitionPriority transitionHandlingPriority = TransitionPriority.NORMAL;

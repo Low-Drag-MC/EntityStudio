@@ -44,16 +44,16 @@ import java.util.function.UnaryOperator;
 
 /**
  * <b>Copying node data by value</b> — what Unreal's struct copy constructors do for instance data, parameters and bindings
- * (doc 52 §3.1): a struct ({@link StateTreeStruct}, a property bag, a JOML vector / quaternion / matrix, any instance data
- * class) is copied field by field into a new object; a list, set, map or queue into a new one of copied elements (keys of a
- * map kept), as Unreal's {@code TArray} / {@code TSet} / {@code TMap} are; an array into a new array; a class with a
- * {@linkplain #registerCopier registered copier} with it; anything else — numbers, strings, enums, records, tags, entities — is
- * the same value or the same reference.
+ * (doc 52 §3.1): a {@link StateTreeStruct} (and whatever is handed to {@link #copy}: a node, its data) is copied field by
+ * field into a new object, a property bag or a JOML vector / quaternion / matrix by its own copy; a list, set, map or queue
+ * into a new one of copied elements (keys of a map kept), as Unreal's {@code TArray} / {@code TSet} / {@code TMap} are; an
+ * array into a new array; a class with a {@linkplain #registerCopier registered copier} with it; anything else — numbers,
+ * strings, enums, records, tags, entities — is the same value or the same reference.
  */
 public final class StateTreeStructs {
 
     private static final Map<Class<?>, List<Field>> FIELDS = new ConcurrentHashMap<>();
-    /** Copiers for value classes that are neither structs nor containers; the latest registered that fits wins. */
+    /** {@link #registerCopier}'s copiers, tried before any other rule; the latest registered that fits wins. */
     private static final List<Map.Entry<Class<?>, UnaryOperator<Object>>> COPIERS = new CopyOnWriteArrayList<>();
     private static final Map<Class<?>, Optional<UnaryOperator<Object>>> COPIER_CACHE = new ConcurrentHashMap<>();
     /** Classes a binding copies as references to objects — Unreal's object pointers ({@link #registerObjectType}). */
@@ -105,8 +105,7 @@ public final class StateTreeStructs {
 
     /**
      * Whether a value declared as {@code type} is a reference to an object — {@code Object} itself, or a registered object type
-     * or one of its subtypes ({@link #registerObjectType}). Everything else is a value, as everything but an object pointer is
-     * in Unreal.
+     * or one of its subtypes. Everything else is a value, as everything but an object pointer is in Unreal.
      */
     public static boolean isObjectReference(Class<?> type) {
         if (type == Object.class) {
@@ -120,7 +119,7 @@ public final class StateTreeStructs {
         return false;
     }
 
-    /** Whether values of {@code type} are copied by value. */
+    /** Whether {@code type} is a struct: a {@link StateTreeStruct}, a property bag or a JOML value. */
     public static boolean isStruct(@Nullable Class<?> type) {
         if (type == null) {
             return false;
@@ -134,10 +133,7 @@ public final class StateTreeStructs {
         return jomlCopyConstructor(type) != null;
     }
 
-    /**
-     * A JOML vector, quaternion or matrix class's copy constructor — the one taking a single value its own class is (its
-     * read-only interface) — or null for any other class.
-     */
+    /** A JOML class's copy constructor — the one taking its own read-only interface — or null for any other class. */
     @Nullable
     private static Constructor<?> jomlCopyConstructor(Class<?> type) {
         if (type.isInterface() || !type.getPackageName().equals("org.joml")) {
@@ -165,7 +161,7 @@ public final class StateTreeStructs {
         }
     }
 
-    /** A deep copy of an instance-data or struct object — every field copied by {@link #copyValue}. */
+    /** A copy of an instance-data or struct object: a new object, struct or not, each field by {@link #copyValue}. */
     public static <T> T copy(T source) {
         if (source == null) {
             return null;
@@ -175,7 +171,7 @@ public final class StateTreeStructs {
         return copy;
     }
 
-    /** A copy of a value as a property copy makes it: by value for structs, lists and arrays, else the same. */
+    /** A copy of a value as a property copy makes it, by the class comment's rules: a non-struct object stays the same. */
     @Nullable
     public static Object copyValue(@Nullable Object value) {
         return copyValue(value, false);
@@ -183,7 +179,7 @@ public final class StateTreeStructs {
 
     /**
      * Whether two values are the same value — Unreal's {@code Identical} for a property: lists and arrays element by element,
-     * a struct field by field, anything else by its {@code equals}.
+     * a {@link StateTreeStruct} field by field, anything else by its {@code equals}.
      */
     public static boolean valueEquals(@Nullable Object a, @Nullable Object b) {
         if (a == b) {
@@ -398,8 +394,8 @@ public final class StateTreeStructs {
 
     /**
      * A class's default value, as an Unreal property's: 0 / false for numbers and bools (boxed too), an empty string, an
-     * enum's first constant, no tag, an empty container of the declared kind, a new object for a struct; null for an object
-     * reference (and for a container it cannot make, such as an {@code EnumSet} without its enum).
+     * enum's first constant, no tag, an empty container of the declared kind, a new object for a struct; null for anything
+     * else — an object reference, or a container it cannot make, such as an {@code EnumSet} without its enum.
      */
     @Nullable
     public static Object defaultValue(Class<?> type) {
@@ -454,7 +450,7 @@ public final class StateTreeStructs {
         return null;
     }
 
-    /** An empty container for a container interface, of a class that is one; null for an abstract class. */
+    /** An empty container for a container interface; null for an abstract class or an interface not listed. */
     @Nullable
     private static Object emptyOfInterface(Class<?> type) {
         if (type == ConcurrentNavigableMap.class) {

@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <b>Everything one entity's run of a tree keeps</b> — Unreal's {@code FStateTreeInstanceData} / {@code FStateTreeInstanceStorage}
- * ({@code StateTreeInstanceData.h:150-445}): the execution state with its frames and their data, the event queue, buffered
- * transition requests, the global parameters, and the id counter (which Start and Stop never reset).
+ * <b>Everything one entity's run of a tree keeps</b> — Unreal's {@code FStateTreeInstanceData} /
+ * {@code FStateTreeInstanceStorage} ({@code StateTreeInstanceData.h:150-445}): the execution state with its frames and their
+ * data, the event queue, buffered transition requests, the global parameters, and the id counter (kept by Start and Stop).
  */
 public final class StateTreeInstanceData {
 
-    /** {@code StateTreeInstanceData.cpp:581-592}: more than this many buffered requests and the next is dropped. */
+    /** {@code StateTreeInstanceData.cpp:581-592}: at most this many requests wait; the next one is dropped. */
     public static final int MAX_TRANSITION_REQUESTS = 32;
 
     StateTreeExecutionState executionState = new StateTreeExecutionState();
@@ -73,8 +73,8 @@ public final class StateTreeInstanceData {
     }
 
     /**
-     * A node's Start-to-Stop data, made from the tree's defaults the first time it is asked for — Unreal's execution runtime
-     * data. ⏳ One tree per run: a linked asset's nodes will need their own.
+     * A node's Start-to-Stop data, made from the tree's defaults the first time it is asked for (Unreal's execution runtime
+     * data, which Unreal makes at Start — same values). ⏳ One tree per run: a linked asset's nodes will need their own.
      */
     @Nullable
     Object executionRuntimeData(StateTree tree, int nodeIndex) {
@@ -121,8 +121,8 @@ public final class StateTreeInstanceData {
     }
 
     /**
-     * Unreal's {@code Reset} ({@code StateTreeInstanceData.cpp:769-786}): a new execution state, the queue emptied if owned,
-     * no requests, no parameters, no runtime data — the id counter kept.
+     * Unreal's {@code Reset} ({@code StateTreeInstanceData.cpp:769-786}): everything but the id counter; a shared event queue
+     * is neither emptied nor given up.
      */
     public void reset() {
         executionState = new StateTreeExecutionState();
