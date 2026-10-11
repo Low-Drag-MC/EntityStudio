@@ -395,7 +395,8 @@ public final class ESEntityRuntime {
     /** This entity's runtime, or null when it carries nothing. */
     @Nullable
     public static ESEntityRuntime of(Entity entity) {
-        return ESLevelRuntime.of(entity.level()).find(entity.getId());
+        ESLevelRuntime level = ESLevelRuntime.existing(entity.level());
+        return level == null ? null : level.find(entity.getId());
     }
 
     @Nullable

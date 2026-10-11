@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -32,6 +33,9 @@ public final class StateTreeAssetCompiler {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree;
         try {
+            // validated first, as Unreal's compile is and as the editor's is: a binding that no longer resolves (a node's
+            // field renamed by a mod update) dropped here too, so what the editor shows compiling is what runs
+            StateTreeEditorValidation.validate(data);
             tree = new StateTreeCompiler(log).compile(data);
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] the state tree '{}' did not compile: {}", ref, log, e);

@@ -90,7 +90,9 @@ public final class StateTreeEditorValidation {
 
     /**
      * Unreal's {@code RemoveInvalidBindings} ({@code StateTreeEditorData.cpp:1230-1245}): a binding whose target struct is gone,
-     * or whose target path no longer resolves in it, is dropped; one whose source is gone is kept, so the author sees it.
+     * or whose target path no longer resolves in it, is dropped — resolved against the struct's value where there is one, so
+     * an element past the end of a list made shorter goes, as does a path onto the struct itself
+     * ({@code PropertyBindingBindingCollection.cpp:235-252}); one whose source is gone is kept, so the author sees it.
      *
      * <p>⚠️ A binding into a node of a type this build does not have is kept: the node is kept as it was read
      * ({@link StateTreeUnknownNode}) to be saved back whole, and so is what is bound into it. Unreal drops both — its node is
@@ -120,8 +122,15 @@ public final class StateTreeEditorValidation {
                 return true;
             }
             StateTreePropertyAccess.Layout layout = StateTreeEditorStructs.layoutOf(data, struct);
-            return layout == null
-                    || StateTreePropertyAccess.resolve(layout, binding.targetPath(), new StringBuilder()) == null;
+            if (layout == null) {
+                return true;
+            }
+            Object value = StateTreeEditorBindings.rootValue(data, struct);
+            if (value == null) {
+                return StateTreePropertyAccess.resolve(layout, binding.targetPath(), new StringBuilder()) == null;
+            }
+            return binding.targetPath().isEmpty() || StateTreePropertyAccess.resolveWithValue(layout, value,
+                    binding.targetPath(), new StringBuilder()) == null;
         });
     }
 

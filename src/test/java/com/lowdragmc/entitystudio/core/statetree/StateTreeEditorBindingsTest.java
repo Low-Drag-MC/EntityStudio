@@ -280,7 +280,8 @@ class StateTreeEditorBindingsTest {
         assertFalse(counts.fits(), "a list is no float");
         assertTrue(counts.elementFits(), "but an element is");
         assertEquals(path(t.inA().id, "counts[0]"), counts.elementPath());
-        assertNotNull(struct(sections, t.inA().nodeId()), "the task's node is a source too");
+        assertNull(struct(sections, t.inA().nodeId()), "the task's node itself is not: its fields are its runtime flags, "
+                + "which the compiler never takes as a source");
         SourceStruct event = struct(sections, t.a().eventId());
         assertEquals(List.of("payload"), labels(event.members()));
         assertEquals(List.of("damage"), labels(event.members().getFirst().members()));
@@ -474,6 +475,9 @@ class StateTreeEditorBindingsTest {
         assertEquals(PasteRefusal.SILENT, StateTreeEditorBindings.checkPaste(t.data(),
                 StateTreeEditorPropertyBinding.of(path(t.data().rootParametersId, "Gone"), path(UUID.randomUUID(), "x")),
                 speed).refusal());
+        assertEquals(PasteRefusal.SILENT, StateTreeEditorBindings.checkPaste(t.data(),
+                StateTreeEditorPropertyBinding.of(path(t.inA().nodeId(), "setting"), path(UUID.randomUUID(), "x")),
+                speed).refusal(), "from a node's own field, an int that would fit: none the compiler takes");
         StateTreeEditorPropertyBinding fine = StateTreeEditorPropertyBinding.of(path(t.data().rootParametersId, "Count"),
                 path(UUID.randomUUID(), "elsewhere"));
         assertNull(StateTreeEditorBindings.checkPaste(t.data(), fine, speed));

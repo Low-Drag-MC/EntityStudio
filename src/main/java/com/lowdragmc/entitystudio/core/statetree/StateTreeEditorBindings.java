@@ -506,6 +506,11 @@ public final class StateTreeEditorBindings {
             if (target.output() && struct.kind() != Source.GLOBAL_PARAMETER && struct.kind() != Source.STATE_PARAMETER) {
                 continue;
             }
+            if (struct.nodeStruct()) {
+                // a node's own fields: its runtime flags, never a source the compiler takes — Unreal offers a node struct
+                // only for its editable fields and compiles it a source only for a property ref or a delegate, neither here
+                continue;
+            }
             StateTreePropertyAccess.Layout layout = StateTreeEditorStructs.layoutOf(data, struct);
             if (layout == null) {
                 continue;
@@ -991,7 +996,7 @@ public final class StateTreeEditorBindings {
                     elsewhere == null ? StateTreeText.EMPTY : place(data, elsewhere), place(data, target.struct()));
         }
         StateTreePropertyType sourceType = sourceType(data, sourceStruct, source);
-        if (sourceType == null) {
+        if (sourceType == null || sourceStruct.nodeStruct()) {
             return new PasteCheck(PasteRefusal.SILENT, StateTreeText.EMPTY, StateTreeText.EMPTY);
         }
         boolean fits = source.isEmpty() ? wholeFits(data, sourceStruct, target) : fits(data, sourceType, target);

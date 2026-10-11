@@ -73,9 +73,22 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
         this.executionRuntimeData = executionRuntimeData;
     }
 
-    /** The node's name — Unreal's {@code GetName}. */
+    /**
+     * The node's name, else its type's — Unreal's {@code GetName} ({@code StateTreeEditorNode.cpp:200-233}): what the
+     * compiler's messages and the running node go by. The editor shows {@link StateTreeEditorDescriptions#nodeName}, translated.
+     */
     public String getName() {
-        return node.name;
+        if (node == null) {
+            return "";
+        }
+        if (node.name != null && !node.name.isEmpty()) {
+            return node.name;
+        }
+        if (node instanceof StateTreeUnknownNode unknown) {
+            return unknown.typeId();
+        }
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getClass());
+        return type == null ? node.getClass().getSimpleName() : StateTreeNodeTypes.displayName(type);
     }
 
     /** What bindings to the node object itself name — Unreal's {@code GetNodeID}. */

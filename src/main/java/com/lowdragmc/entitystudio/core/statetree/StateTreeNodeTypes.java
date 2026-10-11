@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -80,8 +81,24 @@ public final class StateTreeNodeTypes {
 
     private static final Map<String, Type> BY_ID = new LinkedHashMap<>();
     private static final Map<Class<?>, Type> BY_CLASS = new HashMap<>();
+    /** A lang key's text where no translation is at hand otherwise, or null — put in by the game ({@link #displayName}). */
+    private static volatile Function<String, String> names = key -> null;
 
     private StateTreeNodeTypes() {
+    }
+
+    /** Where {@link #displayName} looks a type's name up — the game's language, put in as the built-in types are. */
+    public static void setNames(Function<String, String> lookup) {
+        names = lookup;
+    }
+
+    /**
+     * The type's name as a plain string — Unreal's {@code GetDisplayNameText().ToString()}, which an unnamed node goes by in the
+     * compiler's messages and at runtime: its lang key's text, else its id.
+     */
+    public static String displayName(Type type) {
+        String name = names.apply(type.nameKey());
+        return name == null || name.isEmpty() ? type.id() : name;
     }
 
     /**

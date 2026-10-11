@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
@@ -49,6 +50,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zombie;
@@ -220,6 +222,7 @@ public final class StateTreeComponentGameTest {
         StateTreeNodeTypes.register("estest:needs_controller", NeedsController.class, NeedsController::new);
         StateTreeNodeTypes.register("estest:stops_its_tree", StopsItsTree.class, StopsItsTree::new);
         StateTreeNodeTypes.register("estest:needs_many", NeedsMany.class, NeedsMany::new);
+        StateTreeNodeTypes.register("estest:thrower", Thrower.class, Thrower::new);
     }
 
     /** A tree for the component, with an int parameter {@code Value} of 1 for the recorders. */
@@ -315,6 +318,51 @@ public final class StateTreeComponentGameTest {
     @Nullable
     private static Object owner(StateTreeComponent component) {
         return component.hostEntity();
+    }
+
+    /**
+     * A level going away with a tree running on a body in it is not kept: the level's runtime lets its bodies go, the tree
+     * stops and its node's state is left — and the stop, asking about its body, makes no runtime for the level again
+     * (that kept the whole world, every quit to title with the watcher about). In the nether, which no other test uses,
+     * on a body never put into it — its runtime let go as the server's shutdown does; a batch of its own, as letting go
+     * also drops the side's waiting remote calls.
+     */
+    @GameTest(template = "empty", batch = "state_tree_unload", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aLevelGoingAwayIsNotKeptByItsTreesStopping(GameTestHelper helper) {
+        registerNodes();
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        helper.assertTrue(nether != null && ESLevelRuntime.existing(nether) == null, "the nether, carrying nothing");
+        StateTreeEditorData data = newTree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        root.addTask(new NeedsController());
+        record(data, root, "Root");
+        CompoundTag asset = StateTreeCodec.write(data);
+        StudioLivingEntity entity = ESEntities.STUDIO_LIVING.get().create(nether);
+        helper.assertTrue(entity != null, "a body for the nether");
+        PrefabInstance tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, library(() -> asset), () -> {
+            ESObject thinker = new ESObject("Thinker");
+            thinker.addComponent(new AIControllerComponent());
+            StateTreeComponent component = new StateTreeComponent();
+            component.setStateTree(REF);
+            thinker.addComponent(component);
+            return thinker;
+        });
+        helper.assertTrue(tree != null, "the body's tree built");
+        StateTreeComponent component = tree.root().getComponent(StateTreeComponent.class);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running on its body in the nether"))
+                .thenExecute(() -> {
+                    ESLevelRuntime.unload(nether);
+                    helper.assertTrue(ESLevelRuntime.existing(nether) == null,
+                            "the nether's runtime gone, not made again by the tree stopping");
+                    helper.assertFalse(component.isRunning(), "the tree stopped");
+                    helper.assertTrue(heard(entity).equals(List.of("controller true", "enter Root 1", "exit Root")),
+                            "its state left: " + heard(entity));
+                    helper.assertTrue(ESEntityRuntime.find(entity, AIControllerComponent.class) == null
+                            && ESLevelRuntime.existing(nether) == null, "asking about the body there makes none either");
+                })
+                .thenSucceed();
     }
 
     /**
@@ -563,7 +611,7 @@ public final class StateTreeComponentGameTest {
                             && Float.valueOf(7f).equals(override.value()), "the override a float now: " + override.type()
                             + " " + override.value());
                     StateTreePropertyBag saved = new StateTreePropertyBag();
-                    StateTreeCodec.readParameters((CompoundTag) component.serializeAdditionalNBT(
+                    StateTreeCodec.readOverrides((CompoundTag) component.serializeAdditionalNBT(
                             helper.getLevel().registryAccess()), saved);
                     helper.assertTrue(Float.valueOf(7f).equals(saved.get("Amount")), "and saved as one: " + saved.entries());
                 })
@@ -925,6 +973,14 @@ public final class StateTreeComponentGameTest {
                     component.setStateTree(REF2);
                     helper.assertTrue(REF2.equals(component.getStateTree()), "taken once finished: "
                             + component.getStateTree());
+                    // woken, it is not started by it: the new asset runs from the next Start Logic
+                    component.sendStateTreeEvent(NOTHING);
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A"))
+                                    && component.getStateTreeRunStatus() == StateTreeRunStatus.SUCCEEDED,
+                            "not started by a wake: " + heard(owner(component)));
                     component.startLogic();
                     helper.assertTrue(in(component, "Root", "O"), "the new tree started: " + component.getActiveStateNames());
                     helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter O 1")),
@@ -1055,6 +1111,146 @@ public final class StateTreeComponentGameTest {
                     helper.assertTrue(statuses.isEmpty(), "nothing stopped: " + statuses);
                     helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1")),
                             "A left, B entered: " + heard(owner(component)));
+                    // Start Logic with the asset still gone: the tree it holds started again, not let go running
+                    component.startLogic();
+                    helper.assertTrue(component.isRunning() && in(component, "Root", "A"),
+                            "started again from what it holds: " + component.getActiveStateNames());
+                    helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A", "enter B 1", "exit B",
+                            "enter A 1")), "B left, A entered: " + heard(owner(component)));
+                    component.stopLogic("the test");
+                    helper.assertTrue(!component.isRunning() && heard(owner(component)).getLast().equals("exit A"),
+                            "and it stops as any: " + heard(owner(component)));
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Saved over while asleep, woken by an event its transition waits for: the new tree started, and handed the event —
+     * taken there as it would have been by the old one — not dropped with the old tree's queue.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aSaveOverHandsTheNewTreeTheEventThatWokeIt(GameTestHelper helper) {
+        registerNodes();
+        CompoundTag[] asset = {StateTreeCodec.write(twoStates())};
+        StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A") && !component.isTickEnabled(),
+                        "asleep in A: " + component.getActiveStateNames()))
+                .thenExecute(() -> {
+                    asset[0] = StateTreeCodec.write(savedAgain());
+                    component.sendStateTreeEvent(GO);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
+                        "the new tree took the event: " + component.getActiveStateNames()))
+                .thenExecute(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter A 1", "exit A",
+                        "enter A2 2", "exit A2", "enter B 2")), "A left, A2 entered and left for B: "
+                        + heard(owner(component))))
+                .thenSucceed();
+    }
+
+    /**
+     * Two parameters that swap names in the asset: each override keeps to its own parameter, by its id; setting one of them
+     * afterwards leaves the other's be — none is lost to a name the other had.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void overridesOfTwoParametersThatSwapNamesKeepToTheirOwn(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData data = newTree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        for (String parameter : List.of("Left", "Right")) {
+            data.rootParameters.add(parameter, int.class);
+            Recorder recorder = new Recorder();
+            recorder.name = parameter;
+            StateTreeEditorNode<Recorder> node = root.addTask(recorder);
+            data.addPropertyBinding(PropertyBindingPath.parse(data.rootParametersId, parameter),
+                    PropertyBindingPath.parse(node.id, "value"));
+        }
+        CompoundTag[] asset = {StateTreeCodec.write(data)};
+        StateTreeComponent component = body(helper, 2, library(() -> asset[0]));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).equals(List.of("enter Left 0",
+                        "enter Right 0")), "started on the asset's values: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    helper.assertTrue(component.setParameterOverride("Left", 5) && component.setParameterOverride("Right", 7),
+                            "both overridden");
+                    StateTreeEditorData swapped = StateTreeCodec.read(asset[0]);
+                    for (String[] rename : List.of(new String[]{"Left", "Swap"}, new String[]{"Right", "Left"},
+                            new String[]{"Swap", "Right"})) {
+                        StateTreeEditorOps.renameParameter(swapped, swapped.rootParametersId, swapped.rootParameters,
+                                rename[0], rename[1]);
+                    }
+                    asset[0] = StateTreeCodec.write(swapped);
+                })
+                .thenExecute(() -> component.sendStateTreeEvent(NOTHING))
+                .thenWaitUntil(() -> helper.assertTrue(heard(owner(component)).size() == 6, "restarted on the swapped "
+                        + "asset: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    helper.assertTrue(heard(owner(component)).subList(4, 6).equals(List.of("enter Left 5", "enter Right 7")),
+                            "each override still its own parameter's: " + heard(owner(component)));
+                    // the asset's Left now is the parameter the Right recorder is bound to
+                    helper.assertTrue(component.setParameterOverride("Left", 9), "Left set again");
+                    component.restartLogic();
+                    helper.assertTrue(heard(owner(component)).subList(8, 10).equals(List.of("enter Left 5",
+                            "enter Right 9")), "the other's override left be: " + heard(owner(component)));
+                })
+                .thenSucceed();
+    }
+
+    /** Throws as its state is entered while {@link #THROWS} says so. */
+    public static class Thrower extends StateTreeTaskBase {
+        public Thrower() {
+            shouldCallTick = false;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            if (THROWS.get()) {
+                throw new IllegalStateException("thrown as entered");
+            }
+            return StateTreeRunStatus.RUNNING;
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean THROWS = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * A task throwing as Start Logic enters it: the exception goes on out, and the tree is not left half started — counted
+     * running, so a Stop leaves what was entered, and it starts again as any.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aTaskThrowingAsTheTreeStartsLeavesItStoppableAndStartable(GameTestHelper helper) {
+        registerNodes();
+        StateTreeEditorData data = newTree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        record(data, root, "Before");
+        root.addTask(new Thrower());
+        CompoundTag asset = StateTreeCodec.write(data);
+        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> c.setStartLogicAutomatically(false),
+                List::of);
+        helper.startSequence()
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    helper.assertFalse(component.isRunning(), "not started by itself");
+                    THROWS.set(true);
+                    try {
+                        component.startLogic();
+                        helper.fail("the task's exception goes on out");
+                    } catch (IllegalStateException expected) {
+                        // as thrown
+                    } finally {
+                        THROWS.set(false);
+                    }
+                    helper.assertTrue(component.isRunning() && heard(owner(component)).equals(List.of("enter Before 1")),
+                            "counted running, the task before it entered: " + heard(owner(component)));
+                    component.stopLogic("the test");
+                    helper.assertTrue(!component.isRunning() && heard(owner(component)).equals(List.of("enter Before 1",
+                            "exit Before")), "stopped: what was entered left — " + heard(owner(component)));
+                    component.startLogic();
+                    helper.assertTrue(component.isRunning() && in(component, "Root"),
+                            "and started again: " + component.getActiveStateNames());
                 })
                 .thenSucceed();
     }

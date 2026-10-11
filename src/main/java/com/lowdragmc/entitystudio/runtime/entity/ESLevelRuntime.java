@@ -111,13 +111,9 @@ public final class ESLevelRuntime {
         placed.add(instance);
     }
 
-    /**
-     * Takes a tree off its level's list. ⚠️ A lookup that never makes a runtime: {@link #unload} takes the level's
-     * out of {@link #LEVELS} first, and a tree it destroys may take another down (a target actor its reticle) —
-     * asking {@link #of} here put a fresh runtime back for the level going away, and kept the world alive.
-     */
+    /** Takes a tree off its level's list — a tree {@link #unload} destroys may take another down (a target actor its reticle). */
     public static void removePlaced(Level level, PrefabInstance instance) {
-        ESLevelRuntime runtime = LEVELS.get(level);
+        ESLevelRuntime runtime = existing(level);
         if (runtime != null) {
             runtime.placed.remove(instance);
         }
@@ -125,7 +121,7 @@ public final class ESLevelRuntime {
 
     /** What stands in {@code level} by itself now — the live list; see {@link #tracked} for why live. */
     public static List<PrefabInstance> placed(Level level) {
-        ESLevelRuntime runtime = LEVELS.get(level);
+        ESLevelRuntime runtime = existing(level);
         return runtime == null ? List.of() : runtime.placed;
     }
 
@@ -135,7 +131,7 @@ public final class ESLevelRuntime {
      * <p>⚠️ Over a copy: a tree's script may spawn another placed prefab or take its own down.
      */
     public static void tickPlaced(Level level) {
-        ESLevelRuntime runtime = LEVELS.get(level);
+        ESLevelRuntime runtime = existing(level);
         if (runtime == null || runtime.placed.isEmpty()) {
             return;
         }
@@ -146,8 +142,20 @@ public final class ESLevelRuntime {
         }
     }
 
+    /** The level's runtime, made if it has none — for what puts something in it. To ask about it, {@link #existing}. */
     public static ESLevelRuntime of(Level level) {
         return LEVELS.computeIfAbsent(level, ESLevelRuntime::new);
+    }
+
+    /**
+     * The level's runtime, or null — never makes one. ⚠️ Every lookup goes through here: {@link #unload} takes the level's
+     * out of {@link #LEVELS} before it releases the trees, and a tree being released asks about its body (a state tree
+     * stopping finds its nodes' components) — a lookup that made a runtime put one back for the level going away, and kept
+     * the whole world alive.
+     */
+    @Nullable
+    public static ESLevelRuntime existing(Level level) {
+        return LEVELS.get(level);
     }
 
     public Level level() {
@@ -246,7 +254,7 @@ public final class ESLevelRuntime {
      * leaves an entity with no content and a live tree, and only a tick can free it.
      */
     public static boolean isTracked(Entity entity) {
-        ESLevelRuntime runtime = LEVELS.get(entity.level());
+        ESLevelRuntime runtime = existing(entity.level());
         return runtime != null && runtime.entities.containsKey(entity.getId());
     }
 
@@ -265,7 +273,7 @@ public final class ESLevelRuntime {
      * That split is explained once, there.
      */
     public static void forget(Level level, int entityId) {
-        ESLevelRuntime runtime = LEVELS.get(level);
+        ESLevelRuntime runtime = existing(level);
         if (runtime == null) {
             return;   // this level has never carried anything — every entity in the world hits this
         }
@@ -375,6 +383,8 @@ public final class ESLevelRuntime {
         // and the remote calls still waiting for trees on this side: nothing on a level that is
         // going away will build one
         ESRpc.clearPending(level.isClientSide);
+        // whatever made one again while the trees came down (a tree spawning or placing something as it goes)
+        LEVELS.remove(level);
     }
 
     /** Live runtime count for one level — one per entity carrying anything. Used by the tests. */

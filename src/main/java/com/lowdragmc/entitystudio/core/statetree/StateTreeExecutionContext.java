@@ -305,9 +305,21 @@ public class StateTreeExecutionContext {
                 result = stop(exec.requestedStop);
             }
             return result;
+        } catch (Throwable thrown) {
+            abandonPhase();
+            throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
         }
+    }
+
+    /**
+     * A node threw: the phase it was in is over all the same, or every later Start, Tick and Stop is refused as reentrant
+     * (Unreal has no exceptions). The exception goes on out; a Stop then leaves what was entered.
+     */
+    private void abandonPhase() {
+        exec().currentPhase = UpdatePhase.UNSET;
+        storage.resetTemporaryInstances();
     }
 
     public StateTreeRunStatus stop() {
@@ -347,6 +359,9 @@ public class StateTreeExecutionContext {
             storage.reset();
             externalCollected = false;
             return result;
+        } catch (Throwable thrown) {
+            abandonPhase();
+            throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
         }
@@ -364,6 +379,9 @@ public class StateTreeExecutionContext {
             tickUpdateTasksInternal(deltaTime);
             tickTriggerTransitionsInternal();
             return tickPostlude();
+        } catch (Throwable thrown) {
+            abandonPhase();
+            throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
         }
@@ -380,6 +398,9 @@ public class StateTreeExecutionContext {
             }
             tickUpdateTasksInternal(deltaTime);
             return tickPostlude();
+        } catch (Throwable thrown) {
+            abandonPhase();
+            throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
         }
@@ -396,6 +417,9 @@ public class StateTreeExecutionContext {
             }
             tickTriggerTransitionsInternal();
             return tickPostlude();
+        } catch (Throwable thrown) {
+            abandonPhase();
+            throw thrown;
         } finally {
             allowedToScheduleNextTick = wasAllowed;
         }
@@ -1188,6 +1212,19 @@ public class StateTreeExecutionContext {
         if (!selectState(select, selection)) {
             return false;
         }
+        if (requested != null && requested.selection != null) {
+            // the selection this one takes the place of is not entered: its frames for other roots give their "entered"
+            // marks back, newest first, and this one's take them over as if it had been the only one
+            List<StateTreeExecutionFrame> dropped = requested.selection.temporaryFrames;
+            for (int i = dropped.size() - 1; i >= 0; i--) {
+                dropped.get(i).giveEnteredBack();
+            }
+            for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
+                if (selection.selectedFrames.contains(frame.frameId)) {
+                    frame.takeEnteredOver();
+                }
+            }
+        }
         setupNextTransition(sourceFrame, sourceStateId, targetState, args);
         requested.selection = selection;
         for (SelectionEvent selectionEvent : selection.selectionEvents) {
@@ -1514,6 +1551,7 @@ public class StateTreeExecutionContext {
         boolean stateAdded = false;
         boolean frameAdded = false;
         boolean success = false;
+        StateTreeExecutionFrame madeFrame = null;
         try {
             boolean newFrame = false;
             if (internal.missingSourceStates().isEmpty() && internal.missingSourceFrameId() == 0) {
@@ -1531,6 +1569,7 @@ public class StateTreeExecutionContext {
                             handle, previousFrame);
                     result.temporaryFrames.add(frame);
                     result.selectedFrames.add(frame.frameId);
+                    madeFrame = frame;
                     frameAdded = true;
                     newFrame = true;
                 }
@@ -1549,6 +1588,7 @@ public class StateTreeExecutionContext {
                     StateTreeExecutionFrame frame = StateTreeExecutionFrame.withNewRoot(storage.generateUniqueId(),
                             handle, missingFrame);
                     result.temporaryFrames.add(frame);
+                    madeFrame = frame;
                     nextFrameId = frame.frameId;
                     newFrame = true;
                 }
@@ -1654,6 +1694,9 @@ public class StateTreeExecutionContext {
                 }
                 if (frameAdded && !result.selectedFrames.isEmpty()) {
                     result.selectedFrames.remove(result.selectedFrames.size() - 1);
+                }
+                if (madeFrame != null) {
+                    madeFrame.giveEnteredBack();
                 }
             }
         }

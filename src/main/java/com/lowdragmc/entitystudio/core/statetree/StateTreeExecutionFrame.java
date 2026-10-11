@@ -34,6 +34,9 @@ public final class StateTreeExecutionFrame {
      * {@code UpdateInstanceData} does (EC:2502-2546) — the globals themselves are not restarted.
      */
     boolean borrowedGlobals;
+    /** The frame a frame for another root took its "entered" mark from — it goes back there if this one is not entered. */
+    @Nullable
+    StateTreeExecutionFrame enteredFrom;
     /** Each state's data, by its active id. */
     final Map<Integer, StateTreeStateInstanceData> stateData = new HashMap<>();
 
@@ -66,8 +69,30 @@ public final class StateTreeExecutionFrame {
         frame.globalInstances = other.globalInstances;
         frame.borrowedGlobals = true;
         frame.haveEntered = other.haveEntered;
+        frame.enteredFrom = other;
         other.haveEntered = false;
         return frame;
+    }
+
+    /**
+     * Its "entered" mark back to the frame it was taken from: this frame is not to be entered — its selection failed, or
+     * another transition's took its place. ⚠️ Not Unreal's: Unreal leaves the mark with the dropped frame (a failed
+     * selection — its globals then never stopped, and started again by the next transition to the root) or stops the
+     * globals it shares with the running frame (one overridden, EC:5585) — doc 52 §3.11.
+     */
+    void giveEnteredBack() {
+        if (enteredFrom != null && haveEntered) {
+            enteredFrom.haveEntered = true;
+            haveEntered = false;
+        }
+    }
+
+    /** The mark taken over from the frame it came from, which has it again since this frame was made. */
+    void takeEnteredOver() {
+        if (enteredFrom != null && !haveEntered && enteredFrom.haveEntered) {
+            haveEntered = true;
+            enteredFrom.haveEntered = false;
+        }
     }
 
     /** The tree's defaults for the globals again — see {@link #borrowedGlobals}. */

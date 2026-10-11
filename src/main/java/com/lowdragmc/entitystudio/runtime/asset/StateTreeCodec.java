@@ -539,45 +539,59 @@ public final class StateTreeCodec {
         return tag;
     }
 
-    /** A bag of parameters as a file holds them ({@code entries}) — what a component's overrides save as. */
-    public static CompoundTag writeParameters(StateTreePropertyBag bag) {
-        return writeBagEntries(bag);
+    /**
+     * A component's parameter overrides, each under its parameter's id — not in a list: a nested prefab's override of one
+     * is a patch under that key, where a list is patched by position and an override switched off and on again moves.
+     */
+    public static CompoundTag writeOverrides(StateTreePropertyBag bag) {
+        CompoundTag tag = new CompoundTag();
+        for (StateTreePropertyBag.Entry entry : bag.entries()) {
+            tag.put(entry.id().toString(), writeEntry(entry));
+        }
+        return tag;
     }
 
-    /** {@link #writeParameters} back, into {@code into}. */
-    public static void readParameters(CompoundTag tag, StateTreePropertyBag into) {
-        readBagEntries(tag, into);
+    /** {@link #writeOverrides} back, into {@code into}. */
+    public static void readOverrides(CompoundTag tag, StateTreePropertyBag into) {
+        for (String key : tag.getAllKeys()) {
+            if (tag.get(key) instanceof CompoundTag entry) {
+                readEntry(entry, into);
+            }
+        }
     }
 
     private static CompoundTag writeBagEntries(StateTreePropertyBag bag) {
         ListTag entries = new ListTag();
         for (StateTreePropertyBag.Entry entry : bag.entries()) {
-            if (entry.unread() instanceof CompoundTag unread) {
-                // a class this build does not have: written back as the file had it, under its id and name now
-                CompoundTag e = unread.copy();
-                e.putUUID("id", entry.id());
-                e.putString("name", entry.name());
-                entries.add(e);
-                continue;
-            }
-            CompoundTag e = new CompoundTag();
-            e.putUUID("id", entry.id());
-            e.putString("name", entry.name());
-            StateTreePropertyType type = entry.type();
-            Class<?> valueClass = type.isContainer() ? type.elementType() : type.type();
-            e.putString("type", valueClass == null ? Object.class.getName() : valueClass.getName());
-            if (type.container() != StateTreePropertyType.Container.NONE) {
-                e.putString("container", type.container().name());
-            }
-            Tag value = writeValue(type, entry.value());
-            if (value != null) {
-                e.put("value", value);
-            }
-            entries.add(e);
+            entries.add(writeEntry(entry));
         }
         CompoundTag tag = new CompoundTag();
         tag.put("entries", entries);
         return tag;
+    }
+
+    private static CompoundTag writeEntry(StateTreePropertyBag.Entry entry) {
+        if (entry.unread() instanceof CompoundTag unread) {
+            // a class this build does not have: written back as the file had it, under its id and name now
+            CompoundTag e = unread.copy();
+            e.putUUID("id", entry.id());
+            e.putString("name", entry.name());
+            return e;
+        }
+        CompoundTag e = new CompoundTag();
+        e.putUUID("id", entry.id());
+        e.putString("name", entry.name());
+        StateTreePropertyType type = entry.type();
+        Class<?> valueClass = type.isContainer() ? type.elementType() : type.type();
+        e.putString("type", valueClass == null ? Object.class.getName() : valueClass.getName());
+        if (type.container() != StateTreePropertyType.Container.NONE) {
+            e.putString("container", type.container().name());
+        }
+        Tag value = writeValue(type, entry.value());
+        if (value != null) {
+            e.put("value", value);
+        }
+        return e;
     }
 
     @Nullable
@@ -809,32 +823,35 @@ public final class StateTreeCodec {
 
     private static void readBagEntries(CompoundTag tag, StateTreePropertyBag into) {
         for (Tag e : tag.getList("entries", Tag.TAG_COMPOUND)) {
-            CompoundTag entry = (CompoundTag) e;
-            String name = entry.getString("name");
-            UUID id = entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID();
-            Class<?> valueClass = classNamed(entry.getString("type"));
-            if (valueClass == null) {
-                WarnOnce.warn("state-tree-unknown-class-" + entry.getString("type"),
-                        "the state tree parameter '{}' is of a class this build does not have: {}", name,
-                        entry.getString("type"));
-                // kept as the file has it — its class and value — and written back so: a save in a build without the mod
-                // that has the class does not lose it
-                into.addUnread(id, name, entry.copy());
-                continue;
-            }
-            StateTreePropertyType.Container container = readEnum(entry, "container", StateTreePropertyType.Container.class,
-                    StateTreePropertyType.Container.NONE);
-            StateTreePropertyType type = switch (container) {
-                case NONE -> StateTreePropertyType.of(valueClass);
-                case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
-                case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
-            };
-            into.add(id, name, type);
-            if (entry.contains("value")) {
-                Object value = readValue(type, entry.get("value"));
-                if (value != null) {
-                    into.set(name, value);
-                }
+            readEntry((CompoundTag) e, into);
+        }
+    }
+
+    private static void readEntry(CompoundTag entry, StateTreePropertyBag into) {
+        String name = entry.getString("name");
+        UUID id = entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID();
+        Class<?> valueClass = classNamed(entry.getString("type"));
+        if (valueClass == null) {
+            WarnOnce.warn("state-tree-unknown-class-" + entry.getString("type"),
+                    "the state tree parameter '{}' is of a class this build does not have: {}", name,
+                    entry.getString("type"));
+            // kept as the file has it — its class and value — and written back so: a save in a build without the mod that
+            // has the class does not lose it
+            into.addUnread(id, name, entry.copy());
+            return;
+        }
+        StateTreePropertyType.Container container = readEnum(entry, "container", StateTreePropertyType.Container.class,
+                StateTreePropertyType.Container.NONE);
+        StateTreePropertyType type = switch (container) {
+            case NONE -> StateTreePropertyType.of(valueClass);
+            case ARRAY -> StateTreePropertyType.of(valueClass.arrayType());
+            case LIST, FIXED_LIST -> new StateTreePropertyType(List.class, valueClass, container);
+        };
+        into.add(id, name, type);
+        if (entry.contains("value")) {
+            Object value = readValue(type, entry.get("value"));
+            if (value != null) {
+                into.set(name, value);
             }
         }
     }

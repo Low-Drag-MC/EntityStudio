@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -47,6 +48,8 @@ public final class StateTreeBuiltins {
             return;
         }
         done = true;
+        // an unnamed node goes by its type's name in the compiler's messages: the game's language has it on either side
+        StateTreeNodeTypes.setNames(key -> Language.getInstance().has(key) ? Language.getInstance().getOrDefault(key) : null);
         StateTreeSchemas.register(COMPONENT_SCHEMA, StateTreeComponentSchema.class, StateTreeComponentSchema::new);
 
         // tasks — Unreal's StateTreeModule ones, then GameplayStateTree's

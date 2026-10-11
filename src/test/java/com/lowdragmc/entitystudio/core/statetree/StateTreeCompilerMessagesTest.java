@@ -31,6 +31,24 @@ class StateTreeCompilerMessagesTest {
         }
     }
 
+    /** A condition with an input — left unbound, the compiler names it in its message. */
+    public static class Unbound extends StateTreeConditionBase {
+        public static class Data {
+            @StateTreeProperty(StateTreeProperty.Usage.INPUT)
+            public int value;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public boolean testCondition(StateTreeExecutionContext context) {
+            return true;
+        }
+    }
+
     private static Message saying(StateTreeCompilerLog log, String text) {
         for (Message message : log.messages()) {
             if (message.text().contains(text)) {
@@ -74,6 +92,28 @@ class StateTreeCompilerMessagesTest {
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         assertNull(new StateTreeCompiler(log).compile(data));
         about(saying(log, "Event is marked as required, but isn't set up"), waiting);
+    }
+
+    @Test
+    void anUnnamedNodeGoesByItsTypesNameAndAConditionByWhereItIs() {
+        StateTreeNodeTypes.register("estest:unbound_input", Unbound.class, Unbound::new);
+        for (boolean onTransition : new boolean[]{false, true}) {
+            StateTreeEditorData data = new StateTreeEditorData();
+            StateTreeEditorState root = data.addSubTree("Root");
+            StateTreeEditorState a = root.addChildState("A");
+            StateTreeEditorState b = root.addChildState("B");
+            if (onTransition) {
+                a.addTransition(TransitionTrigger.ON_STATE_COMPLETED, TransitionType.GOTO_STATE, b)
+                        .addCondition(new Unbound());
+            } else {
+                a.addEnterCondition(new Unbound());
+            }
+            StateTreeCompilerLog log = new StateTreeCompilerLog();
+            assertNull(new StateTreeCompiler(log).compile(data));
+            // no translation here for the test's type: its id, as Unreal's display name where no text is at hand
+            saying(log, "Input property 'value' on Root/A/" + (onTransition ? "Transition[0]" : "EnterConditions")
+                    + "/estest:unbound_input is expected to have a binding.");
+        }
     }
 
     @Test

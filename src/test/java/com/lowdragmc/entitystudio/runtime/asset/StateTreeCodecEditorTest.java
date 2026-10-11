@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.DayOfWeek;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -319,35 +320,52 @@ class StateTreeCodecEditorTest {
         assertEquals(state, read.subTrees.getFirst().children.getFirst().parameters.entry("Speed").id());
         StateTreePropertyBag overrides = new StateTreePropertyBag().add("Value", int.class);
         StateTreePropertyBag back = new StateTreePropertyBag();
-        StateTreeCodec.readParameters(StateTreeCodec.writeParameters(overrides), back);
+        StateTreeCodec.readOverrides(StateTreeCodec.writeOverrides(overrides), back);
         assertEquals(overrides.entry("Value").id(), back.entry("Value").id(), "a component's overrides keep theirs too");
+    }
+
+    @Test
+    void aComponentsOverridesAreEachUnderItsParametersId() {
+        StateTreePropertyBag overrides = new StateTreePropertyBag().add("Speed", float.class).add("Count", int.class);
+        overrides.set("Speed", 2.5f);
+        CompoundTag written = StateTreeCodec.writeOverrides(overrides);
+        UUID speed = overrides.entry("Speed").id();
+        assertEquals(Set.of(speed.toString(), overrides.entry("Count").id().toString()), written.getAllKeys(),
+                "a key per parameter, its id — nothing a nested prefab patches by position");
+        assertEquals("Speed", written.getCompound(speed.toString()).getString("name"));
+        StateTreePropertyBag back = new StateTreePropertyBag();
+        StateTreeCodec.readOverrides(written, back);
+        assertEquals(2.5f, back.get("Speed"));
+        assertEquals(speed, back.entry("Speed").id());
+        assertEquals(new CompoundTag(), StateTreeCodec.writeOverrides(new StateTreePropertyBag()), "none: an empty compound");
     }
 
     @Test
     void aParameterOfAClassThisBuildDoesNotHaveIsWrittenBackAsTheFileHadIt() {
         StateTreePropertyBag bag = new StateTreePropertyBag().add("Value", int.class);
-        CompoundTag written = StateTreeCodec.writeParameters(bag);
-        CompoundTag entry = written.getList("entries", Tag.TAG_COMPOUND).getCompound(0);
+        String key = bag.entry("Value").id().toString();
+        CompoundTag written = StateTreeCodec.writeOverrides(bag);
+        CompoundTag entry = written.getCompound(key);
         // as a mod this build does not have wrote it: its class, a value of it
         entry.putString("type", "othermod.Missing");
         CompoundTag value = new CompoundTag();
         value.putString("anything", "kept");
         entry.put("value", value);
         StateTreePropertyBag read = new StateTreePropertyBag();
-        StateTreeCodec.readParameters(written, read);
+        StateTreeCodec.readOverrides(written, read);
         StateTreePropertyBag.Entry unread = read.entry("Value");
         assertEquals(StateTreePropertyType.of(Object.class), unread.type(), "an Object meanwhile");
         assertNull(unread.value());
-        assertEquals(written, StateTreeCodec.writeParameters(read), "written back as the file had it");
+        assertEquals(written, StateTreeCodec.writeOverrides(read), "written back as the file had it");
         read.rename("Value", "Renamed");
-        CompoundTag renamed = StateTreeCodec.writeParameters(read).getList("entries", Tag.TAG_COMPOUND).getCompound(0);
+        CompoundTag renamed = StateTreeCodec.writeOverrides(read).getCompound(key);
         assertEquals("Renamed", renamed.getString("name"), "renamed meanwhile: under its new name");
         assertEquals("othermod.Missing", renamed.getString("type"));
         assertEquals(value, renamed.getCompound("value"));
         assertEquals(entry.getUUID("id"), renamed.getUUID("id"));
         StateTreeEditorOps.retypeParameter(read, "Renamed", StateTreePropertyType.of(float.class));
-        assertEquals(float.class.getName(), StateTreeCodec.writeParameters(read).getList("entries", Tag.TAG_COMPOUND)
-                .getCompound(0).getString("type"), "given a type here: that type");
+        assertEquals(float.class.getName(), StateTreeCodec.writeOverrides(read).getCompound(key).getString("type"),
+                "given a type here: that type");
     }
 
     @Test

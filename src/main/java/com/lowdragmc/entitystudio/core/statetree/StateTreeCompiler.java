@@ -298,7 +298,7 @@ public final class StateTreeCompiler {
             }
             int index = nodes.size();
             StateTreeBindableStructDesc desc = createNode(null, editorNode, Source.EVALUATOR, StateTreeStateHandle.INVALID,
-                    "Evaluators");
+                    "Global");
             if (desc == null) {
                 ok = false;
                 continue;
@@ -485,7 +485,7 @@ public final class StateTreeCompiler {
         StateTreeCompactState compact = states.get(handle);
         StateTreeEditorState state = sourceStates.get(handle);
         compact.enterConditionsBegin = nodes.size();
-        if (!createConditions(state, state.enterConditions)) {
+        if (!createConditions(state, statePaths.get(handle) + "/EnterConditions", state.enterConditions)) {
             log.error(state.name, "Failed to create state enter condition.");
             return false;
         }
@@ -643,7 +643,7 @@ public final class StateTreeCompiler {
                             TransitionTrigger.ON_STATE_FAILED);
                 }
                 compactTransition.conditionsBegin = nodes.size();
-                if (!createConditions(state, transition.conditions)) {
+                if (!createConditions(state, transitionPath, transition.conditions)) {
                     log.error(where, "Failed to create condition for transition to '" + transition.state.name + "'.");
                     transitionsOk = false;
                     continue;
@@ -663,8 +663,11 @@ public final class StateTreeCompiler {
         return ok;
     }
 
-    /** {@code StateTreeCompiler.cpp:988-1013}: indents clamped 0–4, the first operand Copy, the first indent 0. */
-    private boolean createConditions(StateTreeEditorState state, List<StateTreeEditorNode<?>> conditions) {
+    /**
+     * {@code StateTreeCompiler.cpp:988-1013}: indents clamped 0–4, the first operand Copy, the first indent 0. {@code path}
+     * places them in messages and binding descriptions: the state's {@code /EnterConditions}, or its {@code /Transition[i]}.
+     */
+    private boolean createConditions(StateTreeEditorState state, String path, List<StateTreeEditorNode<?>> conditions) {
         boolean ok = true;
         for (int i = 0; i < conditions.size(); i++) {
             StateTreeEditorNode<?> editorNode = conditions.get(i);
@@ -676,7 +679,7 @@ public final class StateTreeCompiler {
             int current = first ? 0 : clampIndent(editorNode.expressionIndent);
             int next = i + 1 < conditions.size() && conditions.get(i + 1) != null
                     ? clampIndent(conditions.get(i + 1).expressionIndent) : 0;
-            if (!createCondition(state, editorNode, operand, next - current)) {
+            if (!createCondition(state, path, editorNode, operand, next - current)) {
                 ok = false;
             }
         }
@@ -688,15 +691,14 @@ public final class StateTreeCompiler {
     }
 
     /** {@code StateTreeCompiler.cpp:2450-2486}. */
-    private boolean createCondition(StateTreeEditorState state, StateTreeEditorNode<?> editorNode, ExpressionOperand operand,
-                                    int deltaIndent) {
+    private boolean createCondition(StateTreeEditorState state, String path, StateTreeEditorNode<?> editorNode,
+                                    ExpressionOperand operand, int deltaIndent) {
         if (!(editorNode.getNode() instanceof StateTreeConditionBase)) {
             log.error(editorNode.getName(), "The node is not a condition.");
             return false;
         }
         int index = nodes.size();
-        StateTreeBindableStructDesc desc = createNode(state, editorNode, Source.CONDITION, idToState.get(state.id),
-                statePaths.get(idToState.get(state.id)));
+        StateTreeBindableStructDesc desc = createNode(state, editorNode, Source.CONDITION, idToState.get(state.id), path);
         if (desc == null) {
             return false;
         }
@@ -746,7 +748,8 @@ public final class StateTreeCompiler {
                 int next = i + 1 < state.considerations.size() && state.considerations.get(i + 1) != null
                         ? clampIndent(state.considerations.get(i + 1).expressionIndent) : 0;
                 int index = nodes.size();
-                if (createNode(state, editorNode, Source.CONSIDERATION, handle, statePaths.get(handle)) == null) {
+                if (createNode(state, editorNode, Source.CONSIDERATION, handle,
+                        statePaths.get(handle) + "/Considerations") == null) {
                     considerationsOk = false;
                     break;
                 }

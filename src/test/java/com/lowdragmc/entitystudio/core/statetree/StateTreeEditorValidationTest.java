@@ -152,6 +152,22 @@ class StateTreeEditorValidationTest {
     }
 
     @Test
+    void aBindingIntoAnElementPastTheEndOfAListMadeShorterIsDropped() {
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = find(data, "A");
+        a.parameters.add("Waits", new StateTreePropertyType(List.class, int.class, StateTreePropertyType.Container.LIST));
+        a.parameters.set("Waits", new java.util.ArrayList<>(List.of(1, 2, 3)));
+        data.addPropertyBinding(value(data), PropertyBindingPath.parse(a.parametersId, "Waits[2]"));
+        data.addPropertyBinding(value(data), PropertyBindingPath.parse(a.parametersId, "Waits[1]"));
+        StateTreeEditorValidation.validate(data);
+        assertEquals(2, data.bindings.size(), "three elements: both kept");
+        a.parameters.set("Waits", new java.util.ArrayList<>(List.of(1, 2)));
+        StateTreeEditorValidation.validate(data);
+        assertEquals(List.of("Waits[1]"), data.bindings.stream().map(binding -> binding.targetPath().toString()).toList(),
+                "two now: the one into the third goes, as Unreal's resolves it against the value");
+    }
+
+    @Test
     void aBindingIntoAGlobalNodeOrAStatesOwnStructIsKept() {
         StateTreeEditorData data = tree();
         StateTreeEditorNode<Reads> evaluator = data.addEvaluator(new Reads());

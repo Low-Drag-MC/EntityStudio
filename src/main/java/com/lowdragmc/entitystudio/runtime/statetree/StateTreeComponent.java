@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEvent;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionExtension;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
@@ -40,6 +41,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -125,6 +127,8 @@ public class StateTreeComponent extends ESComponent {
     /** The compiled tree {@link #instanceData} was made for, or null before the first start. */
     @Nullable
     private transient StateTree runningTree;
+    /** The asset {@link #runningTree} was started from — a tree the reference was changed under since is not followed. */
+    private transient String runningRef = "";
     /** Unreal's {@code bIsRunning}: started and not stopped since — a finished tree still is. */
     private transient boolean running;
     /** Unreal's {@code bIsPaused}. */
@@ -261,19 +265,32 @@ public class StateTreeComponent extends ESComponent {
     }
 
     /**
-     * The asset saved over under a running tree: the old one stopped — its states left — and the new one started. An asset
-     * that does not resolve now — gone, or caught mid-write — leaves the running tree running: Unreal's keeps the tree it
-     * holds. True when it started the new one.
+     * The asset saved over under a running tree: the old one stopped — its states left — and the new one started, handed the
+     * events sent and not yet taken (the one that woke it among them). An asset that does not resolve now — gone, or caught
+     * mid-write — leaves the running tree running: Unreal's keeps the tree it holds. A finished tree, or one whose asset was
+     * set to another since it started, is not started by a save: that waits for Start Logic. True when it started the new
+     * one.
      */
     private boolean followAsset() {
-        if (!running || currentContext != null) {
+        if (!running || currentContext != null || getStateTreeRunStatus() != StateTreeRunStatus.RUNNING
+                || !stateTree.ref().equals(runningRef)) {
             return false;
         }
         StateTree current = resolveTree();
         if (current == null || current == runningTree) {
             return false;
         }
+        List<StateTreeEvent> unsaid = new ArrayList<>();
+        for (StateTreeEvent.Shared event : instanceData.eventQueue().events()) {
+            unsaid.add(event.get());
+        }
         startTree();
+        if (running && runningTree == current && !unsaid.isEmpty()) {
+            StateTreeExecutionContext context = newContext(current);
+            for (StateTreeEvent event : unsaid) {
+                context.sendEvent(event.tag(), event.payload(), event.origin());
+            }
+        }
         return true;
     }
 
@@ -389,7 +406,16 @@ public class StateTreeComponent extends ESComponent {
             return;
         }
         StateTree tree = resolveTree();
-        if (validReferenceError() != null || tree == null) {
+        if (tree == null && running && runningTree != null && stateTree.ref().equals(runningRef)) {
+            // its asset does not resolve now — gone, or caught mid-write: Unreal's holds the tree it runs, and starts that
+            // one again (as a save-over is followed only to an asset that resolves)
+            tree = runningTree;
+        }
+        if (referenceError(tree) != null) {
+            if (running) {
+                // a tree saved over with one that cannot run here: the old one is not left running unattended
+                stopLogic("The State Tree asset cannot run");
+            }
             running = false;
             disableTick();
             return;
@@ -412,15 +438,18 @@ public class StateTreeComponent extends ESComponent {
             instanceData = new StateTreeInstanceData();
             runningTree = tree;
         }
+        runningRef = stateTree.ref();
         // what an earlier run was handed is not this one's: a start finds everything again
         lastExternalData = null;
         StateTreeExecutionContext context = newContext(tree);
         currentContext = context;
+        boolean started = false;
         try {
             if (setContextRequirements(context, true)) {
                 StateTreeRunStatus previous = context.getStateTreeRunStatus();
                 StateTreeRunStatus current = context.start(StateTreeExecutionContext.StartParameters.DEFAULT
                         .withGlobalParameters(globalParameters(tree)).withExtension(extension));
+                started = true;
                 running = current == StateTreeRunStatus.RUNNING;
                 // Unreal's tick, enabled here, runs the next frame and counts its interval from then: the time is
                 // counted from the start, however the next tick comes
@@ -435,6 +464,10 @@ public class StateTreeComponent extends ESComponent {
                 disableTick();
             }
         } finally {
+            if (!started && context.getStateTreeRunStatus() == StateTreeRunStatus.RUNNING) {
+                // a node threw as the tree started: what it entered is left by the next Stop
+                running = true;
+            }
             currentContext = null;
         }
     }
@@ -520,13 +553,19 @@ public class StateTreeComponent extends ESComponent {
         return true;
     }
 
-    /** {@code parameter} overridden with {@code value} — under its id and its name in the asset. */
+    /**
+     * {@code parameter} overridden with {@code value} — under its id and its name in the asset; the others synced first, so
+     * their names are the asset's and none is another's now (two parameters that swapped names).
+     */
     private void setOverride(StateTreePropertyBag.Entry parameter, @Nullable Object value) {
+        StateTree tree = resolveTree();
+        if (tree != null) {
+            syncParameters(tree);
+        }
         StateTreePropertyBag.Entry before = parameterOverrides.entry(parameter.id());
         if (before != null) {
             parameterOverrides.remove(before.name());
         }
-        parameterOverrides.remove(parameter.name());
         parameterOverrides.add(parameter.id(), parameter.name(), parameter.type());
         parameterOverrides.set(parameter.name(), StateTreeStructs.copyValue(value));
     }
@@ -577,27 +616,28 @@ public class StateTreeComponent extends ESComponent {
      */
     private void syncParameters(StateTree tree) {
         StateTreePropertyBag defaults = tree.defaultParameters();
-        for (StateTreePropertyBag.Entry override : parameterOverrides.entries()) {
+        // made again by id, not renamed in place: two parameters that swapped names would each find the other's name taken
+        List<StateTreePropertyBag.Entry> overrides = parameterOverrides.entries();
+        parameterOverrides.clear();
+        for (StateTreePropertyBag.Entry override : overrides) {
             StateTreePropertyBag.Entry parameter = defaults.entry(override.id());
             if (parameter == null) {
                 StateTreePropertyBag.Entry byName = defaults.entry(override.name());
-                parameterOverrides.remove(override.name());
-                if (byName != null && parameterOverrides.entry(byName.id()) == null) {
-                    parameterOverrides.add(byName.id(), byName.name(), override.type());
-                    parameterOverrides.set(byName.name(), override.value());
-                    parameter = byName;
-                } else {
-                    continue;
-                }
-            } else if (!parameter.name().equals(override.name())) {
-                parameterOverrides.rename(override.name(), parameter.name());
+                boolean taken = byName != null && overrides.stream().anyMatch(other -> other.id().equals(byName.id()));
+                parameter = taken ? null : byName;
+            }
+            if (parameter == null || parameterOverrides.entry(parameter.id()) != null) {
+                continue;
+            }
+            if (override.unread() != null && override.type().equals(parameter.type())) {
+                // a class this build does not have, as before: kept as the file had it
+                parameterOverrides.addUnread(parameter.id(), parameter.name(), override.unread());
+                continue;
             }
             // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes the
             // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that type
-            StateTreePropertyBag.Entry now = parameterOverrides.entry(parameter.id());
-            if (now != null && !now.type().equals(parameter.type())) {
-                parameterOverrides.retype(now.name(), parameter.type(), migrated(now, parameter));
-            }
+            parameterOverrides.add(parameter.id(), parameter.name(), parameter.type());
+            parameterOverrides.set(parameter.name(), migrated(override, parameter));
         }
     }
 
@@ -733,21 +773,19 @@ public class StateTreeComponent extends ESComponent {
 
     @Override
     public Tag serializeAdditionalNBT(HolderLookup.Provider provider) {
-        return parameterOverrides.size() == 0 ? new CompoundTag() : StateTreeCodec.writeParameters(parameterOverrides);
+        return StateTreeCodec.writeOverrides(parameterOverrides);
     }
 
     @Override
     public void beforeDeserialize() {
-        for (StateTreePropertyBag.Entry entry : parameterOverrides.entries()) {
-            parameterOverrides.remove(entry.name());
-        }
+        parameterOverrides.clear();
     }
 
     @Override
     public void deserializeAdditionalNBT(Tag tag, HolderLookup.Provider provider) {
         beforeDeserialize();
         if (tag instanceof CompoundTag compound) {
-            StateTreeCodec.readParameters(compound, parameterOverrides);
+            StateTreeCodec.readOverrides(compound, parameterOverrides);
         }
     }
 
@@ -950,10 +988,15 @@ public class StateTreeComponent extends ESComponent {
     /** {@code HasValidStateTreeReference}: why the reference cannot run, or null. */
     @Nullable
     private String validReferenceError() {
+        return referenceError(resolveTree());
+    }
+
+    /** Unreal's {@code HasValidStateTreeReference}, of {@code tree} as the reference's. */
+    @Nullable
+    private String referenceError(@Nullable StateTree tree) {
         if (stateTree.isEmpty()) {
             return "The State Tree asset is not set";
         }
-        StateTree tree = resolveTree();
         if (tree == null || !tree.isReadyToRun()) {
             return "The State Tree schema is not ready to run";
         }

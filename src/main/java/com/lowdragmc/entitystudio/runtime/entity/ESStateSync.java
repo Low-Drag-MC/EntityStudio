@@ -279,7 +279,8 @@ public final class ESStateSync {
      * anything sweeps the handles.
      */
     public static void flush(Level level) {
-        Pending pending = ESLevelRuntime.of(level).pendingOrNull();
+        ESLevelRuntime runtime = ESLevelRuntime.existing(level);
+        Pending pending = runtime == null ? null : runtime.pendingOrNull();
         // ⚠️ Either list: a tick where only an owner-only field moved (a prediction acknowledged, an owner's
         // count) has nothing shared to send, and returning on the shared list alone left those unsent — and
         // piling up — until something shared happened to move in the same level
@@ -334,7 +335,8 @@ public final class ESStateSync {
      * against a channel that re-sent the whole entity every time — which is what this replaced.
      */
     public static byte @org.jetbrains.annotations.Nullable [] queued(Entity entity) {
-        Pending pending = ESLevelRuntime.of(entity.level()).pendingOrNull();
+        ESLevelRuntime runtime = ESLevelRuntime.existing(entity.level());
+        Pending pending = runtime == null ? null : runtime.pendingOrNull();
         if (pending == null) {
             return null;
         }
@@ -351,7 +353,8 @@ public final class ESStateSync {
 
     /** What would be sent to {@code entity}'s owner alone this tick, or null — {@link #queued}'s twin. Tests. */
     public static byte @org.jetbrains.annotations.Nullable [] queuedForOwner(Entity entity) {
-        Pending pending = ESLevelRuntime.of(entity.level()).pendingOrNull();
+        ESLevelRuntime runtime = ESLevelRuntime.existing(entity.level());
+        Pending pending = runtime == null ? null : runtime.pendingOrNull();
         if (pending == null) {
             return null;
         }
