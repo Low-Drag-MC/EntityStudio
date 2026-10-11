@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -31,6 +32,8 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * <b>The watcher, played</b> (doc 50 §6) — {@code /entitystudio_example watcher}'s NPC in the world: standing with its
@@ -116,13 +119,14 @@ public class WatcherScenario implements UIScenario {
             body.setPrefabRef(ResourceLocation.parse(sc.get(PREFAB)));
             sc.put(WATCHER, self.getId());
         });
-        s.timeoutMs(30_000).waitUntilServer("it stands, listening, walking on the sword blueprint", sc -> {
+        s.timeoutMs(30_000).waitUntilServer("it stands, listening, walking on the sword blueprint, its tree Watching", sc -> {
             Entity watcher = watcher(sc);
             AIPerceptionComponent perception = perception(watcher);
             PerceptionSystem system = PerceptionSystem.existing(sc.level());
             return watcher != null && watcher.onGround() && perception != null && system != null
                     && system.listener(perception) != null
-                    && ESEntityRuntime.find(watcher, AnimationBlueprintComponent.class) != null;
+                    && ESEntityRuntime.find(watcher, AnimationBlueprintComponent.class) != null
+                    && states(watcher).contains("Watch");
         });
         s.settleMs(1000).checkServer("its back to the player, it has not seen them", sc -> {
             AIPerceptionComponent perception = perception(watcher(sc));
@@ -137,6 +141,7 @@ public class WatcherScenario implements UIScenario {
         });
         s.timeoutMs(10_000).waitUntilServer("it sees the player", sc -> perception(watcher(sc))
                 .getCurrentlyPerceivedActors(AISenses.SIGHT).contains(sc.player()));
+        s.timeoutMs(5_000).waitUntilServer("told by its script, its tree Hunts them", sc -> states(watcher(sc)).contains("Hunt"));
         s.timeoutMs(20_000).waitUntilServer("and comes to them", sc -> {
             Entity watcher = watcher(sc);
             sc.log("the watcher " + watcher.distanceTo(sc.player()) + " blocks off");
@@ -216,6 +221,12 @@ public class WatcherScenario implements UIScenario {
     @Nullable
     private static AIPerceptionComponent perception(@Nullable Entity watcher) {
         return watcher == null ? null : ESEntityRuntime.find(watcher, AIPerceptionComponent.class);
+    }
+
+    /** The watcher's active states, from the tree asset the example wrote. */
+    private static List<String> states(@Nullable Entity watcher) {
+        StateTreeComponent tree = watcher == null ? null : ESEntityRuntime.find(watcher, StateTreeComponent.class);
+        return tree == null ? List.of() : tree.getActiveStateNames();
     }
 
     /** This client's copy of the watcher. */

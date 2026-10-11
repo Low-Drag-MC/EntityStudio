@@ -2,6 +2,11 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.navigation.follow.PathFollowingResult;
+import com.lowdragmc.entitystudio.core.statetree.StateTree;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
@@ -36,12 +41,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <b>The watcher's script</b> ({@link PerceptionExample}, doc 50 §6) on a body with no model: a pig in plain sight in
- * front of it, and a noise the pig makes, are let be — it goes for players only; a noise from a player fourteen blocks
- * off to its side has it go and look; turned that way, it sees the player and goes to them — and tells its team, so a
+ * <b>The watcher's script and state tree</b> ({@link PerceptionExample}, doc 50 §6, doc 52 §3.10) on a body with no model: a
+ * pig in plain sight in front of it, and a noise the pig makes, are let be — it goes for players only; a noise from a player
+ * fourteen blocks off to its side has it Look; turned that way, it sees the player and Hunts them — and tells its team, so a
  * second watcher that neither heard nor saw the player comes too. The player walking on in sight, it goes after them
  * again; a step of theirs heard off to the side does not take it there. A second player, out of sight behind it,
- * hitting it from fifteen blocks off has it go to that one.
+ * hitting it from fifteen blocks off has it go to that one. Losing sight of a player, it goes to where it saw them last.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PerceptionExampleGameTest {
@@ -49,6 +54,7 @@ public final class PerceptionExampleGameTest {
     private static final String BATCH = "perception_example";
     private static final int DECK = 8;
     private static final String SCRIPT_REF = "estest:watcher";
+    private static final String TREE_REF = "estest:watcher_tree";
     /** Near enough to the body it went to: a move to a body ends within about a block and a half. */
     private static final double NEAR = 3.0;
     /** The mock players still in the level — taken out after the batch, passed or failed. */
@@ -84,6 +90,7 @@ public final class PerceptionExampleGameTest {
         long[] chase = new long[1];
         List<AIStimulus> told = new ArrayList<>();
         perception.onTargetPerceptionUpdated().add(update -> told.add(update.stimulus()));
+        List<List<String>> states = recordStates(helper, watcher);
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     PerceptionSystem system = PerceptionSystem.existing(watcher.level());
@@ -103,12 +110,16 @@ public final class PerceptionExampleGameTest {
                             mateStart) < 0.5, "a pig seen and heard is let be: the watcher moved "
                             + watcher.position().distanceTo(start) + ", the mate " + mate.position().distanceTo(
                             mateStart));
+                    helper.assertTrue(states.stream().allMatch(now -> now.isEmpty() || now.getLast().equals("Watch")),
+                            "and its tree only ever Watched: " + states);
                     PerceptionLibrary.reportNoiseEvent(helper.getLevel(), seen.position(), 1f, seen, 0f, "step");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(perception.getCurrentlyPerceivedActors(AISenses.SIGHT)
                         .contains(seen), "gone to look, it sees the player: at " + watcher.position()))
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < NEAR,
                         "gone to the player: " + watcher.distanceTo(seen)))
+                .thenExecute(() -> helper.assertTrue(wentThrough(states, "Watch", "Look", "Close In"),
+                        "the noise: Look; the player seen: Hunt ▸ Close In — " + states))
                 .thenWaitUntil(() -> helper.assertTrue(mate.distanceTo(seen) < NEAR,
                         "and the mate, told by its team, after them: " + mate.distanceTo(seen)))
                 // walked on ten blocks, still in sight — sight tells nothing new, its move is over: gone after again
@@ -133,6 +144,8 @@ public final class PerceptionExampleGameTest {
                     helper.assertTrue(following.currentRequestId() == chase[0] && following.goalActor() == seen,
                             "a step of the player it is after is no place to go and look: the move was " + chase[0]
                                     + ", now " + following.currentRequestId() + " to " + following.goalActor());
+                    helper.assertTrue(states(watcher).contains("Hunt"), "Hunt has no way out on a noise: "
+                            + states(watcher));
                 })
                 .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(seen) < NEAR,
                         "and got to them: " + watcher.distanceTo(seen)))
@@ -193,27 +206,207 @@ public final class PerceptionExampleGameTest {
 
     private static final String OUT_OF_REACH_BATCH = "perception_example_out_of_reach";
 
+    /**
+     * A player it hunts going out of its sight — three hundred blocks up, past the 256 it keeps a body seen to — has it
+     * Look where it saw them last (Unreal tells a lost sight with the stimulus it kept, marked no longer sensed:
+     * {@code AIPerceptionComponent.cpp:540-565}), not where they are, and then Watch.
+     */
+    @GameTest(template = "nav_area", batch = LOST_BATCH, timeoutTicks = 500)
+    @PrefixGameTestTemplate(false)
+    public static void losingSightOfAPlayerItLooksWhereTheyWentThenWatches(GameTestHelper helper) {
+        for (int x = 0; x <= 15; x++) {
+            for (int z = 0; z <= 31; z++) {
+                helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        StudioLivingEntity watcher = watcher(helper, "Watcher", 7, 8, PerceptionExample.script());
+        AIPerceptionComponent perception = ESEntityRuntime.find(watcher, AIPerceptionComponent.class);
+        ServerPlayer player = mockPlayer(helper, 7.5, 20.5);
+        List<List<String>> states = recordStates(helper, watcher);
+        List<AIStimulus> lost = new ArrayList<>();
+        perception.onTargetPerceptionUpdated().add(update -> {
+            if (!update.stimulus().successfullySensed()) {
+                lost.add(update.stimulus());
+            }
+        });
+        Vec3[] lastSeen = new Vec3[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(states(watcher).contains("Hunt"), "it sees the player and Hunts"))
+                // gone the moment it set off, twelve blocks off: close by it can lose them under its cone for a moment
+                .thenExecute(() -> {
+                    helper.assertTrue(lost.isEmpty() && watcher.distanceTo(player) > NEAR * 2,
+                            "not lost yet, still far off: " + lost + ", " + watcher.distanceTo(player));
+                    lastSeen[0] = player.getBoundingBox().getCenter();
+                    player.moveTo(player.getX(), player.getY() + 300, player.getZ());
+                })
+                .thenWaitUntil(() -> helper.assertFalse(perception.getCurrentlyPerceivedActors(AISenses.SIGHT)
+                        .contains(player), "out of its sight"))
+                .thenWaitUntil(() -> helper.assertTrue(wentThrough(states, "Close In", "Look", "Watch"),
+                        "lost: Look, then Watch — " + states))
+                .thenExecute(() -> {
+                    helper.assertTrue(!lost.isEmpty() && lost.getLast().stimulusLocation().distanceTo(lastSeen[0]) < 1.0,
+                            "told where it saw them last: " + lost + " against " + lastSeen[0]);
+                    helper.assertTrue(watcher.position().distanceTo(lastSeen[0]) < NEAR,
+                            "and went there: " + watcher.position().distanceTo(lastSeen[0]));
+                })
+                .thenSucceed();
+    }
+
+    private static final String LOST_BATCH = "perception_example_lost";
+
+    /**
+     * Hunting one player, it sees a second come into its cone, nearer: it goes after the second. (Which way the tree gets
+     * there depends on whether the first drops out of its cone as it turns — Hunt again, or Look and then Hunt; the hit in
+     * the first test is what has Hunt entered again with a new player.)
+     */
+    @GameTest(template = "nav_area", batch = SWITCH_BATCH, timeoutTicks = 500)
+    @PrefixGameTestTemplate(false)
+    public static void huntingOnePlayerItGoesAfterASecondItSees(GameTestHelper helper) {
+        for (int x = 0; x <= 15; x++) {
+            for (int z = 0; z <= 31; z++) {
+                helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        StudioLivingEntity watcher = watcher(helper, "Watcher", 7, 2, PerceptionExample.script());
+        PathFollowingComponent following = ESEntityRuntime.find(watcher, PathFollowingComponent.class);
+        // ahead and a little right, far down the deck
+        ServerPlayer first = mockPlayer(helper, 10.5, 29.5);
+        ServerPlayer[] second = new ServerPlayer[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(states(watcher).contains("Hunt") && following.goalActor() == first,
+                        "it Hunts the first player: " + states(watcher)))
+                // ahead and a little left, nearer: in its cone as it goes after the first
+                .thenExecute(() -> second[0] = mockPlayer(helper, 4.5, 14.5))
+                .thenWaitUntil(() -> helper.assertTrue(following.goalActor() == second[0],
+                        "seen, the second is the one it goes after: " + following.goalActor()))
+                .thenWaitUntil(() -> helper.assertTrue(watcher.distanceTo(second[0]) < NEAR,
+                        "and it gets to them: " + watcher.distanceTo(second[0])))
+                .thenSucceed();
+    }
+
+    private static final String SWITCH_BATCH = "perception_example_switch";
+
+    /**
+     * Looking where it heard a player, it hears them again somewhere else: Look entered again — its Move To goes there
+     * instead (the player out of every sight, three hundred blocks up: only heard, where their noises are made).
+     */
+    @GameTest(template = "nav_area", batch = NOISES_BATCH, timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void lookingAtANoiseANewOneSendsItThereInstead(GameTestHelper helper) {
+        for (int x = 0; x <= 15; x++) {
+            for (int z = 0; z <= 31; z++) {
+                helper.setBlock(new BlockPos(x, DECK, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        StudioLivingEntity watcher = watcher(helper, "Watcher", 7, 8, PerceptionExample.script());
+        PathFollowingComponent following = ESEntityRuntime.find(watcher, PathFollowingComponent.class);
+        ServerPlayer player = mockPlayer(helper, 7.5, 8.5);
+        player.moveTo(player.getX(), player.getY() + 300, player.getZ());
+        Vec3 first = helper.absoluteVec(new Vec3(13.5, DECK + 1, 14.5));
+        Vec3 second = helper.absoluteVec(new Vec3(1.5, DECK + 1, 2.5));
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(states(watcher).contains("Watch"), "watching"))
+                .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(helper.getLevel(), first, 1f, player, 0f, "first"))
+                .thenWaitUntil(() -> helper.assertTrue(states(watcher).contains("Look") && near(following, first),
+                        "it Looks at the first noise: " + states(watcher) + ", " + following.goal()))
+                .thenExecute(() -> PerceptionLibrary.reportNoiseEvent(helper.getLevel(), second, 1f, player, 0f, "second"))
+                .thenWaitUntil(() -> helper.assertTrue(near(following, second),
+                        "the second noise: Look entered again, its move to the second: " + following.goal()))
+                .thenSucceed();
+    }
+
+    private static final String NOISES_BATCH = "perception_example_noises";
+
+    @AfterBatch(batch = NOISES_BATCH)
+    public static void removeNoisePlayers(ServerLevel level) {
+        removeMockPlayers(level);
+    }
+
+    /** Whether the move under way goes within two blocks of {@code to}, across the ground. */
+    private static boolean near(PathFollowingComponent following, Vec3 to) {
+        var goal = following.goal();
+        return goal != null && Math.hypot(goal.x() - to.x, goal.z() - to.z) < 2.0;
+    }
+
+    @AfterBatch(batch = SWITCH_BATCH)
+    public static void removeSwitchPlayers(ServerLevel level) {
+        removeMockPlayers(level);
+    }
+
+    @AfterBatch(batch = LOST_BATCH)
+    public static void removeLostPlayers(ServerLevel level) {
+        removeMockPlayers(level);
+    }
+
+    /** The example's tree compiles with nothing said: its bindings resolve, its event transitions fit their states. */
+    @GameTest(template = "empty", batch = "perception_example_tree", timeoutTicks = 20)
+    @PrefixGameTestTemplate(false)
+    public static void theWatchersTreeCompilesCleanly(GameTestHelper helper) {
+        StateTreeCompilerLog log = new StateTreeCompilerLog();
+        StateTree tree = new StateTreeCompiler(log).compile(StateTreeCodec.read(PerceptionExample.tree()));
+        helper.assertTrue(tree != null && log.messages().isEmpty(), "compiled, nothing said: " + log.messages());
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < tree.numStates(); i++) {
+            names.add(tree.state(i).name());
+        }
+        helper.assertTrue(names.equals(List.of("Root", "Watch", "Hunt", "Close In", "Pause", "Retry", "Look")),
+                "the states: " + names);
+        helper.succeed();
+    }
+
     /** ⚠️ Its mock player out of the level, passed or failed — see {@link #removeMockPlayers}. */
     @AfterBatch(batch = OUT_OF_REACH_BATCH)
     public static void removeOutOfReachPlayers(ServerLevel level) {
         removeMockPlayers(level);
     }
 
-    /** A watcher — the example's brain, its script — at ({@code x}, {@code z}), facing south. */
+    /** A watcher — the example's brain, its script and state tree — at ({@code x}, {@code z}), facing south. */
     private static StudioLivingEntity watcher(GameTestHelper helper, String name, int x, int z, CompoundTag script) {
         StudioLivingEntity body = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, DECK + 1, z));
         Vec3 at = helper.absoluteVec(new Vec3(x + 0.5, DECK + 1, z + 0.5));
         body.moveTo(at.x, at.y, at.z, 0f, 0f);
+        CompoundTag stateTree = PerceptionExample.tree();
         var tree = MoverPrefabs.giveBody(body, ESMountFlags.CONTROL_ONLY,
                 ESAssets.builder().source(AssetSource.of(ESAssetKinds.SCRIPT,
-                        ref -> SCRIPT_REF.equals(ref) ? script : null)).build(),
+                                ref -> SCRIPT_REF.equals(ref) ? script : null))
+                        .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> TREE_REF.equals(ref) ? stateTree : null))
+                        .build(),
                 () -> {
                     ESObject root = new ESObject(name);
-                    PerceptionExample.addBrain(root, SCRIPT_REF);
+                    PerceptionExample.addBrain(root, SCRIPT_REF, TREE_REF);
                     return root;
                 });
         helper.assertTrue(tree != null, "the " + name + "'s tree built");
         return body;
+    }
+
+    /** The watcher's active states, root first. */
+    private static List<String> states(StudioLivingEntity watcher) {
+        StateTreeComponent tree = ESEntityRuntime.find(watcher, StateTreeComponent.class);
+        return tree == null ? List.of() : tree.getActiveStateNames();
+    }
+
+    /** Every new set of active states the watcher goes through, recorded each tick from now. */
+    private static List<List<String>> recordStates(GameTestHelper helper, StudioLivingEntity watcher) {
+        List<List<String>> seen = new ArrayList<>();
+        helper.onEachTick(() -> {
+            List<String> now = states(watcher);
+            if (seen.isEmpty() || !seen.getLast().equals(now)) {
+                seen.add(List.copyOf(now));
+            }
+        });
+        return seen;
+    }
+
+    /** Whether {@code states} went through each of {@code leaves} (as the deepest state), in that order. */
+    private static boolean wentThrough(List<List<String>> states, String... leaves) {
+        int next = 0;
+        for (List<String> now : states) {
+            if (next < leaves.length && !now.isEmpty() && now.getLast().equals(leaves[next])) {
+                next++;
+            }
+        }
+        return next == leaves.length;
     }
 
     /** A mock player standing on the deck at ({@code x}, {@code z}), relative to the test. */

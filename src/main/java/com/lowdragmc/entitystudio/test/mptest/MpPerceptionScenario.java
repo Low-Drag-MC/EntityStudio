@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -137,6 +138,10 @@ public class MpPerceptionScenario implements MPScenario {
                 sc.server().overworld(), EsMpStage.X + ALONG, EsMpStage.Z + APART, 180f));
         s.serverWaitUntil("seen", sc -> serverPerception(sc).getCurrentlyPerceivedActors(AISenses.SIGHT)
                 .contains(sc.player(EsMpStage.DRIVER)));
+        s.serverWaitUntil("told by its script, its state tree Hunts them", sc -> {
+            StateTreeComponent tree = ESEntityRuntime.find(body(sc), StateTreeComponent.class);
+            return tree != null && tree.getActiveStateNames().contains("Hunt");
+        });
         s.serverWaitUntil("and gone to", sc -> body(sc).distanceTo(sc.player(EsMpStage.DRIVER)) < NEAR);
 
         s.client(EsMpStage.WATCHER, "the reading has the driver, seen; the copy still knows nothing", b -> b
@@ -156,7 +161,11 @@ public class MpPerceptionScenario implements MPScenario {
                     }
                     return false;
                 })
-                .check("its copy still knows nothing", ctx -> clientPerception(ctx).perceptualData().isEmpty()));
+                .check("its copy still knows nothing", ctx -> clientPerception(ctx).perceptualData().isEmpty())
+                .check("and its copy's state tree does not run — the server's does", ctx -> {
+                    StateTreeComponent tree = clientTree(ctx);
+                    return tree != null && !tree.isRunning() && tree.getActiveStateNames().isEmpty();
+                }));
 
         s.teardownServer("take the watcher away, the operator back, the driver home", sc -> {
             Entity body = body(sc);
@@ -181,6 +190,21 @@ public class MpPerceptionScenario implements MPScenario {
     private static AIPerceptionComponent serverPerception(ServerContext sc) {
         Entity body = body(sc);
         return body == null ? null : ESEntityRuntime.find(body, AIPerceptionComponent.class);
+    }
+
+    /** This client's copy of the watcher's state tree. */
+    @Nullable
+    private static StateTreeComponent clientTree(TestContext ctx) {
+        var level = ctx.mc().level;
+        if (level == null) {
+            return null;
+        }
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity instanceof StudioLivingEntity body && EsMpFixtures.WATCHER.equals(body.prefabRef())) {
+                return ESEntityRuntime.find(body, StateTreeComponent.class);
+            }
+        }
+        return null;
     }
 
     /** This client's copy of the watcher's perception. */

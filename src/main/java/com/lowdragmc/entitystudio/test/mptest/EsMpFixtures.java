@@ -104,8 +104,19 @@ public final class EsMpFixtures {
         if (ref == null) {
             throw new IllegalStateException(file + " is not under the assets directory");
         }
+        String treeType = com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec.TYPE;
+        java.io.File treeFile = new java.io.File(com.lowdragmc.lowdraglib2.LDLib2.getAssetsDir(),
+                "ldlib2/resources/global/MpWatcherTree." + treeType + ".nbt");
+        if (!com.lowdragmc.entitystudio.runtime.asset.AssetFile.write(treeFile, treeType,
+                com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.tree())) {
+            throw new IllegalStateException("could not write the watcher's state tree into " + treeFile);
+        }
+        String treeRef = com.lowdragmc.entitystudio.runtime.asset.AssetFile.refFor(treeFile);
+        if (treeRef == null) {
+            throw new IllegalStateException(treeFile + " is not under the assets directory");
+        }
         ESObject built = new ESObject("Watcher");
-        com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.addBrain(built, ref);
+        com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample.addBrain(built, ref, treeRef);
         // ⚠️ its ids derived from its names, not random: each side writes its own copy of this prefab, and the
         // debugger names a component to the server by its object's and its own id
         net.minecraft.nbt.CompoundTag saved = built.serialize();
