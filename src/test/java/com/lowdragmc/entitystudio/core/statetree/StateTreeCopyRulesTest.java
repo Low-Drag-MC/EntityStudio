@@ -11,11 +11,17 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
@@ -98,10 +104,36 @@ class StateTreeCopyRulesTest extends StateTreeTestBase {
         new TestContext(tree, new StateTreeInstanceData()).start();
         assertEquals(2, seen.size());
         assertNotSame(seen.get(0).seen, seen.get(1).seen, "a map is copied, not shared between runs");
+        assertNotSame(seen.get(0).tags, seen.get(1).tags, "a set too");
+        assertNotSame(seen.get(0).values, seen.get(1).values, "a list too");
         assertEquals(Map.of("enters", 1), seen.get(1).seen, "the second run started from the defaults");
         assertEquals(Set.of("entered"), seen.get(1).tags);
         assertEquals(List.of(1), seen.get(1).values);
         assertTrue(holder.<Holder.Data>getInstanceData().seen.isEmpty(), "the editor's data is untouched");
+        assertTrue(holder.<Holder.Data>getInstanceData().tags.isEmpty(), "its set too");
+        assertTrue(holder.<Holder.Data>getInstanceData().values.isEmpty(), "and its list");
+    }
+
+    @Test
+    void sortedSetsQueuesAndEnumSetsAreCopiedOfTheirOwnClassWithTheirOrder() {
+        TreeSet<String> reversed = new TreeSet<>(Comparator.reverseOrder());
+        reversed.addAll(List.of("a", "c", "b"));
+        PriorityQueue<Integer> queue = new PriorityQueue<>(Comparator.reverseOrder());
+        queue.addAll(List.of(1, 3, 2));
+        ConcurrentSkipListSet<String> skipping = new ConcurrentSkipListSet<>(Comparator.reverseOrder());
+        skipping.addAll(List.of("x", "z", "y"));
+        EnumSet<TimeUnit> units = EnumSet.of(TimeUnit.SECONDS, TimeUnit.MINUTES);
+        for (Object original : List.of(reversed, queue, skipping, units)) {
+            Object copy = StateTreeStructs.copyValue(original);
+            assertNotSame(original, copy, original.getClass().getSimpleName() + ": a copy");
+            assertSame(original.getClass(), copy.getClass(), original.getClass().getSimpleName() + ": of its own class");
+        }
+        TreeSet<?> reversedCopy = (TreeSet<?>) StateTreeStructs.copyValue(reversed);
+        assertEquals(List.of("c", "b", "a"), List.copyOf(reversedCopy), "its comparator with it");
+        PriorityQueue<?> queueCopy = (PriorityQueue<?>) StateTreeStructs.copyValue(queue);
+        assertEquals(3, queueCopy.peek(), "the queue's order too");
+        assertEquals(List.of("z", "y", "x"), List.copyOf((ConcurrentSkipListSet<?>) StateTreeStructs.copyValue(skipping)));
+        assertEquals(units, StateTreeStructs.copyValue(units));
     }
 
     @Test

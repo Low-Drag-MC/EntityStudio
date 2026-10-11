@@ -334,6 +334,9 @@ public class StateTreeEditorScenario implements UIScenario {
                     .check("undone", ctx -> names(root(ctx).children).equals(List.of("Chase", "Rest")));
         });
         s.group("Cut takes a state away, Paste puts it back with new ids", g -> {
+            // Chase on the clipboard first: a Cut that only deleted would leave it there, and the paste would be a Chase
+            EsUiTest.clickPoint(g, "select Chase", ctx -> center(ctx, state(ctx, "Chase")));
+            g.key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL).settleMs(200);
             EsUiTest.clickPoint(g, "select Rest", ctx -> center(ctx, state(ctx, "Rest")));
             g.step("remember Rest", ctx -> ctx.put(REST, state(ctx, "Rest").id));
             g.key(GLFW.GLFW_KEY_X, GLFW.GLFW_MOD_CONTROL).settleMs(400)

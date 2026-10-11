@@ -162,6 +162,7 @@ public final class StateTreeNodesGameTest {
         helper.assertTrue(tree != null, "the body's tree built");
         StateTreeComponent component = tree.root().getComponent(StateTreeComponent.class);
         helper.assertTrue(component != null, "the component is on it");
+        StateTreeLogWatch.watch(helper, entity);
         return component;
     }
 

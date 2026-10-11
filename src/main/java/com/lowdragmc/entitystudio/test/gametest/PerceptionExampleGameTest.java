@@ -514,6 +514,7 @@ public final class PerceptionExampleGameTest {
                     return root;
                 });
         helper.assertTrue(tree != null, "the " + name + "'s tree built");
+        StateTreeLogWatch.watch(helper, body);
         return body;
     }
 

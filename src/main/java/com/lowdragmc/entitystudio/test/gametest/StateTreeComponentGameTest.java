@@ -307,6 +307,7 @@ public final class StateTreeComponentGameTest {
         helper.assertTrue(tree != null, "the body's tree built");
         StateTreeComponent component = tree.root().getComponent(StateTreeComponent.class);
         helper.assertTrue(component != null, "the component is on it");
+        StateTreeLogWatch.watch(helper, entity);
         return component;
     }
 
@@ -416,6 +417,7 @@ public final class StateTreeComponentGameTest {
         StateTreeComponent with = body(helper, 2, library(() -> asset), component -> {
         }, () -> List.of(new AIControllerComponent()));
         StateTreeComponent without = body(helper, 5, library(() -> asset));
+        StateTreeLogWatch.expect(without.hostEntity(), "Could not find required component AIControllerComponent");
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(with.isRunning(), "the body with a controller runs it"))
                 .thenExecute(() -> {
@@ -728,6 +730,8 @@ public final class StateTreeComponentGameTest {
         ((StateTreeComponentSchema) zombieOnly.schema).ownerClass = Zombie.class.getName();
         CompoundTag zombieAsset = StateTreeCodec.write(zombieOnly);
         StateTreeComponent wrongBody = body(helper, 2, library(() -> zombieAsset));
+        StateTreeLogWatch.expect(wrongBody.hostEntity(), "Could not find context actor of type Zombie",
+                "Missing external data requirements");
         CompoundTag asset = StateTreeCodec.write(twoStates());
         StateTreeComponent waiting = body(helper, 5, library(() -> asset),
                 c -> c.setStartLogicAutomatically(false), List::of);
@@ -764,13 +768,18 @@ public final class StateTreeComponentGameTest {
         registerNodes();
         CompoundTag asset = StateTreeCodec.write(delayed("A", 1.0f, "B"));
         StateTreeComponent component = body(helper, 2, library(() -> asset));
+        // when A was seen, paused and resumed — the Delay's twenty ticks are the ones it ran, unpaused (the user's ruling,
+        // doc 52 §3.5.1 ①): not Unreal's tick bookkeeping (nearly forty more), not a Delay begun again (twenty more)
+        long[] at = new long[3];
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenExecute(() -> at[0] = helper.getLevel().getGameTime())
                 .thenIdle(5)
                 .thenExecute(() -> {
                     helper.assertTrue(component.isTickEnabled() && component.tickInterval() > 1,
                             "ticked at the Delay's end: interval " + component.tickInterval());
                     component.pauseLogic("test");
+                    at[1] = helper.getLevel().getGameTime();
                     helper.assertTrue(component.isPaused() && !component.isTickEnabled(), "paused: its tick off");
                 })
                 .thenIdle(30)
@@ -778,10 +787,15 @@ public final class StateTreeComponentGameTest {
                     helper.assertTrue(in(component, "Root", "A"),
                             "its second is up, but not while paused: " + component.getActiveStateNames());
                     component.resumeLogic("test");
+                    at[2] = helper.getLevel().getGameTime();
                     helper.assertTrue(!component.isPaused() && component.isTickEnabled(), "resumed: ticking again");
                 })
                 .thenWaitUntil(() -> helper.assertTrue(in(component, "Root", "B"),
                         "the Delay ended after resuming: " + component.getActiveStateNames()))
+                .thenExecute(() -> {
+                    long ran = (at[1] - at[0]) + (helper.getLevel().getGameTime() - at[2]);
+                    helper.assertTrue(ran >= 18 && ran <= 22, "a second of running, unpaused: " + ran + " ticks");
+                })
                 .thenSucceed();
     }
 
@@ -919,6 +933,8 @@ public final class StateTreeComponentGameTest {
         CompoundTag asset = StateTreeCodec.write(data);
         StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
         }, () -> List.of(new AIControllerComponent()));
+        // its controller switched off: a restart cannot find it
+        StateTreeLogWatch.expect(component.hostEntity(), "Could not find required component AIControllerComponent");
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
                 .thenExecute(() -> {
@@ -1271,6 +1287,8 @@ public final class StateTreeComponentGameTest {
         CompoundTag asset = StateTreeCodec.write(data);
         StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {
         }, () -> List.of(new AIControllerComponent()));
+        // its controller destroyed under it: the tick cannot collect what the node needs
+        StateTreeLogWatch.expect(component.hostEntity(), "Could not find required component AIControllerComponent");
         List<StateTreeRunStatus> statuses = new ArrayList<>();
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(component.isRunning(), "running"))
@@ -1358,6 +1376,7 @@ public final class StateTreeComponentGameTest {
             ESAssets.installServer(previous);
         }
         helper.assertTrue(body != null, "spawned");
+        StateTreeLogWatch.watch(helper, body);
         StateTreeComponent component = ESEntityRuntime.instance(body, ESMount.BODY).root()
                 .getComponent(StateTreeComponent.class);
         helper.assertTrue(component != null && component.isRunning() && in(component, "Root", "A"),
