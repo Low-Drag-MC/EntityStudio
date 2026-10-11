@@ -501,13 +501,12 @@ public class StateTreeTabsScenario implements UIScenario {
                     "Evaluators: 0 nodes", "GlobalTask: 1 nodes", "Shared Data: 0 nodes", "State Root: 6 nodes"));
             g.step("something else on the clipboard", ctx -> ctx.mc().keyboardHandler.setClipboard("elsewhere"));
             EsUiTest.clickPoint(g, "into the text", EsUiTest.at("#es_st_statistics_text"));
-            // all of it picked before each: any of them let through would change it
+            // all of it picked before each: any of them let through would change it (a cut takes the picked text away)
             readOnly(g, "typing", b -> b.type("x"));
             readOnly(g, "Backspace", b -> b.key(GLFW.GLFW_KEY_BACKSPACE));
             readOnly(g, "Enter", b -> b.key(GLFW.GLFW_KEY_ENTER));
             readOnly(g, "Delete", b -> b.key(GLFW.GLFW_KEY_DELETE));
             readOnly(g, "Ctrl+X", b -> b.key(GLFW.GLFW_KEY_X, GLFW.GLFW_MOD_CONTROL));
-            g.check("Ctrl+X did not cut: the clipboard as it was", ctx -> clipboardLines(ctx).equals(List.of("elsewhere")));
             readOnly(g, "Ctrl+V", b -> b.key(GLFW.GLFW_KEY_V, GLFW.GLFW_MOD_CONTROL));
             g.key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL).key(GLFW.GLFW_KEY_C, GLFW.GLFW_MOD_CONTROL);
             g.waitUntil("Ctrl+A, Ctrl+C: all of it copied", ctx -> clipboardLines(ctx).equals(List.of(

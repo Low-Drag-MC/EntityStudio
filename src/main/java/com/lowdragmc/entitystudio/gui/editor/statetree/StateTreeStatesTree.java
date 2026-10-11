@@ -1,9 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -73,21 +71,6 @@ final class StateTreeStatesTree extends TreeList<StateTreeStateNode> {
             out.add(child);
             shownRows(child, out);
         }
-    }
-
-    /**
-     * Unreal's expander arrow takes its own clicks ({@code SExpanderArrow}): a click on it turns the row and does not pick it,
-     * and two quick ones turn it twice, not a third time by the row's double-click. (LDLib2's row hears its arrow's clicks.)
-     */
-    @Override
-    public UIElement createNodeUI(StateTreeStateNode node) {
-        UIElement line = super.createNodeUI(node);
-        if (!line.getChildren().isEmpty()) {
-            UIElement arrow = line.getChildren().getFirst();
-            arrow.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
-            arrow.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
-        }
-        return line;
     }
 
     /**
