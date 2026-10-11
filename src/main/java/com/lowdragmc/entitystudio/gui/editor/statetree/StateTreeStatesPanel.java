@@ -57,6 +57,7 @@ final class StateTreeStatesPanel extends UIElement {
     /** A state to open for renaming as soon as its row exists — a new one, Unreal's way. */
     @Nullable
     private UUID pendingRename;
+    private int renameTries;
     private boolean syncingSelection;
     /** The shape the rows were last made for ({@link #shape}). */
     private List<UUID> builtShape = List.of();
@@ -72,8 +73,11 @@ final class StateTreeStatesPanel extends UIElement {
     private final StateTreeNodeEditor nodeActions;
     private final StateTreeTransitionActions transitionActions;
 
-    /** A task's or a condition's chip being dragged — Unreal's {@code FStateTreeSelectedDragDrop} with a node. */
-    record NodeDrag(UUID stateId, UUID nodeId, boolean copy) {
+    /**
+     * A task's or a condition's chip being dragged — Unreal's {@code FStateTreeSelectedDragDrop} with a node — from the
+     * editor it is in: only that editor's rows take it (a copied asset keeps its ids, so another's would find its own node).
+     */
+    record NodeDrag(Object owner, UUID stateId, UUID nodeId, boolean copy) {
     }
 
     StateTreeStatesPanel(StateTreeEditorView host) {
@@ -160,7 +164,8 @@ final class StateTreeStatesPanel extends UIElement {
             if (pendingRename != null) {
                 StateTreeEditorState state = host.document().data().findState(pendingRename);
                 StateTreeStateRow row = rows.get(pendingRename);
-                if (state == null) {
+                if (state == null || ++renameTries > 20) {
+                    // given up as Unreal's is after its one try: no rename box minutes later, taking the keys
                     pendingRename = null;
                 } else if (row != null && row.getParent() != null) {
                     pendingRename = null;
@@ -266,18 +271,25 @@ final class StateTreeStatesPanel extends UIElement {
     }
 
     /**
-     * The document's selection on the rows — Unreal's {@code HandleModelSelectionChanged}: selected, their ancestors opened
-     * (which opens their flags too, as Unreal's expansion handler does).
-     */
-    /**
      * The document's selection on the rows. {@code reveal}: the states above a newly selected one opened so its row shows —
-     * ours (doc 52 §3.9); Unreal's leaves it in a folded parent. Not on a rebuild: the selection is not new then, and a row
-     * folded over a selected state stays folded (Unreal's {@code UpdateTree} puts the selection back as it is).
+     * their flags too, so a rebuild still pending (a state just added) opens them again — ours (doc 52 §3.9); Unreal's leaves
+     * it in a folded parent. Not on a rebuild: the selection is not new then, and a row folded over a selected state stays
+     * folded (Unreal's {@code UpdateTree} puts the selection back as it is).
      */
     private void showSelection(boolean reveal) {
         List<StateTreeStateNode> nodes = new ArrayList<>();
+        boolean[] opened = new boolean[1];
         for (StateTreeEditorState state : host.document().selectedStates()) {
             nodes.add(StateTreeStateNode.of(root, state));
+            if (reveal) {
+                for (StateTreeEditorState above = state.parent(); above != null; above = above.parent()) {
+                    opened[0] |= !above.expanded;
+                    above.expanded = true;
+                }
+            }
+        }
+        if (opened[0]) {
+            host.viewStateChanged();
         }
         syncingSelection = true;
         try {
@@ -308,6 +320,7 @@ final class StateTreeStatesPanel extends UIElement {
     private void selectAndRename(StateTreeEditorState state) {
         host.document().select(List.of(state.id));
         pendingRename = state.id;
+        renameTries = 0;
     }
 
     // ------------------------------------------------------------------ commands
@@ -496,14 +509,14 @@ final class StateTreeStatesPanel extends UIElement {
             return;
         }
         Component title = StateTreeTexts.nodeTitle(data, node);
-        chip.startDrag(new NodeDrag(chip.stateId, chip.itemId, copy), new TextTexture(Component.translatable(copy
+        chip.startDrag(new NodeDrag(host, chip.stateId, chip.itemId, copy), new TextTexture(Component.translatable(copy
                 ? "es.state_tree.editor.chip.drag_copy" : "es.state_tree.editor.chip.drag_move", title).getString()));
     }
 
-    /** Whether the row of {@code stateId} takes what is being dragged: a node's chip, from another state. */
+    /** Whether the row of {@code stateId} takes what is being dragged: a node's chip, from another state of this editor. */
     boolean acceptsNodeDrop(UIEvent event, UUID stateId) {
         return event.dragHandler != null && event.dragHandler.draggingObject instanceof NodeDrag drag
-                && !drag.stateId().equals(stateId);
+                && drag.owner() == host && !drag.stateId().equals(stateId);
     }
 
     boolean isNodeDropTarget(UUID stateId) {
@@ -527,7 +540,8 @@ final class StateTreeStatesPanel extends UIElement {
      * ({@code SStateTreeViewRow.cpp:2319-2330}).
      */
     void dropNode(UIEvent event, UUID targetId) {
-        if (!(event.dragHandler.draggingObject instanceof NodeDrag drag) || !host.document().writable) {
+        if (!(event.dragHandler.draggingObject instanceof NodeDrag drag) || drag.owner() != host
+                || !host.document().writable) {
             return;
         }
         StateTreeEditorData data = host.document().data();

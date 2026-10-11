@@ -140,9 +140,7 @@ final class StateTreeDetailsPanel extends UIElement {
      * list by list.
      */
     private List<Object> items() {
-        List<Object> out = new ArrayList<>();
-        StateTreeSchema schema = data().schema;
-        out.add(schema == null ? null : schema.getClass());
+        List<Object> out = new ArrayList<>(StateTreeAssetDetailsPanel.schemaShape(data().schema));
         for (StateTreeEditorColor color : data().colors) {
             out.add(color.id);
             out.add(color.name);
@@ -543,7 +541,7 @@ final class StateTreeDetailsPanel extends UIElement {
          */
         private ConfiguratorGroup transitionGroup(UUID stateId, UUID id) {
             StateTreeEditorTransition current = transition(stateId, id);
-            ConfiguratorGroup group = new ConfiguratorGroup("", false);
+            ConfiguratorGroup group = StateTreeNodeEditor.foldKey(new ConfiguratorGroup("", false), id);
             group.setId("es_st_transition_" + id);
             Label summary = new Label();
             summary.setText(current == null ? Component.empty() : StateTreeTexts.transition(data(), current));
@@ -700,7 +698,7 @@ final class StateTreeDetailsPanel extends UIElement {
             button.addEventListener(UIEvents.TICK, e -> show.run());
             button.setOnClick(e -> {
                 if (document().writable) {
-                    StateTreeStatePicker.show(this.ownerElement(), e.x, e.y, data(), subtreesOnly, setter);
+                    StateTreeStatePicker.show(this.ownerElement(), e.x, e.y, data(), subtreesOnly, getter.get(), setter);
                 }
             });
             row.addInlineChild(button);

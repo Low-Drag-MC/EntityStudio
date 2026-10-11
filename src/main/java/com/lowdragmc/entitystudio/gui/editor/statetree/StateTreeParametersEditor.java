@@ -246,7 +246,7 @@ final class StateTreeParametersEditor {
                 }
             });
         };
-        return StateTreeParameterRows.valueRow("", type, get, set);
+        return StateTreeNodeEditor.foldKey(StateTreeParameterRows.valueRow("", type, get, set), id);
     }
 
     // =====================================================================================================================

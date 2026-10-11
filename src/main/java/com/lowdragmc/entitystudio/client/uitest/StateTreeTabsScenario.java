@@ -17,14 +17,19 @@ import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorSettings;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ILibraryItem;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemLibraryPanel;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextArea;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
@@ -38,6 +43,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.monster.Zombie;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -76,6 +82,7 @@ public class StateTreeTabsScenario implements UIScenario {
     private static final String CONDITION = "es.st_tabs.condition";
     private static final String OTHER = "es.st_tabs.other";
     private static final String OTHER_PATH = "es.st_tabs.other_path";
+    private static final String COPY_PATH = "es.st_tabs.copy_path";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -589,6 +596,111 @@ public class StateTreeTabsScenario implements UIScenario {
                     && !outlined(ctx, "Inner"));
         });
 
+        // ---- the review round (doc 52 §3.11) ----
+        s.group("Details keeps each task's fold: one folded stays so as the panel is made again, the others open", g -> {
+            g.step("Ticking given a second task, then picked", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_node",
+                    () -> state(ctx, "Ticking").addTask(new StateTreeDebugTextTask())));
+            EsUiTest.clickPoint(g, "Ticking in States", ctx -> boxOf(ctx, "Ticking"));
+            g.waitUntil("both its tasks in Details", ctx -> state(ctx, "Ticking").tasks.stream()
+                    .allMatch(task -> ctx.exists("#es_st_node_" + task.id)));
+            g.step("fold its first task", ctx -> nodeGroup(ctx, 0).setCollapse(true));
+            g.step("a third task: Details made again", ctx -> view(ctx).edit("es.state_tree.editor.undo.add_node",
+                    () -> state(ctx, "Ticking").addTask(new StateTreeDelayTask())));
+            g.waitUntil("the first still folded, the second and the new one open", ctx -> ctx.exists(
+                    "#es_st_node_" + state(ctx, "Ticking").tasks.get(2).id) && nodeGroup(ctx, 0).isCollapse()
+                    && !nodeGroup(ctx, 1).isCollapse() && !nodeGroup(ctx, 2).isCollapse());
+        });
+        s.group("+ Add State beside a selected state its parent folds over: the new one shown, its name open", g -> {
+            // picked from elsewhere (the Outliner, Find): the rows above it opened to show it
+            g.step("Deep picked", ctx -> document(ctx).select(List.of(state(ctx, "Deep").id)));
+            g.waitUntil("Deep's row shown, picked", ctx -> ctx.exists("#es_st_row_" + state(ctx, "Deep").id)
+                    && selected(ctx, "Deep"));
+            EsUiTest.clickPoint(g, "fold Inner in States", ctx -> statesArrowOf(ctx, "Inner"));
+            g.waitUntil("Deep's row gone, Deep still picked", ctx -> !ctx.exists("#es_st_row_" + state(ctx, "Deep").id)
+                    && selected(ctx, "Deep"));
+            g.click("#es_st_add_state");
+            g.waitUntil("a nameless state beside Deep, its row shown and its name open", ctx -> {
+                List<StateTreeEditorState> picked = document(ctx).selectedStates();
+                return picked.size() == 1 && picked.getFirst().name.isEmpty() && picked.getFirst().parent() == state(ctx, "Inner")
+                        && ctx.exists("#es_st_row_" + picked.getFirst().id) && ctx.exists("#es_st_rename");
+            });
+            g.type("Beside").key(GLFW.GLFW_KEY_ENTER);
+            g.waitUntil("named Beside", ctx -> named(ctx, "Beside").size() == 1);
+        });
+        s.group("the target picker opens on the current target; a search keeps the tree — a match with all above it", g -> {
+            EsUiTest.clickPoint(g, "Polling in States", ctx -> boxOf(ctx, "Polling"));
+            g.waitUntil("its transition in Details", ctx -> ctx.exists("#es_st_link_transition_to"));
+            EsUiTest.clickPoint(g, "open the target picker", EsUiTest.at("#es_st_link_transition_to"));
+            g.waitUntil("Quiet, its target, picked as it opens", ctx -> {
+                String row = "#es_st_pick_state_" + state(ctx, "Quiet").id;
+                return ctx.exists(row) && pickedIn(ctx.el(row).element()).equals(List.of("Quiet"));
+            });
+            g.typeInto("#es_st_state_search", "zzz deep");
+            g.waitUntil("Deep found by one of the words, Inner and Polling above it", ctx ->
+                    ctx.exists("#es_st_found_state_" + state(ctx, "Deep").id)
+                            && ctx.exists("#es_st_found_state_" + state(ctx, "Inner").id)
+                            && ctx.exists("#es_st_found_state_" + state(ctx, "Polling").id)
+                            && !ctx.exists("#es_st_found_state_" + state(ctx, "Quiet").id));
+            g.step("the picker closed, nothing picked", ctx -> {
+                for (UIElement at = ctx.el("#es_st_state_search").element(); at != null; at = at.getParent()) {
+                    if (at instanceof ItemLibraryPanel<?> picker) {
+                        picker.hide();
+                        return;
+                    }
+                }
+                ctx.require("the search is in a picker", false);
+            });
+            g.waitUntil("the picker gone, the target as it was", ctx -> !ctx.exists("#es_st_state_search")
+                    && state(ctx, "Polling").transitions.getFirst().state.id.equals(state(ctx, "Quiet").id));
+        });
+        s.group("Asset Details follows the schema's owner class: its context row says the new class", g -> {
+            g.step("show Asset Details", ctx -> showTab(ctx, "#es_st_category_root_parameters"));
+            g.waitUntil("its owner's context row", ctx -> ctx.exists("#es_st_context_type_" + ownerContext(ctx)));
+            g.step("the owner class set to Zombie", ctx -> view(ctx).edit("es.state_tree.editor.undo.set_property",
+                    () -> ((StateTreeComponentSchema) data(ctx).schema).ownerClass = Zombie.class.getName()));
+            g.waitUntil("the row says Zombie", ctx -> ctx.exists("#es_st_context_type_" + ownerContext(ctx))
+                    && "Zombie".equals(textOf(ctx.el("#es_st_context_type_" + ownerContext(ctx)).element())));
+        });
+        s.group("a task's chip dragged onto a row of another editor — a copy of this tree, its ids the same — is not taken",
+                g -> {
+            g.step("a copy of the tree, opened", ctx -> ctx.put(COPY_PATH, EsUiTest.addAndOpen(ctx,
+                    StateTreeResource.INSTANCE, NAME + "Copy", StateTreeCodec.write(data(ctx)))));
+            g.waitUntil("open", ctx -> copyView(ctx) != null);
+            g.step("side by side: the copy to the right", ctx -> {
+                View copy = copyView(ctx);
+                ViewContainer container = copy.getViewContainer();
+                ctx.require("the editors share a stack", container != null && container.getParent() instanceof SplittableWindow);
+                SplittableWindow window = (SplittableWindow) container.getParent();
+                container.removeView(copy);
+                ViewContainer right = window.splitNew(YogaEdge.RIGHT).getSecond().getViewContainer();
+                ctx.require("a stack on the right", right != null);
+                right.addView(copy);
+                if (view(ctx).getViewContainer() != null) {
+                    view(ctx).getViewContainer().selectView(view(ctx));
+                }
+            });
+            g.waitUntil("Quiet's chip in this one, Rated's row in the copy, both shown", ctx -> {
+                UIElement chip = inEditor(ctx, view(ctx), "es_st_chip_" + state(ctx, "Quiet").tasks.getFirst().id);
+                UIElement row = inEditor(ctx, copyView(ctx), "es_st_row_" + state(ctx, "Rated").id);
+                return chip != null && chip.isDisplayed() && row != null && row.isDisplayed();
+            });
+            EsUiTest.drag(g, "Quiet's task from this editor onto Rated in the copy", ctx -> centerOf(inEditor(ctx, view(ctx),
+                    "es_st_chip_" + state(ctx, "Quiet").tasks.getFirst().id)), ctx -> centerOf(inEditor(ctx, copyView(ctx),
+                    "es_st_row_" + state(ctx, "Rated").id)));
+            g.ticks(5).check("neither tree changed: Quiet keeps its task in both, Rated has only its own", ctx -> {
+                StateTreeEditorData copy = copyView(ctx).document().data();
+                UUID task = state(ctx, "Quiet").tasks.getFirst().id;
+                return ids(state(ctx, "Quiet").tasks).contains(task) && ids(stateIn(copy, "Quiet").tasks).contains(task)
+                        && ids(stateIn(copy, "Rated").tasks).equals(ids(state(ctx, "Rated").tasks));
+            });
+            g.step("the copy closed", ctx -> {
+                View copy = copyView(ctx);
+                if (copy != null && copy.getViewContainer() != null) {
+                    copy.getViewContainer().removeView(copy);
+                }
+            });
+        });
+
         s.teardown("put the preferences back", ctx -> {
             CompoundTag saved = ctx.get(PREFS);
             if (saved != null) {
@@ -600,7 +712,7 @@ public class StateTreeTabsScenario implements UIScenario {
         s.teardown("take the scenario's trees back out", ctx -> {
             var provider = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
             if (provider != null) {
-                for (String key : List.of(PATH, OTHER_PATH)) {
+                for (String key : List.of(PATH, OTHER_PATH, COPY_PATH)) {
                     if (ctx.get(key) != null) {
                         provider.removeResource(ctx.get(key));
                     }
@@ -650,6 +762,71 @@ public class StateTreeTabsScenario implements UIScenario {
     @Nullable
     private static StateTreeEditorView otherView(TestContext ctx) {
         return editorOf(ctx, ctx.get(OTHER_PATH));
+    }
+
+    /** The copy's editor. */
+    @Nullable
+    private static StateTreeEditorView copyView(TestContext ctx) {
+        return editorOf(ctx, ctx.get(COPY_PATH));
+    }
+
+    /** The element called {@code id} in {@code editor} — two editors of copies of one tree have the same ids. */
+    @Nullable
+    private static UIElement inEditor(TestContext ctx, @Nullable UIElement editor, String id) {
+        if (editor == null) {
+            return null;
+        }
+        for (UIElement element : EsUiTest.descendantsWithIdPrefix(editor, id)) {
+            if (id.equals(element.getId())) {
+                return element;
+            }
+        }
+        return null;
+    }
+
+    /** The {@code index}th task's group in Details, for the state shown there. */
+    private static ConfiguratorGroup nodeGroup(TestContext ctx, int index) {
+        return (ConfiguratorGroup) ctx.el("#es_st_node_" + state(ctx, "Ticking").tasks.get(index).id).element();
+    }
+
+    /** What the tree a picker row is in has picked: each one's name. */
+    private static List<String> pickedIn(UIElement row) {
+        UIElement at = row;
+        while (at != null && !(at instanceof TreeList<?>)) {
+            at = at.getParent();
+        }
+        List<String> out = new ArrayList<>();
+        if (at instanceof TreeList<?> tree) {
+            for (Object node : tree.getSelected()) {
+                if (((ITreeNode<?, ?>) node).getKey() instanceof ILibraryItem item) {
+                    out.add(item.getDisplayName().getString());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** The name of the schema's context entry for the owner — the first. */
+    private static String ownerContext(TestContext ctx) {
+        return data(ctx).schema.contextData().getFirst().name();
+    }
+
+    private static String textOf(UIElement element) {
+        return element instanceof Label label ? label.getText().getString() : "";
+    }
+
+    private static List<UUID> ids(List<StateTreeEditorNode<?>> nodes) {
+        return nodes.stream().map(node -> node.id).toList();
+    }
+
+    private static StateTreeEditorState stateIn(StateTreeEditorData data, String name) {
+        StateTreeEditorState[] found = new StateTreeEditorState[1];
+        data.forEachState(state -> {
+            if (found[0] == null && state.name.equals(name)) {
+                found[0] = state;
+            }
+        });
+        return found[0];
     }
 
     @Nullable

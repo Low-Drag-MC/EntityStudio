@@ -51,6 +51,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
     private boolean themeOpen;
     /** The tree's parameters the panel was last made for ({@link #rootParameters}). */
     private List<Object> builtParameters = List.of();
+    private List<Object> builtSchema = List.of();
     /** Display Nodes IDs as the panel was made: the global nodes' id rows. */
     private boolean builtIds;
 
@@ -71,7 +72,8 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         // the tree's parameters changed from elsewhere — a property in Details promoted to one — make it again, as Unreal's
         // bag rows regenerate when the bag's struct changes; a value typed in a row does not
         host.document().onChanged(() -> {
-            if (!rootParameters().equals(builtParameters)) {
+            if (!rootParameters().equals(builtParameters)
+                    || !schemaShape(host.document().data().schema).equals(builtSchema)) {
                 rebuildRequested = true;
             }
         });
@@ -96,6 +98,24 @@ final class StateTreeAssetDetailsPanel extends UIElement {
         focus.clearLight();
     }
 
+    /**
+     * What of the schema the panels show: its class, its context (each one's name and type — the owner's class among them)
+     * and whether a state may have its own tick rate. Changed by a row of the schema's own, both Details panels are made
+     * again — Unreal's Asset Details refreshes on any change under the schema ({@code StateTreeEditorDataDetails.cpp:275-290}).
+     */
+    static List<Object> schemaShape(@Nullable StateTreeSchema schema) {
+        List<Object> out = new ArrayList<>();
+        out.add(schema == null ? null : schema.getClass());
+        if (schema != null) {
+            for (StateTreeSchema.ContextDataDesc desc : schema.contextData()) {
+                out.add(desc.name());
+                out.add(desc.type());
+            }
+            out.add(schema.isScheduledTickAllowed());
+        }
+        return out;
+    }
+
     /** The tree's parameters as the panel shows them: each one's id, name and type, in order. */
     private List<Object> rootParameters() {
         List<Object> out = new ArrayList<>();
@@ -109,6 +129,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
 
     private void rebuild() {
         builtParameters = rootParameters();
+        builtSchema = schemaShape(host.document().data().schema);
         builtIds = StateTreeEditorSettings.displayIds();
         // a change to a row built from the schema's own fields is recorded as it happens — the row's run of changes one step
         inspector.inspect(new AssetDetails(),
@@ -143,6 +164,10 @@ final class StateTreeAssetDetailsPanel extends UIElement {
                     }));
             if (schema != null && !(schema instanceof StateTreeUnknownSchema)) {
                 ConfiguratorParser.createConfigurators(common, schema);
+            }
+            // these rows write the schema's fields themselves: in a tree that cannot be written they only show them
+            if (!host.document().writable) {
+                common.configuratorContainer.setActive(false);
             }
             father.addConfigurators(common);
 
@@ -332,6 +357,7 @@ final class StateTreeAssetDetailsPanel extends UIElement {
             pill.style(style -> style.backgroundTexture(new ColorRectTexture(0xFF4A6E9A))
                     .tooltips(Component.translatable("es.state_tree.editor.pill.context.tips")));
             Label type = new Label();
+            type.setId("es_st_context_type_" + desc.name());
             type.setText(Component.literal(desc.type().getSimpleName()));
             type.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
                     .textAlignVertical(Vertical.CENTER));

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOutline;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
@@ -15,21 +16,35 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
+import dev.vfyjxf.taffy.style.TaffyDisplay;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
  * <b>Where a transition goes</b> — Unreal's state-link picker ({@code StateTreeStateLinkDetails}, {@code ue-editor.md} §5.4):
  * the kinds of target first — None, Parent, Next State, Next Selectable State, Next Parent, Next Selectable Parent, Tree
- * Succeeded, Tree Failed — then the tree's states, searchable, a state that cannot be selected left out but its children
- * kept. For a Linked state's subtree ({@code subtreesOnly}) only Subtree states, and no kinds.
+ * Succeeded, Tree Failed — then the tree's states, a state that cannot be selected left out but its children kept; the
+ * current target selected as it opens. A search keeps the tree as Unreal's compact tree view does: any word in a state's name
+ * keeps it with all under it and all above it ({@link StateTreeEditorOutline#search}), every row open. For a Linked state's
+ * subtree ({@code subtreesOnly}) only Subtree states, and no kinds.
  */
 final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.Entry> {
 
-    private StateTreeStatePicker(UIElement host, StateTreeEditorData data, boolean subtreesOnly) {
+    private final StateTreeEditorData data;
+    private final boolean subtreesOnly;
+
+    private StateTreeStatePicker(UIElement host, StateTreeEditorData data, boolean subtreesOnly,
+                                 @Nullable StateTreeStateLink current) {
         super(host, Entry::root);
+        this.data = data;
+        this.subtreesOnly = subtreesOnly;
         title.setText("es.state_tree.editor.picker.state");
         tailLabel.setText("es.state_tree.editor.picker.hint");
         searchField.setId("es_st_state_search");
@@ -48,20 +63,29 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
         }
         builder.branch(Entry.group("es.state_tree.editor.picker.states"), b -> {
             for (StateTreeEditorState state : data.subTrees) {
-                addState(b, state, subtreesOnly);
+                addState(b, state, null);
             }
         });
         TreeNode<Entry, Void> root = builder.build();
         tree.setRoot(root);
         tree.expandAllNodesIf(root, node -> true);
+        TreeNode<Entry, Void> picked = current == null ? null : find(root, current);
+        if (picked != null) {
+            // told, so the panel takes it as its selection: Enter picks it again
+            tree.setSelected(List.of(picked), true);
+        }
     }
 
-    private static void addState(TreeBuilder<Entry, Void> builder, StateTreeEditorState state, boolean subtreesOnly) {
+    /** {@code state}'s row and its children's — of those {@code kept}, when a search is on. */
+    private void addState(TreeBuilder<Entry, Void> builder, StateTreeEditorState state, @Nullable Set<UUID> kept) {
+        if (kept != null && !kept.contains(state.id)) {
+            return;
+        }
         boolean listed = state.selectionBehavior != SelectionBehavior.NONE
                 && (!subtreesOnly || state.type == StateType.SUBTREE);
         if (!listed) {
             for (StateTreeEditorState child : state.children) {
-                addState(builder, child, subtreesOnly);
+                addState(builder, child, kept);
             }
             return;
         }
@@ -71,16 +95,56 @@ final class StateTreeStatePicker extends ItemLibraryPanel<StateTreeStatePicker.E
         } else {
             builder.branch(entry, b -> {
                 for (StateTreeEditorState child : state.children) {
-                    addState(b, child, subtreesOnly);
+                    addState(b, child, kept);
                 }
             });
         }
     }
 
-    /** Opens the picker at the cursor; {@code onPicked} is handed the link chosen — nothing when it is dismissed. */
+    /** The row for where {@code link} goes, or null. */
+    @Nullable
+    private static TreeNode<Entry, Void> find(TreeNode<Entry, Void> node, StateTreeStateLink link) {
+        StateTreeStateLink here = node.getKey().link;
+        if (here != null && here.linkType == link.linkType
+                && (link.linkType != TransitionType.GOTO_STATE || Objects.equals(here.id, link.id))) {
+            return node;
+        }
+        for (TreeNode<Entry, Void> child : node.getChildren()) {
+            TreeNode<Entry, Void> found = find(child, link);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The search as Unreal's compact tree view's: the states kept as a tree, not a list of names. */
+    @Override
+    protected void onSearchWordChanged(String word) {
+        if (word.isBlank()) {
+            clearSearchResult();
+            return;
+        }
+        clearKeyboardSelection();
+        Set<UUID> kept = StateTreeEditorOutline.search(data, word);
+        var builder = TreeBuilder.<Entry, Void>start(Entry.root());
+        for (StateTreeEditorState state : data.subTrees) {
+            addState(builder, state, kept);
+        }
+        TreeNode<Entry, Void> root = builder.build();
+        Style.importantPipeline(searchTree.getLayout(), l -> l.display(TaffyDisplay.FLEX));
+        searchTree.setRoot(root);
+        searchTree.expandAllNodesIf(root, node -> true);
+        Style.importantPipeline(treeContainer.getLayout(), l -> l.display(TaffyDisplay.NONE));
+    }
+
+    /**
+     * Opens the picker at the cursor, {@code current} selected; {@code onPicked} is handed the link chosen — nothing when it
+     * is dismissed.
+     */
     static void show(UIElement host, float x, float y, StateTreeEditorData data, boolean subtreesOnly,
-                     Consumer<StateTreeStateLink> onPicked) {
-        new StateTreeStatePicker(host, data, subtreesOnly).show(x, y, picked -> {
+                     @Nullable StateTreeStateLink current, Consumer<StateTreeStateLink> onPicked) {
+        new StateTreeStatePicker(host, data, subtreesOnly, current).show(x, y, picked -> {
             if (picked != null && picked.link != null) {
                 onPicked.accept(picked.link);
             }

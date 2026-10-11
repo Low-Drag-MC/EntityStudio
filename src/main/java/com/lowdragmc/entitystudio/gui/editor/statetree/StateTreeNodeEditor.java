@@ -318,10 +318,20 @@ final class StateTreeNodeEditor {
         return mark;
     }
 
+    /**
+     * Gives a row with no label of its own a hidden one, {@code id}: LDLib2's Inspector keeps folds across rebuilds by the
+     * path of its groups' labels, so a state's tasks, its transitions or a bag's lists — all unlabelled — would share one.
+     */
+    static <T extends Configurator> T foldKey(T row, UUID id) {
+        row.setLabel(Component.literal(id.toString()));
+        row.label.setDisplay(false);
+        return row;
+    }
+
     /** One node: its header (Unreal's {@code StateTreeEditorNodeDetails.cpp:363-750}) and its rows. */
     private ConfiguratorGroup nodeGroup(ListRef ref, UUID id) {
         Found found = find(ref, id);
-        ConfiguratorGroup group = new ConfiguratorGroup("", false);
+        ConfiguratorGroup group = foldKey(new ConfiguratorGroup("", false), id);
         group.setId("es_st_node_" + id);
         if (found == null) {
             return group;
