@@ -1086,7 +1086,9 @@ public final class StateTreeEditorOps {
      * arrays, sets and maps; a reference to another object is not walked into.
      */
     private static void relinkFields(@Nullable Object holder, Map<UUID, UUID> map) {
-        if (holder != null) {
+        if (holder instanceof StateTreePropertyBag) {
+            relinkValue(holder, map);
+        } else if (holder != null) {
             relinkFieldsOf(holder, map);
         }
     }
@@ -1119,7 +1121,13 @@ public final class StateTreeEditorOps {
             for (Object element : elements) {
                 relinkValue(element, map);
             }
-        } else if (StateTreeStructs.isStruct(value.getClass()) && !(value instanceof StateTreePropertyBag)) {
+        } else if (value instanceof StateTreePropertyBag bag) {
+            // a graph node's properties, as Unreal's CollectStateLinks walks a Blueprint node's object
+            // (StateTreeViewModel.cpp:125-157)
+            for (StateTreePropertyBag.Entry entry : bag.entries()) {
+                relinkValue(entry.value(), map);
+            }
+        } else if (StateTreeStructs.isStruct(value.getClass())) {
             relinkFieldsOf(value, map);
         }
     }

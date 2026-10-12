@@ -248,23 +248,28 @@ public final class StateTreePropertyBag {
 
     /**
      * This bag made {@code layout}'s — its properties, in its order, under its names, types and usages — each value kept
-     * from the property with the same id when the type is the same, else the layout's: Unreal's instance object made again
-     * for a node's class that changed, the values it can take carried over ({@code StateTreeEditorNodeUtils.cpp:612-655}),
-     * matched here by id so a rename keeps the value. True when anything changed.
+     * from the property it was before when the type is the same, else the layout's: Unreal's instance object made again for
+     * a node's class that changed, the values it can take carried over ({@code StateTreeEditorNodeUtils.cpp:612-655}). The
+     * property it was is the one with the same id — so a rename keeps the value — else, for one taken away and made again,
+     * the one with the same name, as Unreal's matches a Blueprint's properties by name; that one is the property a binding
+     * path finds too ({@link #entryFor}).
      */
-    public boolean reconcile(StateTreePropertyBag layout) {
+    public void reconcile(StateTreePropertyBag layout) {
         if (sameLayout(layout) && sameIds(layout)) {
-            return false;
+            return;
         }
         LinkedHashMap<String, Entry> made = new LinkedHashMap<>();
         for (Entry wanted : layout.properties.values()) {
             Entry had = entry(wanted.id);
+            if (had == null) {
+                Entry named = properties.get(wanted.name);
+                had = named != null && layout.entry(named.id) == null ? named : null;
+            }
             Object value = had != null && had.unread == null && had.type.equals(wanted.type) ? had.value
                     : StateTreeStructs.copyValue(wanted.value);
             made.put(wanted.name, new Entry(wanted.id, wanted.name, wanted.type, wanted.usage, value, null));
         }
         properties = made;
-        return true;
     }
 
     private boolean sameIds(StateTreePropertyBag other) {

@@ -154,6 +154,7 @@ class StateTreeCodecTest {
     public static class BagTask extends StateTreeTaskBase {
         static final UUID COUNT = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
         static final UUID NAME = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+        @org.jetbrains.annotations.Nullable
         static StateTreePropertyBag layout = firstLayout();
 
         static StateTreePropertyBag firstLayout() {
@@ -804,6 +805,68 @@ class StateTreeCodecTest {
             StateTreeEditorValidation.validate(read);
             assertEquals("Amount", read.bindings.get(0).targetPath().toString(), "the binding follows the rename");
             compile(read);
+        } finally {
+            BagTask.layout = BagTask.firstLayout();
+        }
+    }
+
+    @Test
+    void aStateLinkInABagIsSavedAndReadBack() {
+        UUID next = UUID.randomUUID();
+        BagTask.layout = BagTask.firstLayout()
+                .add(next, "Next", StateTreePropertyType.of(StateTreeStateLink.class), StateTreeProperty.Usage.PARAMETER);
+        try {
+            StateTreeEditorData data = bagTree();
+            StateTreeEditorState root = data.subTrees.get(0);
+            bagOf(data).set("Next", StateTreeStateLink.to(root));
+            StateTreeStateLink read = (StateTreeStateLink) bagOf(StateTreeCodec.read(StateTreeCodec.write(data)))
+                    .get("Next");
+            assertEquals(TransitionType.GOTO_STATE, read.linkType);
+            assertEquals(root.id, read.id);
+            assertEquals("Root", read.name);
+        } finally {
+            BagTask.layout = BagTask.firstLayout();
+        }
+    }
+
+    /** What a node made of an asset that cannot be read now saved: kept as it was, and written back so. */
+    @Test
+    void aBagWhoseLayoutCannotBeToldIsKeptAsSaved() {
+        BagTask.layout = BagTask.firstLayout();
+        CompoundTag written = StateTreeCodec.write(bagTree());
+        BagTask.layout = null;
+        try {
+            StateTreeEditorData read = StateTreeCodec.read(written);
+            StateTreePropertyBag bag = bagOf(read);
+            assertEquals(7, bag.get("Count"));
+            assertEquals("guard", bag.get("Name"));
+            StateTreeEditorValidation.validate(read);
+            assertEquals(1, read.bindings.size(), "and what is bound into it");
+            assertEquals(written, StateTreeCodec.write(read));
+        } finally {
+            BagTask.layout = BagTask.firstLayout();
+        }
+    }
+
+    /** A path of two segments through a bag keeps its ids too: a rename made while the tree was closed is followed. */
+    @Test
+    void aRenameUnderAPathOfTwoSegmentsIsFollowed() {
+        UUID position = UUID.randomUUID();
+        BagTask.layout = BagTask.firstLayout()
+                .add(position, "Pos", StateTreePropertyType.of(org.joml.Vector3f.class), StateTreeProperty.Usage.PARAMETER);
+        try {
+            StateTreeEditorData data = bagTree();
+            data.rootParameters.add("Height", float.class);
+            data.addPropertyBinding(data.rootParametersId, "Height", data.subTrees.get(0).tasks.get(0).id, "Pos.y");
+            StateTreeEditorValidation.validate(data);
+            CompoundTag written = StateTreeCodec.write(data);
+            BagTask.layout = BagTask.firstLayout()
+                    .add(position, "Position", StateTreePropertyType.of(org.joml.Vector3f.class),
+                            StateTreeProperty.Usage.PARAMETER);
+            StateTreeEditorData read = StateTreeCodec.read(written);
+            StateTreeEditorValidation.validate(read);
+            assertTrue(read.bindings.stream().anyMatch(binding -> binding.targetPath().toString().equals("Position.y")),
+                    "the binding into Pos.y follows: " + read.bindings);
         } finally {
             BagTask.layout = BagTask.firstLayout();
         }

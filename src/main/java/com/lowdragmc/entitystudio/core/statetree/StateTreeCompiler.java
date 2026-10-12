@@ -1243,9 +1243,16 @@ public final class StateTreeCompiler {
             // a bag node's properties: no Input of one can be optional — Unreal's Blueprint variables have no way to say
             // so (52-research/ue-blueprint-nodes.md §7.3)
             for (StateTreePropertyBag.Entry entry : bag.entries()) {
+                if (!PropertyBindingPath.isSegmentName(entry.name())) {
+                    // a path is saved as its text: such a name would come back as other segments
+                    log.error(target.name(), "Property '" + entry.name() + "' on " + target.name()
+                            + " has a name a binding path cannot hold ('.', '[' or ']').");
+                    ok = false;
+                    continue;
+                }
                 StateTreePropertyType type = entry.type();
-                ok &= checkUsage(target, entry.name(), entry.usage(), false,
-                        type.isContainer() ? List.class : type.type(), copyBindings,
+                ok &= checkUsage(target, new PropertyBindingPath.Segment(entry.name(), -1, null, entry.id()),
+                        entry.usage(), false, type.isContainer() ? List.class : type.type(), copyBindings,
                         segment -> bag.entryFor(segment.name(), segment.id()) == entry);
             }
             return ok;
@@ -1257,8 +1264,8 @@ public final class StateTreeCompiler {
             StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
             if (meta != null) {
                 String name = field.getName();
-                ok &= checkUsage(target, name, meta.value(), meta.optional(), field.getType(), copyBindings,
-                        segment -> segment.name().equals(name));
+                ok &= checkUsage(target, new PropertyBindingPath.Segment(name, -1), meta.value(), meta.optional(),
+                        field.getType(), copyBindings, segment -> segment.name().equals(name));
             }
         }
         return ok;
@@ -1267,11 +1274,14 @@ public final class StateTreeCompiler {
     /**
      * {@code StateTreeCompiler.cpp:3125-3183} for one property: an Input not bound (and not optional) is an error; a Context
      * not bound is bound to the context item of its class — its name the tie-break — or is an error, as one that cannot hold
-     * an object.
+     * an object. {@code property} is the path segment that names it, made rather than parsed: a bag's property may have a
+     * name a path's text cannot hold.
      */
-    private boolean checkUsage(StateTreeBindableStructDesc target, String name, StateTreeProperty.Usage usage,
-                               boolean optional, Class<?> type, List<StateTreeEditorPropertyBinding> copyBindings,
+    private boolean checkUsage(StateTreeBindableStructDesc target, PropertyBindingPath.Segment property,
+                               StateTreeProperty.Usage usage, boolean optional, Class<?> type,
+                               List<StateTreeEditorPropertyBinding> copyBindings,
                                Predicate<PropertyBindingPath.Segment> names) {
+        String name = property.name();
         if (usage == StateTreeProperty.Usage.INPUT) {
             if (!optional && !isBound(names, copyBindings)) {
                 log.error(target.name(), "Input property '" + name + "' on " + target.name()
@@ -1293,7 +1303,7 @@ public final class StateTreeCompiler {
                     return false;
                 }
                 copyBindings.add(new StateTreeEditorPropertyBinding(PropertyBindingPath.empty(desc.id()),
-                        PropertyBindingPath.parse(target.id(), name), false));
+                        new PropertyBindingPath(target.id(), List.of(property)), false));
             }
         }
         return true;

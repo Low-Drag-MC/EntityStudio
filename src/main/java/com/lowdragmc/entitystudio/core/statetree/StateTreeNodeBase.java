@@ -47,9 +47,11 @@ public abstract class StateTreeNodeBase {
     /**
      * A node whose instance data is a {@link StateTreePropertyBag} — Unreal's Blueprint node, whose instance data is an
      * object of the Blueprint's class ({@code StateTreeTaskBlueprintBase.h:173-207}): the bag a new instance starts as (a copy
-     * is taken), each property's usage with it. Null when its layout cannot be told now (what it is made from cannot be read):
-     * the bag it has is kept as it is and the tree does not compile. Only asked of a node whose
-     * {@link #getInstanceDataType} is {@link StateTreePropertyBag}.
+     * is taken), each property's usage with it. ⚠️ A property's id must stay the same from one call to the next — it is what
+     * the node's data and the bindings follow it by through renames — so a layout made on each call takes its ids from
+     * something kept (a graph's variable). Null when its layout cannot be told now (what it is made from cannot be read): the
+     * bag it has is kept as it is and the tree does not compile. Only asked of a node whose {@link #getInstanceDataType} is
+     * {@link StateTreePropertyBag}.
      */
     @Nullable
     public StateTreePropertyBag getInstanceDataBag() {

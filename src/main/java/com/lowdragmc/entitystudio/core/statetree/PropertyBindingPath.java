@@ -98,6 +98,11 @@ public final class PropertyBindingPath {
         return new PropertyBindingPath(structId, segments);
     }
 
+    /** Whether a property called {@code name} reads back as one segment from a path's text — no {@code .}, {@code [}, {@code ]}. */
+    public static boolean isSegmentName(String name) {
+        return !name.isEmpty() && name.indexOf('.') < 0 && name.indexOf('[') < 0 && name.indexOf(']') < 0;
+    }
+
     @Nullable
     private static Segment parseSegment(String part) {
         if (part.isEmpty()) {

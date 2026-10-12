@@ -103,6 +103,33 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         }
     }
 
+    /** A condition whose properties are a bag — one Input, Level; always true. */
+    static final class BagCondition extends StateTreeConditionBase {
+        StateTreePropertyBag layout = new StateTreePropertyBag()
+                .add(LEVEL, "Level", StateTreePropertyType.of(int.class), Usage.PARAMETER);
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return StateTreePropertyBag.class;
+        }
+
+        @Override
+        public StateTreePropertyBag getInstanceDataBag() {
+            return layout;
+        }
+
+        @Override
+        public boolean testCondition(StateTreeExecutionContext context) {
+            return true;
+        }
+    }
+
+    static final UUID LEVEL = UUID.fromString("00000000-0000-0000-0000-00000000000f");
+
+    /** Not the owner's class. */
+    static final class Thing {
+    }
+
     @BeforeEach
     void clearSeen() {
         SEEN.clear();
@@ -172,9 +199,13 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         t.data().rootParameters.add("Result", int.class);
         t.data().addPropertyBinding(t.data().rootParametersId, "Result", t.first().id, "Doubled");
         StateTreeCompilerLog log = new StateTreeCompilerLog();
-        assertNotNull(tryCompile(t.data(), log), log::toString);
+        StateTree tree = tryCompile(t.data(), log);
+        assertNotNull(tree, log::toString);
         assertTrue(log.toString().contains("Automatically fixed Binding to be output one because target property"),
                 "Doubled is an Output: " + log);
+        StateTreeInstanceData instance = new StateTreeInstanceData();
+        assertEquals(StateTreeRunStatus.RUNNING, new TestContext(new Body("hound"), tree, instance).start());
+        assertEquals(42, instance.globalParameters().get("Result"), "copied out to the tree's Result after Enter State");
     }
 
     /** Unreal takes an object or a struct property as a Context: no number, no text, no list. */
@@ -257,16 +288,180 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         t.first().getNode().layout.remove("Doubled");
         StateTreeEditorValidation.validate(t.data());
         assertEquals(2, t.data().bindings.size(), "a binding from what is gone stays, for the author to see");
-        assertTrue(compileErrors(t.data()).contains("'Doubled'"));
+        String errors = compileErrors(t.data());
+        assertTrue(errors.contains("Malformed target property path for binding source property 'Doubled'"), errors);
     }
 
     @Test
-    void aRetypedPropertyTakesItsNewDefault() {
+    void aRetypedPropertyTakesTheLayoutsValue() {
         Tree t = tree(true);
-        t.first().getNode().layout.retype("Label", StateTreePropertyType.of(int.class), 0);
+        t.first().getNode().layout.retype("Label", StateTreePropertyType.of(int.class), 3);
         StateTreeEditorValidation.validate(t.data());
-        assertEquals(0, t.first().<StateTreePropertyBag>getInstanceData().get("Label"));
-        assertEquals(Integer.class, t.first().<StateTreePropertyBag>getInstanceData().get("Label").getClass());
+        assertEquals(3, t.first().<StateTreePropertyBag>getInstanceData().get("Label"), "the layout's, not the type's 0");
+    }
+
+    /** One taken away and made again under its name, a new id: the value it had is kept, as Unreal's matches by name. */
+    @Test
+    void aPropertyTakenAwayAndMadeAgainKeepsItsValue() {
+        Tree t = tree(true);
+        StateTreeEditorValidation.validate(t.data());
+        UUID again = UUID.randomUUID();
+        t.first().getNode().layout.remove("Label");
+        t.first().getNode().layout.add(again, "Label", StateTreePropertyType.of(String.class), Usage.PARAMETER);
+        StateTreeEditorValidation.validate(t.data());
+        StateTreePropertyBag bag = t.first().getInstanceData();
+        assertEquals(again, bag.entry("Label").id());
+        assertEquals("first", bag.get("Label"));
+    }
+
+    @Test
+    void aLayoutsDefaultIsNotSharedWithANode() {
+        BagTask task = new BagTask();
+        task.layout.add(UUID.randomUUID(), "Counts", StateTreePropertyType.listOf(Integer.class), Usage.PARAMETER);
+        task.layout.set("Counts", new java.util.ArrayList<>(List.of(1, 2)));
+        StateTreeEditorNode<BagTask> node = new StateTreeEditorNode<>(task);
+        @SuppressWarnings("unchecked")
+        List<Integer> counts = (List<Integer>) node.<StateTreePropertyBag>getInstanceData().get("Counts");
+        counts.add(3);
+        assertEquals(List.of(1, 2), task.layout.get("Counts"));
+    }
+
+    /** What runs is a copy: the editor's data stays as it was, and a second run starts from it again. */
+    @Test
+    void aRunLeavesTheEditorsBagAndASecondRunStartsAfresh() {
+        Tree t = tree(true);
+        StateTree tree = compile(t.data());
+        assertEquals(StateTreeRunStatus.RUNNING, new TestContext(new Body("hound"), tree, new StateTreeInstanceData()).start());
+        assertEquals(0, t.first().<StateTreePropertyBag>getInstanceData().get("Doubled"), "the editor's data untouched");
+        assertEquals(StateTreeRunStatus.RUNNING, new TestContext(new Body("hound"), tree, new StateTreeInstanceData()).start());
+        assertEquals(List.of("First hound 21 first", "Second hound 42 ", "First hound 21 first", "Second hound 42 "), SEEN);
+    }
+
+    /** A Context bound by hand stays bound so: the owner is only what an unbound one is given. */
+    @Test
+    void aContextBoundByHandKeepsItsBinding() {
+        Tree t = tree(true);
+        t.data().rootParameters.add("Other", Body.class).set("Other", new Body("other"));
+        t.data().addPropertyBinding(t.data().rootParametersId, "Other", t.first().id, "Owner");
+        assertEquals(StateTreeRunStatus.RUNNING,
+                new TestContext(new Body("hound"), compile(t.data()), new StateTreeInstanceData()).start());
+        assertEquals("First other 21 first", SEEN.getFirst());
+    }
+
+    @Test
+    void aContextOfAClassTheContextHasNotIsAnError() {
+        Tree t = tree(true);
+        t.first().getNode().layout.add(UUID.randomUUID(), "Item", StateTreePropertyType.of(Thing.class), Usage.CONTEXT);
+        StateTreeEditorValidation.validate(t.data());
+        String errors = compileErrors(t.data());
+        assertTrue(errors.contains("Could not find matching Context object for Context property 'Item' on"
+                + " 'Root/A/First'. Property must have manual binding."), errors);
+    }
+
+    /** The compiler holds a bag to its layout itself: one whose usage changed since it was validated is refused. */
+    @Test
+    void aBagNotItsLayoutIsRefused() {
+        Tree t = tree(true);
+        StateTreeEditorValidation.validate(t.data());
+        t.first().getNode().layout.remove("Label");
+        t.first().getNode().layout.add(LABEL, "Label", StateTreePropertyType.of(String.class), Usage.INPUT);
+        assertTrue(compileErrors(t.data()).contains("The instance data type does not match."));
+    }
+
+    @Test
+    void aPropertyWhoseNameAPathCannotHoldIsAnError() {
+        Tree t = tree(true);
+        t.first().getNode().layout.add(UUID.randomUUID(), "Look.At", StateTreePropertyType.of(int.class),
+                Usage.PARAMETER);
+        StateTreeEditorValidation.validate(t.data());
+        assertTrue(compileErrors(t.data()).contains("Property 'Look.At' on Root/A/First has a name a binding path cannot"
+                + " hold"));
+    }
+
+    /**
+     * A node that cannot tell its layout now — what it is made from cannot be read: its bag and what is bound into it are
+     * kept as they are, the tree does not compile, and a new one starts empty.
+     */
+    @Test
+    void aLayoutThatCannotBeToldKeepsTheBagAndItsBindings() {
+        Tree t = tree(true);
+        StateTreeEditorValidation.validate(t.data());
+        t.second().getNode().layout = null;
+        StateTreeEditorValidation.validate(t.data());
+        assertEquals(List.of("Owner", "Speed", "Label", "Doubled"), names(t.second().getInstanceData()));
+        assertEquals(2, t.data().bindings.size(), "the binding into it kept");
+        assertTrue(compileErrors(t.data()).contains("The instance data's layout cannot be told"));
+        BagTask unknown = new BagTask();
+        unknown.layout = null;
+        assertEquals(0, new StateTreeEditorNode<>(unknown).<StateTreePropertyBag>getInstanceData().size());
+    }
+
+    // ---- the editor's side ----
+
+    @Test
+    void anOutputsRowMakesOutputBindingsAndAContextsTakesNoDeepOne() {
+        Tree t = tree(true);
+        StateTreeEditorValidation.validate(t.data());
+        StateTreeEditorBindings.Target doubled = StateTreeEditorBindings.target(t.data(),
+                PropertyBindingPath.parse(t.first().id, "Doubled"));
+        assertNotNull(doubled);
+        assertTrue(doubled.output());
+        t.data().rootParameters.add("A", int.class).add("B", int.class);
+        StateTreeEditorBindings.bind(t.data(), PropertyBindingPath.parse(t.data().rootParametersId, "A"),
+                PropertyBindingPath.parse(t.first().id, "Doubled"));
+        StateTreeEditorBindings.bind(t.data(), PropertyBindingPath.parse(t.data().rootParametersId, "B"),
+                PropertyBindingPath.parse(t.first().id, "Doubled"));
+        assertEquals(2, t.data().bindings.stream().filter(binding -> binding.output()
+                && binding.targetPath().equals(PropertyBindingPath.parse(t.first().id, "Doubled"))).count(),
+                "an Output is copied out to each");
+        assertNull(StateTreeEditorBindings.target(t.data(), PropertyBindingPath.parse(t.first().id, "Owner.name")),
+                "a Context takes a binding only at the top");
+    }
+
+    @Test
+    void theResetArrowGoesBackToTheLayoutsValue() {
+        Tree t = tree(true);
+        t.first().getNode().layout.set("Label", "idle");
+        StateTreeEditorValidation.validate(t.data());
+        PropertyBindingPath label = PropertyBindingPath.parse(t.first().id, "Label");
+        assertTrue(StateTreeEditorBindings.differsFromDefault(t.data(), label), "first is not idle");
+        assertTrue(StateTreeEditorBindings.resetToDefault(t.data(), label));
+        assertEquals("idle", t.first().<StateTreePropertyBag>getInstanceData().get("Label"));
+    }
+
+    /** A copy of a state takes a link in a bag node of it to the copy of the state it named. */
+    @Test
+    void aLinkInABagFollowsACopyOfItsStates() {
+        Tree t = tree(true);
+        t.first().getNode().layout.add(NEXT, "Next", StateTreePropertyType.of(StateTreeStateLink.class), Usage.PARAMETER);
+        StateTreeEditorValidation.validate(t.data());
+        StateTreeEditorState a = t.data().subTrees.getFirst().children.getFirst();
+        StateTreeEditorState b = a.children.getFirst();
+        t.first().<StateTreePropertyBag>getInstanceData().set("Next", StateTreeStateLink.to(b));
+        StateTreeEditorOps.reidentify(List.of(a), List.of());
+        StateTreeStateLink link = (StateTreeStateLink) t.first().<StateTreePropertyBag>getInstanceData().get("Next");
+        assertEquals(b.id, link.id, "the copy's link names the copy of B");
+    }
+
+    /** An evaluator, a global task and a condition whose properties are bags follow a rename as a task does. */
+    @Test
+    void everyKindOfBagNodeFollowsARename() {
+        Tree t = tree(true);
+        StateTreeEditorNode<BagTask> global = t.data().addGlobalTask(new BagTask("Global"));
+        StateTreeEditorNode<BagCondition> guard = t.data().subTrees.getFirst().children.getFirst()
+                .addEnterCondition(new BagCondition());
+        t.data().addPropertyBinding(t.data().rootParametersId, "Value", global.id, "Speed");
+        t.data().addPropertyBinding(t.data().rootParametersId, "Value", guard.id, "Level");
+        StateTreeEditorValidation.validate(t.data());
+        global.getNode().layout.rename("Speed", "Pace");
+        guard.getNode().layout.rename("Level", "Height");
+        StateTreeEditorValidation.validate(t.data());
+        assertEquals(List.of("Owner", "Pace", "Label", "Doubled"), names(global.getInstanceData()));
+        assertEquals(List.of("Height"), names(guard.getInstanceData()));
+        assertTrue(t.data().bindings.stream().anyMatch(binding -> binding.targetPath().equals(
+                PropertyBindingPath.parse(global.id, "Pace"))));
+        assertTrue(t.data().bindings.stream().anyMatch(binding -> binding.targetPath().equals(
+                PropertyBindingPath.parse(guard.id, "Height"))));
     }
 
     @Test

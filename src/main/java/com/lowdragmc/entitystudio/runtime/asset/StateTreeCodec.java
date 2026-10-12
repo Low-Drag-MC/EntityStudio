@@ -648,6 +648,10 @@ public final class StateTreeCodec {
      */
     @Nullable
     private static Tag encode(Class<?> type, Object value) {
+        // a state link — a graph node's Request Transition target — as a transition's is saved
+        if (value instanceof StateTreeStateLink link) {
+            return writeLink(link);
+        }
         Class<?> boxed = StateTreeStructs.box(type);
         if (AccessorRegistries.findByTypeOrNull(boxed) == null) {
             if (!StateTreeStructs.isObjectReference(boxed)) {
@@ -930,6 +934,9 @@ public final class StateTreeCodec {
     /** {@link #encode} back; nothing for a value that does not read (a class this build does not have, say). */
     @Nullable
     private static Object decode(Class<?> type, Tag tag) {
+        if (type == StateTreeStateLink.class) {
+            return tag instanceof CompoundTag link ? readLink(link) : null;
+        }
         Class<?> boxed = StateTreeStructs.box(type);
         if (AccessorRegistries.findByTypeOrNull(boxed) == null) {
             return null;

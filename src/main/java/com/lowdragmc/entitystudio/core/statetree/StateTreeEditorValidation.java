@@ -24,7 +24,11 @@ public final class StateTreeEditorValidation {
     private StateTreeEditorValidation() {
     }
 
-    /** Runs every step, in Unreal's order. */
+    /**
+     * Runs every step, in Unreal's order but for the bindings' two: Unreal drops the invalid ones and then updates the rest
+     * ({@code StateTreeEditingSubsystem.cpp:357-358}), resolving with redirects in both; here they are updated first, so the
+     * dropping sees renames already followed — the same bindings go.
+     */
     public static void validate(StateTreeEditorData data) {
         data.reparentStates();
         fixDuplicateIds(data);
