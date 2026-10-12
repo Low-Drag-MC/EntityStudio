@@ -9,6 +9,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * <b>Finding, reading and copying a property along a path</b> — the Java side of Unreal's
@@ -125,8 +127,9 @@ public final class StateTreePropertyAccess {
 
     /**
      * Resolves {@code path} against {@code layout} from types alone — Unreal's {@code ResolveIndirections}: through a
-     * reference, the class a segment remembers ({@link PropertyBindingPath.Segment#instanceType}) or else the declared one.
-     * Null when it does not resolve; the error says why.
+     * reference, the class a segment remembers ({@link PropertyBindingPath.Segment#instanceType}) or else the declared one; in
+     * a bag, the property its segment names ({@link StateTreePropertyBag#entryFor}). Null when it does not resolve; the error
+     * says why.
      */
     @Nullable
     public static ResolvedPath resolve(Layout layout, PropertyBindingPath path, StringBuilder error) {
@@ -146,25 +149,44 @@ public final class StateTreePropertyAccess {
     /**
      * Unreal's {@code UpdateSegmentsFromValue} ({@code PropertyBindingPath.cpp:95-140}): the path resolved against a value,
      * each segment given the class of the object it went through by reference, or none where it went through a struct held
-     * by value or ends. Null when it does not resolve.
+     * by value or ends — and, as {@link #refresh}, a bag's property's name and id now. Null when it does not resolve.
      */
     @Nullable
     public static PropertyBindingPath updateSegmentsFromValue(Layout layout, Object value, PropertyBindingPath path,
                                                               StringBuilder error) {
-        Class<?>[] instanceTypes = new Class<?>[path.segments().size()];
-        if (resolve(layout, value, path, error, instanceTypes) == null) {
+        PropertyBindingPath.Segment[] updated = new PropertyBindingPath.Segment[path.segments().size()];
+        if (resolve(layout, value, path, error, updated) == null) {
             return null;
         }
-        List<PropertyBindingPath.Segment> segments = new ArrayList<>();
-        for (int i = 0; i < instanceTypes.length; i++) {
-            segments.add(path.segments().get(i).withInstanceType(instanceTypes[i]));
+        return path.withSegments(List.of(updated));
+    }
+
+    /**
+     * The path with each segment through a bag naming its property as it is called now and holding its id — Unreal's
+     * {@code UpdateSegmentsFromIndirections} after a resolve that handles redirects ({@code PropertyBindingPath.cpp:335-432}):
+     * how a binding follows a renamed property. Null when it does not resolve; the path itself when nothing changed.
+     */
+    @Nullable
+    public static PropertyBindingPath refresh(Layout layout, PropertyBindingPath path) {
+        PropertyBindingPath.Segment[] updated = new PropertyBindingPath.Segment[path.segments().size()];
+        if (resolve(layout, null, path, new StringBuilder(), updated) == null) {
+            return null;
         }
-        return path.withSegments(segments);
+        boolean changed = false;
+        List<PropertyBindingPath.Segment> segments = new ArrayList<>();
+        for (int i = 0; i < updated.length; i++) {
+            PropertyBindingPath.Segment old = path.segments().get(i);
+            // types only: the class a segment remembers stays as it was made
+            PropertyBindingPath.Segment segment = updated[i].withInstanceType(old.instanceType());
+            changed |= !segment.name().equals(old.name()) || !Objects.equals(segment.id(), old.id());
+            segments.add(segment);
+        }
+        return changed ? path.withSegments(segments) : path;
     }
 
     @Nullable
     private static ResolvedPath resolve(Layout layout, @Nullable Object root, PropertyBindingPath path, StringBuilder error,
-                                        @Nullable Class<?>[] instanceTypesOut) {
+                                        @Nullable PropertyBindingPath.Segment[] segmentsOut) {
         List<Step> steps = new ArrayList<>();
         Layout current = layout;
         // the value the segment is read from; null from where there is none (Unreal's null address: types only)
@@ -178,19 +200,31 @@ public final class StateTreePropertyAccess {
                         .append("' is not in a struct.");
                 return null;
             }
-            StateTreePropertyType property = current.property(segment.name());
+            String name = segment.name();
+            UUID id = null;
+            if (current instanceof BagLayout(StateTreePropertyBag bag)) {
+                StateTreePropertyBag.Entry entry = bag.entryFor(name, segment.id());
+                if (entry != null) {
+                    name = entry.name();
+                    id = entry.id();
+                }
+            }
+            StateTreePropertyType property = current.property(name);
             if (property == null) {
                 error.append("Malformed path '").append(path).append("', could not find property '")
                         .append(segment.name()).append("'.");
                 return null;
             }
             if (segment.arrayIndex() >= 0 && !property.isContainer()) {
-                error.append("Malformed path '").append(path).append("', property '").append(segment.name())
+                error.append("Malformed path '").append(path).append("', property '").append(name)
                         .append("' is not an array.");
                 return null;
             }
-            Step step = new Step(segment.name(), current.field(segment.name()), segment.arrayIndex(), property);
+            Step step = new Step(name, current.field(name), segment.arrayIndex(), property);
             steps.add(step);
+            if (segmentsOut != null) {
+                segmentsOut[i] = segment.withNameAndId(name, id).withInstanceType(null);
+            }
             type = segment.arrayIndex() >= 0 ? property.element() : property;
             boolean withValue = value != null;
             Object next = null;
@@ -231,8 +265,8 @@ public final class StateTreePropertyAccess {
             } else {
                 current = nestedLayout(type);
             }
-            if (instanceTypesOut != null) {
-                instanceTypesOut[i] = instanceType;
+            if (segmentsOut != null) {
+                segmentsOut[i] = segmentsOut[i].withInstanceType(instanceType);
             }
             value = next;
         }
@@ -737,8 +771,11 @@ public final class StateTreePropertyAccess {
         return true;
     }
 
-    /** A value an array's {@link #reset} leaves alone: a number, a bool, a character, a string or an enum. */
-    private static boolean isPlain(Class<?> type) {
+    /**
+     * A number, a bool, a character, a string or an enum — what an array's {@link #reset} leaves alone, and what a Context
+     * property cannot be.
+     */
+    static boolean isPlain(Class<?> type) {
         return type.isPrimitive() || Number.class.isAssignableFrom(type) || type == Boolean.class
                 || type == Character.class || type == String.class || Enum.class.isAssignableFrom(type);
     }

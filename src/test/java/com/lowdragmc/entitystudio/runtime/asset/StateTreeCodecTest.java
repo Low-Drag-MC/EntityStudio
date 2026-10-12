@@ -17,11 +17,13 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeGameplayTagConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeInstanceData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
@@ -145,6 +147,32 @@ class StateTreeCodecTest {
         }
     }
 
+    /**
+     * A task whose properties are a bag (doc 52 §4.1): its layout is what "the asset it is made from" says now, which a test
+     * changes between writing and reading.
+     */
+    public static class BagTask extends StateTreeTaskBase {
+        static final UUID COUNT = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+        static final UUID NAME = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
+        static StateTreePropertyBag layout = firstLayout();
+
+        static StateTreePropertyBag firstLayout() {
+            return new StateTreePropertyBag()
+                    .add(COUNT, "Count", StateTreePropertyType.of(int.class), StateTreeProperty.Usage.INPUT)
+                    .add(NAME, "Name", StateTreePropertyType.of(String.class), StateTreeProperty.Usage.PARAMETER);
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return StateTreePropertyBag.class;
+        }
+
+        @Override
+        public StateTreePropertyBag getInstanceDataBag() {
+            return layout;
+        }
+    }
+
     /** A schema whose owner is any object — to run a tree here, with no entity. */
     public static class AnyOwnerSchema extends StateTreeSchema {
     }
@@ -162,6 +190,7 @@ class StateTreeCodecTest {
         StateTreeNodeTypes.register("estest:every_kind", EveryKind.class, EveryKind::new);
         StateTreeNodeTypes.register("estest:reporter", Reporter.class, Reporter::new);
         StateTreeNodeTypes.register("estest:evaluator", Evaluator.class, Evaluator::new);
+        StateTreeNodeTypes.register("estest:bag_task", BagTask.class, BagTask::new);
         StateTreeSchemas.register("estest:any_owner", AnyOwnerSchema.class, AnyOwnerSchema::new);
     }
 
@@ -721,6 +750,63 @@ class StateTreeCodecTest {
         }
         assertSame(StateTreeComponentSchema.class,
                 StateTreeSchemas.byId(StateTreeBuiltins.COMPONENT_SCHEMA).create().getClass());
+    }
+
+    // ---- a node whose properties are a bag ----
+
+    /** Root ⟨a {@link BagTask}: Count 7 bound from the tree's Value, Name "guard"⟩, validated as the editor saves it. */
+    private static StateTreeEditorData bagTree() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.schema = new AnyOwnerSchema();
+        data.rootParameters.add("Value", int.class);
+        StateTreeEditorNode<BagTask> task = data.addSubTree("Root").addTask(new BagTask());
+        StateTreePropertyBag bag = task.getInstanceData();
+        bag.set("Count", 7);
+        bag.set("Name", "guard");
+        data.addPropertyBinding(data.rootParametersId, "Value", task.id, "Count");
+        StateTreeEditorValidation.validate(data);
+        return data;
+    }
+
+    private static StateTreePropertyBag bagOf(StateTreeEditorData data) {
+        return data.subTrees.get(0).tasks.get(0).getInstanceData();
+    }
+
+    @Test
+    void aBagNodesValuesAndItsBindingsIdsComeBack() {
+        BagTask.layout = BagTask.firstLayout();
+        StateTreeEditorData data = bagTree();
+        StateTreeEditorData read = StateTreeCodec.read(StateTreeCodec.write(data));
+        StateTreePropertyBag bag = bagOf(read);
+        assertEquals(7, bag.get("Count"));
+        assertEquals("guard", bag.get("Name"));
+        assertEquals(StateTreeProperty.Usage.INPUT, bag.entry("Count").usage(), "its usages are its layout's");
+        StateTreeEditorPropertyBinding binding = read.bindings.get(0);
+        assertEquals(BagTask.COUNT, binding.targetPath().segments().get(0).id());
+        assertEquals(data.rootParameters.entry("Value").id(), binding.sourcePath().segments().get(0).id());
+        assertEquals(StateTreeCodec.write(data), StateTreeCodec.write(read), "and it writes back the same");
+    }
+
+    @Test
+    void aBagNodeReadAfterItsLayoutChangedTakesTheNewOne() {
+        BagTask.layout = BagTask.firstLayout();
+        CompoundTag written = StateTreeCodec.write(bagTree());
+        // what it is made from changed while the tree was closed: Count renamed, Name gone, Extra added
+        BagTask.layout = new StateTreePropertyBag()
+                .add(BagTask.COUNT, "Amount", StateTreePropertyType.of(int.class), StateTreeProperty.Usage.INPUT)
+                .add(UUID.randomUUID(), "Extra", StateTreePropertyType.of(float.class), StateTreeProperty.Usage.PARAMETER);
+        try {
+            StateTreeEditorData read = StateTreeCodec.read(written);
+            StateTreePropertyBag bag = bagOf(read);
+            assertEquals(List.of("Amount", "Extra"), bag.entries().stream().map(StateTreePropertyBag.Entry::name).toList());
+            assertEquals(7, bag.get("Amount"), "the value kept by its id");
+            assertEquals(0.0f, bag.get("Extra"));
+            StateTreeEditorValidation.validate(read);
+            assertEquals("Amount", read.bindings.get(0).targetPath().toString(), "the binding follows the rename");
+            compile(read);
+        } finally {
+            BagTask.layout = BagTask.firstLayout();
+        }
     }
 
     private static StateTree compile(StateTreeEditorData data) {

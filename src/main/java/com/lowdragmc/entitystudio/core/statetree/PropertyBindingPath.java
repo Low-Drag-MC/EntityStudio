@@ -20,15 +20,40 @@ public final class PropertyBindingPath {
      * {@code InstanceStruct} — the class of the object it held when the path was made from a value
      * ({@link StateTreePropertyAccess#updateSegmentsFromValue}), so a path through a reference to a base class (or an
      * {@code Object}) still resolves from types alone. Equal only with the same class, as Unreal's.
+     *
+     * <p>{@code id} is a property bag's property id — Unreal's {@code PropertyGuid}: the property is found by it
+     * ({@link StateTreePropertyBag#entryFor}), so one renamed keeps what is bound to and from it
+     * ({@link StateTreePropertyAccess#refresh}). Unreal keeps it in memory only, which follows a rename made while the tree is
+     * loaded; it is saved here, as a graph's variable is renamed in another asset (doc 52 §4.1). Not part of equality, as
+     * Unreal's.
      */
-    public record Segment(String name, int arrayIndex, @Nullable Class<?> instanceType) {
+    public record Segment(String name, int arrayIndex, @Nullable Class<?> instanceType, @Nullable UUID id) {
 
         public Segment(String name, int arrayIndex) {
-            this(name, arrayIndex, null);
+            this(name, arrayIndex, null, null);
+        }
+
+        public Segment(String name, int arrayIndex, @Nullable Class<?> instanceType) {
+            this(name, arrayIndex, instanceType, null);
         }
 
         public Segment withInstanceType(@Nullable Class<?> type) {
-            return new Segment(name, arrayIndex, type);
+            return new Segment(name, arrayIndex, type, id);
+        }
+
+        public Segment withNameAndId(String newName, @Nullable UUID newId) {
+            return new Segment(newName, arrayIndex, instanceType, newId);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Segment other && name.equals(other.name) && arrayIndex == other.arrayIndex
+                    && instanceType == other.instanceType;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(name, arrayIndex, instanceType);
         }
 
         @Override

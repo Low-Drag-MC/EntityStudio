@@ -8,7 +8,8 @@ import java.util.UUID;
 
 /**
  * <b>A node as the editor keeps it</b> — Unreal's {@code FStateTreeEditorNode} ({@code StateTreeEditorNode.h}): the node
- * object, its instance data (made from the node's {@link StateTreeNodeBase#getInstanceDataType} when added, then edited),
+ * object, its instance data (made from the node's {@link StateTreeNodeBase#getInstanceDataType} — or its
+ * {@link StateTreeNodeBase#getInstanceDataBag} — when added, then edited),
  * its execution runtime data, the id bindings name it by, and — for conditions and considerations — how it joins the one
  * before it.
  *
@@ -38,10 +39,23 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
     public StateTreeEditorNode(UUID id, T node) {
         this.id = id;
         this.node = node;
-        Class<?> type = node.getInstanceDataType();
-        this.instanceData = type == null ? null : StateTreeStructs.instantiate(type);
+        this.instanceData = defaultInstanceData(node);
         Class<?> runtime = node.getExecutionRuntimeDataType();
         this.executionRuntimeData = runtime == null ? null : StateTreeStructs.instantiate(runtime);
+    }
+
+    /**
+     * What a new node's instance data starts as: its {@link StateTreeNodeBase#getInstanceDataBag} copied, or an empty bag
+     * when that cannot be told now; else a new object of its class; null for none.
+     */
+    @Nullable
+    public static Object defaultInstanceData(StateTreeNodeBase node) {
+        Class<?> type = node.getInstanceDataType();
+        if (type == StateTreePropertyBag.class) {
+            StateTreePropertyBag layout = node.getInstanceDataBag();
+            return layout == null ? new StateTreePropertyBag() : layout.copy();
+        }
+        return type == null ? null : StateTreeStructs.instantiate(type);
     }
 
     /** The node itself — its own settings, shared by every run of the compiled tree. */

@@ -124,8 +124,8 @@ public final class StateTreeEditorStructs {
 
     /**
      * What a struct holds, for resolving a path in it: a bag for parameters, an event for an enter or transition event, the
-     * class of a node's instance data or of the node itself, the context's class; null for a transition, which holds nothing
-     * a binding names.
+     * class of a node's instance data (its bag, for a node whose properties are one) or of the node itself, the context's
+     * class; null for a transition, which holds nothing a binding names.
      */
     @Nullable
     public static StateTreePropertyAccess.Layout layoutOf(StateTreeEditorData data, Struct struct) {
@@ -155,6 +155,9 @@ public final class StateTreeEditorStructs {
                 }
                 if (struct.nodeStruct()) {
                     yield new StateTreePropertyAccess.ClassLayout(node.getNode().getClass());
+                }
+                if (node.instanceData() instanceof StateTreePropertyBag bag) {
+                    yield new StateTreePropertyAccess.BagLayout(bag);
                 }
                 Class<?> instanceType = node.getNode().getInstanceDataType();
                 yield instanceType == null ? null : new StateTreePropertyAccess.ClassLayout(instanceType);

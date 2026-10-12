@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -203,9 +204,11 @@ class StateTreeCodecEditorTest {
 
     // ---- a tree with nothing to fix ----
 
+    /** A tree as the editor saves it: validated after its last edit (its bindings know the ids of what they name). */
     @Test
     void aTreeValidationHasNothingToFixIsWrittenBackTheSame() {
         StateTreeEditorData data = tree();
+        StateTreeEditorValidation.validate(data);
         CompoundTag written = StateTreeCodec.write(data);
         StateTreeEditorData read = StateTreeCodec.read(written);
         StateTreeEditorValidation.validate(read);
@@ -215,6 +218,7 @@ class StateTreeCodecEditorTest {
     @Test
     void aNodeOfATypeThisBuildDoesNotHaveKeepsWhatIsBoundIntoIt() {
         StateTreeEditorData data = tree();
+        StateTreeEditorValidation.validate(data);
         CompoundTag written = StateTreeCodec.write(data);
         UUID unknownId = UUID.randomUUID();
         CompoundTag unknown = new CompoundTag();
@@ -230,6 +234,9 @@ class StateTreeCodecEditorTest {
         CompoundTag source = new CompoundTag();
         source.putUUID("struct", data.rootParametersId);
         source.putString("path", "Value");
+        ListTag sourceIds = new ListTag();
+        sourceIds.add(StringTag.valueOf(data.rootParameters.entry("Value").id().toString()));
+        source.put("ids", sourceIds);
         CompoundTag target = new CompoundTag();
         target.putUUID("struct", unknownId);
         target.putString("path", "speed");

@@ -40,6 +40,7 @@ import com.mojang.serialization.DynamicOps;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
@@ -59,7 +60,8 @@ import java.util.UUID;
  *   parameters:  {id: uuid, [entries: [entry]]}           entry: {id: uuid, name, type: class, [container], [value]}
  *   [evaluators: [node]]  [globalTasks: [node]]  [globalTasksCompletion: "ALL"]
  *   [states: [state]]                                     (the top states — Unreal's SubTrees)
- *   [bindings: [{source: path, target: path, [output: 1b]}]]          path: {[struct: uuid], [path: "a.b[1]"]}
+ *   [bindings: [{source: path, target: path, [output: 1b]}]]
+ *                                    path: {[struct: uuid], [path: "a.b[1]"], [ids: ["uuid" or "" for each segment]]}
  *   [colors: [{id, name, rgb}]]                           (the theme, when it is not just the default colour)
  *
  *   node:        {id, type: "es:delay", [name], [node: {…}], [data: {…}], [indent], [operand],
@@ -76,7 +78,9 @@ import java.util.UUID;
  * </pre>
  *
  * <p>A node's and a schema's own fields are saved as every other object's are — the {@code @Configurable} and
- * {@code @Persisted} ones ({@code PersistedParser}), what Unreal's {@code UPROPERTY} is; so are a node's instance data's.
+ * {@code @Persisted} ones ({@code PersistedParser}), what Unreal's {@code UPROPERTY} is; so are a node's instance data's,
+ * but for a bag ({@code StateTreeNodeBase#getInstanceDataBag}), whose {@code data} is {@code {entries: [entry]}} as the
+ * parameters', made its node's layout again as it is read.
  * A node or schema type this build does not have loads as a {@link StateTreeUnknownNode} / {@link StateTreeUnknownSchema}
  * and saves back as it was read. A parameter's value is saved by its class's serializer; one holding an object that lives
  * on its own (an entity — {@link StateTreeStructs#isObjectReference}) saves no value, as nothing in a file can point at one
@@ -342,7 +346,11 @@ public final class StateTreeCodec {
             tag.put("node", own);
         }
         Object instance = editorNode.instanceData();
-        if (instance != null) {
+        if (instance instanceof StateTreePropertyBag bag) {
+            if (bag.size() > 0) {
+                tag.put("data", writeBagEntries(bag));
+            }
+        } else if (instance != null) {
             CompoundTag data = PersistedParser.serializeNBT(instance, ESRegistries.lookup());
             if (!data.isEmpty()) {
                 tag.put("data", data);
@@ -527,6 +535,16 @@ public final class StateTreeCodec {
         }
         if (!path.isEmpty()) {
             tag.putString("path", path.toString());
+            // the ids of the bag properties it goes through, so a rename made elsewhere is followed (doc 52 §4.1)
+            ListTag ids = new ListTag();
+            boolean any = false;
+            for (PropertyBindingPath.Segment segment : path.segments()) {
+                ids.add(StringTag.valueOf(segment.id() == null ? "" : segment.id().toString()));
+                any |= segment.id() != null;
+            }
+            if (any) {
+                tag.put("ids", ids);
+            }
         }
         return tag;
     }
@@ -727,7 +745,16 @@ public final class StateTreeCodec {
         }
         StateTreeEditorNode<?> editorNode = new StateTreeEditorNode<>(id, node);
         Object instance = editorNode.instanceData();
-        if (instance != null) {
+        if (instance instanceof StateTreePropertyBag) {
+            // the values as saved, then its node's layout as it is now — kept as saved when that cannot be told
+            StateTreePropertyBag saved = new StateTreePropertyBag();
+            readBagEntries(tag.getCompound("data"), saved);
+            StateTreePropertyBag layout = node.getInstanceDataBag();
+            if (layout != null) {
+                saved.reconcile(layout);
+            }
+            editorNode.setInstanceData(saved);
+        } else if (instance != null) {
             readFields(tag.getCompound("data"), instance, "node data " + typeId);
         }
         editorNode.expressionIndent = tag.getInt("indent");
@@ -816,7 +843,26 @@ public final class StateTreeCodec {
     @Nullable
     private static PropertyBindingPath readPath(CompoundTag tag) {
         UUID struct = tag.hasUUID("struct") ? tag.getUUID("struct") : null;
-        return PropertyBindingPath.parse(struct, tag.getString("path"));
+        PropertyBindingPath path = PropertyBindingPath.parse(struct, tag.getString("path"));
+        ListTag ids = tag.getList("ids", Tag.TAG_STRING);
+        if (path == null || ids.size() != path.segments().size()) {
+            return path;
+        }
+        List<PropertyBindingPath.Segment> segments = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            PropertyBindingPath.Segment segment = path.segments().get(i);
+            segments.add(segment.withNameAndId(segment.name(), parseUuid(ids.getString(i))));
+        }
+        return path.withSegments(segments);
+    }
+
+    @Nullable
+    private static UUID parseUuid(String text) {
+        try {
+            return text.isEmpty() ? null : UUID.fromString(text);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     private static void readBagEntries(CompoundTag tag, StateTreePropertyBag into) {

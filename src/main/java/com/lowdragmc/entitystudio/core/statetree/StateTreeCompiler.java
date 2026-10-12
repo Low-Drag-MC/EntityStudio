@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * <b>Editor data in, a runnable tree out</b> — Unreal's {@code FStateTreeCompiler} ({@code StateTreeCompiler.cpp}), ported
@@ -814,6 +815,18 @@ public final class StateTreeCompiler {
             log.error(name, "The instance data is missing.");
             return null;
         }
+        if (instance instanceof StateTreePropertyBag bag) {
+            // a bag node's data must be its node's layout as it is now — what validation makes it
+            StateTreePropertyBag layout = template.getInstanceDataBag();
+            if (layout == null) {
+                log.error(name, "The instance data's layout cannot be told: what the node is made from cannot be read.");
+                return null;
+            }
+            if (!bag.sameLayout(layout)) {
+                log.error(name, "The instance data type does not match.");
+                return null;
+            }
+        }
         Class<?> runtimeType = template.getExecutionRuntimeDataType();
         Object runtime = editorNode.executionRuntimeData();
         if (runtime != null) {
@@ -846,8 +859,10 @@ public final class StateTreeCompiler {
         if (instanceCopy != null) {
             structValues.put(editorNode.id, instanceCopy);
         }
-        StateTreeBindableStructDesc desc = new StateTreeBindableStructDesc(name,
-                new StateTreePropertyAccess.ClassLayout(instanceType != null ? instanceType : Object.class),
+        StateTreePropertyAccess.Layout layout = instanceCopy instanceof StateTreePropertyBag bag
+                ? new StateTreePropertyAccess.BagLayout(bag)
+                : new StateTreePropertyAccess.ClassLayout(instanceType != null ? instanceType : Object.class);
+        StateTreeBindableStructDesc desc = new StateTreeBindableStructDesc(name, layout,
                 StateTreeDataHandle.of(source, index, stateHandle), editorNode.id);
         if (!compileAndValidateNode(state, desc, node, instanceCopy)) {
             return null;
@@ -921,6 +936,15 @@ public final class StateTreeCompiler {
         if (holder instanceof Collection<?> collection) {
             for (Object element : collection) {
                 if (isStructValue(element) && !resolveStateLinks(state, element, seen)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (holder instanceof StateTreePropertyBag bag) {
+            // a bag node's properties, as a Blueprint node's variables (52-research/ue-blueprint-nodes.md §7.3)
+            for (StateTreePropertyBag.Entry entry : bag.entries()) {
+                if (isStructValue(entry.value()) && !resolveStateLinks(state, entry.value(), seen)) {
                     return false;
                 }
             }
@@ -1193,7 +1217,7 @@ public final class StateTreeCompiler {
                 continue;
             }
             boolean output = binding.output();
-            StateTreeProperty.Usage usage = usageOf(targetPath.steps().get(0).field());
+            StateTreeProperty.Usage usage = usageOf(target.layout(), targetPath.steps().get(0));
             if (usage == StateTreeProperty.Usage.OUTPUT) {
                 if (!output) {
                     log.info(target.name(), "Automatically fixed Binding to be output one because target property "
@@ -1215,60 +1239,89 @@ public final class StateTreeCompiler {
         if (!ok) {
             return false;
         }
+        if (target.layout() instanceof StateTreePropertyAccess.BagLayout(StateTreePropertyBag bag)) {
+            // a bag node's properties: no Input of one can be optional — Unreal's Blueprint variables have no way to say
+            // so (52-research/ue-blueprint-nodes.md §7.3)
+            for (StateTreePropertyBag.Entry entry : bag.entries()) {
+                StateTreePropertyType type = entry.type();
+                ok &= checkUsage(target, entry.name(), entry.usage(), false,
+                        type.isContainer() ? List.class : type.type(), copyBindings,
+                        segment -> bag.entryFor(segment.name(), segment.id()) == entry);
+            }
+            return ok;
+        }
         if (!(target.layout() instanceof StateTreePropertyAccess.ClassLayout(Class<?> type))) {
             return true;
         }
         for (Field field : StateTreeStructs.fields(type)) {
             StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
-            if (meta == null) {
-                continue;
-            }
-            String name = field.getName();
-            if (meta.value() == StateTreeProperty.Usage.INPUT) {
-                if (!meta.optional() && !isBound(name, copyBindings)) {
-                    log.error(target.name(), "Input property '" + name + "' on " + target.name()
-                            + " is expected to have a binding.");
-                    ok = false;
-                }
-            } else if (meta.value() == StateTreeProperty.Usage.CONTEXT) {
-                Class<?> contextType = field.getType();
-                if (contextType.isPrimitive()) {
-                    log.error(target.name(), "The type of Context property '" + name + "' on " + target.name()
-                            + " is expected to be Object Reference or Struct.");
-                    ok = false;
-                    continue;
-                }
-                if (!isBound(name, copyBindings)) {
-                    StateTreeSchema.ContextDataDesc desc = findContextData(contextType, name);
-                    if (desc != null) {
-                        copyBindings.add(new StateTreeEditorPropertyBinding(PropertyBindingPath.empty(desc.id()),
-                                PropertyBindingPath.parse(target.id(), name), false));
-                    } else {
-                        log.error(target.name(), "Could not find matching Context object for Context property '" + name
-                                + "' on '" + target.name() + "'. Property must have manual binding.");
-                        ok = false;
-                    }
-                }
+            if (meta != null) {
+                String name = field.getName();
+                ok &= checkUsage(target, name, meta.value(), meta.optional(), field.getType(), copyBindings,
+                        segment -> segment.name().equals(name));
             }
         }
         return ok;
     }
 
-    private static boolean isBound(String propertyName, List<StateTreeEditorPropertyBinding> bindings) {
+    /**
+     * {@code StateTreeCompiler.cpp:3125-3183} for one property: an Input not bound (and not optional) is an error; a Context
+     * not bound is bound to the context item of its class — its name the tie-break — or is an error, as one that cannot hold
+     * an object.
+     */
+    private boolean checkUsage(StateTreeBindableStructDesc target, String name, StateTreeProperty.Usage usage,
+                               boolean optional, Class<?> type, List<StateTreeEditorPropertyBinding> copyBindings,
+                               Predicate<PropertyBindingPath.Segment> names) {
+        if (usage == StateTreeProperty.Usage.INPUT) {
+            if (!optional && !isBound(names, copyBindings)) {
+                log.error(target.name(), "Input property '" + name + "' on " + target.name()
+                        + " is expected to have a binding.");
+                return false;
+            }
+        } else if (usage == StateTreeProperty.Usage.CONTEXT) {
+            // Unreal takes an object or a struct property only: no number, text, enum, array or list
+            if (StateTreePropertyAccess.isPlain(type) || type.isArray() || Collection.class.isAssignableFrom(type)) {
+                log.error(target.name(), "The type of Context property '" + name + "' on " + target.name()
+                        + " is expected to be Object Reference or Struct.");
+                return false;
+            }
+            if (!isBound(names, copyBindings)) {
+                StateTreeSchema.ContextDataDesc desc = findContextData(type, name);
+                if (desc == null) {
+                    log.error(target.name(), "Could not find matching Context object for Context property '" + name
+                            + "' on '" + target.name() + "'. Property must have manual binding.");
+                    return false;
+                }
+                copyBindings.add(new StateTreeEditorPropertyBinding(PropertyBindingPath.empty(desc.id()),
+                        PropertyBindingPath.parse(target.id(), name), false));
+            }
+        }
+        return true;
+    }
+
+    /** Whether a binding targets the property whose segments {@code names} says name it. */
+    private static boolean isBound(Predicate<PropertyBindingPath.Segment> names,
+                                   List<StateTreeEditorPropertyBinding> bindings) {
         for (StateTreeEditorPropertyBinding binding : bindings) {
-            if (!binding.targetPath().isEmpty() && binding.targetPath().segments().get(0).name().equals(propertyName)) {
+            if (!binding.targetPath().isEmpty() && names.test(binding.targetPath().segments().get(0))) {
                 return true;
             }
         }
         return false;
     }
 
-    private static StateTreeProperty.Usage usageOf(@Nullable Field field) {
-        if (field == null) {
-            return StateTreeProperty.Usage.PARAMETER;
+    /** The usage of a path's first property: a field's annotation, a bag's entry; a Parameter when it says none. */
+    private static StateTreeProperty.Usage usageOf(StateTreePropertyAccess.Layout layout,
+                                                   StateTreePropertyAccess.Step step) {
+        if (step.field() != null) {
+            StateTreeProperty meta = step.field().getAnnotation(StateTreeProperty.class);
+            return meta == null ? StateTreeProperty.Usage.PARAMETER : meta.value();
         }
-        StateTreeProperty meta = field.getAnnotation(StateTreeProperty.class);
-        return meta == null ? StateTreeProperty.Usage.PARAMETER : meta.value();
+        if (layout instanceof StateTreePropertyAccess.BagLayout(StateTreePropertyBag bag)) {
+            StateTreePropertyBag.Entry entry = bag.entry(step.name());
+            return entry == null ? StateTreeProperty.Usage.PARAMETER : entry.usage();
+        }
+        return StateTreeProperty.Usage.PARAMETER;
     }
 
     /** Unreal's {@code AcceptTaskInstanceData} ({@code StateTreePropertyBindings.cpp:21-27}). */

@@ -35,9 +35,24 @@ public abstract class StateTreeNodeBase {
         return name;
     }
 
-    /** The class of its per-run data, or null for none. Must have a public no-argument constructor. */
+    /**
+     * The class of its per-run data, or null for none. Must have a public no-argument constructor — or be
+     * {@link StateTreePropertyBag}, for a node whose properties are not a class's fields: {@link #getInstanceDataBag} then.
+     */
     @Nullable
     public Class<?> getInstanceDataType() {
+        return null;
+    }
+
+    /**
+     * A node whose instance data is a {@link StateTreePropertyBag} — Unreal's Blueprint node, whose instance data is an
+     * object of the Blueprint's class ({@code StateTreeTaskBlueprintBase.h:173-207}): the bag a new instance starts as (a copy
+     * is taken), each property's usage with it. Null when its layout cannot be told now (what it is made from cannot be read):
+     * the bag it has is kept as it is and the tree does not compile. Only asked of a node whose
+     * {@link #getInstanceDataType} is {@link StateTreePropertyBag}.
+     */
+    @Nullable
+    public StateTreePropertyBag getInstanceDataBag() {
         return null;
     }
 

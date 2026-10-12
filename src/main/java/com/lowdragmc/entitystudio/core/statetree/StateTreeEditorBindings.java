@@ -73,13 +73,23 @@ public final class StateTreeEditorBindings {
             }
             case EVALUATOR, GLOBAL_TASK, TASK, CONDITION, CONSIDERATION -> {
                 StateTreeEditorNode<?> node = struct.node();
-                Class<?> dataType = node == null || node.getNode() == null ? null : node.getNode().getInstanceDataType();
-                Field top = dataType == null ? null : StateTreeStructs.field(dataType, path.segments().getFirst().name());
-                if (top == null) {
-                    return null;
+                PropertyBindingPath.Segment first = path.segments().getFirst();
+                if (node != null && node.instanceData() instanceof StateTreePropertyBag bag) {
+                    StateTreePropertyBag.Entry entry = bag.entryFor(first.name(), first.id());
+                    if (entry == null) {
+                        return null;
+                    }
+                    usage = entry.usage();
+                } else {
+                    Class<?> dataType = node == null || node.getNode() == null ? null
+                            : node.getNode().getInstanceDataType();
+                    Field top = dataType == null ? null : StateTreeStructs.field(dataType, first.name());
+                    if (top == null) {
+                        return null;
+                    }
+                    StateTreeProperty meta = top.getAnnotation(StateTreeProperty.class);
+                    usage = meta == null ? StateTreeProperty.Usage.PARAMETER : meta.value();
                 }
-                StateTreeProperty meta = top.getAnnotation(StateTreeProperty.class);
-                usage = meta == null ? StateTreeProperty.Usage.PARAMETER : meta.value();
                 if ((usage == StateTreeProperty.Usage.INPUT || usage == StateTreeProperty.Usage.CONTEXT)
                         && path.segments().size() != 1) {
                     return null;
@@ -1042,12 +1052,12 @@ public final class StateTreeEditorBindings {
                     : StateTreePropertyAccess.MISSING;
         }
         StateTreeEditorNode<?> node = target.struct().node();
-        Class<?> dataType = node == null || node.getNode() == null ? null : node.getNode().getInstanceDataType();
+        Object fresh = node == null || node.getNode() == null ? null : StateTreeEditorNode.defaultInstanceData(node.getNode());
         StateTreePropertyAccess.ResolvedPath resolved = resolve(data, target.struct(), targetPath);
-        if (dataType == null || resolved == null) {
+        if (fresh == null || resolved == null) {
             return StateTreePropertyAccess.MISSING;
         }
-        return StateTreePropertyAccess.get(StateTreeStructs.instantiate(dataType), resolved);
+        return StateTreePropertyAccess.get(fresh, resolved);
     }
 
     /** Whether the row's value is not its default — Unreal's {@code CanResetToDefault}. */

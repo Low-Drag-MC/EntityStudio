@@ -9,14 +9,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * <b>What every edit of a tree is followed by</b> — Unreal's {@code ValidateStateTree}
  * ({@code StateTreeEditingSubsystem.cpp:121-384}, run by every {@code UpdateAsset}): the states' parents set again,
- * duplicated ids made unique, bindings into what is gone dropped, link names caught up with the states they name, what the
- * schema forbids cleared, the theme colours kept whole. It never fixes what an author should see is broken: a binding whose
- * <i>source</i> is gone stays (Unreal's {@code AutoRemoveSourcePathInvalidEditorBindings} is off), a transition to a state
- * that is gone keeps its id.
+ * duplicated ids made unique, a bag node's data made its node's layout again, bindings following renamed properties and
+ * those into what is gone dropped, link names caught up with the states they name, what the schema forbids cleared, the
+ * theme colours kept whole. It never fixes what an author should see is broken: a binding whose <i>source</i> is gone stays
+ * (Unreal's {@code AutoRemoveSourcePathInvalidEditorBindings} is off), a transition to a state that is gone keeps its id.
  */
 public final class StateTreeEditorValidation {
 
@@ -27,10 +28,96 @@ public final class StateTreeEditorValidation {
     public static void validate(StateTreeEditorData data) {
         data.reparentStates();
         fixDuplicateIds(data);
+        refreshNodeBags(data);
+        updateBindings(data);
         removeInvalidBindings(data);
         refreshLinkNames(data);
         enforceSchema(data);
         fixColors(data);
+    }
+
+    /**
+     * A node whose instance data is a bag ({@link StateTreeNodeBase#getInstanceDataBag}) gets its node's layout again —
+     * properties added, gone, renamed or retyped where it is made from, the values that still fit kept
+     * ({@link StateTreePropertyBag#reconcile}): Unreal's editor data {@code PostLoad} making a node's instance object again
+     * for a class that changed ({@code StateTreeEditorData.cpp:1247-1266}). A node that cannot tell its layout now keeps the
+     * bag it has.
+     */
+    public static void refreshNodeBags(StateTreeEditorData data) {
+        forEachNode(data, node -> {
+            StateTreeNodeBase owner = node.getNode();
+            if (owner == null || owner.getInstanceDataType() != StateTreePropertyBag.class) {
+                return;
+            }
+            StateTreePropertyBag layout = owner.getInstanceDataBag();
+            if (layout == null) {
+                return;
+            }
+            if (node.instanceData() instanceof StateTreePropertyBag bag) {
+                bag.reconcile(layout);
+            } else {
+                node.setInstanceData(layout.copy());
+            }
+        });
+    }
+
+    /**
+     * Unreal's {@code UpdateBindings} ({@code StateTreeEditorData.cpp:1179-1228}): every binding's paths resolved with
+     * redirects and written back — a segment through a bag names its property as it is called now, by its id
+     * ({@link StateTreePropertyAccess#refresh}) — so a property renamed keeps what is bound to and from it. A path that does
+     * not resolve is left as it is, for the next steps and the compiler to judge.
+     */
+    public static void updateBindings(StateTreeEditorData data) {
+        Map<UUID, StateTreeEditorStructs.Struct> structs = structsById(data);
+        for (int i = 0; i < data.bindings.size(); i++) {
+            StateTreeEditorPropertyBinding binding = data.bindings.get(i);
+            PropertyBindingPath source = refreshed(data, structs, binding.sourcePath());
+            PropertyBindingPath target = refreshed(data, structs, binding.targetPath());
+            if (source != binding.sourcePath() || target != binding.targetPath()) {
+                data.bindings.set(i, new StateTreeEditorPropertyBinding(source, target, binding.output()));
+            }
+        }
+    }
+
+    private static PropertyBindingPath refreshed(StateTreeEditorData data, Map<UUID, StateTreeEditorStructs.Struct> structs,
+                                                 PropertyBindingPath path) {
+        StateTreeEditorStructs.Struct struct = path.structId() == null ? null : structs.get(path.structId());
+        StateTreePropertyAccess.Layout layout = struct == null ? null : StateTreeEditorStructs.layoutOf(data, struct);
+        PropertyBindingPath refreshed = layout == null ? null : StateTreePropertyAccess.refresh(layout, path);
+        return refreshed == null ? path : refreshed;
+    }
+
+    private static Map<UUID, StateTreeEditorStructs.Struct> structsById(StateTreeEditorData data) {
+        Map<UUID, StateTreeEditorStructs.Struct> structs = new HashMap<>();
+        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.global(data)) {
+            structs.putIfAbsent(struct.id(), struct);
+        }
+        data.forEachState(state -> {
+            for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(state)) {
+                structs.putIfAbsent(struct.id(), struct);
+            }
+        });
+        return structs;
+    }
+
+    private static void forEachNode(StateTreeEditorData data, Consumer<StateTreeEditorNode<?>> action) {
+        for (StateTreeEditorNode<?> node : data.evaluators) {
+            if (node != null) {
+                action.accept(node);
+            }
+        }
+        for (StateTreeEditorNode<?> node : data.globalTasks) {
+            if (node != null) {
+                action.accept(node);
+            }
+        }
+        data.forEachState(state -> {
+            for (StateTreeEditorNode<?> node : StateTreeEditorOps.nodesOf(state)) {
+                if (node != null) {
+                    action.accept(node);
+                }
+            }
+        });
     }
 
     /**
@@ -100,18 +187,13 @@ public final class StateTreeEditorValidation {
      * empty once its struct cannot be loaded.
      */
     public static void removeInvalidBindings(StateTreeEditorData data) {
-        Map<UUID, StateTreeEditorStructs.Struct> structs = new HashMap<>();
-        for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.global(data)) {
-            structs.putIfAbsent(struct.id(), struct);
-        }
+        Map<UUID, StateTreeEditorStructs.Struct> structs = structsById(data);
         Set<UUID> unknown = new HashSet<>();
-        unknownNodes(data.evaluators, unknown);
-        unknownNodes(data.globalTasks, unknown);
-        data.forEachState(state -> {
-            for (StateTreeEditorStructs.Struct struct : StateTreeEditorStructs.ofState(state)) {
-                structs.putIfAbsent(struct.id(), struct);
+        forEachNode(data, node -> {
+            if (node.getNode() instanceof StateTreeUnknownNode) {
+                unknown.add(node.id);
+                unknown.add(node.nodeId());
             }
-            unknownNodes(StateTreeEditorOps.nodesOf(state), unknown);
         });
         data.bindings.removeIf(binding -> {
             UUID target = binding.targetPath().structId();
@@ -133,15 +215,6 @@ public final class StateTreeEditorValidation {
             return binding.targetPath().isEmpty() || StateTreePropertyAccess.resolveWithValue(layout, value,
                     binding.targetPath(), new StringBuilder()) == null;
         });
-    }
-
-    private static void unknownNodes(List<StateTreeEditorNode<?>> nodes, Set<UUID> into) {
-        for (StateTreeEditorNode<?> node : nodes) {
-            if (node != null && node.getNode() instanceof StateTreeUnknownNode) {
-                into.add(node.id);
-                into.add(node.nodeId());
-            }
-        }
     }
 
     /**

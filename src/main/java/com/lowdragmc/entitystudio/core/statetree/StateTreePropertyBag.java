@@ -11,9 +11,10 @@ import java.util.UUID;
 
 /**
  * <b>A bag of named, typed values made in the editor</b> — Unreal's {@code FInstancedPropertyBag}: a tree's global parameters,
- * a state's parameters. Each property has an id that stays through renames and new types (Unreal's
- * {@code FPropertyBagPropertyDesc::ID}), a name, a {@link StateTreePropertyType} and a value; a binding path's first segment
- * is the property's name. Copied by value, as a struct.
+ * a state's parameters, and the instance data of a node whose properties are not a Java class's
+ * ({@link StateTreeNodeBase#getInstanceDataBag}). Each property has an id that stays through renames and new types (Unreal's
+ * {@code FPropertyBagPropertyDesc::ID}, which a binding path's segment keeps as its {@code PropertyGuid}), a name, a
+ * {@link StateTreePropertyType}, a {@link StateTreeProperty.Usage} and a value. Copied by value, as a struct.
  */
 public final class StateTreePropertyBag {
 
@@ -24,19 +25,18 @@ public final class StateTreePropertyBag {
         private final UUID id;
         private final String name;
         private final StateTreePropertyType type;
+        private final StateTreeProperty.Usage usage;
         @Nullable
         private Object value;
         @Nullable
         private final Object unread;
 
-        Entry(UUID id, String name, StateTreePropertyType type, @Nullable Object value) {
-            this(id, name, type, value, null);
-        }
-
-        Entry(UUID id, String name, StateTreePropertyType type, @Nullable Object value, @Nullable Object unread) {
+        Entry(UUID id, String name, StateTreePropertyType type, StateTreeProperty.Usage usage, @Nullable Object value,
+              @Nullable Object unread) {
             this.id = id;
             this.name = name;
             this.type = type;
+            this.usage = usage;
             this.value = value;
             this.unread = unread;
         }
@@ -63,6 +63,11 @@ public final class StateTreePropertyBag {
             return type;
         }
 
+        /** What it is for as far as bindings go; a parameter bag's are all {@link StateTreeProperty.Usage#PARAMETER}. */
+        public StateTreeProperty.Usage usage() {
+            return usage;
+        }
+
         @Nullable
         public Object value() {
             return value;
@@ -81,13 +86,19 @@ public final class StateTreePropertyBag {
 
     /** {@link #add(String, StateTreePropertyType)} with the id it is to have — one read from a file. */
     public StateTreePropertyBag add(UUID id, String name, StateTreePropertyType type) {
-        properties.put(name, new Entry(id, name, type, type.defaultValue()));
+        return add(id, name, type, StateTreeProperty.Usage.PARAMETER);
+    }
+
+    /** {@link #add(UUID, String, StateTreePropertyType)} for a node's property of that usage. */
+    public StateTreePropertyBag add(UUID id, String name, StateTreePropertyType type, StateTreeProperty.Usage usage) {
+        properties.put(name, new Entry(id, name, type, usage, type.defaultValue(), null));
         return this;
     }
 
     /** A property a file has that this build cannot read: an {@code Object} with no value and its {@link Entry#unread}. */
     public StateTreePropertyBag addUnread(UUID id, String name, Object unread) {
-        properties.put(name, new Entry(id, name, StateTreePropertyType.of(Object.class), null, unread));
+        properties.put(name, new Entry(id, name, StateTreePropertyType.of(Object.class), StateTreeProperty.Usage.PARAMETER,
+                null, unread));
         return this;
     }
 
@@ -109,6 +120,17 @@ public final class StateTreePropertyBag {
             }
         }
         return null;
+    }
+
+    /**
+     * The property a binding path's segment names: the one with its id — through renames, and two that swapped names —
+     * else the one with its name (a path made in another tree, or before it knew the id). Unreal looks by name first and by
+     * id only when the name is gone ({@code PropertyBindingPath.cpp:345-360}), which a swap fools.
+     */
+    @Nullable
+    public Entry entryFor(String name, @Nullable UUID id) {
+        Entry byId = id == null ? null : entry(id);
+        return byId != null ? byId : properties.get(name);
     }
 
     @Nullable
@@ -150,7 +172,7 @@ public final class StateTreePropertyBag {
         if (entry == null || (!name.equals(newName) && properties.containsKey(newName))) {
             return false;
         }
-        replace(name, new Entry(entry.id, newName, entry.type, entry.value, entry.unread));
+        replace(name, new Entry(entry.id, newName, entry.type, entry.usage, entry.value, entry.unread));
         return true;
     }
 
@@ -160,7 +182,7 @@ public final class StateTreePropertyBag {
         if (entry == null) {
             return false;
         }
-        replace(name, new Entry(entry.id, name, type, value));
+        replace(name, new Entry(entry.id, name, type, entry.usage, value, null));
         return true;
     }
 
@@ -207,7 +229,7 @@ public final class StateTreePropertyBag {
         return properties.size();
     }
 
-    /** Same names and types, in order — Unreal's "same struct" for property bags. */
+    /** Same names, types and usages, in order — Unreal's "same struct" for property bags. */
     public boolean sameLayout(StateTreePropertyBag other) {
         if (other.properties.size() != properties.size()) {
             return false;
@@ -217,7 +239,39 @@ public final class StateTreePropertyBag {
         while (a.hasNext()) {
             Entry ea = a.next();
             Entry eb = b.next();
-            if (!ea.name.equals(eb.name) || !ea.type.equals(eb.type)) {
+            if (!ea.name.equals(eb.name) || !ea.type.equals(eb.type) || ea.usage != eb.usage) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * This bag made {@code layout}'s — its properties, in its order, under its names, types and usages — each value kept
+     * from the property with the same id when the type is the same, else the layout's: Unreal's instance object made again
+     * for a node's class that changed, the values it can take carried over ({@code StateTreeEditorNodeUtils.cpp:612-655}),
+     * matched here by id so a rename keeps the value. True when anything changed.
+     */
+    public boolean reconcile(StateTreePropertyBag layout) {
+        if (sameLayout(layout) && sameIds(layout)) {
+            return false;
+        }
+        LinkedHashMap<String, Entry> made = new LinkedHashMap<>();
+        for (Entry wanted : layout.properties.values()) {
+            Entry had = entry(wanted.id);
+            Object value = had != null && had.unread == null && had.type.equals(wanted.type) ? had.value
+                    : StateTreeStructs.copyValue(wanted.value);
+            made.put(wanted.name, new Entry(wanted.id, wanted.name, wanted.type, wanted.usage, value, null));
+        }
+        properties = made;
+        return true;
+    }
+
+    private boolean sameIds(StateTreePropertyBag other) {
+        var a = properties.values().iterator();
+        var b = other.properties.values().iterator();
+        while (a.hasNext() && b.hasNext()) {
+            if (!a.next().id.equals(b.next().id)) {
                 return false;
             }
         }
@@ -228,7 +282,8 @@ public final class StateTreePropertyBag {
     public StateTreePropertyBag copy() {
         StateTreePropertyBag copy = new StateTreePropertyBag();
         for (Entry e : properties.values()) {
-            copy.properties.put(e.name, new Entry(e.id, e.name, e.type, StateTreeStructs.copyValue(e.value), e.unread));
+            copy.properties.put(e.name, new Entry(e.id, e.name, e.type, e.usage, StateTreeStructs.copyValue(e.value),
+                    e.unread));
         }
         return copy;
     }
