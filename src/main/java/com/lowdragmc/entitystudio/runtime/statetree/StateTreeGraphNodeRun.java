@@ -17,12 +17,14 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.LatentAction;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,6 +33,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 
 /**
  * <b>One node made of a state tree node graph, running</b> — Unreal's Blueprint node instance ({@code UStateTree*BlueprintBase}
@@ -100,6 +103,11 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
     private int serial;
     /** Entered and not yet left: what a wait coming back is still wanted for. */
     private boolean live;
+    /** How deep the node's own calls are in one another: only the outermost syncs the properties ({@link #synced}). */
+    private int depth;
+    /** The graph's custom events by name, found once. */
+    @Nullable
+    private Map<String, List<NodeModel>> customEvents;
 
     StateTreeGraphNodeRun(EsScriptRunner runner, StateTreeGraphSignature signature, String sayAs) {
         this.runner = runner;
@@ -118,8 +126,13 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         return entries.computeIfAbsent(type, runner.graph()::entriesOf);
     }
 
-    /** Takes the call's context: the host it runs under, the weak context to reach the tree by later. */
-    void attach(StateTreeExecutionContext context, StateTreePropertyBag data) {
+    /**
+     * Takes the call's context: the host it runs under and, for a call that enters the node, the weak context to reach the
+     * tree by later — Unreal's {@code SetCachedInstanceDataFromContext}, which Enter State, Tree Start and the questions
+     * call. A run made for data the tree gave its defaults again (a transition to another root) at a Tick has none, as
+     * Unreal's object made then has none.
+     */
+    void attach(StateTreeExecutionContext context, StateTreePropertyBag data, boolean entering) {
         bag = data;
         StateTreeExecutionExtension extension = context.getExecutionExtension();
         StateTreeComponent host = extension instanceof StateTreeComponent.Extension found ? found.component() : null;
@@ -129,16 +142,32 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
             // which copy runs it, now that it is known: a world played alone runs the server's and the client's
             runner.keepFailuresInTheirFlow(sayAs, signature, side());
         }
-        weak = context.makeWeakExecutionContext();
+        if (entering) {
+            weak = context.makeWeakExecutionContext();
+        }
     }
 
-    /** Starts an entry: entered anew from now on, as far as waits coming back are concerned. */
+    /** Starts an entry: entered anew from now on, as far as waits coming back are concerned, and taking bindings again. */
     void begin() {
         serial++;
         live = true;
+        boundEvents.open();
     }
 
-    /** Lets go of what the node started — Unreal's task {@code ExitState}: its waits and timers, and the weak context. */
+    /**
+     * A question's evaluation from a clean slate — Unreal's condition and consideration objects are new for every
+     * evaluation, so no node of the graph remembers the last one (a Do Once, a Flip Flop): the runner is kept, its nodes'
+     * memory is not.
+     */
+    void startAfresh() {
+        runner.clearNodeState();
+    }
+
+    /**
+     * Lets go of what the node started — Unreal's task {@code ExitState} ({@code StateTreeTaskBlueprintBase.cpp:63-78}):
+     * its waits and timers, and the weak context; and what its graph bound with {@code Bind Event}, which Unreal's weak
+     * delegates drop with the object. Its async tasks are its author's to end (Unreal's too).
+     */
     void leave() {
         live = false;
         ESTimers timers = timers();
@@ -157,7 +186,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
                 }
             }
         }
+        boundEvents.close();
         weak = StateTreeWeakExecutionContext.EMPTY;
+        // nothing comes back for what its entries published now
+        runner.settle();
     }
 
     /** Runs the entries now, the node's properties in its variables before and back after. */
@@ -165,10 +197,28 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         if (entries.isEmpty()) {
             return false;
         }
-        writeVariables();
-        boolean threw = runner.executeNow(context(call), entries);
-        readVariables();
-        return threw;
+        return synced(() -> runner.executeNow(context(call), entries));
+    }
+
+    /**
+     * {@code flow} run with the node's properties in the graph's variables, and read back after — by the outermost of the
+     * node's calls only: a callback that comes while a flow of the node runs (a task's delegate fired as the task starts, an
+     * event broadcast mid-flow) runs on what that flow has written so far, which that flow reads back as it ends.
+     */
+    private boolean synced(BooleanSupplier flow) {
+        boolean outermost = depth == 0;
+        if (outermost) {
+            writeVariables();
+        }
+        depth++;
+        try {
+            return flow.getAsBoolean();
+        } finally {
+            depth--;
+            if (outermost) {
+                readVariables();
+            }
+        }
     }
 
     /** What a Test Condition answered: false for none, or a flow that threw (Unreal's unimplemented answer). */
@@ -274,7 +324,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
          * @param succeeded whether the task succeeded; off, it failed
          */
         @ScriptCallable
-        public void finishTask(boolean succeeded) {
+        public void finishTask(@ScriptPin(defaultValue = "true") boolean succeeded) {
             runStatus = succeeded ? StateTreeRunStatus.SUCCEEDED : StateTreeRunStatus.FAILED;
             if (!processingEnterStateOrTick) {
                 weak.finishTask(succeeded ? FinishTaskType.SUCCEEDED : FinishTaskType.FAILED);
@@ -301,9 +351,10 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
     @Override
     public void resume(NodeModel node, Object extra) {
         if (live) {
-            writeVariables();
-            runner.execute(context(extra), List.of(node));
-            readVariables();
+            synced(() -> {
+                runner.execute(context(extra), List.of(node));
+                return false;
+            });
         } else if (extra instanceof com.lowdragmc.entitystudio.runtime.script.LatentInfo.Resume finished) {
             finished.completes();
         }
@@ -327,9 +378,44 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         }
     }
 
+    /**
+     * A custom event of the graph called — through {@code Create Event}'s handle, a timer set by event, a bound event: its
+     * entries run while the node runs, as a Blueprint object's events do; its Exit State clears the timers that would call
+     * one later ({@code StateTreeTaskBlueprintBase.cpp:70-74}).
+     *
+     * @return whether the graph has it — true even when the node has left
+     */
     @Override
-    public boolean callCustomScriptEvent(String name, Map<String, Object> args) {
-        return false;
+    public boolean callCustomScriptEvent(String name, @Nullable Map<String, Object> args) {
+        List<NodeModel> named = customEvents().get(name);
+        if (named == null || named.isEmpty()) {
+            return false;
+        }
+        if (live) {
+            EsLatentNodes.CustomScriptEventCall call = new EsLatentNodes.CustomScriptEventCall(name,
+                    args == null ? Map.of() : args);
+            synced(() -> {
+                runner.execute(context(call), named);
+                return false;
+            });
+        }
+        return true;
+    }
+
+    private Map<String, List<NodeModel>> customEvents() {
+        Map<String, List<NodeModel>> found = customEvents;
+        if (found == null) {
+            found = new HashMap<>();
+            for (NodeModel node : runner.graph().entriesOf(EsLatentNodes.CustomScriptEvent.class)) {
+                if (node instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof EsLatentNodes.CustomScriptEvent event
+                        && !event.eventName().isEmpty()) {
+                    found.computeIfAbsent(event.eventName(), k -> new ArrayList<>()).add(node);
+                }
+            }
+            customEvents = found;
+        }
+        return found;
     }
 
     @Override
@@ -368,9 +454,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
 
     @Override
     public void fireTask(NodeModel node, Object extra) {
-        writeVariables();
-        runner.executeNow(context(extra), List.of(node));
-        readVariables();
+        synced(() -> runner.executeNow(context(extra), List.of(node)));
     }
 
     private String side() {

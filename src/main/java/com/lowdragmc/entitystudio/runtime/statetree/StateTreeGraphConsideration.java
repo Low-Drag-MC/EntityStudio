@@ -92,8 +92,9 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
         }
         StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
         StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data);
+        run.attach(context, data, true);
         run.begin();
+        run.startAfresh();
         StateTreeGraphNodeRun.Call call = new StateTreeGraphNodeRun.Call(null, 0.0f, null);
         try {
             return StateTreeGraphNodeRun.scoreAnswer(call, run.run(run.entries(EsStateTreeNodes.GetScore.class), call));

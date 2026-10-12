@@ -1428,7 +1428,7 @@ public final class StateTreeCompiler {
         boolean any = false;
         for (int i = 0; i < count; i++) {
             StateTreeTaskBase task = (StateTreeTaskBase) tasks.get(i).getNode();
-            considered[i] = task.taskEnabled && task.consideredForCompletion;
+            considered[i] = task.taskEnabled && task.isConsideredForCompletion();
             any |= considered[i];
         }
         int mask = 0;

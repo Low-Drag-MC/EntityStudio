@@ -33,6 +33,21 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
      * {@code bCanEditConsideredForCompletion}; a task that sets it off keeps its own value, whatever a file says.
      */
     public boolean canEditConsideredForCompletion = true;
+
+    /**
+     * Whether it counts towards its state's completion — Unreal's {@code IsTaskConsideredForCompletion}
+     * ({@code StateTreeEditorNodeUtils.cpp:64-79}), what the compiler builds a state's completion from:
+     * {@link #consideredForCompletion}, unless the task says otherwise — a node written as a graph, whose graph may decide
+     * it (as Unreal's reads a Blueprint node's instance object).
+     */
+    public boolean isConsideredForCompletion() {
+        return consideredForCompletion;
+    }
+
+    /** Whether an author may change that — Unreal's {@code CanEditTaskConsideredForCompletion} ({@code :96-110}). */
+    public boolean canChangeConsideredForCompletion() {
+        return canEditConsideredForCompletion;
+    }
     /** Bound to a task completion delegate listener. ⏳ Delegates are not ported: nothing sets or reads it. */
     public boolean hasTaskCompletionDelegateDispatcher = false;
     /** Where its {@link #triggerTransitions} sorts among the transition handlers. */

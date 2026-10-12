@@ -278,6 +278,17 @@ public final class EsScriptRunner {
         }
     }
 
+    /**
+     * Forgets what the graph's nodes remember between runs — a Do Once done, a Flip Flop's side, a loop's place — for a host
+     * whose runs are each a fresh copy of the graph (Unreal's object made anew), which keeps one runner rather than reading
+     * the graph again. Nothing inside a run.
+     */
+    public void clearNodeState() {
+        if (!running) {
+            executor.clearNodeState();
+        }
+    }
+
     private void settleExecOutputs() {
         boolean retain = retainExecOutputs.getAsBoolean();
         executor.retainExecOutputs(retain);

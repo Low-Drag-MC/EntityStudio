@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeWeakExecutionContext;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -20,8 +19,8 @@ import java.util.UUID;
 
 /**
  * <b>An evaluator written as a graph</b> — Unreal's {@code FStateTreeBlueprintEvaluatorWrapper}
- * ({@code StateTreeEvaluatorBlueprintBase.cpp:22-75}): Tree Start takes the context, Tick uses it, Tree Stop lets it go —
- * and nothing else: Unreal's evaluator leaves its waits running past the tree's stop, and so does this one.
+ * ({@code StateTreeEvaluatorBlueprintBase.cpp:22-75}): Tree Start takes the context, Tick uses it, Tree Stop lets it go
+ * — and, not Unreal's, what its graph started with it ({@link #treeStop}).
  */
 public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements StateTreeGraphNodes.GraphNode {
 
@@ -78,9 +77,10 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
                 : ValidationResult.INVALID;
     }
 
+    /** Unreal's {@code TreeStart} ({@code StateTreeEvaluatorBlueprintBase.cpp:22-30}): the context taken, Tree Start run. */
     @Override
     public void treeStart(StateTreeExecutionContext context) {
-        StateTreeGraphNodeRun run = runFor(context);
+        StateTreeGraphNodeRun run = runFor(context, true);
         if (run != null) {
             run.run(run.entries(EsStateTreeNodes.TreeStart.class), new StateTreeGraphNodeRun.Call(null, 0.0f, null));
         }
@@ -88,35 +88,41 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
 
     @Override
     public void tick(StateTreeExecutionContext context, float deltaTime) {
-        StateTreeGraphNodeRun run = runFor(context);
+        StateTreeGraphNodeRun run = runFor(context, false);
         if (run != null) {
             run.run(run.entries(EsStateTreeNodes.EvaluatorTick.class),
                     new StateTreeGraphNodeRun.Call(null, deltaTime, null));
         }
     }
 
+    /**
+     * Unreal's {@code TreeStop} ({@code :32-41}): Tree Stop run, the context let go. ⚠️ Not Unreal's: its waits, timers and
+     * bindings go too — Unreal's go only when the dropped object is collected, at no time anyone can tell, and a loop in
+     * them would otherwise run on beside the next start's for as long as the body lives.
+     */
     @Override
     public void treeStop(StateTreeExecutionContext context) {
         StateTreeGraphNodeRun run = StateTreeGraphNodes.existingRun(context.getInstanceData(this));
         if (run != null) {
             run.run(run.entries(EsStateTreeNodes.TreeStop.class), new StateTreeGraphNodeRun.Call(null, 0.0f, null));
-            run.weak = StateTreeWeakExecutionContext.EMPTY;
+            run.leave();
         }
     }
 
     /**
-     * The run for this tree's instance, made with the context the first time — at Tree Start, or, for data the tree gave its
-     * defaults again (a transition to another root), at the next Tick: Unreal's object made then has none at all.
+     * The run kept with this tree's instance, made the first time — at Tree Start, the context taken; or, for data the tree
+     * gave its defaults again (a transition to another root), at the next Tick, with none: Unreal's object made then has
+     * none ({@code :43-49} caches nothing).
      */
     @Nullable
-    private StateTreeGraphNodeRun runFor(StateTreeExecutionContext context) {
+    private StateTreeGraphNodeRun runFor(StateTreeExecutionContext context, boolean starting) {
         StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
         StateTreeGraphNodes.fillComponents(components, context, data);
         StateTreeGraphNodeRun run = StateTreeGraphNodes.existingRun(data);
         if (run == null) {
             run = StateTreeGraphNodes.runFor(this, StateTreeNodeTypes.Kind.EVALUATOR, data);
             if (run != null) {
-                run.attach(context, data);
+                run.attach(context, data, starting);
                 run.begin();
             }
         }

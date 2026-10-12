@@ -19,6 +19,13 @@ import java.util.UUID;
 public final class StateTreePropertyBag {
 
     private LinkedHashMap<String, Entry> properties = new LinkedHashMap<>();
+    /**
+     * What the node whose instance data this is keeps with it while it runs — a node written as a graph, its running graph,
+     * as Unreal's Blueprint node instance object holds its own state beside its properties — so it goes when the data does.
+     * Neither copied nor saved.
+     */
+    @Nullable
+    private Object attachment;
 
     /** One property. */
     public static final class Entry {
@@ -291,6 +298,16 @@ public final class StateTreePropertyBag {
                     e.unread));
         }
         return copy;
+    }
+
+    /** What its node keeps with it while it runs — see the field — or null. */
+    @Nullable
+    public Object attachment() {
+        return attachment;
+    }
+
+    public void setAttachment(@Nullable Object attachment) {
+        this.attachment = attachment;
     }
 
     @Override

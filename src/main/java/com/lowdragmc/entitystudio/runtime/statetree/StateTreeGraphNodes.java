@@ -19,18 +19,16 @@ import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.WeakHashMap;
 
 /**
  * <b>What the four nodes made of a graph share</b> ({@link StateTreeGraphTask}, {@link StateTreeGraphCondition},
  * {@link StateTreeGraphEvaluator}, {@link StateTreeGraphConsideration}) — Unreal's Blueprint wrapper structs
  * ({@code FStateTreeBlueprintTaskWrapper} …, {@code 52-research/ue-blueprint-nodes.md} §1.3): the graph asset found on the
  * side asking, checked as the tree compiles and kept — the payload it was compiled with is what runs, whatever is saved
- * over it later (doc 52 §4.1.1, ruling 2) — and the runs, one for each instance of a node's data.
+ * over it later (doc 52 §4.1.1, ruling 2) — and the runs, one kept with each instance of a node's data.
  */
 public final class StateTreeGraphNodes {
 
@@ -43,12 +41,6 @@ public final class StateTreeGraphNodes {
 
         void setCompiledPayload(@Nullable CompoundTag payload);
     }
-
-    /**
-     * Each instance of a node's data and the run made for it: a task's state entered anew makes a new instance, so a new run;
-     * a re-selection that keeps it keeps both. Keyed by the instance itself, so a run goes when its instance does.
-     */
-    private static final Map<Object, StateTreeGraphNodeRun> RUNS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private StateTreeGraphNodes() {
     }
@@ -150,10 +142,14 @@ public final class StateTreeGraphNodes {
         return StateTreeGraphSignature.of(node.compiledPayload());
     }
 
-    /** The run made for {@code instance}, made now if there is none — null when the compiled graph cannot run. */
+    /**
+     * The run kept with {@code instance}, made now if there is none — null when the compiled graph cannot run. Kept with
+     * the instance, not beside it: a task's state entered anew has new data, so a new run, and a re-selection that keeps
+     * the data keeps the run; the run goes when its data does, as Unreal's instance object does.
+     */
     @Nullable
     static StateTreeGraphNodeRun runFor(GraphNode node, StateTreeNodeTypes.Kind kind, Object instance) {
-        StateTreeGraphNodeRun run = RUNS.get(instance);
+        StateTreeGraphNodeRun run = existingRun(instance);
         if (run != null) {
             return run;
         }
@@ -173,14 +169,24 @@ public final class StateTreeGraphNodes {
         run = kind == StateTreeNodeTypes.Kind.TASK
                 ? new StateTreeGraphNodeRun.TaskRun(runner, signature, sayAs)
                 : new StateTreeGraphNodeRun(runner, signature, sayAs);
-        RUNS.put(instance, run);
+        if (instance instanceof StateTreePropertyBag bag) {
+            bag.setAttachment(run);
+        } else if (instance instanceof StateTreeGraphCondition.Asked asked) {
+            asked.run = run;
+        }
         return run;
     }
 
-    /** The run made for {@code instance}, or null for none yet. */
+    /**
+     * The run kept with {@code instance} — a task's or an evaluator's data, a condition's or a consideration's runtime
+     * data — or null for none yet.
+     */
     @Nullable
-    static StateTreeGraphNodeRun existingRun(Object instance) {
-        return RUNS.get(instance);
+    static StateTreeGraphNodeRun existingRun(@Nullable Object instance) {
+        if (instance instanceof StateTreePropertyBag bag) {
+            return bag.attachment() instanceof StateTreeGraphNodeRun run ? run : null;
+        }
+        return instance instanceof StateTreeGraphCondition.Asked asked ? asked.run : null;
     }
 
     // ---- components a graph's Context variables ask for (doc 52 §4.1.1, ruling 1) ----

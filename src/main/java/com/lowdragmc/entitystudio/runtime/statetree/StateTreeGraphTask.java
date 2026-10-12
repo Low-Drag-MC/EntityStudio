@@ -94,10 +94,25 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         shouldCallTickOnlyOnEvents = settings.shouldCallTickOnlyOnEvents;
         shouldCopyBoundPropertiesOnTick = settings.shouldCopyBoundPropertiesOnTick;
         shouldCopyBoundPropertiesOnExitState = settings.shouldCopyBoundPropertiesOnExitState;
-        if (!settings.canEditConsideredForCompletion) {
-            consideredForCompletion = settings.consideredForCompletion;
-        }
         return ValidationResult.VALID;
+    }
+
+    /**
+     * The node's own switch, unless its graph does not let a node change it: then the graph's — Unreal's, read off the
+     * Blueprint node's instance object, which a node can only change where its class lets it
+     * ({@code StateTreeEditorNodeUtils.cpp:64-110}).
+     */
+    @Override
+    public boolean isConsideredForCompletion() {
+        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
+        return signature != null && !signature.settings().canEditConsideredForCompletion
+                ? signature.settings().consideredForCompletion : consideredForCompletion;
+    }
+
+    @Override
+    public boolean canChangeConsideredForCompletion() {
+        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
+        return signature == null || signature.settings().canEditConsideredForCompletion;
     }
 
     /**
@@ -112,15 +127,16 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
             return StateTreeRunStatus.FAILED;
         }
         StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data);
+        run.attach(context, data, true);
         run.begin();
         run.runStatus = StateTreeRunStatus.RUNNING;
+        boolean processing = run.processingEnterStateOrTick;
         run.processingEnterStateOrTick = true;
         try {
             run.run(run.entries(EsStateTreeNodes.EnterState.class),
                     new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
         } finally {
-            run.processingEnterStateOrTick = false;
+            run.processingEnterStateOrTick = processing;
         }
         return run.runStatus;
     }
@@ -128,14 +144,16 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     /** Unreal's {@code Tick} ({@code :88-105}): no new context, no status reset. */
     @Override
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
-        if (!(StateTreeGraphNodes.existingRun(context.getInstanceData(this)) instanceof StateTreeGraphNodeRun.TaskRun run)) {
+        StateTreeGraphNodeRun.TaskRun run = runOf(context);
+        if (run == null) {
             return StateTreeRunStatus.RUNNING;
         }
+        boolean processing = run.processingEnterStateOrTick;
         run.processingEnterStateOrTick = true;
         try {
             run.run(run.entries(EsStateTreeNodes.TaskTick.class), new StateTreeGraphNodeRun.Call(null, deltaTime, null));
         } finally {
-            run.processingEnterStateOrTick = false;
+            run.processingEnterStateOrTick = processing;
         }
         return run.runStatus;
     }
@@ -143,7 +161,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     /** Unreal's {@code ExitState} ({@code :63-78}): Exit State run, then its waits and timers let go, its context too. */
     @Override
     public void exitState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-        StateTreeGraphNodeRun run = StateTreeGraphNodes.existingRun(context.getInstanceData(this));
+        StateTreeGraphNodeRun run = runOf(context);
         if (run == null) {
             return;
         }
@@ -155,11 +173,32 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     @Override
     public void stateCompleted(StateTreeExecutionContext context, StateTreeRunStatus completionStatus,
                                StateTreeActiveStates completedActiveStates) {
-        StateTreeGraphNodeRun run = StateTreeGraphNodes.existingRun(context.getInstanceData(this));
+        StateTreeGraphNodeRun run = runOf(context);
         if (run != null) {
             run.run(run.entries(EsStateTreeNodes.StateCompleted.class),
                     new StateTreeGraphNodeRun.Call(null, 0.0f, completionStatus));
         }
+    }
+
+    /**
+     * The run kept with the node's data — made now for data the tree gave its defaults again without entering the node:
+     * a global task's on a transition to another root (Unreal's {@code UpdateInstanceData}, {@code
+     * StateTreeExecutionContext.cpp:2502-2546}), whose object made then is still ticked and exited, with no context cached.
+     */
+    @Nullable
+    private StateTreeGraphNodeRun.TaskRun runOf(StateTreeExecutionContext context) {
+        StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
+        if (StateTreeGraphNodes.existingRun(data) instanceof StateTreeGraphNodeRun.TaskRun run) {
+            return run;
+        }
+        if (!(StateTreeGraphNodes.runFor(this, StateTreeNodeTypes.Kind.TASK, data)
+                instanceof StateTreeGraphNodeRun.TaskRun run)) {
+            return null;
+        }
+        StateTreeGraphNodes.fillComponents(components, context, data);
+        run.attach(context, data, false);
+        run.begin();
+        return run;
     }
 
     @Override

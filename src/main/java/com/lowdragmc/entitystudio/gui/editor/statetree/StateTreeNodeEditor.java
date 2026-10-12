@@ -480,19 +480,19 @@ final class StateTreeNodeEditor {
      * the task is switched off.
      */
     private UIElement completion(ListRef ref, UUID id, StateTreeTaskBase task, boolean writable) {
-        boolean considered = task.consideredForCompletion;
+        boolean considered = task.isConsideredForCompletion();
         Button button = smallButton(considered ? "◉" : "○", considered ? "es.state_tree.editor.node.completion.on"
                 : "es.state_tree.editor.node.completion.off", e -> edit("es.state_tree.editor.undo.toggle_completion_task",
                 () -> {
                     Found at = find(ref, id);
                     if (at != null && at.node.getNode() instanceof StateTreeTaskBase t
-                            && t.canEditConsideredForCompletion) {
+                            && t.canChangeConsideredForCompletion()) {
                         t.consideredForCompletion = !t.consideredForCompletion;
                     }
                 }));
         button.setId("es_st_node_completion_" + id);
         button.textStyle(style -> style.textColor(considered ? COMPLETION_COLOR : 0xFF808080));
-        button.setActive(writable && task.canEditConsideredForCompletion);
+        button.setActive(writable && task.canChangeConsideredForCompletion());
         if (!task.taskEnabled) {
             button.style(style -> style.opacity(0f));
             button.setActive(false);

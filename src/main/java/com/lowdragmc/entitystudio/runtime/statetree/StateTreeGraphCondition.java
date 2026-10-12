@@ -22,7 +22,7 @@ import java.util.UUID;
  * ({@code StateTreeConditionBlueprintBase.cpp:20-45}): Test Condition asked, its Return the answer — false when the graph
  * has none or reaches none. Its data is new for every evaluation, as Unreal's default copies the Blueprint object each
  * time; the graph's runner is kept from one evaluation to the next instead of read again (doc 52 §4.1), which comes to the
- * same — every variable is given its value afresh.
+ * same — every variable is given its value afresh and every node forgets what it remembered.
  */
 public class StateTreeGraphCondition extends StateTreeConditionBase implements StateTreeGraphNodes.GraphNode {
 
@@ -73,8 +73,10 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
         return StateTreeGraphNodes.layoutOf(this);
     }
 
-    /** One key a tree instance keeps the runner it asks under — see the class comment. */
+    /** What a tree instance keeps the runner it asks in — see the class comment. */
     public static final class Asked {
+        @Nullable
+        StateTreeGraphNodeRun run;
     }
 
     @Override
@@ -98,8 +100,9 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
         }
         StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
         StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data);
+        run.attach(context, data, true);
         run.begin();
+        run.startAfresh();
         StateTreeGraphNodeRun.Call call = new StateTreeGraphNodeRun.Call(null, 0.0f, null);
         try {
             return StateTreeGraphNodeRun.conditionAnswer(call,

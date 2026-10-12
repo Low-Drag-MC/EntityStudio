@@ -739,7 +739,7 @@ public final class StateTreeCodec {
                 task.taskEnabled = tag.getBoolean("enabled");
             }
             // a task whose class does not let an author change it keeps its own (Unreal's bCanEditConsideredForCompletion)
-            if (tag.contains("completion", Tag.TAG_BYTE) && task.canEditConsideredForCompletion) {
+            if (tag.contains("completion", Tag.TAG_BYTE) && task.canChangeConsideredForCompletion()) {
                 task.consideredForCompletion = tag.getBoolean("completion");
             }
         }
