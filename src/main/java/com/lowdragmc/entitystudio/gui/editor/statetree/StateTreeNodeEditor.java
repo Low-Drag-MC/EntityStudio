@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeConditionBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
@@ -851,11 +852,7 @@ final class StateTreeNodeEditor {
     }
 
     private static Component nodeTypeName(@Nullable StateTreeNodeBase node) {
-        StateTreeNodeTypes.Type type = node == null ? null : StateTreeNodeTypes.byClass(node.getClass());
-        if (type != null) {
-            return StateTreeTexts.typeName(type);
-        }
-        return Component.literal(node == null ? "?" : node.getClass().getSimpleName());
+        return node == null ? Component.literal("?") : StateTreeTexts.text(StateTreeEditorDescriptions.typeName(node));
     }
 
     private static Component schemaName(@Nullable StateTreeSchema schema) {

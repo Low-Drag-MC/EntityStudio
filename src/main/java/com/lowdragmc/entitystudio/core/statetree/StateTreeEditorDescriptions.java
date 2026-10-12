@@ -133,8 +133,17 @@ public final class StateTreeEditorDescriptions {
         if (base instanceof StateTreeUnknownNode unknown) {
             return StateTreeText.literal(unknown.typeId());
         }
-        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(base.getClass());
-        return type == null ? StateTreeText.literal(base.getClass().getSimpleName())
+        return typeName(base);
+    }
+
+    /** What a node is called for its type: what it says ({@link StateTreeNodeBase#getTypeName}), else its type's name. */
+    public static StateTreeText typeName(StateTreeNodeBase node) {
+        String own = node.getTypeName();
+        if (own != null && !own.isEmpty()) {
+            return StateTreeText.literal(own);
+        }
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getClass());
+        return type == null ? StateTreeText.literal(node.getClass().getSimpleName())
                 : StateTreeText.translatable(type.nameKey());
     }
 }

@@ -119,29 +119,8 @@ final class StateTreeTypeCatalog {
         return type.isContainer() ? Component.translatable("es.state_tree.editor.type.array_of", name) : name;
     }
 
-    /** A number or a bool as its primitive class. */
+    /** A number or a bool as its primitive class — a character stays boxed, as the type list offers none. */
     static Class<?> unbox(Class<?> type) {
-        if (type == Boolean.class) {
-            return boolean.class;
-        }
-        if (type == Integer.class) {
-            return int.class;
-        }
-        if (type == Long.class) {
-            return long.class;
-        }
-        if (type == Float.class) {
-            return float.class;
-        }
-        if (type == Double.class) {
-            return double.class;
-        }
-        if (type == Short.class) {
-            return short.class;
-        }
-        if (type == Byte.class) {
-            return byte.class;
-        }
-        return type;
+        return type == Character.class ? type : StateTreeStructs.unbox(type);
     }
 }

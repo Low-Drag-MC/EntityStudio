@@ -130,6 +130,14 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     static final class Thing {
     }
 
+    /** A task named for something of its own, as a node written as a graph goes by its graph's name. */
+    static final class OwnNameTask extends StateTreeTaskBase {
+        @Override
+        public String getTypeName() {
+            return "Own Name";
+        }
+    }
+
     @BeforeEach
     void clearSeen() {
         SEEN.clear();
@@ -489,5 +497,30 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         assertEquals(plain, withId);
         assertEquals(plain.hashCode(), withId.hashCode());
         assertNotEquals(plain, plain.withNameAndId("Pace", SPEED));
+    }
+
+    /**
+     * A node with no name of its own goes by the name it gives — in the editor, in the compiler's messages, at runtime —
+     * as Unreal's Blueprint node goes by its class's ({@code StateTreeEditorNode.cpp:201-234}); one given a name, by that.
+     */
+    @Test
+    void aNodeGoesByTheNameItGivesWhenItHasNoneOfItsOwn() {
+        StateTreeEditorData data = new StateTreeEditorData();
+        data.schema = new BodySchema();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<OwnNameTask> unnamed = a.addTask(new OwnNameTask());
+        StateTreeEditorNode<OwnNameTask> named = a.addTask(new OwnNameTask());
+        named.getNode().name = "Given";
+        assertEquals("Own Name", unnamed.getName());
+        assertEquals("Own Name", StateTreeEditorDescriptions.nodeName(unnamed).toString());
+        assertEquals("Given", named.getName(), "a name of its own first");
+        StateTree tree = compile(data);
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < tree.numNodes(); i++) {
+            if (tree.node(i) instanceof OwnNameTask task) {
+                names.add(task.getName());
+            }
+        }
+        assertEquals(List.of("Own Name", "Given"), names, "the compiled nodes go by the same");
     }
 }

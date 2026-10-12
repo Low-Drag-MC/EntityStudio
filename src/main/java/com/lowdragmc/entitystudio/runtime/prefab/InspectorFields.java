@@ -37,6 +37,16 @@ public final class InspectorFields {
         Configurator componentRef(String name, Supplier<ESComponentRef> getter,
                                   Consumer<ESComponent> setter, Supplier<ESObject> root);
 
+        /** The same, taking only a component of {@code type}: one of another class dropped on it is refused. */
+        default Configurator componentRef(String name, Class<? extends ESComponent> type, Supplier<ESComponentRef> getter,
+                                          Consumer<ESComponent> setter, Supplier<ESObject> root) {
+            return componentRef(name, getter, component -> {
+                if (component == null || type.isInstance(component)) {
+                    setter.accept(component);
+                }
+            }, root);
+        }
+
         /**
          * One gameplay tag by name — the picker over the registered tags. The value is the
          * name, which is what a pin holds; a component field of type {@code GameplayTag} gets
@@ -143,6 +153,12 @@ public final class InspectorFields {
     public static Configurator componentRef(String name, Supplier<ESComponentRef> getter,
                                             Consumer<ESComponent> setter, Supplier<ESObject> root) {
         return factory.componentRef(name, getter, setter, root);
+    }
+
+    public static Configurator componentRef(String name, Class<? extends ESComponent> type,
+                                            Supplier<ESComponentRef> getter, Consumer<ESComponent> setter,
+                                            Supplier<ESObject> root) {
+        return factory.componentRef(name, type, getter, setter, root);
     }
 
     public static Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {

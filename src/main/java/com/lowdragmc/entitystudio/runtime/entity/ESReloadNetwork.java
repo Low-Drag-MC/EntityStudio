@@ -33,6 +33,7 @@ public final class ESReloadNetwork {
      * tree that was built from the old prefab.
      */
     private static void reload(ESReloadPrefabsPayload payload, IPayloadContext context) {
+        com.lowdragmc.entitystudio.runtime.prefab.ESAssets.reloaded();
         Player player = context.player();
         if (player != null) {
             ESLevelRuntime.reloadPrefabs(player.level());

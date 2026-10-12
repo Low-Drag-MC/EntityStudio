@@ -1,0 +1,228 @@
+package com.lowdragmc.entitystudio.runtime.statetree;
+
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
+
+/**
+ * <b>What the four nodes made of a graph share</b> ({@link StateTreeGraphTask}, {@link StateTreeGraphCondition},
+ * {@link StateTreeGraphEvaluator}, {@link StateTreeGraphConsideration}) — Unreal's Blueprint wrapper structs
+ * ({@code FStateTreeBlueprintTaskWrapper} …, {@code 52-research/ue-blueprint-nodes.md} §1.3): the graph asset found on the
+ * side asking, checked as the tree compiles and kept — the payload it was compiled with is what runs, whatever is saved
+ * over it later (doc 52 §4.1.1, ruling 2) — and the runs, one for each instance of a node's data.
+ */
+public final class StateTreeGraphNodes {
+
+    /** A node made of a graph: its asset, and the payload its tree was compiled with. */
+    public interface GraphNode {
+        AssetRef graph();
+
+        @Nullable
+        CompoundTag compiledPayload();
+
+        void setCompiledPayload(@Nullable CompoundTag payload);
+    }
+
+    /**
+     * Each instance of a node's data and the run made for it: a task's state entered anew makes a new instance, so a new run;
+     * a re-selection that keeps it keeps both. Keyed by the instance itself, so a run goes when its instance does.
+     */
+    private static final Map<Object, StateTreeGraphNodeRun> RUNS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    private StateTreeGraphNodes() {
+    }
+
+    /**
+     * The asset's payload on the side asking — the library deriving the tree being compiled, else the client's (an editor
+     * looking), else the server's — or null.
+     */
+    @Nullable
+    public static CompoundTag payloadOf(@Nullable AssetRef ref) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        ESAssets deriving = ESAssets.deriving();
+        if (deriving != null) {
+            return deriving.get(ESAssetKinds.STATE_TREE_NODE, ref.ref());
+        }
+        CompoundTag payload = ESAssets.client().get(ESAssetKinds.STATE_TREE_NODE, ref.ref());
+        return payload != null ? payload : ESAssets.server().get(ESAssetKinds.STATE_TREE_NODE, ref.ref());
+    }
+
+    /** What the node's asset says now, or null when it cannot be read. */
+    @Nullable
+    public static StateTreeGraphSignature signatureOf(GraphNode node) {
+        return StateTreeGraphSignature.of(payloadOf(node.graph()));
+    }
+
+    /** The node's properties as they are now — {@link StateTreeNodeBase#getInstanceDataBag}. */
+    @Nullable
+    public static StateTreePropertyBag layoutOf(GraphNode node) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        return signature == null ? null : signature.layout();
+    }
+
+    /**
+     * What a node of the graph is called — Unreal's Blueprint class display name ({@code StateTreeEditorNode.cpp:219-224}):
+     * the graph's Display Name, else its asset's file name in words, as Unreal's is the class name's
+     * ({@code NameToDisplayString}). Null when the graph cannot be read: the node's type's name, as Unreal's wrapper without
+     * an instance object goes by its struct's.
+     */
+    @Nullable
+    static String typeName(GraphNode node) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        if (signature == null) {
+            return null;
+        }
+        if (!signature.settings().displayName.isEmpty()) {
+            return signature.settings().displayName;
+        }
+        String ref = node.graph().ref();
+        String file = ref.substring(Math.max(ref.lastIndexOf(':'), ref.lastIndexOf('/')) + 1);
+        return StateTreeEditorBindings.toDisplayString(file, false);
+    }
+
+    /**
+     * What a node of the graph says it does — Unreal's Blueprint node {@code GetDescription} ({@code StateTreeTaskBlueprintBase
+     * .cpp:211-223}): the graph's Description; none without one, and the editor goes by {@link #typeName}, as Unreal's
+     * falls back to the class's display name.
+     */
+    @Nullable
+    static StateTreeText description(GraphNode node) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        return signature == null || signature.settings().description.isEmpty() ? null
+                : StateTreeText.literal(signature.settings().description);
+    }
+
+    /**
+     * Unreal's wrapper {@code Compile}: the asset there, readable, of the node's kind — its payload kept as what the tree
+     * runs. False with the reason said when not.
+     */
+    public static boolean compile(GraphNode node, StateTreeNodeTypes.Kind kind, StateTreeNodeBase.CompileContext context) {
+        node.setCompiledPayload(null);
+        if (node.graph() == null || node.graph().isEmpty()) {
+            context.addValidationError("No graph is set: the node does nothing.");
+            return false;
+        }
+        CompoundTag payload = payloadOf(node.graph());
+        if (payload == null) {
+            context.addValidationError("The graph '" + node.graph().ref() + "' cannot be found.");
+            return false;
+        }
+        StateTreeNodeGraphSettings settings = StateTreeNodeGraphCodec.settingsOf(payload);
+        if (settings.base != kind) {
+            context.addValidationError("The graph '" + node.graph().ref() + "' is a " + settings.base + " graph, not a "
+                    + kind + " one.");
+            return false;
+        }
+        if (StateTreeGraphSignature.of(payload) == null) {
+            context.addValidationError("The graph '" + node.graph().ref() + "' cannot be read.");
+            return false;
+        }
+        node.setCompiledPayload(payload);
+        return true;
+    }
+
+    /** The signature of what the compiled node runs, or null for a node whose tree did not compile it. */
+    @Nullable
+    static StateTreeGraphSignature compiledSignature(GraphNode node) {
+        return StateTreeGraphSignature.of(node.compiledPayload());
+    }
+
+    /** The run made for {@code instance}, made now if there is none — null when the compiled graph cannot run. */
+    @Nullable
+    static StateTreeGraphNodeRun runFor(GraphNode node, StateTreeNodeTypes.Kind kind, Object instance) {
+        StateTreeGraphNodeRun run = RUNS.get(instance);
+        if (run != null) {
+            return run;
+        }
+        CompoundTag payload = node.compiledPayload();
+        StateTreeGraphSignature signature = StateTreeGraphSignature.of(payload);
+        if (payload == null || signature == null) {
+            return null;
+        }
+        EsScriptRunner runner = EsScriptRunner.of(StateTreeNodeGraphCodec.graphOf(payload),
+                EsStateTreeNodeGraph.factory(kind));
+        if (runner == null) {
+            WarnOnce.warn("state-tree-graph-unrunnable-" + node.graph().ref(), "the state tree node graph '{}' could not"
+                    + " be made to run", node.graph().ref());
+            return null;
+        }
+        String sayAs = node.graph().ref();
+        run = kind == StateTreeNodeTypes.Kind.TASK
+                ? new StateTreeGraphNodeRun.TaskRun(runner, signature, sayAs)
+                : new StateTreeGraphNodeRun(runner, signature, sayAs);
+        RUNS.put(instance, run);
+        return run;
+    }
+
+    /** The run made for {@code instance}, or null for none yet. */
+    @Nullable
+    static StateTreeGraphNodeRun existingRun(Object instance) {
+        return RUNS.get(instance);
+    }
+
+    // ---- components a graph's Context variables ask for (doc 52 §4.1.1, ruling 1) ----
+
+    /** Whether {@code property} is a Context variable of a component's class — found on the owner, not bound. */
+    static boolean findsContext(GraphNode node, String property) {
+        StateTreeGraphSignature signature = compiledSignature(node);
+        StateTreeGraphSignature.Variable variable = signature == null ? null : signature.variable(property);
+        return variable != null && isComponentContext(variable);
+    }
+
+    private static boolean isComponentContext(StateTreeGraphSignature.Variable variable) {
+        return variable.usage() == StateTreeProperty.Usage.CONTEXT && !variable.type().isContainer()
+                && ESComponent.class.isAssignableFrom(variable.type().type());
+    }
+
+    /**
+     * Each component-typed Context variable asked for as external data — as a Java node's {@code link} asks
+     * ({@code StateTreeComponentSchema}'s {@code CollectExternalData} finds it on the owner, or the tree does not start).
+     */
+    static Map<UUID, StateTreeLinker.Handle<?>> linkComponents(GraphNode node, StateTreeLinker linker) {
+        StateTreeGraphSignature signature = compiledSignature(node);
+        if (signature == null) {
+            return Map.of();
+        }
+        Map<UUID, StateTreeLinker.Handle<?>> handles = new HashMap<>();
+        for (StateTreeGraphSignature.Variable variable : signature.variables()) {
+            if (isComponentContext(variable)) {
+                handles.put(variable.id(), linker.linkExternalData(variable.type().type()));
+            }
+        }
+        return handles;
+    }
+
+    /** The components found into the node's data, before a call — unless a binding put something there. */
+    static void fillComponents(Map<UUID, StateTreeLinker.Handle<?>> handles, StateTreeExecutionContext context,
+                               StateTreePropertyBag data) {
+        for (Map.Entry<UUID, StateTreeLinker.Handle<?>> handle : handles.entrySet()) {
+            StateTreePropertyBag.Entry entry = data.entry(handle.getKey());
+            if (entry != null && entry.value() == null) {
+                data.set(entry.name(), context.getExternalData(handle.getValue()));
+            }
+        }
+    }
+}

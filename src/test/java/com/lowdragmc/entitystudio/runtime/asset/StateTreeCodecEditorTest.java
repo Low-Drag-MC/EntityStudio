@@ -19,6 +19,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigge
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeUnknownNode;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESReferences;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeDebugTextTask;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.DayOfWeek;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -351,6 +355,38 @@ class StateTreeCodecEditorTest {
         assertEquals(2.5f, back.get("Speed"));
         assertEquals(speed, back.entry("Speed").id());
         assertEquals(new CompoundTag(), StateTreeCodec.writeOverrides(new StateTreePropertyBag()), "none: an empty compound");
+    }
+
+    /**
+     * An object or a component parameter's override is its reference (StateTreeComponent): written as the reference's own
+     * form, so a copy of a prefab beside its original ({@code ESObject.copyWithNewIds}) re-points it as it does every
+     * component's.
+     */
+    @Test
+    void anObjectOrAComponentOverrideIsItsReferenceAndFollowsACopy() {
+        UUID object = UUID.randomUUID();
+        UUID holder = UUID.randomUUID();
+        UUID component = UUID.randomUUID();
+        CompoundTag part = new CompoundTag();
+        part.putUUID("object", holder);
+        part.putUUID("component", component);
+        StateTreePropertyBag overrides = new StateTreePropertyBag().add("Thing", ESObjectRef.class)
+                .add("Part", ESComponentRef.class);
+        overrides.set("Thing", ESObjectRef.deserialize(object.toString()));
+        overrides.set("Part", ESComponentRef.deserialize(part));
+        CompoundTag written = StateTreeCodec.writeOverrides(overrides);
+        StateTreePropertyBag back = new StateTreePropertyBag();
+        StateTreeCodec.readOverrides(written, back);
+        assertEquals(object, ((ESObjectRef) back.get("Thing")).target());
+        assertEquals(holder, ((ESComponentRef) back.get("Part")).object());
+        assertEquals(component, ((ESComponentRef) back.get("Part")).component());
+        UUID newObject = UUID.randomUUID();
+        UUID newHolder = UUID.randomUUID();
+        StateTreePropertyBag copied = new StateTreePropertyBag();
+        StateTreeCodec.readOverrides(ESReferences.remap(written, Map.of(object, newObject, holder, newHolder)), copied);
+        assertEquals(newObject, ((ESObjectRef) copied.get("Thing")).target(), "the object the copy has");
+        assertEquals(newHolder, ((ESComponentRef) copied.get("Part")).object(), "the copy's object");
+        assertEquals(component, ((ESComponentRef) copied.get("Part")).component(), "a component keeps its id");
     }
 
     @Test

@@ -102,6 +102,10 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
         if (node instanceof StateTreeUnknownNode unknown) {
             return unknown.typeId();
         }
+        String typeName = node.getTypeName();
+        if (typeName != null && !typeName.isEmpty()) {
+            return typeName;
+        }
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getClass());
         return type == null ? node.getClass().getSimpleName() : StateTreeNodeTypes.displayName(type);
     }

@@ -132,6 +132,19 @@ public final class EditorAssetBridge {
         }
 
         @Override
+        public Configurator componentRef(String name, Class<? extends ESComponent> type, Supplier<ESComponentRef> getter,
+                                         Consumer<ESComponent> setter, Supplier<ESObject> root) {
+            ComponentRefConfigurator row = new ComponentRefConfigurator(name, () -> getter.get().resolve(root.get()),
+                    component -> {
+                        if (component == null || type.isInstance(component)) {
+                            setter.accept(component);
+                        }
+                    }, "None");
+            row.setCanDropPredicate(type::isInstance);
+            return row;
+        }
+
+        @Override
         public Configurator gameplayTag(String name, Supplier<String> getter, Consumer<String> setter) {
             return new GameplayTagConfigurator(name, getter, setter, false);
         }

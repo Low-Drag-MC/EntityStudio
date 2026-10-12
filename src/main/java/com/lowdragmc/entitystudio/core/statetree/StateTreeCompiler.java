@@ -403,7 +403,7 @@ public final class StateTreeCompiler {
                 continue;
             }
             if (state.type != StateType.SUBTREE) {
-                int[] batch = createBindingsForStruct(paramsDesc, compact.parameters, false);
+                int[] batch = createBindingsForStruct(paramsDesc, compact.parameters, false, null);
                 if (batch == null) {
                     ok = false;
                     continue;
@@ -1089,7 +1089,7 @@ public final class StateTreeCompiler {
                 // a node without instance data is no binding target
                 continue;
             }
-            int[] batches = createBindingsForStruct(desc, instance, true);
+            int[] batches = createBindingsForStruct(desc, instance, true, node);
             if (batches == null) {
                 ok = false;
                 continue;
@@ -1106,10 +1106,10 @@ public final class StateTreeCompiler {
      */
     @Nullable
     private int[] createBindingsForStruct(StateTreeBindableStructDesc target, @Nullable Object targetValue,
-                                          boolean withOutput) {
+                                          boolean withOutput, @Nullable StateTreeNodeBase node) {
         List<StateTreeEditorPropertyBinding> copy = new ArrayList<>();
         List<StateTreeEditorPropertyBinding> output = new ArrayList<>();
-        if (!getAndValidateBindings(target, targetValue, copy, output)) {
+        if (!getAndValidateBindings(target, targetValue, copy, output, node)) {
             return null;
         }
         int input = bindingsCompiler.compileBatch(target, copy, false);
@@ -1141,7 +1141,8 @@ public final class StateTreeCompiler {
     /** {@code StateTreeCompiler.cpp:2833-3188}. */
     private boolean getAndValidateBindings(StateTreeBindableStructDesc target, @Nullable Object targetValue,
                                            List<StateTreeEditorPropertyBinding> copyBindings,
-                                           List<StateTreeEditorPropertyBinding> outputBindings) {
+                                           List<StateTreeEditorPropertyBinding> outputBindings,
+                                           @Nullable StateTreeNodeBase node) {
         boolean ok = true;
         Set<UUID> accessible = null;
         for (StateTreeEditorPropertyBinding binding : editorData.bindings) {
@@ -1253,7 +1254,7 @@ public final class StateTreeCompiler {
                 StateTreePropertyType type = entry.type();
                 ok &= checkUsage(target, new PropertyBindingPath.Segment(entry.name(), -1, null, entry.id()),
                         entry.usage(), false, type.isContainer() ? List.class : type.type(), copyBindings,
-                        segment -> bag.entryFor(segment.name(), segment.id()) == entry);
+                        segment -> bag.entryFor(segment.name(), segment.id()) == entry, node);
             }
             return ok;
         }
@@ -1265,7 +1266,7 @@ public final class StateTreeCompiler {
             if (meta != null) {
                 String name = field.getName();
                 ok &= checkUsage(target, new PropertyBindingPath.Segment(name, -1), meta.value(), meta.optional(),
-                        field.getType(), copyBindings, segment -> segment.name().equals(name));
+                        field.getType(), copyBindings, segment -> segment.name().equals(name), node);
             }
         }
         return ok;
@@ -1280,7 +1281,7 @@ public final class StateTreeCompiler {
     private boolean checkUsage(StateTreeBindableStructDesc target, PropertyBindingPath.Segment property,
                                StateTreeProperty.Usage usage, boolean optional, Class<?> type,
                                List<StateTreeEditorPropertyBinding> copyBindings,
-                               Predicate<PropertyBindingPath.Segment> names) {
+                               Predicate<PropertyBindingPath.Segment> names, @Nullable StateTreeNodeBase node) {
         String name = property.name();
         if (usage == StateTreeProperty.Usage.INPUT) {
             if (!optional && !isBound(names, copyBindings)) {
@@ -1297,6 +1298,9 @@ public final class StateTreeCompiler {
             }
             if (!isBound(names, copyBindings)) {
                 StateTreeSchema.ContextDataDesc desc = findContextData(type, name);
+                if (desc == null && node != null && node.findsContext(name)) {
+                    return true;
+                }
                 if (desc == null) {
                     log.error(target.name(), "Could not find matching Context object for Context property '" + name
                             + "' on '" + target.name() + "'. Property must have manual binding.");

@@ -36,6 +36,16 @@ public abstract class StateTreeNodeBase {
     }
 
     /**
+     * What the node is called when it has no name of its own, or null for its registered type's name. Unreal's
+     * {@code FStateTreeEditorNode::GetName} ({@code StateTreeEditorNode.cpp:201-234}) answers a Blueprint node with its
+     * Blueprint class's display name; a node written as a graph answers with its graph's.
+     */
+    @Nullable
+    public String getTypeName() {
+        return null;
+    }
+
+    /**
      * The class of its per-run data, or null for none. Must have a public no-argument constructor — or be
      * {@link StateTreePropertyBag}, for a node whose properties are not a class's fields: {@link #getInstanceDataBag} then.
      */
@@ -56,6 +66,16 @@ public abstract class StateTreeNodeBase {
     @Nullable
     public StateTreePropertyBag getInstanceDataBag() {
         return null;
+    }
+
+    /**
+     * Whether the node fills its Context property {@code property} itself when nothing is bound to it — rather than its being
+     * bound to the context item of its class, or an error when there is none. ⚠️ Not Unreal's: a node written as a graph
+     * finds a component-typed Context variable on the owner as a Java node's external data is found (doc 52 §4.1.1,
+     * ruling 1); Unreal's Blueprint node can be handed only the context's own objects.
+     */
+    public boolean findsContext(String property) {
+        return false;
     }
 
     /** The class of its Start-to-Stop data, or null for none. */

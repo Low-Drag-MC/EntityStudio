@@ -511,4 +511,33 @@ public final class StateTreeStructs {
         }
         return Character.class;
     }
+
+    /** The primitive class of a boxed number, bool or character, else the class — {@link #box} back. */
+    public static Class<?> unbox(Class<?> type) {
+        if (type == Boolean.class) {
+            return boolean.class;
+        }
+        if (type == Integer.class) {
+            return int.class;
+        }
+        if (type == Long.class) {
+            return long.class;
+        }
+        if (type == Float.class) {
+            return float.class;
+        }
+        if (type == Double.class) {
+            return double.class;
+        }
+        if (type == Short.class) {
+            return short.class;
+        }
+        if (type == Byte.class) {
+            return byte.class;
+        }
+        if (type == Character.class) {
+            return char.class;
+        }
+        return type;
+    }
 }

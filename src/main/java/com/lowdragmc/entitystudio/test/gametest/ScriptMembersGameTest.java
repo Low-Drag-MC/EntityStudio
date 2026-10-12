@@ -743,6 +743,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.ai.perception.ScriptSense.class,
             // state trees (doc 52)
             com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
+            com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodeRun.class,
+            com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodeRun.TaskRun.class,
             Fixture.class, Parcel.class);
 
     /**

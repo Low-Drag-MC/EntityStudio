@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
 import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsFunctionGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
@@ -105,10 +106,11 @@ public final class BuiltInMemberTargets {
                         true)));
         // what holds a run's tasks — Unreal's IGameplayTaskOwnerInterface — in the graphs whose runs hold them: where a
         // task function is offered at all (ScriptMembers.holdsTasks), and what a task of another mod's takes, hidden, to
-        // end itself by. An ability's activation, and a character script's component; not a calculation, which runs
-        // through and is gone, as Unreal offers no latent node in a function
+        // end itself by. An ability's activation, and a character script's component; not a function graph's run — a
+        // calculation's, a state tree condition's — which runs through and is gone, as Unreal offers no latent node in a
+        // function
         MemberTargets.register(ScriptTaskHost.class, MemberTargets.onlyIn(EsScriptGraph.class,
-                MemberTargets.notIn(EsCalculationGraph.class, MemberTargets.fromRun(context ->
+                MemberTargets.notIn(EsFunctionGraph.class, MemberTargets.fromRun(context ->
                         context.latent() instanceof ScriptTaskHost host ? host : null, true))));
         // what a formula reads and what it writes are its run's, in a calculation's graph alone — Unreal's execution
         // parameters and output, handed to Execute

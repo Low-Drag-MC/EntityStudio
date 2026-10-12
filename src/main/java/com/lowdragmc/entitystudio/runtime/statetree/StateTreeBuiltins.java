@@ -8,7 +8,11 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberTargets;
 import net.minecraft.core.BlockPos;
 import net.minecraft.locale.Language;
 import net.minecraft.nbt.Tag;
@@ -37,6 +41,12 @@ public final class StateTreeBuiltins {
     public static final String CATEGORY_AI_ACTION = "es.state_tree.category.ai|es.state_tree.category.action";
     public static final String CATEGORY_GAMEPLAY_TAGS = "es.state_tree.category.gameplay_tags";
     public static final String CATEGORY_OBJECT = "es.state_tree.category.object";
+
+    /** The node types of graphs ({@link StateTreeGraphNodes}). */
+    public static final String GRAPH_TASK = "es:graph_task";
+    public static final String GRAPH_CONDITION = "es:graph_condition";
+    public static final String GRAPH_EVALUATOR = "es:graph_evaluator";
+    public static final String GRAPH_CONSIDERATION = "es:graph_consideration";
 
     private static boolean done;
 
@@ -88,6 +98,23 @@ public final class StateTreeBuiltins {
         // considerations
         StateTreeNodeTypes.register("es:constant", StateTreeCommonConsiderations.Constant.class,
                 StateTreeCommonConsiderations.Constant::new);
+        // nodes written as graphs (doc 52 §4.1): one type each, its graphs the picker's entries — Unreal's Blueprint
+        // wrappers, which its picker never lists as such
+        StateTreeNodeTypes.register(GRAPH_TASK, StateTreeGraphTask.class, StateTreeGraphTask::new, "", true);
+        StateTreeNodeTypes.register(GRAPH_CONDITION, StateTreeGraphCondition.class, StateTreeGraphCondition::new, "",
+                true);
+        StateTreeNodeTypes.register(GRAPH_EVALUATOR, StateTreeGraphEvaluator.class, StateTreeGraphEvaluator::new, "",
+                true);
+        StateTreeNodeTypes.register(GRAPH_CONSIDERATION, StateTreeGraphConsideration.class,
+                StateTreeGraphConsideration::new, "", true);
+        // their functions: Send Event and Request Transition in every node graph, Finish Task in a task's — the run's,
+        // as Unreal offers a Blueprint's own functions to that Blueprint alone
+        MemberTargets.register(StateTreeGraphNodeRun.class, MemberTargets.onlyIn(EsStateTreeNodeGraph.class,
+                MemberTargets.fromRun(context -> context.latent() instanceof StateTreeGraphNodeRun run ? run : null,
+                        true)));
+        MemberTargets.register(StateTreeGraphNodeRun.TaskRun.class, MemberTargets.onlyIn(EsStateTreeNodeGraph.Task.class,
+                MemberTargets.fromRun(context -> context.latent() instanceof StateTreeGraphNodeRun.TaskRun run ? run
+                        : null, true)));
 
         StateTreeStructs.registerObjectType(Entity.class);
         StateTreeStructs.registerObjectType(Level.class);
@@ -98,5 +125,9 @@ public final class StateTreeBuiltins {
         // a block position may be a mutable one: the copy is the immutable position it stands at
         StateTreeStructs.registerCopier(BlockPos.class, BlockPos::immutable);
         StateTreeStructs.registerCopier(Tag.class, Tag::copy);
+        // what a component's override of an object or a component parameter keeps (StateTreeComponent): mutable, so a copy
+        // is a new one
+        StateTreeStructs.registerCopier(ESObjectRef.class, ref -> ESObjectRef.deserialize(ref.serialize().getAsString()));
+        StateTreeStructs.registerCopier(ESComponentRef.class, ref -> ESComponentRef.deserialize(ref.serialize()));
     }
 }

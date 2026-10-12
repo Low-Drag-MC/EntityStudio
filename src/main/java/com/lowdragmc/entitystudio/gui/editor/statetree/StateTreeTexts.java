@@ -174,9 +174,7 @@ public final class StateTreeTexts {
         if (node.getNode() instanceof StateTreeUnknownNode unknown) {
             return Component.literal(unknown.typeId()).withStyle(ChatFormatting.RED);
         }
-        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(node.getNode().getClass());
-        return type == null ? Component.literal(node.getNode().getClass().getSimpleName())
-                : Component.translatable(type.nameKey());
+        return text(StateTreeEditorDescriptions.typeName(node.getNode()));
     }
 
     /** The lang key an enum value is shown by in the editor: {@code es.state_tree.enum.<enum>.<value>}. */

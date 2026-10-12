@@ -2,10 +2,11 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.ByteBufCodecs;
 
 /**
- * Teaches LDLib2's serializer about EntityStudio's two reference types.
+ * Teaches LDLib2's serializer about EntityStudio's reference types.
  *
  * <p>A plain static method rather than an {@code @LDLibPlugin}, because the tests have to be able
  * to call the very same thing: LDLib2's own {@code AccessorRegistries.init()} cannot run outside a
@@ -38,6 +39,14 @@ public final class ESAccessors {
                         ref -> ref.target() == null ? "" : ref.target().toString()))
                 .copyMark(ref -> ESObjectRef.deserialize(
                         ref.target() == null ? "" : ref.target().toString()))
+                .build(), 100);
+
+        // A component of an object of the prefab: the object's uuid and the component's id, the compound ESReferences
+        // re-points. Mutable as ESObjectRef is, so a copy is a new one.
+        AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(ESComponentRef.class)
+                .codec(CompoundTag.CODEC.xmap(ESComponentRef::deserialize, ESComponentRef::serialize))
+                .streamCodec(ByteBufCodecs.COMPOUND_TAG.map(ESComponentRef::deserialize, ESComponentRef::serialize))
+                .copyMark(ref -> ESComponentRef.deserialize(ref.serialize()))
                 .build(), 100);
 
         // AssetRef is an immutable record, so it needs no copy mark.

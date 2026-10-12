@@ -2611,6 +2611,15 @@ public class StateTreeExecutionContext {
      * <b>A handle to reach this tree later</b> — Unreal's {@code MakeWeakExecutionContext}: made in a node's callback, it
      * remembers that node, its state and its frame (see {@link StateTreeWeakExecutionContext}).
      */
+    /**
+     * Unreal's {@code GetMutableExecutionExtension}: what the tree was started with to wake its host
+     * ({@link StartParameters#withExtension}) — through which a node finds the host running it — or null.
+     */
+    @Nullable
+    public StateTreeExecutionExtension getExecutionExtension() {
+        return exec().executionExtension;
+    }
+
     public StateTreeWeakExecutionContext makeWeakExecutionContext() {
         return new StateTreeWeakExecutionContext(this);
     }

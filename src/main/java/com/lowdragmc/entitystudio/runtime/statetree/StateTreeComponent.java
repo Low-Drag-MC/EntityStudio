@@ -26,6 +26,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -121,7 +125,7 @@ public class StateTreeComponent extends ESComponent {
     /** Unreal's {@code InstanceData} — belongs to {@link #runningTree}. */
     private transient StateTreeInstanceData instanceData = new StateTreeInstanceData();
     private final transient MulticastDelegate<RunStatusChanged> runStatusChanged = new MulticastDelegate<>();
-    private final transient StateTreeExecutionExtension extension = reason -> conditionalEnableTick();
+    private final transient Extension extension = new Extension(this);
     /** The compiled tree {@link #instanceData} was made for, or null before the first start. */
     @Nullable
     private transient StateTree runningTree;
@@ -517,7 +521,8 @@ public class StateTreeComponent extends ESComponent {
      * Sets a parameter of the tree for this component — Unreal's override flag on {@code FStateTreeReference}'s parameters,
      * kept to the parameter by its id; a running tree takes it at its next start, as Unreal's. Checked against the asset
      * when the component can see it — null only for a parameter that can hold nothing (an object, not a number); a prefab
-     * put together in code before it is anywhere is kept by name and matched when the tree first starts.
+     * put together in code before it is anywhere is kept by name and matched when the tree first starts. An object or a
+     * component of this prefab is kept as a reference to it ({@link #storedType}).
      *
      * @return false when the asset has no such parameter, or not of the value's type; with no asset to ask yet, for nothing,
      *         a list or an array, whose type only the asset can say
@@ -545,8 +550,9 @@ public class StateTreeComponent extends ESComponent {
             return false;
         }
         // no asset to ask yet: kept by its name, which the tree's first start matches (syncParameters)
-        parameterOverrides.add(name, StateTreePropertyType.of(value.getClass()));
-        parameterOverrides.set(name, StateTreeStructs.copyValue(value));
+        StateTreePropertyType kept = storedType(StateTreePropertyType.of(value.getClass()));
+        parameterOverrides.add(name, kept);
+        parameterOverrides.set(name, stored(kept, value));
         return true;
     }
 
@@ -563,8 +569,9 @@ public class StateTreeComponent extends ESComponent {
         if (before != null) {
             parameterOverrides.remove(before.name());
         }
-        parameterOverrides.add(parameter.id(), parameter.name(), parameter.type());
-        parameterOverrides.set(parameter.name(), StateTreeStructs.copyValue(value));
+        StateTreePropertyType kept = storedType(parameter.type());
+        parameterOverrides.add(parameter.id(), parameter.name(), kept);
+        parameterOverrides.set(parameter.name(), stored(kept, value));
     }
 
     /** Lets the asset's value of a parameter through again — the one called {@code name} in the asset, or here. */
@@ -575,16 +582,20 @@ public class StateTreeComponent extends ESComponent {
         parameterOverrides.remove(override != null ? override.name() : name);
     }
 
-    /** The parameters this component overrides — read only. */
+    /** The parameters this component overrides, an object or a component as the reference it is kept as — read only. */
     public List<StateTreePropertyBag.Entry> parameterOverrides() {
         return parameterOverrides.entries();
     }
 
     /**
      * Whether a value may be a parameter of {@code type}: of its class (a number boxed), a list's elements each of its
-     * element's class; nothing only where the type can hold nothing (an object).
+     * element's class; nothing only where the type can hold nothing (an object). An object or a component may also be
+     * given as a reference to one, whose class is checked as the tree starts ({@link #found}).
      */
     private static boolean fits(StateTreePropertyType type, @Nullable Object value) {
+        if (isPrefabReference(type)) {
+            return value == null || type.type().isInstance(value) || storedType(type).type().isInstance(value);
+        }
         if (value == null) {
             return !type.isContainer() && !type.type().isPrimitive();
         }
@@ -633,7 +644,7 @@ public class StateTreeComponent extends ESComponent {
             }
             // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes the
             // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that type
-            parameterOverrides.add(parameter.id(), parameter.name(), parameter.type());
+            parameterOverrides.add(parameter.id(), parameter.name(), storedType(parameter.type()));
             parameterOverrides.set(parameter.name(), migrated(override, parameter));
         }
     }
@@ -641,12 +652,16 @@ public class StateTreeComponent extends ESComponent {
     /**
      * An override's value as {@code parameter}'s type holds it — Unreal's {@code CopyMatchingValues}
      * ({@code PropertyBag.cpp:1158-1245}): the same type copied, a number converted, an object of the class kept — else the
-     * asset's value.
+     * asset's value. An object or a component parameter keeps the reference it is kept as, or none.
      */
     @Nullable
     private static Object migrated(StateTreePropertyBag.Entry override, StateTreePropertyBag.Entry parameter) {
-        if (override.type().equals(parameter.type())) {
+        StateTreePropertyType kept = storedType(parameter.type());
+        if (override.type().equals(kept)) {
             return StateTreeStructs.copyValue(override.value());
+        }
+        if (isPrefabReference(parameter.type())) {
+            return stored(kept, null);
         }
         if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
                 && (isNumber(override.type().type()) && isNumber(parameter.type().type())
@@ -666,7 +681,7 @@ public class StateTreeComponent extends ESComponent {
         for (StateTreePropertyBag.Entry override : parameterOverrides.entries()) {
             StateTreePropertyBag.Entry parameter = parameters.entry(override.id());
             if (parameter != null) {
-                parameters.set(parameter.name(), migrated(override, parameter));
+                parameters.set(parameter.name(), found(parameter, migrated(override, parameter)));
             }
         }
         return parameters;
@@ -675,6 +690,65 @@ public class StateTreeComponent extends ESComponent {
     private static boolean isNumber(Class<?> type) {
         Class<?> boxed = StateTreeStructs.box(type);
         return boxed == Boolean.class || Number.class.isAssignableFrom(boxed);
+    }
+
+    // ---- an object or a component of the prefab (doc 52 §4.1.1, ruling 1) ----
+
+    /**
+     * Whether a parameter of {@code type} is an object or a component — one this component points at in its own prefab, as
+     * a script's exposed variable of the kind does ({@code ScriptVariableKinds}): the asset cannot, having no prefab. A
+     * single one only: a list of them has no row to drag onto, as a script's has none.
+     */
+    private static boolean isPrefabReference(StateTreePropertyType type) {
+        return !type.isContainer() && (ESObject.class.isAssignableFrom(type.type())
+                || ESComponent.class.isAssignableFrom(type.type()));
+    }
+
+    /**
+     * What an override of a parameter of {@code type} is kept and saved as: an object as an {@link ESObjectRef}, a component
+     * as an {@link ESComponentRef} — found as the tree starts ({@link #found}) — anything else as itself.
+     */
+    private static StateTreePropertyType storedType(StateTreePropertyType type) {
+        if (!isPrefabReference(type)) {
+            return type;
+        }
+        return StateTreePropertyType.of(ESObject.class.isAssignableFrom(type.type()) ? ESObjectRef.class
+                : ESComponentRef.class);
+    }
+
+    /** {@code value} as an override kept as {@code kept} holds it: an object or a component as a reference to it. */
+    @Nullable
+    private static Object stored(StateTreePropertyType kept, @Nullable Object value) {
+        if (kept.type() == ESObjectRef.class && !(value instanceof ESObjectRef)) {
+            return new ESObjectRef(value instanceof ESObject object ? object : null);
+        }
+        if (kept.type() == ESComponentRef.class && !(value instanceof ESComponentRef)) {
+            return new ESComponentRef(value instanceof ESComponent component ? component : null);
+        }
+        return StateTreeStructs.copyValue(value);
+    }
+
+    /**
+     * An override as the tree is handed it: a reference as what it names in this component's prefab, as a script's exposed
+     * variable is resolved — nothing when that is gone, or no longer of the parameter's class (said).
+     */
+    @Nullable
+    private Object found(StateTreePropertyBag.Entry parameter, @Nullable Object stored) {
+        Object value = stored instanceof ESObjectRef ref ? ref.resolve(root())
+                : stored instanceof ESComponentRef ref ? ref.resolve(root()) : stored;
+        if (value != null && isPrefabReference(parameter.type()) && !parameter.type().type().isInstance(value)) {
+            log().warning("StartTree: The parameter '" + parameter.name() + "' is a "
+                    + parameter.type().type().getSimpleName() + ", and what it is set to here is not; it is left empty.");
+            return null;
+        }
+        return value;
+    }
+
+    /** The prefab this component is in — what its object and component parameters point into. */
+    @Nullable
+    private ESObject root() {
+        ESObject owner = owner();
+        return owner == null ? null : owner.root();
     }
 
     // ---- the Inspector ----
@@ -717,24 +791,7 @@ public class StateTreeComponent extends ESComponent {
 
     private Configurator overrideRow(StateTreePropertyBag.Entry parameter) {
         UUID id = parameter.id();
-        StateTreePropertyType type = parameter.type();
-        Object fallback = type.defaultValue();
-        // the row is for the type the parameter had when it was made: one the asset has given another type since shows its
-        // type's default and writes nothing — LDLib2's list row throws on a value not a list
-        Configurator row = StateTreeParameterRows.valueRow(parameter.name(), type, () -> {
-            StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-            if (override != null) {
-                return override.type().equals(type) ? override.value() : fallback;
-            }
-            StateTree tree = resolveTree();
-            StateTreePropertyBag.Entry asset = tree == null ? null : tree.defaultParameters().entry(id);
-            return asset == null || !asset.type().equals(type) ? fallback : asset.value();
-        }, value -> {
-            StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
-            if (override != null && override.type().equals(type)) {
-                parameterOverrides.set(override.name(), value);
-            }
-        });
+        Configurator row = isPrefabReference(parameter.type()) ? referenceRow(parameter) : valueRow(parameter);
         row.setId("es_st_override_" + parameter.name());
         // a row of its own, so switching is a change of its own (Unreal's override toggle is one transaction, the value
         // another) — an editor merging a row's run of changes would make the two one step
@@ -766,6 +823,60 @@ public class StateTreeComponent extends ESComponent {
             }
         });
         return row;
+    }
+
+    private Configurator valueRow(StateTreePropertyBag.Entry parameter) {
+        UUID id = parameter.id();
+        StateTreePropertyType type = parameter.type();
+        Object fallback = type.defaultValue();
+        // the row is for the type the parameter had when it was made: one the asset has given another type since shows its
+        // type's default and writes nothing — LDLib2's list row throws on a value not a list
+        return StateTreeParameterRows.valueRow(parameter.name(), type, () -> {
+            StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
+            if (override != null) {
+                return override.type().equals(type) ? override.value() : fallback;
+            }
+            StateTree tree = resolveTree();
+            StateTreePropertyBag.Entry asset = tree == null ? null : tree.defaultParameters().entry(id);
+            return asset == null || !asset.type().equals(type) ? fallback : asset.value();
+        }, value -> {
+            StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
+            if (override != null && override.type().equals(type)) {
+                parameterOverrides.set(override.name(), value);
+            }
+        });
+    }
+
+    /**
+     * An object or a component parameter's row: the "drag it here" slot a script's exposed variable of the kind has — an
+     * object off the Hierarchy, a component of the parameter's class off its bar in the Inspector. Empty until overridden,
+     * the asset having nothing to point at.
+     */
+    private Configurator referenceRow(StateTreePropertyBag.Entry parameter) {
+        UUID id = parameter.id();
+        Class<?> wanted = parameter.type().type();
+        if (ESObject.class.isAssignableFrom(wanted)) {
+            return InspectorFields.objectRef(parameter.name(),
+                    () -> overrideValue(id) instanceof ESObjectRef ref ? ref : new ESObjectRef(),
+                    object -> pointAt(id, new ESObjectRef(wanted.isInstance(object) ? object : null)), this::root);
+        }
+        return InspectorFields.componentRef(parameter.name(), wanted.asSubclass(ESComponent.class),
+                () -> overrideValue(id) instanceof ESComponentRef ref ? ref : new ESComponentRef(),
+                component -> pointAt(id, new ESComponentRef(component)), this::root);
+    }
+
+    @Nullable
+    private Object overrideValue(UUID id) {
+        StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
+        return override == null ? null : override.value();
+    }
+
+    /** An overridden object or component parameter pointed at what {@code ref} names; nothing while not overridden. */
+    private void pointAt(UUID id, Object ref) {
+        StateTreePropertyBag.Entry override = parameterOverrides.entry(id);
+        if (override != null && override.type().type() == ref.getClass()) {
+            parameterOverrides.set(override.name(), ref);
+        }
     }
 
     @Override
@@ -886,6 +997,28 @@ public class StateTreeComponent extends ESComponent {
     /** Unreal's {@code ConditionalEnableTick}: something wants the tree ticked. */
     private void conditionalEnableTick() {
         scheduleTickFrame(StateTreeScheduledTick.nextFrame(StateTreeScheduledTick.Reason.FORCED));
+    }
+
+    /**
+     * Unreal's {@code FStateTreeComponentExecutionExtension} ({@code StateTreeComponent.h:25-34}): kept with the running
+     * tree, it wakes the component, and says which component a node runs under — what a node written as a graph runs its
+     * graph as ({@code StateTreeGraphNodeRun}).
+     */
+    public static final class Extension implements StateTreeExecutionExtension {
+        private final StateTreeComponent component;
+
+        private Extension(StateTreeComponent component) {
+            this.component = component;
+        }
+
+        public StateTreeComponent component() {
+            return component;
+        }
+
+        @Override
+        public void scheduleNextTick(StateTreeScheduledTick.Reason reason) {
+            component.conditionalEnableTick();
+        }
     }
 
     /** Unreal's {@code DisableTick}; a tick switched off forgets when it last ran ({@code SetTickFunctionEnable}, :2452-2455). */

@@ -326,9 +326,14 @@ public final class ESCommands {
      * <p>⚠️ The mounts are entity data and are untouched, so nothing has to be worn again; a tree's
      * own live state (a montage half played, a layered move) does go, because it belonged to the tree
      * that was thrown away.
+     *
+     * <p>And what was derived from more than its own asset is derived again ({@code ESAssets.reloaded}): a state tree
+     * keeps the node graphs it was compiled with until this, so a graph saved in the editor runs from here on.
      */
     private static int reload(CommandContext<CommandSourceStack> context) {
         MinecraftServer server = context.getSource().getServer();
+        // what was built from more than its own asset too — a state tree and the node graphs it was compiled with
+        com.lowdragmc.entitystudio.runtime.prefab.ESAssets.reloaded();
         int reloaded = 0;
         for (ServerLevel level : server.getAllLevels()) {
             reloaded += ESLevelRuntime.reloadPrefabs(level);

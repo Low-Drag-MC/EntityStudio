@@ -135,6 +135,35 @@ public final class ESAssets {
         return clientSide ? client : server;
     }
 
+    /** The library a derivation on this thread is running for — see {@link #deriving()}. */
+    private static final ThreadLocal<ESAssets> DERIVING = new ThreadLocal<>();
+
+    /** Counts {@code /es reload}s — see {@link #reloadGeneration()}. */
+    private static final java.util.concurrent.atomic.AtomicInteger RELOADS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * How many times an author asked for everything to be built again ({@code /es reload}): what a derived kind made from
+     * more than its own asset is invalidated by ({@link ESAssetKind.Builder#invalidatedBy}) — a state tree, which keeps the
+     * node graphs it was compiled with until then (doc 52 §4.1.1).
+     */
+    public static int reloadGeneration() {
+        return RELOADS.get();
+    }
+
+    /** Everything derived from more than its own asset is made again when next asked — see {@link #reloadGeneration()}. */
+    public static void reloaded() {
+        RELOADS.incrementAndGet();
+    }
+
+    /**
+     * The library deriving something on this thread, or null outside a derivation: what a derivation reading other assets
+     * reads them from — a state tree compiled on one side reads that side's node graphs.
+     */
+    @Nullable
+    public static ESAssets deriving() {
+        return DERIVING.get();
+    }
+
     /**
      * The asset, or null when this side has none. A derived kind nobody hands over directly is derived
      * from its base here, once per base instance; a composed reference nobody hands over is composed from
@@ -208,7 +237,13 @@ public final class ESAssets {
                     EntityStudio.LOGGER.info("[es] {} '{}' derived again: what it was derived against changed",
                             kind, ref);
                 }
-                slot.value = kind.derive(ref, base);
+                ESAssets outer = DERIVING.get();
+                DERIVING.set(this);
+                try {
+                    slot.value = kind.derive(ref, base);
+                } finally {
+                    DERIVING.set(outer);
+                }
                 slot.base = new WeakReference<>(base);
                 slot.generation = generation;
             }

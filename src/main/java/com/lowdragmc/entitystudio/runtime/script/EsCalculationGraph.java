@@ -26,7 +26,7 @@ import java.util.List;
  *
  * <p>It extends {@link EsScriptGraph} for the reason {@link EsAbilityGraph} gives.
  */
-public class EsCalculationGraph extends EsScriptGraph {
+public class EsCalculationGraph extends EsScriptGraph implements EsFunctionGraph {
 
     public static final GraphNodeRegistry NODE_REGISTRY = GraphNodeRegistry.create(
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "calculation_graph"),
