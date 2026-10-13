@@ -107,6 +107,14 @@ public final class StateTreeBuiltins {
                 true);
         StateTreeNodeTypes.register(GRAPH_CONSIDERATION, StateTreeGraphConsideration.class,
                 StateTreeGraphConsideration::new, "", true);
+        StateTreeNodeTypes.registerEntries(GRAPH_TASK, type -> StateTreeGraphNodes.entries(type,
+                StateTreeNodeTypes.Kind.TASK, StateTreeGraphTask::of));
+        StateTreeNodeTypes.registerEntries(GRAPH_CONDITION, type -> StateTreeGraphNodes.entries(type,
+                StateTreeNodeTypes.Kind.CONDITION, StateTreeGraphCondition::of));
+        StateTreeNodeTypes.registerEntries(GRAPH_EVALUATOR, type -> StateTreeGraphNodes.entries(type,
+                StateTreeNodeTypes.Kind.EVALUATOR, StateTreeGraphEvaluator::of));
+        StateTreeNodeTypes.registerEntries(GRAPH_CONSIDERATION, type -> StateTreeGraphNodes.entries(type,
+                StateTreeNodeTypes.Kind.CONSIDERATION, StateTreeGraphConsideration::of));
         // their functions: Send Event and Request Transition in every node graph, Finish Task in a task's — the run's,
         // as Unreal offers a Blueprint's own functions to that Blueprint alone
         MemberTargets.register(StateTreeGraphNodeRun.class, MemberTargets.onlyIn(EsStateTreeNodeGraph.class,

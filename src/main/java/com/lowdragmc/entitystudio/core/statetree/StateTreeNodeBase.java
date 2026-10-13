@@ -78,6 +78,15 @@ public abstract class StateTreeNodeBase {
         return false;
     }
 
+    /**
+     * Whether the editor shows the Parameter {@code property} of the node's data bag — an Input, an Output or a Context is
+     * always shown. Every one by default; a node written as a graph shows the variables its graph shows in the tree, as
+     * Unreal's Blueprint node shows its instance-editable ones ({@code StateTreeEditorNodeDetails.cpp:1135-1178}).
+     */
+    public boolean showsParameter(String property) {
+        return true;
+    }
+
     /** The class of its Start-to-Stop data, or null for none. */
     @Nullable
     public Class<?> getExecutionRuntimeDataType() {

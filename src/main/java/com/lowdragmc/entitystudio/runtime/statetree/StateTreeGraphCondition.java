@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
-import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,14 +26,21 @@ import java.util.UUID;
  */
 public class StateTreeGraphCondition extends StateTreeConditionBase implements StateTreeGraphNodes.GraphNode {
 
-    /** The graph asset — Unreal's {@code ConditionClass}. */
-    @Configurable(name = "es.state_tree.property.graph", tips = "es.state_tree.property.graph.tips")
+    /** The graph asset — Unreal's {@code ConditionClass}: saved, picked as the node's type, no row of its own. */
+    @Persisted
     @ESAssetRef(ESAssetKinds.STATE_TREE_NODE_ID)
     public AssetRef graph = AssetRef.EMPTY;
 
     @Nullable
     private transient CompoundTag payload;
     private transient Map<UUID, StateTreeLinker.Handle<?>> components = Map.of();
+
+    /** A new node of {@code graph}. */
+    public static StateTreeGraphCondition of(AssetRef graph) {
+        StateTreeGraphCondition condition = new StateTreeGraphCondition();
+        condition.graph = graph;
+        return condition;
+    }
 
     @Override
     public boolean link(StateTreeLinker linker) {
@@ -44,6 +51,11 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
     @Override
     public boolean findsContext(String property) {
         return StateTreeGraphNodes.findsContext(this, property);
+    }
+
+    @Override
+    public boolean showsParameter(String property) {
+        return StateTreeGraphNodes.showsParameter(this, property);
     }
 
     @Override

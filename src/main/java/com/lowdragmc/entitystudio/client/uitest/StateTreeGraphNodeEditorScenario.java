@@ -1,14 +1,31 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeEditorView;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeGraphNodeDocument;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeGraphNodeEditorView;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeVariableDeclarationModel;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphSignature;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphTask;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeNodeGraphSettings;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -40,7 +57,11 @@ import java.util.List;
 public class StateTreeGraphNodeEditorScenario implements UIScenario {
 
     private static final String TASK_NAME = "ScenarioGraphTask";
+    private static final String TREE_NAME = "ScenarioGraphNodeTree";
     private static final String TASK_PATH = "es.st_node.task_path";
+    private static final String TREE_PATH = "es.st_node.tree_path";
+    private static final String ROWS_NAME = "ScenarioRowOrder";
+    private static final String ROWS_PATH = "es.st_node.rows_path";
     private static final String ADDED_PATH = "es.st_node.added_path";
     private static final String BEFORE = "es.st_node.before";
 
@@ -156,16 +177,153 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
             }).screenshot("st_node_04_task_variable");
         });
 
+        s.group("the task graph is an entry of a tree's node picker, and a node of it shows its Output", g -> {
+            g.step("close the graph", ctx -> {
+                view(ctx).graphEditor().clear();
+                view(ctx).removeSelf();
+            }).step("make a tree and open it", ctx -> ctx.put(TREE_PATH, EsUiTest.addAndOpen(ctx,
+                    StateTreeResource.INSTANCE, TREE_NAME, StateTreeDocument.newPayload())));
+            g.settleMs(600).waitUntil("the tree opened", ctx -> treeView(ctx) != null);
+            EsUiTest.clickPoint(g, "select Root", ctx -> EsUiTest.at("#es_st_row_" + root(ctx).id).apply(ctx));
+            g.waitUntil("Root's Tasks came up", ctx -> ctx.exists("#es_st_add_node_tasks"));
+            EsUiTest.clickPoint(g, "open the node picker", EsUiTest.at("#es_st_add_node_tasks"));
+            g.waitUntil("the graph among the tasks", ctx -> ctx.exists(graphPick(ctx, "es_st_node_pick_")))
+                    .typeInto("#es_st_node_search", "scenario graph")
+                    .waitUntil("found by the words of its name", ctx -> ctx.exists(graphPick(ctx, "es_st_node_found_")))
+                    .screenshot("st_node_05_picker");
+            EsUiTest.doubleClick(g, "pick it", ctx -> EsUiTest.at(graphPick(ctx, "es_st_node_found_")).apply(ctx));
+            g.waitUntil("a task of the graph on Root", ctx -> !root(ctx).tasks.isEmpty()
+                            && root(ctx).tasks.getFirst().getNode() instanceof StateTreeGraphTask)
+                    .check("of the asset saved", ctx -> ((StateTreeGraphTask) root(ctx).tasks.getFirst().getNode()).graph
+                            .ref().equals(graphRef()))
+                    .check("called by its file's name in words", ctx -> {
+                        ctx.log("called: " + root(ctx).tasks.getFirst().getName());
+                        return "Scenario Graph Task".equals(root(ctx).tasks.getFirst().getName());
+                    })
+                    .waitUntil("its Output's row came up", ctx -> ctx.exists(outputRow(ctx)))
+                    .check("marked OUT", ctx -> {
+                        String out = Component.translatable("es.state_tree.editor.pill.out").getString();
+                        List<Label> labels = new ArrayList<>();
+                        collect(ctx.el(outputRow(ctx)).element(), Label.class, labels);
+                        return labels.stream().anyMatch(label -> out.equals(label.getText().getString()));
+                    })
+                    .check("with a binding button", ctx -> !EsUiTest.descendantsWithIdPrefix(
+                            ctx.el(outputRow(ctx)).element(), "es_st_bind_").isEmpty())
+                    .screenshot("st_node_06_in_tree");
+        });
+
+        s.group("a graph node's rows: its Contexts, Inputs, the Parameters shown in the tree, its Outputs — in that order", g -> {
+            g.step("save a graph whose variables are declared out of that order", ctx -> {
+                IResourcePath path = provider().createSubPath(ROWS_NAME);
+                provider().addResource(path, rowsGraph());
+                ctx.put(ROWS_PATH, path);
+            });
+            EsUiTest.clickPoint(g, "open the node picker", EsUiTest.at("#es_st_add_node_tasks"));
+            g.waitUntil("the picker open", ctx -> ctx.exists("#es_st_node_search"))
+                    .typeInto("#es_st_node_search", "row order")
+                    .waitUntil("found", ctx -> ctx.exists(graphPick(ctx, ROWS_NAME, "es_st_node_found_")));
+            EsUiTest.doubleClick(g, "pick it", ctx -> EsUiTest.at(graphPick(ctx, ROWS_NAME, "es_st_node_found_")).apply(ctx));
+            g.waitUntil("its rows came up", ctx -> root(ctx).tasks.size() == 2 && ctx.exists(propertyRow(ctx, 1, "Out")))
+                    .check("top to bottom: Ctx, In, Shown, Out", ctx -> {
+                        float ctxY = ctx.el(propertyRow(ctx, 1, "Ctx")).bounds().y();
+                        float inY = ctx.el(propertyRow(ctx, 1, "In")).bounds().y();
+                        float shownY = ctx.el(propertyRow(ctx, 1, "Shown")).bounds().y();
+                        float outY = ctx.el(propertyRow(ctx, 1, "Out")).bounds().y();
+                        ctx.log("rows at " + ctxY + ", " + inY + ", " + shownY + ", " + outY);
+                        return ctxY < inY && inY < shownY && shownY < outY;
+                    })
+                    .check("a Parameter not shown in the tree has no row", ctx -> !ctx.exists(propertyRow(ctx, 1, "Hidden")))
+                    .screenshot("st_node_07_rows");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the scenario's assets back out", ctx -> {
             IResourceProvider<CompoundTag> provider = provider();
-            for (String key : List.of(TASK_PATH, ADDED_PATH)) {
+            for (String key : List.of(TASK_PATH, ADDED_PATH, ROWS_PATH)) {
                 IResourcePath path = ctx.get(key);
                 if (provider != null && path != null) {
                     provider.removeResource(path);
                 }
             }
+            IResourceProvider<CompoundTag> trees = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
+            if (trees != null && ctx.get(TREE_PATH) != null) {
+                trees.removeResource(ctx.get(TREE_PATH));
+            }
         });
+    }
+
+    /** The saved task graph's reference, as the library lists it. */
+    private static String graphRef() {
+        return graphRef(TASK_NAME);
+    }
+
+    private static String graphRef(String name) {
+        for (String ref : ESAssets.client().refs(ESAssetKinds.STATE_TREE_NODE)) {
+            if (ref.contains(name)) {
+                return ref;
+            }
+        }
+        return "";
+    }
+
+    /** The picker's row for the saved task graph — in its tree ({@code es_st_node_pick_}) or its search's. */
+    private static String graphPick(TestContext ctx, String in) {
+        return graphPick(ctx, TASK_NAME, in);
+    }
+
+    private static String graphPick(TestContext ctx, String name, String in) {
+        return "#" + in + (StateTreeBuiltins.GRAPH_TASK + "@" + graphRef(name)).replaceAll("[^A-Za-z0-9_]", "_");
+    }
+
+    /** The row of the graph node's one variable, an Output. */
+    private static String outputRow(TestContext ctx) {
+        return propertyRow(ctx, 0, "New_Variable");
+    }
+
+    /** The row of the property {@code name} of Root's task {@code index}. */
+    private static String propertyRow(TestContext ctx, int index, String name) {
+        return "#es_st_property_" + root(ctx).tasks.get(index).id + "_" + name;
+    }
+
+    /**
+     * A task graph of five variables declared out of the order the node shows them in: Out (an Output), Hidden (a Parameter
+     * not shown in the tree), Shown (one shown), In (an Input), Ctx (a Context of the tree's owner).
+     */
+    private static CompoundTag rowsGraph() {
+        EsStateTreeNodeGraph graph = EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get();
+        CustomGraphModelImpl model = graph.graphModel;
+        declare(model, "Out", float.class, StateTreeProperty.Usage.OUTPUT, false);
+        declare(model, "Hidden", float.class, StateTreeProperty.Usage.PARAMETER, false);
+        declare(model, "Shown", float.class, StateTreeProperty.Usage.PARAMETER, true);
+        declare(model, "In", float.class, StateTreeProperty.Usage.INPUT, false);
+        declare(model, "Ctx", Entity.class, StateTreeProperty.Usage.CONTEXT, false);
+        StateTreeNodeGraphSettings settings = new StateTreeNodeGraphSettings();
+        settings.base = StateTreeNodeTypes.Kind.TASK;
+        return StateTreeNodeGraphCodec.write(model.serializeNBT(Platform.getFrozenRegistry()), settings);
+    }
+
+    private static void declare(CustomGraphModelImpl model, String name, Class<?> type, StateTreeProperty.Usage usage,
+                                boolean shown) {
+        var declaration = (VariableDeclarationModel) model.createVariable(name, type,
+                type == float.class ? 0f : null, VariableKind.LOCAL);
+        EsStateTreeVariableDeclarationModel.setUsage(declaration, usage);
+        if (shown) {
+            declaration.setScope(VariableScope.EXPOSED);
+        }
+    }
+
+    @Nullable
+    private static StateTreeEditorView treeView(TestContext ctx) {
+        for (var open : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (open instanceof StateTreeEditorView view) {
+                return view;
+            }
+        }
+        return null;
+    }
+
+    private static StateTreeEditorState root(TestContext ctx) {
+        return treeView(ctx).document().data().subTrees.getFirst();
     }
 
     // ---- reading ----

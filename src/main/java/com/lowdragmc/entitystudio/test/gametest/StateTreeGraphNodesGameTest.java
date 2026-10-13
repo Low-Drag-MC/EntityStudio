@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
@@ -46,6 +47,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -70,6 +72,7 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphEvaluator;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodeRun;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodes;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphSignature;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphTask;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeNodeGraphSettings;
@@ -103,8 +106,10 @@ import org.joml.Vector2f;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -676,7 +681,23 @@ public final class StateTreeGraphNodesGameTest {
         CompoundTag asset = StateTreeCodec.write(data);
         return ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null))
-                .source(AssetSource.of(ESAssetKinds.STATE_TREE_NODE, byRef::get)).build();
+                .source(graphs(byRef)).build();
+    }
+
+    /** The graphs of {@code byRef} as they are when asked — listed too, as a library's are to the node picker. */
+    private static AssetSource graphs(Map<String, CompoundTag> byRef) {
+        return new AssetSource() {
+            @Nullable
+            @Override
+            public <T> T find(ESAssetKind<T> kind, String ref) {
+                return kind == ESAssetKinds.STATE_TREE_NODE ? kind.cast(byRef.get(ref)) : null;
+            }
+
+            @Override
+            public List<String> refs(ESAssetKind<?> kind) {
+                return kind == ESAssetKinds.STATE_TREE_NODE ? List.copyOf(byRef.keySet()) : List.of();
+            }
+        };
     }
 
     /**
@@ -954,6 +975,62 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeComponent component = body(helper, 2, data, "estest:finder", graph);
         helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("component true")),
                 "what the graph found: " + heard(component.hostEntity())));
+    }
+
+    /**
+     * The node picker lists a node written as a graph as each graph of its kind (doc 52 §4.5; Unreal's picker lists each
+     * Blueprint class of a node base): called by the graph's Display Name, else its file name in words, filed under its
+     * Category, none that its settings keep out or of another kind; a node made from an entry is of that graph, counts towards
+     * its state's completion as the graph starts one, and is the entry's — what Replace With opens on.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void eachGraphOfAKindIsAnEntryOfThePicker(GameTestHelper helper) {
+        CompoundTag plain = nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()));
+        CompoundTag filed = nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()), settings -> {
+                    settings.displayName = "Wander Off";
+                    settings.category = "AI | Moving";
+                    settings.consideredForCompletion = false;
+                });
+        CompoundTag kept = nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()),
+                settings -> settings.hidden = true);
+        CompoundTag asked = nodeGraph(StateTreeNodeTypes.Kind.CONDITION,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.TestCondition.class, new Vector2f()));
+        StateTreeEditorData data = tree();
+        data.addSubTree("Root").addChildState("A").addTask(new FloatProbe("A"));
+        // the library on this side, as the editor asks it
+        body(helper, 2, data, "estest:pick/look_around", plain, "estest:pick/wander", filed, "estest:pick/kept", kept,
+                "estest:pick/asked", asked);
+        Map<String, StateTreeNodeTypes.Entry> tasks = picked(StateTreeNodeTypes.Kind.TASK);
+        helper.assertTrue(tasks.keySet().equals(Set.of("estest:pick/look_around", "estest:pick/wander")),
+                "the task graphs the picker may show: " + tasks.keySet());
+        helper.assertTrue("Look Around".equals(tasks.get("estest:pick/look_around").name().literal()),
+                "by the file name in words: " + tasks.get("estest:pick/look_around").name());
+        StateTreeNodeTypes.Entry wander = tasks.get("estest:pick/wander");
+        helper.assertTrue("Wander Off".equals(wander.name().literal()) && wander.categoryPath().equals(List.of("AI", "Moving")),
+                "by its Display Name, under its Category: " + wander.name() + " " + wander.categoryPath());
+        helper.assertTrue(picked(StateTreeNodeTypes.Kind.CONDITION).containsKey("estest:pick/asked"),
+                "the condition graph among the conditions");
+        StateTreeNodeBase made = wander.create();
+        helper.assertTrue(made instanceof StateTreeGraphTask task && AssetRef.of("estest:pick/wander").equals(task.graph)
+                && !task.consideredForCompletion, "a node of the graph, not counting as the graph starts one");
+        helper.assertTrue(wander.isOf(made) && !tasks.get("estest:pick/look_around").isOf(made),
+                "the entry's own node, not the other's");
+        helper.succeed();
+    }
+
+    /** The picker's entries of graphs written as nodes of {@code kind}, by their graph's reference. */
+    private static Map<String, StateTreeNodeTypes.Entry> picked(StateTreeNodeTypes.Kind kind) {
+        Map<String, StateTreeNodeTypes.Entry> found = new HashMap<>();
+        for (StateTreeNodeTypes.Entry entry : StateTreeEditorOps.pickable(new StateTreeComponentSchema(), kind)) {
+            if (entry.create() instanceof StateTreeGraphNodes.GraphNode node && node.graph().ref().startsWith("estest:pick/")) {
+                found.put(node.graph().ref(), entry);
+            }
+        }
+        return found;
     }
 
     /**
@@ -1565,10 +1642,15 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
         StateTreeEditorNode<StateTreeGraphTask> byFile = withData(a.addTask(task("estest:ai/look_around")), plain);
         StateTreeEditorNode<StateTreeGraphTask> byName = withData(a.addTask(task("estest:named")), named);
-        StateTreeComponent component = body(helper, 2, data, "estest:ai/look_around", plain, "estest:named", named);
+        // a library's own reference: a resource path, its file's type and the provider around it
+        String libraryRef = "file(/ldlib2/resources/global/ai/stand_guard.es_state_tree_node.nbt)";
+        StateTreeEditorNode<StateTreeGraphTask> byPath = withData(a.addTask(task(libraryRef)), plain);
+        StateTreeComponent component = body(helper, 2, data, "estest:ai/look_around", plain, "estest:named", named,
+                libraryRef, plain);
         // as the editor and the compiler ask: the library on this side
         helper.assertTrue("Look Around".equals(byFile.getName()), "the file name in words: " + byFile.getName());
         helper.assertTrue("Look Both Ways".equals(byName.getName()), "its Display Name: " + byName.getName());
+        helper.assertTrue("Stand Guard".equals(byPath.getName()), "a library path's file name in words: " + byPath.getName());
         helper.assertTrue(byFile.getNode().getDescription(null) == null, "no Description, none said");
         helper.assertTrue("Looks left, then right".equals(String.valueOf(byName.getNode().getDescription(null))),
                 "its Description: " + byName.getNode().getDescription(null));
@@ -1584,7 +1666,8 @@ public final class StateTreeGraphNodesGameTest {
                     names.add(node.getName());
                 }
             }
-            helper.assertTrue(names.equals(List.of("Look Around", "Look Both Ways")), "the compiled nodes: " + names);
+            helper.assertTrue(names.equals(List.of("Look Around", "Look Both Ways", "Stand Guard")),
+                    "the compiled nodes: " + names);
         });
     }
 

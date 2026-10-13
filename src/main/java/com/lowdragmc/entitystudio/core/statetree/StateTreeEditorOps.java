@@ -376,14 +376,15 @@ public final class StateTreeEditorOps {
     // =====================================================================================================================
 
     /**
-     * The types the node picker offers for a list of {@code kind} — Unreal's {@code SStateTreeNodeTypePicker} candidates
-     * ({@code ue-editor.md} §7.2): that kind, not hidden, allowed by the schema (every type when there is no schema).
+     * What the node picker offers for a list of {@code kind} — Unreal's {@code SStateTreeNodeTypePicker} candidates
+     * ({@code ue-editor.md} §7.2): the entries of that kind's types the schema allows (every type when there is no schema) —
+     * a type itself unless hidden, or the entries it gives instead ({@link StateTreeNodeTypes#entries}).
      */
-    public static List<StateTreeNodeTypes.Type> pickable(@Nullable StateTreeSchema schema, StateTreeNodeTypes.Kind kind) {
-        List<StateTreeNodeTypes.Type> out = new ArrayList<>();
+    public static List<StateTreeNodeTypes.Entry> pickable(@Nullable StateTreeSchema schema, StateTreeNodeTypes.Kind kind) {
+        List<StateTreeNodeTypes.Entry> out = new ArrayList<>();
         for (StateTreeNodeTypes.Type type : StateTreeNodeTypes.all(kind)) {
-            if (!type.hidden() && (schema == null || schema.isNodeAllowed(type.nodeClass()))) {
-                out.add(type);
+            if (schema == null || schema.isNodeAllowed(type.nodeClass())) {
+                out.addAll(StateTreeNodeTypes.entries(type));
             }
         }
         return out;
@@ -403,22 +404,22 @@ public final class StateTreeEditorOps {
         return true;
     }
 
-    /** "Add Node" ({@code StateTreeEditorNodeUtils.cpp:657-686}): a new node of {@code type} at the end. */
-    public static StateTreeEditorNode<?> addNode(List<StateTreeEditorNode<?>> list, StateTreeNodeTypes.Type type) {
-        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
+    /** "Add Node" ({@code StateTreeEditorNodeUtils.cpp:657-686}): a new node of {@code entry} at the end. */
+    public static StateTreeEditorNode<?> addNode(List<StateTreeEditorNode<?>> list, StateTreeNodeTypes.Entry entry) {
+        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(entry.create());
         list.add(node);
         return node;
     }
 
     /**
      * "Replace With" ({@code StateTreeEditorNodeDetails.cpp:2383-2402}, {@code StateTreeEditorNode.cpp:13-31}): the node at
-     * {@code index} made anew as {@code type}, with a new id — only its place in the expression (indent, operand) kept. What
+     * {@code index} made anew as {@code entry}, with a new id — only its place in the expression (indent, operand) kept. What
      * was bound into the old one goes at the next validation.
      */
     public static StateTreeEditorNode<?> replaceNode(List<StateTreeEditorNode<?>> list, int index,
-                                                     StateTreeNodeTypes.Type type) {
+                                                     StateTreeNodeTypes.Entry entry) {
         StateTreeEditorNode<?> old = list.get(index);
-        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(type.create());
+        StateTreeEditorNode<?> node = new StateTreeEditorNode<>(entry.create());
         if (old != null) {
             node.expressionIndent = old.expressionIndent;
             node.expressionOperand = old.expressionOperand;

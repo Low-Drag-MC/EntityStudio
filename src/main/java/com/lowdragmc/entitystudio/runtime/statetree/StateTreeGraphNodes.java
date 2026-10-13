@@ -19,9 +19,12 @@ import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * <b>What the four nodes made of a graph share</b> ({@link StateTreeGraphTask}, {@link StateTreeGraphCondition},
@@ -114,9 +117,26 @@ public final class StateTreeGraphNodes {
         if (!signature.settings().displayName.isEmpty()) {
             return signature.settings().displayName;
         }
-        String ref = node.graph().ref();
-        String file = ref.substring(Math.max(ref.lastIndexOf(':'), ref.lastIndexOf('/')) + 1);
-        return StateTreeEditorBindings.toDisplayString(file, false);
+        return StateTreeEditorBindings.toDisplayString(assetName(node.graph().ref()), false);
+    }
+
+    /**
+     * An asset's own name — {@code look_around} of {@code file(…/look_around.es_state_tree_node.nbt)}, as the editor names an
+     * asset ({@code AssetLookup.displayName}), or of a bare {@code ns:folder/look_around}: the reference's last part, its file
+     * type left off. Read off the string: a library's resource paths are the editor's classes, which a server has not.
+     */
+    static String assetName(String ref) {
+        String path = ref;
+        int open = ref.indexOf('(');
+        if (open > 0 && ref.endsWith(")")) {
+            path = ref.substring(open + 1, ref.length() - 1);
+        }
+        String name = path.substring(Math.max(path.lastIndexOf(':'), path.lastIndexOf('/')) + 1);
+        if (name.endsWith(".nbt")) {
+            name = name.substring(0, name.length() - ".nbt".length());
+        }
+        int dot = name.lastIndexOf('.');
+        return dot > 0 && name.startsWith("es_", dot + 1) ? name.substring(0, dot) : name;
     }
 
     /**
@@ -216,9 +236,68 @@ public final class StateTreeGraphNodes {
 
     /** Whether {@code property} is a Context variable of a component's class — found on the owner, not bound. */
     static boolean findsContext(GraphNode node, String property) {
-        StateTreeGraphSignature signature = compiledSignature(node);
+        // the compiled node asks what it was compiled with; one in an editor, what its graph says now
+        StateTreeGraphSignature signature = node.compiledPayload() != null ? compiledSignature(node) : signatureOf(node);
         StateTreeGraphSignature.Variable variable = signature == null ? null : signature.variable(property);
         return variable != null && isComponentContext(variable);
+    }
+
+    /**
+     * Whether the editor shows the Parameter {@code property} — Unreal's Blueprint node shows a variable whose usage is a
+     * Parameter only when it is instance-editable, here its being shown in the tree; all of them while the graph cannot be read.
+     */
+    static boolean showsParameter(GraphNode node, String property) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        StateTreeGraphSignature.Variable variable = signature == null ? null : signature.variable(property);
+        return variable == null || variable.instanceEditable();
+    }
+
+    // ---- the node picker's entries (doc 52 §4.5) ----
+
+    /**
+     * The picker's entries for a node of {@code kind} made of a graph: one per graph of that kind in the library on the side
+     * asking, but those whose settings keep them out of it — Unreal's picker lists each Blueprint class of the base, and a
+     * Blueprint's "Generate Abstract Class" keeps it out ({@code ue-blueprint-nodes.md} §9.1). Each called what a node of it
+     * goes by, filed under its graph's Category, a new one made by {@code make}.
+     */
+    static List<StateTreeNodeTypes.Entry> entries(StateTreeNodeTypes.Type type, StateTreeNodeTypes.Kind kind,
+                                                  Function<AssetRef, ? extends StateTreeNodeBase> make) {
+        List<StateTreeNodeTypes.Entry> entries = new ArrayList<>();
+        ESAssets library = library();
+        for (String ref : library.refs(ESAssetKinds.STATE_TREE_NODE)) {
+            CompoundTag payload = library.get(ESAssetKinds.STATE_TREE_NODE, ref);
+            if (payload == null) {
+                continue;
+            }
+            StateTreeNodeGraphSettings settings = StateTreeNodeGraphCodec.settingsOf(payload);
+            if (settings.base != kind || settings.hidden) {
+                continue;
+            }
+            AssetRef graph = AssetRef.of(ref);
+            StateTreeNodeBase node = make.apply(graph);
+            String name = node instanceof GraphNode made ? typeName(made) : null;
+            List<String> category = new ArrayList<>();
+            for (String level : settings.category.split("\\|")) {
+                if (!level.isBlank()) {
+                    category.add(level.trim());
+                }
+            }
+            entries.add(new StateTreeNodeTypes.Entry(type.id() + "@" + ref, type,
+                    StateTreeText.literal(name == null ? ref : name), List.copyOf(category), () -> make.apply(graph),
+                    candidate -> candidate.getClass() == type.nodeClass() && candidate instanceof GraphNode of
+                            && graph.equals(of.graph())));
+        }
+        return entries;
+    }
+
+    /** The library on the side asking — the one deriving a tree, else the client's (an editor looking), else the server's. */
+    private static ESAssets library() {
+        ESAssets deriving = ESAssets.deriving();
+        if (deriving != null) {
+            return deriving;
+        }
+        ESAssets client = ESAssets.client();
+        return client.refs(ESAssetKinds.STATE_TREE_NODE).isEmpty() ? ESAssets.server() : client;
     }
 
     /**

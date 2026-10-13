@@ -13,13 +13,16 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeParameterRows;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -48,9 +51,11 @@ import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * <b>Nodes in Details</b> — Unreal's {@code FStateTreeEditorNodeDetails} and {@code StateTreeEditorNodeUtils}
@@ -250,26 +255,30 @@ final class StateTreeNodeEditor {
             return;
         }
         Found found = replaced == null ? null : find(ref, replaced);
-        StateTreeNodeTypes.Type current = found == null || found.node.getNode() == null ? null
-                : StateTreeNodeTypes.byClass(found.node.getNode().getClass());
-        StateTreeNodePicker.show(owner, event.x, event.y, StateTreeEditorOps.pickable(schema(), ref.kind()), current,
-                type -> {
-                    if (replaced == null) {
-                        edit("es.state_tree.editor.undo.add_node", () -> {
-                            List<StateTreeEditorNode<?>> list = ref.resolve(data());
-                            if (list != null) {
-                                StateTreeEditorOps.addNode(list, type);
-                            }
-                        });
-                    } else {
-                        edit("es.state_tree.editor.undo.select_node", () -> {
-                            Found at = find(ref, replaced);
-                            if (at != null) {
-                                StateTreeEditorOps.replaceNode(at.list, at.index, type);
-                            }
-                        });
+        List<StateTreeNodeTypes.Entry> entries = StateTreeEditorOps.pickable(schema(), ref.kind());
+        StateTreeNodeTypes.Entry current = null;
+        for (StateTreeNodeTypes.Entry entry : entries) {
+            if (current == null && found != null && entry.isOf(found.node.getNode())) {
+                current = entry;
+            }
+        }
+        StateTreeNodePicker.show(owner, event.x, event.y, entries, current, entry -> {
+            if (replaced == null) {
+                edit("es.state_tree.editor.undo.add_node", () -> {
+                    List<StateTreeEditorNode<?>> list = ref.resolve(data());
+                    if (list != null) {
+                        StateTreeEditorOps.addNode(list, entry);
                     }
                 });
+            } else {
+                edit("es.state_tree.editor.undo.select_node", () -> {
+                    Found at = find(ref, replaced);
+                    if (at != null) {
+                        StateTreeEditorOps.replaceNode(at.list, at.index, entry);
+                    }
+                });
+            }
+        });
     }
 
     // =====================================================================================================================
@@ -421,7 +430,7 @@ final class StateTreeNodeEditor {
             }
         });
 
-        addRows(group, node);
+        addRows(group, ref, node);
         return group;
     }
 
@@ -520,7 +529,7 @@ final class StateTreeNodeEditor {
      * Unreal's node body ({@code StateTreeEditorNodeDetails.cpp:1118-1202}): the node's own settings, then its data's — a
      * row a binding fills (IN, OUT, CONTEXT) marked and showing its type instead of a value.
      */
-    private void addRows(ConfiguratorGroup group, StateTreeEditorNode<?> node) {
+    private void addRows(ConfiguratorGroup group, ListRef ref, StateTreeEditorNode<?> node) {
         if (StateTreeEditorSettings.displayIds()) {
             // Display Nodes IDs: the node's id, the first row (StateTreeEditorNodeDetails.cpp:1127-1132)
             group.addConfigurators(StateTreeDetailsPanel.idRow(node.id));
@@ -529,7 +538,9 @@ final class StateTreeNodeEditor {
             addFields(group, node.getNode(), null);
         }
         Object data = node.instanceData();
-        if (data != null) {
+        if (data instanceof StateTreePropertyBag bag) {
+            addBagRows(group, ref, node, bag);
+        } else if (data != null) {
             addFields(group, data, node.id);
         }
         // these rows write their fields themselves: in a tree that cannot be written they only show them
@@ -566,10 +577,88 @@ final class StateTreeNodeEditor {
         }
     }
 
+    /** Unreal's order of a node's flattened properties ({@code StateTreeEditorNodeDetails.cpp:1188-1191}). */
+    private static final List<StateTreeProperty.Usage> USAGE_ORDER = List.of(StateTreeProperty.Usage.CONTEXT,
+            StateTreeProperty.Usage.INPUT, StateTreeProperty.Usage.PARAMETER, StateTreeProperty.Usage.OUTPUT);
+
     /**
-     * Unreal's IN / OUT / CONTEXT row ({@code StateTreeEditorNodeDetails.cpp:129-322}): the name, the mark, the type; a
-     * context row says which context it is joined to.
+     * A bag's rows — the properties of a node written as a graph ({@code ue-blueprint-nodes.md} §7.2): its Contexts, Inputs and
+     * Outputs, and the Parameters it shows ({@link StateTreeNodeBase#showsParameter}), in that order and else in the bag's;
+     * marked rows as a Java node's fields have, a Parameter its value — each with its binding column, its path carrying the
+     * property's id.
      */
+    private void addBagRows(ConfiguratorGroup group, ListRef ref, StateTreeEditorNode<?> node, StateTreePropertyBag bag) {
+        StateTreeNodeBase base = node.getNode();
+        List<StateTreePropertyBag.Entry> shown = new ArrayList<>();
+        for (StateTreePropertyBag.Entry entry : bag.entries()) {
+            if (entry.usage() != StateTreeProperty.Usage.PARAMETER || base == null || base.showsParameter(entry.name())) {
+                shown.add(entry);
+            }
+        }
+        shown.sort(Comparator.comparingInt(entry -> USAGE_ORDER.indexOf(entry.usage())));
+        for (StateTreePropertyBag.Entry entry : shown) {
+            String name = entry.name();
+            PropertyBindingPath path = new PropertyBindingPath(node.id,
+                    List.of(new PropertyBindingPath.Segment(name, -1).withNameAndId(name, entry.id())));
+            Configurator row;
+            if (entry.usage() != StateTreeProperty.Usage.PARAMETER) {
+                row = new Configurator();
+                row.setLabel(Component.literal(name));
+                marked(row, entry.type().type(), entry.usage(), base != null && base.findsContext(name));
+                group.addConfigurators(row);
+                bindings.attach(row, path);
+            } else {
+                row = entry.type().type() == StateTreeStateLink.class && !entry.type().isContainer()
+                        ? linkRow(ref, node.id, name)
+                        : StateTreeParameterRows.valueRow(name, entry.type(), () -> bag.get(name), value -> bag.set(name, value));
+                group.addConfigurators(row);
+                bindings.attachAll(row, path);
+            }
+            row.setId("es_st_property_" + node.id + "_" + name.replaceAll("[^A-Za-z0-9_]", "_"));
+        }
+    }
+
+    /** A State Link property's row — Unreal's state combo: the button reads the state, red when it is gone; picks another. */
+    private Configurator linkRow(ListRef ref, UUID id, String property) {
+        Configurator row = new Configurator();
+        row.setLabel(Component.literal(property));
+        Button button = new Button();
+        button.layout(l -> l.flex(1));
+        Supplier<StateTreeStateLink> current = () -> {
+            Found found = find(ref, id);
+            return found != null && found.node.instanceData() instanceof StateTreePropertyBag bag
+                    && bag.get(property) instanceof StateTreeStateLink link ? link : new StateTreeStateLink();
+        };
+        Component[] shown = new Component[1];
+        Runnable show = () -> {
+            StateTreeStateLink link = current.get();
+            Component text = StateTreeTexts.target(data(), link);
+            if (text.equals(shown[0])) {
+                return;
+            }
+            shown[0] = text;
+            button.setText(text);
+            button.style(style -> style.tooltips(StateTreeTexts.isMissing(data(), link)
+                    ? Component.translatable("es.state_tree.editor.details.state_missing") : text));
+        };
+        show.run();
+        button.addEventListener(UIEvents.TICK, e -> show.run());
+        button.setOnClick(e -> {
+            if (host.document().writable) {
+                StateTreeStatePicker.show(owner, e.x, e.y, data(), false, current.get(), link ->
+                        edit("es.state_tree.editor.undo.set_property", () -> {
+                            Found found = find(ref, id);
+                            if (found != null && found.node.instanceData() instanceof StateTreePropertyBag bag) {
+                                bag.set(property, link);
+                            }
+                        }));
+            }
+        });
+        row.addInlineChild(button);
+        return row;
+    }
+
+    /** Unreal's IN / OUT / CONTEXT row for a field ({@link #marked}). */
     private Configurator pillRow(Field field, StateTreeProperty.Usage usage) {
         Configurable configurable = field.getAnnotation(Configurable.class);
         Configurator row = configurable != null && !configurable.name().isEmpty() ? new Configurator(configurable.name())
@@ -577,6 +666,15 @@ final class StateTreeNodeEditor {
         if (configurable == null || configurable.name().isEmpty()) {
             row.setLabel(Component.literal(humanize(field.getName())));
         }
+        return marked(row, field.getType(), usage, false);
+    }
+
+    /**
+     * Unreal's IN / OUT / CONTEXT row ({@code StateTreeEditorNodeDetails.cpp:129-322}): the name, the mark, the type; a
+     * context row says which context it is joined to — or, {@code onOwner}, that the node finds it on the tree's owner (doc 52
+     * §4.1.1, ruling 1).
+     */
+    private Configurator marked(Configurator row, Class<?> valueType, StateTreeProperty.Usage usage, boolean onOwner) {
         row.inlineContainer.layout(l -> {
             l.flexDirection(FlexDirection.ROW);
             l.alignItems(AlignItems.CENTER);
@@ -599,22 +697,25 @@ final class StateTreeNodeEditor {
         mark.style(style -> style.backgroundTexture(new ColorRectTexture(usage == StateTreeProperty.Usage.OUTPUT
                 ? 0xFF8A5A2B : 0xFF4A6E9A)).tooltips(Component.translatable(tips)));
         Label type = new Label();
-        type.setText(Component.literal(typeName(field.getType())));
+        type.setText(Component.literal(typeName(valueType)));
         type.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
                 .textAlignVertical(Vertical.CENTER));
         // the mark beside the name (Unreal's name cell), the type the value — which a binding folds away
         row.lineContainer.addChildAt(mark, row.lineContainer.getChildren().indexOf(row.label) + 1);
         row.addInlineChild(type);
         if (usage == StateTreeProperty.Usage.CONTEXT) {
-            String context = contextFor(field.getType());
+            String context = contextFor(valueType);
             Label joined = new Label();
-            joined.setText(context == null
-                    ? Component.translatable("es.state_tree.editor.node.context.not_found").withStyle(ChatFormatting.GOLD)
-                    : Component.literal("↪ " + context));
+            joined.setText(context != null ? Component.literal("↪ " + context)
+                    : onOwner ? Component.translatable("es.state_tree.editor.node.context.on_owner")
+                    : Component.translatable("es.state_tree.editor.node.context.not_found").withStyle(ChatFormatting.GOLD));
             joined.textStyle(style -> style.adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
             if (context != null) {
                 joined.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.node.context.connected",
                         context)));
+            } else if (onOwner) {
+                joined.style(style -> style.tooltips(Component.translatable(
+                        "es.state_tree.editor.node.context.on_owner.tips")));
             }
             row.addInlineChild(joined);
         }

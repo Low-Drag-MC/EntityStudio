@@ -7,7 +7,9 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -173,5 +175,58 @@ public final class StateTreeNodeTypes {
             }
         }
         return types;
+    }
+
+    // ---- what a node picker lists ----
+
+    /**
+     * <b>One thing a node picker lists</b> — a type, or one of the entries a type gives in its place ({@link #registerEntries}):
+     * a node written as a graph lists each graph of its kind, as Unreal's picker lists each Blueprint class of a node base
+     * ({@code FStateTreeNodeClassCache}). Its name, where it is filed (its category's levels, top first), how to make its node,
+     * and which nodes are its — what Replace With opens on.
+     */
+    public record Entry(String id, Type type, StateTreeText name, List<String> categoryPath,
+                        Supplier<? extends StateTreeNodeBase> factory, Predicate<StateTreeNodeBase> holds) {
+
+        /** The type itself, as its picker entry. */
+        public static Entry of(Type type) {
+            return new Entry(type.id(), type, StateTreeText.translatable(type.nameKey()), type.categoryPath(), type::create,
+                    node -> node.getClass() == type.nodeClass());
+        }
+
+        /** A new node of this entry, its settings and its data the defaults. */
+        public StateTreeNodeBase create() {
+            return factory.get();
+        }
+
+        /** Whether {@code node} is one this entry makes. */
+        public boolean isOf(@Nullable StateTreeNodeBase node) {
+            return node != null && holds.test(node);
+        }
+    }
+
+    /** The entries a type lists in a picker in its own place — see {@link Entry}. */
+    @FunctionalInterface
+    public interface EntrySource {
+        List<Entry> entries(Type type);
+    }
+
+    private static final Map<String, EntrySource> ENTRY_SOURCES = new ConcurrentHashMap<>();
+
+    /** Lists {@code source}'s entries for the type {@code id}, rather than the type itself. */
+    public static void registerEntries(String id, EntrySource source) {
+        ENTRY_SOURCES.put(id, source);
+    }
+
+    /**
+     * What a picker lists for {@code type}: the entries it gives, else the type itself — nothing for a hidden type that gives
+     * none (Unreal's {@code meta=(Hidden)}).
+     */
+    public static List<Entry> entries(Type type) {
+        EntrySource source = ENTRY_SOURCES.get(type.id());
+        if (source != null) {
+            return source.entries(type);
+        }
+        return type.hidden() ? List.of() : List.of(Entry.of(type));
     }
 }
