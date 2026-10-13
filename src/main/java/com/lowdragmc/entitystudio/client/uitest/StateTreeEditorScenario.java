@@ -842,6 +842,12 @@ public class StateTreeEditorScenario implements UIScenario {
                                     && ctx.exists("#es_st_type_pick_com_lowdragmc_entitystudio_runtime_prefab_escomponent")
                                     && ctx.exists(
                                     "#es_st_type_pick_com_lowdragmc_entitystudio_runtime_statetree_statetreecomponent"))
+                    .check("a kind of component by its name, not its key", ctx -> {
+                        String says = EsUiTest.textOf(ctx.el(
+                                "#es_st_type_pick_com_lowdragmc_entitystudio_runtime_statetree_statetreecomponent").element());
+                        ctx.log("the State Tree component's type says " + says);
+                        return says.contains("State Tree") && !says.contains("state_tree");
+                    })
                     .typeInto("#es_st_type_search", "float")
                     .waitUntil("Float found", ctx -> ctx.exists("#es_st_type_found_float"));
             EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_float"));

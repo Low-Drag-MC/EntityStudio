@@ -100,7 +100,8 @@ final class StateTreeTypeCatalog {
                 || Collection.class.isAssignableFrom(type) || Map.class.isAssignableFrom(type) || out.containsKey(type)) {
             return;
         }
-        out.put(type, new Choice(type, Component.literal(handle.getFriendlyName()), handle.getIcon()));
+        // a handle's name may be a lang key, as a kind of component's is: looked up, as LDLib2's own type lists do
+        out.put(type, new Choice(type, Component.translatable(handle.getFriendlyName()), handle.getIcon()));
     }
 
     /** The choice for {@code type}, or null when it is not offered — a class only a file names. */

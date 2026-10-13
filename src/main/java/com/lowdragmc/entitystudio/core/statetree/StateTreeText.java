@@ -64,11 +64,13 @@ public final class StateTreeText {
     }
 
     /**
-     * Words marked up as {@link StateTreeTypes.NodeFormatting#RICH_TEXT} says — what Unreal's rich text block makes of them
-     * with the tree's two decorators ({@code SStateTreeViewRow.cpp:519-520}; Slate's {@code FDefaultRichTextMarkupParser}):
-     * {@code <b>…</>} bold and {@code <s>…</>} subdued, each up to the first {@code </>}; another tag's words plain, its
-     * tags dropped; a tag that closes itself, or is never closed, as it is written; {@code &quot; &lt; &gt; &amp;} the
-     * characters they stand for.
+     * Words marked up as {@link StateTreeTypes.NodeFormatting#RICH_TEXT} says — Unreal's tree rows read them with Slate's
+     * {@code FDefaultRichTextMarkupParser} and the tree's decorators ({@code SStateTreeViewRow.cpp:518-520}):
+     * {@code <b>…</>} bold and {@code <s>…</>} subdued, each up to the first {@code </>}; {@code &quot; &lt; &gt; &amp;} the
+     * characters they stand for. ⚠️ Not all of it Unreal's (doc 52 §4.12): its decorators strip every tag left inside a run
+     * ({@code TextStyleDecorator.cpp:36-53}) — a nested or an unclosed one vanishes — and a tag it has no decorator for is
+     * shown as written ({@code RichTextLayoutMarshaller.cpp:166-177}); here the first two stay as written and the last shows
+     * its words alone.
      */
     public static StateTreeText markup(String text) {
         List<StateTreeText> parts = new ArrayList<>();

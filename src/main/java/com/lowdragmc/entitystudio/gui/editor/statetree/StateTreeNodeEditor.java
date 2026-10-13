@@ -528,7 +528,8 @@ final class StateTreeNodeEditor {
 
     /**
      * The header's tooltip — the node's type and what the type says of itself; a node that names its own type (a graph's) by
-     * that and its own words, as Unreal's type line shows a Blueprint node's class ({@code StateTreeEditorNodeDetails.cpp:2003-2024}).
+     * that and its own words. ⚠️ Unreal's is the node's description, a blank line and the type's name — a Blueprint node's
+     * class's — with no words of the type's ({@code StateTreeEditorNodeDetails.cpp:1973-2024}; doc 52 §4.12).
      */
     private Component tooltip(@Nullable StateTreeNodeBase base) {
         if (base == null) {

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourcePages;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
@@ -171,7 +172,6 @@ public class StateTreeEditorView extends View {
         lastSnapshot = document.snapshot();
         document.onReloaded(() -> lastSnapshot = document.snapshot());
         sourceAssets = StateTreeEditorValidation.sourceAssets(document.data());
-        document.onChanged(() -> sourceAssets = StateTreeEditorValidation.sourceAssets(document.data()));
         // a few times a second, as the panels poll what they show: shown, an asset saved meanwhile is followed then
         addEventListener(UIEvents.TICK, e -> {
             if (++ticks % 10 == 0) {
@@ -312,21 +312,30 @@ public class StateTreeEditorView extends View {
                         createNodeGraph(editor, listed, file, kind);
                         return;
                     }
-                    // a folder no page lists: the author says whether this one is to be, as an import's (doc 45)
+                    // a folder no page lists: only a listed one's graphs are offered to a tree, so the folder is listed or
+                    // nothing is made — asked first, as an import asks (doc 45)
                     Dialog.showCheckBox("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.list_folder",
-                            list -> createNodeGraph(editor, list
-                                    ? ResourceFolders.at(StateTreeGraphNodeResource.INSTANCE, file.getParentFile())
-                                    : new FileResourceProvider<>(StateTreeGraphNodeResource.INSTANCE.getResourceInstance(),
-                                    file.getParentFile()), file, kind)).show(editor);
+                            list -> {
+                                if (list) {
+                                    createNodeGraph(editor, ResourceFolders.at(StateTreeGraphNodeResource.INSTANCE,
+                                            file.getParentFile()), file, kind);
+                                }
+                            }).show(editor);
                 }).show(editor);
     }
 
+    /**
+     * The new graph written, the pages that list its folder told (Unreal's {@code AssetCreated}), and opened in its editor.
+     */
     private static void createNodeGraph(Editor editor, FileResourceProvider<CompoundTag> provider, File file,
                                         StateTreeNodeTypes.Kind kind) {
         IResourcePath path = new FilePath(file);
         if (!provider.addResource(path, StateTreeGraphNodeDocument.newPayload(kind))) {
+            Dialog.showNotification("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.write_error",
+                    null).show(editor);
             return;
         }
+        ResourcePages.refresh(editor, StateTreeGraphNodeResource.INSTANCE, provider);
         var container = StateTreeGraphNodeResource.INSTANCE.createResourceProviderContainer(provider);
         container.setEditor(editor);
         container.editResource(path);
@@ -346,15 +355,19 @@ public class StateTreeEditorView extends View {
      * ({@code FCompilerManagerImpl::HandleObjectsReinstanced}, research {@code ue-blueprint-nodes.md} §10): the tree validated
      * again — a bag node's data made its node's new layout, bindings following renamed properties — every panel shown again
      * and the compile out of date. No step of its own, as reinstancing is no transaction; unsaved only when the tree itself
-     * changed.
+     * changed. Compared node by node: one that came or went is the tree's own edit, and one made from another object that
+     * says the same — its file read again, nobody having changed it — no save; an edit between a save and its follow takes
+     * nothing down, so it cannot swallow the follow.
      */
     private void followSavedAssets() {
         Map<UUID, Object> now = StateTreeEditorValidation.sourceAssets(document.data());
-        boolean same = now.size() == sourceAssets.size();
+        boolean changed = false;
         for (var entry : now.entrySet()) {
-            same &= sourceAssets.get(entry.getKey()) == entry.getValue();
+            Object was = sourceAssets.get(entry.getKey());
+            changed |= was != null && was != entry.getValue() && !was.equals(entry.getValue());
         }
-        if (same) {
+        sourceAssets = now;
+        if (!changed) {
             return;
         }
         boolean saved = !isDirty();

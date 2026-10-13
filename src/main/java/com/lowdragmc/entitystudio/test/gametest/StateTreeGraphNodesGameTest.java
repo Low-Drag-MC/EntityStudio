@@ -1051,6 +1051,66 @@ public final class StateTreeGraphNodesGameTest {
         helper.succeed();
     }
 
+    /**
+     * Each kind's graphs are entries of its own picker alone, and an entry makes its kind's node — a task's a task of the
+     * graph, a condition's a condition, an evaluator's an evaluator, a consideration's a consideration — made from the very
+     * payload the library holds, which an open tree watches to follow a save (doc 52 §4.10).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void eachKindsGraphIsAnEntryOfItsOwnPickerAndMakesItsNode(GameTestHelper helper) {
+        Map<StateTreeNodeTypes.Kind, CompoundTag> graphs = new java.util.EnumMap<>(StateTreeNodeTypes.Kind.class);
+        graphs.put(StateTreeNodeTypes.Kind.TASK, nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f())));
+        graphs.put(StateTreeNodeTypes.Kind.CONDITION, nodeGraph(StateTreeNodeTypes.Kind.CONDITION,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.TestCondition.class, new Vector2f())));
+        graphs.put(StateTreeNodeTypes.Kind.EVALUATOR, nodeGraph(StateTreeNodeTypes.Kind.EVALUATOR,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.TreeStart.class, new Vector2f())));
+        graphs.put(StateTreeNodeTypes.Kind.CONSIDERATION, nodeGraph(StateTreeNodeTypes.Kind.CONSIDERATION,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.GetScore.class, new Vector2f())));
+        Map<StateTreeNodeTypes.Kind, Class<?>> wrappers = Map.of(StateTreeNodeTypes.Kind.TASK, StateTreeGraphTask.class,
+                StateTreeNodeTypes.Kind.CONDITION, StateTreeGraphCondition.class,
+                StateTreeNodeTypes.Kind.EVALUATOR, StateTreeGraphEvaluator.class,
+                StateTreeNodeTypes.Kind.CONSIDERATION, StateTreeGraphConsideration.class);
+        List<Object> library = new ArrayList<>();
+        graphs.forEach((kind, graph) -> {
+            library.add("estest:pick/four_" + kind.name().toLowerCase(java.util.Locale.ROOT));
+            library.add(graph);
+        });
+        StateTreeEditorData data = tree();
+        data.addSubTree("Root").addChildState("A").addTask(new FloatProbe("A"));
+        // the library on this side, as the editor asks it
+        body(helper, 2, data, library.toArray());
+        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.values()) {
+            String ref = "estest:pick/four_" + kind.name().toLowerCase(java.util.Locale.ROOT);
+            Map<String, StateTreeNodeTypes.Entry> entries = picked(kind);
+            helper.assertTrue(entries.keySet().equals(Set.of(ref)), kind + "'s picker, its own graph alone: "
+                    + entries.keySet());
+            StateTreeNodeBase made = entries.get(ref).create();
+            helper.assertTrue(wrappers.get(kind).isInstance(made), kind + "'s entry makes a "
+                    + wrappers.get(kind).getSimpleName() + ", not a " + made.getClass().getSimpleName());
+            helper.assertTrue(entries.get(ref).isOf(made), kind + "'s entry knows the node it made");
+            helper.assertTrue(made.getSourceAsset() == graphs.get(kind), kind + "'s node made from the library's graph");
+        }
+        helper.succeed();
+    }
+
+    /** What a variable can be to the tree, by its graph's kind: an Output only in a task's or an evaluator's (BP§7.1). */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 20)
+    @PrefixGameTestTemplate(false)
+    public static void aVariableIsAnOutputOnlyInATasksOrAnEvaluatorsGraph(GameTestHelper helper) {
+        List<StateTreeProperty.Usage> withOutput = List.of(StateTreeProperty.Usage.INPUT,
+                StateTreeProperty.Usage.PARAMETER, StateTreeProperty.Usage.OUTPUT, StateTreeProperty.Usage.CONTEXT);
+        List<StateTreeProperty.Usage> without = List.of(StateTreeProperty.Usage.INPUT, StateTreeProperty.Usage.PARAMETER,
+                StateTreeProperty.Usage.CONTEXT);
+        for (StateTreeNodeTypes.Kind kind : StateTreeNodeTypes.Kind.values()) {
+            boolean outputs = kind == StateTreeNodeTypes.Kind.TASK || kind == StateTreeNodeTypes.Kind.EVALUATOR;
+            List<StateTreeProperty.Usage> usages = EsStateTreeVariableDeclarationModel.usagesFor(kind);
+            helper.assertTrue(usages.equals(outputs ? withOutput : without), kind + ": " + usages);
+        }
+        helper.succeed();
+    }
+
     /** The picker's entries of graphs written as nodes of {@code kind}, by their graph's reference. */
     private static Map<String, StateTreeNodeTypes.Entry> picked(StateTreeNodeTypes.Kind kind) {
         Map<String, StateTreeNodeTypes.Entry> found = new HashMap<>();
@@ -1833,6 +1893,61 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeComponent component = body(helper, 2, data, "estest:asks", graph);
         helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("text []")),
                 "nothing, in a running tree: " + heard(component.hostEntity())));
+    }
+
+    /**
+     * Get Description runs on a copy of the node's data: a flow that sets a variable before it answers changes nothing of
+     * the node as edited, which would else be rewritten — and saved — every time its title is drawn.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void getDescriptionChangesNothingOfTheNode(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            variable(model, "Speed", float.class, 0f, StateTreeProperty.Usage.PARAMETER);
+            NodeModel entry = GraphAuthoring.addNode(model, EsStateTreeNodes.GetDescription.class, new Vector2f());
+            NodeModel set = setNode(model, entry, "next", "Speed", 300);
+            GraphAuthoring.setInputConstant(set, "value", 99f);
+            NodeModel answer = GraphAuthoring.addNode(model, EsStateTreeNodes.DescriptionReturn.class, new Vector2f(600, 0));
+            GraphAuthoring.setInputConstant(answer, "returnValue", "Sets its speed");
+            GraphAuthoring.wire(model, set, "next", answer, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorNode<StateTreeGraphTask> node = withData(data.addSubTree("Root").addChildState("A")
+                .addTask(task("estest:setter")), graph);
+        node.<StateTreePropertyBag>getInstanceData().set("Speed", 7.5f);
+        body(helper, 2, data, "estest:setter", graph);
+        StateTreeText title = StateTreeEditorDescriptions.title(data, node);
+        helper.assertTrue(StateTreeText.literal("Sets its speed").equals(title), "it answered: " + title);
+        helper.assertTrue(Float.valueOf(7.5f).equals(node.<StateTreePropertyBag>getInstanceData().get("Speed")),
+                "the node's Speed as it was: " + node.<StateTreePropertyBag>getInstanceData().get("Speed"));
+        helper.succeed();
+    }
+
+    /**
+     * Get Description for a variable pointed at by its name alone — no id, as a node saved before it kept one — finds it by
+     * the name.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void getDescriptionForAVariableNamedAloneFindsItByItsName(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            variable(model, "Speed", float.class, 0f, StateTreeProperty.Usage.PARAMETER);
+            NodeModel entry = GraphAuthoring.addNode(model, EsStateTreeNodes.GetDescription.class, new Vector2f());
+            NodeModel asking = GraphAuthoring.addNode(model, EsStateTreeNodes.GetPropertyDescription.class,
+                    new Vector2f(0, 300));
+            GraphAuthoring.setOption(asking, SetVarNode.NAME_OPTION, "Speed");
+            NodeModel answer = GraphAuthoring.addNode(model, EsStateTreeNodes.DescriptionReturn.class, new Vector2f(600, 0));
+            GraphAuthoring.wire(model, asking, "returnValue", answer, "returnValue");
+            GraphAuthoring.wire(model, entry, "next", answer, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorNode<StateTreeGraphTask> node = withData(data.addSubTree("Root").addChildState("A")
+                .addTask(task("estest:by_name")), graph);
+        node.<StateTreePropertyBag>getInstanceData().set("Speed", 7.5f);
+        body(helper, 2, data, "estest:by_name", graph);
+        StateTreeText title = StateTreeEditorDescriptions.title(data, node);
+        helper.assertTrue(StateTreeText.literal("7.500000").equals(title), "Speed's value: " + title);
+        helper.succeed();
     }
 
     /**
