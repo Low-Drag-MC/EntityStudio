@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * <b>What a node says about itself in the editor</b> — Unreal's rich {@code FText} of {@code GetDescription}
@@ -59,6 +61,57 @@ public final class StateTreeText {
      */
     public static StateTreeText translatable(String key, Object... args) {
         return new StateTreeText(null, key, args.clone(), List.of(), Style.PLAIN);
+    }
+
+    /**
+     * Words marked up as {@link StateTreeTypes.NodeFormatting#RICH_TEXT} says — what Unreal's rich text block makes of them
+     * with the tree's two decorators ({@code SStateTreeViewRow.cpp:519-520}; Slate's {@code FDefaultRichTextMarkupParser}):
+     * {@code <b>…</>} bold and {@code <s>…</>} subdued, each up to the first {@code </>}; another tag's words plain, its
+     * tags dropped; a tag that closes itself, or is never closed, as it is written; {@code &quot; &lt; &gt; &amp;} the
+     * characters they stand for.
+     */
+    public static StateTreeText markup(String text) {
+        List<StateTreeText> parts = new ArrayList<>();
+        Matcher element = MARKUP.matcher(text);
+        int from = 0;
+        while (element.find()) {
+            if (element.start() > from) {
+                addMarkedUp(parts, literal(unescape(text.substring(from, element.start()))));
+            }
+            String content = element.group(3);
+            if (content == null) {
+                addMarkedUp(parts, literal(unescape(element.group())));
+            } else {
+                StateTreeText words = literal(unescape(content));
+                addMarkedUp(parts, switch (element.group(1)) {
+                    case "b" -> words.bold();
+                    case "s" -> words.subdued();
+                    default -> words;
+                });
+            }
+            from = element.end();
+        }
+        if (from < text.length()) {
+            addMarkedUp(parts, literal(unescape(text.substring(from))));
+        }
+        return parts.size() == 1 ? parts.getFirst() : join(parts);
+    }
+
+    /** {@code part} after the others — plain words straight after plain words run on as one. */
+    private static void addMarkedUp(List<StateTreeText> parts, StateTreeText part) {
+        if (!parts.isEmpty() && part.style == Style.PLAIN && parts.getLast().style == Style.PLAIN) {
+            parts.set(parts.size() - 1, literal(parts.getLast().literal + part.literal));
+        } else {
+            parts.add(part);
+        }
+    }
+
+    /** Slate's element: a name, attributes, then {@code />} or the words up to the first {@code </>}. */
+    private static final Pattern MARKUP = Pattern.compile(
+            "<([\\w.-]+)((?: [\\w.-]+=\"[^\"]*\")+)?(?:/>|>(.*?)</>)", Pattern.DOTALL);
+
+    private static String unescape(String text) {
+        return text.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
     }
 
     /** The parts one after another. */

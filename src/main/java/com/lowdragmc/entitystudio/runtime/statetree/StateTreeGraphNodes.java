@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.NodeFormatting;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -16,14 +17,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Function;
 
 /**
@@ -121,6 +125,17 @@ public final class StateTreeGraphNodes {
     }
 
     /**
+     * What the editor says of a node's type under its name — Unreal's class tooltip, a Blueprint's Description in its Class
+     * Settings: the graph's Tooltip; none without one.
+     */
+    @Nullable
+    static StateTreeText typeTooltip(GraphNode node) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        return signature == null || signature.settings().tooltip.isEmpty() ? null
+                : StateTreeText.literal(signature.settings().tooltip);
+    }
+
+    /**
      * An asset's own name — {@code look_around} of {@code file(…/look_around.es_state_tree_node.nbt)}, as the editor names an
      * asset ({@code AssetLookup.displayName}), or of a bare {@code ns:folder/look_around}: the reference's last part, its file
      * type left off. Read off the string: a library's resource paths are the editor's classes, which a server has not.
@@ -141,14 +156,55 @@ public final class StateTreeGraphNodes {
 
     /**
      * What a node of the graph says it does — Unreal's wrapper {@code GetDescription}
-     * ({@code StateTreeTaskBlueprintBase.cpp:211-223}): the graph's Description; none without one, and the editor goes by
-     * {@link #typeName}, as Unreal's falls back to the class's display name.
+     * ({@code StateTreeTaskBlueprintBase.cpp:211-223}, {@code StateTreeNodeBlueprintBase.cpp:137-161}): the graph's
+     * Description, else what its Get Description answers for the node as edited ({@code context}); none when neither says
+     * anything, and the editor goes by {@link #typeName}, as Unreal's falls back to the class's display name. Asked for rich
+     * text, either is read as Unreal's rich text block reads it ({@link StateTreeText#markup}).
      */
     @Nullable
-    static StateTreeText description(GraphNode node) {
-        StateTreeGraphSignature signature = signatureOf(node);
-        return signature == null || signature.settings().description.isEmpty() ? null
-                : StateTreeText.literal(signature.settings().description);
+    static StateTreeText description(GraphNode node, @Nullable StateTreeNodeBase.DescriptionContext context) {
+        CompoundTag payload = payloadOf(node.graph());
+        StateTreeGraphSignature signature = StateTreeGraphSignature.of(payload);
+        if (signature == null) {
+            return null;
+        }
+        NodeFormatting formatting = context == null ? NodeFormatting.RICH_TEXT : context.formatting();
+        if (!signature.settings().description.isEmpty()) {
+            return written(signature.settings().description, formatting);
+        }
+        if (context == null || !signature.has(EsStateTreeNodes.GetDescription.class)
+                || !(context.instanceData() instanceof StateTreePropertyBag data)) {
+            return null;
+        }
+        StateTreeGraphNodeRun describer = describer(payload, signature, node.graph().ref());
+        String said = describer == null ? "" : describer.describe(data, context);
+        return said.isEmpty() ? null : written(said, formatting);
+    }
+
+    private static StateTreeText written(String words, NodeFormatting formatting) {
+        return formatting == NodeFormatting.RICH_TEXT ? StateTreeText.markup(words) : StateTreeText.literal(words);
+    }
+
+    /** One run per payload that only ever answers Get Description — made once, as a description is asked every frame. */
+    private static final Map<CompoundTag, StateTreeGraphNodeRun> DESCRIBERS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    @Nullable
+    private static StateTreeGraphNodeRun describer(CompoundTag payload, StateTreeGraphSignature signature, String sayAs) {
+        synchronized (DESCRIBERS) {
+            StateTreeGraphNodeRun known = DESCRIBERS.get(payload);
+            if (known != null) {
+                return known;
+            }
+            EsScriptRunner runner = EsScriptRunner.of(StateTreeNodeGraphCodec.graphOf(payload),
+                    EsStateTreeNodeGraph.factory(signature.settings().base));
+            if (runner == null) {
+                return null;
+            }
+            StateTreeGraphNodeRun made = new StateTreeGraphNodeRun(runner, signature, sayAs);
+            DESCRIBERS.put(payload, made);
+            return made;
+        }
     }
 
     /**

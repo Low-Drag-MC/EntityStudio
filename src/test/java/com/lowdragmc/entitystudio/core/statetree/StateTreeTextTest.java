@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.statetree;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 
@@ -124,6 +125,42 @@ class StateTreeTextTest {
         assertNotEquals(StateTreeText.translatable("test.with_one", 1), StateTreeText.translatable("test.with_one", 2));
         assertNotEquals(StateTreeText.literal("a"), StateTreeText.literal("a").bold());
         assertEquals("test.with_one(1, x)", StateTreeText.translatable("test.with_one", 1, "x").toString());
+    }
+
+    // ---- marked up ----
+
+    @Test
+    void markupMakesBoldAndSubduedPartsAndLeavesTheRestPlain() {
+        StateTreeText text = StateTreeText.markup("<b>Run</> to <s>the</> door");
+        assertEquals(List.of(StateTreeText.literal("Run").bold(), StateTreeText.literal(" to "),
+                StateTreeText.literal("the").subdued(), StateTreeText.literal(" door")), text.parts());
+        assertEquals("Run to the door", text.toPlainString(TRANSLATE));
+        assertEquals(StateTreeText.literal("no tags"), StateTreeText.markup("no tags"), "one plain part, as it is");
+    }
+
+    @Test
+    void markupDoesNotNestATagEndsAtTheFirstClose() {
+        // Unreal's rich text is not nested: "<b>a <s>b</>" is one bold run, the rest after it as written
+        StateTreeText text = StateTreeText.markup("<b>a <s>b</> c</>");
+        assertEquals(List.of(StateTreeText.literal("a <s>b").bold(), StateTreeText.literal(" c</>")), text.parts());
+    }
+
+    @Test
+    void markupShowsAnotherTagsWordsPlainAndKeepsWhatIsNoTag() {
+        assertEquals(StateTreeText.literal("slanted"), StateTreeText.markup("<i>slanted</>"),
+                "no decorator for it: its words, its tags dropped");
+        assertEquals(StateTreeText.literal("<b>never closed"), StateTreeText.markup("<b>never closed"));
+        assertEquals(StateTreeText.literal("a < b"), StateTreeText.markup("a < b"));
+        assertEquals(StateTreeText.literal("an <img src=\"x\"/> here"), StateTreeText.markup("an <img src=\"x\"/> here"),
+                "a tag that closes itself, as written");
+        assertEquals(StateTreeText.literal("big").bold(), StateTreeText.markup("<b size=\"2\">big</>"),
+                "a tag's attributes are no part of its words");
+    }
+
+    @Test
+    void markupTurnsItsEscapesBackIntoTheirCharacters() {
+        assertEquals(StateTreeText.literal("\"a\" <b> & c"), StateTreeText.markup("&quot;a&quot; &lt;b&gt; &amp; c"));
+        assertEquals(StateTreeText.literal("x < y").bold(), StateTreeText.markup("<b>x &lt; y</>"));
     }
 
     @Test

@@ -46,6 +46,15 @@ public abstract class StateTreeNodeBase {
     }
 
     /**
+     * What the editor says of the node's type under its name ({@link #getTypeName}) — Unreal's class tooltip on a node's
+     * type line; null for the type's own tips.
+     */
+    @Nullable
+    public StateTreeText getTypeTooltip() {
+        return null;
+    }
+
+    /**
      * The class of its per-run data, or null for none. Must have a public no-argument constructor — or be
      * {@link StateTreePropertyBag}, for a node whose properties are not a class's fields: {@link #getInstanceDataBag} then.
      */
@@ -178,6 +187,14 @@ public abstract class StateTreeNodeBase {
          */
         @Nullable
         StateTreeText boundTo(String path);
+
+        /**
+         * Unreal's {@code Formatting} argument: how the asker shows what it is told. Rich text — our editor draws every part
+         * in its style — so only a node that answers in its own words reads it (a graph's Get Description).
+         */
+        default StateTreeTypes.NodeFormatting formatting() {
+            return StateTreeTypes.NodeFormatting.RICH_TEXT;
+        }
     }
 
     /**

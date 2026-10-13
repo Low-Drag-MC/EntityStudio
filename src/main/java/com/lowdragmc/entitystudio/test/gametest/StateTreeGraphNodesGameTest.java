@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorOps;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
@@ -25,7 +26,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.NodeFormatting;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ReactivateRule;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.SelectionBehavior;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateChangeType;
@@ -82,6 +85,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.FlipFlopNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.ConcatNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -89,6 +93,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -144,6 +149,7 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeNodeTypes.register("estest:graph_capturing_task", CapturingTask.class, CapturingTask::new);
         StateTreeNodeTypes.register("estest:graph_thing_probe", ThingProbe.class, ThingProbe::new);
         StateTreeNodeTypes.register("estest:graph_query_probe", QueryProbe.class, QueryProbe::new);
+        StateTreeNodeTypes.register("estest:graph_text_probe", TextProbe.class, TextProbe::new);
     }
 
     private StateTreeGraphNodesGameTest() {
@@ -401,6 +407,29 @@ public final class StateTreeGraphNodesGameTest {
         @Override
         public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
             heard(context, "query " + context.getInstanceData(this, Data.class).query.write());
+            return StateTreeRunStatus.RUNNING;
+        }
+    }
+
+    /** Says what words it was handed as its state is entered, in brackets. */
+    public static class TextProbe extends StateTreeTaskBase {
+        public static class Data {
+            @StateTreeProperty(StateTreeProperty.Usage.INPUT)
+            public String text = "unset";
+        }
+
+        public TextProbe() {
+            shouldCallTick = false;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            heard(context, "text [" + context.getInstanceData(this, Data.class).text + "]");
             return StateTreeRunStatus.RUNNING;
         }
     }
@@ -1669,6 +1698,211 @@ public final class StateTreeGraphNodesGameTest {
             helper.assertTrue(names.equals(List.of("Look Around", "Look Both Ways", "Stand Guard")),
                     "the compiled nodes: " + names);
         });
+    }
+
+    /**
+     * Get Description answers for a node of its graph as the tree has it (Unreal's {@code ReceiveGetDescription} and
+     * {@code UK2Node_StateTreeNodeGetPropertyDescription}, {@code StateTreeNodeBlueprintBase.cpp:137-187}): Get Description
+     * for a variable says where the property is bound from, the source and its path, else its value as Unreal's Details write
+     * it — a float with six decimals, True, a tag's name, None for nothing. Asked for rich text the answer is read as marked
+     * up; asked for plain text it is kept as written; the Formatting pin says which.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void getDescriptionSaysWhereEachPropertyIsBoundFromElseItsValue(GameTestHelper helper) {
+        CompoundTag graph = describing(settings -> {
+        });
+        StateTreeEditorData data = tree();
+        data.rootParameters.add("Pace", float.class);
+        StateTreeEditorNode<StateTreeGraphTask> node = withData(data.addSubTree("Root").addChildState("A")
+                .addTask(task("estest:runs")), graph);
+        node.<StateTreePropertyBag>getInstanceData().set("Speed", 7.5f);
+        node.<StateTreePropertyBag>getInstanceData().set("Loud", true);
+        node.<StateTreePropertyBag>getInstanceData().set("Wanted", GameplayTag.of("estest.graph.wanted"));
+        data.addPropertyBinding(data.rootParametersId, "Pace", node.id, "Goal");
+        body(helper, 2, data, "estest:runs", graph);
+        // as the editor asks, the library on this side
+        StateTreeText rich = StateTreeEditorDescriptions.title(data, node);
+        String said = rich == null ? null : rich.toPlainString(english());
+        helper.assertTrue("Run at 7.500000 to Parameters.Pace True estest.graph.wanted None RICH_TEXT".equals(said),
+                "bound from, else the value: " + said);
+        helper.assertTrue(StateTreeText.literal("Run").bold().equals(rich.parts().getFirst()),
+                "its marked-up words bold: " + rich.parts());
+        StateTreeText plain = node.getNode().getDescription(asText(StateTreeEditorDescriptions.context(data, node)));
+        helper.assertTrue(StateTreeText.literal("<b>Run</> at 7.500000 to Parameters.Pace True estest.graph.wanted None TEXT")
+                .equals(plain), "asked for plain text, kept as written: " + plain);
+        helper.succeed();
+    }
+
+    /** The graph's Description comes before its Get Description, and is read as marked up too; plain, as it is written. */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphsDescriptionComesBeforeItsGetDescription(GameTestHelper helper) {
+        CompoundTag graph = describing(settings -> settings.description = "<s>Runs</> somewhere");
+        StateTreeEditorData data = tree();
+        StateTreeEditorNode<StateTreeGraphTask> node = withData(data.addSubTree("Root").addChildState("A")
+                .addTask(task("estest:runs")), graph);
+        body(helper, 2, data, "estest:runs", graph);
+        StateTreeText rich = StateTreeEditorDescriptions.title(data, node);
+        helper.assertTrue(rich != null && rich.parts().equals(List.of(StateTreeText.literal("Runs").subdued(),
+                StateTreeText.literal(" somewhere"))), "the Description, its subdued word subdued: " + rich);
+        StateTreeText plain = node.getNode().getDescription(asText(StateTreeEditorDescriptions.context(data, node)));
+        helper.assertTrue(StateTreeText.literal("<s>Runs</> somewhere").equals(plain), "plain: " + plain);
+        helper.succeed();
+    }
+
+    /**
+     * A Get Description that reaches no answer says nothing, and the editor goes by the graph's name, as Unreal's by the
+     * Blueprint class's; the type line of its tips is the graph's Tooltip, none without one.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void getDescriptionReachingNoAnswerLeavesTheGraphsName(GameTestHelper helper) {
+        CompoundTag silent = nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.GetDescription.class, new Vector2f()),
+                settings -> settings.tooltip = "Waits, and says nothing");
+        CompoundTag bare = nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()));
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> quiet = withData(a.addTask(task("estest:says_nothing")), silent);
+        StateTreeEditorNode<StateTreeGraphTask> plain = withData(a.addTask(task("estest:bare")), bare);
+        body(helper, 2, data, "estest:says_nothing", silent, "estest:bare", bare);
+        StateTreeText title = StateTreeEditorDescriptions.title(data, quiet);
+        helper.assertTrue(title == null, "nothing said: " + title);
+        helper.assertTrue("Says Nothing".equals(quiet.getName()), "its graph's name: " + quiet.getName());
+        helper.assertTrue(StateTreeText.literal("Waits, and says nothing").equals(quiet.getNode().getTypeTooltip()),
+                "its graph's Tooltip: " + quiet.getNode().getTypeTooltip());
+        helper.assertTrue(plain.getNode().getTypeTooltip() == null, "no Tooltip, none");
+        helper.succeed();
+    }
+
+    /**
+     * Get Description for a variable follows it through a rename, by the variable's id — its node's title too — where a
+     * name alone would find nothing.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void getDescriptionForAVariableFollowsItThroughARename(GameTestHelper helper) {
+        CompoundTag after = renamed(describing(settings -> {
+        }), "Speed", "Tempo");
+        EsStateTreeNodeGraph read = EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get();
+        read.graphModel.deserializeNBT(Platform.getFrozenRegistry(), StateTreeNodeGraphCodec.graphOf(after));
+        List<String> titles = new ArrayList<>();
+        for (var model : read.graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof EsStateTreeNodes.GetPropertyDescription asking) {
+                titles.add(asking.getDisplayName().getString());
+            }
+        }
+        helper.assertTrue(titles.contains("Get Description for Tempo") && titles.contains("Get Description for Goal"),
+                "each titled by its variable as it is called now: " + titles);
+        StateTreeEditorData data = tree();
+        StateTreeEditorNode<StateTreeGraphTask> node = withData(data.addSubTree("Root").addChildState("A")
+                .addTask(task("estest:runs")), after);
+        node.<StateTreePropertyBag>getInstanceData().set("Tempo", 7.5f);
+        body(helper, 2, data, "estest:runs", after);
+        StateTreeText title = StateTreeEditorDescriptions.title(data, node);
+        String said = title == null ? null : title.toPlainString(english());
+        helper.assertTrue("Run at 7.500000 to 0.000000 False None None RICH_TEXT".equals(said), "the renamed one's value: "
+                + said);
+        helper.succeed();
+    }
+
+    /** Get Description for a variable gives nothing outside Get Description: Enter State hands on what it gave. */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void getDescriptionForAVariableSaysNothingOutsideGetDescription(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase speed = variable(model, "Speed", float.class, 0f,
+                    StateTreeProperty.Usage.PARAMETER);
+            variable(model, "Said", String.class, "unset", StateTreeProperty.Usage.OUTPUT);
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            set(model, enter, "next", "Said", describeFor(model, speed, 0), "returnValue", 300);
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> node = withData(a.addTask(task("estest:asks")), graph);
+        node.<StateTreePropertyBag>getInstanceData().set("Speed", 7.5f);
+        StateTreeEditorNode<TextProbe> probe = a.addChildState("A1").addTask(new TextProbe());
+        data.addPropertyBinding(node.id, "Said", probe.id, "text");
+        StateTreeComponent component = body(helper, 2, data, "estest:asks", graph);
+        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("text []")),
+                "nothing, in a running tree: " + heard(component.hostEntity())));
+    }
+
+    /**
+     * A task graph that says what it does: "<b>Run</> at {Speed} to {Goal} {Loud} {Wanted} {Who} {Formatting}" — float, bool
+     * and tag Parameters (an Input would have to be bound for the tree to compile), an entity Context — each through a Get
+     * Description for it.
+     */
+    private static CompoundTag describing(Consumer<StateTreeNodeGraphSettings> set) {
+        return nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase speed = variable(model, "Speed", float.class, 0f,
+                    StateTreeProperty.Usage.PARAMETER);
+            VariableDeclarationModelBase goal = variable(model, "Goal", float.class, 0f, StateTreeProperty.Usage.PARAMETER);
+            VariableDeclarationModelBase loud = variable(model, "Loud", boolean.class, false,
+                    StateTreeProperty.Usage.PARAMETER);
+            VariableDeclarationModelBase wanted = tagVariable(model, "Wanted", EsTagTypeHandles.TAG,
+                    StateTreeProperty.Usage.PARAMETER);
+            VariableDeclarationModelBase who = variable(model, "Who", Entity.class, null, StateTreeProperty.Usage.CONTEXT);
+            NodeModel entry = GraphAuthoring.addNode(model, EsStateTreeNodes.GetDescription.class, new Vector2f());
+            NodeModel words = GraphAuthoring.addNode(model, ConcatNode.class, new Vector2f(300, 100));
+            GraphAuthoring.setOption(words, "inputs", 12);
+            Object[] pieces = {"<b>Run</> at ", speed, " to ", goal, " ", loud, " ", wanted, " ", who, " ", entry};
+            for (int i = 0; i < pieces.length; i++) {
+                String port = PortIds.in(i + 1);
+                if (pieces[i] instanceof String text) {
+                    GraphAuthoring.setInputConstant(words, port, text);
+                } else if (pieces[i] instanceof VariableDeclarationModelBase variable) {
+                    GraphAuthoring.wire(model, describeFor(model, variable, i * 40), "returnValue", words, port);
+                } else {
+                    GraphAuthoring.wire(model, (NodeModel) pieces[i], "formatting", words, port);
+                }
+            }
+            NodeModel answer = GraphAuthoring.addNode(model, EsStateTreeNodes.DescriptionReturn.class, new Vector2f(600, 0));
+            GraphAuthoring.wire(model, words, "out", answer, "returnValue");
+            GraphAuthoring.wire(model, entry, "next", answer, "trigger");
+        }, set);
+    }
+
+    /** A Get Description for {@code variable}, pointed at it as picking it on the node does — its id kept beside its name. */
+    private static NodeModel describeFor(CustomGraphModelImpl model, VariableDeclarationModelBase variable, float x) {
+        NodeModel node = GraphAuthoring.addNode(model, EsStateTreeNodes.GetPropertyDescription.class, new Vector2f(x, 300));
+        SetVarNode.prefill(node, variable);
+        return node;
+    }
+
+    /** {@code context}, asking for plain text. */
+    private static StateTreeNodeBase.DescriptionContext asText(StateTreeNodeBase.DescriptionContext context) {
+        return new StateTreeNodeBase.DescriptionContext() {
+            @Override
+            public UUID id() {
+                return context.id();
+            }
+
+            @Nullable
+            @Override
+            public Object instanceData() {
+                return context.instanceData();
+            }
+
+            @Nullable
+            @Override
+            public StateTreeText boundTo(String path) {
+                return context.boundTo(path);
+            }
+
+            @Override
+            public NodeFormatting formatting() {
+                return NodeFormatting.TEXT;
+            }
+        };
+    }
+
+    /** The words of a key, as the server's English has them. */
+    private static java.util.function.UnaryOperator<String> english() {
+        return key -> net.minecraft.locale.Language.getInstance().getOrDefault(key);
     }
 
     /**

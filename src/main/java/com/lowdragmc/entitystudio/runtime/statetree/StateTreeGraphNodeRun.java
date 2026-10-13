@@ -6,11 +6,14 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionExtension;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.FinishTaskType;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.NodeFormatting;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeWeakExecutionContext;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -20,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.script.BoundEvents;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.LatentAction;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
 import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
@@ -28,11 +32,13 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import net.minecraft.locale.Language;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -58,14 +64,28 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         public final float deltaTime;
         @Nullable
         public final StateTreeRunStatus completionStatus;
+        /** How Get Description is to write its answer; rich text for any other call. */
+        public final NodeFormatting formatting;
         private boolean answered;
         private boolean condition;
         private float score;
+        private String description = "";
 
         Call(@Nullable StateTreeTransitionResult transition, float deltaTime, @Nullable StateTreeRunStatus completionStatus) {
+            this(transition, deltaTime, completionStatus, NodeFormatting.RICH_TEXT);
+        }
+
+        /** Get Description's: written as {@code formatting} says. */
+        Call(NodeFormatting formatting) {
+            this(null, 0.0f, null, formatting);
+        }
+
+        private Call(@Nullable StateTreeTransitionResult transition, float deltaTime,
+                     @Nullable StateTreeRunStatus completionStatus, NodeFormatting formatting) {
             this.transition = transition;
             this.deltaTime = deltaTime;
             this.completionStatus = completionStatus;
+            this.formatting = formatting;
         }
 
         /** A Test Condition's Return: the first one reached answers. */
@@ -92,6 +112,19 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         /** What a Get Score answered: 0 for none, or a flow that threw. */
         float scoreAnswer(boolean threw) {
             return answered && !threw ? score : 0.0f;
+        }
+
+        /** A Get Description's Return: the first one reached answers. */
+        public void answerDescription(@Nullable String result) {
+            if (!answered) {
+                answered = true;
+                description = result == null ? "" : result;
+            }
+        }
+
+        /** What a Get Description answered: nothing for none, or a flow that threw. */
+        String descriptionAnswer(boolean threw) {
+            return answered && !threw ? description : "";
         }
     }
 
@@ -121,6 +154,9 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
     /** The graph's custom events by name, found once. */
     @Nullable
     private Map<String, List<NodeModel>> customEvents;
+    /** What Get Description asks of the edited tree while it runs — Unreal's statics around it; null any other time. */
+    @Nullable
+    private StateTreeNodeBase.DescriptionContext describing;
 
     StateTreeGraphNodeRun(EsScriptRunner runner, StateTreeGraphSignature signature, String sayAs) {
         this.runner = runner;
@@ -213,6 +249,32 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
         weak = StateTreeWeakExecutionContext.EMPTY;
         // not live any more: what its entries published is let go now (retainExecOutputsWhile)
         runner.settle();
+    }
+
+    /**
+     * What a node of the graph says it does in the tree editor — Unreal's {@code GetDescription}
+     * ({@code StateTreeNodeBlueprintBase.cpp:137-161}, editor only): Get Description run on a clean slate with a copy of the
+     * node's properties as edited and the formatting {@code context} asks for, Get Description for a variable reading where
+     * {@code context} says each is bound from; on no body. Blank when it answers nothing, or throws.
+     */
+    String describe(StateTreePropertyBag data, StateTreeNodeBase.DescriptionContext context) {
+        List<NodeModel> entries = entries(EsStateTreeNodes.GetDescription.class);
+        if (entries.isEmpty()) {
+            return "";
+        }
+        bag = data.copy();
+        describing = context;
+        serial++;
+        live = true;
+        runner.clearNodeState();
+        Call call = new Call(context.formatting());
+        try {
+            return call.descriptionAnswer(run(entries, call));
+        } finally {
+            describing = null;
+            leave();
+            bag = null;
+        }
     }
 
     /**
@@ -322,6 +384,75 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateT
             WarnOnce.warn("state-tree-graph-request-transition-failed-" + side(),
                     "Failed to request a transition. The instance probably stopped.");
         }
+    }
+
+    /**
+     * Unreal's {@code GetPropertyDescriptionByPropertyName} ({@code StateTreeNodeBlueprintBase.cpp:164-187}) — what a graph's
+     * Get Description for a variable asks ({@link EsStateTreeNodes.GetPropertyDescription}), hidden from graphs as Unreal's
+     * is: inside Get Description, where the node's property is bound from in the tree, else its value as Unreal's Details
+     * write it ({@link #exportText}); nothing anywhere else, as in a game Unreal built without its editor.
+     */
+    public String getPropertyDescriptionByPropertyName(String propertyName) {
+        if (describing == null || bag == null || propertyName == null) {
+            return "";
+        }
+        StateTreeText bound = describing.boundTo(propertyName);
+        if (bound != null && !bound.isEmpty()) {
+            return bound.toPlainString(key -> Language.getInstance().getOrDefault(key));
+        }
+        StateTreePropertyBag.Entry entry = bag.entry(propertyName);
+        return entry == null ? "" : exportText(entry.value());
+    }
+
+    /** The node's property a variable of the graph is — by the variable's id, else by its name; null for none. */
+    @Nullable
+    public String propertyOf(@Nullable UUID variable, String name) {
+        for (StateTreeGraphSignature.Variable known : signature.variables()) {
+            if (known.id().equals(variable)) {
+                return known.property();
+            }
+        }
+        for (StateTreeGraphSignature.Variable known : signature.variables()) {
+            if (known.name().equals(name)) {
+                return known.property();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A value as Unreal's Details write a property ({@code ExportText} with {@code PPF_PropertyWindow}): True or False
+     * ({@code PropertyBool.cpp:349-365}); a float or a double with six decimals ({@code LexToString}'s {@code %f},
+     * {@code UnrealTypeTraits.h:115-116}); an enum by its name in words, as Unreal's by its display name
+     * ({@code EnumProperty.cpp:163-166}); a tag by its name and an object by its own; None for nothing.
+     */
+    static String exportText(@Nullable Object value) {
+        if (value == null) {
+            return "None";
+        }
+        if (value instanceof Boolean flag) {
+            return flag ? "True" : "False";
+        }
+        if (value instanceof Float || value instanceof Double) {
+            return String.format(Locale.ROOT, "%f", ((Number) value).doubleValue());
+        }
+        if (value instanceof Enum<?> constant) {
+            StringBuilder words = new StringBuilder();
+            for (String word : constant.name().split("_")) {
+                if (!word.isEmpty()) {
+                    words.append(words.isEmpty() ? "" : " ").append(word.charAt(0))
+                            .append(word.substring(1).toLowerCase(Locale.ROOT));
+                }
+            }
+            return words.toString();
+        }
+        if (value instanceof GameplayTag tag) {
+            return tag.isValid() ? tag.name() : "None";
+        }
+        if (value instanceof ESObject object) {
+            return object.name();
+        }
+        return String.valueOf(value);
     }
 
     // =====================================================================================================================

@@ -2,19 +2,35 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTransitionResult;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.NodeFormatting;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateChangeType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodeRun;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
 import com.lowdragmc.kilagraph.graph.core.InputPort;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
+import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * <b>Where a state tree node graph is entered</b> — Unreal's Blueprint StateTree node events
@@ -208,6 +224,164 @@ public final class EsStateTreeNodes {
                 return;
             }
             call.answerScore(ctx.getFloat("returnValue", 0f));
+        }
+    }
+
+    // ---- every node's ----
+
+    /**
+     * <b>Get Description</b> — Unreal's {@code ReceiveGetDescription} ({@code StateTreeNodeBlueprintBase.h:82-84}): what a
+     * node of the graph says it does in the tree editor, when its graph's Description is blank; answered by its Return Node.
+     * Asked in the editor alone, on the node's properties as edited; {@code Formatting} says whether the answer may be marked
+     * up — always Rich Text in our editor, which draws every part in its style.
+     */
+    @NodeAttribute(name = "es_st_get_description", group = GROUP, graphTypes = {EsStateTreeNodeGraph.Task.class,
+            EsStateTreeNodeGraph.Condition.class, EsStateTreeNodeGraph.Evaluator.class,
+            EsStateTreeNodeGraph.Consideration.class})
+    public static class GetDescription extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+        /** Rich Text: {@code <b>…</>} bold, {@code <s>…</>} subdued, no nesting; Text: as it is. */
+        @OutputPort
+        public NodeFormatting formatting;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            StateTreeGraphNodeRun.Call call = callOf(ctx);
+            ctx.setOutput("formatting", call == null ? NodeFormatting.RICH_TEXT : call.formatting);
+            ctx.flow("next");
+        }
+    }
+
+    /** <b>Return Node</b> — Get Description's answer. The first one reached answers. */
+    @NodeAttribute(name = "es_st_description_return", group = GROUP, graphTypes = {EsStateTreeNodeGraph.Task.class,
+            EsStateTreeNodeGraph.Condition.class, EsStateTreeNodeGraph.Evaluator.class,
+            EsStateTreeNodeGraph.Consideration.class})
+    public static class DescriptionReturn extends AnnotatedNode {
+        @ExecInputPort
+        public ExecutionFlow trigger;
+        @InputPort(display = "es.node.member.return_value")
+        public String returnValue;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            StateTreeGraphNodeRun.Call call = callOf(ctx);
+            if (call == null) {
+                WarnOnce.warn("state-tree-description-return-unasked", "a state tree node graph's Return Node of Get"
+                        + " Description was reached outside Get Description — it answers nobody there");
+                return;
+            }
+            call.answerDescription(ctx.getInput("returnValue", String.class, ""));
+        }
+    }
+
+    /**
+     * <b>Get Description for</b> a variable — Unreal's {@code UK2Node_StateTreeNodeGetPropertyDescription}
+     * ({@code K2Node_StateTreeNodeGetPropertyDescription.cpp:16-93}): pure, its variable picked on the node as Unreal's
+     * {@code Variable} member reference is and followed through a rename by its id ({@link SetVarNode}'s two options), its
+     * title naming it. It gives where the node's property is bound from in the tree, else the property's value as text —
+     * inside Get Description; nothing anywhere else ({@link StateTreeGraphNodeRun#getPropertyDescriptionByPropertyName}).
+     * ⚠️ A variable that is not there gives nothing, where Unreal's Blueprint will not compile.
+     */
+    @NodeAttribute(name = "es_st_get_property_description", group = GROUP, graphTypes = {EsStateTreeNodeGraph.Task.class,
+            EsStateTreeNodeGraph.Condition.class, EsStateTreeNodeGraph.Evaluator.class,
+            EsStateTreeNodeGraph.Consideration.class})
+    public static class GetPropertyDescription extends AnnotatedNode {
+        @OutputPort(display = "es.node.member.return_value")
+        public String returnValue;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext context) {
+            context.addOption(SetVarNode.NAME_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.node.st_get_property_description.variable"))
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        String current = value.getValue() instanceof String name ? name : "";
+                        List<String> names = new ArrayList<>();
+                        for (VariableDeclarationModelBase declaration : declarations()) {
+                            names.add(declaration.getName());
+                        }
+                        // one that is gone stays picked, as Set's does, rather than the first standing in for it
+                        if (!current.isEmpty() && !names.contains(current)) {
+                            names.add(current);
+                        }
+                        group.addConfigurator(new SelectorConfigurator<>("es.node.st_get_property_description.variable",
+                                () -> current, name -> {
+                                    value.setValue(name == null ? "" : name);
+                                    remember(name);
+                                }, "", false, names, Function.identity()));
+                    }))
+                    .build();
+            context.addOption(SetVarNode.UID_OPTION, TypeHandles.STRING).withDefaultValue("").withoutConfigurator().build();
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext context) {
+            EsDelegateNodes.retitle(this);
+        }
+
+        /** Unreal's title: "Get Description for" the variable's name, or {@code <None>}. */
+        @Override
+        public Component getDisplayName() {
+            VariableDeclarationModelBase declaration = declaration();
+            String name = declaration != null ? declaration.getName() : optionValue(SetVarNode.NAME_OPTION, String.class, "");
+            return Component.translatable("es.node.st_get_property_description.title", name.isEmpty()
+                    ? Component.translatable("es.node.st_get_property_description.none") : Component.literal(name));
+        }
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            String said = "";
+            if (context != null && context.latent() instanceof StateTreeGraphNodeRun run) {
+                String uid = ctx.getOption(SetVarNode.UID_OPTION, String.class, "");
+                String property = run.propertyOf(uid.isEmpty() ? null : UUID.fromString(uid),
+                        ctx.getOption(SetVarNode.NAME_OPTION, String.class, ""));
+                said = property == null ? "" : run.getPropertyDescriptionByPropertyName(property);
+            }
+            ctx.setOutput("returnValue", said);
+        }
+
+        private List<VariableDeclarationModelBase> declarations() {
+            var model = getNodeModel();
+            return model == null || model.getGraphModel() == null ? List.of() : model.getGraphModel().getGraphVariableModels();
+        }
+
+        /** The variable it points at: by its id, else by its name. */
+        @Nullable
+        private VariableDeclarationModelBase declaration() {
+            String uid = optionValue(SetVarNode.UID_OPTION, String.class, "");
+            String name = optionValue(SetVarNode.NAME_OPTION, String.class, "");
+            for (VariableDeclarationModelBase declaration : declarations()) {
+                if (!uid.isEmpty() && uid.equals(declaration.getUid().toString())) {
+                    return declaration;
+                }
+            }
+            for (VariableDeclarationModelBase declaration : declarations()) {
+                if (!name.isEmpty() && name.equals(declaration.getName())) {
+                    return declaration;
+                }
+            }
+            return null;
+        }
+
+        /** A name picked: the id of the variable it is kept beside it, which a rename does not change. */
+        private void remember(@Nullable String name) {
+            if (!(getNodeModel() instanceof NodeModel node) || name == null) {
+                return;
+            }
+            for (VariableDeclarationModelBase declaration : declarations()) {
+                if (name.equals(declaration.getName())) {
+                    for (var option : node.getNodeOptions()) {
+                        var constant = option.id.equals(SetVarNode.UID_OPTION) ? node.getInputConstantsById()
+                                .get(option.portModel.getUniqueName()) : null;
+                        if (constant != null) {
+                            constant.setValue(declaration.getUid().toString());
+                        }
+                    }
+                    return;
+                }
+            }
         }
     }
 }

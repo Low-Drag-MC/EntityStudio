@@ -133,6 +133,14 @@ public final class StateTreeTypes {
         FAILED
     }
 
+    /** Unreal's {@code EStateTreeNodeFormatting} ({@code StateTreeNodeBase.h:39-57}): how a description is to be written. */
+    public enum NodeFormatting {
+        /** Marked up, no nesting: {@code <b>…</>} bold (what the node does), {@code <s>…</>} subdued (the words between). */
+        RICH_TEXT,
+        /** Unformatted. */
+        TEXT
+    }
+
     /** Unreal's {@code EStateTreeTransitionTrigger} bit flags ({@code StateTreeTypes.h:216-242}). */
     public static final class TransitionTrigger {
         public static final int NONE = 0;

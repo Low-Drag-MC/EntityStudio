@@ -13,21 +13,28 @@ import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeVariableDeclarationModel;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphSignature;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphTask;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeNodeGraphSettings;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.string.ConcatNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -42,7 +49,9 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -50,7 +59,9 @@ import java.util.List;
  * <b>The editor of a state tree node written as a graph</b> (doc 52 §4.5, 2c-1): the Resources page's Add asks which kind
  * first, and the new asset is of it, its graph empty; Details holds the class settings, a task's own only in a task's;
  * a setting changed and saved is in the asset; a variable says what it is to the tree — an Output only in a task's or an
- * evaluator's graph — and that is saved too. Each group's name says what it proves.
+ * evaluator's graph — and that is saved too. In a tree (2c-2), a graph is an entry of the node picker, a node of it shows
+ * its rows in Unreal's order, is titled by what its Get Description says, and its header opens its graph and finds it among
+ * the assets. Each group's name says what it proves.
  */
 @LDLRegisterClient(name = "es_state_tree_node_editor", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -233,7 +244,44 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                         return ctxY < inY && inY < shownY && shownY < outY;
                     })
                     .check("a Parameter not shown in the tree has no row", ctx -> !ctx.exists(propertyRow(ctx, 1, "Hidden")))
+                    .check("titled by what its Get Description says, its markup read", ctx -> {
+                        String title = EsUiTest.textOf(ctx.el("#es_st_node_title_" + root(ctx).tasks.get(1).id).element());
+                        ctx.log("titled: " + title);
+                        return "Order 0.000000".equals(title);
+                    })
                     .screenshot("st_node_07_rows");
+        });
+
+        s.group("a graph node's header opens its graph, and finds it among the assets", g -> {
+            g.waitUntil("its two buttons came up", ctx -> ctx.exists(headerButton(ctx, "edit"))
+                    && ctx.exists(headerButton(ctx, "browse")));
+            EsUiTest.clickPoint(g, "Edit the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "edit")).apply(ctx));
+            g.settleMs(600).waitUntil("a graph opened", ctx -> view(ctx) != null)
+                    .check("the node's: its variables", ctx -> {
+                        List<String> names = new ArrayList<>();
+                        for (var declaration : view(ctx).document().graph().graphModel.getGraphVariableModels()) {
+                            names.add(declaration.getName());
+                        }
+                        ctx.log("opened: " + names);
+                        return names.equals(List.of("Out", "Hidden", "Shown", "In", "Ctx"));
+                    })
+                    .screenshot("st_node_08_edit_graph");
+            g.step("close it", ctx -> {
+                view(ctx).graphEditor().clear();
+                view(ctx).removeSelf();
+            });
+            g.settleMs(300).waitUntil("the tree's Details again", ctx -> ctx.exists(headerButton(ctx, "browse")));
+            EsUiTest.clickPoint(g, "Browse to the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "browse")).apply(ctx));
+            g.waitUntil("the Assets tab shown", ctx -> {
+                var resources = EsUiTest.editor(ctx).resourceView;
+                return resources.tabView.getSelectedTab() == resources.getAssetBrowserTab();
+            }).waitUntil("the graph's file selected there", ctx -> {
+                File selected = EsUiTest.editor(ctx).resourceView.getAssetBrowser().getSelectedFile();
+                File file = ((FilePath) ctx.<IResourcePath>get(ROWS_PATH)).file;
+                ctx.log("selected: " + selected);
+                return selected != null && selected.getAbsoluteFile().toPath().normalize()
+                        .equals(file.getAbsoluteFile().toPath().normalize());
+            }).screenshot("st_node_09_browse_graph");
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -285,31 +333,47 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
         return "#es_st_property_" + root(ctx).tasks.get(index).id + "_" + name;
     }
 
+    /** The header button {@code which} — {@code edit} or {@code browse} — of Root's second task. */
+    private static String headerButton(TestContext ctx, String which) {
+        return "#es_st_node_" + which + "_" + root(ctx).tasks.get(1).id;
+    }
+
     /**
      * A task graph of five variables declared out of the order the node shows them in: Out (an Output), Hidden (a Parameter
-     * not shown in the tree), Shown (one shown), In (an Input), Ctx (a Context of the tree's owner).
+     * not shown in the tree), Shown (one shown), In (an Input), Ctx (a Context of the tree's owner); its Get Description
+     * says "<b>Order</> " and Shown.
      */
     private static CompoundTag rowsGraph() {
         EsStateTreeNodeGraph graph = EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get();
         CustomGraphModelImpl model = graph.graphModel;
         declare(model, "Out", float.class, StateTreeProperty.Usage.OUTPUT, false);
         declare(model, "Hidden", float.class, StateTreeProperty.Usage.PARAMETER, false);
-        declare(model, "Shown", float.class, StateTreeProperty.Usage.PARAMETER, true);
+        VariableDeclarationModelBase shown = declare(model, "Shown", float.class, StateTreeProperty.Usage.PARAMETER, true);
         declare(model, "In", float.class, StateTreeProperty.Usage.INPUT, false);
         declare(model, "Ctx", Entity.class, StateTreeProperty.Usage.CONTEXT, false);
+        NodeModel entry = GraphAuthoring.addNode(model, EsStateTreeNodes.GetDescription.class, new Vector2f());
+        NodeModel value = GraphAuthoring.addNode(model, EsStateTreeNodes.GetPropertyDescription.class, new Vector2f(0, 200));
+        SetVarNode.prefill(value, shown);
+        NodeModel words = GraphAuthoring.addNode(model, ConcatNode.class, new Vector2f(200, 100));
+        GraphAuthoring.setInputConstant(words, PortIds.in(1), "<b>Order</> ");
+        GraphAuthoring.wire(model, value, "returnValue", words, PortIds.in(2));
+        NodeModel answer = GraphAuthoring.addNode(model, EsStateTreeNodes.DescriptionReturn.class, new Vector2f(400, 0));
+        GraphAuthoring.wire(model, words, "out", answer, "returnValue");
+        GraphAuthoring.wire(model, entry, "next", answer, "trigger");
         StateTreeNodeGraphSettings settings = new StateTreeNodeGraphSettings();
         settings.base = StateTreeNodeTypes.Kind.TASK;
         return StateTreeNodeGraphCodec.write(model.serializeNBT(Platform.getFrozenRegistry()), settings);
     }
 
-    private static void declare(CustomGraphModelImpl model, String name, Class<?> type, StateTreeProperty.Usage usage,
-                                boolean shown) {
+    private static VariableDeclarationModel declare(CustomGraphModelImpl model, String name, Class<?> type,
+                                                    StateTreeProperty.Usage usage, boolean shown) {
         var declaration = (VariableDeclarationModel) model.createVariable(name, type,
                 type == float.class ? 0f : null, VariableKind.LOCAL);
         EsStateTreeVariableDeclarationModel.setUsage(declaration, usage);
         if (shown) {
             declaration.setScope(VariableScope.EXPOSED);
         }
+        return declaration;
     }
 
     @Nullable

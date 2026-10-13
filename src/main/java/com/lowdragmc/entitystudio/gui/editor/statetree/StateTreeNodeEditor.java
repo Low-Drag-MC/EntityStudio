@@ -19,17 +19,24 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeText;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ConditionEvaluationMode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.ExpressionOperand;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodes;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeParameterRows;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -418,6 +425,16 @@ final class StateTreeNodeEditor {
             StateTreeDetailsPanel.addToHeader(group, badge(condition.evaluationMode == ConditionEvaluationMode.FORCED_TRUE
                     ? "es.state_tree.editor.node.true" : "es.state_tree.editor.node.false", ChatFormatting.GOLD));
         }
+        // a node written as a graph: Unreal's Browse to BP and Edit BP (StateTreeEditorNodeDetails.cpp:623-686, 2055-2120)
+        if (base instanceof StateTreeGraphNodes.GraphNode graphNode && !graphNode.graph().isEmpty()) {
+            Button browse = iconButton(Icons.FOLDER, "es.state_tree.editor.node.browse_graph",
+                    e -> browseTo(graphNode.graph()));
+            browse.setId("es_st_node_browse_" + id);
+            Button open = iconButton(Icons.EDIT_FILE, "es.state_tree.editor.node.edit_graph", e -> openGraph(graphNode.graph()));
+            open.setId("es_st_node_edit_" + id);
+            StateTreeDetailsPanel.addToHeader(group, browse);
+            StateTreeDetailsPanel.addToHeader(group, open);
+        }
         Button menu = StateTreeDetailsPanel.headerButton("⋯", "es.state_tree.editor.details.item_actions",
                 e -> openMenu(e, ref, id, title));
         menu.setId("es_st_node_menu_" + id);
@@ -509,9 +526,19 @@ final class StateTreeNodeEditor {
         return button;
     }
 
+    /**
+     * The header's tooltip — the node's type and what the type says of itself; a node that names its own type (a graph's) by
+     * that and its own words, as Unreal's type line shows a Blueprint node's class ({@code StateTreeEditorNodeDetails.cpp:2003-2024}).
+     */
     private Component tooltip(@Nullable StateTreeNodeBase base) {
         if (base == null) {
             return Component.translatable("es.state_tree.editor.node.none");
+        }
+        String own = base.getTypeName();
+        if (own != null && !own.isEmpty()) {
+            StateTreeText tips = base.getTypeTooltip();
+            return tips == null ? Component.literal(own) : Component.literal(own + "\n")
+                    .append(StateTreeTexts.text(tips).withStyle(ChatFormatting.GRAY));
         }
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(base.getClass());
         if (type == null) {
@@ -1030,5 +1057,48 @@ final class StateTreeNodeEditor {
         Button button = StateTreeDetailsPanel.headerButton(text, tooltipKey, onClick);
         button.layout(l -> l.height(12));
         return button;
+    }
+
+    private static Button iconButton(IGuiTexture icon, String tooltipKey, java.util.function.Consumer<UIEvent> onClick) {
+        Button button = new Button();
+        button.noText().buttonStyle(style -> {
+            style.baseTexture(icon);
+            style.hoverTexture(icon.copy().setColor(ColorPattern.LIGHT_GRAY.color));
+            style.pressedTexture(icon.copy().setColor(ColorPattern.LIGHT_GRAY.color));
+        });
+        button.layout(l -> {
+            l.width(12);
+            l.height(12);
+        });
+        button.style(style -> style.tooltips(Component.translatable(tooltipKey)));
+        button.setOnClick(onClick::accept);
+        return button;
+    }
+
+    /** Edit BP: the graph opened in its own editor, as a double click on it in the Resources panel opens it. */
+    private void openGraph(AssetRef graph) {
+        Editor editor = host.getEditor();
+        if (editor == null) {
+            return;
+        }
+        for (var entry : StateTreeGraphNodeResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            if (graph.ref().equals(entry.path().getPathWithType())) {
+                var container = StateTreeGraphNodeResource.INSTANCE.createResourceProviderContainer(entry.provider());
+                container.setEditor(editor);
+                container.editResource(entry.path());
+                return;
+            }
+        }
+    }
+
+    /** Browse to BP: the Assets tab opened at the graph's file, the file selected — as an asset row's folder button does. */
+    private void browseTo(AssetRef graph) {
+        Editor editor = host.getEditor();
+        if (editor == null || editor.resourceView == null
+                || !(IResourcePath.parse(graph.ref()) instanceof FilePath path) || !path.file.isFile()) {
+            return;
+        }
+        editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());
+        editor.resourceView.getAssetBrowser().revealFile(path.file);
     }
 }

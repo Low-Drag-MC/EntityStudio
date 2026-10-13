@@ -116,8 +116,14 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
 
     @Override
     @Nullable
+    public StateTreeText getTypeTooltip() {
+        return StateTreeGraphNodes.typeTooltip(this);
+    }
+
+    @Override
+    @Nullable
     public StateTreeText getDescription(DescriptionContext context) {
-        return StateTreeGraphNodes.description(this);
+        return StateTreeGraphNodes.description(this, context);
     }
 
     @Override
