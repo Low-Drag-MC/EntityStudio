@@ -843,12 +843,17 @@ final class StateTreeNodeEditor {
 
     /** The name of what a list of {@code kind} takes. */
     static Component kindName(StateTreeNodeTypes.Kind kind) {
-        return Component.translatable("es.state_tree.editor.kind." + switch (kind) {
+        return Component.translatable(kindKey(kind));
+    }
+
+    /** The lang key of {@link #kindName}. */
+    static String kindKey(StateTreeNodeTypes.Kind kind) {
+        return "es.state_tree.editor.kind." + switch (kind) {
             case TASK -> "task";
             case CONDITION -> "condition";
             case EVALUATOR -> "evaluator";
             case CONSIDERATION -> "consideration";
-        });
+        };
     }
 
     private static Component nodeTypeName(@Nullable StateTreeNodeBase node) {

@@ -51,12 +51,13 @@ public final class StateTreeNodeGraphCodec {
         return payload.getCompound(GRAPH);
     }
 
-    /** ⚠️ Shared by every reader of the payload: nothing may change it. */
+    /** ⚠️ Shared by every reader of the payload: nothing may change it — an editor reads its own ({@link #readSettings}). */
     public static StateTreeNodeGraphSettings settingsOf(CompoundTag payload) {
         return SETTINGS_OF.computeIfAbsent(payload, StateTreeNodeGraphCodec::readSettings);
     }
 
-    private static StateTreeNodeGraphSettings readSettings(CompoundTag payload) {
+    /** The payload's settings read anew — an instance of the caller's own, to change. */
+    public static StateTreeNodeGraphSettings readSettings(CompoundTag payload) {
         StateTreeNodeGraphSettings settings = new StateTreeNodeGraphSettings();
         try {
             PersistedParser.deserializeNBT(payload.getCompound(SETTINGS), settings, ESRegistries.lookup());

@@ -956,6 +956,37 @@ public final class StateTreeGraphNodesGameTest {
                 "what the graph found: " + heard(component.hostEntity())));
     }
 
+    /**
+     * A node graph's variable types include each kind of component (doc 52 §4.5): a Context variable of the type it offers
+     * for state tree components is found on the owner, as one declared by the class is.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aKindOfComponentOfferedAsAVariableTypeIsFoundOnTheOwner(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            TypeHandle offered = null;
+            for (TypeHandle handle : model.getVariableSupportTypes()) {
+                if (handle.resolve() == StateTreeComponent.class) {
+                    offered = handle;
+                }
+            }
+            helper.assertTrue(offered != null, "the state tree component is one of the types offered");
+            var tree = (VariableDeclarationModelBase) model.createVariable("Tree", offered, null, VariableKind.LOCAL);
+            EsStateTreeVariableDeclarationModel.setUsage(tree, StateTreeProperty.Usage.CONTEXT);
+            variable(model, "Found", StateTreeComponent.class, null, StateTreeProperty.Usage.OUTPUT);
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            set(model, enter, "next", "Found", tree, 300);
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> finder = withData(a.addTask(task("estest:offered")), graph);
+        StateTreeEditorNode<ComponentProbe> probe = a.addChildState("A1").addTask(new ComponentProbe());
+        data.addPropertyBinding(finder.id, "Found", probe.id, "component");
+        StateTreeComponent component = body(helper, 2, data, "estest:offered", graph);
+        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("component true")),
+                "what the graph found: " + heard(component.hostEntity())));
+    }
+
     /** A condition's graph in a task's place: the tree does not compile, and says why. */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)

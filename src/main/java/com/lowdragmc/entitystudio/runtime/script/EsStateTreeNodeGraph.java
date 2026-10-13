@@ -84,9 +84,13 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
     public static final TypeHandle STATE_LINK = TypeHandleHelpers.fromType(StateTreeStateLink.class,
             "State Tree State Link");
 
+    /** A state link, and one kind of component — what a Context variable found on the owner is ({@link EsComponentTypeHandles}). */
     @Override
     protected List<TypeHandle> extraVariableTypes() {
-        return List.of(STATE_LINK);
+        List<TypeHandle> types = new ArrayList<>();
+        types.add(STATE_LINK);
+        types.addAll(EsComponentTypeHandles.all());
+        return types;
     }
 
     private static GraphNodeRegistry registry(String path, Class<? extends EsStateTreeNodeGraph> graph) {
