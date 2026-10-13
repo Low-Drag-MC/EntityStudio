@@ -84,6 +84,22 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
     public static final TypeHandle STATE_LINK = TypeHandleHelpers.fromType(StateTreeStateLink.class,
             "State Tree State Link");
 
+    /**
+     * What a variable of these graphs can be — so what a property of a node written as one can be, and a tree's parameter
+     * bound to it: every script variable's types, a state link and each kind of component. The same for the four kinds.
+     */
+    public static List<TypeHandle> variableTypes() {
+        List<TypeHandle> known = variableTypes;
+        if (known == null) {
+            known = List.copyOf(factory(StateTreeNodeTypes.Kind.TASK).get().graphModel.getVariableSupportTypes());
+            variableTypes = known;
+        }
+        return known;
+    }
+
+    @Nullable
+    private static volatile List<TypeHandle> variableTypes;
+
     /** A state link, and one kind of component — what a Context variable found on the owner is ({@link EsComponentTypeHandles}). */
     @Override
     protected List<TypeHandle> extraVariableTypes() {

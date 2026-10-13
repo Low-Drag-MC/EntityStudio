@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -26,8 +27,9 @@ import java.util.Map;
 /**
  * <b>The types a parameter can be</b> — where Unreal's type selector lists every Blueprint type ({@code ue-editor.md} §2.4),
  * the types the editor knows: what an Event Graph pin can carry ({@link EsEventGraph#pinTypes}, the table an ABP's variables
- * pick from), and what the properties of the State Tree nodes are — so a type a mod adds for its graphs or its nodes is
- * offered without telling us. Each with its name and icon; a number or a bool as its primitive class, the way node
+ * pick from), and what the properties of the State Tree nodes are — a Java node's fields, and what a node written as a graph
+ * can take ({@link EsStateTreeNodeGraph#variableTypes}) — so a type a mod adds for its graphs or its nodes is offered without
+ * telling us. Each with its name and icon; a number or a bool as its primitive class, the way node
  * fields are declared.
  *
  * <p>A pin type that only stands on another class — a Gameplay Tag pin carries a {@code String} — is that class here; the
@@ -46,6 +48,8 @@ final class StateTreeTypeCatalog {
     static List<Choice> all() {
         Map<Class<?>, Choice> out = new LinkedHashMap<>();
         List<TypeHandle> handles = new ArrayList<>(EsEventGraph.pinTypes());
+        // and what a node written as a graph can take: an object, a component, each kind of component
+        handles.addAll(EsStateTreeNodeGraph.variableTypes());
         // a class's own handle before one minted over it, each in a fixed order: the table is a set
         handles.sort(Comparator.comparing(TypeHandle::isCustomTypeHandle).thenComparing(TypeHandle::getIdentification));
         for (TypeHandle handle : handles) {

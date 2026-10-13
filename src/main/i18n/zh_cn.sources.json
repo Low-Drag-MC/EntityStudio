@@ -3985,6 +3985,8 @@
   "es.state_tree.editor.parameters.name_invalid": "2296fcf62b8e/90ca28e62191",
   "es.state_tree.editor.parameters.name_not_unique": "3cef74378115/ed7548b56e62",
   "es.state_tree.editor.parameters.missing_type": "118cb0b0fdc0/403c79c5631a",
+  "es.state_tree.editor.parameters.set_on_component": "9847699680d7/a599bc298063",
+  "es.state_tree.editor.parameters.set_on_component.tips": "d2a79c3c313d/255cba3d8858",
   "es.state_tree.editor.parameters.invalid_name": "3b73e0ed3e01/cf6725075791",
   "es.state_tree.editor.type.array_of": "e638813d8bac/303ec9be3bea",
   "es.state_tree.editor.type.none": "6eef6648406c/72077749f794",

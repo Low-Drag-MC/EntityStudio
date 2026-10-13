@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStructs;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeParameterRows;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -212,15 +213,23 @@ final class StateTreeParametersEditor {
 
     /**
      * The value's editor — the one LDLib2 has for its type, told the type — or, for a type nothing edits (an entity: no file
-     * can point at one), the type's name. A list is edited in a copy and handed back whole, so its change is one step.
+     * can point at one), the type's name; the tree's own object or component parameter says where it is set instead — on
+     * each State Tree component, which can point into its prefab (doc 52 §4.1.1, ruling 1). A list is edited in a copy and
+     * handed back whole, so its change is one step.
      */
     private Configurator valueRow(BagRef ref, UUID id, StateTreePropertyType type) {
         if (!StateTreeParameterRows.hasEditor(type)) {
             Configurator row = new Configurator();
             Label typeName = new Label();
-            typeName.setText(StateTreeTypeCatalog.nameOf(type));
+            boolean onComponent = ref.stateId() == null && StateTreeComponent.isPrefabReference(type);
+            typeName.setText(onComponent ? Component.translatable("es.state_tree.editor.parameters.set_on_component")
+                    : StateTreeTypeCatalog.nameOf(type));
             typeName.textStyle(style -> style.adaptiveWidth(true).textColor(ColorPattern.LIGHT_GRAY.color)
                     .textAlignVertical(Vertical.CENTER));
+            if (onComponent) {
+                typeName.style(style -> style.tooltips(
+                        Component.translatable("es.state_tree.editor.parameters.set_on_component.tips")));
+            }
             row.addInlineChild(typeName);
             return row;
         }

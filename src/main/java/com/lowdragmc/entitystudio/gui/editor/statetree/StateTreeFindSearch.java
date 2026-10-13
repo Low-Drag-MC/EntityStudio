@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorBindings;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorDescriptions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorTransition;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
@@ -245,10 +246,26 @@ final class StateTreeFindSearch {
                 value(row, "es.state_tree.editor.details.name", node.getNode().name, stateId, node.id);
                 fields(row, node.getNode(), stateId, node.id, false);
             }
-            if (node.instanceData() != null) {
+            if (node.instanceData() instanceof StateTreePropertyBag bag) {
+                parameters(row, node.getNode(), bag, stateId, node.id);
+            } else if (node.instanceData() != null) {
                 fields(row, node.instanceData(), stateId, node.id, true);
             }
             keep(parent, row);
+        }
+
+        /**
+         * A bag node's properties as Details shows them — those a value is shown for: its Parameters the node shows
+         * ({@link StateTreeNodeBase#showsParameter}); its Contexts, Inputs and Outputs show their type.
+         */
+        void parameters(Row parent, @Nullable StateTreeNodeBase owner, StateTreePropertyBag bag, @Nullable UUID stateId,
+                        UUID nodeId) {
+            for (StateTreePropertyBag.Entry entry : bag.entries()) {
+                if (entry.usage() == StateTreeProperty.Usage.PARAMETER
+                        && (owner == null || owner.showsParameter(entry.name()))) {
+                    leaves(parent, entry.name(), entry.value(), stateId, nodeId);
+                }
+            }
         }
 
         /**

@@ -837,6 +837,11 @@ public class StateTreeEditorScenario implements UIScenario {
                     .check("None is no type a parameter can be", ctx -> !ctx.exists("#es_st_type_pick_none"))
                     .check("a Gameplay Tag offered: a node holds one", ctx ->
                             ctx.exists("#es_st_type_pick_com_lowdragmc_entitystudio_core_tags_gameplaytag"))
+                    .check("an object, a component and each kind of component offered: a node written as a graph takes them",
+                            ctx -> ctx.exists("#es_st_type_pick_com_lowdragmc_entitystudio_runtime_prefab_esobject")
+                                    && ctx.exists("#es_st_type_pick_com_lowdragmc_entitystudio_runtime_prefab_escomponent")
+                                    && ctx.exists(
+                                    "#es_st_type_pick_com_lowdragmc_entitystudio_runtime_statetree_statetreecomponent"))
                     .typeInto("#es_st_type_search", "float")
                     .waitUntil("Float found", ctx -> ctx.exists("#es_st_type_found_float"));
             EsUiTest.doubleClick(g, "pick it", EsUiTest.at("#es_st_type_found_float"));

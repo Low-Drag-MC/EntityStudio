@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyType;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
@@ -14,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeGraphNodeEditorV
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeVariableDeclarationModel;
@@ -42,6 +44,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.blackboard.BlackboardVariableProperty;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
@@ -55,6 +58,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -82,6 +86,7 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
     private static final String BEFORE = "es.st_node.before";
     private static final String UNLISTED = "uitest_st_node_unlisted";
     private static final String LISTED = "uitest_st_node_listed";
+    private static final String OBJECT_TYPE_FOUND = "#es_st_type_found_com_lowdragmc_entitystudio_runtime_prefab_esobject";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -319,10 +324,11 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
         s.group("a graph's new Input saved is followed: the node has it, with its row, and the tree is unsaved", g -> {
             EsUiTest.clickPoint(g, "Edit the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "edit")).apply(ctx));
             g.settleMs(600).waitUntil("the graph opened", ctx -> view(ctx) != null)
-                    .step("add an Input", ctx -> {
-                        var declaration = (VariableDeclarationModelBase) view(ctx).document().graph().graphModel
+                    .step("add an Input — marked shown in the tree too, which an Input's row does not need", ctx -> {
+                        var declaration = (VariableDeclarationModel) view(ctx).document().graph().graphModel
                                 .createVariable("Fresh", float.class, 0f, VariableKind.LOCAL);
                         EsStateTreeVariableDeclarationModel.setUsage(declaration, StateTreeProperty.Usage.INPUT);
+                        declaration.setScope(VariableScope.EXPOSED);
                     })
                     .waitUntil("something to save", ctx -> view(ctx).graphEditor().isDirty());
             EsUiTest.clickPoint(g, "Save the graph", ctx -> centre(view(ctx).graphEditor().saveButton));
@@ -336,6 +342,47 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                             .has("Fresh"))
                     .check("the tree has something to save", ctx -> treeView(ctx).isDirty())
                     .screenshot("st_node_11_follow_input");
+        });
+
+        s.group("Find looks through a graph node's properties as Details shows them: a Parameter shown in the tree, by its"
+                + " value; an Input, and a Parameter not shown, not", g -> {
+            g.step("show the Find tab", ctx -> showTab(ctx, "#es_st_find"));
+            find(g, "shown", "Shown's value under the node", List.of("Shown = 0.0"));
+            find(g, "fresh", "not the Input Fresh, which shows its type — shown in the tree or not", List.of());
+            find(g, "shown", "Shown again", List.of("Shown = 0.0"));
+            find(g, "hidden", "not Hidden, which the tree does not show", List.of());
+        });
+
+        s.group("the tree's object parameter says it is set on the State Tree component; a state's says its type", g -> {
+            g.step("an object parameter on the tree", ctx -> treeView(ctx).edit("es.state_tree.editor.undo.add_property",
+                    () -> treeView(ctx).document().data().rootParameters.add("Target", ESObject.class)));
+            g.step("Asset Details in front", ctx -> showTab(ctx, "#es_st_category_root_parameters"));
+            g.waitUntil("the tree's row", ctx -> ctx.exists("#es_st_parameter_value_root_Target"))
+                    .check("set on the State Tree component", ctx -> EsUiTest.textOf(ctx.el(
+                            "#es_st_parameter_value_root_Target").element()).contains(Component.translatable(
+                            "es.state_tree.editor.parameters.set_on_component").getString()));
+            EsUiTest.clickPoint(g, "+ on Root's Parameters", EsUiTest.at("#es_st_add_parameter_state"));
+            g.waitUntil("its row", ctx -> ctx.exists("#es_st_parameter_state_NewProperty"));
+            EsUiTest.clickPoint(g, "its name", EsUiTest.at("#es_st_parameter_state_NewProperty"));
+            g.waitUntil("its menu", ctx -> !ctx.query().select(".__menu_leaf-node__").list().isEmpty());
+            EsUiTest.clickPoint(g, "its type, the menu's first", ctx -> centre(
+                    ctx.query().select(".__menu_leaf-node__").list().getFirst().element()));
+            g.waitUntil("the type list", ctx -> ctx.exists("#es_st_type_search"))
+                    .typeInto("#es_st_type_search", "esobject")
+                    .waitUntil("ESObject found", ctx -> ctx.exists(OBJECT_TYPE_FOUND));
+            EsUiTest.doubleClick(g, "pick it", EsUiTest.at(OBJECT_TYPE_FOUND));
+            g.waitUntil("an object now", ctx -> StateTreePropertyType.of(ESObject.class)
+                            .equals(root(ctx).parameters.typeOf("NewProperty")))
+                    .waitUntil("a state's row says its type, which it can be bound to", ctx -> {
+                        if (!ctx.exists("#es_st_parameter_value_state_NewProperty")) {
+                            return false;
+                        }
+                        String says = EsUiTest.textOf(ctx.el("#es_st_parameter_value_state_NewProperty").element());
+                        ctx.log("the state's says " + says);
+                        return says.contains("ESObject") && !says.contains(Component.translatable(
+                                "es.state_tree.editor.parameters.set_on_component").getString());
+                    })
+                    .screenshot("st_node_16_object_parameter");
         });
 
         s.group("New Task saves an empty task graph beside the tree as Unreal names it, opens it, and leaves the tree as it"
@@ -492,6 +539,32 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
     /** The row of the property {@code name} of Root's task {@code index}. */
     private static String propertyRow(TestContext ctx, int index, String name) {
         return "#es_st_property_" + root(ctx).tasks.get(index).id + "_" + name;
+    }
+
+    /** Enter on {@code query} in Find: the value rows it shows are exactly {@code values}. */
+    private static void find(ScenarioBuilder g, String query, String what, List<String> values) {
+        g.typeInto("#es_st_find_search", query);
+        g.key(GLFW.GLFW_KEY_ENTER);
+        // an empty answer after a full one: the old rows still there would fail it, so nothing is passed by not looking
+        g.waitUntil(query + ": " + what, ctx -> {
+            List<String> found = new ArrayList<>();
+            for (UIElement row : EsUiTest.descendantsWithIdPrefix(ctx.el("#es_st_find").element(), "es_st_find_value_")) {
+                found.add(EsUiTest.textOf(row));
+            }
+            ctx.log(query + " found " + found);
+            return found.equals(values);
+        });
+    }
+
+    /** The tab holding {@code selector} brought to the front. */
+    private static void showTab(TestContext ctx, String selector) {
+        for (UIElement at = ctx.el(selector).element(); at != null; at = at.getParent()) {
+            if (at instanceof View tab && tab.getViewContainer() != null) {
+                tab.getViewContainer().selectView(tab);
+                return;
+            }
+        }
+        ctx.require("a tab holds " + selector, false);
     }
 
     /** A folder in the library's for the scenario's own — {@link #UNLISTED} or {@link #LISTED}. */

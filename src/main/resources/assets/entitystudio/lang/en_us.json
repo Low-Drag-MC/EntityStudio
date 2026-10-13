@@ -4001,6 +4001,8 @@
   "es.state_tree.editor.parameters.name_invalid": "Invalid character(s)",
   "es.state_tree.editor.parameters.name_not_unique": "Property must have unique name",
   "es.state_tree.editor.parameters.missing_type": "The property is missing type. The Struct, Enum, or Object may have been removed.",
+  "es.state_tree.editor.parameters.set_on_component": "Set on the component",
+  "es.state_tree.editor.parameters.set_on_component.tips": "A tree cannot point at an object or a component of a prefab. Each State Tree component running it does: switch the parameter's override on there and drag an object from the Hierarchy, or a component by its bar.",
   "es.state_tree.editor.parameters.invalid_name": "The property's name contains invalid characters. Dynamically named properties with invalid characters may be rejected in future releases.",
   "es.state_tree.editor.type.array_of": "Array of %s",
   "es.state_tree.editor.type.none": "None",

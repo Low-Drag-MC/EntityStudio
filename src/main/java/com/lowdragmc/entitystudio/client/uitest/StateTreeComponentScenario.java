@@ -8,7 +8,9 @@ import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -32,6 +34,7 @@ import org.lwjgl.glfw.GLFW;
  * <b>A state tree component's parameters in the Inspector</b> (doc 52 §3.8) — Unreal's {@code FStateTreeReference} details:
  * a tree's Speed parameter shows under the component with the asset's value, not to be edited until its override switch is
  * on; switched on, it is the component's, edited in its row, each change one undo step; switched off, the asset's again.
+ * An object or a component parameter is pointed at by dragging — an object off the Hierarchy, a component off its bar.
  */
 @LDLRegisterClient(name = "es_state_tree_component", group = EsUiTest.EDITOR_GROUP, registry = UIScenario.REGISTRY,
         environment = RegistrationEnvironment.DEV_ONLY)
@@ -60,6 +63,7 @@ public class StateTreeComponentScenario implements UIScenario {
             provider.addResource(path, StateTreeCodec.write(data));
             ctx.put(TREE_PATH, path);
             ESObject thinker = new ESObject("Thinker");
+            thinker.addChild(new ESObject("Eye"));
             StateTreeComponent component = new StateTreeComponent();
             component.setStateTree(EsUiTest.firstRef(StateTreeResource.INSTANCE, TREE));
             thinker.addComponent(component);
@@ -154,6 +158,29 @@ public class StateTreeComponentScenario implements UIScenario {
                     && ctx.el("#es_st_component_parameters").element().isDisplayed());
         });
 
+        // doc 52 §4.1.1, ruling 1: what the tree asset cannot point at, each component points at in its own prefab
+        s.group("an object and a component parameter: the Eye dragged off the Hierarchy, the component off its bar — each kept"
+                + " as a reference to it", g -> {
+            g.step("save the tree with an object and a component parameter", ctx -> saveTree(ctx, data -> {
+                data.rootParameters.add("Target", ESObject.class);
+                data.rootParameters.add("Brain", StateTreeComponent.class);
+            }));
+            g.waitUntil("their rows came up", ctx -> ctx.exists("#es_st_override_switch_Target")
+                    && ctx.exists("#es_st_override_switch_Brain"));
+            EsUiTest.clickPoint(g, "override Target", ctx -> center(toggleOf(ctx, "Target").toggleButton));
+            EsUiTest.clickPoint(g, "override Brain", ctx -> center(toggleOf(ctx, "Brain").toggleButton));
+            g.waitUntil("both overridden", ctx -> override(ctx, "Target") != null && override(ctx, "Brain") != null)
+                    .waitUntil("the Eye in the Hierarchy", ctx -> ctx.exists("#es_hier_Eye"));
+            EsUiTest.drag(g, "the Eye onto Target", EsUiTest.at("#es_hier_Eye"), EsUiTest.at("#es_st_override_Target"));
+            g.waitUntil("Target: the Eye, kept as a reference to it", ctx -> override(ctx, "Target").value()
+                    instanceof ESObjectRef ref && ref.resolve(EsUiTest.editor(ctx).prefabRoot()) == eye(ctx));
+            EsUiTest.drag(g, "the component's bar onto Brain", EsUiTest.at("#es_component_label_state_tree"),
+                    EsUiTest.at("#es_st_override_Brain"));
+            g.waitUntil("Brain: the component itself, kept as a reference to it", ctx -> override(ctx, "Brain").value()
+                            instanceof ESComponentRef ref && ref.resolve(EsUiTest.editor(ctx).prefabRoot()) == component(ctx))
+                    .screenshot("st_component_02_references");
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("delete the prefab and the tree this wrote", ctx -> {
             ResourceLocation prefab = ctx.get(PREFAB);
@@ -188,16 +215,35 @@ public class StateTreeComponentScenario implements UIScenario {
 
     @Nullable
     private static StateTreePropertyBag.Entry overriddenSpeed(TestContext ctx) {
+        return override(ctx, "Speed");
+    }
+
+    @Nullable
+    private static StateTreePropertyBag.Entry override(TestContext ctx, String parameter) {
         for (StateTreePropertyBag.Entry entry : component(ctx).parameterOverrides()) {
-            if (entry.name().equals("Speed")) {
+            if (entry.name().equals(parameter)) {
                 return entry;
             }
         }
         return null;
     }
 
+    @Nullable
+    private static ESObject eye(TestContext ctx) {
+        for (ESObject child : EsUiTest.editor(ctx).prefabRoot().childObjects()) {
+            if ("Eye".equals(child.name())) {
+                return child;
+            }
+        }
+        return null;
+    }
+
     private static Toggle toggle(TestContext ctx) {
-        return ((BooleanConfigurator) ctx.el("#es_st_override_switch_Speed").element()).toggle;
+        return toggleOf(ctx, "Speed");
+    }
+
+    private static Toggle toggleOf(TestContext ctx, String parameter) {
+        return ((BooleanConfigurator) ctx.el("#es_st_override_switch_" + parameter).element()).toggle;
     }
 
     private static NumberConfigurator speedRow(TestContext ctx) {

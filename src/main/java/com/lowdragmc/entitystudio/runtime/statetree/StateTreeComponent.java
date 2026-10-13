@@ -702,7 +702,7 @@ public class StateTreeComponent extends ESComponent {
      * a script's exposed variable of the kind does ({@code ScriptVariableKinds}): the asset cannot, having no prefab. A
      * single one only: a list of them has no row to drag onto, as a script's has none.
      */
-    private static boolean isPrefabReference(StateTreePropertyType type) {
+    public static boolean isPrefabReference(StateTreePropertyType type) {
         return !type.isContainer() && (ESObject.class.isAssignableFrom(type.type())
                 || ESComponent.class.isAssignableFrom(type.type()));
     }

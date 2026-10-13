@@ -3985,6 +3985,8 @@
   "es.state_tree.editor.parameters.name_invalid": "包含非法字符",
   "es.state_tree.editor.parameters.name_not_unique": "属性名字必须唯一",
   "es.state_tree.editor.parameters.missing_type": "属性的类型丢失了。它的结构、枚举或对象类可能已被移除。",
+  "es.state_tree.editor.parameters.set_on_component": "在组件上设",
+  "es.state_tree.editor.parameters.set_on_component.tips": "树不能指向 prefab 里的物体或组件，跑它的每个状态树组件才能：在组件上打开这个参数的覆盖，从层级面板拖一个物体过来，或者拖组件的标题栏。",
   "es.state_tree.editor.parameters.invalid_name": "属性名字里有非法字符。以后的版本可能会拒绝带非法字符的动态属性名。",
   "es.state_tree.editor.type.array_of": "%s 数组",
   "es.state_tree.editor.type.none": "无",
