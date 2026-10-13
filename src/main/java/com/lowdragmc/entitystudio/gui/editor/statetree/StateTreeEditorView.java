@@ -3,10 +3,21 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDataHandle;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorStructs;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorValidation;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeBase;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphCondition;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphConsideration;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphTask;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -34,9 +45,11 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
+import java.io.File;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -88,6 +101,9 @@ public class StateTreeEditorView extends View {
     /** The tree after the last recorded step — what {@link #recordChange} goes back to. */
     @Nullable
     private CompoundTag lastSnapshot;
+    /** What the tree's nodes were made from as the tree last took them — {@link #followSavedAssets}. */
+    private Map<UUID, Object> sourceAssets;
+    private int ticks;
 
     public StateTreeEditorView(StateTreeDocument document, Predicate<CompoundTag> onSave) {
         super(VIEW_NAME, Icons.WIDGET_GROUP);
@@ -154,6 +170,14 @@ public class StateTreeEditorView extends View {
         setDynamicName(this::tabName);
         lastSnapshot = document.snapshot();
         document.onReloaded(() -> lastSnapshot = document.snapshot());
+        sourceAssets = StateTreeEditorValidation.sourceAssets(document.data());
+        document.onChanged(() -> sourceAssets = StateTreeEditorValidation.sourceAssets(document.data()));
+        // a few times a second, as the panels poll what they show: shown, an asset saved meanwhile is followed then
+        addEventListener(UIEvents.TICK, e -> {
+            if (++ticks % 10 == 0) {
+                followSavedAssets();
+            }
+        });
 
         // Unreal compiles a tree on opening when it has no good compile to show (StateTreeEditorModule.cpp:341-350)
         document.compile();
@@ -208,11 +232,25 @@ public class StateTreeEditorView extends View {
         options.setText("▾").setOnClick(e -> openCompileOptions(e)).setId("es_state_tree_compile_options");
         options.style(style -> style.tooltips(Component.translatable("es.state_tree.editor.save_on_compile")));
 
+        // Unreal's New Task / New Condition / New Consideration, after the compile section (StateTreeEditorModeToolkit.cpp:326-438)
+        Button newTask = newNodeButton(StateTreeNodeTypes.Kind.TASK, "es_state_tree_new_task",
+                "es.state_tree.editor.new_task", "es.state_tree.editor.new_task.tips");
+        Button newCondition = newNodeButton(StateTreeNodeTypes.Kind.CONDITION, "es_state_tree_new_condition",
+                "es.state_tree.editor.new_condition", "es.state_tree.editor.new_condition.tips");
+        Button newConsideration = newNodeButton(StateTreeNodeTypes.Kind.CONSIDERATION, "es_state_tree_new_consideration",
+                "es.state_tree.editor.new_consideration", "es.state_tree.editor.new_consideration.tips");
+
         Button save = new Button();
         save.setText("es.state_tree.editor.save").setOnClick(e -> saveDocument()).setId("es_state_tree_save");
         save.style(style -> style.tooltips(Component.translatable(document.writable
                 ? "es.state_tree.editor.save.tips" : "es.state_tree.editor.read_only")));
-        row.addEventListener(UIEvents.TICK, e -> save.setActive(document.writable && isDirty()));
+        row.addEventListener(UIEvents.TICK, e -> {
+            save.setActive(document.writable && isDirty());
+            // each while the schema allows a node of its kind written as a graph (:336-353)
+            newTask.setDisplay(allows(StateTreeGraphTask.class));
+            newCondition.setDisplay(allows(StateTreeGraphCondition.class));
+            newConsideration.setDisplay(allows(StateTreeGraphConsideration.class));
+        });
 
         Label label = new Label();
         label.setId("es_state_tree_status");
@@ -223,8 +261,109 @@ public class StateTreeEditorView extends View {
                 : ColorPattern.YELLOW.color).textAlignVertical(Vertical.CENTER));
         label.layout(l -> l.flex(1).heightPercent(100));
 
-        row.addChildren(status, compile, options, save, label);
+        row.addChildren(status, compile, options, newTask, newCondition, newConsideration, save, label);
         return row;
+    }
+
+    private Button newNodeButton(StateTreeNodeTypes.Kind kind, String id, String nameKey, String tipsKey) {
+        Button button = new Button();
+        button.setText(nameKey).setOnClick(e -> newNodeGraph(kind)).setId(id);
+        button.style(style -> style.tooltips(Component.translatable(tipsKey)));
+        return button;
+    }
+
+    private boolean allows(Class<? extends StateTreeNodeBase> node) {
+        return document.data().schema == null || document.data().schema.isNodeAllowed(node);
+    }
+
+    /**
+     * Unreal's New Task / Condition / Consideration picked ({@code StateTreeEditorModeToolkit.cpp:537-587}): saved where the
+     * author says — the tree's folder and "{@code <base>_New}" to begin with, a name already taken refused — and opened in
+     * its editor; the tree is left as it is. ⚠️ Unreal first picks the parent class among the base and its Blueprint
+     * children; a graph has no parent but its kind, so there is nothing to pick.
+     */
+    private void newNodeGraph(StateTreeNodeTypes.Kind kind) {
+        Editor editor = getEditor();
+        if (editor == null) {
+            return;
+        }
+        String suffix = StateTreeGraphNodeResource.INSTANCE.getFileExtension();
+        // the asset's name alone, as Unreal's dialog offers it: the file's type is put on as it is saved
+        File first = new File(treeFolder(), switch (kind) {
+            case TASK -> "StateTreeTask";
+            case CONDITION -> "StateTreeCondition";
+            case EVALUATOR -> "StateTreeEvaluator";
+            case CONSIDERATION -> "StateTreeConsideration";
+        } + "_New");
+        Dialog.showFileDialog("es.state_tree.editor.new_node.title", LDLib2.getAssetsDir(), false, first,
+                Dialog.suffixFilter(suffix), picked -> {
+                    if (picked == null || picked.isDirectory()) {
+                        return;
+                    }
+                    File file = picked.getName().endsWith(suffix) ? picked
+                            : new File(picked.getParentFile(), picked.getName() + suffix);
+                    if (file.exists()) {
+                        Dialog.showNotification("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.taken",
+                                null).show(editor);
+                        return;
+                    }
+                    var listed = ResourceFolders.find(StateTreeGraphNodeResource.INSTANCE, file.getParentFile());
+                    if (listed != null) {
+                        createNodeGraph(editor, listed, file, kind);
+                        return;
+                    }
+                    // a folder no page lists: the author says whether this one is to be, as an import's (doc 45)
+                    Dialog.showCheckBox("es.state_tree.editor.new_node.title", "es.state_tree.editor.new_node.list_folder",
+                            list -> createNodeGraph(editor, list
+                                    ? ResourceFolders.at(StateTreeGraphNodeResource.INSTANCE, file.getParentFile())
+                                    : new FileResourceProvider<>(StateTreeGraphNodeResource.INSTANCE.getResourceInstance(),
+                                    file.getParentFile()), file, kind)).show(editor);
+                }).show(editor);
+    }
+
+    private static void createNodeGraph(Editor editor, FileResourceProvider<CompoundTag> provider, File file,
+                                        StateTreeNodeTypes.Kind kind) {
+        IResourcePath path = new FilePath(file);
+        if (!provider.addResource(path, StateTreeGraphNodeDocument.newPayload(kind))) {
+            return;
+        }
+        var container = StateTreeGraphNodeResource.INSTANCE.createResourceProviderContainer(provider);
+        container.setEditor(editor);
+        container.editResource(path);
+    }
+
+    /** Where the tree's file is — the library's own folder for a tree with none. */
+    private File treeFolder() {
+        if (assetPath instanceof FilePath path && path.file.getParentFile() != null) {
+            return path.file.getParentFile();
+        }
+        var library = ResourceFolders.library(StateTreeGraphNodeResource.INSTANCE);
+        return library != null ? library.resourceLocation : new File(ResourceFolders.root(), ResourceFolders.LIBRARY);
+    }
+
+    /**
+     * An asset a node is made from was saved — Unreal reinstancing a Blueprint node's objects as its Blueprint compiles
+     * ({@code FCompilerManagerImpl::HandleObjectsReinstanced}, research {@code ue-blueprint-nodes.md} §10): the tree validated
+     * again — a bag node's data made its node's new layout, bindings following renamed properties — every panel shown again
+     * and the compile out of date. No step of its own, as reinstancing is no transaction; unsaved only when the tree itself
+     * changed.
+     */
+    private void followSavedAssets() {
+        Map<UUID, Object> now = StateTreeEditorValidation.sourceAssets(document.data());
+        boolean same = now.size() == sourceAssets.size();
+        for (var entry : now.entrySet()) {
+            same &= sourceAssets.get(entry.getKey()) == entry.getValue();
+        }
+        if (same) {
+            return;
+        }
+        boolean saved = !isDirty();
+        CompoundTag before = document.snapshot();
+        // the history goes on from the tree as it is now: the view's reload listener takes the snapshot
+        document.reload();
+        if (saved && before.equals(lastSnapshot)) {
+            savedVersion = document.version();
+        }
     }
 
     private void openCompileOptions(UIEvent event) {

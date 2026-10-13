@@ -1686,6 +1686,10 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorNode<StateTreeGraphTask> missing = new StateTreeEditorNode<>(task("estest:missing"));
         String typeName = StateTreeNodeTypes.displayName(StateTreeNodeTypes.byClass(StateTreeGraphTask.class));
         helper.assertTrue(typeName.equals(missing.getName()), "a graph not found, its type's: " + missing.getName());
+        // what an open editor watches to follow a save: the graph as the library holds it, the very payload
+        helper.assertTrue(byFile.getNode().getSourceAsset() == plain && byName.getNode().getSourceAsset() == named,
+                "each made from its graph's payload");
+        helper.assertTrue(missing.getNode().getSourceAsset() == null, "a graph not found, nothing");
         helper.succeedWhen(() -> {
             StateTree running = component.runningTree();
             helper.assertTrue(running != null, "the tree runs");

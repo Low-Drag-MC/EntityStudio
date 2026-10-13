@@ -124,6 +124,12 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
 
     @Override
     @Nullable
+    public Object getSourceAsset() {
+        return StateTreeGraphNodes.payloadOf(graph);
+    }
+
+    @Override
+    @Nullable
     public StateTreeText getDescription(DescriptionContext context) {
         return StateTreeGraphNodes.description(this, context);
     }

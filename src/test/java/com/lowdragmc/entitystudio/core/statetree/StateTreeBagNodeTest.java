@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.compile;
@@ -72,6 +73,8 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
                 .add(SPEED, "Speed", StateTreePropertyType.of(int.class), Usage.INPUT)
                 .add(LABEL, "Label", StateTreePropertyType.of(String.class), Usage.PARAMETER)
                 .add(DOUBLED, "Doubled", StateTreePropertyType.of(int.class), Usage.OUTPUT);
+        /** What it says it is made from — a graph's payload, for a node written as one. */
+        Object asset;
 
         BagTask() {
         }
@@ -88,6 +91,11 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         @Override
         public StateTreePropertyBag getInstanceDataBag() {
             return layout;
+        }
+
+        @Override
+        public Object getSourceAsset() {
+            return asset;
         }
 
         @Override
@@ -184,6 +192,22 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         assertNotSame(task.layout, bag, "a copy of the layout");
         bag.set("Label", "changed");
         assertEquals("", task.layout.get("Label"));
+    }
+
+    /**
+     * What each node is made from, by its id — a global node's too, none for a node made of nothing else: what an open editor
+     * holds to see by identity that one was saved.
+     */
+    @Test
+    void sourceAssetsAreWhatEachNodeIsMadeFromByItsId() {
+        Tree t = tree(true);
+        Object graph = new Object();
+        Object other = new Object();
+        t.first().getNode().asset = graph;
+        StateTreeEditorNode<BagTask> global = t.data().addGlobalTask(new BagTask("Global"));
+        global.getNode().asset = other;
+        assertEquals(Map.of(t.first().id, graph, global.id, other), StateTreeEditorValidation.sourceAssets(t.data()),
+                "Second is made of nothing else");
     }
 
     @Test

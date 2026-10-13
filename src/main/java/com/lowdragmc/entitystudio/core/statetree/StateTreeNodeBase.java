@@ -55,6 +55,16 @@ public abstract class StateTreeNodeBase {
     }
 
     /**
+     * What the node is made from besides itself, as it is now — a node written as a graph answers its graph as the library
+     * holds it, which a save replaces — for an open editor to notice it saved and follow, as Unreal's editor follows a
+     * Blueprint node's class reinstanced by a compile. Compared by identity; null for a node made of nothing else.
+     */
+    @Nullable
+    public Object getSourceAsset() {
+        return null;
+    }
+
+    /**
      * The class of its per-run data, or null for none. Must have a public no-argument constructor — or be
      * {@link StateTreePropertyBag}, for a node whose properties are not a class's fields: {@link #getInstanceDataBag} then.
      */

@@ -105,6 +105,21 @@ public final class StateTreeEditorValidation {
         return structs;
     }
 
+    /**
+     * What each node is made from now ({@link StateTreeNodeBase#getSourceAsset}), by the node's id — those made of nothing
+     * else left out: what an open editor holds on to, to see by identity that an asset of its tree's was saved.
+     */
+    public static Map<UUID, Object> sourceAssets(StateTreeEditorData data) {
+        Map<UUID, Object> assets = new HashMap<>();
+        forEachNode(data, node -> {
+            Object asset = node.getNode() == null ? null : node.getNode().getSourceAsset();
+            if (asset != null) {
+                assets.put(node.id, asset);
+            }
+        });
+        return assets;
+    }
+
     private static void forEachNode(StateTreeEditorData data, Consumer<StateTreeEditorNode<?>> action) {
         for (StateTreeEditorNode<?> node : data.evaluators) {
             if (node != null) {

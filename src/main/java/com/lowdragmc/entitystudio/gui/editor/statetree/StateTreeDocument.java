@@ -125,6 +125,18 @@ public final class StateTreeDocument {
         changeListeners.forEach(Runnable::run);
     }
 
+    /**
+     * Everything shown again from the tree as it is, after something it is made from changed under it — an asset a node is
+     * made from saved: validated, and every panel made again as after an undo (Unreal's reinstanced node objects are new
+     * objects to its panels).
+     */
+    public void reload() {
+        StateTreeEditorValidation.validate(data);
+        version++;
+        reloadListeners.forEach(Runnable::run);
+        changeListeners.forEach(Runnable::run);
+    }
+
     public void onChanged(Runnable listener) {
         changeListeners.add(listener);
     }

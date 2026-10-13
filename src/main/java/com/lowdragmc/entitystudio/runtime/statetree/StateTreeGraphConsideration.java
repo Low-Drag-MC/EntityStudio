@@ -122,6 +122,12 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
 
     @Override
     @Nullable
+    public Object getSourceAsset() {
+        return StateTreeGraphNodes.payloadOf(graph);
+    }
+
+    @Override
+    @Nullable
     public StateTreeText getDescription(DescriptionContext context) {
         return StateTreeGraphNodes.description(this, context);
     }

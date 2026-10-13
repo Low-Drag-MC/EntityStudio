@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeNodeTypes;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeProperty;
+import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeGraphNodeResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.StateTreeResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeDocument;
@@ -34,6 +36,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -75,6 +80,8 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
     private static final String ROWS_PATH = "es.st_node.rows_path";
     private static final String ADDED_PATH = "es.st_node.added_path";
     private static final String BEFORE = "es.st_node.before";
+    private static final String UNLISTED = "uitest_st_node_unlisted";
+    private static final String LISTED = "uitest_st_node_listed";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -284,6 +291,145 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
             }).screenshot("st_node_09_browse_graph");
         });
 
+        s.group("a graph's Description saved is followed by the open tree: the node's title, the tree still saved, its compile"
+                + " out of date", g -> {
+            EsUiTest.clickPoint(g, "Save the tree", EsUiTest.at("#es_state_tree_save"));
+            EsUiTest.clickPoint(g, "Compile it", EsUiTest.at("#es_state_tree_compile"));
+            g.settleMs(300).check("saved and compiled", ctx -> !treeView(ctx).isDirty()
+                    && treeView(ctx).document().compileStatus() != StateTreeDocument.CompileStatus.UNKNOWN);
+            EsUiTest.clickPoint(g, "Edit the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "edit")).apply(ctx));
+            g.settleMs(600).waitUntil("the graph opened", ctx -> view(ctx) != null)
+                    .step("give it a Description", ctx -> ((StringConfigurator) ctx.el("#es_st_node_setting_description")
+                            .element()).textField.setText("<s>Ordered</> rows", true))
+                    .waitUntil("something to save", ctx -> view(ctx).graphEditor().isDirty());
+            EsUiTest.clickPoint(g, "Save the graph", ctx -> centre(view(ctx).graphEditor().saveButton));
+            g.settleMs(300).check("saved", ctx -> !view(ctx).graphEditor().isDirty())
+                    .step("back to the tree", ctx -> {
+                        view(ctx).graphEditor().clear();
+                        view(ctx).removeSelf();
+                    })
+                    .waitUntil("the node titled by the Description, its markup read", ctx -> "Ordered rows".equals(
+                            EsUiTest.textOf(ctx.el("#es_st_node_title_" + root(ctx).tasks.get(1).id).element())))
+                    .check("the tree as it was saved", ctx -> !treeView(ctx).isDirty())
+                    .check("its compile out of date", ctx -> treeView(ctx).document().compileStatus()
+                            == StateTreeDocument.CompileStatus.UNKNOWN)
+                    .screenshot("st_node_10_follow_description");
+        });
+
+        s.group("a graph's new Input saved is followed: the node has it, with its row, and the tree is unsaved", g -> {
+            EsUiTest.clickPoint(g, "Edit the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "edit")).apply(ctx));
+            g.settleMs(600).waitUntil("the graph opened", ctx -> view(ctx) != null)
+                    .step("add an Input", ctx -> {
+                        var declaration = (VariableDeclarationModelBase) view(ctx).document().graph().graphModel
+                                .createVariable("Fresh", float.class, 0f, VariableKind.LOCAL);
+                        EsStateTreeVariableDeclarationModel.setUsage(declaration, StateTreeProperty.Usage.INPUT);
+                    })
+                    .waitUntil("something to save", ctx -> view(ctx).graphEditor().isDirty());
+            EsUiTest.clickPoint(g, "Save the graph", ctx -> centre(view(ctx).graphEditor().saveButton));
+            g.settleMs(300).check("saved", ctx -> !view(ctx).graphEditor().isDirty())
+                    .step("back to the tree", ctx -> {
+                        view(ctx).graphEditor().clear();
+                        view(ctx).removeSelf();
+                    })
+                    .waitUntil("the new Input's row came up", ctx -> ctx.exists(propertyRow(ctx, 1, "Fresh")))
+                    .check("in the node's data", ctx -> root(ctx).tasks.get(1).<StateTreePropertyBag>getInstanceData()
+                            .has("Fresh"))
+                    .check("the tree has something to save", ctx -> treeView(ctx).isDirty())
+                    .screenshot("st_node_11_follow_input");
+        });
+
+        s.group("New Task saves an empty task graph beside the tree as Unreal names it, opens it, and leaves the tree as it"
+                + " was", g -> {
+            g.step("nothing of that name left over", ctx -> {
+                if (newTaskFile().isFile()) {
+                    provider().removeResource(new FilePath(newTaskFile()));
+                }
+            });
+            g.waitUntil("New Task, New Condition and New Consideration; no New Evaluator, as Unreal's",
+                    ctx -> ctx.exists("#es_state_tree_new_task") && ctx.exists("#es_state_tree_new_condition")
+                            && ctx.exists("#es_state_tree_new_consideration") && !ctx.exists("#es_state_tree_new_evaluator"));
+            EsUiTest.clickPoint(g, "New Task", EsUiTest.at("#es_state_tree_new_task"));
+            g.waitUntil("asked where to save it", ctx -> ctx.query().type(Dialog.class).count() > 0)
+                    .check("named as Unreal names it", ctx -> {
+                        List<TextField> fields = new ArrayList<>();
+                        collect(ctx.query().type(Dialog.class).one().element(), TextField.class, fields);
+                        ctx.log("offered: " + fields.stream().map(TextField::getText).toList());
+                        return fields.stream().anyMatch(field -> field.getText().equals("StateTreeTask_New"));
+                    })
+                    .screenshot("st_node_12_new_task_dialog");
+            EsUiTest.clickPoint(g, "Save it there", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("a task graph opened", ctx -> view(ctx) != null
+                            && view(ctx).document().kind() == StateTreeNodeTypes.Kind.TASK)
+                    .check("saved beside the tree", ctx -> newTaskFile().isFile())
+                    .check("an empty task graph", ctx -> {
+                        CompoundTag saved = provider().getResource(new FilePath(newTaskFile()));
+                        return saved != null && StateTreeNodeGraphCodec.settingsOf(saved).base == StateTreeNodeTypes.Kind.TASK
+                                && StateTreeNodeGraphCodec.graphOf(saved).isEmpty();
+                    })
+                    .check("the tree as it was: Root's two tasks", ctx -> root(ctx).tasks.size() == 2)
+                    .screenshot("st_node_13_new_task");
+            g.step("close it", ctx -> {
+                view(ctx).graphEditor().clear();
+                view(ctx).removeSelf();
+            });
+        });
+
+        s.group("New Task under a name already there is refused", g -> {
+            EsUiTest.clickPoint(g, "New Task again", EsUiTest.at("#es_state_tree_new_task"));
+            g.waitUntil("asked where", ctx -> ctx.query().type(Dialog.class).count() > 0);
+            EsUiTest.clickPoint(g, "the same name", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("told the name is taken", ctx -> ctx.query().type(Dialog.class).list().stream()
+                            .anyMatch(dialog -> EsUiTest.textOf(dialog.element()).contains(
+                                    Component.translatable("es.state_tree.editor.new_node.taken").getString())))
+                    .check("nothing opened", ctx -> view(ctx) == null)
+                    .screenshot("st_node_14_name_taken");
+            g.step("close the notice", ctx -> {
+                for (var dialog : ctx.query().type(Dialog.class).list()) {
+                    ((Dialog) dialog.element()).close();
+                }
+            });
+        });
+
+        s.group("saved into a folder no page lists, the author is asked whether to list it: not listed, it is still made and"
+                + " opened; listed, the page has it", g -> {
+            EsUiTest.clickPoint(g, "New Condition", EsUiTest.at("#es_state_tree_new_condition"));
+            g.waitUntil("asked where", ctx -> ctx.query().type(Dialog.class).count() > 0)
+                    .step("into a folder of its own", ctx -> dialogField(ctx).setText(UNLISTED + "/StateTreeCondition_New",
+                            true));
+            EsUiTest.clickPoint(g, "Save it there", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("asked whether to list the folder", ctx -> dialogSays(ctx, "es.state_tree.editor.new_node.list_folder"))
+                    .screenshot("st_node_15_list_folder");
+            EsUiTest.clickPoint(g, "No", EsUiTest.at(".__reject-button__"));
+            g.waitUntil("the condition graph opened", ctx -> view(ctx) != null
+                            && view(ctx).document().kind() == StateTreeNodeTypes.Kind.CONDITION)
+                    .check("made in that folder", ctx -> new File(folder(UNLISTED), "StateTreeCondition_New"
+                            + StateTreeGraphNodeResource.INSTANCE.getFileExtension()).isFile())
+                    .check("which no page lists", ctx -> ResourceFolders.find(StateTreeGraphNodeResource.INSTANCE,
+                            folder(UNLISTED)) == null)
+                    .step("close it", ctx -> {
+                        view(ctx).graphEditor().clear();
+                        view(ctx).removeSelf();
+                    });
+            EsUiTest.clickPoint(g, "New Consideration", EsUiTest.at("#es_state_tree_new_consideration"));
+            g.waitUntil("asked where", ctx -> ctx.query().type(Dialog.class).count() > 0)
+                    .step("into another folder of its own", ctx -> dialogField(ctx).setText(
+                            LISTED + "/StateTreeConsideration_New", true));
+            EsUiTest.clickPoint(g, "Save it there", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("asked whether to list the folder", ctx -> dialogSays(ctx, "es.state_tree.editor.new_node.list_folder"));
+            EsUiTest.clickPoint(g, "Yes", EsUiTest.at(".__confirm-button__"));
+            g.waitUntil("the consideration graph opened", ctx -> view(ctx) != null
+                            && view(ctx).document().kind() == StateTreeNodeTypes.Kind.CONSIDERATION)
+                    .check("the folder listed on the page, the graph with it", ctx -> {
+                        var listed = ResourceFolders.find(StateTreeGraphNodeResource.INSTANCE, folder(LISTED));
+                        return listed != null && listed.hasResource(new FilePath(new File(folder(LISTED),
+                                "StateTreeConsideration_New" + StateTreeGraphNodeResource.INSTANCE.getFileExtension())));
+                    })
+                    .step("close it", ctx -> {
+                        view(ctx).graphEditor().clear();
+                        view(ctx).removeSelf();
+                    });
+        });
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the scenario's assets back out", ctx -> {
             IResourceProvider<CompoundTag> provider = provider();
@@ -292,6 +438,21 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                 if (provider != null && path != null) {
                     provider.removeResource(path);
                 }
+            }
+            if (provider != null && newTaskFile().isFile()) {
+                provider.removeResource(new FilePath(newTaskFile()));
+            }
+            // the folder listed by the scenario unlisted again, and both its folders gone
+            var listed = ResourceFolders.find(StateTreeGraphNodeResource.INSTANCE, folder(LISTED));
+            if (listed != null) {
+                StateTreeGraphNodeResource.INSTANCE.getResourceInstance().removeCustomProvider(listed);
+            }
+            for (String name : List.of(UNLISTED, LISTED)) {
+                File[] files = folder(name).listFiles();
+                for (File file : files == null ? new File[0] : files) {
+                    file.delete();
+                }
+                folder(name).delete();
             }
             IResourceProvider<CompoundTag> trees = EsUiTest.fileProvider(StateTreeResource.INSTANCE);
             if (trees != null && ctx.get(TREE_PATH) != null) {
@@ -331,6 +492,31 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
     /** The row of the property {@code name} of Root's task {@code index}. */
     private static String propertyRow(TestContext ctx, int index, String name) {
         return "#es_st_property_" + root(ctx).tasks.get(index).id + "_" + name;
+    }
+
+    /** A folder in the library's for the scenario's own — {@link #UNLISTED} or {@link #LISTED}. */
+    private static File folder(String name) {
+        return new File(ResourceFolders.library(StateTreeGraphNodeResource.INSTANCE).resourceLocation, name);
+    }
+
+    /** The save dialog's name field. */
+    private static TextField dialogField(TestContext ctx) {
+        List<TextField> fields = new ArrayList<>();
+        collect(ctx.query().type(Dialog.class).one().element(), TextField.class, fields);
+        return fields.getFirst();
+    }
+
+    /** Whether an open dialog says what {@code key} does. */
+    private static boolean dialogSays(TestContext ctx, String key) {
+        String words = Component.translatable(key).getString();
+        return ctx.query().type(Dialog.class).list().stream()
+                .anyMatch(dialog -> EsUiTest.textOf(dialog.element()).contains(words));
+    }
+
+    /** Where New Task saves first: beside the tree — the library's folder — as Unreal names a new task Blueprint. */
+    private static File newTaskFile() {
+        return new File(ResourceFolders.library(StateTreeGraphNodeResource.INSTANCE).resourceLocation,
+                "StateTreeTask_New" + StateTreeGraphNodeResource.INSTANCE.getFileExtension());
     }
 
     /** The header button {@code which} — {@code edit} or {@code browse} — of Root's second task. */
