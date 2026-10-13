@@ -25,7 +25,16 @@ public final class StateTreePropertyBag {
      * Neither copied nor saved.
      */
     @Nullable
-    private Object attachment;
+    private Attachment attachment;
+
+    /** What a node keeps with its instance data while it runs — see {@link #attachment()}. */
+    public interface Attachment {
+        /**
+         * The tree has dropped the data without the node's own calls letting it go — a global node's, as a transition to
+         * another root gives the globals the tree's defaults again: what it started goes now, as Unreal's object is garbage.
+         */
+        void dropped();
+    }
 
     /** One property. */
     public static final class Entry {
@@ -302,11 +311,11 @@ public final class StateTreePropertyBag {
 
     /** What its node keeps with it while it runs — see the field — or null. */
     @Nullable
-    public Object attachment() {
+    public Attachment attachment() {
         return attachment;
     }
 
-    public void setAttachment(@Nullable Object attachment) {
+    public void setAttachment(@Nullable Attachment attachment) {
         this.attachment = attachment;
     }
 

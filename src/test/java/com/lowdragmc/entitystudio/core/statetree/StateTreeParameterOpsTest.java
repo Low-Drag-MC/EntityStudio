@@ -98,6 +98,22 @@ class StateTreeParameterOpsTest {
         return data;
     }
 
+    /** A path a rename moves keeps the parameter's id — what it follows the parameter by through a rename made elsewhere. */
+    @Test
+    void aRenameKeepsTheIdItsPathsFollowTheParameterBy() {
+        StateTreeEditorData data = tree();
+        UUID node = UUID.randomUUID();
+        UUID id = data.rootParameters.entry("Speed").id();
+        // as validation leaves a path: its first step knows its parameter's id
+        data.bindings.add(new StateTreeEditorPropertyBinding(new PropertyBindingPath(data.rootParametersId,
+                List.of(new PropertyBindingPath.Segment("Speed", -1).withNameAndId("Speed", id))),
+                PropertyBindingPath.parse(node, "value"), false));
+        assertTrue(StateTreeEditorOps.renameParameter(data, data.rootParametersId, data.rootParameters, "Speed", "Pace"));
+        PropertyBindingPath.Segment head = data.bindings.getFirst().sourcePath().segments().getFirst();
+        assertEquals("Pace", head.name());
+        assertEquals(id, head.id(), "its id kept");
+    }
+
     @Test
     void aRenameKeepsThePropertyAndTakesTheBindingsWithIt() {
         StateTreeEditorData data = tree();

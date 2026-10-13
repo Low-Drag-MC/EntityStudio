@@ -8,6 +8,9 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigge
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertActive;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertLog;
 import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.assertNoLog;
@@ -16,12 +19,82 @@ import static com.lowdragmc.entitystudio.core.statetree.StateTreeTestSupport.new
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * <b>A transition to another root of the tree that does not take</b> — the other root not selectable: the frame for it is
- * dropped, and the tree's global task stays entered as it was — not entered again when the root is next selected, and left
- * at Stop. ⚠️ Not Unreal's (doc 52 §3.11): Unreal's dropped frame keeps the running frame's "entered" mark, so its global
- * tasks are entered a second time by the next transition to the root, and never left.
+ * <b>A transition to another root of the tree</b> — one that does not take: the other root not selectable, the frame for
+ * it is dropped, and the tree's global task stays entered as it was — not entered again when the root is next selected,
+ * and left at Stop. ⚠️ Not Unreal's (doc 52 §3.11): Unreal's dropped frame keeps the running frame's "entered" mark, so its
+ * global tasks are entered a second time by the next transition to the root, and never left. And one that does: the
+ * globals' data the old root ran on is dropped, what a node kept with it told so.
  */
 class StateTreeOtherRootTest extends StateTreeTestBase {
+
+    /**
+     * A global task whose data is a bag — as a graph node's is — and keeps a mark with it, numbered as made: one as the
+     * task is entered, one at a Tick on data that has none. A mark says when the tree dropped its data.
+     */
+    static final class Marked extends StateTreeTaskBase {
+        static final List<String> DROPPED = new ArrayList<>();
+        static int made;
+        private final StateTreePropertyBag layout = new StateTreePropertyBag();
+
+        Marked() {
+        }
+
+        Marked(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return StateTreePropertyBag.class;
+        }
+
+        @Override
+        public StateTreePropertyBag getInstanceDataBag() {
+            return layout;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            mark(context);
+            return StateTreeRunStatus.RUNNING;
+        }
+
+        @Override
+        public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
+            mark(context);
+            return StateTreeRunStatus.RUNNING;
+        }
+
+        private void mark(StateTreeExecutionContext context) {
+            StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
+            if (data.attachment() == null) {
+                String mark = String.valueOf(++made);
+                data.setAttachment(() -> DROPPED.add(mark));
+            }
+        }
+    }
+
+    @Test
+    void aTransitionToAnotherRootDropsTheGlobalsDataItReplaces() {
+        Marked.DROPPED.clear();
+        Marked.made = 0;
+        StateTreeEditorData data = newEditorData();
+        data.addGlobalTask(new Marked("Global"));
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        a.addTask(new StandNoTick("ATask"));
+        StateTreeEditorState other = data.addSubTree("Other");
+        other.addTask(new StandNoTick("OtherTask"));
+        a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, other);
+        TestContext exec = new TestContext(compile(data), new StateTreeInstanceData());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.start());
+        assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
+        assertActive(exec, "Other");
+        assertEquals(List.of("1"), Marked.DROPPED, "the data Root ran on, dropped as Other is entered");
+        assertEquals(StateTreeRunStatus.RUNNING, exec.tick(0.1f));
+        assertEquals(StateTreeRunStatus.STOPPED, exec.stop());
+        assertEquals(2, Marked.made, "Other's data marked at its first Tick");
+        assertEquals(List.of("1"), Marked.DROPPED, "and left at Stop, not dropped");
+    }
 
     @Test
     void aFailedTransitionToAnotherRootLeavesTheGlobalTaskEnteredOnce() {

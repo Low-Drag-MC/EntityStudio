@@ -522,7 +522,7 @@ public class StateTreeComponent extends ESComponent {
      * kept to the parameter by its id; a running tree takes it at its next start, as Unreal's. Checked against the asset
      * when the component can see it — null only for a parameter that can hold nothing (an object, not a number); a prefab
      * put together in code before it is anywhere is kept by name and matched when the tree first starts. An object or a
-     * component of this prefab is kept as a reference to it ({@link #storedType}).
+     * component of this prefab is kept as a reference to it, one elsewhere as itself ({@link #keptType}).
      *
      * @return false when the asset has no such parameter, or not of the value's type; with no asset to ask yet, for nothing,
      *         a list or an array, whose type only the asset can say
@@ -550,7 +550,7 @@ public class StateTreeComponent extends ESComponent {
             return false;
         }
         // no asset to ask yet: kept by its name, which the tree's first start matches (syncParameters)
-        StateTreePropertyType kept = storedType(StateTreePropertyType.of(value.getClass()));
+        StateTreePropertyType kept = keptType(StateTreePropertyType.of(value.getClass()), value);
         parameterOverrides.add(name, kept);
         parameterOverrides.set(name, stored(kept, value));
         return true;
@@ -569,7 +569,7 @@ public class StateTreeComponent extends ESComponent {
         if (before != null) {
             parameterOverrides.remove(before.name());
         }
-        StateTreePropertyType kept = storedType(parameter.type());
+        StateTreePropertyType kept = keptType(parameter.type(), value);
         parameterOverrides.add(parameter.id(), parameter.name(), kept);
         parameterOverrides.set(parameter.name(), stored(kept, value));
     }
@@ -644,15 +644,18 @@ public class StateTreeComponent extends ESComponent {
             }
             // laid out as the asset's parameter is now (Unreal re-lays the stored bag out at sync): a new type takes the
             // value as Unreal's CopyMatchingValues does — so what the Inspector shows and the file saves is of that type
-            parameterOverrides.add(parameter.id(), parameter.name(), storedType(parameter.type()));
-            parameterOverrides.set(parameter.name(), migrated(override, parameter));
+            Object value = migrated(override, parameter);
+            StateTreePropertyType kept = keptType(parameter.type(), value);
+            parameterOverrides.add(parameter.id(), parameter.name(), kept);
+            parameterOverrides.set(parameter.name(), stored(kept, value));
         }
     }
 
     /**
      * An override's value as {@code parameter}'s type holds it — Unreal's {@code CopyMatchingValues}
      * ({@code PropertyBag.cpp:1158-1245}): the same type copied, a number converted, an object of the class kept — else the
-     * asset's value. An object or a component parameter keeps the reference it is kept as, or none.
+     * asset's value. An object or a component parameter keeps the reference it is kept as, or what it is set to outside the
+     * prefab while that is of the parameter's class — else none.
      */
     @Nullable
     private static Object migrated(StateTreePropertyBag.Entry override, StateTreePropertyBag.Entry parameter) {
@@ -661,7 +664,7 @@ public class StateTreeComponent extends ESComponent {
             return StateTreeStructs.copyValue(override.value());
         }
         if (isPrefabReference(parameter.type())) {
-            return stored(kept, null);
+            return parameter.type().type().isInstance(override.value()) ? override.value() : stored(kept, null);
         }
         if (!override.type().isContainer() && !parameter.type().isContainer() && override.value() != null
                 && (isNumber(override.type().type()) && isNumber(parameter.type().type())
@@ -702,6 +705,20 @@ public class StateTreeComponent extends ESComponent {
     private static boolean isPrefabReference(StateTreePropertyType type) {
         return !type.isContainer() && (ESObject.class.isAssignableFrom(type.type())
                 || ESComponent.class.isAssignableFrom(type.type()));
+    }
+
+    /**
+     * What an override of a parameter of {@code type} set to {@code value} is kept as: one of this prefab as a reference
+     * ({@link #storedType}); one elsewhere — another body's object, a component on no object — as itself, as Unreal's
+     * object parameter points at any object: held while this component is, and saved as nothing, a saved prefab having no
+     * way to name it.
+     */
+    private StateTreePropertyType keptType(StateTreePropertyType type, @Nullable Object value) {
+        ESObject object = value instanceof ESComponent component ? component.owner()
+                : value instanceof ESObject found ? found : null;
+        boolean elsewhere = (value instanceof ESObject || value instanceof ESComponent)
+                && (object == null || root() == null || object.root() != root());
+        return elsewhere ? type : storedType(type);
     }
 
     /**

@@ -2234,6 +2234,25 @@ public class StateTreeExecutionContext {
         }
     }
 
+    /**
+     * Whether a frame still runs on {@code data} — the one they were borrowed from when it stays (Unreal gives a linked
+     * subtree's frame globals of its own the same way, {@code MakeAndAddTemporaryFrameWithNewRoot}), or another frame of the
+     * selection not given its own yet.
+     */
+    private boolean globalsInUse(Object[] data, SelectStateResult selection) {
+        for (StateTreeExecutionFrame frame : exec().activeFrames) {
+            if (frame.holdsGlobals(data)) {
+                return true;
+            }
+        }
+        for (StateTreeExecutionFrame frame : selection.temporaryFrames) {
+            if (frame.holdsGlobals(data)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** EC:226-233: the delayed transitions of a state that left. */
     private void cleanState(int stateId) {
         exec().delayedTransitions.removeIf(delayed -> delayed.stateId == stateId);
@@ -2290,7 +2309,12 @@ public class StateTreeExecutionContext {
             }
             if (findActiveFrame(frame.frameId) == null) {
                 // EC:2502-2546
-                frame.resetBorrowedGlobals();
+                Object[] borrowed = frame.resetBorrowedGlobals();
+                if (borrowed != null && !globalsInUse(borrowed, selection)) {
+                    // the frame they came from has been left: ⚠️ not Unreal's, whose dropped objects run on until they are
+                    // collected (doc 52 §4.6)
+                    StateTreeExecutionFrame.dropGlobals(borrowed);
+                }
             }
             if (!frame.activeStates.containsId(s.stateId()) || !frame.stateData.containsKey(s.stateId())) {
                 StateTreeStateInstanceData data = new StateTreeStateInstanceData(frame.tree, s.handle());

@@ -96,12 +96,13 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
     }
 
     /**
-     * Unreal's {@code TreeStop} ({@code :33-42}): Tree Stop run, the context let go. ⚠️ Not Unreal's (doc 52 §4.4.1,
-     * deviation 8): its waits, timers and bindings go too — Unreal's last until the dropped object is collected.
+     * Unreal's {@code TreeStop} ({@code :33-42}): Tree Stop run, the context let go — on data the tree gave its defaults
+     * again too, before any Tick made its run. ⚠️ Not Unreal's (doc 52 §4.4.1, deviation 8): its waits, timers and bindings
+     * go too — Unreal's last until the dropped object is collected.
      */
     @Override
     public void treeStop(StateTreeExecutionContext context) {
-        StateTreeGraphNodeRun run = StateTreeGraphNodes.existingRun(context.getInstanceData(this));
+        StateTreeGraphNodeRun run = runOf(context, false);
         if (run != null) {
             run.run(run.entries(EsStateTreeNodes.TreeStop.class), new StateTreeGraphNodeRun.Call(null, 0.0f, null));
             run.leave();
@@ -110,8 +111,8 @@ public class StateTreeGraphEvaluator extends StateTreeEvaluatorBase implements S
 
     /**
      * The run kept with this tree's instance, made the first time — at Tree Start, the context taken; or, for data the tree
-     * gave its defaults again (a transition to another root), at the next Tick, with none: Unreal's object made then has
-     * none ({@code :44-50} caches nothing).
+     * gave its defaults again (a transition to another root), at the next Tick or Tree Stop, with none: Unreal's object made
+     * then has none ({@code :44-50} caches nothing).
      */
     @Nullable
     private StateTreeGraphNodeRun runOf(StateTreeExecutionContext context, boolean starting) {

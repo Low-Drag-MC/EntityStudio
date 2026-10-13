@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConsiderations;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorPropertyBinding;
@@ -32,6 +34,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigge
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -57,6 +60,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsStateTreeVariableDeclarationM
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.TimerLibrary;
@@ -77,6 +81,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.list.ListGetNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
@@ -133,6 +138,7 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeNodeTypes.register("estest:graph_part_probe", PartProbe.class, PartProbe::new);
         StateTreeNodeTypes.register("estest:graph_capturing_task", CapturingTask.class, CapturingTask::new);
         StateTreeNodeTypes.register("estest:graph_thing_probe", ThingProbe.class, ThingProbe::new);
+        StateTreeNodeTypes.register("estest:graph_query_probe", QueryProbe.class, QueryProbe::new);
     }
 
     private StateTreeGraphNodesGameTest() {
@@ -371,6 +377,29 @@ public final class StateTreeGraphNodesGameTest {
         }
     }
 
+    /** Says what tag query it was handed as its state is entered. */
+    public static class QueryProbe extends StateTreeTaskBase {
+        public static class Data {
+            @StateTreeProperty(StateTreeProperty.Usage.INPUT)
+            public GameplayTagQuery query = GameplayTagQuery.EMPTY;
+        }
+
+        public QueryProbe() {
+            shouldCallTick = false;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            heard(context, "query " + context.getInstanceData(this, Data.class).query.write());
+            return StateTreeRunStatus.RUNNING;
+        }
+    }
+
     /** Says which object it was handed — nothing allowed. */
     public static class ThingProbe extends StateTreeTaskBase {
         public static class Data {
@@ -441,6 +470,66 @@ public final class StateTreeGraphNodesGameTest {
 
         @Override
         public void cancel() {
+        }
+    }
+
+    /** <b>A task that waits for nothing</b>, by a label of its own: whether it was started, and whether it was let go. */
+    public static final class Held implements ScriptTask {
+        static final Map<String, Held> BY_LABEL = new ConcurrentHashMap<>();
+
+        /** Never. */
+        @ScriptDelegate
+        public final MulticastDelegate<Void> onReleased = new MulticastDelegate<>();
+
+        private volatile boolean activated;
+        private volatile boolean cancelled;
+
+        /**
+         * Waits for nothing, ever.
+         *
+         * @param host  the run holding it
+         * @param label what a test finds it by
+         * @return the task
+         */
+        @ScriptCallable
+        public static Held holdForever(@ScriptPin(hidden = true) ScriptTaskHost host, String label) {
+            Held held = new Held();
+            BY_LABEL.put(label, held);
+            return held;
+        }
+
+        @Override
+        public void activate() {
+            activated = true;
+        }
+
+        @Override
+        public void cancel() {
+            cancelled = true;
+        }
+    }
+
+    /** What a test graph calls to be counted — how often a question was asked, by body. */
+    public static final class Asked {
+        static final Map<ESObject, Integer> BY_OWNER = Collections.synchronizedMap(new WeakHashMap<>());
+
+        private Asked() {
+        }
+
+        /**
+         * Counts one more for the body asking.
+         *
+         * @param context the run asking
+         */
+        @ScriptCallable
+        public static void countAsked(ScriptContext context) {
+            if (context.owner() != null) {
+                BY_OWNER.merge(context.owner(), 1, Integer::sum);
+            }
+        }
+
+        static int of(@Nullable ESObject owner) {
+            return owner == null ? 0 : BY_OWNER.getOrDefault(owner, 0);
         }
     }
 
@@ -596,6 +685,8 @@ public final class StateTreeGraphNodesGameTest {
      */
     private static StateTreeComponent body(GameTestHelper helper, int x, ESAssets assets, Consumer<ESObject> extra) {
         StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(x, 2, 2));
+        // watched before it has a tree: the tree's first start comes with the body, and a broken one says so there
+        StateTreeLogWatch.watch(helper, entity);
         PrefabInstance tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Thinker");
             StateTreeComponent component = new StateTreeComponent();
@@ -607,7 +698,6 @@ public final class StateTreeGraphNodesGameTest {
         helper.assertTrue(tree != null, "the body's tree built");
         StateTreeComponent component = tree.root().getComponent(StateTreeComponent.class);
         helper.assertTrue(component != null, "the component is on it");
-        StateTreeLogWatch.watch(helper, entity);
         return component;
     }
 
@@ -1331,13 +1421,16 @@ public final class StateTreeGraphNodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(heard(control.hostEntity()).equals(List.of("A 0", "B 0")),
                         "asked, the condition passes when its first test is enough: " + heard(control.hostEntity())))
-                .thenWaitUntil(() -> helper.assertTrue(tick[0] >= 20, "asked twenty times"))
-                .thenExecute(() -> helper.assertTrue(heard(kept.hostEntity()).equals(List.of("A 0")),
-                        "nothing kept from one test to the next: " + heard(kept.hostEntity())))
+                .thenWaitUntil(() -> helper.assertTrue(tick[0] >= 20, "a second"))
+                .thenExecute(() -> {
+                    helper.assertTrue(heard(kept.hostEntity()).equals(List.of("A 0")),
+                            "nothing kept from one test to the next: " + heard(kept.hostEntity()));
+                    helper.assertTrue(Asked.of(kept.owner()) >= 10, "asked again and again: " + Asked.of(kept.owner()));
+                })
                 .thenSucceed();
     }
 
-    /** Test Condition: Tests = Tests + 1, answered Tests > {@code over}. */
+    /** Test Condition → counted: Tests = Tests + 1, answered Tests > {@code over}. */
     private static CompoundTag counted(float over) {
         return nodeGraph(StateTreeNodeTypes.Kind.CONDITION, model -> {
             VariableDeclarationModelBase tests = variable(model, "Tests", float.class, 0f,
@@ -1346,7 +1439,7 @@ public final class StateTreeGraphNodesGameTest {
             NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 200));
             readInto(model, tests, add, PortIds.in(1), 0);
             GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
-            NodeModel counted = set(model, test, "next", "Tests", add, "out", 400);
+            NodeModel counted = set(model, askedOnce(model, test, "next", 100), "next", "Tests", add, "out", 400);
             NodeModel greater = GraphAuthoring.addNode(model, GreaterThanNode.class, new Vector2f(600, 200));
             readInto(model, tests, greater, "a", 400);
             GraphAuthoring.setInputConstant(greater, "b", over);
@@ -1354,6 +1447,13 @@ public final class StateTreeGraphNodesGameTest {
             GraphAuthoring.wire(model, greater, "out", answer, "returnValue");
             GraphAuthoring.wire(model, counted, "next", answer, "trigger");
         });
+    }
+
+    /** {@link Asked} told once more, after {@code after}'s {@code port}. */
+    private static NodeModel askedOnce(CustomGraphModelImpl model, NodeModel after, String port, float x) {
+        NodeModel asked = GraphAuthoring.addFunction(model, Asked.class, "countAsked", new Vector2f(x, -200));
+        GraphAuthoring.wire(model, after, port, asked, "trigger");
+        return asked;
     }
 
     /** Root ▸ A ⟨a probe; each tick, B if the condition graph {@code ref} says so⟩, B. */
@@ -1480,6 +1580,7 @@ public final class StateTreeGraphNodesGameTest {
         ESAssets assets = ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null)).build();
         StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(2, 2, 2));
+        StateTreeLogWatch.watch(helper, entity);
         PrefabInstance body = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, assets, () -> {
             ESObject root = new ESObject("Thinker");
             StateTreeComponent component = new StateTreeComponent();
@@ -1500,7 +1601,6 @@ public final class StateTreeGraphNodesGameTest {
             return root;
         });
         helper.assertTrue(body != null, "the body's tree built");
-        StateTreeLogWatch.watch(helper, entity);
         helper.succeedWhen(() -> helper.assertTrue(heard(entity).equals(List.of("thing Left, part Right, wrong null",
                 "source null")), "what the tree was handed: " + heard(entity)));
     }
@@ -1519,7 +1619,8 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * A task's data, and the run kept with it, go when the tree drops them: entered anew twice, the first instance — left with
-     * a wait still pending — is collected (Unreal's dropped instance object is garbage).
+     * a looping timer and a wait still pending — is collected (Unreal's dropped instance object is garbage), and the body's
+     * timers are the last entry's alone.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -1527,9 +1628,10 @@ public final class StateTreeGraphNodesGameTest {
         CapturingTask.INSTANCES.clear();
         CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
-            NodeModel wait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
+            NodeModel timer = loopingTimer(model, enter, "next", 300);
+            NodeModel wait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(600, 0));
             GraphAuthoring.setInputConstant(wait, "duration", 30f);
-            GraphAuthoring.wire(model, enter, "next", wait, "trigger");
+            GraphAuthoring.wire(model, timer, "next", wait, "trigger");
         });
         StateTreeEditorData data = tree();
         StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
@@ -1541,12 +1643,19 @@ public final class StateTreeGraphNodesGameTest {
         a.addTransition(TransitionTrigger.ON_EVENT, again, TransitionType.GOTO_STATE, a)
                 .reactivateTargetState = ReactivateRule.FORCE_CHANGED;
         StateTreeComponent component = body(helper, 2, data, "estest:waiting", graph);
+        int[] perEntry = {-1};
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).size() == 1, "entered"))
-                .thenExecute(() -> component.sendStateTreeEvent(again))
+                .thenExecute(() -> {
+                    perEntry[0] = component.timers().size();
+                    component.sendStateTreeEvent(again);
+                })
                 .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).size() == 2, "entered anew"))
                 .thenExecute(() -> component.sendStateTreeEvent(again))
                 .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).size() == 3, "and again"))
+                .thenExecute(() -> helper.assertTrue(perEntry[0] > 0 && component.timers().size() == perEntry[0],
+                        "the timers of the entry still in A, and no others: " + component.timers().size() + " against "
+                                + perEntry[0]))
                 .thenWaitUntil(() -> {
                     System.gc();
                     helper.assertTrue(CapturingTask.INSTANCES.size() == 3 && CapturingTask.INSTANCES.get(0).get() == null,
@@ -1556,34 +1665,72 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * A graph that does not let a node change whether it counts towards completion decides it: here it does not, so a state
-     * whose every task must finish finishes with the other task alone (Unreal's reads the instance object,
-     * {@code StateTreeEditorNodeUtils.cpp:64-110}) — whatever the node's own switch says.
+     * Whether a graph's task counts towards its state's completion: a graph that does not let a node change it decides — here
+     * it does not count, whatever the node's own switch says (Unreal's reads the instance object,
+     * {@code StateTreeEditorNodeUtils.cpp:64-110}); one that does lets the node's switch decide — here switched off. Either
+     * way a state whose every task must finish finishes with the other task alone, where a task that counts and never
+     * finishes keeps it.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
-    public static void aGraphThatDecidesWhetherItCountsDecidesIt(GameTestHelper helper) {
+    public static void aGraphOrItsNodeDecidesWhetherItCounts(GameTestHelper helper) {
         CompoundTag bystander = nodeGraph(StateTreeNodeTypes.Kind.TASK,
                 model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()), settings -> {
                     settings.consideredForCompletion = false;
                     settings.canEditConsideredForCompletion = false;
                 });
+        CompoundTag idle = nodeGraph(StateTreeNodeTypes.Kind.TASK,
+                model -> GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()));
         CompoundTag succeeds = finishing(true);
+        // each asked as the editor asks — the library on this side, the last body's — right after its body
+        AllMustFinish byGraph = allMustFinish("estest:bystander", bystander, succeeds, true);
+        StateTreeComponent graphSays = body(helper, 2, byGraph.data(), "estest:bystander", bystander, "estest:ends",
+                succeeds);
+        StateTreeGraphTask watching = byGraph.watching().getNode();
+        helper.assertTrue(watching.consideredForCompletion, "the node's own switch says it counts");
+        helper.assertTrue(!watching.isTaskConsideredForCompletion() && !watching.canEditTaskConsideredForCompletion(),
+                "its graph says it does not, for good");
+        AllMustFinish byNode = allMustFinish("estest:idle", idle, succeeds, false);
+        StateTreeComponent nodeSays = body(helper, 6, byNode.data(), "estest:idle", idle, "estest:ends", succeeds);
+        StateTreeGraphTask switchedOff = byNode.watching().getNode();
+        helper.assertTrue(!switchedOff.isTaskConsideredForCompletion() && switchedOff.canEditTaskConsideredForCompletion(),
+                "the other's graph lets its switch say");
+        StateTreeComponent counted = body(helper, 10, allMustFinish("estest:idle", idle, succeeds, true).data(),
+                "estest:idle", idle, "estest:ends", succeeds);
+        int[] tick = {0};
+        helper.onEachTick(() -> tick[0]++);
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    helper.assertTrue(heard(graphSays.hostEntity()).equals(List.of("B 0")),
+                            "the graph's say: finished with the other task alone: " + heard(graphSays.hostEntity()));
+                    helper.assertTrue(heard(nodeSays.hostEntity()).equals(List.of("B 0")),
+                            "the node's say: the same: " + heard(nodeSays.hostEntity()));
+                })
+                .thenWaitUntil(() -> helper.assertTrue(tick[0] >= 20, "a second"))
+                .thenExecute(() -> helper.assertTrue(heard(counted.hostEntity()).isEmpty(),
+                        "a task that counts and never finishes keeps its state: " + heard(counted.hostEntity())))
+                .thenSucceed();
+    }
+
+    private record AllMustFinish(StateTreeEditorData data, StateTreeEditorNode<StateTreeGraphTask> watching) {
+    }
+
+    /**
+     * Root ▸ A ⟨the graph {@code ref}, its own switch {@code counts}; {@code estest:ends}⟩ → B on success, every task of A
+     * to finish.
+     */
+    private static AllMustFinish allMustFinish(String ref, CompoundTag watching, CompoundTag ends, boolean counts) {
         StateTreeEditorData data = tree();
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState a = root.addChildState("A");
         a.tasksCompletion = TasksCompletion.ALL;
-        StateTreeEditorNode<StateTreeGraphTask> watching = withData(a.addTask(task("estest:bystander")), bystander);
-        withData(a.addTask(task("estest:ends")), succeeds);
+        StateTreeEditorNode<StateTreeGraphTask> watcher = withData(a.addTask(task(ref)), watching);
+        watcher.getNode().consideredForCompletion = counts;
+        withData(a.addTask(task("estest:ends")), ends);
         StateTreeEditorState b = root.addChildState("B");
         b.addTask(new FloatProbe("B"));
         a.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.GOTO_STATE, b);
-        StateTreeComponent component = body(helper, 2, data, "estest:bystander", bystander, "estest:ends", succeeds);
-        helper.assertTrue(watching.getNode().consideredForCompletion, "the node's own switch says it counts");
-        helper.assertTrue(!watching.getNode().isTaskConsideredForCompletion()
-                && !watching.getNode().canEditTaskConsideredForCompletion(), "its graph says it does not, for good");
-        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("B 0")),
-                "finished with the other task alone: " + heard(component.hostEntity())));
+        return new AllMustFinish(data, watcher);
     }
 
     /**
@@ -1626,17 +1773,7 @@ public final class StateTreeGraphNodesGameTest {
     @PrefixGameTestTemplate(false)
     public static void aNodeLetsGoOfWhatItBoundAsItLeaves(GameTestHelper helper) {
         GameplayTag poke = GameplayTag.of("estest.graph.poke");
-        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
-            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
-            NodeModel bind = GraphAuthoring.addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(300, 0));
-            GraphAuthoring.setOption(bind, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
-            GraphAuthoring.setFilter(bind, "tag", poke.name());
-            GraphAuthoring.wire(model, enter, "next", bind, "trigger");
-            NodeModel quiet = GraphAuthoring.addFunction(model, StateTreeComponent.class, "setStartLogicAutomatically",
-                    new Vector2f(600, 100));
-            GraphAuthoring.setInputConstant(quiet, "startLogicAutomatically", false);
-            GraphAuthoring.wire(model, bind, EsDelegateNodes.ON_FIRED, quiet, "trigger");
-        });
+        CompoundTag graph = binding(poke);
         StateTreeEditorData data = tree();
         StateTreeEditorState root = data.addSubTree("Root");
         StateTreeEditorState a = root.addChildState("A");
@@ -1647,23 +1784,20 @@ public final class StateTreeGraphNodesGameTest {
         GameplayTag leave = GameplayTag.of("estest.graph.leave");
         a.addTransition(TransitionTrigger.ON_EVENT, leave, TransitionType.GOTO_STATE, b);
         Map<String, CompoundTag> graphs = Map.of("estest:binder", graph);
-        Consumer<ESObject> abilities = thinker -> thinker.addComponent(new AbilitySystemComponent());
-        StateTreeComponent left = body(helper, 2, library(data, graphs), abilities);
-        StateTreeComponent stayed = body(helper, 6, library(data, graphs), abilities);
+        StateTreeComponent left = body(helper, 2, library(data, graphs), StateTreeGraphNodesGameTest::withAbilities);
+        StateTreeComponent stayed = body(helper, 6, library(data, graphs), StateTreeGraphNodesGameTest::withAbilities);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(heard(left.hostEntity()).equals(List.of("A 0"))
                         && heard(stayed.hostEntity()).equals(List.of("A 0")), "both in A"))
                 .thenExecute(() -> left.sendStateTreeEvent(leave))
                 .thenWaitUntil(() -> helper.assertTrue(heard(left.hostEntity()).equals(List.of("A 0", "B 0")),
                         "one left A: " + heard(left.hostEntity())))
+                // the subscription itself gone from the source, not only its chain muted
+                .thenExecute(() -> helper.assertTrue(listeners(stayed) - listeners(left) == 1,
+                        "the one that left no longer listens: " + listeners(left) + " against " + listeners(stayed)))
                 .thenExecute(() -> {
-                    // the subscription itself gone from the source, not only its chain muted
-                    int leftListening = left.owner().getComponent(AbilitySystemComponent.class).tagListenerCount();
-                    int stayedListening = stayed.owner().getComponent(AbilitySystemComponent.class).tagListenerCount();
-                    helper.assertTrue(stayedListening - leftListening == 1,
-                            "the one that left no longer listens: " + leftListening + " against " + stayedListening);
-                    left.owner().getComponent(AbilitySystemComponent.class).addLooseTag(poke);
-                    stayed.owner().getComponent(AbilitySystemComponent.class).addLooseTag(poke);
+                    abilities(left).addLooseTag(poke);
+                    abilities(stayed).addLooseTag(poke);
                 })
                 .thenExecute(() -> {
                     helper.assertTrue(!stayed.startsLogicAutomatically(), "the one still in A heard it");
@@ -1673,13 +1807,115 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     /**
-     * Set Timer by Event on the graph's own custom event: a quarter second later the event runs — here finishing the task —
-     * as a Blueprint task's timer calls its own event.
+     * A re-selection that keeps the state binds again what its Enter State binds — what was bound let go of at its Exit
+     * State, and taken once more: the body listens as often as one never selected again, and the poke runs the chain.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aReselectionThatKeepsTheStateBindsAgain(GameTestHelper helper) {
+        GameplayTag poke = GameplayTag.of("estest.graph.poke_again");
+        CompoundTag graph = binding(poke);
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        withData(a.addTask(task("estest:binder")), graph);
+        a.addTask(new FloatProbe("A"));
+        GameplayTag again = GameplayTag.of("estest.graph.again");
+        a.addTransition(TransitionTrigger.ON_EVENT, again, TransitionType.GOTO_STATE, a);
+        Map<String, CompoundTag> graphs = Map.of("estest:binder", graph);
+        StateTreeComponent reselected = body(helper, 2, library(data, graphs), StateTreeGraphNodesGameTest::withAbilities);
+        StateTreeComponent untouched = body(helper, 6, library(data, graphs), StateTreeGraphNodesGameTest::withAbilities);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(reselected.hostEntity()).equals(List.of("A 0"))
+                        && heard(untouched.hostEntity()).equals(List.of("A 0")), "both in A"))
+                .thenExecute(() -> reselected.sendStateTreeEvent(again))
+                .thenWaitUntil(() -> helper.assertTrue(heard(reselected.hostEntity()).equals(List.of("A 0", "A 0")),
+                        "selected again, the state kept: " + heard(reselected.hostEntity())))
+                .thenExecute(() -> helper.assertTrue(listeners(reselected) == listeners(untouched),
+                        "bound again, once: " + listeners(reselected) + " against " + listeners(untouched)))
+                .thenExecute(() -> abilities(reselected).addLooseTag(poke))
+                .thenExecute(() -> helper.assertTrue(!reselected.startsLogicAutomatically(), "the chain bound again ran"))
+                .thenSucceed();
+    }
+
+    /**
+     * An event broadcast while a flow of the node runs — a tag the flow itself adds, heard by what it bound just before —
+     * runs its chain on what the flow has written: Phase set to 2 first is 2 in the bound chain, and stays 2 after.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aBroadcastDuringAFlowSeesWhatTheFlowWrote(GameTestHelper helper) {
+        GameplayTag poke = GameplayTag.of("estest.graph.poke_in_flow");
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase phase = variable(model, "Phase", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            variable(model, "Seen", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel bind = bindTagChanged(model, poke, enter, "next", 200);
+            NodeModel two = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(400, 200));
+            GraphAuthoring.setInputConstant(two, PortIds.in(1), 2f);
+            GraphAuthoring.setInputConstant(two, PortIds.in(2), 0f);
+            NodeModel setPhase = set(model, bind, "next", "Phase", two, "out", 500);
+            NodeModel tag = GraphAuthoring.addFunction(model, AbilitySystemComponent.class, "addLooseGameplayTag",
+                    new Vector2f(700, 0));
+            GraphAuthoring.setInputConstant(tag, "gameplayTag", poke.name());
+            GraphAuthoring.wire(model, setPhase, "next", tag, "trigger");
+            set(model, bind, EsDelegateNodes.ON_FIRED, "Seen", phase, 500);
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> writer = withData(a.addTask(task("estest:in_flow")), graph);
+        StateTreeEditorState a1 = a.addChildState("A1");
+        StateTreeEditorNode<FloatProbe> phase = a1.addTask(new FloatProbe("phase"));
+        StateTreeEditorNode<FloatProbe> seen = a1.addTask(new FloatProbe("seen"));
+        data.addPropertyBinding(writer.id, "Phase", phase.id, "value");
+        data.addPropertyBinding(writer.id, "Seen", seen.id, "value");
+        StateTreeComponent component = body(helper, 2, library(data, Map.of("estest:in_flow", graph)),
+                StateTreeGraphNodesGameTest::withAbilities);
+        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("phase 2", "seen 2")),
+                "what the flow wrote, seen by the chain its own broadcast ran: " + heard(component.hostEntity())));
+    }
+
+    /** Enter State → Bind Event(a tag changed: {@code poke}) → on fired, the body's tree told not to start by itself. */
+    private static CompoundTag binding(GameplayTag poke) {
+        return nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel bind = bindTagChanged(model, poke, enter, "next", 300);
+            GraphAuthoring.wire(model, bind, EsDelegateNodes.ON_FIRED, quieting(model, 600), "trigger");
+        });
+    }
+
+    /** Bind Event on a tag's count changing, the tag {@code poke}, after {@code after}'s {@code port}. */
+    private static NodeModel bindTagChanged(CustomGraphModelImpl model, GameplayTag poke, NodeModel after, String port,
+                                            float x) {
+        NodeModel bind = GraphAuthoring.addNode(model, EsDelegateNodes.BindEvent.class, new Vector2f(x, 0));
+        GraphAuthoring.setOption(bind, EsDelegateNodes.EVENT_OPTION, AbilitySystemComponent.ON_TAG_CHANGED.id());
+        GraphAuthoring.setFilter(bind, "tag", poke.name());
+        GraphAuthoring.wire(model, after, port, bind, "trigger");
+        return bind;
+    }
+
+    /** A body's tags held where a graph's tag nodes and Bind Event find them. */
+    private static void withAbilities(ESObject root) {
+        root.addComponent(new AbilitySystemComponent());
+    }
+
+    private static AbilitySystemComponent abilities(StateTreeComponent component) {
+        return component.owner().getComponent(AbilitySystemComponent.class);
+    }
+
+    /** How many listen for tag changes on the body — a binding still there, or gone. */
+    private static int listeners(StateTreeComponent component) {
+        return abilities(component).tagListenerCount();
+    }
+
+    /**
+     * Set Timer by Event on the graph's own custom event: a quarter second later the event runs, as a Blueprint task's timer
+     * calls its own event — on the node's properties, its write read back: Count = Count + 1 there takes A on to B.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aTimerSetByEventCallsTheGraphsOwnEvent(GameTestHelper helper) {
         CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase count = variable(model, "Count", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
             NodeModel timer = GraphAuthoring.addFunction(model, TimerLibrary.class, "setTimerByEvent",
                     new Vector2f(300, 0));
@@ -1690,9 +1926,19 @@ public final class StateTreeGraphNodesGameTest {
             GraphAuthoring.wire(model, enter, "next", timer, "trigger");
             NodeModel fire = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
             GraphAuthoring.setOption(fire, "name", "fire");
-            finish(model, fire, "next", true, 300);
+            NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 600));
+            readInto(model, count, add, PortIds.in(1), 0);
+            GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+            set(model, fire, "next", "Count", add, "out", 400);
         });
-        StateTreeComponent component = body(helper, 2, finishesInto("estest:timed", graph), "estest:timed", graph);
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState a = root.addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> timed = withData(a.addTask(task("estest:timed")), graph);
+        StateTreeEditorState b = root.addChildState("B");
+        b.addTask(new FloatProbe("B"));
+        greaterThan(data, timed, "Count", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b), 0.5f);
+        StateTreeComponent component = body(helper, 2, data, "estest:timed", graph);
         int[] tick = {0};
         int[] bAt = {-1};
         helper.onEachTick(() -> {
@@ -1702,9 +1948,18 @@ public final class StateTreeGraphNodesGameTest {
             }
         });
         helper.succeedWhen(() -> {
-            helper.assertTrue(bAt[0] > 0, "the timer's event finished the task: " + heard(component.hostEntity()));
+            helper.assertTrue(bAt[0] > 0, "the timer's event counted, and A went on: " + heard(component.hostEntity()));
             helper.assertTrue(bAt[0] >= 5, "a quarter second on, not at once: tick " + bAt[0]);
         });
+    }
+
+    /** {@code transition} taken once {@code from}'s {@code property} is past {@code over}. */
+    private static void greaterThan(StateTreeEditorData data, StateTreeEditorNode<?> from, String property,
+                                    StateTreeEditorTransition transition, float over) {
+        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> check = transition.addCondition(
+                new StateTreeCommonConditions.CompareFloat(StateTreeCommonConditions.ComparisonOperator.GREATER, false));
+        check.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = over;
+        data.addPropertyBinding(from.id, property, check.id, "left");
     }
 
     /**
@@ -1724,18 +1979,21 @@ public final class StateTreeGraphNodesGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(heard(control.hostEntity()).equals(List.of("A 0", "B 0")),
                         "its first way, at once: " + heard(control.hostEntity())))
-                .thenWaitUntil(() -> helper.assertTrue(tick[0] >= 20, "asked twenty times"))
-                .thenExecute(() -> helper.assertTrue(heard(kept.hostEntity()).equals(List.of("A 0")),
-                        "the first way every time: " + heard(kept.hostEntity())))
+                .thenWaitUntil(() -> helper.assertTrue(tick[0] >= 20, "a second"))
+                .thenExecute(() -> {
+                    helper.assertTrue(heard(kept.hostEntity()).equals(List.of("A 0")),
+                            "the first way every time: " + heard(kept.hostEntity()));
+                    helper.assertTrue(Asked.of(kept.owner()) >= 10, "asked again and again: " + Asked.of(kept.owner()));
+                })
                 .thenSucceed();
     }
 
-    /** Test Condition → Flip Flop: its first way answers {@code first}, its second the other. */
+    /** Test Condition → counted → Flip Flop: its first way answers {@code first}, its second the other. */
     private static CompoundTag flipping(boolean first) {
         return nodeGraph(StateTreeNodeTypes.Kind.CONDITION, model -> {
             NodeModel test = GraphAuthoring.addNode(model, EsStateTreeNodes.TestCondition.class, new Vector2f());
             NodeModel flip = GraphAuthoring.addNode(model, FlipFlopNode.class, new Vector2f(200, 0));
-            GraphAuthoring.wire(model, test, "next", flip, "in");
+            GraphAuthoring.wire(model, askedOnce(model, test, "next", 100), "next", flip, "in");
             NodeModel onA = GraphAuthoring.addNode(model, EsStateTreeNodes.ConditionReturn.class, new Vector2f(400, 0));
             GraphAuthoring.setInputConstant(onA, "returnValue", first);
             GraphAuthoring.wire(model, flip, "a", onA, "trigger");
@@ -1743,6 +2001,53 @@ public final class StateTreeGraphNodesGameTest {
             GraphAuthoring.setInputConstant(onB, "returnValue", !first);
             GraphAuthoring.wire(model, flip, "b", onB, "trigger");
         });
+    }
+
+    /**
+     * A consideration's graph starts each score from scratch, its nodes' memory too: a Flip Flop whose first way scores 0.2
+     * scores 0.2 every time the root is selected again, so a Constant of 0.5 wins each time, where one remembering its side
+     * would score 0.9 the second time (Unreal's consideration object is new for every evaluation).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aConsiderationsNodesRememberNothingFromOneScoreToTheNext(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.CONSIDERATION, model -> {
+            NodeModel score = GraphAuthoring.addNode(model, EsStateTreeNodes.GetScore.class, new Vector2f());
+            NodeModel flip = GraphAuthoring.addNode(model, FlipFlopNode.class, new Vector2f(200, 0));
+            GraphAuthoring.wire(model, score, "next", flip, "in");
+            NodeModel onA = GraphAuthoring.addNode(model, EsStateTreeNodes.ScoreReturn.class, new Vector2f(400, 0));
+            GraphAuthoring.setInputConstant(onA, "returnValue", 0.2f);
+            GraphAuthoring.wire(model, flip, "a", onA, "trigger");
+            NodeModel onB = GraphAuthoring.addNode(model, EsStateTreeNodes.ScoreReturn.class, new Vector2f(400, 200));
+            GraphAuthoring.setInputConstant(onB, "returnValue", 0.9f);
+            GraphAuthoring.wire(model, flip, "b", onB, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        root.selectionBehavior = SelectionBehavior.TRY_SELECT_CHILDREN_WITH_HIGHEST_UTILITY;
+        StateTreeEditorState byGraph = root.addChildState("Graph");
+        StateTreeGraphConsideration consideration = new StateTreeGraphConsideration();
+        consideration.graph = AssetRef.of("estest:flip_score");
+        withData(byGraph.addConsideration(consideration), graph);
+        byGraph.addTask(new FloatProbe("graph"));
+        StateTreeEditorState byJava = root.addChildState("Java");
+        byJava.addConsideration(new StateTreeCommonConsiderations.Constant())
+                .<StateTreeCommonConsiderations.Constant.Data>getInstanceData().constant = 0.5f;
+        byJava.addTask(new FloatProbe("java"));
+        GameplayTag again = GameplayTag.of("estest.graph.again");
+        byJava.addTransition(TransitionTrigger.ON_EVENT, again, TransitionType.GOTO_STATE, root)
+                .reactivateTargetState = ReactivateRule.FORCE_CHANGED;
+        StateTreeComponent component = body(helper, 2, data, "estest:flip_score", graph);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("java 0")),
+                        "the Constant first: " + heard(component.hostEntity())))
+                .thenExecute(() -> component.sendStateTreeEvent(again))
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).size() == 2, "selected again"))
+                .thenExecute(() -> component.sendStateTreeEvent(again))
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).size() == 3, "and again"))
+                .thenExecute(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("java 0", "java 0",
+                        "java 0")), "the graph's first way every time: " + heard(component.hostEntity())))
+                .thenSucceed();
     }
 
     /**
@@ -1786,7 +2091,8 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Tag variables are the tree's tag types: a Gameplay Tag Input bound from a tree parameter is the tag the graph sends,
-     * which the tree's transition waits for; a Tag Container Input copied to an Output reaches a probe whole.
+     * which the tree's transition waits for; a Tag Container Input and a Tag Query Input, each copied to an Output, reach
+     * their probes whole.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1796,32 +2102,41 @@ public final class StateTreeGraphNodesGameTest {
                     StateTreeProperty.Usage.INPUT);
             VariableDeclarationModelBase given = tagVariable(model, "Given", EsTagTypeHandles.TAG_CONTAINER,
                     StateTreeProperty.Usage.INPUT);
+            VariableDeclarationModelBase query = tagVariable(model, "Query", EsTagTypeHandles.TAG_QUERY,
+                    StateTreeProperty.Usage.INPUT);
             tagVariable(model, "Same", EsTagTypeHandles.TAG_CONTAINER, StateTreeProperty.Usage.OUTPUT);
+            tagVariable(model, "SameQuery", EsTagTypeHandles.TAG_QUERY, StateTreeProperty.Usage.OUTPUT);
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
             NodeModel same = set(model, enter, "next", "Same", given, 300);
+            NodeModel sameQuery = set(model, same, "next", "SameQuery", query, 500);
             NodeModel send = GraphAuthoring.addFunction(model, StateTreeGraphNodeRun.class, "stateTreeSendEvent",
-                    new Vector2f(500, 0));
-            readInto(model, wanted, send, "tag", 500);
-            GraphAuthoring.wire(model, same, "next", send, "trigger");
+                    new Vector2f(700, 0));
+            readInto(model, wanted, send, "tag", 700);
+            GraphAuthoring.wire(model, sameQuery, "next", send, "trigger");
         });
         StateTreeEditorData data = tree();
         data.rootParameters.add("Tag", GameplayTag.class).set("Tag", GameplayTag.of("estest.graph.tagged"));
         data.rootParameters.add("Tags", GameplayTagContainer.class).set("Tags",
                 GameplayTagContainer.parse("estest.graph.one, estest.graph.two"));
+        data.rootParameters.add("Query", GameplayTagQuery.class).set("Query",
+                GameplayTagQuery.parse("all(estest.graph.one, estest.graph.two)"));
         StateTreeEditorState p = data.addSubTree("Root").addChildState("P");
         StateTreeEditorNode<StateTreeGraphTask> tagger = withData(p.addTask(task("estest:tagger")), graph);
         StateTreeEditorState a = p.addChildState("A");
         a.addTask(new FloatProbe("A"));
         StateTreeEditorState b = p.addChildState("B");
         StateTreeEditorNode<TagsProbe> probe = b.addTask(new TagsProbe());
+        StateTreeEditorNode<QueryProbe> queryProbe = b.addTask(new QueryProbe());
         data.addPropertyBinding(data.rootParametersId, "Tag", tagger.id, "Wanted");
         data.addPropertyBinding(data.rootParametersId, "Tags", tagger.id, "Given");
+        data.addPropertyBinding(data.rootParametersId, "Query", tagger.id, "Query");
         data.addPropertyBinding(tagger.id, "Same", probe.id, "tags");
+        data.addPropertyBinding(tagger.id, "SameQuery", queryProbe.id, "query");
         a.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.of("estest.graph.tagged"), TransitionType.GOTO_STATE, b);
         StateTreeComponent component = body(helper, 2, data, "estest:tagger", graph);
-        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity())
-                        .equals(List.of("A 0", "tags estest.graph.one, estest.graph.two")),
-                "the tag sent and the tags handed on: " + heard(component.hostEntity())));
+        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0",
+                        "tags estest.graph.one, estest.graph.two", "query all(estest.graph.one, estest.graph.two)")),
+                "the tag sent, and the tags and the query handed on: " + heard(component.hostEntity())));
     }
 
     /** A variable of one of the tag handles — text in the graph. */
@@ -1832,7 +2147,7 @@ public final class StateTreeGraphNodesGameTest {
         return declaration;
     }
 
-    /** Tick's Delta Time is the tick's: A goes to B once the Delta its task wrote is past 0.04 (a tick is 0.05). */
+    /** Tick's Delta Time is the tick's: A goes to B once the Delta its task wrote is between 0.04 and 0.06 (a tick is 0.05). */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void tickIsHandedTheTimeSinceTheLast(GameTestHelper helper) {
@@ -1848,11 +2163,13 @@ public final class StateTreeGraphNodesGameTest {
         a.addTask(new FloatProbe("A"));
         StateTreeEditorState b = root.addChildState("B");
         b.addTask(new FloatProbe("B"));
-        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> check = a.addTransition(TransitionTrigger.ON_TICK,
-                TransitionType.GOTO_STATE, b).addCondition(new StateTreeCommonConditions.CompareFloat(
-                StateTreeCommonConditions.ComparisonOperator.GREATER, false));
-        check.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = 0.04f;
-        data.addPropertyBinding(clock.id, "Delta", check.id, "left");
+        StateTreeEditorTransition toB = a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b);
+        greaterThan(data, clock, "Delta", toB, 0.04f);
+        // and not a whole tick counted as a second
+        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> under = toB.addCondition(
+                new StateTreeCommonConditions.CompareFloat(StateTreeCommonConditions.ComparisonOperator.LESS, false));
+        under.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = 0.06f;
+        data.addPropertyBinding(clock.id, "Delta", under.id, "left");
         StateTreeComponent component = body(helper, 2, data, "estest:clock", graph);
         helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0", "B 0")),
                 "its Tick wrote the tick's time: " + heard(component.hostEntity())));
@@ -2000,20 +2317,97 @@ public final class StateTreeGraphNodesGameTest {
         o.addTask(new FloatProbe("O"));
         StateTreeEditorState p = other.addChildState("P");
         p.addTask(new FloatProbe("P"));
-        pastThree(data, counter, a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, o));
-        pastThree(data, counter, o.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, p));
+        greaterThan(data, counter, "Ticks", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, o), 3);
+        greaterThan(data, counter, "Ticks", o.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, p), 3);
         StateTreeComponent component = body(helper, 2, data, "estest:counter", graph);
         helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0", "O 0", "P 0")),
                 "counted past 3 in each root: " + heard(component.hostEntity())));
     }
 
-    /** {@code transition} taken once the counter's Ticks is past 3. */
-    private static void pastThree(StateTreeEditorData data, StateTreeEditorNode<StateTreeGraphTask> counter,
-                                  StateTreeEditorTransition transition) {
-        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> check = transition.addCondition(
-                new StateTreeCommonConditions.CompareFloat(StateTreeCommonConditions.ComparisonOperator.GREATER, false));
-        check.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = 3;
-        data.addPropertyBinding(counter.id, "Ticks", check.id, "left");
+    /**
+     * ⚠️ Not Unreal's (doc 52 §4.6): a global task's and an evaluator's graphs let go of what they started when a transition
+     * to another root gives their data the tree's defaults again — each set a looping timer as it began, and neither is
+     * left once Other is taken (Unreal's dropped objects run on until they are collected).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aGlobalNodesWaitsGoWhenAnotherRootIsTaken(GameTestHelper helper) {
+        CompoundTag task = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> loopingTimer(model,
+                GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f()), "next", 300));
+        CompoundTag evaluator = nodeGraph(StateTreeNodeTypes.Kind.EVALUATOR, model -> loopingTimer(model,
+                GraphAuthoring.addNode(model, EsStateTreeNodes.TreeStart.class, new Vector2f()), "next", 300));
+        StateTreeEditorData data = tree();
+        withData(data.addGlobalTask(task("estest:looping")), task);
+        StateTreeGraphEvaluator looping = new StateTreeGraphEvaluator();
+        looping.graph = AssetRef.of("estest:evaluated");
+        withData(data.addEvaluator(looping), evaluator);
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        a.addTask(new FloatProbe("A"));
+        StateTreeEditorState o = data.addSubTree("Other").addChildState("O");
+        o.addTask(new FloatProbe("O"));
+        GameplayTag other = GameplayTag.of("estest.graph.other");
+        a.addTransition(TransitionTrigger.ON_EVENT, other, TransitionType.GOTO_STATE, o);
+        StateTreeComponent component = body(helper, 2, data, "estest:looping", task, "estest:evaluated", evaluator);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0")), "in A"))
+                .thenExecute(() -> {
+                    helper.assertTrue(component.timers().size() == 2, "a timer each: " + component.timers().size());
+                    component.sendStateTreeEvent(other);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0", "O 0")),
+                        "in O: " + heard(component.hostEntity())))
+                .thenExecute(() -> helper.assertTrue(component.timers().size() == 0,
+                        "both let go with their data: " + component.timers().size()))
+                .thenSucceed();
+    }
+
+    /**
+     * An evaluator's Tree Stop runs on data the tree gave its defaults again before any Tick made its run there: the tree
+     * stopped by O's task in the tick a transition to another root took it there (Unreal calls TreeStop on the object made
+     * then, {@code StateTreeEvaluatorBlueprintBase.cpp:33-41}).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anEvaluatorsTreeStopRunsOnDataGivenItsDefaultsAgain(GameTestHelper helper) {
+        CompoundTag stopper = nodeGraph(StateTreeNodeTypes.Kind.EVALUATOR, model -> {
+            NodeModel stop = GraphAuthoring.addNode(model, EsStateTreeNodes.TreeStop.class, new Vector2f());
+            GraphAuthoring.wire(model, stop, "next", quieting(model, 300), "trigger");
+        });
+        CompoundTag stopping = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel stop = GraphAuthoring.addFunction(model, StateTreeComponent.class, "stopLogic", new Vector2f(300, 0));
+            GraphAuthoring.setInputConstant(stop, "reason", "estest");
+            GraphAuthoring.wire(model, enter, "next", stop, "trigger");
+        });
+        StateTreeEditorData data = evaluated(stopper);
+        StateTreeEditorState a = data.subTrees.getFirst().children.getFirst();
+        StateTreeEditorState o = data.addSubTree("Other").addChildState("O");
+        withData(o.addTask(task("estest:stopping")), stopping);
+        GameplayTag other = GameplayTag.of("estest.graph.other");
+        a.addTransition(TransitionTrigger.ON_EVENT, other, TransitionType.GOTO_STATE, o);
+        StateTreeComponent component = body(helper, 2, data, "estest:evaluated", stopper, "estest:stopping", stopping);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0")), "in A"))
+                .thenExecute(() -> component.sendStateTreeEvent(other))
+                .thenWaitUntil(() -> helper.assertTrue(!component.isRunning(), "O stopped the tree"))
+                .thenExecute(() -> helper.assertTrue(!component.startsLogicAutomatically(), "its Tree Stop ran"))
+                .thenSucceed();
+    }
+
+    /**
+     * Set Timer by Event — looping, ten seconds — after {@code after}'s {@code port}, on the graph's own event, which does
+     * nothing: a timer a test can count.
+     */
+    private static NodeModel loopingTimer(CustomGraphModelImpl model, NodeModel after, String port, float x) {
+        NodeModel timer = GraphAuthoring.addFunction(model, TimerLibrary.class, "setTimerByEvent", new Vector2f(x, 0));
+        GraphAuthoring.wire(model, GraphAuthoring.addCreateEvent(model, "idle", new Vector2f(x - 200, 250)), "event", timer,
+                "event");
+        GraphAuthoring.setInputConstant(timer, "time", 10f);
+        GraphAuthoring.setInputConstant(timer, "looping", true);
+        GraphAuthoring.wire(model, after, port, timer, "trigger");
+        NodeModel idle = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 600));
+        GraphAuthoring.setOption(idle, "name", "idle");
+        return timer;
     }
 
     /**
@@ -2094,7 +2488,8 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * A graph whose settings say its bindings are not copied before Tick reads, at Tick, what its Input was as it was
-     * entered: an evaluator's count past 3 reaches the follower's Seen where the bindings are copied, never where not.
+     * entered: an evaluator's count past 3 reaches the follower's Seen where the bindings are copied, never where not — its
+     * Tick running all the same, its own count past 10 taking it to C instead.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -2113,28 +2508,30 @@ public final class StateTreeGraphNodesGameTest {
                 copying);
         StateTreeComponent kept = body(helper, 6, followed(ticker, keeping), "estest:ticker", ticker, "estest:follower",
                 keeping);
-        int[] tick = {0};
-        helper.onEachTick(() -> tick[0]++);
-        helper.startSequence()
-                .thenWaitUntil(() -> helper.assertTrue(heard(copied.hostEntity()).equals(List.of("A 0", "B 0")),
-                        "copied before each Tick, Seen went past 3: " + heard(copied.hostEntity())))
-                .thenWaitUntil(() -> helper.assertTrue(tick[0] >= 20, "a second"))
-                .thenExecute(() -> helper.assertTrue(heard(kept.hostEntity()).equals(List.of("A 0")),
-                        "not copied, Seen stayed what it was: " + heard(kept.hostEntity())))
-                .thenSucceed();
+        helper.succeedWhen(() -> {
+            helper.assertTrue(heard(copied.hostEntity()).equals(List.of("A 0", "B 0")),
+                    "copied before each Tick, Seen went past 3: " + heard(copied.hostEntity()));
+            helper.assertTrue(heard(kept.hostEntity()).equals(List.of("A 0", "C 0")),
+                    "not copied, Seen stayed what it was while its Tick counted on: " + heard(kept.hostEntity()));
+        });
     }
 
-    /** Tick → Seen = In; its bindings copied before Tick as {@code copy} says. */
+    /** Tick → Seen = In → Ticks = Ticks + 1; its bindings copied before Tick as {@code copy} says. */
     private static CompoundTag following(boolean copy) {
         return nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             VariableDeclarationModelBase in = variable(model, "In", float.class, 0f, StateTreeProperty.Usage.INPUT);
             variable(model, "Seen", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            VariableDeclarationModelBase ticks = variable(model, "Ticks", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
             NodeModel tick = GraphAuthoring.addNode(model, EsStateTreeNodes.TaskTick.class, new Vector2f());
-            set(model, tick, "next", "Seen", in, 300);
+            NodeModel seen = set(model, tick, "next", "Seen", in, 300);
+            NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(400, 200));
+            readInto(model, ticks, add, PortIds.in(1), 300);
+            GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+            set(model, seen, "next", "Ticks", add, "out", 600);
         }, settings -> settings.shouldCopyBoundPropertiesOnTick = copy);
     }
 
-    /** The ticker's Ticks into the follower's In; A ⟨the follower⟩ → B once its Seen is past 3. */
+    /** The ticker's Ticks into the follower's In; A ⟨the follower⟩ → B once its Seen is past 3, else C past 10 Ticks. */
     private static StateTreeEditorData followed(CompoundTag ticker, CompoundTag follower) {
         StateTreeEditorData data = tree();
         StateTreeGraphEvaluator evaluator = new StateTreeGraphEvaluator();
@@ -2146,18 +2543,19 @@ public final class StateTreeGraphNodesGameTest {
         a.addTask(new FloatProbe("A"));
         StateTreeEditorState b = root.addChildState("B");
         b.addTask(new FloatProbe("B"));
+        StateTreeEditorState c = root.addChildState("C");
+        c.addTask(new FloatProbe("C"));
         data.addPropertyBinding(counting.id, "Ticks", following.id, "In");
-        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> check = a.addTransition(TransitionTrigger.ON_TICK,
-                TransitionType.GOTO_STATE, b).addCondition(new StateTreeCommonConditions.CompareFloat(
-                StateTreeCommonConditions.ComparisonOperator.GREATER, false));
-        check.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = 3;
-        data.addPropertyBinding(following.id, "Seen", check.id, "left");
+        greaterThan(data, following, "Seen", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b), 3);
+        greaterThan(data, following, "Ticks", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, c),
+                10);
         return data;
     }
 
     /**
-     * A node of a graph that cannot run says why as the tree compiles: no graph set, a graph not found, a graph of another
-     * kind (Unreal's wrapper compile messages).
+     * A node of a graph that cannot run says why as its tree compiles — validated and compiled as the editor and the runtime
+     * do: no graph set, a graph not found, a graph of another kind (Unreal's wrapper compile messages); never only that its
+     * data's layout cannot be told.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
     @PrefixGameTestTemplate(false)
@@ -2168,36 +2566,45 @@ public final class StateTreeGraphNodesGameTest {
         data.addSubTree("Root").addChildState("A").addTask(new FloatProbe("A"));
         // the library on this side, as the compiler and the editor ask it
         body(helper, 2, data, "estest:condition", condition);
-        helper.assertTrue(compileErrors(task("")).equals(List.of("No graph is set: the node does nothing.")),
-                "no graph: " + compileErrors(task("")));
-        helper.assertTrue(compileErrors(task("estest:missing")).equals(
-                List.of("The graph 'estest:missing' cannot be found.")), "not found: " + compileErrors(task("estest:missing")));
-        helper.assertTrue(compileErrors(task("estest:condition")).equals(
-                        List.of("The graph 'estest:condition' is a CONDITION graph, not a TASK one.")),
-                "another kind: " + compileErrors(task("estest:condition")));
+        for (List<String> refAndSaid : List.of(List.of("", "No graph is set: the node does nothing."),
+                List.of("estest:missing", "The graph 'estest:missing' cannot be found."),
+                List.of("estest:condition", "The graph 'estest:condition' is a CONDITION graph, not a TASK one."))) {
+            StateTreeEditorData using = tree();
+            using.addSubTree("Root").addChildState("A").addTask(task(refAndSaid.get(0)));
+            String said = compileLog(using);
+            helper.assertTrue(said.contains(refAndSaid.get(1)) && !said.contains("layout cannot be told"),
+                    "'" + refAndSaid.get(0) + "': " + said);
+        }
         helper.succeed();
     }
 
-    /** What compiling {@code node} says. */
-    private static List<String> compileErrors(StateTreeGraphTask node) {
-        List<String> errors = new ArrayList<>();
-        node.compile(new StateTreeNodeBase.CompileContext() {
-            @Override
-            public void addValidationError(String message) {
-                errors.add(message);
-            }
+    /** What compiling {@code data} says, validated first as the editor and the runtime do — failing it must. */
+    private static String compileLog(StateTreeEditorData data) {
+        StateTreeEditorValidation.validate(data);
+        StateTreeCompilerLog log = new StateTreeCompilerLog();
+        return new StateTreeCompiler(log).compile(data) == null ? log.toString() : "compiled: " + log;
+    }
 
-            @Override
-            public Object getInstanceData() {
-                return null;
-            }
-
-            @Override
-            public boolean hasBindingForProperty(String propertyName) {
-                return false;
-            }
+    /**
+     * A Context variable of any component — the component variable a graph's blackboard offers — is not looked for on the
+     * owner, which has many: its tree does not compile until it is bound, as Unreal's Context property that matches nothing.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void aContextVariableOfAnyComponentMustBeBound(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            variable(model, "Any", ESComponent.class, null, StateTreeProperty.Usage.CONTEXT);
+            GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
         });
-        return errors;
+        StateTreeEditorData idle = tree();
+        idle.addSubTree("Root").addChildState("A").addTask(new FloatProbe("A"));
+        // the library on this side, as the compiler and the editor ask it
+        body(helper, 2, idle, "estest:any", graph);
+        StateTreeEditorData using = tree();
+        withData(using.addSubTree("Root").addChildState("A").addTask(task("estest:any")), graph);
+        String said = compileLog(using);
+        helper.assertTrue(said.contains("Could not find matching Context object for Context property 'Any'"), said);
+        helper.succeed();
     }
 
     /**
@@ -2261,6 +2668,51 @@ public final class StateTreeGraphNodesGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * The tree's object and component parameters set to an object and a component of another body: kept as themselves — a
+     * reference into this body's prefab would find nothing — and handed to the tree at its next start (Unreal's object
+     * parameter points at any object).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void objectAndComponentParametersElsewhereAreKeptAsThemselves(GameTestHelper helper) {
+        StateTreeEditorData data = tree();
+        data.rootParameters.add("Thing", ESObject.class);
+        data.rootParameters.add("Part", StateTreeComponent.class);
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<PartProbe> part = a.addTask(new PartProbe());
+        StateTreeEditorNode<ThingProbe> thing = a.addTask(new ThingProbe());
+        data.addPropertyBinding(data.rootParametersId, "Part", part.id, "part");
+        data.addPropertyBinding(data.rootParametersId, "Thing", thing.id, "thing");
+        StateTreeComponent component = body(helper, 2, library(data, Map.of()), root -> {
+        });
+        StateTreeComponent another = body(helper, 6, library(data, Map.of()), root -> {
+            ESObject marker = new ESObject("Marker");
+            root.addChild(marker);
+            marker.addComponent(spare());
+        });
+        Entity entity = component.hostEntity();
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(entity).equals(List.of("part null", "thing null")),
+                        "nothing set: " + heard(entity)))
+                .thenExecute(() -> {
+                    ESObject marker = child(another.owner(), "Marker");
+                    StateTreeComponent markerPart = marker.getComponent(StateTreeComponent.class);
+                    helper.assertTrue(component.setParameterOverride("Thing", marker), "another body's object taken");
+                    helper.assertTrue(component.setParameterOverride("Part", markerPart), "and its component");
+                    List<Object> kept = new ArrayList<>();
+                    for (StateTreePropertyBag.Entry override : component.parameterOverrides()) {
+                        kept.add(override.value());
+                    }
+                    helper.assertTrue(kept.contains(marker) && kept.contains(markerPart), "kept as themselves: " + kept);
+                    component.restartLogic();
+                })
+                .thenWaitUntil(() -> helper.assertTrue(heard(entity).size() == 4, "started again: " + heard(entity)))
+                .thenExecute(() -> helper.assertTrue(heard(entity).subList(2, 4).equals(List.of("part Marker",
+                        "thing Marker")), "what it was set to: " + heard(entity)))
+                .thenSucceed();
+    }
+
     /** {@code root}'s child named {@code name}. */
     private static ESObject child(ESObject root, String name) {
         for (ESObject child : root.childObjects()) {
@@ -2286,7 +2738,9 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorData missing = tree();
         withData(missing.addSubTree("Root").addChildState("A").addTask(task("estest:needy")), needy);
         StateTreeComponent stuck = body(helper, 2, missing, "estest:needy", needy);
-        StateTreeLogWatch.expect(stuck.hostEntity(), "Missing external data requirements");
+        // said as the body first starts it, and at every later try
+        StateTreeLogWatch.expect(stuck.hostEntity(), "Could not find required component PerceptionStimuliSourceComponent",
+                "Missing external data requirements");
 
         CompoundTag finder = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             VariableDeclarationModelBase tree = variable(model, "Tree", StateTreeComponent.class, null,
@@ -2310,8 +2764,9 @@ public final class StateTreeGraphNodesGameTest {
             ((StateTreeComponent) root.components().getFirst()).setParameterOverride("Part", spare);
         });
         helper.runAfterDelay(20, () -> {
-            helper.assertTrue(stuck.getStateTreeRunStatus() != StateTreeRunStatus.RUNNING,
-                    "without the component, the tree does not run");
+            // compiled, and stopped where the components are looked for — not a tree that failed for another reason
+            helper.assertTrue(stuck.runningTree() != null && !stuck.isRunning(),
+                    "without the component, the tree compiled and did not start");
             helper.assertTrue(heard(handed.hostEntity()).equals(List.of("part Spare")),
                     "bound, what was bound: " + heard(handed.hostEntity()));
             helper.succeed();
@@ -2424,11 +2879,7 @@ public final class StateTreeGraphNodesGameTest {
         a.addTask(new FloatProbe("A"));
         StateTreeEditorState b = root.addChildState("B");
         b.addTask(new FloatProbe("B"));
-        StateTreeEditorNode<StateTreeCommonConditions.CompareFloat> check = a.addTransition(TransitionTrigger.ON_TICK,
-                TransitionType.GOTO_STATE, b).addCondition(new StateTreeCommonConditions.CompareFloat(
-                StateTreeCommonConditions.ComparisonOperator.GREATER, false));
-        check.<StateTreeCommonConditions.CompareFloat.Data>getInstanceData().right = 0.5f;
-        data.addPropertyBinding(waiting.id, "Count", check.id, "left");
+        greaterThan(data, waiting, "Count", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b), 0.5f);
         StateTreeComponent component = body(helper, 2, data, "estest:pinged", graph);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0"))
@@ -2438,6 +2889,47 @@ public final class StateTreeGraphNodesGameTest {
                         "the chain's Count took it to B: " + heard(component.hostEntity())))
                 .thenExecute(() -> helper.assertTrue(EffectTasksGameTest.Ping.WAITING.size() == 1,
                         "its task still waits, its state left"))
+                // not kept for the rest of the run: the task holds its node's run, and the run the body
+                .thenExecute(EffectTasksGameTest.Ping.WAITING::clear)
+                .thenSucceed();
+    }
+
+    /**
+     * An async task a flow starts after that flow stopped its own tree — its node left mid-flow — is cancelled, never
+     * started: nothing would ever take it back.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aTaskStartedAfterItsNodeLeftIsCancelled(GameTestHelper helper) {
+        String label = "estest-after-leaving";
+        Held.BY_LABEL.remove(label);
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel wait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(200, 0));
+            GraphAuthoring.setInputConstant(wait, "duration", 0.1f);
+            GraphAuthoring.wire(model, enter, "next", wait, "trigger");
+            // after a wait, outside the tree's own tick: the stop leaves the node there and then
+            NodeModel stop = GraphAuthoring.addFunction(model, StateTreeComponent.class, "stopLogic", new Vector2f(400, 0));
+            GraphAuthoring.setInputConstant(stop, "reason", "estest");
+            GraphAuthoring.wire(model, wait, "completed", stop, "trigger");
+            NodeModel hold = GraphAuthoring.addFunction(model, Held.class, "holdForever", new Vector2f(600, 0));
+            GraphAuthoring.setInputConstant(hold, "label", label);
+            GraphAuthoring.wire(model, stop, "next", hold, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        withData(a.addTask(task("estest:stops_itself")), graph);
+        a.addTask(new FloatProbe("A"));
+        StateTreeComponent component = body(helper, 2, data, "estest:stops_itself", graph);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("A 0")), "in A"))
+                .thenWaitUntil(() -> helper.assertTrue(!component.isRunning() && Held.BY_LABEL.containsKey(label),
+                        "the flow stopped its tree and went on"))
+                .thenExecute(() -> {
+                    Held held = Held.BY_LABEL.remove(label);
+                    helper.assertTrue(held.cancelled && !held.activated, "cancelled, never started: activated "
+                            + held.activated + ", cancelled " + held.cancelled);
+                })
                 .thenSucceed();
     }
 }

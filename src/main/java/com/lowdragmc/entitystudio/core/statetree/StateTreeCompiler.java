@@ -819,7 +819,10 @@ public final class StateTreeCompiler {
             // a bag node's data must be its node's layout as it is now — what validation makes it
             StateTreePropertyBag layout = template.getInstanceDataBag();
             if (layout == null) {
-                log.error(name, "The instance data's layout cannot be told: what the node is made from cannot be read.");
+                // the node says why first: one made of an asset knows whether it is unset, missing or unreadable
+                if (!saysWhyItCannotCompile(name, template)) {
+                    log.error(name, "The instance data's layout cannot be told: what the node is made from cannot be read.");
+                }
                 return null;
             }
             if (!bag.sameLayout(layout)) {
@@ -871,6 +874,43 @@ public final class StateTreeCompiler {
             bindingsCompiler.addSourceStruct(desc);
         }
         return desc;
+    }
+
+    /**
+     * What a copy of {@code template} says as it compiles on no data — its errors logged under {@code name}; false when it
+     * says none, or does not refuse.
+     */
+    private boolean saysWhyItCannotCompile(String name, StateTreeNodeBase template) {
+        List<String> errors = new ArrayList<>();
+        StateTreeNodeBase.ValidationResult result;
+        try {
+            result = StateTreeStructs.copy(template).compile(new StateTreeNodeBase.CompileContext() {
+                @Override
+                public void addValidationError(String message) {
+                    errors.add(message);
+                }
+
+                @Override
+                @Nullable
+                public Object getInstanceData() {
+                    return null;
+                }
+
+                @Override
+                public boolean hasBindingForProperty(String propertyName) {
+                    return false;
+                }
+            });
+        } catch (RuntimeException e) {
+            return false;
+        }
+        if (result != StateTreeNodeBase.ValidationResult.INVALID || errors.isEmpty()) {
+            return false;
+        }
+        for (String error : errors) {
+            log.error(name, error);
+        }
+        return true;
     }
 
     /** {@code StateTreeCompiler.cpp:2553-2620}. */

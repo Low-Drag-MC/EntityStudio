@@ -33,10 +33,6 @@ public final class PropertyBindingPath {
             this(name, arrayIndex, null, null);
         }
 
-        public Segment(String name, int arrayIndex, @Nullable Class<?> instanceType) {
-            this(name, arrayIndex, instanceType, null);
-        }
-
         public Segment withInstanceType(@Nullable Class<?> type) {
             return new Segment(name, arrayIndex, type, id);
         }

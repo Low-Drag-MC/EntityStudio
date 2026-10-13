@@ -49,7 +49,7 @@ import java.util.function.BooleanSupplier;
  * node graph and nowhere else; a task's has {@code Finish Task} ({@link TaskRun}).
  */
 @ScriptClass(category = "es_state_tree_node_graph")
-public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
+public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost, StateTreePropertyBag.Attachment {
 
     /** What one of the node's calls hands its entry — put on the run as its {@code extra}. */
     public static final class Call {
@@ -187,8 +187,9 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
     /**
      * Lets go of what the node started — its waits and timers — and its weak context: Unreal's task {@code ExitState}
      * ({@code StateTreeTaskBlueprintBase.cpp:63-78}); also as an evaluator's Tree Stop ends and after each question.
-     * ⚠️ What its graph bound with Bind Event goes too, and an evaluator's waits at Tree Stop — not Unreal's (doc 52
-     * §4.4.1, deviations 8–9). Its async tasks: {@link #beginTask}.
+     * ⚠️ What its graph bound with Bind Event goes too, an evaluator's waits at Tree Stop, and a global node's when the
+     * tree drops its data ({@link #dropped}) — not Unreal's (doc 52 §4.4.1, deviations 8–9; §4.6). Its async tasks:
+     * {@link #beginTask}.
      */
     void leave() {
         live = false;
@@ -212,6 +213,17 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         weak = StateTreeWeakExecutionContext.EMPTY;
         // not live any more: what its entries published is let go now (retainExecOutputsWhile)
         runner.settle();
+    }
+
+    /**
+     * A global task's or an evaluator's data the tree gave its defaults again, the node never left — a transition to
+     * another root: what it started goes, as it would have at Exit State or Tree Stop.
+     */
+    @Override
+    public void dropped() {
+        if (live) {
+            leave();
+        }
     }
 
     /** Runs the entries now, the node's properties in its variables before and back after. */
@@ -455,11 +467,16 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
     /**
      * Holds a task and starts it. ⚠️ Not let go when the node leaves: Unreal's Blueprint node cancels its latent actions
      * and timers as it leaves, and nothing else — a node's async tasks are its author's to cancel in Exit State
-     * ({@code StateTreeTaskBlueprintBase.h:32-33}).
+     * ({@code StateTreeTaskBlueprintBase.h:32-33}). Refused, and the task cancelled, once the node has left — a flow that
+     * goes on after it stopped its own tree: nothing would take the task back.
      */
     @Override
     public boolean beginTask(ScriptTask task) {
         if (task == null) {
+            return false;
+        }
+        if (!live) {
+            task.cancel();
             return false;
         }
         tasks.add(task);

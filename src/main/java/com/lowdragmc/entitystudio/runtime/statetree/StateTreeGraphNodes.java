@@ -221,9 +221,13 @@ public final class StateTreeGraphNodes {
         return variable != null && isComponentContext(variable);
     }
 
+    /**
+     * A Context variable of one kind of component — not of any component: the body has many, and which one it got would be
+     * an accident of their order; that one is bound by hand, as Unreal's Context property that matches nothing.
+     */
     private static boolean isComponentContext(StateTreeGraphSignature.Variable variable) {
         return variable.usage() == StateTreeProperty.Usage.CONTEXT && !variable.type().isContainer()
-                && ESComponent.class.isAssignableFrom(variable.type().type());
+                && ESComponent.class.isAssignableFrom(variable.type().type()) && variable.type().type() != ESComponent.class;
     }
 
     /**

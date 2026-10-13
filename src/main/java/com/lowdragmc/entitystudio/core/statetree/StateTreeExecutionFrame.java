@@ -95,17 +95,38 @@ public final class StateTreeExecutionFrame {
         }
     }
 
-    /** The tree's defaults for the globals again — see {@link #borrowedGlobals}. */
-    void resetBorrowedGlobals() {
+    /**
+     * The tree's defaults for the globals again — see {@link #borrowedGlobals}.
+     *
+     * @return the data borrowed until now, or null when none was
+     */
+    @Nullable
+    Object[] resetBorrowedGlobals() {
         if (!borrowedGlobals) {
-            return;
+            return null;
         }
         borrowedGlobals = false;
+        Object[] borrowed = globalInstances;
         int count = tree.evaluatorsNum + tree.globalTasksNum;
         globalInstances = new Object[count];
         for (int i = 0; i < count; i++) {
             Object template = tree.defaultInstanceData[tree.evaluatorsBegin + i];
             globalInstances[i] = template == null ? null : StateTreeStructs.copy(template);
+        }
+        return borrowed;
+    }
+
+    /** Whether this frame's globals are {@code data} — the same array, borrowed or its own. */
+    boolean holdsGlobals(Object[] data) {
+        return globalInstances == data;
+    }
+
+    /** What the nodes keep with {@code data} told it is dropped ({@link StateTreePropertyBag.Attachment#dropped}). */
+    static void dropGlobals(Object[] data) {
+        for (Object instance : data) {
+            if (instance instanceof StateTreePropertyBag bag && bag.attachment() != null) {
+                bag.attachment().dropped();
+            }
         }
     }
 

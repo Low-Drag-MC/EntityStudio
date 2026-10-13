@@ -949,7 +949,8 @@ public final class StateTreeEditorOps {
         }
         List<PropertyBindingPath.Segment> segments = new ArrayList<>(path.segments());
         PropertyBindingPath.Segment head = segments.getFirst();
-        segments.set(0, new PropertyBindingPath.Segment(name, head.arrayIndex(), head.instanceType()));
+        // the parameter's id kept: what the path follows the parameter by
+        segments.set(0, head.withNameAndId(name, head.id()));
         return new PropertyBindingPath(path.structId(), segments);
     }
 
