@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -119,7 +120,7 @@ public final class StateTreeGraphSignature {
     private static String propertyName(String name, Set<String> taken) {
         String safe = name.replace('.', '_').replace('[', '_').replace(']', '_');
         String property = safe;
-        for (int i = 1; !taken.add(property.toLowerCase(java.util.Locale.ROOT)); i++) {
+        for (int i = 1; !taken.add(property.toLowerCase(Locale.ROOT)); i++) {
             property = safe + "_" + i;
         }
         return property;

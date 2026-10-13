@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The assets one side can load, by {@link ESAssetKind kind} and reference.
@@ -139,7 +140,7 @@ public final class ESAssets {
     private static final ThreadLocal<ESAssets> DERIVING = new ThreadLocal<>();
 
     /** Counts {@code /es reload}s — see {@link #reloadGeneration()}. */
-    private static final java.util.concurrent.atomic.AtomicInteger RELOADS = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger RELOADS = new AtomicInteger();
 
     /**
      * How many times an author asked for everything to be built again ({@code /es reload}): what a derived kind made from

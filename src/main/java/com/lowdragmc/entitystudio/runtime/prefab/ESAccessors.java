@@ -37,8 +37,7 @@ public final class ESAccessors {
                 .streamCodec(ByteBufCodecs.STRING_UTF8.map(
                         ESObjectRef::deserialize,
                         ref -> ref.target() == null ? "" : ref.target().toString()))
-                .copyMark(ref -> ESObjectRef.deserialize(
-                        ref.target() == null ? "" : ref.target().toString()))
+                .copyMark(ESObjectRef::copy)
                 .build(), 100);
 
         // A component of an object of the prefab: the object's uuid and the component's id, the compound ESReferences
@@ -46,7 +45,7 @@ public final class ESAccessors {
         AccessorRegistries.registerAccessor(CustomDirectAccessor.builder(ESComponentRef.class)
                 .codec(CompoundTag.CODEC.xmap(ESComponentRef::deserialize, ESComponentRef::serialize))
                 .streamCodec(ByteBufCodecs.COMPOUND_TAG.map(ESComponentRef::deserialize, ESComponentRef::serialize))
-                .copyMark(ref -> ESComponentRef.deserialize(ref.serialize()))
+                .copyMark(ESComponentRef::copy)
                 .build(), 100);
 
         // AssetRef is an immutable record, so it needs no copy mark.

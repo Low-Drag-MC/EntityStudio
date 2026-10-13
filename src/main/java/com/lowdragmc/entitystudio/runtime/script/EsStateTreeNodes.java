@@ -40,6 +40,17 @@ public final class EsStateTreeNodes {
         return context == null ? null : context.extra(StateTreeGraphNodeRun.Call.class);
     }
 
+    /** An entry that tells nothing but that it was called. */
+    public abstract static class PlainEntry extends AnnotatedNode {
+        @ExecOutputPort
+        public ExecutionFlow next;
+
+        @Override
+        public void execute(ExecContext ctx) {
+            ctx.flow("next");
+        }
+    }
+
     /** What a transition entry tells: the transition's change type, the tree's status as it was asked for, its priority. */
     public abstract static class TransitionEntry extends AnnotatedNode {
         @ExecOutputPort
@@ -74,7 +85,10 @@ public final class EsStateTreeNodes {
     public static class EnterState extends TransitionEntry {
     }
 
-    /** <b>Exit State</b> — Unreal's {@code ReceiveExitState}: the state is left. Its waits and timers go after this. */
+    /**
+     * <b>Exit State</b> — Unreal's {@code ReceiveExitState}: the state is left. Its waits and timers go after this, and what
+     * it bound (⚠️ not Unreal's, doc 52 §4.4.1 deviation 9).
+     */
     @NodeAttribute(name = "es_st_exit_state", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
     public static class ExitState extends TransitionEntry {
     }
@@ -96,14 +110,6 @@ public final class EsStateTreeNodes {
         }
     }
 
-    /**
-     * <b>Tick</b> — Unreal's {@code ReceiveLatentTick}: the task's state ticked. A task whose graph has one is ticked
-     * every time its tree is, whatever "tick only on events" says.
-     */
-    @NodeAttribute(name = "es_st_tick", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
-    public static class TaskTick extends TickEntry {
-    }
-
     /** What a Tick tells: the seconds since the last. */
     public abstract static class TickEntry extends AnnotatedNode {
         @ExecOutputPort
@@ -119,30 +125,27 @@ public final class EsStateTreeNodes {
         }
     }
 
+    /**
+     * <b>Tick</b> — Unreal's {@code ReceiveLatentTick}: the task's state ticked. A task whose graph has one is ticked
+     * every time its tree is, whatever "tick only on events" says.
+     */
+    @NodeAttribute(name = "es_st_task_tick", group = GROUP, graphTypes = EsStateTreeNodeGraph.Task.class)
+    public static class TaskTick extends TickEntry {
+    }
+
     // ---- an evaluator's ----
 
     /** <b>Tree Start</b> — Unreal's evaluator {@code ReceiveTreeStart}: the tree started. */
     @NodeAttribute(name = "es_st_tree_start", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
-    public static class TreeStart extends AnnotatedNode {
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ctx.flow("next");
-        }
+    public static class TreeStart extends PlainEntry {
     }
 
-    /** <b>Tree Stop</b> — Unreal's evaluator {@code ReceiveTreeStop}: the tree stopped. Its waits are not let go. */
+    /**
+     * <b>Tree Stop</b> — Unreal's evaluator {@code ReceiveTreeStop}: the tree stopped. Its waits, timers and bindings go
+     * after this (⚠️ not Unreal's, doc 52 §4.4.1 deviation 8).
+     */
     @NodeAttribute(name = "es_st_tree_stop", group = GROUP, graphTypes = EsStateTreeNodeGraph.Evaluator.class)
-    public static class TreeStop extends AnnotatedNode {
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ctx.flow("next");
-        }
+    public static class TreeStop extends PlainEntry {
     }
 
     /** <b>Tick</b> — Unreal's evaluator {@code ReceiveTick}. */
@@ -157,14 +160,7 @@ public final class EsStateTreeNodes {
      * is false; nothing may wait here (a function, as Unreal's).
      */
     @NodeAttribute(name = "es_st_test_condition", group = GROUP, graphTypes = EsStateTreeNodeGraph.Condition.class)
-    public static class TestCondition extends AnnotatedNode {
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ctx.flow("next");
-        }
+    public static class TestCondition extends PlainEntry {
     }
 
     /** <b>Return Node</b> — Test Condition's answer. The first one reached answers; the flow is not stopped there. */
@@ -192,14 +188,7 @@ public final class EsStateTreeNodes {
      * 0–1. Reaching none is 0.
      */
     @NodeAttribute(name = "es_st_get_score", group = GROUP, graphTypes = EsStateTreeNodeGraph.Consideration.class)
-    public static class GetScore extends AnnotatedNode {
-        @ExecOutputPort
-        public ExecutionFlow next;
-
-        @Override
-        public void execute(ExecContext ctx) {
-            ctx.flow("next");
-        }
+    public static class GetScore extends PlainEntry {
     }
 
     /** <b>Return Node</b> — Get Score's answer. The first one reached answers. */

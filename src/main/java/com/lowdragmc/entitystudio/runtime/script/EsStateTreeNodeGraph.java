@@ -79,8 +79,7 @@ public abstract class EsStateTreeNodeGraph extends EsScriptGraph {
 
     /**
      * A state of the tree a node is in — Unreal's {@code FStateTreeStateLink}, what Request Transition is handed: a variable
-     * of it is picked on the node in the tree's Details, a graph not knowing the trees it is used in. The pin's handle as
-     * well: {@code fromType} names a handle by its class.
+     * of it is picked on the node in the tree's Details, a graph not knowing the trees it is used in.
      */
     public static final TypeHandle STATE_LINK = TypeHandleHelpers.fromType(StateTreeStateLink.class,
             "State Tree State Link");

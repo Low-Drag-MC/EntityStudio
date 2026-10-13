@@ -106,9 +106,9 @@ public final class BuiltInMemberTargets {
                         true)));
         // what holds a run's tasks — Unreal's IGameplayTaskOwnerInterface — in the graphs whose runs hold them: where a
         // task function is offered at all (ScriptMembers.holdsTasks), and what a task of another mod's takes, hidden, to
-        // end itself by. An ability's activation, and a character script's component; not a function graph's run — a
-        // calculation's, a state tree condition's — which runs through and is gone, as Unreal offers no latent node in a
-        // function
+        // end itself by. An ability's activation, a character script's component, a state tree task's or evaluator's node
+        // run; not a function graph's run — a calculation's, a state tree condition's or consideration's — which runs
+        // through and is gone, as Unreal offers no latent node in a function
         MemberTargets.register(ScriptTaskHost.class, MemberTargets.onlyIn(EsScriptGraph.class,
                 MemberTargets.notIn(EsFunctionGraph.class, MemberTargets.fromRun(context ->
                         context.latent() instanceof ScriptTaskHost host ? host : null, true))));

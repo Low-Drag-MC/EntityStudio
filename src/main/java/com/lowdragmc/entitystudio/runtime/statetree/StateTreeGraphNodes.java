@@ -28,7 +28,7 @@ import java.util.UUID;
  * {@link StateTreeGraphEvaluator}, {@link StateTreeGraphConsideration}) — Unreal's Blueprint wrapper structs
  * ({@code FStateTreeBlueprintTaskWrapper} …, {@code 52-research/ue-blueprint-nodes.md} §1.3): the graph asset found on the
  * side asking, checked as the tree compiles and kept — the payload it was compiled with is what runs, whatever is saved
- * over it later (doc 52 §4.1.1, ruling 2) — and the runs, one kept with each instance of a node's data.
+ * over it later (doc 52 §4.1.1, ruling 2) — and the runs ({@link #runFor}).
  */
 public final class StateTreeGraphNodes {
 
@@ -40,6 +40,15 @@ public final class StateTreeGraphNodes {
         CompoundTag compiledPayload();
 
         void setCompiledPayload(@Nullable CompoundTag payload);
+    }
+
+    /**
+     * A condition's or a consideration's runtime data — what a tree instance keeps the node's run in from start to stop: the
+     * run is started afresh at each question ({@link StateTreeGraphNodeRun#ask}), not made again.
+     */
+    public static final class RunSlot {
+        @Nullable
+        StateTreeGraphNodeRun run;
     }
 
     private StateTreeGraphNodes() {
@@ -70,9 +79,24 @@ public final class StateTreeGraphNodes {
 
     /** The node's properties as they are now — {@link StateTreeNodeBase#getInstanceDataBag}. */
     @Nullable
-    public static StateTreePropertyBag layoutOf(GraphNode node) {
+    static StateTreePropertyBag layoutOf(GraphNode node) {
         StateTreeGraphSignature signature = signatureOf(node);
         return signature == null ? null : signature.layout();
+    }
+
+    /**
+     * The graph's icon — Unreal's wrapper {@code GetIconName} answers its class's, unset by default, so a node of a graph
+     * shows none unless the graph sets one ({@code StateTreeTaskBlueprintBase.cpp:225-249}).
+     */
+    static String iconName(GraphNode node) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        return signature == null ? "" : signature.settings().iconName;
+    }
+
+    /** The graph's icon colour, Unreal's Grey by default. */
+    static int iconColor(GraphNode node) {
+        StateTreeGraphSignature signature = signatureOf(node);
+        return signature == null ? StateTreeNodeBase.GREY : signature.settings().iconColor;
     }
 
     /**
@@ -96,9 +120,9 @@ public final class StateTreeGraphNodes {
     }
 
     /**
-     * What a node of the graph says it does — Unreal's Blueprint node {@code GetDescription} ({@code StateTreeTaskBlueprintBase
-     * .cpp:211-223}): the graph's Description; none without one, and the editor goes by {@link #typeName}, as Unreal's
-     * falls back to the class's display name.
+     * What a node of the graph says it does — Unreal's wrapper {@code GetDescription}
+     * ({@code StateTreeTaskBlueprintBase.cpp:211-223}): the graph's Description; none without one, and the editor goes by
+     * {@link #typeName}, as Unreal's falls back to the class's display name.
      */
     @Nullable
     static StateTreeText description(GraphNode node) {
@@ -108,10 +132,10 @@ public final class StateTreeGraphNodes {
     }
 
     /**
-     * Unreal's wrapper {@code Compile}: the asset there, readable, of the node's kind — its payload kept as what the tree
-     * runs. False with the reason said when not.
+     * The node's graph checked as the tree compiles — set, found, of the node's kind, readable (ours: Unreal's editor cannot
+     * make a wrapper without its class) — and its payload pinned as what the tree runs; false with the reason said when not.
      */
-    public static boolean compile(GraphNode node, StateTreeNodeTypes.Kind kind, StateTreeNodeBase.CompileContext context) {
+    static boolean compile(GraphNode node, StateTreeNodeTypes.Kind kind, StateTreeNodeBase.CompileContext context) {
         node.setCompiledPayload(null);
         if (node.graph() == null || node.graph().isEmpty()) {
             context.addValidationError("No graph is set: the node does nothing.");
@@ -143,9 +167,8 @@ public final class StateTreeGraphNodes {
     }
 
     /**
-     * The run kept with {@code instance}, made now if there is none — null when the compiled graph cannot run. Kept with
-     * the instance, not beside it: a task's state entered anew has new data, so a new run, and a re-selection that keeps
-     * the data keeps the run; the run goes when its data does, as Unreal's instance object does.
+     * The run kept with {@code instance} ({@link #existingRun}), made now if there is none; null when the compiled graph
+     * cannot run. It goes when {@code instance} does, as Unreal's instance object does.
      */
     @Nullable
     static StateTreeGraphNodeRun runFor(GraphNode node, StateTreeNodeTypes.Kind kind, Object instance) {
@@ -171,22 +194,22 @@ public final class StateTreeGraphNodes {
                 : new StateTreeGraphNodeRun(runner, signature, sayAs);
         if (instance instanceof StateTreePropertyBag bag) {
             bag.setAttachment(run);
-        } else if (instance instanceof StateTreeGraphCondition.Asked asked) {
-            asked.run = run;
+        } else if (instance instanceof RunSlot slot) {
+            slot.run = run;
         }
         return run;
     }
 
     /**
-     * The run kept with {@code instance} — a task's or an evaluator's data, a condition's or a consideration's runtime
-     * data — or null for none yet.
+     * The run kept with {@code instance} — a task's or an evaluator's data, a condition's or a consideration's
+     * {@link RunSlot} — or null for none yet.
      */
     @Nullable
     static StateTreeGraphNodeRun existingRun(@Nullable Object instance) {
         if (instance instanceof StateTreePropertyBag bag) {
             return bag.attachment() instanceof StateTreeGraphNodeRun run ? run : null;
         }
-        return instance instanceof StateTreeGraphCondition.Asked asked ? asked.run : null;
+        return instance instanceof RunSlot slot ? slot.run : null;
     }
 
     // ---- components a graph's Context variables ask for (doc 52 §4.1.1, ruling 1) ----

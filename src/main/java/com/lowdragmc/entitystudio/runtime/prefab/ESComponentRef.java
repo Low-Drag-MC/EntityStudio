@@ -55,6 +55,14 @@ public final class ESComponentRef {
         component = null;
     }
 
+    /** Another reference to the same component — a reference is changed in place ({@link #set}), so a copy is a new one. */
+    public ESComponentRef copy() {
+        ESComponentRef copy = new ESComponentRef();
+        copy.object = object;
+        copy.component = component;
+        return copy;
+    }
+
     /** The referenced component, or null when unset, or when the object or the component is gone. */
     @Nullable
     public ESComponent resolve(@Nullable ESObject searchRoot) {

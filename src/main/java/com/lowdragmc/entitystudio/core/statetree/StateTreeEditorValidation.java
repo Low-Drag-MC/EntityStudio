@@ -25,9 +25,10 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * Runs every step, in Unreal's order but for the bindings' two: Unreal drops the invalid ones and then updates the rest
-     * ({@code StateTreeEditingSubsystem.cpp:357-358}), resolving with redirects in both; here they are updated first, so the
-     * dropping sees renames already followed — the same bindings go.
+     * Runs every step in Unreal's order but for two: bag nodes are made their layout first (Unreal does it at load,
+     * {@code CallPostLoadOnNodes}), and bindings are updated before the invalid ones are dropped — Unreal drops then
+     * updates ({@code StateTreeEditingSubsystem.cpp:357-358}), resolving with redirects in both; here the dropping sees
+     * renames already followed, so the same bindings go.
      */
     public static void validate(StateTreeEditorData data) {
         data.reparentStates();
@@ -43,7 +44,7 @@ public final class StateTreeEditorValidation {
     /**
      * A node whose instance data is a bag ({@link StateTreeNodeBase#getInstanceDataBag}) gets its node's layout again —
      * properties added, gone, renamed or retyped where it is made from, the values that still fit kept
-     * ({@link StateTreePropertyBag#reconcile}): Unreal's editor data {@code PostLoad} making a node's instance object again
+     * ({@link StateTreePropertyBag#reconcile}): Unreal's {@code CallPostLoadOnNodes} making a node's instance object again
      * for a class that changed ({@code StateTreeEditorData.cpp:1247-1266}). A node that cannot tell its layout now keeps the
      * bag it has.
      */

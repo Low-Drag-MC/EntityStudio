@@ -26,7 +26,7 @@ import java.util.UUID;
 public class StateTreeGraphConsideration extends StateTreeConsiderationBase implements StateTreeGraphNodes.GraphNode {
 
     /** The graph asset — Unreal's {@code ConsiderationClass}. */
-    @Configurable(name = "es.state_tree.node.graph", tips = "es.state_tree.node.graph.tips")
+    @Configurable(name = "es.state_tree.property.graph", tips = "es.state_tree.property.graph.tips")
     @ESAssetRef(ESAssetKinds.STATE_TREE_NODE_ID)
     public AssetRef graph = AssetRef.EMPTY;
 
@@ -74,7 +74,7 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
 
     @Override
     public Class<?> getExecutionRuntimeDataType() {
-        return StateTreeGraphCondition.Asked.class;
+        return StateTreeGraphNodes.RunSlot.class;
     }
 
     @Override
@@ -90,17 +90,10 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
         if (run == null || !run.signature.has(EsStateTreeNodes.GetScore.class)) {
             return 0.0f;
         }
-        StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
-        StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data, true);
-        run.begin();
-        run.startAfresh();
         StateTreeGraphNodeRun.Call call = new StateTreeGraphNodeRun.Call(null, 0.0f, null);
-        try {
-            return StateTreeGraphNodeRun.scoreAnswer(call, run.run(run.entries(EsStateTreeNodes.GetScore.class), call));
-        } finally {
-            run.leave();
-        }
+        boolean threw = run.ask(context, context.getInstanceData(this, StateTreePropertyBag.class), components,
+                EsStateTreeNodes.GetScore.class, call);
+        return call.scoreAnswer(threw);
     }
 
     @Override
@@ -117,13 +110,11 @@ public class StateTreeGraphConsideration extends StateTreeConsiderationBase impl
 
     @Override
     public String getIconName() {
-        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? "" : signature.settings().iconName;
+        return StateTreeGraphNodes.iconName(this);
     }
 
     @Override
     public int getIconColor() {
-        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? GREY : signature.settings().iconColor;
+        return StateTreeGraphNodes.iconColor(this);
     }
 }

@@ -21,16 +21,17 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * <b>A task written as a graph</b> — Unreal's {@code FStateTreeBlueprintTaskWrapper} ({@code StateTreeTaskBlueprintBase.h:
- * 173-207}, {@code .cpp:146-249}): its instance data is the graph's variables ({@link StateTreeGraphSignature}); each call
- * goes to the graph's entry for it on the instance's run ({@link StateTreeGraphNodeRun}). What Unreal reads off the
- * Blueprint as the tree compiles is read off the asset here — whether it ticks (it has a Tick entry), the four other flags
- * from its settings — and stays as compiled until the tree compiles again.
+ * <b>A task written as a graph</b> — Unreal's {@code FStateTreeBlueprintTaskWrapper}
+ * ({@code StateTreeTaskBlueprintBase.h:173-207}, {@code .cpp:146-249}): its instance data is the graph's variables
+ * ({@link StateTreeGraphSignature}); each call goes to the graph's entry for it on the instance's run
+ * ({@link StateTreeGraphNodeRun}). What Unreal reads off the Blueprint as the tree compiles is read off the asset here —
+ * whether it ticks (it has a Tick entry), the four other flags from its settings — and stays as compiled until the tree
+ * compiles again.
  */
 public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGraphNodes.GraphNode {
 
     /** The graph asset — Unreal's {@code TaskClass}. */
-    @Configurable(name = "es.state_tree.node.graph", tips = "es.state_tree.node.graph.tips")
+    @Configurable(name = "es.state_tree.property.graph", tips = "es.state_tree.property.graph.tips")
     @ESAssetRef(ESAssetKinds.STATE_TREE_NODE_ID)
     public AssetRef graph = AssetRef.EMPTY;
 
@@ -103,14 +104,14 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
      * ({@code StateTreeEditorNodeUtils.cpp:64-110}).
      */
     @Override
-    public boolean isConsideredForCompletion() {
+    public boolean isTaskConsideredForCompletion() {
         StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
         return signature != null && !signature.settings().canEditConsideredForCompletion
                 ? signature.settings().consideredForCompletion : consideredForCompletion;
     }
 
     @Override
-    public boolean canChangeConsideredForCompletion() {
+    public boolean canEditTaskConsideredForCompletion() {
         StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
         return signature == null || signature.settings().canEditConsideredForCompletion;
     }
@@ -126,36 +127,18 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
                 instanceof StateTreeGraphNodeRun.TaskRun run)) {
             return StateTreeRunStatus.FAILED;
         }
-        StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data, true);
-        run.begin();
+        run.enter(context, data, components, true);
         run.runStatus = StateTreeRunStatus.RUNNING;
-        boolean processing = run.processingEnterStateOrTick;
-        run.processingEnterStateOrTick = true;
-        try {
-            run.run(run.entries(EsStateTreeNodes.EnterState.class),
-                    new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
-        } finally {
-            run.processingEnterStateOrTick = processing;
-        }
-        return run.runStatus;
+        return run.answering(run.entries(EsStateTreeNodes.EnterState.class),
+                new StateTreeGraphNodeRun.Call(transition.copy(), 0.0f, null));
     }
 
     /** Unreal's {@code Tick} ({@code :88-105}): no new context, no status reset. */
     @Override
     public StateTreeRunStatus tick(StateTreeExecutionContext context, float deltaTime) {
         StateTreeGraphNodeRun.TaskRun run = runOf(context);
-        if (run == null) {
-            return StateTreeRunStatus.RUNNING;
-        }
-        boolean processing = run.processingEnterStateOrTick;
-        run.processingEnterStateOrTick = true;
-        try {
-            run.run(run.entries(EsStateTreeNodes.TaskTick.class), new StateTreeGraphNodeRun.Call(null, deltaTime, null));
-        } finally {
-            run.processingEnterStateOrTick = processing;
-        }
-        return run.runStatus;
+        return run == null ? StateTreeRunStatus.RUNNING : run.answering(run.entries(EsStateTreeNodes.TaskTick.class),
+                new StateTreeGraphNodeRun.Call(null, deltaTime, null));
     }
 
     /** Unreal's {@code ExitState} ({@code :63-78}): Exit State run, then its waits and timers let go, its context too. */
@@ -181,9 +164,9 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     }
 
     /**
-     * The run kept with the node's data — made now for data the tree gave its defaults again without entering the node:
-     * a global task's on a transition to another root (Unreal's {@code UpdateInstanceData}, {@code
-     * StateTreeExecutionContext.cpp:2502-2546}), whose object made then is still ticked and exited, with no context cached.
+     * The run kept with the node's data — made now for data the tree gave its defaults again without entering the node: a
+     * global task's on a transition to another root (Unreal's {@code UpdateInstanceData},
+     * {@code StateTreeExecutionContext.cpp:2502-2546}), whose object made then is still ticked and exited, no context cached.
      */
     @Nullable
     private StateTreeGraphNodeRun.TaskRun runOf(StateTreeExecutionContext context) {
@@ -195,9 +178,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
                 instanceof StateTreeGraphNodeRun.TaskRun run)) {
             return null;
         }
-        StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data, false);
-        run.begin();
+        run.enter(context, data, components, false);
         return run;
     }
 
@@ -213,16 +194,13 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         return StateTreeGraphNodes.description(this);
     }
 
-    /** Unreal's: the graph's icon, none unless it sets one ({@code :225-249}). */
     @Override
     public String getIconName() {
-        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? "" : signature.settings().iconName;
+        return StateTreeGraphNodes.iconName(this);
     }
 
     @Override
     public int getIconColor() {
-        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? GREY : signature.settings().iconColor;
+        return StateTreeGraphNodes.iconColor(this);
     }
 }

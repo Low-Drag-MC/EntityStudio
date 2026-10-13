@@ -13,10 +13,9 @@ import java.lang.reflect.Type;
 
 /**
  * <b>A graph variable's type as a state tree property's, and its value across</b> — what a state tree node graph's variable
- * is to the tree's bindings ({@code our-graph-nodes.md} §5.3): a number or a bool as the tree's own primitive, a gameplay
- * tag, a set of them or a query — each text in the graph — as {@link GameplayTag}, {@link GameplayTagContainer} and
- * {@link GameplayTagQuery}, any other class as itself. A value goes into the graph's variable before each of the node's
- * callbacks and comes back after ({@code StateTreeGraphNodeRun}).
+ * is to the tree's bindings ({@code 52-research/our-graph-nodes.md} §5.3): a number or a bool as the tree's own primitive, a
+ * gameplay tag, a set of them or a query — each text in the graph — as {@link GameplayTag}, {@link GameplayTagContainer}
+ * and {@link GameplayTagQuery}, any other class as itself.
  */
 public final class StateTreeGraphTypes {
 

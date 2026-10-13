@@ -26,13 +26,20 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
     /** Whether its ticking asks the tree to tick every frame. */
     public boolean consideredForScheduling = true;
     public boolean taskEnabled = true;
-    /** Whether its completion counts for its state's All / Any (editor-only in Unreal; compiled into the mask). */
+    /**
+     * Whether its completion counts for its state's All / Any (editor-only in Unreal) — read through
+     * {@link #isTaskConsideredForCompletion}, which a node may answer otherwise.
+     */
     public boolean consideredForCompletion = true;
     /**
      * Whether the editor lets an author change {@link #consideredForCompletion} — Unreal's
      * {@code bCanEditConsideredForCompletion}; a task that sets it off keeps its own value, whatever a file says.
      */
     public boolean canEditConsideredForCompletion = true;
+    /** Bound to a task completion delegate listener. ⏳ Delegates are not ported: nothing sets or reads it. */
+    public boolean hasTaskCompletionDelegateDispatcher = false;
+    /** Where its {@link #triggerTransitions} sorts among the transition handlers. */
+    public TransitionPriority transitionHandlingPriority = TransitionPriority.NORMAL;
 
     /**
      * Whether it counts towards its state's completion — Unreal's {@code IsTaskConsideredForCompletion}
@@ -40,18 +47,14 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
      * {@link #consideredForCompletion}, unless the task says otherwise — a node written as a graph, whose graph may decide
      * it (as Unreal's reads a Blueprint node's instance object).
      */
-    public boolean isConsideredForCompletion() {
+    public boolean isTaskConsideredForCompletion() {
         return consideredForCompletion;
     }
 
     /** Whether an author may change that — Unreal's {@code CanEditTaskConsideredForCompletion} ({@code :96-110}). */
-    public boolean canChangeConsideredForCompletion() {
+    public boolean canEditTaskConsideredForCompletion() {
         return canEditConsideredForCompletion;
     }
-    /** Bound to a task completion delegate listener. ⏳ Delegates are not ported: nothing sets or reads it. */
-    public boolean hasTaskCompletionDelegateDispatcher = false;
-    /** Where its {@link #triggerTransitions} sorts among the transition handlers. */
-    public TransitionPriority transitionHandlingPriority = TransitionPriority.NORMAL;
 
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         return StateTreeRunStatus.RUNNING;

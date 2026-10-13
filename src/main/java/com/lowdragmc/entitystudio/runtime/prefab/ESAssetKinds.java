@@ -238,8 +238,8 @@ public final class ESAssetKinds {
                     .invalidatedBy(MoveGraphContext::generation).build();
     /**
      * A state tree compiled — Unreal's {@code UStateTree}'s runtime arrays: one per asset instance and side, shared by every
-     * body running it ({@code StateTreeAssetCompiler}). It keeps the node graphs it was compiled with until {@code /es
-     * reload} ({@link ESAssets#reloadGeneration}), as a save of the tree itself compiles it again.
+     * body running it ({@code StateTreeAssetCompiler}). It keeps the node graphs it was compiled with until
+     * {@code /es reload} ({@link ESAssets#reloadGeneration}); a save of the tree itself still compiles it again at once.
      */
     public static final ESAssetKind<com.lowdragmc.entitystudio.core.statetree.StateTree> COMPILED_STATE_TREE =
             ESAssetKind.builder("compiled_state_tree", com.lowdragmc.entitystudio.core.statetree.StateTree.class)

@@ -27,7 +27,7 @@ import java.util.UUID;
 public class StateTreeGraphCondition extends StateTreeConditionBase implements StateTreeGraphNodes.GraphNode {
 
     /** The graph asset — Unreal's {@code ConditionClass}. */
-    @Configurable(name = "es.state_tree.node.graph", tips = "es.state_tree.node.graph.tips")
+    @Configurable(name = "es.state_tree.property.graph", tips = "es.state_tree.property.graph.tips")
     @ESAssetRef(ESAssetKinds.STATE_TREE_NODE_ID)
     public AssetRef graph = AssetRef.EMPTY;
 
@@ -73,15 +73,9 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
         return StateTreeGraphNodes.layoutOf(this);
     }
 
-    /** What a tree instance keeps the runner it asks in — see the class comment. */
-    public static final class Asked {
-        @Nullable
-        StateTreeGraphNodeRun run;
-    }
-
     @Override
     public Class<?> getExecutionRuntimeDataType() {
-        return Asked.class;
+        return StateTreeGraphNodes.RunSlot.class;
     }
 
     @Override
@@ -98,18 +92,10 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
         if (run == null || !run.signature.has(EsStateTreeNodes.TestCondition.class)) {
             return false;
         }
-        StateTreePropertyBag data = context.getInstanceData(this, StateTreePropertyBag.class);
-        StateTreeGraphNodes.fillComponents(components, context, data);
-        run.attach(context, data, true);
-        run.begin();
-        run.startAfresh();
         StateTreeGraphNodeRun.Call call = new StateTreeGraphNodeRun.Call(null, 0.0f, null);
-        try {
-            return StateTreeGraphNodeRun.conditionAnswer(call,
-                    run.run(run.entries(EsStateTreeNodes.TestCondition.class), call));
-        } finally {
-            run.leave();
-        }
+        boolean threw = run.ask(context, context.getInstanceData(this, StateTreePropertyBag.class), components,
+                EsStateTreeNodes.TestCondition.class, call);
+        return call.conditionAnswer(threw);
     }
 
     @Override
@@ -126,13 +112,11 @@ public class StateTreeGraphCondition extends StateTreeConditionBase implements S
 
     @Override
     public String getIconName() {
-        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? "" : signature.settings().iconName;
+        return StateTreeGraphNodes.iconName(this);
     }
 
     @Override
     public int getIconColor() {
-        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
-        return signature == null ? GREY : signature.settings().iconColor;
+        return StateTreeGraphNodes.iconColor(this);
     }
 }

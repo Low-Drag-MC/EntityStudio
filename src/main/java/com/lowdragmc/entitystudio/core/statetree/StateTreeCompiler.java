@@ -1274,9 +1274,9 @@ public final class StateTreeCompiler {
 
     /**
      * {@code StateTreeCompiler.cpp:3125-3183} for one property: an Input not bound (and not optional) is an error; a Context
-     * not bound is bound to the context item of its class — its name the tie-break — or is an error, as one that cannot hold
-     * an object. {@code property} is the path segment that names it, made rather than parsed: a bag's property may have a
-     * name a path's text cannot hold.
+     * not bound is bound to the context item of its class — its name the tie-break — unless the node finds it itself
+     * ({@link StateTreeNodeBase#findsContext}); else it is an error, as one that cannot hold an object. {@code property} is
+     * the segment the auto-binding's path is made of: a bag property's carries its id, so that binding follows a rename.
      */
     private boolean checkUsage(StateTreeBindableStructDesc target, PropertyBindingPath.Segment property,
                                StateTreeProperty.Usage usage, boolean optional, Class<?> type,
@@ -1428,7 +1428,7 @@ public final class StateTreeCompiler {
         boolean any = false;
         for (int i = 0; i < count; i++) {
             StateTreeTaskBase task = (StateTreeTaskBase) tasks.get(i).getNode();
-            considered[i] = task.taskEnabled && task.isConsideredForCompletion();
+            considered[i] = task.taskEnabled && task.isTaskConsideredForCompletion();
             any |= considered[i];
         }
         int mask = 0;

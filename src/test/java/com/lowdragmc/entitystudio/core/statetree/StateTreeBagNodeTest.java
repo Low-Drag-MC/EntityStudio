@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <b>A node whose properties are a bag</b> — the shape a graph-written node has (doc 52 §4.1, Unreal's Blueprint node, whose
  * instance data is an object of the Blueprint's class): a new one starts as its node's layout; the compiler holds its
  * Inputs, Contexts and Outputs to Unreal's rules; values flow through the bags at run time; a property renamed where the
- * layout comes from keeps what is bound to and from it, by its id; one removed drops what is bound into it and fails what is
- * bound from it; one retyped takes its new default.
+ * layout comes from keeps what is bound to and from it, by its id; one removed drops what is bound into it, and a binding
+ * from it fails the compile; one retyped takes the layout's value.
  */
 class StateTreeBagNodeTest extends StateTreeTestBase {
 
@@ -33,6 +33,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     static final UUID LABEL = UUID.fromString("00000000-0000-0000-0000-00000000000c");
     static final UUID DOUBLED = UUID.fromString("00000000-0000-0000-0000-00000000000d");
     static final UUID NEXT = UUID.fromString("00000000-0000-0000-0000-00000000000e");
+    static final UUID LEVEL = UUID.fromString("00000000-0000-0000-0000-00000000000f");
 
     /** What the tasks saw as they entered. */
     static final List<String> SEEN = new ArrayList<>();
@@ -123,8 +124,6 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
             return true;
         }
     }
-
-    static final UUID LEVEL = UUID.fromString("00000000-0000-0000-0000-00000000000f");
 
     /** Not the owner's class. */
     static final class Thing {
@@ -326,7 +325,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
     void aLayoutsDefaultIsNotSharedWithANode() {
         BagTask task = new BagTask();
         task.layout.add(UUID.randomUUID(), "Counts", StateTreePropertyType.listOf(Integer.class), Usage.PARAMETER);
-        task.layout.set("Counts", new java.util.ArrayList<>(List.of(1, 2)));
+        task.layout.set("Counts", new ArrayList<>(List.of(1, 2)));
         StateTreeEditorNode<BagTask> node = new StateTreeEditorNode<>(task);
         @SuppressWarnings("unchecked")
         List<Integer> counts = (List<Integer>) node.<StateTreePropertyBag>getInstanceData().get("Counts");
@@ -478,10 +477,7 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         t.first().getNode().layout.add(NEXT, "Next", StateTreePropertyType.of(StateTreeStateLink.class), Usage.PARAMETER);
         StateTreeEditorValidation.validate(t.data());
         StateTreeEditorState b = t.data().subTrees.getFirst().children.getFirst().children.getFirst();
-        StateTreeStateLink link = new StateTreeStateLink(StateTreeTypes.TransitionType.GOTO_STATE);
-        link.id = b.id;
-        link.name = b.name;
-        t.first().<StateTreePropertyBag>getInstanceData().set("Next", link);
+        t.first().<StateTreePropertyBag>getInstanceData().set("Next", StateTreeStateLink.to(b));
         StateTree tree = compile(t.data());
         TestContext exec = new TestContext(new Body("hound"), tree, new StateTreeInstanceData());
         assertEquals(StateTreeRunStatus.RUNNING, exec.start());

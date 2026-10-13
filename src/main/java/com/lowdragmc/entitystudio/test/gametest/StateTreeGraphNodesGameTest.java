@@ -102,6 +102,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -131,7 +132,7 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeNodeTypes.register("estest:graph_tags_probe", TagsProbe.class, TagsProbe::new);
         StateTreeNodeTypes.register("estest:graph_part_probe", PartProbe.class, PartProbe::new);
         StateTreeNodeTypes.register("estest:graph_capturing_task", CapturingTask.class, CapturingTask::new);
-        StateTreeNodeTypes.register("estest:graph_thing_probe", OwnerlessThingProbe.class, OwnerlessThingProbe::new);
+        StateTreeNodeTypes.register("estest:graph_thing_probe", ThingProbe.class, ThingProbe::new);
     }
 
     private StateTreeGraphNodesGameTest() {
@@ -370,6 +371,30 @@ public final class StateTreeGraphNodesGameTest {
         }
     }
 
+    /** Says which object it was handed — nothing allowed. */
+    public static class ThingProbe extends StateTreeTaskBase {
+        public static class Data {
+            @StateTreeProperty(StateTreeProperty.Usage.INPUT)
+            public ESObject thing;
+        }
+
+        public ThingProbe() {
+            shouldCallTick = false;
+        }
+
+        @Override
+        public Class<?> getInstanceDataType() {
+            return Data.class;
+        }
+
+        @Override
+        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
+            ESObject thing = context.getInstanceData(this, Data.class).thing;
+            heard(context, "thing " + (thing == null ? null : thing.name()));
+            return StateTreeRunStatus.RUNNING;
+        }
+    }
+
     /** A task made of a graph that keeps a weak reference to each instance of its data: what the tree drops, a test sees go. */
     public static class CapturingTask extends StateTreeGraphTask {
         static final List<WeakReference<Object>> INSTANCES = Collections.synchronizedList(new ArrayList<>());
@@ -543,7 +568,7 @@ public final class StateTreeGraphNodesGameTest {
 
     /** A body running {@code data}, the graphs named by {@code graphs} (ref, payload, ref, payload…) in its library. */
     private static StateTreeComponent body(GameTestHelper helper, int x, StateTreeEditorData data, Object... graphs) {
-        Map<String, CompoundTag> byRef = new java.util.concurrent.ConcurrentHashMap<>();
+        Map<String, CompoundTag> byRef = new ConcurrentHashMap<>();
         for (int i = 0; i + 1 < graphs.length; i += 2) {
             byRef.put((String) graphs[i], (CompoundTag) graphs[i + 1]);
         }
@@ -644,7 +669,7 @@ public final class StateTreeGraphNodesGameTest {
         data.addPropertyBinding(task.id, "Out", probe.id, "value");
         a.addTransition(TransitionTrigger.ON_EVENT, GameplayTag.of("estest.graph.again"), TransitionType.GOTO_STATE, a)
                 .reactivateTargetState = ReactivateRule.FORCE_CHANGED;
-        Map<String, CompoundTag> graphs = new java.util.concurrent.ConcurrentHashMap<>(Map.of("estest:saved", copying));
+        Map<String, CompoundTag> graphs = new ConcurrentHashMap<>(Map.of("estest:saved", copying));
         ESAssets assets = library(data, graphs);
         StateTreeComponent component = body(helper, 2, assets, root -> {
         });
@@ -1488,13 +1513,13 @@ public final class StateTreeGraphNodesGameTest {
     }
 
     // =====================================================================================================================
-    // the review round's (doc 52 §4.4.1)
+    // and more of each: what a node lets go, its flags, callbacks and timers, its entries' pins, evaluators and global
+    // tasks, questions left unanswered, a graph's settings, compile messages, parameters and property names
     // =====================================================================================================================
 
     /**
      * A task's data, and the run kept with it, go when the tree drops them: entered anew twice, the first instance — left with
-     * a wait still pending — is collected (Unreal's dropped instance object is garbage; the runs once lived in a map whose
-     * entries kept their own keys).
+     * a wait still pending — is collected (Unreal's dropped instance object is garbage).
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -1555,16 +1580,15 @@ public final class StateTreeGraphNodesGameTest {
         a.addTransition(TransitionTrigger.ON_STATE_SUCCEEDED, TransitionType.GOTO_STATE, b);
         StateTreeComponent component = body(helper, 2, data, "estest:bystander", bystander, "estest:ends", succeeds);
         helper.assertTrue(watching.getNode().consideredForCompletion, "the node's own switch says it counts");
-        helper.assertTrue(!watching.getNode().isConsideredForCompletion()
-                && !watching.getNode().canChangeConsideredForCompletion(), "its graph says it does not, for good");
+        helper.assertTrue(!watching.getNode().isTaskConsideredForCompletion()
+                && !watching.getNode().canEditTaskConsideredForCompletion(), "its graph says it does not, for good");
         helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).equals(List.of("B 0")),
                 "finished with the other task alone: " + heard(component.hostEntity())));
     }
 
     /**
      * A task's delegate fired while the flow that started the task runs — inside its activation — runs on what that flow has
-     * written: Phase set to 2 first is 2 in On Done, and stays 2 after (the variables were once put back from the node's
-     * data at every callback, the flow's own writes lost).
+     * written: Phase set to 2 first is 2 in On Done, and stays 2 after.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -1623,9 +1647,9 @@ public final class StateTreeGraphNodesGameTest {
         GameplayTag leave = GameplayTag.of("estest.graph.leave");
         a.addTransition(TransitionTrigger.ON_EVENT, leave, TransitionType.GOTO_STATE, b);
         Map<String, CompoundTag> graphs = Map.of("estest:binder", graph);
-        StateTreeComponent left = body(helper, 2, library(data, graphs), root2 -> root2.addComponent(new AbilitySystemComponent()));
-        StateTreeComponent stayed = body(helper, 6, library(data, graphs),
-                root2 -> root2.addComponent(new AbilitySystemComponent()));
+        Consumer<ESObject> abilities = thinker -> thinker.addComponent(new AbilitySystemComponent());
+        StateTreeComponent left = body(helper, 2, library(data, graphs), abilities);
+        StateTreeComponent stayed = body(helper, 6, library(data, graphs), abilities);
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(heard(left.hostEntity()).equals(List.of("A 0"))
                         && heard(stayed.hostEntity()).equals(List.of("A 0")), "both in A"))
@@ -1650,7 +1674,7 @@ public final class StateTreeGraphNodesGameTest {
 
     /**
      * Set Timer by Event on the graph's own custom event: a quarter second later the event runs — here finishing the task —
-     * as a Blueprint task's timer calls its own event (those calls went nowhere once).
+     * as a Blueprint task's timer calls its own event.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -2189,7 +2213,7 @@ public final class StateTreeGraphNodesGameTest {
         data.rootParameters.add("Part", StateTreeComponent.class);
         StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
         StateTreeEditorNode<PartProbe> part = a.addTask(new PartProbe());
-        StateTreeEditorNode<OwnerlessThingProbe> thing = a.addTask(new OwnerlessThingProbe());
+        StateTreeEditorNode<ThingProbe> thing = a.addTask(new ThingProbe());
         data.addPropertyBinding(data.rootParametersId, "Part", part.id, "part");
         data.addPropertyBinding(data.rootParametersId, "Thing", thing.id, "thing");
         StateTreeComponent component = body(helper, 2, library(data, Map.of()), root -> {
@@ -2245,30 +2269,6 @@ public final class StateTreeGraphNodesGameTest {
             }
         }
         throw new IllegalStateException("no child " + name);
-    }
-
-    /** Says which object it was handed — nothing allowed. */
-    public static class OwnerlessThingProbe extends StateTreeTaskBase {
-        public static class Data {
-            @StateTreeProperty(StateTreeProperty.Usage.INPUT)
-            public ESObject thing;
-        }
-
-        public OwnerlessThingProbe() {
-            shouldCallTick = false;
-        }
-
-        @Override
-        public Class<?> getInstanceDataType() {
-            return Data.class;
-        }
-
-        @Override
-        public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
-            ESObject thing = context.getInstanceData(this, Data.class).thing;
-            heard(context, "thing " + (thing == null ? null : thing.name()));
-            return StateTreeRunStatus.RUNNING;
-        }
     }
 
     /**

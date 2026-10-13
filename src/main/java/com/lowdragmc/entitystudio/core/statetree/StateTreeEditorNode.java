@@ -88,9 +88,9 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
     }
 
     /**
-     * The node's name, else its type's — Unreal's {@code GetName} ({@code StateTreeEditorNode.cpp:200-233}): what the
-     * compiler's messages and the running node go by. The editor shows {@link StateTreeEditorDescriptions#nodeName},
-     * translated.
+     * The node's name, else what the node calls itself ({@link StateTreeNodeBase#getTypeName}), else its type's — Unreal's
+     * {@code GetName} ({@code StateTreeEditorNode.cpp:201-234}): what the compiler's messages and the running node go by.
+     * The editor shows {@link StateTreeEditorDescriptions#nodeName}, translated.
      */
     public String getName() {
         if (node == null) {

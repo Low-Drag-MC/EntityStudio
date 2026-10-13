@@ -58,6 +58,13 @@ public final class ESObjectRef {
         this.target = null;
     }
 
+    /** Another reference to the same object — a reference is changed in place ({@link #set}), so a copy is a new one. */
+    public ESObjectRef copy() {
+        ESObjectRef copy = new ESObjectRef();
+        copy.target = target;
+        return copy;
+    }
+
     /** The referenced object, or null when it is unset or no longer in this tree. */
     @Nullable
     public ESObject resolve(@Nullable ESObject searchRoot) {

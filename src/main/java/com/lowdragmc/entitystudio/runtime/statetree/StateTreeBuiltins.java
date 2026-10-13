@@ -98,8 +98,8 @@ public final class StateTreeBuiltins {
         // considerations
         StateTreeNodeTypes.register("es:constant", StateTreeCommonConsiderations.Constant.class,
                 StateTreeCommonConsiderations.Constant::new);
-        // nodes written as graphs (doc 52 §4.1): one type each, its graphs the picker's entries — Unreal's Blueprint
-        // wrappers, which its picker never lists as such
+        // nodes written as graphs (doc 52 §4.1): one hidden type each — Unreal's Blueprint wrappers, which its picker never
+        // lists; their graphs become its entries (doc 52 §4.5 #5)
         StateTreeNodeTypes.register(GRAPH_TASK, StateTreeGraphTask.class, StateTreeGraphTask::new, "", true);
         StateTreeNodeTypes.register(GRAPH_CONDITION, StateTreeGraphCondition.class, StateTreeGraphCondition::new, "",
                 true);
@@ -127,7 +127,7 @@ public final class StateTreeBuiltins {
         StateTreeStructs.registerCopier(Tag.class, Tag::copy);
         // what a component's override of an object or a component parameter keeps (StateTreeComponent): mutable, so a copy
         // is a new one
-        StateTreeStructs.registerCopier(ESObjectRef.class, ref -> ESObjectRef.deserialize(ref.serialize().getAsString()));
-        StateTreeStructs.registerCopier(ESComponentRef.class, ref -> ESComponentRef.deserialize(ref.serialize()));
+        StateTreeStructs.registerCopier(ESObjectRef.class, ESObjectRef::copy);
+        StateTreeStructs.registerCopier(ESComponentRef.class, ESComponentRef::copy);
     }
 }

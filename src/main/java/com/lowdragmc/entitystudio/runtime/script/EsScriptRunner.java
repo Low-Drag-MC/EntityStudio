@@ -345,8 +345,8 @@ public final class EsScriptRunner {
     }
 
     /**
-     * A graph variable's current value, or null — what a {@code Set Variable} node left behind.
-     * For tests, which have no other way to see what a run did that did not touch the world.
+     * A graph variable's current value, or null — what a {@code Set Variable} node left behind: what a host that keeps the
+     * values elsewhere between runs reads back (a state tree node graph's run), and what a test reads.
      */
     @Nullable
     public Object variable(String name) {

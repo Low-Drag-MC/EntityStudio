@@ -332,8 +332,7 @@ public final class ESCommands {
      */
     private static int reload(CommandContext<CommandSourceStack> context) {
         MinecraftServer server = context.getSource().getServer();
-        // what was built from more than its own asset too — a state tree and the node graphs it was compiled with
-        com.lowdragmc.entitystudio.runtime.prefab.ESAssets.reloaded();
+        ESAssets.reloaded();
         int reloaded = 0;
         for (ServerLevel level : server.getAllLevels()) {
             reloaded += ESLevelRuntime.reloadPrefabs(level);

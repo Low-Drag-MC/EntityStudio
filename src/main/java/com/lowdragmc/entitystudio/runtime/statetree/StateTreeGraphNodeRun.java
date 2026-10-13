@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionContext;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeExecutionExtension;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeLinker;
 import com.lowdragmc.entitystudio.core.statetree.StateTreePropertyBag;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeRunStatus;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeStateLink;
@@ -21,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.LatentAction;
 import com.lowdragmc.entitystudio.runtime.script.LatentHost;
+import com.lowdragmc.entitystudio.runtime.script.LatentInfo;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
@@ -39,8 +41,9 @@ import java.util.function.BooleanSupplier;
  * <b>One node made of a state tree node graph, running</b> — Unreal's Blueprint node instance ({@code UStateTree*BlueprintBase}
  * object, {@code 52-research/ue-blueprint-nodes.md} §4–§6): the graph's runner, the node's properties synced with its
  * variables around each call, the weak context it reaches its tree through from anywhere else, and the waits it started.
- * One for each instance of the node's data — a task's state entered anew makes a new one, a re-selection that keeps the
- * state keeps it ({@link StateTreeGraphNodes}).
+ * Kept with what it runs for ({@link StateTreeGraphNodes#runFor}): a task's or an evaluator's data — a state entered anew
+ * gets a new one, a re-selection that keeps the state keeps it — or a condition's or a consideration's runtime data, one per
+ * tree instance, started afresh at each question.
  *
  * <p>Its own functions — {@code StateTree Send Event}, {@code StateTree Request Transition} — are found in every state tree
  * node graph and nowhere else; a task's has {@code Finish Task} ({@link TaskRun}).
@@ -79,6 +82,16 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
                 answered = true;
                 score = result;
             }
+        }
+
+        /** What a Test Condition answered: false for none, or a flow that threw (Unreal's unimplemented answer). */
+        boolean conditionAnswer(boolean threw) {
+            return answered && condition && !threw;
+        }
+
+        /** What a Get Score answered: 0 for none, or a flow that threw. */
+        float scoreAnswer(boolean threw) {
+            return answered && !threw ? score : 0.0f;
         }
     }
 
@@ -127,12 +140,15 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Takes the call's context: the host it runs under and, for a call that enters the node, the weak context to reach the
-     * tree by later — Unreal's {@code SetCachedInstanceDataFromContext}, which Enter State, Tree Start and the questions
-     * call. A run made for data the tree gave its defaults again (a transition to another root) at a Tick has none, as
-     * Unreal's object made then has none.
+     * Takes the call and starts the node anew: the components it finds put in its data, the host it runs under and — for a
+     * call that enters the node — the weak context to reach the tree by later: Unreal's
+     * {@code SetCachedInstanceDataFromContext}, which Enter State, Tree Start and the questions call. A run made for data the
+     * tree gave its defaults again (a transition to another root) gets none, as Unreal's object made then has none. From
+     * here a wait coming back belongs to this entry, and Bind Event binds again.
      */
-    void attach(StateTreeExecutionContext context, StateTreePropertyBag data, boolean entering) {
+    void enter(StateTreeExecutionContext context, StateTreePropertyBag data,
+               Map<UUID, StateTreeLinker.Handle<?>> components, boolean entering) {
+        StateTreeGraphNodes.fillComponents(components, context, data);
         bag = data;
         StateTreeExecutionExtension extension = context.getExecutionExtension();
         StateTreeComponent host = extension instanceof StateTreeComponent.Extension found ? found.component() : null;
@@ -145,28 +161,34 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         if (entering) {
             weak = context.makeWeakExecutionContext();
         }
-    }
-
-    /** Starts an entry: entered anew from now on, as far as waits coming back are concerned, and taking bindings again. */
-    void begin() {
         serial++;
         live = true;
         boundEvents.open();
     }
 
     /**
-     * A question's evaluation from a clean slate — Unreal's condition and consideration objects are new for every
-     * evaluation, so no node of the graph remembers the last one (a Do Once, a Flip Flop): the runner is kept, its nodes'
-     * memory is not.
+     * A condition's or a consideration's question: {@code entry} run on a clean slate and the node let go after. Unreal's
+     * objects for these are new for every evaluation, so no node of the graph remembers the last one (a Do Once, a Flip
+     * Flop): the runner is kept, its nodes' memory is not.
+     *
+     * @return whether the flow threw
      */
-    void startAfresh() {
+    boolean ask(StateTreeExecutionContext context, StateTreePropertyBag data,
+                Map<UUID, StateTreeLinker.Handle<?>> components, Class<?> entry, Call call) {
+        enter(context, data, components, true);
         runner.clearNodeState();
+        try {
+            return run(entries(entry), call);
+        } finally {
+            leave();
+        }
     }
 
     /**
-     * Lets go of what the node started — Unreal's task {@code ExitState} ({@code StateTreeTaskBlueprintBase.cpp:63-78}):
-     * its waits and timers, and the weak context; and what its graph bound with {@code Bind Event}, which Unreal's weak
-     * delegates drop with the object. Its async tasks are its author's to end (Unreal's too).
+     * Lets go of what the node started — its waits and timers — and its weak context: Unreal's task {@code ExitState}
+     * ({@code StateTreeTaskBlueprintBase.cpp:63-78}); also as an evaluator's Tree Stop ends and after each question.
+     * ⚠️ What its graph bound with Bind Event goes too, and an evaluator's waits at Tree Stop — not Unreal's (doc 52
+     * §4.4.1, deviations 8–9). Its async tasks: {@link #beginTask}.
      */
     void leave() {
         live = false;
@@ -188,7 +210,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         }
         boundEvents.close();
         weak = StateTreeWeakExecutionContext.EMPTY;
-        // nothing comes back for what its entries published now
+        // not live any more: what its entries published is let go now (retainExecOutputsWhile)
         runner.settle();
     }
 
@@ -219,16 +241,6 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
                 readVariables();
             }
         }
-    }
-
-    /** What a Test Condition answered: false for none, or a flow that threw (Unreal's unimplemented answer). */
-    static boolean conditionAnswer(Call call, boolean threw) {
-        return call.answered && call.condition && !threw;
-    }
-
-    /** What a Get Score answered: 0 for none, or a flow that threw. */
-    static float scoreAnswer(Call call, boolean threw) {
-        return call.answered && !threw ? call.score : 0.0f;
     }
 
     private ScriptContext context(@Nullable Object extra) {
@@ -310,10 +322,25 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
         /** Unreal's {@code RunStatus}: what Enter State and Tick return; Running until Finish Task says otherwise. */
         StateTreeRunStatus runStatus = StateTreeRunStatus.RUNNING;
         /** Unreal's {@code bIsProcessingEnterStateOrTick}: Finish Task is then the call's answer, not a request. */
-        boolean processingEnterStateOrTick;
+        private boolean processingEnterStateOrTick;
 
         TaskRun(EsScriptRunner runner, StateTreeGraphSignature signature, String sayAs) {
             super(runner, signature, sayAs);
+        }
+
+        /**
+         * {@code entries} run as Enter State or Tick, what Finish Task said there their answer — the flag set for the call
+         * and put back after, as Unreal's {@code FGuardValue_Bitfield}.
+         */
+        StateTreeRunStatus answering(List<NodeModel> entries, Call call) {
+            boolean processing = processingEnterStateOrTick;
+            processingEnterStateOrTick = true;
+            try {
+                run(entries, call);
+            } finally {
+                processingEnterStateOrTick = processing;
+            }
+            return runStatus;
         }
 
         /**
@@ -355,7 +382,7 @@ public class StateTreeGraphNodeRun implements LatentHost, ScriptTaskHost {
                 runner.execute(context(extra), List.of(node));
                 return false;
             });
-        } else if (extra instanceof com.lowdragmc.entitystudio.runtime.script.LatentInfo.Resume finished) {
+        } else if (extra instanceof LatentInfo.Resume finished) {
             finished.completes();
         }
     }

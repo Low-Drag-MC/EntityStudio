@@ -9,7 +9,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
  * <b>A state tree node graph's class defaults</b> — what Unreal keeps on a Blueprint StateTree node's class and its Class
  * Defaults, beside the graph (doc 52 §4.1, {@code 52-research/ue-blueprint-nodes.md} §3.2, §9): which of the four node
  * bases it is — chosen when it is made, never changed after (doc 52 §4.1, deviation 5) — how the node picker lists it, what
- * the node shows, and a task's five settings.
+ * the node shows, and a task's settings.
  */
 public class StateTreeNodeGraphSettings {
 

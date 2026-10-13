@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -26,14 +27,15 @@ public final class ESReloadNetwork {
     }
 
     /**
-     * Drops this client's trees. The next tick rebuilds them, from whatever the library says now.
+     * Drops this client's trees. The next tick rebuilds them, from whatever the library says now — and what was derived
+     * from more than its own asset is derived again ({@code ESAssets.reloaded}), as on the server.
      *
      * <p>⚠️ Every level this client has a runtime table for and not just the player's, for the same
      * reason the server end does it per level: a tree in a level nobody is standing in is still a
      * tree that was built from the old prefab.
      */
     private static void reload(ESReloadPrefabsPayload payload, IPayloadContext context) {
-        com.lowdragmc.entitystudio.runtime.prefab.ESAssets.reloaded();
+        ESAssets.reloaded();
         Player player = context.player();
         if (player != null) {
             ESLevelRuntime.reloadPrefabs(player.level());
