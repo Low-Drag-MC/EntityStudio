@@ -543,4 +543,79 @@ class StateTreeBagNodeTest extends StateTreeTestBase {
         }
         assertEquals(List.of("Own Name", "Given"), names, "the compiled nodes go by the same");
     }
+
+    /** {@link BagTask}'s layout as a graph saved again gives it: the same properties and ids, Speed and Label at these. */
+    private static StateTreePropertyBag savedAgain(int speed, String label) {
+        StateTreePropertyBag layout = new StateTreePropertyBag()
+                .add(OWNER, "Owner", StateTreePropertyType.of(Body.class), Usage.CONTEXT)
+                .add(SPEED, "Speed", StateTreePropertyType.of(int.class), Usage.INPUT)
+                .add(LABEL, "Label", StateTreePropertyType.of(String.class), Usage.PARAMETER)
+                .add(DOUBLED, "Doubled", StateTreePropertyType.of(int.class), Usage.OUTPUT);
+        layout.set("Speed", speed);
+        layout.set("Label", label);
+        return layout;
+    }
+
+    /**
+     * Its layout saved with new defaults — a new layout, as a graph's save gives one: what no author changed on the node takes
+     * them and what one changed stays, as Unreal's reinstancing copies a node object's properties only where they differ from
+     * its old class default (doc 52 §4.6 ①).
+     */
+    @Test
+    void aValueNoAuthorChangedTakesANewDefault() {
+        Tree t = tree(true);
+        t.first().getNode().layout = savedAgain(5, "idle");
+        t.second().getNode().layout = savedAgain(5, "idle");
+        StateTreeEditorValidation.validate(t.data());
+        StateTreePropertyBag first = t.first().getInstanceData();
+        assertEquals(5, first.get("Speed"), "no author changed it: the new default");
+        assertEquals("first", first.get("Label"), "an author's own stays");
+        assertEquals("idle", t.second().<StateTreePropertyBag>getInstanceData().get("Label"));
+    }
+
+    /** A value set back to its default is no author's again — Unreal leaves a value identical to its archetype's unsaved. */
+    @Test
+    void aValueSetBackToItsDefaultTakesTheNextOne() {
+        Tree t = tree(true);
+        t.first().<StateTreePropertyBag>getInstanceData().set("Label", "");
+        t.first().getNode().layout = savedAgain(0, "idle");
+        StateTreeEditorValidation.validate(t.data());
+        assertEquals("idle", t.first().<StateTreePropertyBag>getInstanceData().get("Label"));
+    }
+
+    /** What a file keeps of a node's data: what differs from the defaults it follows — none once those are its values. */
+    @Test
+    void whatDiffersFromTheDefaultsIsWhatIsKept() {
+        Tree t = tree(true);
+        StateTreePropertyBag first = t.first().getInstanceData();
+        assertEquals(List.of("Label"), first.changed().stream().map(StateTreePropertyBag.Entry::name).toList());
+        assertEquals(List.of(), t.second().<StateTreePropertyBag>getInstanceData().changed());
+        t.first().getNode().layout = savedAgain(0, "first");
+        StateTreeEditorValidation.validate(t.data());
+        assertEquals(List.of(), first.changed(), "the default is the node's own value now");
+    }
+
+    /** A copy — a duplicated node's — follows the defaults its original does. */
+    @Test
+    void aCopyFollowsWhatItsOriginalFollows() {
+        Tree t = tree(true);
+        StateTreePropertyBag copy = t.first().<StateTreePropertyBag>getInstanceData().copy();
+        copy.reconcile(savedAgain(5, "idle"));
+        assertEquals(5, copy.get("Speed"));
+        assertEquals("first", copy.get("Label"));
+    }
+
+    /**
+     * A bag that follows nothing — read from a file, which keeps only what an author changed — keeps every value it has and
+     * takes the layout's for what it lacks.
+     */
+    @Test
+    void aBagThatFollowsNothingKeepsWhatItHas() {
+        StateTreePropertyBag read = new StateTreePropertyBag().add(SPEED, "Speed", StateTreePropertyType.of(int.class));
+        assertEquals(1, read.changed().size(), "nothing to tell its values from: all of them");
+        read.reconcile(savedAgain(5, "idle"));
+        assertEquals(0, read.get("Speed"), "what the file said");
+        assertEquals("idle", read.get("Label"), "what it left out");
+        assertEquals(List.of("Speed"), read.changed().stream().map(StateTreePropertyBag.Entry::name).toList());
+    }
 }

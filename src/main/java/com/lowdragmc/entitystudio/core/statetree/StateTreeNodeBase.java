@@ -65,6 +65,16 @@ public abstract class StateTreeNodeBase {
     }
 
     /**
+     * What the node keeps of its own that comes from what it is made from, brought up to it as it is now — Unreal's
+     * reinstancing of a Blueprint node's object as its class compiles ({@code KismetReinstanceUtilities.cpp:3332},
+     * {@code bDoDelta}): what no author changed from the defaults it last followed takes the new ones. Validation calls it
+     * on every node; nothing for a node made of nothing else. Its instance data bag follows apart
+     * ({@link StateTreePropertyBag#reconcile}).
+     */
+    public void followSourceAsset() {
+    }
+
+    /**
      * The class of its per-run data, or null for none. Must have a public no-argument constructor — or be
      * {@link StateTreePropertyBag}, for a node whose properties are not a class's fields: {@link #getInstanceDataBag} then.
      */

@@ -130,6 +130,7 @@ public final class StateTreeBuiltins {
         StateTreeStructs.registerObjectType(ESComponent.class);
 
         StateTreeStructs.registerCopier(ItemStack.class, ItemStack::copy);
+        StateTreeStructs.registerIdentical(ItemStack.class, ItemStack::matches);
         // a block position may be a mutable one: the copy is the immutable position it stands at
         StateTreeStructs.registerCopier(BlockPos.class, BlockPos::immutable);
         StateTreeStructs.registerCopier(Tag.class, Tag::copy);

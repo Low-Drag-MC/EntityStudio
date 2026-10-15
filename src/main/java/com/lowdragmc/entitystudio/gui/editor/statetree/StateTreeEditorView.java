@@ -353,9 +353,10 @@ public class StateTreeEditorView extends View {
     /**
      * An asset a node is made from was saved — Unreal reinstancing a Blueprint node's objects as its Blueprint compiles
      * ({@code FCompilerManagerImpl::HandleObjectsReinstanced}, research {@code ue-blueprint-nodes.md} §10): the tree validated
-     * again — a bag node's data made its node's new layout, bindings following renamed properties — every panel shown again
-     * and the compile out of date. No step of its own, as reinstancing is no transaction; unsaved only when the tree itself
-     * changed. Compared node by node: one that came or went is the tree's own edit, and one made from another object that
+     * again — a bag node's data made its node's new layout, what no author changed at its new defaults, bindings following
+     * renamed properties — every panel shown again and the compile out of date. No step of its own, as reinstancing is no
+     * transaction; unsaved only when the tree itself changed: its file, which keeps a node's values only where they differ
+     * from the defaults, says something else now. Compared node by node: one that came or went is the tree's own edit, and one made from another object that
      * says the same — its file read again, nobody having changed it — no save; an edit between a save and its follow takes
      * nothing down, so it cannot swallow the follow.
      */

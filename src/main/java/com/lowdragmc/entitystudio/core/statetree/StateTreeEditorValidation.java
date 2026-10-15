@@ -42,8 +42,9 @@ public final class StateTreeEditorValidation {
     }
 
     /**
-     * A node whose instance data is a bag ({@link StateTreeNodeBase#getInstanceDataBag}) gets its node's layout again —
-     * properties added, gone, renamed or retyped where it is made from, the values that still fit kept
+     * Every node follows what it is made from ({@link StateTreeNodeBase#followSourceAsset}), and a node whose instance data
+     * is a bag ({@link StateTreeNodeBase#getInstanceDataBag}) gets its node's layout again — properties added, gone, renamed
+     * or retyped where it is made from, the values that still fit kept and those no author changed at the new defaults
      * ({@link StateTreePropertyBag#reconcile}): Unreal's {@code CallPostLoadOnNodes} making a node's instance object again
      * for a class that changed ({@code StateTreeEditorData.cpp:1247-1266}). A node that cannot tell its layout now keeps the
      * bag it has.
@@ -51,7 +52,11 @@ public final class StateTreeEditorValidation {
     public static void refreshNodeBags(StateTreeEditorData data) {
         forEachNode(data, node -> {
             StateTreeNodeBase owner = node.getNode();
-            if (owner == null || owner.getInstanceDataType() != StateTreePropertyBag.class) {
+            if (owner == null) {
+                return;
+            }
+            owner.followSourceAsset();
+            if (owner.getInstanceDataType() != StateTreePropertyBag.class) {
                 return;
             }
             StateTreePropertyBag layout = owner.getInstanceDataBag();
@@ -61,7 +66,7 @@ public final class StateTreeEditorValidation {
             if (node.instanceData() instanceof StateTreePropertyBag bag) {
                 bag.reconcile(layout);
             } else {
-                node.setInstanceData(layout.copy());
+                node.setInstanceData(layout.newInstance());
             }
         });
     }

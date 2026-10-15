@@ -63,6 +63,7 @@ import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -101,8 +102,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -679,7 +684,7 @@ public final class StateTreeGraphNodesGameTest {
         if (signature == null) {
             throw new IllegalStateException("the test's graph cannot be read");
         }
-        node.setInstanceData(signature.layout().copy());
+        node.setInstanceData(signature.layout().newInstance());
         return node;
     }
 
@@ -3316,6 +3321,177 @@ public final class StateTreeGraphNodesGameTest {
         }
         return StateTreeNodeGraphCodec.write(graph.graphModel.serializeNBT(Platform.getFrozenRegistry()),
                 StateTreeNodeGraphCodec.settingsOf(payload));
+    }
+
+    /**
+     * A tree's file keeps of a node written as a graph only what differs from its graph's defaults — the values an author
+     * changed, and whether it counts towards its state's completion where that is not the graph's — so a tree read after the
+     * graph's defaults changed has the new ones wherever no author changed them (doc 52 §4.6 ①): Unreal's asset keeps a
+     * Blueprint node's object as its difference from its class defaults, the switch with it, which lives on that object
+     * ({@code StateTreeEditorNodeUtils.cpp:64-93}). An item, which a copy makes a new object of, is told the same by value.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeReadAfterItsGraphChangedHasTheNewDefaults(GameTestHelper helper) {
+        StateTreeEditorData idle = tree();
+        idle.addSubTree("Root").addChildState("Idle").addTask(new FloatProbe("idle"));
+        CompoundTag graph = defaults(2f, 3f, Items.STICK, false);
+        body(helper, 2, idle, "estest:defaults", graph);
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> untouched = a.addTask(StateTreeGraphTask.of(AssetRef.of("estest:defaults")));
+        StateTreeEditorNode<StateTreeGraphTask> changed = a.addTask(StateTreeGraphTask.of(AssetRef.of("estest:defaults")));
+        changed.<StateTreePropertyBag>getInstanceData().set("Height", 9f);
+        changed.getNode().consideredForCompletion = true;
+        CompoundTag saved = StateTreeCodec.write(data);
+        List<CompoundTag> tasks = tasksSaved(saved);
+        helper.assertTrue(!tasks.get(0).contains("data") && !tasks.get(0).contains("completion"),
+                "nothing of the untouched node's own: " + tasks.get(0));
+        helper.assertTrue(keptValues(tasks.get(1)).equals(List.of("Height")) && tasks.get(1).getBoolean("completion"),
+                "of the changed node, its Height and its switch: " + tasks.get(1));
+        helper.assertTrue(untouched.getNode().graph.equals(changed.getNode().graph), "two nodes of one graph");
+
+        body(helper, 4, idle, "estest:defaults", resaved(graph, 5f, 4f, Items.APPLE, true));
+        StateTreeEditorState read = StateTreeCodec.read(saved).subTrees.getFirst().children.getFirst();
+        StateTreePropertyBag first = read.tasks.get(0).getInstanceData();
+        StateTreePropertyBag second = read.tasks.get(1).getInstanceData();
+        helper.assertTrue(Float.valueOf(5f).equals(first.get("Speed")) && Float.valueOf(4f).equals(first.get("Height"))
+                && first.get("Held") instanceof ItemStack held && held.is(Items.APPLE),
+                "the untouched node at the graph's new defaults: " + first);
+        helper.assertTrue(Float.valueOf(5f).equals(second.get("Speed")) && Float.valueOf(9f).equals(second.get("Height")),
+                "the changed node: its own Height, the new default else: " + second);
+        helper.assertTrue(((StateTreeGraphTask) read.tasks.get(0).getNode()).consideredForCompletion,
+                "the untouched node counts, as the graph says now");
+
+        body(helper, 6, idle, "estest:defaults", resaved(graph, 5f, 4f, Items.APPLE, false));
+        StateTreeEditorState again = StateTreeCodec.read(saved).subTrees.getFirst().children.getFirst();
+        helper.assertTrue(!((StateTreeGraphTask) again.tasks.get(0).getNode()).consideredForCompletion
+                        && ((StateTreeGraphTask) again.tasks.get(1).getNode()).consideredForCompletion,
+                "the graph back to not counting: the untouched node with it, the changed one as its file says");
+        helper.succeed();
+    }
+
+    /**
+     * An open tree follows its graph saved with new defaults (doc 52 §4.10, §4.6 ①): checked again, a value and a completion
+     * switch no author changed take them and what an author changed stays; saved before it is checked again it says what it
+     * said — its values against the defaults they were at — so a follow alone leaves it nothing to save. A switch a later
+     * default came round to is no author's any more, as Unreal's reinstancing finds it identical to the old class default.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void anOpenTreeFollowsItsGraphsNewDefaults(GameTestHelper helper) {
+        StateTreeEditorData idle = tree();
+        idle.addSubTree("Root").addChildState("Idle").addTask(new FloatProbe("idle"));
+        CompoundTag graph = defaults(2f, 3f, Items.STICK, true);
+        body(helper, 2, idle, "estest:followed", graph);
+        StateTreeEditorData data = tree();
+        StateTreeEditorState a = data.addSubTree("Root").addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> untouched = a.addTask(StateTreeGraphTask.of(AssetRef.of("estest:followed")));
+        StateTreeEditorNode<StateTreeGraphTask> changed = a.addTask(StateTreeGraphTask.of(AssetRef.of("estest:followed")));
+        changed.<StateTreePropertyBag>getInstanceData().set("Height", 9f);
+        changed.getNode().consideredForCompletion = false;
+        CompoundTag saved = StateTreeCodec.write(data);
+
+        body(helper, 4, idle, "estest:followed", resaved(graph, 5f, 4f, Items.STICK, false));
+        helper.assertTrue(StateTreeCodec.write(data).equals(saved), "saved before it follows: as it was");
+        StateTreeEditorValidation.validate(data);
+        StateTreePropertyBag first = untouched.getInstanceData();
+        StateTreePropertyBag second = changed.getInstanceData();
+        helper.assertTrue(Float.valueOf(5f).equals(first.get("Speed")) && Float.valueOf(4f).equals(first.get("Height"))
+                && !untouched.getNode().consideredForCompletion, "the untouched node at the new defaults: " + first);
+        helper.assertTrue(Float.valueOf(5f).equals(second.get("Speed")) && Float.valueOf(9f).equals(second.get("Height")),
+                "the changed node keeps its Height: " + second);
+
+        body(helper, 6, idle, "estest:followed", resaved(graph, 5f, 4f, Items.STICK, true));
+        StateTreeEditorValidation.validate(data);
+        helper.assertTrue(untouched.getNode().consideredForCompletion && changed.getNode().consideredForCompletion,
+                "counting again: the untouched node, and the changed one, whose switch the last default came round to");
+        helper.succeed();
+    }
+
+    /** A task graph of Speed and Height (numbers) and Held (an item) at these, counting towards completion or not. */
+    private static CompoundTag defaults(float speed, float height, Item held, boolean counts) {
+        return nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            variable(model, "Speed", float.class, speed, StateTreeProperty.Usage.PARAMETER);
+            variable(model, "Height", float.class, height, StateTreeProperty.Usage.PARAMETER);
+            variable(model, "Held", ItemStack.class, new ItemStack(held), StateTreeProperty.Usage.PARAMETER);
+            GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+        }, settings -> settings.consideredForCompletion = counts);
+    }
+
+    /**
+     * {@link #defaults}'s {@code payload} saved again at these — the same variables, their ids kept, as a save of the same
+     * graph keeps them.
+     */
+    private static CompoundTag resaved(CompoundTag payload, float speed, float height, Item held, boolean counts) {
+        EsStateTreeNodeGraph graph = EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get();
+        graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), StateTreeNodeGraphCodec.graphOf(payload));
+        Map<String, Object> values = Map.of("Speed", speed, "Height", height, "Held", new ItemStack(held));
+        for (VariableDeclarationModelBase declaration : graph.graphModel.getGraphVariableModels()) {
+            if (declaration != null && values.containsKey(declaration.getName())
+                    && declaration.getInitializationModel() != null) {
+                declaration.getInitializationModel().setValue(values.get(declaration.getName()));
+            }
+        }
+        StateTreeNodeGraphSettings settings = StateTreeNodeGraphCodec.readSettings(payload);
+        settings.consideredForCompletion = counts;
+        return StateTreeNodeGraphCodec.write(graph.graphModel.serializeNBT(Platform.getFrozenRegistry()), settings);
+    }
+
+    /** The tasks of {@code saved}'s Root ▸ A, as its file has them. */
+    private static List<CompoundTag> tasksSaved(CompoundTag saved) {
+        var tasks = saved.getList("states", Tag.TAG_COMPOUND).getCompound(0).getList("children", Tag.TAG_COMPOUND)
+                .getCompound(0).getList("tasks", Tag.TAG_COMPOUND);
+        List<CompoundTag> list = new ArrayList<>();
+        for (int i = 0; i < tasks.size(); i++) {
+            list.add(tasks.getCompound(i));
+        }
+        return list;
+    }
+
+    /** The properties a task's file keeps values of. */
+    private static List<String> keptValues(CompoundTag task) {
+        List<String> names = new ArrayList<>();
+        for (Tag entry : task.getCompound("data").getList("entries", Tag.TAG_COMPOUND)) {
+            names.add(((CompoundTag) entry).getString("name"));
+        }
+        return names;
+    }
+
+    /**
+     * A node graph's Call Custom Script Event with nothing wired to its target calls the graph's own event, as a Blueprint
+     * calls a custom event on itself (doc 52 §4.6 ②): Enter State calls bump(2) — not on the body, which has no script —
+     * and bump adds its By to Count, which the state's transition waits on, the graph's write read back.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anUnaimedCallRunsTheGraphsOwnEvent(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase count = variable(model, "Count", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            NodeModel bump = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
+            GraphAuthoring.setOption(bump, "name", "bump");
+            GraphAuthoring.setOption(bump, EventParams.OPTION, EventParams.write(List.of(
+                    new EventParams.Param("By", TypeHandles.FLOAT))));
+            NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 600));
+            readInto(model, count, add, PortIds.in(1), 0);
+            GraphAuthoring.wire(model, bump, "p0", add, PortIds.in(2));
+            set(model, bump, "next", "Count", add, "out", 400);
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            NodeModel call = GraphAuthoring.addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(300, 0));
+            GraphAuthoring.setOption(call, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "bump");
+            GraphAuthoring.setInputConstant(call, "p0", 2f);
+            GraphAuthoring.wire(model, enter, "next", call, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState a = root.addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> calling = withData(a.addTask(task("estest:bumped")), graph);
+        StateTreeEditorState b = root.addChildState("B");
+        b.addTask(new FloatProbe("B"));
+        greaterThan(data, calling, "Count", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b), 1.5f);
+        StateTreeComponent component = body(helper, 2, data, "estest:bumped", graph);
+        helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).contains("B 0"),
+                "the graph's own bump ran with By 2, and A went on: " + heard(component.hostEntity())));
     }
 
     /**

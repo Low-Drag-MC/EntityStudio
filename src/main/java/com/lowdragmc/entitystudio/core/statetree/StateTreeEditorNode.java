@@ -45,15 +45,15 @@ public final class StateTreeEditorNode<T extends StateTreeNodeBase> {
     }
 
     /**
-     * What a new node's instance data starts as: its {@link StateTreeNodeBase#getInstanceDataBag} copied, or an empty bag
-     * when that cannot be told now; else a new object of its class; null for none.
+     * What a new node's instance data starts as: a new instance of its {@link StateTreeNodeBase#getInstanceDataBag}, which
+     * follows it, or an empty bag when that cannot be told now; else a new object of its class; null for none.
      */
     @Nullable
     public static Object defaultInstanceData(StateTreeNodeBase node) {
         Class<?> type = node.getInstanceDataType();
         if (type == StateTreePropertyBag.class) {
             StateTreePropertyBag layout = node.getInstanceDataBag();
-            return layout == null ? new StateTreePropertyBag() : layout.copy();
+            return layout == null ? new StateTreePropertyBag() : layout.newInstance();
         }
         return type == null ? null : StateTreeStructs.instantiate(type);
     }

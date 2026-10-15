@@ -163,6 +163,8 @@ public final class EsLatentNodes {
      * Runs the {@code Custom Script Event} named {@code event} on the scripts of the target object
      * (unwired: this script's own owner) — Unreal's call of a custom event on an actor
      * reference. The event runs now, or is queued when this is inside a run of the same script.
+     * Unwired in a graph that is no object's script — a state tree node's, an ability's — it is the
+     * graph's own event, as a Blueprint calls a custom event on {@code self} (doc 52 §4.6 ②).
      */
     @NodeAttribute(name = "es_call_custom_script_event", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class CallCustomScriptEvent extends AnnotatedNode implements CustomScriptEventCaller {
@@ -218,11 +220,16 @@ public final class EsLatentNodes {
         @Override
         public void execute(ExecContext ctx) {
             ScriptContext context = EsScriptEnv.contextOf(ctx);
-            ESTarget aimed = ScriptTargets.aimedAt(ctx, context, "Call Custom Script Event");
+            LatentHost host = context == null ? null : context.latent();
+            // unwired, a graph run by no object's script — a state tree node's, an ability's — is its own self
+            boolean own = host != null && !(host instanceof ScriptComponent) && ctx.getNode() != null
+                    && !ScriptTargets.wired(ctx.getNode());
+            ESTarget aimed = own ? null : ScriptTargets.aimedAt(ctx, context, "Call Custom Script Event");
             String name = ctx.getOption(EVENT_OPTION, String.class, "");
             Map<String, Object> args = readParameterInputs(ctx, paramsFor(ctx.getOption(SCRIPT_OPTION, String.class, ""),
                     graphOf(this), name, ctx.getOption(MIRROR_OPTION, String.class, "")));
-            ctx.setOutput("ok", !name.isEmpty() && ScriptComponent.callCustomScriptEvent(aimed, name, args));
+            ctx.setOutput("ok", !name.isEmpty() && (own ? host.callCustomScriptEvent(name, args)
+                    : ScriptComponent.callCustomScriptEvent(aimed, name, args)));
             ctx.flow("next");
         }
     }

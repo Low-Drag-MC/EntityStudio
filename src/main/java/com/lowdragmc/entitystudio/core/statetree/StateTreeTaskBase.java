@@ -56,6 +56,16 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
         return canEditConsideredForCompletion;
     }
 
+    /**
+     * What {@link #consideredForCompletion} is on a task of its kind no author changed — Unreal's archetype's value, its
+     * class default object's: what a file keeps the switch only where it differs from, and what a task read without it
+     * has. A new task's of its type here; a node written as a graph answers its graph's.
+     */
+    public boolean defaultConsideredForCompletion() {
+        StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(getClass());
+        return type == null || !(type.create() instanceof StateTreeTaskBase fresh) || fresh.consideredForCompletion;
+    }
+
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
         return StateTreeRunStatus.RUNNING;
     }

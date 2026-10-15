@@ -20,6 +20,14 @@ public final class StateTreePropertyBag {
 
     private LinkedHashMap<String, Entry> properties = new LinkedHashMap<>();
     /**
+     * The bag whose values this one's are wherever an author has not changed them — a node's data, its node's layout as it
+     * last {@linkplain #reconcile followed} it — as Unreal's Blueprint node object's archetype is its class's default
+     * object: what a file keeps of this bag is what differs from it ({@link #changed}), and a value still at it takes the
+     * new one when the layout changes. Kept by a copy, not saved; null for a bag that follows nothing.
+     */
+    @Nullable
+    private StateTreePropertyBag archetype;
+    /**
      * What the node whose instance data this is keeps with it while it runs — a node written as a graph, its running graph,
      * as Unreal's Blueprint node instance object holds its own state beside its properties — so it goes when the data does.
      * Neither copied nor saved.
@@ -269,9 +277,15 @@ public final class StateTreePropertyBag {
      * property it was is the one with the same id — so a rename keeps the value — else, for one taken away and made again,
      * the one with the same name, as Unreal's matches a Blueprint's properties by name; that one is the property a binding
      * path finds too ({@link #entryFor}).
+     *
+     * <p>A value still at the {@link #archetype} it followed is no author's: it takes the layout's — a new default reaches
+     * it, as Unreal's reinstancing copies a node object's properties only where they differ from its old class default
+     * ({@code KismetReinstanceUtilities.cpp:3332}, {@code bDoDelta}). The layout is the archetype from then on.
      */
     public void reconcile(StateTreePropertyBag layout) {
-        if (sameLayout(layout) && sameIds(layout)) {
+        StateTreePropertyBag was = archetype;
+        archetype = layout;
+        if (sameLayout(layout) && sameIds(layout) && (was == null || was == layout || sameValues(was, layout))) {
             return;
         }
         LinkedHashMap<String, Entry> made = new LinkedHashMap<>();
@@ -281,7 +295,7 @@ public final class StateTreePropertyBag {
                 Entry named = properties.get(wanted.name);
                 had = named != null && layout.entry(named.id) == null ? named : null;
             }
-            Object value = had != null && had.unread == null && had.type.equals(wanted.type) ? had.value
+            Object value = had != null && had.unread == null && had.type.equals(wanted.type) && !at(had, was) ? had.value
                     : StateTreeStructs.copyValue(wanted.value);
             made.put(wanted.name, new Entry(wanted.id, wanted.name, wanted.type, wanted.usage, value, null));
         }
@@ -299,14 +313,57 @@ public final class StateTreePropertyBag {
         return true;
     }
 
-    /** A deep copy — the ids kept, each value copied by {@link StateTreeStructs#copyValue}. */
+    /** Whether every property of one has the other's value — the same layout taken as given. */
+    private static boolean sameValues(StateTreePropertyBag a, StateTreePropertyBag b) {
+        for (Entry entry : a.properties.values()) {
+            Entry other = b.entry(entry.id);
+            if (other == null || !StateTreeStructs.valueEquals(entry.value, other.value)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether {@code entry} has the value {@code archetype} gives it — its property there by id, of its type. */
+    private static boolean at(Entry entry, @Nullable StateTreePropertyBag archetype) {
+        Entry base = archetype == null || entry.unread != null ? null : archetype.entry(entry.id);
+        return base != null && base.type.equals(entry.type) && StateTreeStructs.valueEquals(entry.value, base.value);
+    }
+
+    /**
+     * The properties not at the {@link #archetype}'s values — what Unreal saves of an object, its difference from its
+     * archetype, so a file leaves the rest to the defaults as they are when it is read. Every one for a bag that follows
+     * nothing.
+     */
+    public List<Entry> changed() {
+        List<Entry> changed = new ArrayList<>();
+        for (Entry entry : properties.values()) {
+            if (!at(entry, archetype)) {
+                changed.add(entry);
+            }
+        }
+        return Collections.unmodifiableList(changed);
+    }
+
+    /** A deep copy — the ids kept, each value copied by {@link StateTreeStructs#copyValue}, following what this one does. */
     public StateTreePropertyBag copy() {
         StateTreePropertyBag copy = new StateTreePropertyBag();
         for (Entry e : properties.values()) {
             copy.properties.put(e.name, new Entry(e.id, e.name, e.type, e.usage, StateTreeStructs.copyValue(e.value),
                     e.unread));
         }
+        copy.archetype = archetype;
         return copy;
+    }
+
+    /**
+     * A new bag of this one's properties at its values, following them — Unreal's new object of a class, its archetype the
+     * class default object: what a new node's data starts as, from its layout.
+     */
+    public StateTreePropertyBag newInstance() {
+        StateTreePropertyBag instance = copy();
+        instance.archetype = this;
+        return instance;
     }
 
     /** What its node keeps with it while it runs — see the field — or null. */

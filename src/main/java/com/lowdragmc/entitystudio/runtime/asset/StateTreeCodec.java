@@ -347,8 +347,11 @@ public final class StateTreeCodec {
         }
         Object instance = editorNode.instanceData();
         if (instance instanceof StateTreePropertyBag bag) {
-            if (bag.size() > 0) {
-                tag.put("data", writeBagEntries(bag));
+            // what differs from the defaults it follows, as Unreal saves a Blueprint node's object: the rest is read as
+            // they are then
+            List<StateTreePropertyBag.Entry> changed = bag.changed();
+            if (!changed.isEmpty()) {
+                tag.put("data", writeBagEntries(changed));
             }
         } else if (instance != null) {
             CompoundTag data = PersistedParser.serializeNBT(instance, ESRegistries.lookup());
@@ -362,13 +365,14 @@ public final class StateTreeCodec {
         if (editorNode.expressionOperand != ExpressionOperand.AND) {
             tag.putString("operand", editorNode.expressionOperand.name());
         }
-        // the flags as they differ from the class's own (Debug Text is not considered for completion by default)
+        // the flags as they differ from the class's own (Debug Text is not considered for completion by default; a node
+        // written as a graph is as its graph says)
         StateTreeNodeBase defaults = type.create();
         if (node instanceof StateTreeTaskBase task && defaults instanceof StateTreeTaskBase base) {
             if (task.taskEnabled != base.taskEnabled) {
                 tag.putBoolean("enabled", task.taskEnabled);
             }
-            if (task.consideredForCompletion != base.consideredForCompletion) {
+            if (task.consideredForCompletion != task.defaultConsideredForCompletion()) {
                 tag.putBoolean("completion", task.consideredForCompletion);
             }
         }
@@ -577,8 +581,12 @@ public final class StateTreeCodec {
     }
 
     private static CompoundTag writeBagEntries(StateTreePropertyBag bag) {
+        return writeBagEntries(bag.entries());
+    }
+
+    private static CompoundTag writeBagEntries(List<StateTreePropertyBag.Entry> written) {
         ListTag entries = new ListTag();
-        for (StateTreePropertyBag.Entry entry : bag.entries()) {
+        for (StateTreePropertyBag.Entry entry : written) {
             entries.add(writeEntry(entry));
         }
         CompoundTag tag = new CompoundTag();
@@ -738,10 +746,11 @@ public final class StateTreeCodec {
             if (tag.contains("enabled", Tag.TAG_BYTE)) {
                 task.taskEnabled = tag.getBoolean("enabled");
             }
-            // a task whose class does not let an author change it keeps its own (Unreal's bCanEditConsideredForCompletion)
-            if (tag.contains("completion", Tag.TAG_BYTE) && task.canEditTaskConsideredForCompletion()) {
-                task.consideredForCompletion = tag.getBoolean("completion");
-            }
+            // left out, its kind's default as it is now; a task whose class does not let an author change it keeps that
+            // (Unreal's bCanEditConsideredForCompletion)
+            task.consideredForCompletion = tag.contains("completion", Tag.TAG_BYTE)
+                    && task.canEditTaskConsideredForCompletion() ? tag.getBoolean("completion")
+                    : task.defaultConsideredForCompletion();
         }
         if (node instanceof StateTreeConditionBase condition) {
             condition.evaluationMode = readEnum(tag, "evaluation", ConditionEvaluationMode.class,
@@ -750,7 +759,8 @@ public final class StateTreeCodec {
         StateTreeEditorNode<?> editorNode = new StateTreeEditorNode<>(id, node);
         Object instance = editorNode.instanceData();
         if (instance instanceof StateTreePropertyBag) {
-            // the values as saved, then its node's layout as it is now — kept as saved when that cannot be told
+            // the values as saved, then its node's layout as it is now, whose defaults those left out take — kept as saved
+            // when that cannot be told
             StateTreePropertyBag saved = new StateTreePropertyBag();
             readBagEntries(tag.getCompound("data"), saved);
             StateTreePropertyBag layout = node.getInstanceDataBag();

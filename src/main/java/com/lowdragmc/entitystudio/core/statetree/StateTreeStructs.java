@@ -39,6 +39,7 @@ import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.PriorityBlockingQueue;
+import java.util.function.BiPredicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -56,6 +57,8 @@ public final class StateTreeStructs {
     /** {@link #registerCopier}'s copiers, tried before any other rule; the latest registered that fits wins. */
     private static final List<Map.Entry<Class<?>, UnaryOperator<Object>>> COPIERS = new CopyOnWriteArrayList<>();
     private static final Map<Class<?>, Optional<UnaryOperator<Object>>> COPIER_CACHE = new ConcurrentHashMap<>();
+    /** {@link #registerIdentical}'s tests, tried before {@code equals}; the latest registered that fits wins. */
+    private static final List<Map.Entry<Class<?>, BiPredicate<Object, Object>>> IDENTICAL = new CopyOnWriteArrayList<>();
     /** Classes a binding copies as references to objects — Unreal's object pointers ({@link #registerObjectType}). */
     private static final Set<Class<?>> OBJECT_TYPES = ConcurrentHashMap.newKeySet();
     /** JOML's copy constructors, by class. */
@@ -79,6 +82,16 @@ public final class StateTreeStructs {
     public static <T> void registerCopier(Class<T> type, UnaryOperator<T> copier) {
         COPIERS.add(Map.entry(type, value -> copier.apply((T) value)));
         COPIER_CACHE.clear();
+    }
+
+    /**
+     * <b>Teaches {@link #valueEquals} a value class</b> whose {@code equals} does not say two of its values are the same —
+     * one {@linkplain #registerCopier copied} into a new object (a game's item stack) — Unreal's struct {@code Identical}.
+     * Applies to its subclasses and implementations.
+     */
+    @SuppressWarnings("unchecked")
+    public static <T> void registerIdentical(Class<T> type, BiPredicate<? super T, ? super T> identical) {
+        IDENTICAL.add(Map.entry(type, (a, b) -> ((BiPredicate<Object, Object>) identical).test(a, b)));
     }
 
     @Nullable
@@ -179,7 +192,8 @@ public final class StateTreeStructs {
 
     /**
      * Whether two values are the same value — Unreal's {@code Identical} for a property: lists and arrays element by element,
-     * a {@link StateTreeStruct} field by field, anything else by its {@code equals}.
+     * a {@link StateTreeStruct} field by field, a class {@linkplain #registerIdentical registered} with its test, anything
+     * else by its {@code equals}.
      */
     public static boolean valueEquals(@Nullable Object a, @Nullable Object b) {
         if (a == b) {
@@ -222,6 +236,12 @@ public final class StateTreeStructs {
                 }
             }
             return true;
+        }
+        for (int i = IDENTICAL.size() - 1; i >= 0; i--) {
+            Class<?> type = IDENTICAL.get(i).getKey();
+            if (type.isInstance(a) && type.isInstance(b)) {
+                return IDENTICAL.get(i).getValue().test(a, b);
+            }
         }
         return a.equals(b);
     }

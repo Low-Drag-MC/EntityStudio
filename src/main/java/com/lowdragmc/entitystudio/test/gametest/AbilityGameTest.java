@@ -414,6 +414,32 @@ public class AbilityGameTest {
     }
 
     /**
+     * An ability graph's Call Custom Script Event with nothing wired to its target calls the ability's own event — as a
+     * Blueprint ability calls a custom event on itself (doc 52 §4.6 ②) — not the body's scripts, which do not declare it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnaimedCallRunsTheAbilitysOwnEvent(GameTestHelper helper) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel event = addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
+        setOption(event, "name", EVENT_NAME);
+        NodeModel eventMark = addApplyEffectToSelf(model, new Vector2f(300, 400));
+        setInputConstant(eventMark, EFFECT_CLASS_PIN, EVENT_MARK_REF);
+        wire(model, event, "next", eventMark, "trigger");
+        NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel call = addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(200, 0));
+        setOption(call, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, EVENT_NAME);
+        wire(model, activate, "next", call, "trigger");
+        Fixture f = fixtureWith(helper, model.serializeNBT(Platform.getFrozenRegistry()));
+        ticks(f.pig, 2);
+        int handle = f.system.grantAbility(f.ability, 1);
+        assertTrue(helper, "it activated", f.system.tryActivateAbility(handle));
+        assertEq(helper, "its own event ran, once", 1f, f.system.attribute(MARK_EVENTS), EPS);
+        helper.succeed();
+    }
+
+    /**
      * <b>Granted, activated, the graph ran, and something changed because of it.</b>
      *
      * <p>⚠️ The last two assertions are the ones the old shape could not make: the ability's

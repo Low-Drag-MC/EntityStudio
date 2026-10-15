@@ -40,6 +40,12 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     private transient CompoundTag payload;
     /** Its component-typed Context variables' external data — set by {@link #link}. */
     private transient Map<UUID, StateTreeLinker.Handle<?>> components = Map.of();
+    /**
+     * The graph's "considered for completion" the node's own switch last followed ({@link #followSourceAsset}) — its
+     * archetype's value, which a switch still at is no author's; null before it has followed one.
+     */
+    @Nullable
+    private transient Boolean followedCompletion;
 
     /**
      * A new node of {@code graph} — whether it counts towards its state's completion as the graph's settings start one, as
@@ -51,6 +57,7 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(task);
         if (signature != null) {
             task.consideredForCompletion = signature.settings().consideredForCompletion;
+            task.followedCompletion = task.consideredForCompletion;
         }
         return task;
     }
@@ -133,6 +140,34 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
     public boolean canEditTaskConsideredForCompletion() {
         StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
         return signature == null || signature.settings().canEditConsideredForCompletion;
+    }
+
+    /**
+     * The graph's, as Unreal's Blueprint node keeps its switch on its instance object, whose archetype is the class
+     * default object ({@code StateTreeEditorNodeUtils.cpp:66}) — the one the node last followed, so a tree saved as a new
+     * default arrives is saved against the one its switch was at.
+     */
+    @Override
+    public boolean defaultConsideredForCompletion() {
+        if (followedCompletion != null) {
+            return followedCompletion;
+        }
+        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
+        return signature == null ? super.defaultConsideredForCompletion() : signature.settings().consideredForCompletion;
+    }
+
+    /** A switch still at the graph's default it last followed takes the graph's default now. */
+    @Override
+    public void followSourceAsset() {
+        StateTreeGraphSignature signature = StateTreeGraphNodes.signatureOf(this);
+        if (signature == null) {
+            return;
+        }
+        boolean now = signature.settings().consideredForCompletion;
+        if (followedCompletion != null && consideredForCompletion == followedCompletion) {
+            consideredForCompletion = now;
+        }
+        followedCompletion = now;
     }
 
     /**
