@@ -746,11 +746,7 @@ public final class StateTreeCodec {
             if (tag.contains("enabled", Tag.TAG_BYTE)) {
                 task.taskEnabled = tag.getBoolean("enabled");
             }
-            // left out, its kind's default as it is now; a task whose class does not let an author change it keeps that
-            // (Unreal's bCanEditConsideredForCompletion)
-            task.consideredForCompletion = tag.contains("completion", Tag.TAG_BYTE)
-                    && task.canEditTaskConsideredForCompletion() ? tag.getBoolean("completion")
-                    : task.defaultConsideredForCompletion();
+            task.readConsideredForCompletion(tag.contains("completion", Tag.TAG_BYTE) ? tag.getBoolean("completion") : null);
         }
         if (node instanceof StateTreeConditionBase condition) {
             condition.evaluationMode = readEnum(tag, "evaluation", ConditionEvaluationMode.class,

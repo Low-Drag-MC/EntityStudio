@@ -66,7 +66,7 @@ public class StateTreeNodeGraphSettings {
     @Configurable(name = "es.state_tree_node.settings.copy_on_exit", tips = "es.state_tree_node.settings.copy_on_exit.tips")
     public boolean shouldCopyBoundPropertiesOnExitState = true;
 
-    /** A task's: what a new node of it starts with for counting towards its state's completion. */
+    /** A task's: whether a node of it counts towards its state's completion, where its own switch has not been changed. */
     @Configurable(name = "es.state_tree_node.settings.considered_for_completion",
             tips = "es.state_tree_node.settings.considered_for_completion.tips")
     public boolean consideredForCompletion = true;

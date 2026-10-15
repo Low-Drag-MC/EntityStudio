@@ -1052,6 +1052,60 @@ public final class ScriptContextGameTest {
     }
 
     /**
+     * Unwired in an object's script, a call goes to every script on the owner — the others beside it, not those of the
+     * objects under it — where a state tree node's or an ability's graph calls its own (doc 52 §4.13): the root's script
+     * calls poke(4), which only the second script on the root declares; the brain's copy of that script, one object down,
+     * is not called.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anUnaimedCallInAnObjectsScriptReachesTheScriptsBesideIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        // on Tick: the root ticks before the scripts beside it have read theirs
+        NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
+        NodeModel call = GraphAuthoring.addNode(model,
+                com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(200, 0));
+        // no script named and none of this one's own: the pin as the other declares it
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.MIRROR_OPTION,
+                EventParams.write(List.of(new EventParams.Param("x", TypeHandles.FLOAT))));
+        GraphAuthoring.setOption(call, com.lowdragmc.entitystudio.runtime.script.EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "poke");
+        GraphAuthoring.setInputConstant(call, "p0", 4f);
+        GraphAuthoring.wire(model, tick, "next", call, "trigger");
+        GraphAuthoring.wire(model, call, "next", setFrom(model, "pokeOk", call, "ok", 400, 0), "trigger");
+        installServer(new Library(model.serializeNBT(Platform.getFrozenRegistry()), null, owner -> {
+            ScriptComponent beside = new ScriptComponent();
+            beside.setScriptRef(Library.BRAIN_REF);
+            owner.addComponent(beside);
+        }, brainScript()));
+
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(entity);
+        ScriptComponent root = null;
+        ScriptComponent beside = null;
+        for (ESComponent component : scriptOf(helper, entity).owner().components()) {
+            if (component instanceof ScriptComponent script) {
+                if (SCRIPT_REF.equals(script.scriptRef())) {
+                    root = script;
+                } else {
+                    beside = script;
+                }
+            }
+        }
+        assertTrue(helper, "the root's two scripts", root != null && beside != null);
+        ScriptComponent below = root.owner().findByName("brain").getComponent(ScriptComponent.class);
+        ESLevelRuntime.tick(entity);
+        ESLevelRuntime.tick(entity);
+        assertEq(helper, "the call found a script on the owner that declares poke", true, root.runner().variable("pokeOk"));
+        assertEq(helper, "the one beside it took poke(4)", 4f, floatOf(beside.runner().variable("poked")), EPS);
+        assertTrue(helper, "the brain's, one object down, did not: " + below.runner().variable("poked"),
+                below.runner().variable("poked") == null);
+        helper.succeed();
+    }
+
+    /**
      * <b>Out of the tree and back down into another one.</b> The entity is the only thing that sees
      * across mounts (README §3.0), and until now no script node took one: a prefab could reach
      * around inside itself and no further.

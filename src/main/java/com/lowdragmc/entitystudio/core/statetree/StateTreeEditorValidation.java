@@ -209,15 +209,20 @@ public final class StateTreeEditorValidation {
      *
      * <p>A binding into a node of a type this build does not have is kept: the node is kept as it was read
      * ({@link StateTreeUnknownNode}) to be saved back whole, and so is what is bound into it. Unreal drops both — its node is
-     * empty once its struct cannot be loaded.
+     * empty once its struct cannot be loaded. So is one into the data of a bag node whose layout cannot be told now (what it
+     * is made from cannot be read): its bag holds only what its file kept, the values that differed from the defaults.
      */
     public static void removeInvalidBindings(StateTreeEditorData data) {
         Map<UUID, StateTreeEditorStructs.Struct> structs = structsById(data);
         Set<UUID> unknown = new HashSet<>();
         forEachNode(data, node -> {
-            if (node.getNode() instanceof StateTreeUnknownNode) {
+            StateTreeNodeBase owner = node.getNode();
+            if (owner instanceof StateTreeUnknownNode) {
                 unknown.add(node.id);
                 unknown.add(node.nodeId());
+            } else if (owner != null && owner.getInstanceDataType() == StateTreePropertyBag.class
+                    && owner.getInstanceDataBag() == null) {
+                unknown.add(node.id);
             }
         });
         data.bindings.removeIf(binding -> {

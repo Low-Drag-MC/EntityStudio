@@ -156,6 +156,18 @@ public class StateTreeGraphTask extends StateTreeTaskBase implements StateTreeGr
         return signature == null ? super.defaultConsideredForCompletion() : signature.settings().consideredForCompletion;
     }
 
+    /**
+     * Read at a default, the switch follows it — one guessed while the graph cannot be read too, so the graph's own replaces
+     * it once it can be, as Unreal's object, loaded only with its class, never holds a guess.
+     */
+    @Override
+    public void readConsideredForCompletion(@Nullable Boolean saved) {
+        super.readConsideredForCompletion(saved);
+        if (saved == null || !canEditTaskConsideredForCompletion()) {
+            followedCompletion = consideredForCompletion;
+        }
+    }
+
     /** A switch still at the graph's default it last followed takes the graph's default now. */
     @Override
     public void followSourceAsset() {

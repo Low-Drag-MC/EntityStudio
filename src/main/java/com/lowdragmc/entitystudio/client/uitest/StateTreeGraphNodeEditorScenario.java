@@ -93,6 +93,7 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
     private static final String LISTED = "uitest_st_node_listed";
     private static final String OBJECT_TYPE_FOUND = "#es_st_type_found_com_lowdragmc_entitystudio_runtime_prefab_esobject";
     private static final String VERSION = "es.st_node.version";
+    private static final String SHOWN_ROW = "es.st_node.shown_row";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -437,7 +438,9 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                 + " its file says the same, unsaved once it does not", g -> {
             g.step("type 2.5 into Shown", ctx -> ((NumberConfigurator) ctx.el(propertyRow(ctx, 1, "Shown")).element())
                     .textField.setText("2.5", true));
-            g.waitUntil("2.5 in the node's data", ctx -> Float.valueOf(2.5f).equals(rowsData(ctx).get("Shown")));
+            g.waitUntil("2.5 in the node's data", ctx -> Float.valueOf(2.5f).equals(rowsData(ctx).get("Shown")))
+                    // what is read after the follow must be the row made again, not this one, which says 2.5 too
+                    .step("note Shown's row", ctx -> ctx.put(SHOWN_ROW, ctx.el(propertyRow(ctx, 1, "Shown")).element()));
             EsUiTest.clickPoint(g, "Save the tree", EsUiTest.at("#es_state_tree_save"));
             g.waitUntil("saved", ctx -> !treeView(ctx).isDirty());
             EsUiTest.clickPoint(g, "Edit the node's graph", ctx -> EsUiTest.at(headerButton(ctx, "edit")).apply(ctx));
@@ -464,6 +467,7 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                         ctx.log("saved: " + (signature == null ? null : signature.layout()) + ", counts "
                                 + StateTreeNodeGraphCodec.settingsOf(saved).consideredForCompletion);
                         return signature != null && Float.valueOf(6f).equals(signature.layout().get("Hidden"))
+                                && Float.valueOf(4f).equals(signature.layout().get("Shown"))
                                 && !StateTreeNodeGraphCodec.settingsOf(saved).consideredForCompletion;
                     })
                     .step("back to the tree", ctx -> {
@@ -471,6 +475,8 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                         view(ctx).removeSelf();
                     })
                     .waitUntil("Hidden at the graph's new default", ctx -> Float.valueOf(6f).equals(rowsData(ctx).get("Hidden")))
+                    .waitUntil("Shown's row made again", ctx -> ctx.exists(propertyRow(ctx, 1, "Shown"))
+                            && ctx.el(propertyRow(ctx, 1, "Shown")).element() != ctx.get(SHOWN_ROW))
                     .check("Shown as the author left it, its row too", ctx -> Float.valueOf(2.5f).equals(
                             rowsData(ctx).get("Shown")) && ((NumberConfigurator) ctx.el(propertyRow(ctx, 1, "Shown"))
                             .element()).textField.getText().startsWith("2.5"))
@@ -497,6 +503,31 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
                     .waitUntil("the tree has something to save: its file need not keep Shown now",
                             ctx -> treeView(ctx).isDirty())
                     .check("Shown 2.5 still", ctx -> Float.valueOf(2.5f).equals(rowsData(ctx).get("Shown")));
+            // the switch an author turns is theirs: the edit that turns it, and every edit after, checks the tree again
+            EsUiTest.clickPoint(g, "the node's own switch on", ctx -> EsUiTest.at("#es_st_node_completion_"
+                    + root(ctx).tasks.get(1).id).apply(ctx));
+            g.waitUntil("it counts, the graph's default notwithstanding", ctx ->
+                            ((StateTreeTaskBase) root(ctx).tasks.get(1).getNode()).isTaskConsideredForCompletion())
+                    .step("another edit: Shown 3", ctx -> ((NumberConfigurator) ctx.el(propertyRow(ctx, 1, "Shown")).element())
+                            .textField.setText("3", true))
+                    .waitUntil("3 in the node's data", ctx -> Float.valueOf(3f).equals(rowsData(ctx).get("Shown")))
+                    .waitUntil("the switch still on, and it shows it", ctx ->
+                            ((StateTreeTaskBase) root(ctx).tasks.get(1).getNode()).isTaskConsideredForCompletion()
+                                    && "◉".equals(EsUiTest.textOf(ctx.el("#es_st_node_completion_"
+                                    + root(ctx).tasks.get(1).id).element())));
+        });
+
+        s.group("a tree edit between a graph's save and the tree's next look still lets the tree follow the save", g -> {
+            g.step("the graph saved with an Input more — the rest, ids and all, as they were — and the tree edited, at once",
+                    ctx -> {
+                        provider().addResource(ctx.get(ROWS_PATH), withInput(provider().getResource(ctx.get(ROWS_PATH)),
+                                "Late"));
+                        treeView(ctx).edit("es.state_tree.editor.undo.add_property",
+                                () -> treeView(ctx).document().data().rootParameters.add("Between", float.class));
+                    });
+            g.waitUntil("the new Input's row came up", ctx -> ctx.exists(propertyRow(ctx, 1, "Late")))
+                    .check("in the node's data", ctx -> rowsData(ctx).has("Late"))
+                    .check("and the edit kept", ctx -> treeView(ctx).document().data().rootParameters.has("Between"));
         });
 
         s.group("the tree's object parameter says it is set on the State Tree component; a state's says its type", g -> {
@@ -909,6 +940,17 @@ public class StateTreeGraphNodeEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** {@code payload} saved again with an Input {@code name} more — its other variables, ids and all, as they were. */
+    private static CompoundTag withInput(CompoundTag payload, String name) {
+        EsStateTreeNodeGraph graph = EsStateTreeNodeGraph.factory(StateTreeNodeTypes.Kind.TASK).get();
+        graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), StateTreeNodeGraphCodec.graphOf(payload));
+        var declaration = (VariableDeclarationModel) graph.graphModel.createVariable(name, float.class, 0f,
+                VariableKind.LOCAL);
+        EsStateTreeVariableDeclarationModel.setUsage(declaration, StateTreeProperty.Usage.INPUT);
+        return StateTreeNodeGraphCodec.write(graph.graphModel.serializeNBT(Platform.getFrozenRegistry()),
+                StateTreeNodeGraphCodec.readSettings(payload));
     }
 
     /** The data of the tree's node of the rows graph — Root's second task. */

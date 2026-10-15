@@ -59,6 +59,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeVariableDeclarationModel;
@@ -66,7 +67,9 @@ import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.script.TimerLibrary;
@@ -3342,13 +3345,15 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorNode<StateTreeGraphTask> untouched = a.addTask(StateTreeGraphTask.of(AssetRef.of("estest:defaults")));
         StateTreeEditorNode<StateTreeGraphTask> changed = a.addTask(StateTreeGraphTask.of(AssetRef.of("estest:defaults")));
         changed.<StateTreePropertyBag>getInstanceData().set("Height", 9f);
+        // the same item, more of it: the count is the author's too
+        changed.<StateTreePropertyBag>getInstanceData().set("Held", new ItemStack(Items.STICK, 5));
         changed.getNode().consideredForCompletion = true;
         CompoundTag saved = StateTreeCodec.write(data);
         List<CompoundTag> tasks = tasksSaved(saved);
         helper.assertTrue(!tasks.get(0).contains("data") && !tasks.get(0).contains("completion"),
                 "nothing of the untouched node's own: " + tasks.get(0));
-        helper.assertTrue(keptValues(tasks.get(1)).equals(List.of("Height")) && tasks.get(1).getBoolean("completion"),
-                "of the changed node, its Height and its switch: " + tasks.get(1));
+        helper.assertTrue(keptValues(tasks.get(1)).equals(List.of("Height", "Held")) && tasks.get(1).getBoolean("completion"),
+                "of the changed node, its Height, its five sticks and its switch: " + tasks.get(1));
         helper.assertTrue(untouched.getNode().graph.equals(changed.getNode().graph), "two nodes of one graph");
 
         body(helper, 4, idle, "estest:defaults", resaved(graph, 5f, 4f, Items.APPLE, true));
@@ -3358,8 +3363,9 @@ public final class StateTreeGraphNodesGameTest {
         helper.assertTrue(Float.valueOf(5f).equals(first.get("Speed")) && Float.valueOf(4f).equals(first.get("Height"))
                 && first.get("Held") instanceof ItemStack held && held.is(Items.APPLE),
                 "the untouched node at the graph's new defaults: " + first);
-        helper.assertTrue(Float.valueOf(5f).equals(second.get("Speed")) && Float.valueOf(9f).equals(second.get("Height")),
-                "the changed node: its own Height, the new default else: " + second);
+        helper.assertTrue(Float.valueOf(5f).equals(second.get("Speed")) && Float.valueOf(9f).equals(second.get("Height"))
+                && second.get("Held") instanceof ItemStack sticks && sticks.is(Items.STICK) && sticks.getCount() == 5,
+                "the changed node: its own Height and sticks, the new default else: " + second);
         helper.assertTrue(((StateTreeGraphTask) read.tasks.get(0).getNode()).consideredForCompletion,
                 "the untouched node counts, as the graph says now");
 
@@ -3406,6 +3412,75 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorValidation.validate(data);
         helper.assertTrue(untouched.getNode().consideredForCompletion && changed.getNode().consideredForCompletion,
                 "counting again: the untouched node, and the changed one, whose switch the last default came round to");
+        helper.succeed();
+    }
+
+    /**
+     * A graph task's completion switch an author changed stays theirs: checked again and again with its graph as it was — as
+     * every edit of the tree checks it, the one that changed it first — it is still as set, and the file keeps it (doc 52
+     * §4.13).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchAnAuthorChangedStaysThroughEveryCheck(GameTestHelper helper) {
+        StateTreeEditorData idle = tree();
+        idle.addSubTree("Root").addChildState("Idle").addTask(new FloatProbe("idle"));
+        body(helper, 2, idle, "estest:switched", defaults(2f, 3f, Items.STICK, true));
+        StateTreeEditorData data = tree();
+        StateTreeEditorNode<StateTreeGraphTask> switched = data.addSubTree("Root").addChildState("A")
+                .addTask(StateTreeGraphTask.of(AssetRef.of("estest:switched")));
+        StateTreeEditorValidation.validate(data);
+        switched.getNode().consideredForCompletion = false;
+        StateTreeEditorValidation.validate(data);
+        StateTreeEditorValidation.validate(data);
+        CompoundTag saved = tasksSaved(StateTreeCodec.write(data)).getFirst();
+        helper.assertTrue(!switched.getNode().consideredForCompletion && saved.contains("completion")
+                && !saved.getBoolean("completion"), "still off, and the file keeps it: " + saved);
+        helper.succeed();
+    }
+
+    /**
+     * A tree read while a graph of its nodes cannot be read keeps what its file says of such a node — what is bound into the
+     * node too, though the file keeps none of the values it is bound into — and saved meanwhile says just that; once the
+     * graph can be read the node has the graph's defaults, the completion switch the file left out among them, never taken
+     * for an author's (doc 52 §4.13).
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeReadWhileItsGraphIsMissingKeepsItsBindingsAndFollowsItAfter(GameTestHelper helper) {
+        StateTreeEditorData idle = tree();
+        idle.addSubTree("Root").addChildState("Idle").addTask(new FloatProbe("idle"));
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            variable(model, "In", float.class, 0f, StateTreeProperty.Usage.INPUT);
+            variable(model, "Speed", float.class, 2f, StateTreeProperty.Usage.PARAMETER);
+            GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+        }, settings -> settings.consideredForCompletion = false);
+        body(helper, 2, idle, "estest:gone_a_while", graph);
+        StateTreeEditorData data = tree();
+        data.rootParameters.add("Value", float.class);
+        StateTreeEditorNode<StateTreeGraphTask> node = data.addSubTree("Root").addChildState("A")
+                .addTask(StateTreeGraphTask.of(AssetRef.of("estest:gone_a_while")));
+        data.addPropertyBinding(data.rootParametersId, "Value", node.id, "In");
+        StateTreeEditorValidation.validate(data);
+        CompoundTag saved = StateTreeCodec.write(data);
+        CompoundTag task = tasksSaved(saved).getFirst();
+        helper.assertTrue(!task.contains("data") && !task.contains("completion") && data.bindings.size() == 1,
+                "nothing of the node's own in the file, its binding beside it: " + task);
+
+        body(helper, 4, idle);
+        StateTreeEditorData read = StateTreeCodec.read(saved);
+        StateTreeEditorValidation.validate(read);
+        helper.assertTrue(read.bindings.size() == 1, "the binding into In kept while the graph cannot be read");
+        helper.assertTrue(StateTreeCodec.write(read).equals(saved), "and saved meanwhile, as it was");
+
+        body(helper, 6, idle, "estest:gone_a_while", graph);
+        StateTreeEditorValidation.validate(read);
+        StateTreeEditorNode<?> back = read.subTrees.getFirst().children.getFirst().tasks.getFirst();
+        helper.assertTrue(!((StateTreeGraphTask) back.getNode()).consideredForCompletion,
+                "the graph back: its switch at the graph's default, not counting");
+        helper.assertTrue(Float.valueOf(2f).equals(back.<StateTreePropertyBag>getInstanceData().get("Speed"))
+                && read.bindings.size() == 1, "its data the graph's again, its binding there");
+        helper.assertTrue(StateTreeCodec.write(read).equals(saved), "and saved, as it was");
         helper.succeed();
     }
 
@@ -3461,26 +3536,31 @@ public final class StateTreeGraphNodesGameTest {
     /**
      * A node graph's Call Custom Script Event with nothing wired to its target calls the graph's own event, as a Blueprint
      * calls a custom event on itself (doc 52 §4.6 ②): Enter State calls bump(2) — not on the body, which has no script —
-     * and bump adds its By to Count, which the state's transition waits on, the graph's write read back.
+     * and bump adds its By to Count, which the state's transition waits on, the graph's write read back. Its Ok says the
+     * graph has the event: true for bump, false for nobody, which only then sets Checked — the transition's other condition.
      */
     @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void anUnaimedCallRunsTheGraphsOwnEvent(GameTestHelper helper) {
         CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
             VariableDeclarationModelBase count = variable(model, "Count", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
-            NodeModel bump = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
-            GraphAuthoring.setOption(bump, "name", "bump");
-            GraphAuthoring.setOption(bump, EventParams.OPTION, EventParams.write(List.of(
-                    new EventParams.Param("By", TypeHandles.FLOAT))));
-            NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 600));
-            readInto(model, count, add, PortIds.in(1), 0);
-            GraphAuthoring.wire(model, bump, "p0", add, PortIds.in(2));
-            set(model, bump, "next", "Count", add, "out", 400);
+            variable(model, "Checked", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            bumpEvent(model, count);
             NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
             NodeModel call = GraphAuthoring.addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(300, 0));
             GraphAuthoring.setOption(call, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "bump");
             GraphAuthoring.setInputConstant(call, "p0", 2f);
             GraphAuthoring.wire(model, enter, "next", call, "trigger");
+            NodeModel found = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(500, 0));
+            GraphAuthoring.wire(model, call, "ok", found, "cond");
+            GraphAuthoring.wire(model, call, "next", found, "in");
+            NodeModel nobody = GraphAuthoring.addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(700, 0));
+            GraphAuthoring.setOption(nobody, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "nobody");
+            GraphAuthoring.wire(model, found, "trueExec", nobody, "trigger");
+            NodeModel missing = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(900, 0));
+            GraphAuthoring.wire(model, nobody, "ok", missing, "cond");
+            GraphAuthoring.wire(model, nobody, "next", missing, "in");
+            GraphAuthoring.setInputConstant(setNode(model, missing, "falseExec", "Checked", 1100), "value", 1f);
         });
         StateTreeEditorData data = tree();
         StateTreeEditorState root = data.addSubTree("Root");
@@ -3488,10 +3568,104 @@ public final class StateTreeGraphNodesGameTest {
         StateTreeEditorNode<StateTreeGraphTask> calling = withData(a.addTask(task("estest:bumped")), graph);
         StateTreeEditorState b = root.addChildState("B");
         b.addTask(new FloatProbe("B"));
-        greaterThan(data, calling, "Count", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b), 1.5f);
+        StateTreeEditorTransition on = a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b);
+        greaterThan(data, calling, "Count", on, 1.5f);
+        greaterThan(data, calling, "Checked", on, 0.5f);
         StateTreeComponent component = body(helper, 2, data, "estest:bumped", graph);
         helper.succeedWhen(() -> helper.assertTrue(heard(component.hostEntity()).contains("B 0"),
-                "the graph's own bump ran with By 2, and A went on: " + heard(component.hostEntity())));
+                "the graph's own bump ran with By 2, Ok true for it and false for nobody, and A went on: "
+                        + heard(component.hostEntity())));
+    }
+
+    /**
+     * Call Custom Script Event aimed elsewhere in a node graph is not the graph's own (doc 52 §4.13): wired — here to the
+     * body's state tree component, so to its object — it runs the object's scripts' bump(2); unwired but naming a script, the
+     * owner's scripts' bump(3), as anywhere else. The graph's own bump runs neither time: its Count, which A's transition
+     * waits on, stays 0.
+     */
+    @GameTest(template = "empty", batch = "state_tree_graph_nodes", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aCallAimedElsewhereGoesToTheOwnersScripts(GameTestHelper helper) {
+        CompoundTag graph = nodeGraph(StateTreeNodeTypes.Kind.TASK, model -> {
+            VariableDeclarationModelBase count = variable(model, "Count", float.class, 0f, StateTreeProperty.Usage.OUTPUT);
+            VariableDeclarationModelBase brain = variable(model, "Brain", StateTreeComponent.class, null,
+                    StateTreeProperty.Usage.CONTEXT);
+            bumpEvent(model, count);
+            NodeModel enter = GraphAuthoring.addNode(model, EsStateTreeNodes.EnterState.class, new Vector2f());
+            // a moment first: the script beside the tree reads its asset as it first ticks
+            NodeModel wait = GraphAuthoring.addFunction(model, FlowControlLibrary.class, "delay", new Vector2f(150, 0));
+            GraphAuthoring.setInputConstant(wait, "duration", 0.1f);
+            GraphAuthoring.wire(model, enter, "next", wait, "trigger");
+            NodeModel wired = GraphAuthoring.addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(300, 0));
+            GraphAuthoring.setOption(wired, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "bump");
+            GraphAuthoring.setInputConstant(wired, "p0", 2f);
+            readInto(model, brain, wired, ScriptTargets.PORT, 300);
+            GraphAuthoring.wire(model, wait, "completed", wired, "trigger");
+            NodeModel named = GraphAuthoring.addNode(model, EsLatentNodes.CallCustomScriptEvent.class, new Vector2f(600, 0));
+            GraphAuthoring.setOption(named, EsLatentNodes.CallCustomScriptEvent.SCRIPT_OPTION, BUMP_SCRIPT);
+            // the pins as the script declares them, which the library this graph is built without cannot say
+            GraphAuthoring.setOption(named, EsLatentNodes.CallCustomScriptEvent.MIRROR_OPTION,
+                    EventParams.write(List.of(new EventParams.Param("By", TypeHandles.FLOAT))));
+            GraphAuthoring.setOption(named, EsLatentNodes.CallCustomScriptEvent.EVENT_OPTION, "bump");
+            GraphAuthoring.setInputConstant(named, "p0", 3f);
+            GraphAuthoring.wire(model, wired, "next", named, "trigger");
+        });
+        StateTreeEditorData data = tree();
+        StateTreeEditorState root = data.addSubTree("Root");
+        StateTreeEditorState a = root.addChildState("A");
+        StateTreeEditorNode<StateTreeGraphTask> calling = withData(a.addTask(task("estest:aimed")), graph);
+        StateTreeEditorState b = root.addChildState("B");
+        b.addTask(new FloatProbe("B"));
+        greaterThan(data, calling, "Count", a.addTransition(TransitionTrigger.ON_TICK, TransitionType.GOTO_STATE, b), 0.5f);
+        CompoundTag asset = StateTreeCodec.write(data);
+        CompoundTag script = bumpScript();
+        ESAssets assets = ESAssets.builder()
+                .source(AssetSource.of(ESAssetKinds.STATE_TREE, ref -> REF.equals(ref) ? asset : null))
+                .source(graphs(Map.of("estest:aimed", graph)))
+                .source(AssetSource.of(ESAssetKinds.SCRIPT, ref -> BUMP_SCRIPT.equals(ref) ? script : null))
+                .build();
+        StateTreeComponent component = body(helper, 2, assets, owner -> {
+            ScriptComponent scripted = new ScriptComponent();
+            scripted.setScriptRef(BUMP_SCRIPT);
+            owner.addComponent(scripted);
+        });
+        ScriptComponent scripted = component.owner().getComponent(ScriptComponent.class);
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(seen(scripted) == 5f, "the object's script took bump(2) and bump(3): "
+                        + seen(scripted)))
+                .thenIdle(10)
+                .thenExecute(() -> helper.assertTrue(!heard(component.hostEntity()).contains("B 0") && seen(scripted) == 5f,
+                        "the graph's own bump ran neither time: " + heard(component.hostEntity())))
+                .thenSucceed();
+    }
+
+    private static final String BUMP_SCRIPT = "estest:bump_script";
+
+    /** bump(By) — Count += By — the event a graph calls in these tests. */
+    private static void bumpEvent(CustomGraphModelImpl model, VariableDeclarationModelBase count) {
+        NodeModel bump = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 400));
+        GraphAuthoring.setOption(bump, "name", "bump");
+        GraphAuthoring.setOption(bump, EventParams.OPTION, EventParams.write(List.of(
+                new EventParams.Param("By", TypeHandles.FLOAT))));
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(200, 600));
+        readInto(model, count, add, PortIds.in(1), 0);
+        GraphAuthoring.wire(model, bump, "p0", add, PortIds.in(2));
+        set(model, bump, "next", count.getName(), add, "out", 400);
+    }
+
+    /** An object's script whose bump(By) adds By to its Seen. */
+    private static CompoundTag bumpScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        var seen = (VariableDeclarationModelBase) model.createVariable("Seen", float.class, 0f, VariableKind.LOCAL);
+        bumpEvent(model, seen);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** The script's Seen, or NaN before it runs. */
+    private static float seen(ScriptComponent script) {
+        Object seen = script == null || script.runner() == null ? null : script.runner().variable("Seen");
+        return seen instanceof Number number ? number.floatValue() : Float.NaN;
     }
 
     /**

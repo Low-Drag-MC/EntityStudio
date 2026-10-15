@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.statetree;
 
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionPriority;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A task: what a state does while it is active</b> — Unreal's {@code FStateTreeTaskBase}
@@ -64,6 +65,15 @@ public abstract class StateTreeTaskBase extends StateTreeNodeBase {
     public boolean defaultConsideredForCompletion() {
         StateTreeNodeTypes.Type type = StateTreeNodeTypes.byClass(getClass());
         return type == null || !(type.create() instanceof StateTreeTaskBase fresh) || fresh.consideredForCompletion;
+    }
+
+    /**
+     * The switch as a file gives it — {@code saved}, or null where the file leaves it out — as Unreal reads an object against
+     * its archetype: what is left out, and what an author may not change, is {@link #defaultConsideredForCompletion}.
+     */
+    public void readConsideredForCompletion(@Nullable Boolean saved) {
+        consideredForCompletion = saved != null && canEditTaskConsideredForCompletion() ? saved
+                : defaultConsideredForCompletion();
     }
 
     public StateTreeRunStatus enterState(StateTreeExecutionContext context, StateTreeTransitionResult transition) {
